@@ -48,6 +48,7 @@ import {
   parseTokenServiceAccountSecret,
   type TokenServiceAccountClientCredentialBlob,
 } from '@/lib/credentials/token-service-accounts/server'
+import { refreshHubSpotSharedPortalIfNeeded } from '@/lib/hubspot/shared-portal-tokens'
 import { CLEARED_REFRESH_REVOCATION, CredentialRevokedError } from '@/lib/oauth/credential-revoked'
 import {
   parseGitHubInstallationBinding,
@@ -2178,6 +2179,14 @@ export async function refreshTokenIfNeeded(
   credentialId: string,
   organizationId?: string
 ): Promise<{ accessToken: string; refreshed: boolean }> {
+  // Arena shared HubSpot portals live in account_tokens — handled outside the
+  // upstream account refresh path to keep sync conflicts small.
+  const sharedPortal = await refreshHubSpotSharedPortalIfNeeded(credential, {
+    requestId,
+    organizationId,
+  })
+  if (sharedPortal) return sharedPortal
+
   const result = await resolveStoredAccessToken(credential, {
     accountId: credential.resolvedCredentialId ?? credentialId,
     providerId: credential.providerId,
