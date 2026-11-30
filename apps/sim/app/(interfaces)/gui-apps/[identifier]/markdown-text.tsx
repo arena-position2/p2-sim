@@ -2,19 +2,12 @@
 
 import type { CSSProperties, HTMLAttributes } from 'react'
 import { Streamdown } from 'streamdown'
+import { safeHref } from '@/app/(interfaces)/gui-apps/safe-href'
 import 'streamdown/styles.css'
 
 const HEADING = 'text-(--gui-text,#2c2d33)'
 const BODY = 'text-(--gui-text,#2c2d33)'
 const META = 'text-(--gui-text-muted,#575a66)'
-
-function safeHref(href: string | undefined): string | undefined {
-  if (!href) return undefined
-  const trimmed = href.trim()
-  const lower = trimmed.toLowerCase()
-  if (lower.startsWith('javascript:') || lower.startsWith('data:')) return undefined
-  return trimmed
-}
 
 const COMPONENTS = {
   p: ({ children }: HTMLAttributes<HTMLParagraphElement>) => (
@@ -133,13 +126,11 @@ const COMPONENTS = {
   td: ({ children }: HTMLAttributes<HTMLTableCellElement>) => (
     <td className='px-3 py-1.5'>{children}</td>
   ),
-  img: ({ src, alt }: HTMLAttributes<HTMLImageElement> & { src?: string | Blob; alt?: string }) => (
-    <img
-      src={typeof src === 'string' ? src : undefined}
-      alt={alt || ''}
-      className='my-2 h-auto max-w-full rounded-md'
-    />
-  ),
+  img: ({ src, alt }: HTMLAttributes<HTMLImageElement> & { src?: string | Blob; alt?: string }) => {
+    const safe = typeof src === 'string' ? safeHref(src) : undefined
+    if (!safe) return <span>{alt || ''}</span>
+    return <img src={safe} alt={alt || ''} className='my-2 h-auto max-w-full rounded-md' />
+  },
 }
 
 interface MarkdownTextProps {

@@ -19,6 +19,7 @@ import type {
   ArenaGenerativeApiBinding,
   ArenaGenerativeAppManifest,
 } from '@/lib/arena-generative-ui/types'
+import { attachCompiledUx } from '@/lib/arena-generative-ui/ux-compiler'
 import {
   type ArenaGenerativeVisualBrief,
   packStoredStructuredBrief,
@@ -77,6 +78,7 @@ export async function persistGenerativeAppDraft(input: PersistDraftInput): Promi
   if (!input.draftId) {
     const draftId = generateId()
     const revisionId = generateId()
+    const manifest = attachCompiledUx(input.manifest, input.apiBindings, [input.brief])
     await db.insert(generativeAppDraft).values({
       id: draftId,
       workspaceId: input.workspaceId,
@@ -90,7 +92,7 @@ export async function persistGenerativeAppDraft(input: PersistDraftInput): Promi
         generateWarnings: input.generateWarnings,
         adoptedChanges: input.adoptedChanges,
       }),
-      manifest: input.manifest,
+      manifest,
       apiBindings: input.apiBindings,
       createdAt: now,
       updatedAt: now,
@@ -101,7 +103,7 @@ export async function persistGenerativeAppDraft(input: PersistDraftInput): Promi
       revision: 1,
       title: input.title,
       entryPath: input.entryPath,
-      manifest: input.manifest,
+      manifest,
       apiBindings: input.apiBindings,
       createdAt: now,
     })
@@ -113,6 +115,7 @@ export async function persistGenerativeAppDraft(input: PersistDraftInput): Promi
       id: generativeAppDraft.id,
       revision: generativeAppDraft.revision,
       structuredBrief: generativeAppDraft.structuredBrief,
+      brief: generativeAppDraft.brief,
     })
     .from(generativeAppDraft)
     .where(eq(generativeAppDraft.id, input.draftId))
@@ -122,6 +125,10 @@ export async function persistGenerativeAppDraft(input: PersistDraftInput): Promi
     throw new Error('Draft not found')
   }
 
+  const manifest = attachCompiledUx(input.manifest, input.apiBindings, [
+    input.brief,
+    existing.brief ?? undefined,
+  ])
   const nextRevision = existing.revision + 1
   const revisionId = generateId()
   const existingPacked =
@@ -155,7 +162,7 @@ export async function persistGenerativeAppDraft(input: PersistDraftInput): Promi
         title: input.title,
         entryPath: input.entryPath,
         revision: nextRevision,
-        manifest: input.manifest,
+        manifest,
         apiBindings: input.apiBindings,
         brief: input.brief,
         structuredBrief: nextStoredBrief,
@@ -170,7 +177,7 @@ export async function persistGenerativeAppDraft(input: PersistDraftInput): Promi
     revision: nextRevision,
     title: input.title,
     entryPath: input.entryPath,
-    manifest: input.manifest,
+    manifest,
     apiBindings: input.apiBindings,
     createdAt: now,
   })

@@ -65,7 +65,7 @@ import type {
   ArenaGenerativeGenerateResult,
   ArenaGenerativePageHint,
 } from '@/lib/arena-generative-ui/types'
-import { streamingActionIdsFrom } from '@/lib/arena-generative-ui/types'
+import { manifestWithoutCompiled, streamingActionIdsFrom } from '@/lib/arena-generative-ui/types'
 import { hostCriticManifestIssues } from '@/lib/arena-generative-ui/ui-critic'
 import {
   GENERATOR_OMITTED_PAGES_ERROR,
@@ -308,7 +308,9 @@ function evaluateGeneratedCandidate(
     authoredPagePaths: options.validationOptions.authoredPagePaths,
   })
   if (hostIssues.length > 0) {
-    return { success: false, error: formatHostCriticRepairError(hostIssues) }
+    logger.warn('Host critic issues left to chrome compile', {
+      detail: formatHostCriticRepairError(hostIssues),
+    })
   }
   const knobs = parseHostEditKnobs(options.userInput ?? '')
   const knobbed = applyHostEditKnobs(repaired.manifest, knobs, {
@@ -367,11 +369,7 @@ function remainingIssuesForUser(
   if (!validation.success || !validation.manifest) {
     return [validation.error ?? fallback]
   }
-  const repaired = repairHostCriticExtras(validation.manifest, sanitizeOptionsFromEvaluate(options))
-  const hostIssues = hostCriticManifestIssues(repaired.manifest, {
-    authoredPagePaths: options.validationOptions.authoredPagePaths,
-  })
-  return hostIssues.length > 0 ? hostIssues : [fallback]
+  return [fallback]
 }
 
 function generateFailureForUser(
@@ -807,7 +805,7 @@ export async function generateArenaGenerativeManifest(
           compiledBrief.honorPrompt,
           ...sharedSections,
           isPreserveEdit && params.existingManifest
-            ? `Existing manifest:\n${JSON.stringify(params.existingManifest)}`
+            ? `Existing manifest:\n${JSON.stringify(manifestWithoutCompiled(params.existingManifest))}`
             : '',
           isPreserveEdit
             ? `Requested changes:\n${userInput}`

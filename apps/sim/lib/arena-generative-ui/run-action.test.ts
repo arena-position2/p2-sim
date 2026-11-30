@@ -11,6 +11,13 @@ const mockGetEffectiveEnvironmentSnapshot =
 const mockReleaseExecutionSlot = vi.fn()
 const mockSleep = vi.hoisted(() => vi.fn(async () => undefined))
 const mockLoadDeployedWorkflowState = vi.hoisted(() => vi.fn())
+const mockResolveHostAddresses = vi.hoisted(() =>
+  vi.fn(async () => ({ addresses: ['93.184.216.34'], preferred: '93.184.216.34' }))
+)
+
+vi.mock('@sim/security/dns', () => ({
+  resolveHostAddresses: (...args: unknown[]) => mockResolveHostAddresses(...args),
+}))
 
 vi.mock('@sim/utils/helpers', () => ({
   sleep: (...args: unknown[]) => mockSleep(...args),
@@ -141,6 +148,11 @@ function baseDeployment(overrides?: Partial<DeployedAppRecord>): DeployedAppReco
 describe('runDeployedAppAction', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockResolveHostAddresses.mockReset()
+    mockResolveHostAddresses.mockResolvedValue({
+      addresses: ['93.184.216.34'],
+      preferred: '93.184.216.34',
+    })
     resetEnvironmentUtilsMock()
     mockEnv({})
     mockPreprocessExecution.mockResolvedValue({
@@ -465,9 +477,75 @@ describe('runDeployedAppAction', () => {
       'https://api.example.com/qualify',
       expect.objectContaining({
         method: 'POST',
+        redirect: 'manual',
         headers: expect.objectContaining({ Authorization: 'Bearer secret-token' }),
       })
     )
+    vi.unstubAllGlobals()
+  })
+
+  it('does not follow an HTTP redirect off the published allowlist', async () => {
+    mockEnv({ api_token: 'secret-token' })
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 302,
+      headers: { get: (name: string) => (name === 'location' ? 'https://169.254.169.254/latest' : null) },
+      body: { cancel: async () => undefined },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await runDeployedAppAction({
+      deployment: baseDeployment({
+        apiBindings: [
+          {
+            key: 'qualify_lead',
+            label: 'Qualify',
+            kind: 'http',
+            http: {
+              method: 'POST',
+              url: 'https://api.example.com/qualify',
+              headersSecretName: 'api_token',
+            },
+          },
+        ],
+      }),
+      actionId: 'submit_lead',
+      values: { name: 'Ada' },
+      requestId: 'req-1',
+    })
+
+    expect(result.ok).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
+
+  it('refuses an allowlisted host that resolves to a link-local address', async () => {
+    mockEnv({})
+    mockResolveHostAddresses.mockResolvedValueOnce({
+      addresses: ['169.254.169.254'],
+      preferred: '169.254.169.254',
+    })
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await runDeployedAppAction({
+      deployment: baseDeployment({
+        apiBindings: [
+          {
+            key: 'qualify_lead',
+            label: 'Qualify',
+            kind: 'http',
+            http: { method: 'POST', url: 'https://api.example.com/qualify' },
+          },
+        ],
+      }),
+      actionId: 'submit_lead',
+      values: { name: 'Ada' },
+      requestId: 'req-1',
+    })
+
+    expect(result.ok).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 

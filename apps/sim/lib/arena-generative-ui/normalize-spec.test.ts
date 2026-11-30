@@ -89,7 +89,7 @@ describe('normalizeGeneratedSpec', () => {
 
   it('wraps a non-Page root in a Page and a Section', () => {
     const spec = normalizeGeneratedSpec({
-      type: 'Container',
+      type: 'Stack',
       props: { direction: 'column', gap: 'lg' },
       children: [],
     })
@@ -177,7 +177,7 @@ describe('normalizeGeneratedSpec', () => {
     ['Board', 'Kanban'],
     ['DataGrid', 'Table'],
     ['SplitPane', 'Columns'],
-  ])('aliases %s to %s', (alias, canonical) => {
+  ])('leaves %s for catalog validation instead of rewriting it to %s', (alias, canonical) => {
     const spec = normalizeGeneratedSpec({
       root: 'page',
       elements: {
@@ -185,10 +185,11 @@ describe('normalizeGeneratedSpec', () => {
         target: { type: alias, props: {}, children: [] },
       },
     })
-    expect(elements(spec).target.type).toBe(canonical)
+    expect(elements(spec).target.type).toBe(alias)
+    expect(canonical).not.toBe(alias)
   })
 
-  it('moves ForEach items onto Repeat statePath', () => {
+  it('leaves ForEach for catalog validation instead of rewriting it to Repeat', () => {
     const spec = normalizeGeneratedSpec({
       root: 'page',
       elements: {
@@ -196,8 +197,8 @@ describe('normalizeGeneratedSpec', () => {
         list: { type: 'ForEach', props: { items: 'articles' }, children: [] },
       },
     })
-    expect(elements(spec).list.type).toBe('Repeat')
-    expect(elements(spec).list.props.statePath).toBe('articles')
+    expect(elements(spec).list.type).toBe('ForEach')
+    expect(elements(spec).list.props.statePath).toBeUndefined()
   })
 
   it('leaves an unknown component type in place so validation still reports it', () => {
@@ -212,7 +213,7 @@ describe('normalizeGeneratedSpec', () => {
     expect(arenaGenerativeUiCatalog.validate(spec).success).toBe(false)
   })
 
-  it('remaps a unique catalog typo before validation', () => {
+  it('leaves a catalog typo in place so the repair turn sees it', () => {
     const spec = normalizeGeneratedSpec({
       root: 'page',
       elements: {
@@ -220,7 +221,7 @@ describe('normalizeGeneratedSpec', () => {
         grid: { type: 'Tabel', props: { columns: 'title', statePath: 'items' }, children: [] },
       },
     })
-    expect(elements(spec).grid.type).toBe('Table')
+    expect(elements(spec).grid.type).toBe('Tabel')
   })
 
   it('keeps Chart as Chart and defaults chartType to line', () => {
@@ -235,33 +236,18 @@ describe('normalizeGeneratedSpec', () => {
     expect(elements(spec).chart.props.chartType).toBe('line')
   })
 
-  it('aliases KanbanBoard onto Kanban, HorizontalScroll onto Filmstrip, and chrome aliases', () => {
+  it('leaves near-catalog names in place for the repair turn', () => {
     const spec = normalizeGeneratedSpec({
       root: 'page',
       elements: {
-        page: { type: 'Page', props: {}, children: ['board', 'hours', 'pager', 'trail'] },
+        page: { type: 'Page', props: {}, children: ['board', 'chart'] },
         board: { type: 'KanbanBoard', props: { statePath: 'tasks' }, children: [] },
-        hours: { type: 'HorizontalScroll', props: { statePath: 'hourly' }, children: [] },
-        pager: { type: 'Pager', props: { statePath: 'tasks' }, children: [] },
-        trail: { type: 'Breadcrumbs', props: { items: 'Home|home' }, children: [] },
-      },
-    })
-    expect(elements(spec).board.type).toBe('Kanban')
-    expect(elements(spec).hours.type).toBe('Filmstrip')
-    expect(elements(spec).pager.type).toBe('Pagination')
-    expect(elements(spec).trail.type).toBe('Breadcrumb')
-  })
-
-  it('aliases BarChart onto Chart with chartType bar', () => {
-    const spec = normalizeGeneratedSpec({
-      root: 'page',
-      elements: {
-        page: { type: 'Page', props: {}, children: ['chart'] },
         chart: { type: 'BarChart', props: { values: '1,2,3' }, children: [] },
       },
     })
-    expect(elements(spec).chart.type).toBe('Chart')
-    expect(elements(spec).chart.props.chartType).toBe('bar')
+    expect(elements(spec).board.type).toBe('KanbanBoard')
+    expect(elements(spec).chart.type).toBe('BarChart')
+    expect(elements(spec).chart.props.chartType).toBeUndefined()
   })
 
   it('resolves spacing tokens to density-aware CSS variables and passes raw lengths through', () => {
@@ -326,7 +312,7 @@ describe('normalizeGeneratedSpec', () => {
       elements: {
         page: { type: 'Page', props: {}, children: ['metric'] },
         metric: {
-          type: 'Metric',
+          type: 'Stat',
           props: { title: 'Total reports compiled' },
           data: { value: 12_480, trend: { value: '+14.2%', isPositive: true } },
           children: [],
@@ -350,7 +336,7 @@ describe('normalizeGeneratedSpec', () => {
       elements: {
         page: { type: 'Page', props: {}, children: ['metric'] },
         metric: {
-          type: 'Metric',
+          type: 'Stat',
           props: { title: 'Errors' },
           data: { value: '3', trend: { value: '-2', isPositive: false } },
           children: [],
@@ -405,7 +391,7 @@ describe('normalizeGeneratedSpec', () => {
       elements: {
         page: { type: 'Page', props: {}, children: ['priority'] },
         priority: {
-          type: 'SelectField',
+          type: 'Select',
           props: {
             name: 'priority',
             label: 'Execution priority',
@@ -429,12 +415,12 @@ describe('normalizeGeneratedSpec', () => {
       elements: {
         page: { type: 'Page', props: {}, children: ['channel', 'tags'] },
         channel: {
-          type: 'RadioButtons',
+          type: 'RadioGroup',
           props: { name: 'channel', options: [{ label: 'Email' }, { label: 'SMS' }] },
           children: [],
         },
         tags: {
-          type: 'TagSelect',
+          type: 'MultiSelect',
           props: { name: 'tags', options: ['alpha', 'beta'] },
           children: [],
         },
@@ -494,7 +480,7 @@ describe('normalizeGeneratedSpec', () => {
       root: 'page',
       elements: {
         page: { type: 'Page', props: {}, children: ['body'] },
-        body: { type: 'Paragraph', props: { content: 'Hello there' }, children: [] },
+        body: { type: 'Text', props: { content: 'Hello there' }, children: [] },
       },
     })
     expect(elements(spec).body).toMatchObject({ type: 'Text', props: { text: 'Hello there' } })
@@ -502,7 +488,7 @@ describe('normalizeGeneratedSpec', () => {
 
   it('normalizes the full master-template shape into a validating spec', () => {
     const spec = normalizeGeneratedSpec({
-      type: 'Container',
+      type: 'Stack',
       props: { direction: 'column', gap: 'lg' },
       children: [
         {
@@ -510,7 +496,7 @@ describe('normalizeGeneratedSpec', () => {
           props: { cols: { default: 1, md: 3 }, gap: 'md' },
           children: [
             {
-              type: 'Metric',
+              type: 'Stat',
               props: { title: 'Total Reports Compiled' },
               data: { value: '12,480', trend: { value: '+14.2%', isPositive: true } },
             },
@@ -525,11 +511,11 @@ describe('normalizeGeneratedSpec', () => {
               props: { submitLabel: 'Execute Run' },
               children: [
                 {
-                  type: 'InputField',
+                  type: 'TextInput',
                   props: { name: 'batchName', label: 'Batch Target Identifier', required: true },
                 },
                 {
-                  type: 'SelectField',
+                  type: 'Select',
                   props: {
                     name: 'priority',
                     label: 'Execution Priority',

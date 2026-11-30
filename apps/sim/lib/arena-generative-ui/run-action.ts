@@ -4,6 +4,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
+import { omit } from '@sim/utils/object'
 import { backoffWithJitter, parseRetryAfter } from '@sim/utils/retry'
 import { truncate } from '@sim/utils/string'
 import { eq } from 'drizzle-orm'
@@ -22,7 +23,10 @@ import {
 } from '@/lib/arena-generative-ui/chat-protocol'
 import type { DeployedAppRecord } from '@/lib/arena-generative-ui/deployment'
 import { streamingSelectedOutputsFromBlocks } from '@/lib/arena-generative-ui/extract-workflow-output'
-import { isHttpUrlAllowlisted } from '@/lib/arena-generative-ui/http-allowlist'
+import {
+  assertHttpBindingResolvesPublic,
+  isHttpUrlAllowlisted,
+} from '@/lib/arena-generative-ui/http-allowlist'
 import {
   applyBindingInputSources,
   constrainBindingInput,
@@ -549,6 +553,96 @@ function isTimeoutAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
 
+const HTTP_REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308])
+const MAX_HTTP_REDIRECTS = 5
+
+function headerRecord(headers: HeadersInit | undefined): Record<string, string> {
+  if (!headers) return {}
+  if (headers instanceof Headers) {
+    const record: Record<string, string> = {}
+    headers.forEach((value, key) => {
+      record[key] = value
+    })
+    return record
+  }
+  if (Array.isArray(headers)) {
+    return Object.fromEntries(headers)
+  }
+  return { ...headers }
+}
+
+function redirectHop(status: number, method: string): { method: string; dropBody: boolean } {
+  const upper = method.toUpperCase()
+  const isGetOrHead = upper === 'GET' || upper === 'HEAD'
+  const dropBody =
+    (status === 303 && !isGetOrHead) || ((status === 301 || status === 302) && upper === 'POST')
+  return { method: dropBody ? 'GET' : upper, dropBody }
+}
+
+/**
+ * Fetches an allowlisted URL and follows redirects only when every hop stays on
+ * the allowlist and resolves to a public address. Secret headers are dropped
+ * when the hop changes origin, and a cross-origin hop never forwards a body.
+ */
+async function fetchAllowlistedHttp(options: {
+  url: string
+  init: RequestInit
+  allowlist: string[]
+  allowHttp: boolean
+}): Promise<{ ok: true; response: Response } | { ok: false; error: string }> {
+  let current = options.url
+  let method = (options.init.method ?? 'GET').toUpperCase()
+  let headers = headerRecord(options.init.headers)
+  let body = options.init.body
+  for (let hop = 0; hop <= MAX_HTTP_REDIRECTS; hop++) {
+    const allowlisted = isHttpUrlAllowlisted(current, options.allowlist, {
+      allowHttp: options.allowHttp,
+    })
+    if (!allowlisted.ok) {
+      return { ok: false, error: allowlisted.error ?? 'HTTP host is not allowlisted' }
+    }
+    const resolved = await assertHttpBindingResolvesPublic(current)
+    if (!resolved.ok) {
+      return { ok: false, error: resolved.error ?? 'HTTP host is not allowed' }
+    }
+
+    const response = await fetch(current, {
+      ...options.init,
+      method,
+      headers,
+      body,
+      redirect: 'manual',
+    })
+    if (!HTTP_REDIRECT_STATUSES.has(response.status)) {
+      return { ok: true, response }
+    }
+    const location = response.headers.get('location')
+    if (!location) {
+      return { ok: true, response }
+    }
+    await response.body?.cancel().catch(() => {})
+    if (hop === MAX_HTTP_REDIRECTS) {
+      return { ok: false, error: 'HTTP binding returned too many redirects' }
+    }
+    const next = new URL(location, current)
+    const hopPolicy = redirectHop(response.status, method)
+    const crossOrigin = next.origin !== new URL(current).origin
+    if (crossOrigin && body != null && !hopPolicy.dropBody) {
+      return { ok: false, error: 'HTTP binding redirected to another origin with a request body' }
+    }
+    method = hopPolicy.method
+    if (hopPolicy.dropBody || crossOrigin) {
+      body = undefined
+      headers = omit(headers, ['Content-Type', 'content-type'])
+    }
+    if (crossOrigin) {
+      headers = { Accept: headers.Accept ?? headers.accept ?? 'application/json' }
+    }
+    current = next.toString()
+  }
+  return { ok: false, error: 'HTTP binding returned too many redirects' }
+}
+
 async function readHttpJsonBody(
   response: Response
 ): Promise<{ tooLarge: true } | { tooLarge: false; data: unknown }> {
@@ -639,7 +733,16 @@ async function runHttpBinding(options: {
         init.body = JSON.stringify(body)
       }
 
-      const response = await fetch(url, init)
+      const fetched = await fetchAllowlistedHttp({
+        url,
+        init,
+        allowlist: options.allowlist,
+        allowHttp,
+      })
+      if (!fetched.ok) {
+        return { ok: false, error: fetched.error }
+      }
+      const response = fetched.response
       if (options.onChunk) {
         return await readHttpResponseStream(response, options.onChunk, timeoutMs)
       }

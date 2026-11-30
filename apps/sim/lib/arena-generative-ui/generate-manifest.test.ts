@@ -1654,7 +1654,7 @@ describe('generateArenaGenerativeManifest', () => {
       { key: 'list_places', label: 'Places', kind: 'http' as const },
     ]
 
-    it('lists every remaining host-critic issue after repair turns are spent', async () => {
+    it('does not spend a model repair turn on host-critic chrome', async () => {
       mockCreateAnthropicMessage.mockResolvedValue(
         textMessage(
           JSON.stringify({
@@ -1670,74 +1670,8 @@ describe('generateArenaGenerativeManifest', () => {
         apiBindings: duplicateOnLoadBindings,
       })
 
-      expect(result.success).toBe(false)
-      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(MAX_REPAIR_ATTEMPTS + 1)
-      expect(result.error).toContain(`Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`)
-      expect(result.error).toContain('share API key')
-      expect(result.error).toContain('What you can do:')
-      expect(result.error).toContain('one actionId per API job')
-    })
-
-    it('repairs a host-critic defect through the existing validation loop', async () => {
-      mockCreateAnthropicMessage
-        .mockResolvedValueOnce(
-          textMessage(
-            JSON.stringify({
-              title: 'Lead qualifier',
-              content: 'ok',
-              manifest: duplicateOnLoadManifest(),
-            })
-          )
-        )
-        .mockResolvedValueOnce(textMessage(validReply))
-
-      const result = await generateArenaGenerativeManifest({
-        userInput: 'Lead qualifier.',
-        apiBindings: duplicateOnLoadBindings,
-      })
-
       expect(result.success).toBe(true)
-      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(2)
-      const repairTurn = mockCreateAnthropicMessage.mock.calls[1]?.[1].messages.at(-1) as {
-        role: string
-        content: string
-      }
-      expect(repairTurn.role).toBe('user')
-      expect(repairTurn.content).toContain('failed validation')
-      expect(repairTurn.content).toContain('1. ')
-      expect(repairTurn.content).toContain('Fix every numbered issue')
-      expect(repairTurn.content).toContain('share API key')
-      expect(result.content).toBe('ok')
-    })
-
-    it('sends every host-critic issue from the first spec in one repair turn', async () => {
-      mockCreateAnthropicMessage
-        .mockResolvedValueOnce(
-          textMessage(
-            JSON.stringify({
-              title: 'Lead qualifier',
-              content: 'ok',
-              manifest: duplicateOnLoadManifest(),
-            })
-          )
-        )
-        .mockResolvedValueOnce(textMessage(validReply))
-
-      const result = await generateArenaGenerativeManifest({
-        userInput: 'Lead qualifier.',
-        apiBindings: duplicateOnLoadBindings,
-      })
-
-      expect(result.success).toBe(true)
-      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(2)
-      const repairTurn = mockCreateAnthropicMessage.mock.calls[1]?.[1].messages.at(-1) as {
-        role: string
-        content: string
-      }
-      expect(repairTurn.content).toContain('1. ')
-      expect(repairTurn.content).toContain('2. ')
-      expect(repairTurn.content).toContain('share API key')
-      expect(repairTurn.content).toContain('Fix every numbered issue')
+      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(1)
       expect(result.content).toBe('ok')
     })
 

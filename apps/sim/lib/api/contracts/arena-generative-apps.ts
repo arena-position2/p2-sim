@@ -207,6 +207,33 @@ export const arenaGenerativeManifestSchema = z.object({
         .optional(),
     })
   ),
+  catalogVersion: z.string().optional(),
+  compiled: z
+    .object({
+      pages: z.record(
+        z.string(),
+        z
+          .object({
+            title: z.string(),
+            path: z.string(),
+            spec: unknownRecordSchema,
+          })
+          .passthrough()
+      ),
+      uxPlan: z.object({
+        actions: z.record(
+          z.string(),
+          z.object({
+            kind: z.enum(['query', 'mutation', 'longRunning']),
+            confirm: z.boolean(),
+            retry: z.boolean(),
+          })
+        ),
+        fallbackLoading: z.record(z.string(), z.enum(['skeleton', 'status'])),
+        loadingChrome: z.enum(['skeleton', 'spinner']).optional(),
+      }),
+    })
+    .optional(),
 })
 
 export const arenaGenerativePageSummarySchema = z.object({

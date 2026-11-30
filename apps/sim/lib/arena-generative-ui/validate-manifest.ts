@@ -4,10 +4,13 @@ import {
   hostStateRoot,
   layoutPlansFromBindings,
 } from '@/lib/arena-generative-ui/binding-layout-plan'
-import { arenaGenerativeUiCatalog } from '@/lib/arena-generative-ui/catalog'
-import { dummyCollectionSeedFromSpec } from '@/lib/arena-generative-ui/local-discovery'
-import { resolveHostContentAction } from '@/lib/arena-generative-ui/host-content-actions'
+import {
+  ARENA_GENERATIVE_CATALOG_VERSION,
+  arenaGenerativeUiCatalog,
+} from '@/lib/arena-generative-ui/catalog'
 import type { ArenaGenerativeAdoptedChange } from '@/lib/arena-generative-ui/generate-warnings'
+import { resolveHostContentAction } from '@/lib/arena-generative-ui/host-content-actions'
+import { dummyCollectionSeedFromSpec } from '@/lib/arena-generative-ui/local-discovery'
 import { normalizeGeneratedSpec } from '@/lib/arena-generative-ui/normalize-spec'
 import {
   remapBindingLayout,
@@ -647,6 +650,7 @@ export function validateArenaGenerativeManifest(
   const theme = parseArenaGenerativeTheme(candidate.theme)
 
   const manifest: ArenaGenerativeAppManifest = {
+    catalogVersion: ARENA_GENERATIVE_CATALOG_VERSION,
     entryPath,
     pages,
     actions,

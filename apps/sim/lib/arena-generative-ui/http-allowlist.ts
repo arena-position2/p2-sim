@@ -1,3 +1,6 @@
+import { resolveHostAddresses } from '@sim/security/dns'
+import { isIpLiteral, isPrivateIp, unwrapIpv6Brackets } from '@sim/security/ssrf'
+
 const PRIVATE_HOST_PATTERNS = [
   /^localhost$/i,
   /^127\./,
@@ -5,9 +8,12 @@ const PRIVATE_HOST_PATTERNS = [
   /^192\.168\./,
   /^172\.(1[6-9]|2\d|3[0-1])\./,
   /^0\./,
+  /^169\.254\./,
   /^\[::1\]$/,
-  /^metadata\.google\.internal$/i,
+  /^\[?::ffff:(127\.|10\.|192\.168\.|169\.254\.|0\.)/i,
 ]
+
+const METADATA_HOSTS = new Set(['metadata.google.internal', 'metadata'])
 
 export interface HttpAllowlistCheck {
   ok: boolean
@@ -15,12 +21,25 @@ export interface HttpAllowlistCheck {
   error?: string
 }
 
-function isPrivateHost(hostname: string): boolean {
-  return PRIVATE_HOST_PATTERNS.some((pattern) => pattern.test(hostname))
+function normalizedHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.$/, '')
+}
+
+function isBlockedHost(hostname: string): boolean {
+  const host = normalizedHost(hostname)
+  if (METADATA_HOSTS.has(host) || host.endsWith('.metadata.google.internal')) {
+    return true
+  }
+  if (PRIVATE_HOST_PATTERNS.some((pattern) => pattern.test(host))) {
+    return true
+  }
+  const bare = unwrapIpv6Brackets(host)
+  return isIpLiteral(bare) && isPrivateIp(bare)
 }
 
 /**
- * Parses a URL and rejects private/loopback hosts. Production requires https.
+ * Parses a URL and rejects private, link-local, loopback, and metadata hosts.
+ * Production requires https.
  */
 export function inspectHttpBindingUrl(
   rawUrl: string,
@@ -38,11 +57,11 @@ export function inspectHttpBindingUrl(
     return { ok: false, error: 'HTTP bindings must use https' }
   }
 
-  const host = parsed.hostname.toLowerCase()
+  const host = normalizedHost(parsed.hostname)
   if (!host) {
     return { ok: false, error: 'URL is missing a host' }
   }
-  if (isPrivateHost(host)) {
+  if (isBlockedHost(host)) {
     return { ok: false, error: `Host "${host}" is not allowed` }
   }
 
@@ -88,4 +107,41 @@ export function isHttpUrlAllowlisted(
     return { ok: false, host: inspected.host, error: `Host "${inspected.host}" is not allowlisted` }
   }
   return inspected
+}
+
+/**
+ * Resolves a binding URL and rejects it when any address is loopback, private,
+ * link-local, or otherwise not a public unicast address. IP literals are
+ * classified without a lookup. DNS failure fails closed.
+ */
+export async function assertHttpBindingResolvesPublic(rawUrl: string): Promise<HttpAllowlistCheck> {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return { ok: false, error: `Invalid URL: ${rawUrl}` }
+  }
+  const host = normalizedHost(parsed.hostname)
+  const bare = unwrapIpv6Brackets(host)
+  if (isIpLiteral(bare)) {
+    if (isPrivateIp(bare)) {
+      return { ok: false, host, error: `Host "${host}" is not allowed` }
+    }
+    return { ok: true, host }
+  }
+
+  try {
+    const resolved = await resolveHostAddresses(bare)
+    const blocked = resolved.addresses.find((address) => isPrivateIp(address))
+    if (blocked) {
+      return {
+        ok: false,
+        host,
+        error: `Host "${host}" resolves to a blocked address`,
+      }
+    }
+    return { ok: true, host }
+  } catch {
+    return { ok: false, host, error: `Could not resolve host "${host}"` }
+  }
 }
