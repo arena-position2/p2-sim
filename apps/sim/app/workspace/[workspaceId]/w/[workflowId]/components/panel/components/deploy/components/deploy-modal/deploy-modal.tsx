@@ -20,6 +20,7 @@ import { toError } from '@sim/utils/errors'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import type { DeploymentOperationSummary } from '@/lib/api/contracts/deployments'
+import { ARENA_GENERATIVE_APP_PREVIEW_BASE_PATH } from '@/lib/arena-generative-ui/types'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import { getInputFormatExample as getInputFormatExampleUtil } from '@/lib/workflows/operations/deployment-utils'
 import {
@@ -39,6 +40,7 @@ import type { DeploymentViewState } from '@/app/workspace/[workspaceId]/w/[workf
 import { runPreDeployChecks } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/deploy/hooks/use-predeploy-checks'
 import { normalizeName, startsWithUuid } from '@/executor/constants'
 import { useApiKeys } from '@/hooks/queries/api-keys'
+import { useGenerativeAppStatus } from '@/hooks/queries/arena-generative-apps'
 import {
   invalidateDeploymentQueries,
   useActivateDeploymentVersion,
@@ -63,6 +65,7 @@ import { useWorkflowStore } from '@/stores/workflows/workflow/store'
 import type { WorkflowState } from '@/stores/workflows/workflow/types'
 import { ApiDeploy, ChatDeploy, type ExistingChat, GeneralDeploy, McpDeploy } from './components'
 import { ApiInfoModal } from './components/general/components/api-info-modal'
+import { GenerativeAppDeploy } from './components/generative-app'
 
 const logger = createLogger('DeployModal')
 
@@ -86,9 +89,16 @@ interface WorkflowDeploymentInfoUI {
   isPublicApi: boolean
 }
 
-type TabView = 'general' | 'api' | 'chat' | 'app' | 'mcp'
+type TabView = 'general' | 'api' | 'chat' | 'app' | 'mcp' | 'generative_app'
 
-const DEPLOY_MODAL_TABS = new Set<TabView>(['general', 'api', 'chat', 'app', 'mcp'])
+const DEPLOY_MODAL_TABS = new Set<TabView>([
+  'general',
+  'api',
+  'chat',
+  'app',
+  'mcp',
+  'generative_app',
+])
 
 function isDeployModalTab(value: unknown): value is TabView {
   return typeof value === 'string' && DEPLOY_MODAL_TABS.has(value as TabView)
@@ -130,6 +140,19 @@ export function DeployModal({
   const [isActivatingVersion, setIsActivatingVersion] = useState(false)
   const [isChatFormValid, setIsChatFormValid] = useState(false)
   const [isAppFormValid, setIsAppFormValid] = useState(false)
+  const [isGenerativeAppFormValid, setIsGenerativeAppFormValid] = useState(false)
+  const [selectedGenerativeAppDraftId, setSelectedGenerativeAppDraftId] = useState('')
+  const [generativeAppSubmitting, setGenerativeAppSubmitting] = useState(false)
+  const [generativeAppSuccess, setGenerativeAppSuccess] = useState(false)
+  const generativeAppSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (generativeAppSuccessTimeoutRef.current) {
+        clearTimeout(generativeAppSuccessTimeoutRef.current)
+      }
+    }
+  }, [])
   const [selectedStreamingOutputs, setSelectedStreamingOutputs] = useState<string[]>([])
 
   const [undeployTargetWorkflowId, setUndeployTargetWorkflowId] = useState<string | null>(null)
@@ -160,6 +183,7 @@ export function DeployModal({
           { value: 'app', label: 'App' },
         ]
       : []),
+    { value: 'generative_app', label: 'GUI App' },
   ]
   const { data: apiKeysData, isLoading: isLoadingKeys } = useApiKeys(
     workflowWorkspaceId || '',
@@ -578,6 +602,13 @@ export function DeployModal({
   const isExistingChatDeployment = Boolean(existingChat && existingChat.deploymentType !== 'app')
   const isExistingAppDeployment = Boolean(existingChat && existingChat.deploymentType === 'app')
 
+  const { data: generativeAppStatus } = useGenerativeAppStatus(workflowId || undefined, {
+    enabled: open,
+  })
+  const isExistingGenerativeAppDeployment = Boolean(
+    generativeAppStatus?.isDeployed && generativeAppStatus.deployment
+  )
+
   const handleChatFormSubmit = () => {
     const form = document.getElementById('chat-deploy-form') as HTMLFormElement
     workflowDeployEvent({
@@ -754,6 +785,25 @@ export function DeployModal({
               chatAlreadyExists={isExistingAppDeployment}
             />
           )}
+          {activeTab === 'generative_app' && (
+            <GenerativeAppDeploy
+              workflowId={workflowId || ''}
+              submitting={generativeAppSubmitting}
+              setSubmitting={setGenerativeAppSubmitting}
+              onValidationChange={setIsGenerativeAppFormValid}
+              onSelectedDraftChange={setSelectedGenerativeAppDraftId}
+              onDeployed={() => {
+                if (generativeAppSuccessTimeoutRef.current) {
+                  clearTimeout(generativeAppSuccessTimeoutRef.current)
+                }
+                setGenerativeAppSuccess(true)
+                generativeAppSuccessTimeoutRef.current = setTimeout(
+                  () => setGenerativeAppSuccess(false),
+                  2000
+                )
+              }}
+            />
+          )}
           {activeTab === 'mcp' && workflowId && (
             <McpDeploy
               workflowId={workflowId}
@@ -840,6 +890,46 @@ export function DeployModal({
               label: appActionLabel,
               onClick: handleAppFormSubmit,
               disabled: chatSubmitting || !isAppFormValid,
+            }}
+          />
+        )}
+        {activeTab === 'generative_app' && (
+          <ChipModalFooter
+            onCancel={handleCloseModal}
+            hideCancel
+            primaryAdjacentAction={
+              selectedGenerativeAppDraftId
+                ? {
+                    label: 'Preview',
+                    onClick: () => {
+                      window.open(
+                        `${ARENA_GENERATIVE_APP_PREVIEW_BASE_PATH}/${selectedGenerativeAppDraftId}`,
+                        '_blank',
+                        'noopener,noreferrer'
+                      )
+                    },
+                  }
+                : undefined
+            }
+            primaryAction={{
+              label: generativeAppSuccess
+                ? isExistingGenerativeAppDeployment
+                  ? 'Updated'
+                  : 'Launched'
+                : generativeAppSubmitting
+                  ? isExistingGenerativeAppDeployment
+                    ? 'Updating...'
+                    : 'Launching...'
+                  : isExistingGenerativeAppDeployment
+                    ? 'Update GUI App'
+                    : 'Launch GUI App',
+              onClick: () => {
+                const form = document.getElementById(
+                  'generative-app-deploy-form'
+                ) as HTMLFormElement
+                form?.requestSubmit()
+              },
+              disabled: generativeAppSubmitting || !isGenerativeAppFormValid,
             }}
           />
         )}

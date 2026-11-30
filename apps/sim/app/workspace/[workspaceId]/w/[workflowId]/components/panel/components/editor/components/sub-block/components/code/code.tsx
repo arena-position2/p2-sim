@@ -279,6 +279,8 @@ interface CodeProps {
   wandControlRef?: React.MutableRefObject<WandControlHandlers | null>
   /** Whether to hide the internal wand button (controlled by parent) */
   hideInternalWand?: boolean
+  /** Caps the editor height. Used by the API-binding field. */
+  maxHeight?: number
 }
 
 export const Code = memo(function Code({
@@ -299,6 +301,7 @@ export const Code = memo(function Code({
   wandConfig,
   wandControlRef,
   hideInternalWand = false,
+  maxHeight,
 }: CodeProps) {
   const activeSearchTarget = useActiveSearchTarget()
   const params = useParams()
@@ -926,7 +929,13 @@ export const Code = memo(function Code({
         />
       )}
 
-      <CodeEditor.Container onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
+      <CodeEditor.Container
+        className={
+          maxHeight != null ? '!min-h-[72px] max-h-[96px] min-h-[72px] overflow-y-auto' : undefined
+        }
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDrop}
+      >
         <div className='absolute top-2 right-3 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100'>
           {wandConfig?.enabled &&
             !isAiStreaming &&

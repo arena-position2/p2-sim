@@ -396,6 +396,11 @@ export interface SubBlockConfig {
    */
   password?: boolean
   readOnly?: boolean
+  /**
+   * A read-only editor field Copilot may still write. The panel shows the value
+   * but does not accept typing; workflow saves from Copilot are allowed.
+   */
+  copilotWritable?: boolean
   showCopyButton?: boolean
   connectionDroppable?: boolean
   hidden?: boolean
@@ -570,6 +575,16 @@ export interface SubBlockConfig {
   clearable?: boolean
   /** Dropdown-specific: include static options as Cmd K search entries that preset this subblock. */
   commandSearchable?: boolean
+  /**
+   * Opt-in editor helper wrapping a `code` sub-block. `arena-api-binding`
+   * adds an "Add an API" curl importer that writes this field's JSON.
+   */
+  importHelper?: 'arena-api-binding'
+  /**
+   * Opt-in preview under a dropdown. `arena-draft-brief` shows the selected
+   * generative-app draft's original generate brief (read-only).
+   */
+  previewHelper?: 'arena-draft-brief' | 'arena-product-contract'
   // Wand configuration for AI assistance
   wandConfig?: {
     enabled: boolean

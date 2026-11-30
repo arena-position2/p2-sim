@@ -1,0 +1,176 @@
+import {Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs} from "react/jsx-runtime";
+import {Callout} from '@/components/ui/callout';
+import {Step, Steps} from '@/components/ui/steps';
+function _createMdxContent(props) {
+  const _components = {
+    a: "a",
+    code: "code",
+    h2: "h2",
+    li: "li",
+    p: "p",
+    pre: "pre",
+    strong: "strong",
+    ul: "ul",
+    ...props.components
+  };
+  return _jsxs(_Fragment, {
+    children: [_jsx(_components.p, {
+      children: "Connect Trello with an API token created for the Sim deployment's API key. The token acts as the Trello member who authorized it and can access that member's boards."
+    }), "\n", _jsx(Callout, {
+      type: "warn",
+      children: _jsxs(_components.p, {
+        children: ["Trello tokens are bound to the API key that authorized them. A token generated with your own Trello Power-Up key will ", _jsx(_components.strong, {
+          children: "not"
+        }), " work in Sim — Trello rejects it with ", _jsx(_components.code, {
+          children: "401 invalid token"
+        }), ". The token must be minted through Trello's authorize URL using the API key of the Sim deployment you're connecting to. Follow the steps below exactly."]
+      })
+    }), "\n", _jsx(_components.h2, {
+      id: "prerequisites",
+      children: "Prerequisites"
+    }), "\n", _jsx(_components.p, {
+      children: "In Sim, you need workspace write access and permission to manage integrations."
+    }), "\n", _jsxs(_components.p, {
+      children: ["You need a Trello account that has access to the boards your workflows will read and write. For production workflows, create a dedicated bot Trello account (e.g. ", _jsx(_components.code, {
+        children: "sim-bot@yourcompany.com"
+      }), "), invite it to the relevant boards, and mint the token while logged in as that account — the credential then survives any individual employee leaving."]
+    }), "\n", _jsx(_components.h2, {
+      id: "generating-the-api-token",
+      children: "Generating the API token"
+    }), "\n", _jsx(_components.p, {
+      children: "Trello doesn't have a token-creation settings page. Tokens are minted by visiting an authorize URL in the browser while logged in to the Trello account that should own the token:"
+    }), "\n", _jsx(_components.pre, {
+      "data-language": "text",
+      "data-code": "https://trello.com/1/authorize?expiration=never&scope=read,write&response_type=token&name=Sim&key=<SIM_TRELLO_API_KEY>",
+      children: _jsx(_components.code, {
+        children: "https://trello.com/1/authorize?expiration=never&scope=read,write&response_type=token&name=Sim&key=<SIM_TRELLO_API_KEY>\n"
+      })
+    }), "\n", _jsxs(_components.p, {
+      children: ["The ", _jsx(_components.code, {
+        children: "key"
+      }), " parameter must be the Trello API key of the Sim deployment:"]
+    }), "\n", _jsxs(_components.ul, {
+      children: ["\n", _jsxs(_components.li, {
+        children: [_jsx(_components.strong, {
+          children: "Sim's hosted cloud"
+        }), " — contact ", _jsx(_components.a, {
+          href: "mailto:help@sim.ai",
+          children: "Sim support"
+        }), " for the authorize link with the deployment's key already filled in. Do not substitute your own key."]
+      }), "\n", _jsxs(_components.li, {
+        children: [_jsx(_components.strong, {
+          children: "Self-hosted Sim"
+        }), " — substitute the value of your deployment's ", _jsx(_components.code, {
+          children: "TRELLO_API_KEY"
+        }), " environment variable. Trello API keys are public-by-design identifiers (not secrets); yours is shown at ", _jsx(_components.a, {
+          href: "https://trello.com/power-ups/admin",
+          children: "trello.com/power-ups/admin"
+        }), " under your Power-Up's API key page."]
+      }), "\n"]
+    }), "\n", _jsxs(Steps, {
+      children: [_jsx(Step, {
+        children: _jsx(_components.p, {
+          children: "Log in to Trello as the account that should own the token (the bot account, for production)"
+        })
+      }), _jsx(Step, {
+        children: _jsx(_components.p, {
+          children: "Open the authorize URL above in the browser. Trello shows a consent page describing the access being granted"
+        })
+      }), _jsx(Step, {
+        children: _jsxs(_components.p, {
+          children: ["Click ", _jsx(_components.strong, {
+            children: "Allow"
+          }), ". Trello displays the token on-screen — copy it"]
+        })
+      })]
+    }), "\n", _jsx(Callout, {
+      type: "warn",
+      children: _jsxs(_components.p, {
+        children: ["Keep ", _jsx(_components.code, {
+          children: "expiration=never"
+        }), " and ", _jsx(_components.code, {
+          children: "scope=read,write"
+        }), " in the URL exactly as shown. A token minted with a shorter expiration (", _jsx(_components.code, {
+          children: "1hour"
+        }), ", ", _jsx(_components.code, {
+          children: "1day"
+        }), ", ", _jsx(_components.code, {
+          children: "30days"
+        }), ") will validate today and silently die later. A read-only token (", _jsx(_components.code, {
+          children: "scope=read"
+        }), ") also validates — but every Trello write tool in your workflows (create card, update card, add comment, and so on) will then fail at runtime."]
+      })
+    }), "\n", _jsxs(_components.p, {
+      children: ["Newer Trello tokens start with ", _jsx(_components.code, {
+        children: "ATTA"
+      }), "; older ones are 64-character hex strings. Both work — Sim doesn't enforce a format."]
+    }), "\n", _jsx(_components.h2, {
+      id: "adding-the-api-token-to-sim",
+      children: "Adding the API token to Sim"
+    }), "\n", _jsxs(Steps, {
+      children: [_jsx(Step, {
+        children: _jsxs(_components.p, {
+          children: ["Open ", _jsx(_components.strong, {
+            children: "Integrations"
+          }), " from your workspace sidebar"]
+        })
+      }), _jsx(Step, {
+        children: _jsxs(_components.p, {
+          children: ["Search for \"Trello\" and open it, then click ", _jsx(_components.strong, {
+            children: "Add to Sim"
+          }), " and choose ", _jsx(_components.strong, {
+            children: "Add API token"
+          })]
+        })
+      }), _jsx(Step, {
+        children: _jsx(_components.p, {
+          children: "Paste the API token, and optionally set a display name and description"
+        })
+      }), _jsx(Step, {
+        children: _jsxs(_components.p, {
+          children: ["Click ", _jsx(_components.strong, {
+            children: "Add API token"
+          }), ". Sim verifies the token by calling Trello's ", _jsx(_components.code, {
+            children: "/1/members/me"
+          }), " endpoint — if it fails, you'll see a specific error explaining what went wrong."]
+        })
+      })]
+    }), "\n", _jsx(_components.p, {
+      children: "The token is encrypted before being stored."
+    }), "\n", _jsx(_components.h2, {
+      id: "using-the-credential-in-workflows",
+      children: "Using the credential in workflows"
+    }), "\n", _jsxs(_components.p, {
+      children: ["Add a Trello block to your workflow. In the credential dropdown, select the saved Trello API token. Choose the operation and configure its inputs.\nThe block calls Trello's API (", _jsx(_components.code, {
+        children: "api.trello.com"
+      }), ") with the token, paired server-side with the deployment's API key. The credential acts as the Trello member that minted the token, with access to exactly the boards that member can see."]
+    }), "\n", _jsx(_components.h2, {
+      id: "verify-access-rotate-or-revoke",
+      children: "Verify access, rotate, or revoke"
+    }), "\n", _jsx(_components.p, {
+      children: "Run a read action against a board the issuing member can access, then test any required write. A read-only or short-lived token can pass connection validation and still fail later; use the scope and expiration in the authorize URL for the full action set documented here."
+    }), "\n", _jsx(_components.p, {
+      children: "The member's current permissions determine board access. If a board becomes inaccessible, restore the member's access before retrying. If token creation is blocked for an Enterprise-managed account, ask the Trello Enterprise admin about its application restrictions."
+    }), "\n", _jsxs(_components.p, {
+      children: ["To rotate, mint a replacement with the same deployment API key, update the saved credential in Sim, and verify the workflow. Then open ", _jsx(_components.code, {
+        children: "https://trello.com/u/my/account"
+      }), " as the token's owner and revoke the old ", _jsx(_components.strong, {
+        children: "Sim"
+      }), " entry under ", _jsx(_components.strong, {
+        children: "Applications"
+      }), ". Revoking a token prevents further API access. See ", _jsx(_components.a, {
+        href: "https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/",
+        children: "Trello's authorization reference"
+      }), "."]
+    })]
+  });
+}
+export default function MDXContent(props = {}) {
+  const {wrapper: MDXLayout} = props.components || ({});
+  return MDXLayout ? _jsx(MDXLayout, {
+    ...props,
+    children: _jsx(_createMdxContent, {
+      ...props
+    })
+  }) : _createMdxContent(props);
+}

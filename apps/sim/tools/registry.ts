@@ -298,6 +298,11 @@ import {
   arenaDevelopmentEditAppTool,
   arenaDevelopmentGenerateAppTool,
 } from '@/tools/arena-development'
+import {
+  arenaGenerativeUiEditTool,
+  arenaGenerativeUiGenerateTool,
+  arenaGenerativeUiPlanTool,
+} from '@/tools/arena-generative-ui'
 import { arxivGetAuthorPapersTool, arxivGetPaperTool, arxivSearchTool } from '@/tools/arxiv'
 import {
   asanaAddCommentTool,
@@ -6625,6 +6630,9 @@ export const tools: Record<string, ExecutableToolConfig> = {
   arena_create_task_fields: arenaCreateTaskFields,
   arena_development_edit_app: arenaDevelopmentEditAppTool,
   arena_development_generate_app: arenaDevelopmentGenerateAppTool,
+  arena_generative_ui_edit: arenaGenerativeUiEditTool,
+  arena_generative_ui_generate: arenaGenerativeUiGenerateTool,
+  arena_generative_ui_plan: arenaGenerativeUiPlanTool,
   arena_fetch_searched_tasks: arenaFetchSearchedTasks,
   arena_get_meetings: arenaGetMeetings,
   arena_get_my_overdue_tasks: arenaGetMyOverdueTasks,

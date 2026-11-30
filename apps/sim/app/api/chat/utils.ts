@@ -14,6 +14,7 @@ import {
   type DeploymentAuthResult,
   validateDeploymentAuth,
 } from '@/lib/core/security/deployment-auth'
+import { getWorkflowById } from '@/lib/workflows/utils'
 
 export async function setChatAuthCookie(
   response: NextResponse,
@@ -111,6 +112,26 @@ export async function checkChatAccess(
   return authorization.allowed
     ? { hasAccess: true, chat: chatRecord, workspaceId: workflowWorkspaceId }
     : { hasAccess: false }
+}
+
+/**
+ * Whether the user may publish a chat or GUI app for this workflow.
+ * Same admin gate as managing an existing chat deployment.
+ */
+export async function checkWorkflowAccessForChatCreation(workflowId: string, userId: string) {
+  const authorization = await authorizeWorkflowByWorkspacePermission({
+    workflowId,
+    userId,
+    action: 'admin',
+  })
+  if (!authorization.allowed) {
+    return { hasAccess: false as const }
+  }
+  const workflowRecord = await getWorkflowById(workflowId)
+  if (!workflowRecord) {
+    return { hasAccess: false as const }
+  }
+  return { hasAccess: true as const, workflow: workflowRecord }
 }
 
 /**

@@ -2,7 +2,9 @@
 
 import { ChipLink } from '@sim/emcn'
 import { Zap } from '@sim/emcn/icons'
+import { ARENA_GENERATIVE_APP_BASE_PATH } from '@/lib/arena-generative-ui/types'
 import { workflowRunCTAEvent } from '@/app/arenaMixpanelEvents/mixpanelEvents'
+import { useGenerativeAppStatus } from '@/hooks/queries/arena-generative-apps'
 import { useChatDeploymentStatus } from '@/hooks/queries/deployments'
 import { useWorkspaceSettings } from '@/hooks/queries/workspace'
 
@@ -12,20 +14,19 @@ interface LaunchDeployedChatProps {
 }
 
 /**
- * Arena control on the workflow builder panel. Opens the deployed chat, or the
- * app redirect, for workflows that have one. Upstream's Run button stays the
+ * Arena control on the workflow builder panel. Opens the deployed chat, the app
+ * redirect, or a published generative app. Upstream's Run button stays the
  * in-builder execution. On an upstream panel merge, keep Run as upstream wrote
  * it and render this component beside it.
  */
 export function LaunchDeployedChat({ workflowId, workspaceId }: LaunchDeployedChatProps) {
   const { data } = useChatDeploymentStatus(workflowId)
+  const { data: appStatus } = useGenerativeAppStatus(workflowId ?? undefined)
   const { data: workspaceData } = useWorkspaceSettings(workspaceId)
   const workspaceName = workspaceData?.settings?.workspace?.name ?? ''
 
   const deployment = data?.isDeployed ? data.deployment : null
   const identifier = deployment?.identifier
-  if (!identifier) return null
-
   const redirectUrl = deployment?.redirectUrl
   const appRedirect =
     deployment?.deploymentType === 'app' &&
@@ -33,7 +34,18 @@ export function LaunchDeployedChat({ workflowId, workspaceId }: LaunchDeployedCh
     redirectUrl.length > 0
       ? redirectUrl
       : null
-  const href = appRedirect ?? `/chat/${identifier}?workspaceId=${workspaceId}&fromControlBar=true`
+  const chatHref = identifier
+    ? (appRedirect ?? `/chat/${identifier}?workspaceId=${workspaceId}&fromControlBar=true`)
+    : null
+  const appIdentifier =
+    appStatus?.isDeployed && appStatus.deployment?.identifier
+      ? appStatus.deployment.identifier
+      : null
+  const href =
+    chatHref ?? (appIdentifier ? `${ARENA_GENERATIVE_APP_BASE_PATH}/${appIdentifier}` : null)
+  if (!href) return null
+
+  const opensNewTab = href.startsWith('http://') || href.startsWith('https://')
 
   return (
     <ChipLink
@@ -42,8 +54,8 @@ export function LaunchDeployedChat({ workflowId, workspaceId }: LaunchDeployedCh
       variant='primary'
       className='min-w-[30px] shrink'
       leftIcon={Zap}
-      target={appRedirect ? '_blank' : undefined}
-      rel={appRedirect ? 'noopener noreferrer' : undefined}
+      target={opensNewTab ? '_blank' : undefined}
+      rel={opensNewTab ? 'noopener noreferrer' : undefined}
       aria-label='Launch'
       onClick={() =>
         workflowRunCTAEvent({

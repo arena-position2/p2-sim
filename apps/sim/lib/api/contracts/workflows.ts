@@ -12,6 +12,7 @@ import {
   workspaceIdSchema,
 } from '@/lib/api/contracts/primitives'
 import { defineRouteContract } from '@/lib/api/contracts/types'
+import { MAX_OUTPUT_SCHEMA_FIELDS } from '@/lib/arena-generative-ui/output-schema'
 import { MAX_WORKFLOW_EXECUTION_TIMEOUT_SECONDS } from '@/lib/billing/execution-timeout-defaults'
 import { PRIVATE_SECRET_PROVENANCE_FIELD } from '@/lib/execution/private-tool-metadata'
 
@@ -558,6 +559,21 @@ const workflowStatusResponseSchema = z.object({
   needsRedeployment: z.boolean(),
 })
 
+const lastSuccessfulOutputSchemaFieldSchema = z.object({
+  name: z.string().min(1, 'outputSchema field name cannot be empty').max(200),
+  type: z.string().min(1).max(32),
+})
+
+const lastSuccessfulWorkflowOutputSchemaResponseSchema = z.object({
+  outputSchema: z.array(lastSuccessfulOutputSchemaFieldSchema).max(MAX_OUTPUT_SCHEMA_FIELDS),
+  warnings: z.array(z.string().min(1).max(400)).max(4),
+  found: z.boolean(),
+})
+
+export type LastSuccessfulWorkflowOutputSchema = z.output<
+  typeof lastSuccessfulWorkflowOutputSchemaResponseSchema
+>
+
 const workflowAutoLayoutResponseSchema = z.object({
   success: z.literal(true),
   message: z.string(),
@@ -905,6 +921,16 @@ export const getWorkflowStatusContract = defineRouteContract({
   response: {
     mode: 'json',
     schema: workflowStatusResponseSchema,
+  },
+})
+
+export const getLastSuccessfulWorkflowOutputSchemaContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/workflows/[id]/last-successful-output-schema',
+  params: workflowIdParamsSchema,
+  response: {
+    mode: 'json',
+    schema: lastSuccessfulWorkflowOutputSchemaResponseSchema,
   },
 })
 

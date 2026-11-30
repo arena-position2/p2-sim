@@ -327,7 +327,7 @@ export function validateInputsForBlock(
 
     // Display-only fields (e.g. webhookUrlDisplay, samplePayload) are computed or
     // static in the UI; a written value would be dead state the UI never shows.
-    if (subBlockConfig.readOnly === true) {
+    if (subBlockConfig.readOnly === true && subBlockConfig.copilotWritable !== true) {
       errors.push({
         blockId,
         blockType,

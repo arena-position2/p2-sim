@@ -1,4 +1,8 @@
+'use client'
+
 import type { ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
+import { DesktopTitleBarLane } from '@/app/_shell/desktop-title-bar'
 import { SupportFooter } from '@/app/(auth)/components'
 import { LogoShell } from '@/app/(landing)/components/logo-shell'
 
@@ -7,16 +11,28 @@ import { LogoShell } from '@/app/(landing)/components/logo-shell'
  * logo-only frame their entry/gate screens wear (chat email / password auth, the
  * embedded SSO gate, the "chat unavailable" message, and the resume gate).
  *
- * It is the shared {@link LogoShell} (light, logo-only header) plus a
- * {@link SupportFooter}. Content is full-width — gate forms center themselves;
- * the live chat UI renders a `fixed inset-0` overlay that covers this frame, and
- * voice mode is full-screen — so the frame is only ever visible on the
- * gate/message states, giving chat and resume the same chrome as the auth pages.
+ * Generated GUI apps (`/gui-apps`) skip LogoShell: AppHeader is the only top bar.
+ * Chat and resume still use LogoShell because their live UI covers this frame
+ * with a full-screen overlay.
  */
 interface InterfacesShellProps {
   children: ReactNode
 }
 
+function isGuiAppsPath(pathname: string): boolean {
+  return pathname === '/gui-apps' || pathname.startsWith('/gui-apps/')
+}
+
 export function InterfacesShell({ children }: InterfacesShellProps) {
+  const pathname = usePathname() ?? ''
+  if (isGuiAppsPath(pathname)) {
+    return (
+      <div className='light desktop-title-bar-page relative flex flex-col bg-(--bg) text-(--text-primary)'>
+        <DesktopTitleBarLane />
+        <main className='flex flex-1 flex-col'>{children}</main>
+      </div>
+    )
+  }
+
   return <LogoShell footer={<SupportFooter position='static' />}>{children}</LogoShell>
 }

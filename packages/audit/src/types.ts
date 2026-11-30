@@ -29,6 +29,10 @@ export const AuditAction = {
   CHAT_DELETED: 'chat.deleted',
   CHAT_PASSWORD_VIEWED: 'chat.password_viewed',
 
+  GENERATIVE_APP_DEPLOYED: 'generative_app.deployed',
+  GENERATIVE_APP_UPDATED: 'generative_app.updated',
+  GENERATIVE_APP_DELETED: 'generative_app.deleted',
+
   CHANGELOG_RELEASE_PUBLISHED: 'changelog_release.published',
   CHANGELOG_RELEASE_UPDATED: 'changelog_release.updated',
 
@@ -291,6 +295,7 @@ export const AuditResourceType = {
   ENVIRONMENT: 'environment',
   FILE: 'file',
   FOLDER: 'folder',
+  GENERATIVE_APP: 'generative_app',
   KNOWLEDGE_BASE: 'knowledge_base',
   MCP_SERVER: 'mcp_server',
   OAUTH: 'oauth',

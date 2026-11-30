@@ -19,4 +19,6 @@ export const workflowKeys = {
     ] as const,
   states: () => [...workflowKeys.all, 'state'] as const,
   state: (workflowId: string | undefined) => [...workflowKeys.states(), workflowId ?? ''] as const,
+  lastSuccessfulOutputSchema: (workflowId: string | undefined) =>
+    [...workflowKeys.all, 'lastSuccessfulOutputSchema', workflowId ?? ''] as const,
 }

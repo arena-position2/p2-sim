@@ -4,12 +4,17 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 import { cn, Textarea } from '@sim/emcn'
 import { ChevronsUpDown } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
+import {
+  formatBindingsForUserInputWand,
+  formatCompiledHonorForUserInputWand,
+} from '@/lib/arena-generative-ui/user-input-wand-prompt'
 import { formatDisplayText } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/formatted-text'
 import {
   maskSecretText,
@@ -109,10 +114,39 @@ export function LongInput({
   const [localContent, setLocalContent] = useState<string>('')
   const [isFocused, setIsFocused] = useState(false)
   const persistSubBlockValueRef = useRef<(value: string) => void>(() => {})
+  const [apiBindingsRaw] = useSubBlockValue(blockId, 'apiBindings', false)
+  const wandConfig = useMemo(() => {
+    const configWand = config.wandConfig
+    if (!configWand) {
+      return configWand
+    }
+    const prompt = configWand.prompt
+    const hasBindings = prompt.includes('{bindings}')
+    const hasCompiled = prompt.includes('{compiled}')
+    if (!hasBindings && !hasCompiled) {
+      return configWand
+    }
+    let nextPrompt = prompt
+    if (hasBindings) {
+      nextPrompt = nextPrompt.replaceAll(
+        '{bindings}',
+        formatBindingsForUserInputWand(apiBindingsRaw)
+      )
+    }
+    if (hasCompiled) {
+      nextPrompt = nextPrompt.replaceAll(
+        '{compiled}',
+        formatCompiledHonorForUserInputWand(localContent, apiBindingsRaw)
+      )
+    }
+    return {
+      ...configWand,
+      prompt: nextPrompt,
+    }
+  }, [apiBindingsRaw, config.wandConfig, localContent])
 
-  // Wand functionality - always call the hook unconditionally
   const wandHook = useWand({
-    wandConfig: config.wandConfig,
+    wandConfig,
     currentValue: localContent,
     onStreamStart: () => {
       // Clear the content when streaming starts
