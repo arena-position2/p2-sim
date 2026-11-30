@@ -1,0 +1,27 @@
+{
+  "uncovered": {
+    "apps/sim/app/api/tools/arena/client-updated-tasks/route.ts": 2,
+    "apps/sim/app/api/tools/arena/comments/route.ts": 3,
+    "apps/sim/app/api/tools/arena/comments-updated/route.ts": 33,
+    "apps/sim/app/api/tools/arena/conversation-summary/route.ts": 6,
+    "apps/sim/app/api/tools/arena/get-meetings/route.ts": 2,
+    "apps/sim/app/api/tools/arena/get-my-overdue-tasks/route.ts": 4,
+    "apps/sim/app/api/tools/arena/get-my-tasks/route.ts": 4,
+    "apps/sim/app/api/tools/arena/get-searched-tasks/route.ts": 2,
+    "apps/sim/app/api/tools/arena/get-token/route.ts": 16,
+    "apps/sim/app/api/tools/arena/overall-client-summary/route.ts": 32,
+    "apps/sim/app/api/tools/arena/project-summary/route.ts": 6,
+    "apps/sim/app/api/tools/arena/save-summary/route.ts": 2,
+    "apps/sim/app/api/tools/arena/tasks/route.ts": 2,
+    "apps/sim/app/api/tools/arena/tasks-updated/route.ts": 2,
+    "apps/sim/lib/arena/auth.ts": 1,
+    "apps/sim/lib/arena/resolve-caller.ts": 16,
+    "apps/sim/lib/billing/arena/env.ts": 0,
+    "apps/sim/lib/billing/arena/subscription-resolution.ts": 0,
+    "apps/sim/lib/billing/arena/usage-limit.ts": 0,
+    "apps/sim/lib/development/execution-timeout.ts": 0,
+    "apps/sim/lib/development/format-generated-app-build-errors.ts": 37,
+    "apps/sim/lib/development/validate-generated-app-structure.ts": 101,
+    "apps/sim/lib/development/arena/scaffold.ts": 6
+  }
+}
