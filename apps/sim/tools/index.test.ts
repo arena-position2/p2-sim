@@ -8044,6 +8044,19 @@ describe('Hosted Key Injection', () => {
       expect(request).toHaveBeenCalledTimes(1)
     })
 
+    it('uses the deployment env key on an Arena host that is not Sim cloud', async () => {
+      setEnvFlags({ isHosted: true, isSimCloudHosted: false, isBillingEnabled: true })
+      mockGetBYOKKey.mockResolvedValue(null)
+      mockPayerHasPaidAccess.mockResolvedValue(false)
+
+      const { result, request } = await runPaidOnlyTool()
+
+      expect(result.success).toBe(true)
+      expect(mockPayerHasPaidAccess).not.toHaveBeenCalled()
+      expect(mockRateLimiterFns.acquireKey).toHaveBeenCalledTimes(1)
+      expect(request).toHaveBeenCalledTimes(1)
+    })
+
     it('refuses the hosted key when the workspace has no payer', async () => {
       mockResolveWorkspaceBillingPayer.mockResolvedValue(null)
       mockPayerHasPaidAccess.mockResolvedValue(true)

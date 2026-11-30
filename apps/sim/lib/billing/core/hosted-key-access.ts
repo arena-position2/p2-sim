@@ -1,7 +1,7 @@
 import { resolveWorkspaceBillingPayer } from '@/lib/billing/core/attribution'
 import { payerHasPaidAccess } from '@/lib/billing/core/chat-access'
 import type { UsageUpgradePayer } from '@/lib/billing/usage-upgrade'
-import { isBillingEnabled, isHosted } from '@/lib/core/config/env-flags'
+import { isBillingEnabled, isSimCloudHosted } from '@/lib/core/config/env-flags'
 import { HttpError } from '@/lib/core/utils/http-error'
 
 /**
@@ -25,12 +25,17 @@ export class HostedKeyRequiresPaidPlanError extends HttpError {
  * with paid access ({@link payerHasPaidAccess}) may. The payer is the run's admitted attribution,
  * or the workspace's payer for a surface that carries none; a workspace without a payer, or a free
  * payer whose credit balance cannot be read, is refused.
+ *
+ * Arena hosts set `isHosted` so hosted product behavior stays on, but the keys in the env file
+ * (`OPENAI_API_KEY` and the other provider pools) belong to the deployment. Refusing them as
+ * "Sim's hosted key" blocks the agent before that pool is read. The paid-plan check applies only
+ * on Sim's cloud ({@link isSimCloudHosted}).
  */
 export async function mayUseHostedKey(
   workspaceId: string | null | undefined,
   billingAttribution?: UsageUpgradePayer
 ): Promise<boolean> {
-  if (!isHosted || !isBillingEnabled) return true
+  if (!isSimCloudHosted || !isBillingEnabled) return true
 
   let payer = billingAttribution ?? null
   if (!payer && workspaceId) {
