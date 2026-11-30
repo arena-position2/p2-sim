@@ -165,6 +165,106 @@ export const ARENA_FAILURE_MODES: ArenaFailureMode[] = [
     testFile: 'apps/sim/app/api/tools/arena/overall-client-summary/route.test.ts',
     title: 'returns an empty summary when the client has no stored run',
   },
+  {
+    id: 'generate-edit-missing-input',
+    testFile: 'apps/sim/lib/development/deploy-clients.test.ts',
+    title: 'refuses to generate or edit an app without the required input',
+  },
+  {
+    id: 'github-token-rejected',
+    testFile: 'apps/sim/lib/development/deploy-clients.test.ts',
+    title: 'refuses a GitHub repository when the token is missing or rejected',
+  },
+  {
+    id: 'vercel-deployment-not-ready',
+    testFile: 'apps/sim/lib/development/deploy-clients.test.ts',
+    title: 'ignores a deployment that is not ready for the pushed commit',
+  },
+  {
+    id: 'neon-missing-credentials',
+    testFile: 'apps/sim/lib/development/deploy-clients.test.ts',
+    title: 'refuses Neon provisioning without credentials and recognizes a Vercel-managed org',
+  },
+  {
+    id: 'unipile-post-id',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'turns a LinkedIn activity URL into the post id Unipile accepts',
+  },
+  {
+    id: 'unipile-empty-page',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'treats a Unipile page without an item list as empty and keeps the paging cursor',
+  },
+  {
+    id: 'skyvern-missing-key',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'refuses a Skyvern call when no API key is configured',
+  },
+  {
+    id: 'semrush-missing-target',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'refuses a Semrush report that has no domain or URL',
+  },
+  {
+    id: 'spyfu-rejected',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'returns the SpyFu error body when the API rejects the request',
+  },
+  {
+    id: 'figma-rejected',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'surfaces a Figma error status instead of an empty file',
+  },
+  {
+    id: 'bing-ads-rejected',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'returns a failed Bing Ads result when the query is rejected',
+  },
+  {
+    id: 'facebook-ads-rejected',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'returns a failed Facebook Ads result when the query is rejected',
+  },
+  {
+    id: 'airweave-rejected',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'returns the Airweave error detail when search is rejected',
+  },
+  {
+    id: 'p2-docs-empty-filter',
+    testFile: 'apps/sim/tools/exclusive-failure-modes.test.ts',
+    title: 'returns no team members when the P2 filter matches nobody',
+  },
+  {
+    id: 'copilot-cloud-alias',
+    testFile: 'apps/sim/local-copilot/lib/tools/delegated-failure.test.ts',
+    title: 'remaps a Cloud file-create name onto the Arena tool that can run',
+  },
+  {
+    id: 'copilot-delegated-stub',
+    testFile: 'apps/sim/local-copilot/lib/tools/delegated-failure.test.ts',
+    title: 'tells the model a delegated tool has no Arena executor',
+  },
+  {
+    id: 'copilot-sse-error',
+    testFile: 'apps/sim/local-copilot/lib/tools/delegated-failure.test.ts',
+    title: 'frames a stream error so the client sees one SSE event',
+  },
+  {
+    id: 'copilot-snapshot-delta',
+    testFile: 'apps/sim/local-copilot/lib/tools/delegated-failure.test.ts',
+    title: 'reports a workflow whose snapshot hash changed',
+  },
+  {
+    id: 'chat-email-access',
+    testFile: 'apps/sim/lib/chat/agent-email-access.test.ts',
+    title: 'grants chat access by exact email or company domain, not a public mailbox domain',
+  },
+  {
+    id: 'chat-video-redirect',
+    testFile: 'apps/sim/lib/chat/agent-email-access.test.ts',
+    title: 'adds the viewer email only on the video builder redirect',
+  },
 ]
 
 /** Source files whose added lines are ratcheted. Prompt and type-only files stay out. */
@@ -192,6 +292,26 @@ export const ARENA_CORE_COVERAGE_FILES = [
   'apps/sim/app/api/tools/arena/conversation-summary/route.ts',
   'apps/sim/app/api/tools/arena/get-token/route.ts',
   'apps/sim/app/api/tools/arena/overall-client-summary/route.ts',
+  'apps/sim/lib/development/nextjs-app-generator.ts',
+  'apps/sim/lib/development/push-generated-app-to-github.ts',
+  'apps/sim/lib/development/deploy-generated-app-to-vercel.ts',
+  'apps/sim/lib/development/provision-neon-via-api.ts',
+  'apps/sim/tools/unipile/normalize_post_path_id.ts',
+  'apps/sim/tools/unipile/parse_paged_body.ts',
+  'apps/sim/tools/skyvern/utils.ts',
+  'apps/sim/tools/semrush/query.ts',
+  'apps/sim/tools/spyfu/request.ts',
+  'apps/sim/tools/figma/get_file.ts',
+  'apps/sim/tools/bing_ads/query.ts',
+  'apps/sim/tools/facebook_ads/index.ts',
+  'apps/sim/tools/airweave/search.ts',
+  'apps/sim/tools/p2_docs/get_p2_users.ts',
+  'apps/sim/local-copilot/lib/tools/remaining-delegated-stubs.ts',
+  'apps/sim/local-copilot/lib/tools/resolve-tool-name-alias.ts',
+  'apps/sim/local-copilot/lib/context/snapshot-delta.ts',
+  'apps/sim/local-copilot/lib/agent/orchestrator.ts',
+  'apps/sim/lib/chat/agent-email-access.ts',
+  'apps/sim/lib/chat/video-agent-redirect.ts',
 ] as const
 
 export const ARENA_COVERAGE_EXCLUDES = [
