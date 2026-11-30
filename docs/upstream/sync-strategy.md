@@ -201,6 +201,16 @@ These are required Arena behavior that lives outside upstream files. A clean mer
 
 Take upstream `settings-header.tsx` and `settings-panel.tsx`. If their chrome API moves, port this shell onto the new one. Do not copy the workspace settings layout over this route.
 
+### Workspace settings nav: Subscription and Billing
+
+The workspace settings left nav hides upstream Subscription and limits Arena Billing to the organization admin. A clean merge of `settings-sidebar.tsx` will put Subscription back under General for anyone who can view billing, and will show Billing to every member. Re-apply this seam when the sync touches either filter, even if Git reports no conflict.
+
+| Piece | Keep |
+|---|---|
+| `settings-sidebar.tsx` and `use-visible-settings-navigation.ts` | Same gates in both. Upstream `billing` (label Subscription, section General) returns false for every viewer. `arena-billing` (label Billing, section Subscription) stays only when billing is enabled and `canManageWorkspaceBilling` is true: organization admin on an organization workspace, billed owner on a personal workspace. |
+| `components/settings/navigation.ts` | Keep the unified `billing` catalog entry so `/settings/billing` and the `subscription` alias still resolve, and so the account plane still has its plan page. Do not put that row back in the workspace sidebar. |
+| Direct links | A viewer who cannot manage billing and opens Billing still lands on Usage (`/settings/arena-usage`). Usage stays in the Subscription section for every member. |
+
 ### Local Copilot callers
 
 Local Copilot is its own tree, and it still calls upstream tools and modules by name. A clean merge will not show that a handler or export disappeared. Run [step 7](#7-diff-upstream-removals-arena-still-calls) on every sync, including when Git reports no conflict in these files.

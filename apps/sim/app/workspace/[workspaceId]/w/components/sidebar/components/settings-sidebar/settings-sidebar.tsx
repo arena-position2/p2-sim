@@ -26,7 +26,7 @@ import { useSettingsNavigationState } from '@/components/settings/settings-navig
 import { usePendingSettingsSelection } from '@/components/settings/use-pending-settings-selection'
 import { useSession } from '@/lib/auth/client'
 import { getSubscriptionAccessState } from '@/lib/billing/client'
-import { canViewWorkspaceBillingSettings } from '@/lib/billing/workspace-permissions'
+import { canManageWorkspaceBilling } from '@/lib/billing/workspace-permissions'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { hasBrowserAgent, hasDesktopSettings, hasTerminal } from '@/lib/desktop'
 import { isPlatformAdminEmail } from '@/lib/permissions/platform-admin-emails'
@@ -168,7 +168,18 @@ export function SettingsSidebar({
         return false
       }
 
-      if (item.id === 'billing' && !canViewWorkspaceBillingSettings(hostContext, userId)) {
+      // Arena: General → Subscription (`billing`) stays hidden for every viewer.
+      // Subscription → Billing (`arena-billing`) is only for an organization admin,
+      // or the billed owner of a personal workspace. Re-apply both gates on sync;
+      // use-visible-settings-navigation.ts must match. See sync-strategy.md.
+      if (item.id === 'billing') {
+        return false
+      }
+
+      if (
+        item.id === 'arena-billing' &&
+        !(billingEnabled && canManageWorkspaceBilling(hostContext, userId))
+      ) {
         return false
       }
 

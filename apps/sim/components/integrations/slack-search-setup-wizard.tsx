@@ -168,13 +168,13 @@ export function SlackSearchSetupWizard({
         </ChipModalHeader>
         <ChipModalBody>
           <p className='px-2 text-[var(--text-secondary)] text-sm'>
-            Add Sim Search to your Slack workspace to ask questions and get answers from your
+            Add Arena Search to your Slack workspace to ask questions and get answers from your
             connected sources.
           </p>
           <ChipModalError>
             {error?.message ??
               (!prepare.data.sharedAppId
-                ? 'Sim Search installation is unavailable. Try again.'
+                ? 'Arena Search installation is unavailable. Try again.'
                 : null)}
           </ChipModalError>
         </ChipModalBody>
@@ -251,7 +251,7 @@ export function SlackSearchSetupWizard({
           <>
             <p className='px-2 text-[var(--text-secondary)] text-sm'>
               Open Basic Information → App Credentials in the same Slack app. Copy these values,
-              then connect the app to Sim.
+              then connect the app to Arena.
             </p>
             <ChipModalField
               type='input'

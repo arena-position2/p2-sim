@@ -388,8 +388,10 @@ export const WORKSPACE_SETTINGS_GROUPS = [
 /**
  * Arena Agents billing — Subscription sidebar entry that opens the standard
  * Billing settings panel (plan, limits, invoices).
- * Sidebar visibility is gated to org admins / owners (and personal payers) via
- * `canManageWorkspaceBilling`; org members get remaining-credits stats on Usage.
+ * The workspace sidebar shows this only to an organization admin, or the billed
+ * owner of a personal workspace (`canManageWorkspaceBilling`). Org members get
+ * remaining-credits stats on Usage. General → Subscription (`billing`) stays
+ * hidden for every viewer. Re-apply both gates on upstream sync.
  */
 const arenaAgentsBilling: SettingsSectionRegistryEntry = {
   label: 'Billing',
@@ -534,6 +536,10 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
   //     workspace: { id: 'forks', group: 'enterprise', order: 10 },
   //   },
   // },
+  // Arena: this unified row is Subscription under General. The workspace
+  // sidebar hides it for every viewer. Keep that filter on sync
+  // (settings-sidebar.tsx and use-visible-settings-navigation.ts). The route
+  // and the account-plane entry stay.
   {
     label: 'Subscription',
     icon: Credit,

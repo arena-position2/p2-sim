@@ -498,7 +498,7 @@ export function SlackManagedUsersModal({
             ) : needsApp ? (
               <ChipModalField type='custom' title='Install Arena Search first'>
                 <p className='text-[var(--text-secondary)] text-sm'>
-                  Install the Sim Search app in your Slack workspace to use the bot and connect
+                  Install the Arena Search app in your Slack workspace to use the bot and connect
                   Slack accounts.
                 </p>
               </ChipModalField>
@@ -531,12 +531,12 @@ export function SlackManagedUsersModal({
                     {sharedAppInstalled
                       ? sharedAppNeedsUpdate
                         ? 'Verify member permissions. Members will need to reconnect if their app or permissions change.'
-                        : 'The Sim Search installation needs attention. Manage the app to finish setup.'
+                        : 'The Arena Search installation needs attention. Manage the app to finish setup.'
                       : 'Verify member permissions. Members will need to reconnect if their app or permissions change.'}
                   </p>
                   {selectedApp && (
                     <Chip onClick={() => setAppSetupOpen(true)} disabled={pending}>
-                      Manage Sim Search app
+                      Manage Arena Search app
                     </Chip>
                   )}
                 </ChipModalField>
@@ -625,7 +625,7 @@ export function SlackManagedUsersModal({
           {...(needsApp
             ? {
                 primaryAction: {
-                  label: 'Install Sim Search',
+                  label: 'Install Arena Search',
                   onClick: () => setAppSetupOpen(true),
                 },
               }

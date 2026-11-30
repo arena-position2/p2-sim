@@ -87,7 +87,7 @@ These exist upstream. Verify the Arena change still works, and that the original
 ### Identity and shell (P0)
 
 - [ ] Product shows Arena branding (logos, favicon, “Arena key” instead of “Sim key”, docs title P2 Agents Docs). Slack setup says Arena Bot, Arena app, and Arena Workflow Bot (not Sim Bot, Sim app, or Sim Workflow Bot). The workflow API billing header stays `X-Sim-Email`.
-- [ ] Subscription shows Usage for every member. Billing is visible only to people who can manage billing. A non-admin who opens Billing lands on Usage (`/settings/arena-usage`) and sees remaining credits. `/settings/arena-billing` renders the billing panel, not a heading with an empty body. Organization → Insights (`/settings/usage`) stays limited to org admins on an enterprise plan, or the self-hosted usage-monitoring flag.
+- [ ] General does not show Subscription for any user, including an organization admin. Subscription shows Usage for every member. Billing under Subscription is visible only to an organization admin, or the billed owner of a personal workspace. A non-admin who opens Billing lands on Usage (`/settings/arena-usage`) and sees remaining credits. `/settings/arena-billing` renders the billing panel, not a heading with an empty body. Organization → Insights (`/settings/usage`) stays limited to org admins on an enterprise plan, or the self-hosted usage-monitoring flag.
 - [ ] A user with no saved theme loads light mode. Dark mode still applies when chosen. In dark mode, the workflow editor env-var dropdown, tag dropdown, and messages-input popover use dark surfaces and readable text.
 - [ ] “Back to Arena agents” returns to the Arena hub.
 - [ ] Help menu stays hidden.

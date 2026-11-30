@@ -61,7 +61,7 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
   const { config: permissionConfig } = usePermissionConfig()
   const forkingAvailable = useForkingAvailable(workspaceId)
   const { canAdmin: canAdminWorkspace } = useUserPermissionsContext()
-  const { hosted } = useDeploymentShape()
+  const { hosted, billingEnabled } = useDeploymentShape()
 
   const userId = session?.user?.id
   const isOrgAdminOrOwner = hostContext.viewer.isHostOrganizationAdmin
@@ -95,9 +95,10 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
         return false
       }
 
-      // Arena billing is the workspace Subscription entry. Upstream `billing`
-      // stays routable for account-plane links and is omitted from this sidebar
-      // so managers see one Billing row, matching version-6-main.
+      // Arena: General → Subscription (`billing`) stays hidden for every viewer.
+      // The route stays resolvable. Subscription → Billing (`arena-billing`) is
+      // only for an organization admin, or the billed owner of a personal
+      // workspace. settings-sidebar.tsx duplicates this — keep both on sync.
       if (item.id === 'billing') {
         return false
       }
@@ -110,7 +111,10 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
         return false
       }
 
-      if (item.id === 'arena-billing' && !canManageWorkspaceBilling(hostContext, userId)) {
+      if (
+        item.id === 'arena-billing' &&
+        !(billingEnabled && canManageWorkspaceBilling(hostContext, userId))
+      ) {
         return false
       }
 
@@ -212,5 +216,6 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
     canAdminWorkspace,
     desktopSurfaces,
     hosted,
+    billingEnabled,
   ])
 }
