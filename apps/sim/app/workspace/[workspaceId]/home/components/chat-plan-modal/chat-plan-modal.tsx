@@ -13,41 +13,69 @@ import { CHAT_PLAN_REQUIRED_UPGRADE } from '@/lib/billing/chat-plan'
 import { rememberSettingsReturnUrl } from '@/lib/navigation/settings-return'
 import { usePlanUpgradeLink } from '@/app/workspace/[workspaceId]/home/hooks/use-plan-upgrade-link'
 import { useOptionalWorkspaceHostContext } from '@/app/workspace/[workspaceId]/providers/workspace-host-provider'
+import { useWorkspaceUsageGate } from '@/hooks/queries/workspace-usage'
 import { useChatPlanModalStore } from '@/stores/modals/chat-plan/store'
 
+const USAGE_LIMIT_FALLBACK =
+  "You've reached your usage limit. Please upgrade your plan to continue."
+
 /**
- * Answers a send the workspace's plan refuses: Chat is on paid plans, with the way to upgrade
- * for a viewer who may, and who to ask for one who may not. Render it once per workspace shell;
- * leaving the shell closes it, so a refusal never reopens in the next workspace or organization.
+ * Answers a send the workspace refuses: a plan that does not include Chat, or an allowance
+ * that is used up. Render it once per workspace shell; leaving the shell closes it, so a
+ * refusal never reopens in the next workspace or organization.
  */
 export function ChatPlanModal() {
-  const workspaceId = useOptionalWorkspaceHostContext()?.workspace.id
+  const host = useOptionalWorkspaceHostContext()
+  const workspaceId = host?.workspace.id
   const isOpen = useChatPlanModalStore((state) => state.workspaceId === workspaceId)
   const close = useChatPlanModalStore((state) => state.close)
+  const usageGate = useWorkspaceUsageGate(workspaceId)
+  const creditsExceeded = usageGate.data?.isExceeded === true
+  const title = creditsExceeded ? 'Usage limit reached' : 'Paid Plan Required'
 
   useEffect(() => close, [close])
 
   return (
-    <ChipModal
-      open={isOpen}
-      onOpenChange={(open) => !open && close()}
-      srTitle='Paid Plan Required'
-      size='sm'
-    >
-      <ChatPlanModalContent onClose={close} />
+    <ChipModal open={isOpen} onOpenChange={(open) => !open && close()} srTitle={title} size='sm'>
+      <ChatPlanModalContent
+        onClose={close}
+        title={title}
+        creditsExceeded={creditsExceeded}
+        message={usageGate.data?.message ?? null}
+        paid={host?.ownerBilling.isPaid === true}
+      />
     </ChipModal>
   )
 }
 
 interface ChatPlanModalContentProps {
   onClose: () => void
+  title: string
+  creditsExceeded: boolean
+  message: string | null
+  paid: boolean
 }
 
-/** Mounted only while the modal shows, so a closed modal reads no session or billing context. */
-function ChatPlanModalContent({ onClose }: ChatPlanModalContentProps) {
+/** The upgrade action for the refusal this shell is showing. */
+function ChatPlanModalContent({
+  onClose,
+  title,
+  creditsExceeded,
+  message,
+  paid,
+}: ChatPlanModalContentProps) {
   const router = useRouter()
+  const upgradeInput = creditsExceeded
+    ? {
+        reason: 'usage_limit' as const,
+        action: paid ? ('increase_limit' as const) : ('upgrade_plan' as const),
+      }
+    : CHAT_PLAN_REQUIRED_UPGRADE
   const { href, opensInNewTab, buttonLabel, canManageBilling, unavailableMessage } =
-    usePlanUpgradeLink(CHAT_PLAN_REQUIRED_UPGRADE)
+    usePlanUpgradeLink(upgradeInput)
+  const body = creditsExceeded
+    ? (message ?? USAGE_LIMIT_FALLBACK)
+    : CHAT_PLAN_REQUIRED_UPGRADE.message
 
   const upgrade = () => {
     onClose()
@@ -61,10 +89,10 @@ function ChatPlanModalContent({ onClose }: ChatPlanModalContentProps) {
 
   return (
     <>
-      <ChipModalHeader onClose={onClose}>Paid Plan Required</ChipModalHeader>
+      <ChipModalHeader onClose={onClose}>{title}</ChipModalHeader>
       <ChipModalBody>
         <ChipModalDescription>
-          {CHAT_PLAN_REQUIRED_UPGRADE.message}
+          {body}
           {!canManageBilling && ` ${unavailableMessage}`}
         </ChipModalDescription>
       </ChipModalBody>

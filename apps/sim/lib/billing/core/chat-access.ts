@@ -1,5 +1,6 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { isArenaBilling } from '@/lib/billing/arena/env'
 import { getCreditBalanceForEntity } from '@/lib/billing/credits/balance'
 import { isFree } from '@/lib/billing/plan-helpers'
 import type { UsageUpgradePayer } from '@/lib/billing/usage-upgrade'
@@ -48,13 +49,18 @@ export async function payerHasPaidAccess(
 }
 
 /**
- * Whether a payer may use Chat (talking to Sim): {@link payerHasPaidAccess}, since every turn
- * spends hosted model credits, admitting a payer whose balance cannot be read.
+ * Whether a payer may use Chat.
+ *
+ * Arena billing does not withhold Chat for a free plan. Included credits are the usage
+ * allowance, and the usage check that follows this verdict refuses a turn once that allowance
+ * is used up. A deployment that is not on Arena billing uses {@link payerHasPaidAccess}: a
+ * hosted free plan needs prepaid credits, and a balance that cannot be read still admits.
  *
  * This is the single verdict behind every Chat plan gate: run admission, chat titles, scheduled
  * job dispatch, Copilot key admission, and the workspace host context the composer reads, so the
  * composer never offers a send that admission will refuse.
  */
 export function payerHasChatAccess(payer: UsageUpgradePayer): Promise<boolean> {
+  if (isArenaBilling()) return Promise.resolve(true)
   return payerHasPaidAccess(payer, { onBalanceUnavailable: 'admit' })
 }

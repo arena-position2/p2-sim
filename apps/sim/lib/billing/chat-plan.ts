@@ -10,5 +10,5 @@ export const CHAT_PLAN_REQUIRED_REASON = 'plan_required' as const
 export const CHAT_PLAN_REQUIRED_UPGRADE = {
   reason: CHAT_PLAN_REQUIRED_REASON,
   action: 'upgrade_plan',
-  message: 'Chat is included on paid plans. Upgrade your plan to talk to Sim.',
+  message: 'Chat requires a paid plan. Upgrade your plan to continue.',
 } as const

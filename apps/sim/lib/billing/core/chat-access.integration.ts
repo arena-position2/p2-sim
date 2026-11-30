@@ -1,15 +1,24 @@
 /**
- * The Chat plan verdict against real PostgreSQL credit balances: a hosted free payer is refused
- * Chat until it holds prepaid credits, on both the organization and personal balance paths, and a
- * paid payer is admitted without a balance.
+ * The Chat plan verdict against real PostgreSQL credit balances: with Arena billing off, a hosted
+ * free payer is refused Chat until it holds prepaid credits, on both the organization and personal
+ * balance paths, and a paid payer is admitted without a balance. Arena billing admits a free payer
+ * with a zero prepaid balance; included credits are enforced by the usage check, not this gate.
  */
 import { db } from '@sim/db'
 import { organization, user, userStats } from '@sim/db/schema'
 import { envFlagsMock } from '@sim/testing/mocks/env-flags.mock'
 import { generateId } from '@sim/utils/id'
 import { eq, inArray } from 'drizzle-orm'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { payerHasChatAccess } from '@/lib/billing/core/chat-access'
+
+const { mockIsArenaBilling } = vi.hoisted(() => ({
+  mockIsArenaBilling: vi.fn(() => false),
+}))
+
+vi.mock('@/lib/billing/arena/env', () => ({
+  isArenaBilling: mockIsArenaBilling,
+}))
 
 vi.mock('@/lib/core/config/env-flags', () => ({
   ...envFlagsMock,
@@ -51,6 +60,11 @@ afterAll(async () => {
 })
 
 describe('payerHasChatAccess', () => {
+  beforeEach(() => {
+    mockIsArenaBilling.mockReset()
+    mockIsArenaBilling.mockReturnValue(false)
+  })
+
   it('refuses a free organization payer until it holds prepaid credits', async () => {
     const organizationId = await createOrganization()
     const payer = {
@@ -80,6 +94,18 @@ describe('payerHasChatAccess', () => {
     await db.update(userStats).set({ creditBalance: '10' }).where(eq(userStats.userId, userId))
 
     expect(await payerHasChatAccess(payer)).toBe(true)
+  })
+
+  it('admits a free payer with no prepaid balance when Arena billing is on', async () => {
+    mockIsArenaBilling.mockReturnValue(true)
+    const userId = await createUser()
+
+    expect(
+      await payerHasChatAccess({
+        billingEntity: { type: 'user', id: userId },
+        payerSubscription: { plan: 'free' },
+      })
+    ).toBe(true)
   })
 
   it('admits a paid payer that holds no credits', async () => {
