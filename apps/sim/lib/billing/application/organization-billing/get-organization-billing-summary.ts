@@ -3,6 +3,10 @@ import { organization, subscription as subscriptionTable } from '@sim/db/schema'
 import { desc, eq } from 'drizzle-orm'
 import { defineAuthorizedOrganizationBillingUseCase } from '@/lib/billing/application/organization-billing/authorized-organization-billing-use-case'
 import { organizationBillingOperations } from '@/lib/billing/application/organization-billing/operations'
+import {
+  type OrganizationSubscriptionPresentationState,
+  presentOrganizationSubscription,
+} from '@/lib/billing/arena/billing-presenter'
 import { getOrganizationSubscription, getPlanPricing } from '@/lib/billing/core/billing'
 import {
   getOrganizationBillingBlockState,
@@ -12,7 +16,7 @@ import { resolveSubscriptionUsagePeriodOrDefault } from '@/lib/billing/core/repo
 import { resolveBillingInterval } from '@/lib/billing/core/subscription'
 import { getBillingPeriodUsageCost } from '@/lib/billing/core/usage-log'
 import { computeWeeklyRefreshConsumed } from '@/lib/billing/credits/weekly-refresh'
-import { getPlanWeeklyRefreshDollars, isEnterprise, isPaid } from '@/lib/billing/plan-helpers'
+import { getPlanWeeklyRefreshDollars, isEnterprise } from '@/lib/billing/plan-helpers'
 import { getEffectiveSeats } from '@/lib/billing/subscriptions/utils'
 import { toDecimal, toNumber } from '@/lib/billing/utils/decimal'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
@@ -23,7 +27,7 @@ export interface OrganizationBillingSummaryInput {
 
 export interface OrganizationBillingSummaryResult {
   organizationId: string
-  subscriptionState: 'active' | 'free' | 'lapsed'
+  subscriptionState: OrganizationSubscriptionPresentationState
   subscriptionPlan: string
   subscriptionStatus: string | null
   creditBalance: number
@@ -91,16 +95,22 @@ export const getOrganizationBillingSummary = defineAuthorizedOrganizationBilling
     }
 
     const latestSubscription = latestSubscriptionRows[0] ?? null
-    const activeSubscription =
-      entitledSubscription && isPaid(entitledSubscription.plan) ? entitledSubscription : null
-    const freeSubscription =
-      entitledSubscription && !isPaid(entitledSubscription.plan) ? entitledSubscription : null
-    const lapsedSubscription =
-      !entitledSubscription && latestSubscription && isPaid(latestSubscription.plan)
-        ? latestSubscription
-        : null
-    const displayedSubscription = activeSubscription ?? freeSubscription ?? lapsedSubscription
-    const subscriptionState = activeSubscription ? 'active' : lapsedSubscription ? 'lapsed' : 'free'
+    const { subscriptionState, displayedSubscription: displayedSummary } =
+      presentOrganizationSubscription({
+        entitledSubscription: entitledSubscription
+          ? { plan: entitledSubscription.plan, status: entitledSubscription.status }
+          : null,
+        latestSubscription: latestSubscription
+          ? { plan: latestSubscription.plan, status: latestSubscription.status }
+          : null,
+      })
+    const displayedSubscription =
+      entitledSubscription?.plan === displayedSummary?.plan
+        ? entitledSubscription
+        : latestSubscription?.plan === displayedSummary?.plan
+          ? latestSubscription
+          : (entitledSubscription ?? latestSubscription)
+
     const billingPeriod = entitledSubscription
       ? resolveSubscriptionUsagePeriodOrDefault(entitledSubscription)
       : null
