@@ -212,6 +212,7 @@ import {
   resolveMandatoryFollowUps,
   sortToolCallsForExecution,
 } from '@/local-copilot/lib/tools/format-tool-result'
+import { createCopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
 import { isWorkflowScopedDelegatedTool } from '@/local-copilot/lib/tools/mothership-delegated-tool-defs'
 import {
   isParallelReadTool,
@@ -860,6 +861,7 @@ export async function* runLocalCopilotAgent(
     structuredContext,
     selectedBlockId: params.selectedBlockId,
     lastUserMessage: userTurnText,
+    imageGenerationBudget: createCopilotImageGenerationBudget(userTurnText),
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),
     readVfsPaths: new Set(),

@@ -32,6 +32,7 @@ import {
   SEPARATE_DRAFT_RECIPIENTS_KEY,
 } from '@/local-copilot/lib/tools/enrich-integration-params'
 import { ensureStartReservedInputFormatInEditOperations } from '@/local-copilot/lib/tools/ensure-start-reserved-input-format'
+import type { CopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
 import { injectWorkspaceEnvApiKeyIfNeeded } from '@/local-copilot/lib/tools/inject-workspace-env-api-key'
 import {
   executeManageCustomTool,
@@ -153,6 +154,11 @@ export interface ToolExecutionContext {
   selectedBlockId?: string
   /** Latest user message — used to preserve variation counts for generate_image. */
   lastUserMessage?: string
+  /**
+   * Shared image-count reservation for this user turn. `{ ...toolCtx }` copies
+   * keep the same object so parallel generate_image calls cannot each take a full set.
+   */
+  imageGenerationBudget?: CopilotImageGenerationBudget
   /** Optional live-status callback for long-running tools (fire-and-forget). */
   onProgress?: (message: string) => void
   /**

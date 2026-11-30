@@ -12,6 +12,10 @@ import {
   readResponseToBufferWithLimit,
 } from '@/lib/core/utils/stream-limits'
 import { MAX_IMAGES_TO_GENERATE } from '@/lib/image-generation/constants'
+import {
+  IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE,
+  promptForOutputImage,
+} from '@/lib/image-generation/output-prompt'
 import { resolveImageGenerationCount } from '@/lib/image-generation/resolve-image-count.server'
 import { MAX_MEDIA_BYTES } from '@/lib/media/falai'
 import {
@@ -58,6 +62,11 @@ interface GenerateImageArgs {
       mimeType?: string
     }>
   }
+  /**
+   * Turn budget reserved by Copilot before this call. Caps the fan-out.
+   * Zero means the requested images were already reserved.
+   */
+  maxImages?: number
 }
 
 interface GenerateImageResult {
@@ -193,6 +202,14 @@ export const generateImageServerTool: BaseServerTool<GenerateImageArgs, Generate
       return { success: false, message: 'prompt is required' }
     }
 
+    if (typeof params.maxImages === 'number' && params.maxImages <= 0) {
+      return {
+        success: true,
+        message: IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE,
+        files: [],
+      }
+    }
+
     try {
       const outputFiles = params.outputs?.files ?? []
       for (const outputFile of outputFiles) {
@@ -261,7 +278,18 @@ export const generateImageServerTool: BaseServerTool<GenerateImageArgs, Generate
       })
 
       const generatedFiles: NonNullable<GenerateImageResult['files']> = []
-      const count = Math.min(MAX_IMAGES_TO_GENERATE, Math.max(1, imageCount))
+      const resolvedCount = Math.min(MAX_IMAGES_TO_GENERATE, Math.max(1, imageCount))
+      const count =
+        typeof params.maxImages === 'number' && Number.isFinite(params.maxImages)
+          ? Math.min(resolvedCount, Math.max(0, Math.floor(params.maxImages)))
+          : resolvedCount
+      if (count <= 0) {
+        return {
+          success: true,
+          message: IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE,
+          files: [],
+        }
+      }
       // Reference images were asserted opaque-egress-safe above, so the prompt
       // is the only secret-bearing input these files can inherit. Recording its
       // provenance is what keeps the written file readable by the model later:
@@ -277,7 +305,11 @@ export const generateImageServerTool: BaseServerTool<GenerateImageArgs, Generate
         : { status: 'unknown' as const }
 
       for (let index = 0; index < count; index++) {
-        const promptForImage = singleImagePrompts?.[index] || singleImagePrompt || prompt
+        const promptForImage = promptForOutputImage(
+          singleImagePrompts?.[index] || singleImagePrompt || prompt,
+          index,
+          count
+        )
         const response = await ai.models.generateContent({
           model: NANO_BANANA_MODEL,
           contents: [
