@@ -485,6 +485,24 @@ describe('generated image chat markdown', () => {
     expect(generatedImageChatMarkdown([record])).toBe('![diagram.png](files/diagram.png)')
     expect(synthesizeAssistantSummaryFromTools([record])).toBe('![diagram.png](files/diagram.png)')
   })
+
+  it('quotes every saved image when the workspace path contains a space', () => {
+    const record: ToolTurnRecord = {
+      name: 'generate_image',
+      success: true,
+      result: {
+        vfsPath: 'files/Agent Outputs/cat-v2.png',
+        files: [
+          { vfsPath: 'files/Agent Outputs/cat-v2.png' },
+          { vfsPath: 'files/Agent Outputs/cat-v3.png' },
+        ],
+      },
+    }
+
+    expect(generatedImageChatMarkdown([record])).toBe(
+      '![cat-v2.png](<files/Agent Outputs/cat-v2.png>)\n\n![cat-v3.png](<files/Agent Outputs/cat-v3.png>)'
+    )
+  })
 })
 
 describe('synthesizeAssistantSummaryFromTools discovery-only', () => {

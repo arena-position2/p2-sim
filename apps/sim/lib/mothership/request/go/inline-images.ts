@@ -1,7 +1,10 @@
 import { createLogger } from '@sim/logger'
 import { materializeStreamImage } from '@/lib/mothership/chat/application/inline-images'
 import { isInlineFileReference } from '@/lib/mothership/chat/inline-image-reference'
-import { collectMarkdownImageSources } from '@/lib/mothership/chat/markdown-images'
+import {
+  collectMarkdownImageSources,
+  repairMarkdownImageDestinations,
+} from '@/lib/mothership/chat/markdown-images'
 import type {
   ExecutionContext,
   StreamEvent,
@@ -32,7 +35,9 @@ export async function prepareStreamImages(
   )
     return
   if (attempted.size >= MAX_INLINE_IMAGES_PER_TURN) return
-  const content = context.accumulatedContent + (event.type === 'text' ? event.payload.text : '')
+  const content = repairMarkdownImageDestinations(
+    context.accumulatedContent + (event.type === 'text' ? event.payload.text : '')
+  )
   if (!content.includes('![')) return
   const sources = collectMarkdownImageSources(content)
   for (const reference of sources) {

@@ -39,6 +39,7 @@ import {
   inlineChatImageUrl,
   isInlineFileReference,
 } from '@/lib/mothership/chat/inline-image-reference'
+import { repairMarkdownImageDestinations } from '@/lib/mothership/chat/markdown-images'
 import { decodeVfsSegmentSafe } from '@/lib/vfs/path'
 import { inter } from '@/app/_styles/fonts/inter/inter'
 import { useChatSurface } from '@/app/workspace/[workspaceId]/home/components/chat-surface-context'
@@ -651,7 +652,10 @@ function ChatContentInner({
   const onWorkspaceResourceSelectRef = useRef(onWorkspaceResourceSelect)
   onWorkspaceResourceSelectRef.current = onWorkspaceResourceSelect
 
-  const displayContent = useMemo(() => sanitizeChatDisplayContent(content), [content])
+  const displayContent = useMemo(
+    () => sanitizeChatDisplayContent(repairMarkdownImageDestinations(content)),
+    [content]
+  )
   /**
    * Parse the full unsmoothed string. Pacing the reveal *before* tag extraction
    * made a trailing `<options>…</options>` look incomplete for hundreds of ms
