@@ -1,8 +1,15 @@
 import { db } from '@sim/db'
-import { chat, user } from '@sim/db/schema'
+import {
+  chat,
+  user,
+  workflow,
+  workflowExecutionLogs,
+  workflowExecutionSnapshots,
+} from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { generateId } from '@sim/utils/id'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { recordUsage, stableEventKey } from '@/lib/billing/core/usage-log'
@@ -47,7 +54,9 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
 /**
  * POST /api/usage/ad-agent
  *
- * Records one Fal call from the Ad Creative app into usage_log.
+ * Records one Fal call from the Ad Creative app into usage_log attributed to the
+ * Ad Generator workflow in Generic Agents (same Arena Usage → By Workflow rollup
+ * ABM uses). Creates a matching workflow_execution_logs row so runs/credits show.
  * Auth is `x-api-key: INTERNAL_API_SECRET`. A repeated request id writes nothing again.
  */
 export const POST = withRouteHandler(async (request: NextRequest) => {
@@ -62,7 +71,8 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   const email = readString(body.email).toLowerCase()
   const endpointId = readString(body.endpointId)
   const requestId = readString(body.requestId)
-  const workspaceId = readString(body.workspaceId)
+  const bodyWorkspaceId = readString(body.workspaceId)
+  const bodyWorkflowId = readString(body.workflowId)
   if (!email.includes('@') || endpointId === '' || requestId === '') {
     return NextResponse.json(
       { error: 'email, endpointId, and requestId are required.' },
@@ -79,6 +89,14 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     return NextResponse.json({ error: 'User not found.' }, { status: 404 })
   }
 
+  const attribution = await resolveAdAgentAttribution(bodyWorkspaceId, bodyWorkflowId)
+  if (!attribution) {
+    return NextResponse.json(
+      { error: 'Ad Creative agent deployment was not found for usage attribution.' },
+      { status: 404 }
+    )
+  }
+
   let apiKey: string
   try {
     apiKey = getFalApiKey()
@@ -91,14 +109,49 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     const pricing = await getFalAICostMetadata({ apiKey, endpointId, requestId })
     const rawCost = pricing.costDollars
     const cost = rawCost * FALAI_HOSTED_KEY_MARKUP_MULTIPLIER
+    const executionId = `ad-agent:${requestId}`
+    const now = new Date()
+
+    const stateSnapshotId = await ensureAdAgentSnapshot(attribution.workflowId)
+    await db
+      .insert(workflowExecutionLogs)
+      .values({
+        id: generateId(),
+        workflowId: attribution.workflowId,
+        workspaceId: attribution.workspaceId,
+        executionId,
+        stateSnapshotId,
+        level: 'info',
+        status: 'completed',
+        trigger: 'api',
+        startedAt: now,
+        endedAt: now,
+        totalDurationMs: 0,
+        executionData: {
+          source: 'ad-agent',
+          endpointId,
+          requestId,
+          email,
+        },
+        costTotal: cost.toString(),
+        userId: person.id,
+        actorUserId: person.id,
+        actorType: 'api_key',
+        chatId: attribution.chatId,
+        rootExecutionId: executionId,
+        initialInput: endpointId,
+      })
+      .onConflictDoNothing({ target: workflowExecutionLogs.executionId })
 
     await recordUsage({
       userId: person.id,
-      ...(workspaceId !== '' ? { workspaceId } : {}),
+      workspaceId: attribution.workspaceId,
+      workflowId: attribution.workflowId,
+      executionId,
       entries: [
         {
           category: 'tool',
-          source: 'api-tool',
+          source: 'workflow',
           description: endpointId,
           cost,
           rawCost,
@@ -118,12 +171,21 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
             endpointId,
             pricingSource: pricing.source,
             email,
+            attributedFrom: 'ad-agent',
           },
         },
       ],
     })
 
-    return NextResponse.json({ ok: true, userId: person.id, rawCost, cost })
+    return NextResponse.json({
+      ok: true,
+      userId: person.id,
+      rawCost,
+      cost,
+      workspaceId: attribution.workspaceId,
+      workflowId: attribution.workflowId,
+      executionId,
+    })
   } catch (error) {
     logger.error('Failed to record ad-agent usage', { email, endpointId, requestId, error })
     return NextResponse.json(
@@ -132,6 +194,69 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     )
   }
 })
+
+async function resolveAdAgentAttribution(
+  bodyWorkspaceId: string,
+  bodyWorkflowId: string
+): Promise<{ workspaceId: string; workflowId: string; chatId: string | null } | null> {
+  const rows = await db
+    .select({
+      chatId: chat.id,
+      workflowId: chat.workflowId,
+      redirectUrl: chat.redirectUrl,
+      workspaceId: workflow.workspaceId,
+    })
+    .from(chat)
+    .innerJoin(workflow, eq(workflow.id, chat.workflowId))
+    .where(and(eq(chat.isActive, true), isNull(chat.archivedAt), eq(chat.deploymentType, 'app')))
+
+  const agent = rows.find((row) => isAdCreativeAgentUrl(row.redirectUrl))
+  const workspaceId = bodyWorkspaceId || agent?.workspaceId || ''
+  const workflowId = bodyWorkflowId || agent?.workflowId || ''
+  if (!workspaceId || !workflowId) return null
+
+  return {
+    workspaceId,
+    workflowId,
+    chatId: agent?.chatId ?? null,
+  }
+}
+
+/** Reuse the latest workflow snapshot, or insert a slim one for attribution-only runs. */
+async function ensureAdAgentSnapshot(workflowId: string): Promise<string> {
+  const [existing] = await db
+    .select({ id: workflowExecutionSnapshots.id })
+    .from(workflowExecutionSnapshots)
+    .where(eq(workflowExecutionSnapshots.workflowId, workflowId))
+    .orderBy(desc(workflowExecutionSnapshots.createdAt))
+    .limit(1)
+  if (existing) return existing.id
+
+  const id = generateId()
+  const stateHash = `ad-agent-attribution:${workflowId}`
+  try {
+    await db.insert(workflowExecutionSnapshots).values({
+      id,
+      workflowId,
+      stateHash,
+      stateData: { source: 'ad-agent', blocks: {} },
+    })
+    return id
+  } catch (error) {
+    const [retry] = await db
+      .select({ id: workflowExecutionSnapshots.id })
+      .from(workflowExecutionSnapshots)
+      .where(
+        and(
+          eq(workflowExecutionSnapshots.workflowId, workflowId),
+          eq(workflowExecutionSnapshots.stateHash, stateHash)
+        )
+      )
+      .limit(1)
+    if (retry) return retry.id
+    throw error
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
