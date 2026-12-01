@@ -211,6 +211,7 @@ import {
 } from '@/app/(interfaces)/gui-apps/[identifier]/gui-host-widgets'
 import { MarkdownText } from '@/app/(interfaces)/gui-apps/[identifier]/markdown-text'
 import { useGenerativeAppHostState } from '@/app/(interfaces)/gui-apps/generative-app-host-state'
+import { safeHref } from '@/app/(interfaces)/gui-apps/safe-href'
 import {
   asGuiFormFiles,
   GUI_BOUND_EMPTY_CLASS as BOUND_EMPTY_CLASS,
@@ -793,8 +794,8 @@ function ScalarValue({
   if (typeof value === 'number' && Number.isFinite(value)) {
     return <>{formatBoundDisplay(String(value), format, { nowMs })}</>
   }
-  if (typeof value === 'string' && looksLikeHttpUrl(value)) {
-    const href = value.trim()
+  const href = typeof value === 'string' && looksLikeHttpUrl(value) ? safeHref(value) : undefined
+  if (href) {
     return (
       <a
         href={href}
@@ -1067,7 +1068,7 @@ function RefetchBusyChrome({ busy }: { busy: boolean }) {
   return (
     <p
       data-testid='refetch-busy'
-      className='flex items-center gap-1.5 text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'
+      className='text-(length:--gui-label-size,12px) flex items-center gap-1.5 text-(--gui-text-muted,#575a66)'
     >
       <Loader2 className='size-3 animate-spin' aria-hidden />
       Updating
@@ -1266,7 +1267,7 @@ function StateTable({
       style={style}
     >
       <RefetchBusyChrome busy={Boolean(busy)} />
-      <table className='w-full border-collapse text-left text-(length:--gui-body-size,16px) leading-(--gui-body-leading,24px)'>
+      <table className='text-(length:--gui-body-size,16px) w-full border-collapse text-left leading-(--gui-body-leading,24px)'>
         {columnDefs.length > 0 ? (
           <thead>
             <tr className={GUI_TABLE_HEADER_ROW_CLASS}>
@@ -1410,11 +1411,11 @@ function StateKeyValue({
   return (
     <dl
       aria-busy={busy || undefined}
-      className='grid w-full grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-6 gap-y-3 text-(length:--gui-body-size,16px) leading-(--gui-body-leading,24px)'
+      className='text-(length:--gui-body-size,16px) grid w-full grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-6 gap-y-3 leading-(--gui-body-leading,24px)'
     >
       {pairs.map(([key, value]) => (
         <Fragment key={key}>
-          <dt className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
+          <dt className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
             {key}
           </dt>
           <dd className='min-w-0 text-(--gui-text,#2c2d33)'>
@@ -1858,7 +1859,7 @@ function CatalogTabs({
             onClick={() => onNavigate(item.path)}
             onKeyDown={(event) => focusTab(event, index, event.key)}
             className={cn(
-              '-mb-px border-b-2 px-4 py-2.5 text-(length:--gui-body-size,16px)',
+              '-mb-px text-(length:--gui-body-size,16px) border-b-2 px-4 py-2.5',
               isActive
                 ? 'border-(--gui-brand,#1a73e8) font-medium text-(--gui-brand,#1a73e8)'
                 : 'border-transparent text-(--gui-text-muted,#575a66) hover:text-(--gui-text,#2c2d33)'
@@ -1884,13 +1885,14 @@ function CatalogImage({
   height?: string
 }) {
   const [failed, setFailed] = useState(false)
-  if (!src || failed) {
+  const safeSrc = safeHref(src)
+  if (!safeSrc || failed) {
     return (
       <div
         data-testid='image-fallback'
         role={alt ? 'img' : undefined}
         aria-label={alt || undefined}
-        className='flex min-h-16 items-center justify-center bg-(--gui-canvas,#f7f8f9) text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'
+        className='text-(length:--gui-label-size,12px) flex min-h-16 items-center justify-center bg-(--gui-canvas,#f7f8f9) text-(--gui-text-muted,#575a66)'
       >
         {alt}
       </div>
@@ -1898,7 +1900,7 @@ function CatalogImage({
   }
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={alt}
       width={width}
       height={height}
@@ -2511,7 +2513,7 @@ export function SpecRenderer({
           chrome.id && !chrome.nested ? childIds.filter((id) => id !== chrome.id) : childIds
         return (
           <div
-            className='relative min-h-full bg-(--gui-canvas,#f7f8f9) text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) leading-(--gui-body-leading,24px)'
+            className='text-(length:--gui-body-size,16px) relative min-h-full bg-(--gui-canvas,#f7f8f9) text-(--gui-text,#2c2d33) leading-(--gui-body-leading,24px)'
             style={styleFromProps(props)}
           >
             {chromeNode}
@@ -2761,7 +2763,7 @@ export function SpecRenderer({
               <div className='flex min-w-0 items-center gap-2.5'>
                 <ArenaAppHeaderLogo />
                 {title ? (
-                  <p className='truncate font-semibold text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) leading-(--gui-body-leading,24px)'>
+                  <p className='text-(length:--gui-body-size,16px) truncate font-semibold text-(--gui-text,#2c2d33) leading-(--gui-body-leading,24px)'>
                     {title}
                   </p>
                 ) : null}
@@ -2796,7 +2798,7 @@ export function SpecRenderer({
             )}
           >
             {kicker ? (
-              <p className='font-medium text-(length:--gui-label-size,12px) text-(--gui-brand,#1a73e8)'>
+              <p className='text-(length:--gui-label-size,12px) font-medium text-(--gui-brand,#1a73e8)'>
                 {kicker}
               </p>
             ) : null}
@@ -2804,7 +2806,7 @@ export function SpecRenderer({
             {subtitle ? (
               <p
                 className={cn(
-                  'max-w-(--gui-measure,40rem) text-(length:--gui-body-size,16px) text-(--gui-text-muted,#575a66) leading-normal',
+                  'text-(length:--gui-body-size,16px) max-w-(--gui-measure,40rem) text-(--gui-text-muted,#575a66) leading-normal',
                   isCenter && 'mx-auto'
                 )}
               >
@@ -3377,7 +3379,7 @@ export function SpecRenderer({
             style={styleFromProps(props)}
           >
             <RefetchBusyChrome busy={refetching} />
-            <span className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
+            <span className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
               {asString(props.label)}
             </span>
             <div className='flex flex-wrap items-baseline gap-2'>
@@ -3423,7 +3425,7 @@ export function SpecRenderer({
           >
             <RefetchBusyChrome busy={sparklineBusy} />
             {label ? (
-              <span className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+              <span className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66)'>
                 {label}
               </span>
             ) : null}
@@ -3484,7 +3486,7 @@ export function SpecRenderer({
             ) : (
               <CatalogIcon name='inbox' well='circle' />
             )}
-            <p className='font-semibold text-(length:--gui-title-size,24px) text-(--gui-text,#2c2d33) leading-(--gui-title-leading,32px)'>
+            <p className='text-(length:--gui-title-size,24px) font-semibold text-(--gui-text,#2c2d33) leading-(--gui-title-leading,32px)'>
               {asString(props.title)}
             </p>
             {asString(props.body) ? (
@@ -3594,7 +3596,7 @@ export function SpecRenderer({
               <AvatarView {...avatar} />
               <div className='flex min-w-0 flex-1 flex-col gap-2'>
                 <div className='flex flex-wrap items-center gap-2'>
-                  <h2 className='font-semibold text-(length:--gui-title-size,24px) text-(--gui-text,#2c2d33) leading-(--gui-title-leading,32px)'>
+                  <h2 className='text-(length:--gui-title-size,24px) font-semibold text-(--gui-text,#2c2d33) leading-(--gui-title-leading,32px)'>
                     {asString(props.title)}
                   </h2>
                   {asString(props.badge) ? (
@@ -3609,7 +3611,7 @@ export function SpecRenderer({
                   ) : null}
                 </div>
                 {asString(props.description) ? (
-                  <p className='max-w-(--gui-measure,40rem) text-(length:--gui-body-size,16px) text-(--gui-text-muted,#575a66) leading-normal'>
+                  <p className='text-(length:--gui-body-size,16px) max-w-(--gui-measure,40rem) text-(--gui-text-muted,#575a66) leading-normal'>
                     {asString(props.description)}
                   </p>
                 ) : null}
@@ -3677,11 +3679,11 @@ export function SpecRenderer({
               onClick={() => toggleDisclosure(rowKey, defaultOpen)}
             >
               <span className='min-w-0 flex-1'>
-                <span className='block font-medium text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) leading-(--gui-body-leading,24px)'>
+                <span className='text-(length:--gui-body-size,16px) block font-medium text-(--gui-text,#2c2d33) leading-(--gui-body-leading,24px)'>
                   {title}
                 </span>
                 {subtitle ? (
-                  <span className='mt-0.5 block text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+                  <span className='text-(length:--gui-label-size,12px) mt-0.5 block text-(--gui-text-muted,#575a66)'>
                     {subtitle}
                   </span>
                 ) : null}
@@ -3692,7 +3694,7 @@ export function SpecRenderer({
               />
             </button>
             {open ? (
-              <div className='pb-3 text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) leading-normal'>
+              <div className='text-(length:--gui-body-size,16px) pb-3 text-(--gui-text,#2c2d33) leading-normal'>
                 {bodyIds.map((childId) => (
                   <Fragment key={childId}>
                     {renderNode(childId, scope, childWithinForm, nextFormActionId, childWithinCard)}
@@ -3716,7 +3718,7 @@ export function SpecRenderer({
                 <h2
                   title={title}
                   className={cn(
-                    'line-clamp-2 min-w-0 wrap-break-word font-semibold text-(--gui-text,#2c2d33)',
+                    'wrap-break-word line-clamp-2 min-w-0 font-semibold text-(--gui-text,#2c2d33)',
                     scope ? CARD_TITLE_ITEM_CLASS : CARD_TITLE_FEATURED_CLASS
                   )}
                 >
@@ -3724,12 +3726,12 @@ export function SpecRenderer({
                 </h2>
               ) : null}
               {subtitle ? (
-                <p className='min-w-0 truncate text-(length:--gui-body-size,16px) text-(--gui-text-muted,#575a66) leading-(--gui-body-leading,24px)'>
+                <p className='text-(length:--gui-body-size,16px) min-w-0 truncate text-(--gui-text-muted,#575a66) leading-(--gui-body-leading,24px)'>
                   {subtitle}
                 </p>
               ) : null}
               {description ? (
-                <p className='line-clamp-3 text-(length:--gui-body-size,16px) text-(--gui-text-muted,#575a66) leading-(--gui-body-leading,24px)'>
+                <p className='text-(length:--gui-body-size,16px) line-clamp-3 text-(--gui-text-muted,#575a66) leading-(--gui-body-leading,24px)'>
                   {description}
                 </p>
               ) : null}
@@ -3751,7 +3753,7 @@ export function SpecRenderer({
             {footerText ? (
               <div
                 data-testid='card-footer'
-                className='border-(--gui-border,#e2e3e5) border-t pt-4 text-(length:--gui-caption-size,12px) text-(--gui-text-muted,#575a66) leading-(--gui-caption-leading,20px)'
+                className='text-(length:--gui-caption-size,12px) border-(--gui-border,#e2e3e5) border-t pt-4 text-(--gui-text-muted,#575a66) leading-(--gui-caption-leading,20px)'
               >
                 {footerText}
               </div>
@@ -4515,7 +4517,8 @@ export function SpecRenderer({
         )
       }
       case 'Button': {
-        const href = asString(props.href)
+        const rawHref = asString(props.href)
+        const href = safeHref(rawHref)
         const navigateTo = asString(props.navigateTo)
         const actionId = asString(props.actionId)
         const setValue = asString(props.setValue)
@@ -4533,6 +4536,13 @@ export function SpecRenderer({
             >
               <RoleLabel label={asString(props.label)} />
             </a>
+          )
+        }
+        if (rawHref) {
+          return (
+            <span className={className} style={styleFromProps(props)}>
+              <RoleLabel label={asString(props.label)} />
+            </span>
           )
         }
         const actionBusy = controlPending(actionId)
@@ -4632,17 +4642,21 @@ export function SpecRenderer({
         return (
           <button
             type='button'
-            className='inline-flex items-center gap-1 font-medium text-(length:--gui-body-size,16px) text-(--gui-brand,#1a73e8) underline-offset-2 hover:text-(--gui-brand-hover,#155cba) hover:underline'
+            className='text-(length:--gui-body-size,16px) inline-flex items-center gap-1 font-medium text-(--gui-brand,#1a73e8) underline-offset-2 hover:text-(--gui-brand-hover,#155cba) hover:underline'
             title={asString(props.label) || undefined}
             onClick={() => requestNavigate(asString(props.to))}
           >
             <RoleLabel label={asString(props.label)} />
           </button>
         )
-      case 'Link':
+      case 'Link': {
+        const href = safeHref(asString(props.href))
+        if (!href) {
+          return <span style={styleFromProps(props)}>{asString(props.label)}</span>
+        }
         return (
           <a
-            href={asString(props.href)}
+            href={href}
             className='font-medium text-(--gui-brand,#1a73e8) underline-offset-2 hover:text-(--gui-brand-hover,#155cba) hover:underline'
             style={styleFromProps(props)}
             rel='noreferrer'
@@ -4650,6 +4664,7 @@ export function SpecRenderer({
             {asString(props.label)}
           </a>
         )
+      }
       case 'Image':
         return (
           <CatalogImage
@@ -4705,7 +4720,18 @@ export function SpecRenderer({
           </li>
         )
       default:
-        return <div>{children}</div>
+        return (
+          <div
+            data-testid='unknown-catalog-type'
+            role='status'
+            className='text-(length:--gui-label-size,12px) rounded-md border border-(--gui-border,#e2e3e5) bg-(--gui-canvas,#f7f8f9) px-3 py-2 text-(--gui-text-muted,#575a66)'
+          >
+            {element.type
+              ? `This page uses ${element.type}, which this version of the app cannot show.`
+              : null}
+            {children}
+          </div>
+        )
     }
   }
 

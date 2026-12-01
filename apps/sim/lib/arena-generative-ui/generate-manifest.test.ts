@@ -106,6 +106,7 @@ vi.mock('@/lib/arena-generative-ui/critique-manifest', () => ({
       .join('\n'),
 }))
 
+import type { ArenaGenerativeBlockApp } from '@/lib/arena-generative-ui/blocks/schema'
 import { CHATGPT_WEATHER_DASHBOARD_BRIEF } from '@/lib/arena-generative-ui/chatgpt-weather-brief.fixture'
 import {
   EDIT_PRESERVATION_INSTRUCTION,
@@ -127,6 +128,10 @@ import {
   twoPageManifest,
   twoPageResultsSpec,
 } from '@/lib/arena-generative-ui/two-page-app.fixture'
+import type {
+  ArenaGenerativeApiBinding,
+  ArenaGenerativeAppManifest,
+} from '@/lib/arena-generative-ui/types'
 import {
   GENERATOR_OMITTED_PAGES_ERROR,
   validateArenaGenerativeManifest,
@@ -1658,7 +1663,7 @@ describe('generateArenaGenerativeManifest', () => {
       { key: 'list_places', label: 'Places', kind: 'http' as const },
     ]
 
-    it('lists every remaining host-critic issue after repair turns are spent', async () => {
+    it('does not spend a model repair turn on host-critic chrome', async () => {
       mockCreateAnthropicMessage.mockResolvedValue(
         textMessage(
           JSON.stringify({
@@ -1674,76 +1679,8 @@ describe('generateArenaGenerativeManifest', () => {
         apiBindings: duplicateOnLoadBindings,
       })
 
-      expect(result.success).toBe(false)
-      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(MAX_REPAIR_ATTEMPTS + 1)
-      expect(result.error).toContain(
-        `Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`
-      )
-      expect(result.error).toContain('share API key')
-      expect(result.error).toContain('What you can do:')
-      expect(result.error).toContain('one actionId per API job')
-    })
-
-    it('repairs a host-critic defect through the existing validation loop', async () => {
-      mockCreateAnthropicMessage
-        .mockResolvedValueOnce(
-          textMessage(
-            JSON.stringify({
-              title: 'Lead qualifier',
-              content: 'ok',
-              manifest: duplicateOnLoadManifest(),
-            })
-          )
-        )
-        .mockResolvedValueOnce(textMessage(validReply))
-
-      const result = await generateArenaGenerativeManifest({
-        userInput: 'Lead qualifier.',
-        apiBindings: duplicateOnLoadBindings,
-      })
-
       expect(result.success).toBe(true)
-      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(2)
-      const repairTurn = mockCreateAnthropicMessage.mock.calls[1]?.[1].messages.at(-1) as {
-        role: string
-        content: string
-      }
-      expect(repairTurn.role).toBe('user')
-      expect(repairTurn.content).toContain('failed validation')
-      expect(repairTurn.content).toContain('1. ')
-      expect(repairTurn.content).toContain('Fix every numbered issue')
-      expect(repairTurn.content).toContain('share API key')
-      expect(result.content).toBe('ok')
-    })
-
-    it('sends every host-critic issue from the first spec in one repair turn', async () => {
-      mockCreateAnthropicMessage
-        .mockResolvedValueOnce(
-          textMessage(
-            JSON.stringify({
-              title: 'Lead qualifier',
-              content: 'ok',
-              manifest: duplicateOnLoadManifest(),
-            })
-          )
-        )
-        .mockResolvedValueOnce(textMessage(validReply))
-
-      const result = await generateArenaGenerativeManifest({
-        userInput: 'Lead qualifier.',
-        apiBindings: duplicateOnLoadBindings,
-      })
-
-      expect(result.success).toBe(true)
-      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(2)
-      const repairTurn = mockCreateAnthropicMessage.mock.calls[1]?.[1].messages.at(-1) as {
-        role: string
-        content: string
-      }
-      expect(repairTurn.content).toContain('1. ')
-      expect(repairTurn.content).toContain('2. ')
-      expect(repairTurn.content).toContain('share API key')
-      expect(repairTurn.content).toContain('Fix every numbered issue')
+      expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(1)
       expect(result.content).toBe('ok')
     })
 
@@ -2161,5 +2098,283 @@ describe('generateArenaGenerativeManifest', () => {
     expect(result.error).toContain('Locked plan does not match its composition')
     expect(mockCreateAnthropicMessage).not.toHaveBeenCalled()
     expect(mockPlanBrief).not.toHaveBeenCalled()
+  })
+})
+
+describe('generateArenaGenerativeManifest block generation', () => {
+  const leadBindings: ArenaGenerativeApiBinding[] = [
+    {
+      key: 'qualify_lead',
+      label: 'Qualify',
+      kind: 'workflow',
+      workflowId: 'wf-bound',
+      inputSchema: [
+        { name: 'name', type: 'string' },
+        { name: 'email', type: 'string' },
+      ],
+      outputSchema: [
+        { name: 'score', type: 'number' },
+        { name: 'tier', type: 'string' },
+      ],
+    },
+  ]
+
+  function leadBrief(resultsArchetype: 'results' | 'workflow' = 'results') {
+    return {
+      title: 'Lead qualifier',
+      purpose: 'Score leads',
+      audience: 'Sales',
+      complexity: 'simple' as const,
+      archetype: 'task' as const,
+      entryPath: 'home',
+      pages: [
+        {
+          path: 'home',
+          title: 'Form',
+          purpose: 'Capture',
+          data: 'cta',
+          archetype: 'task' as const,
+          actions: [],
+          capabilities: [],
+        },
+        {
+          path: 'results',
+          title: 'Score',
+          purpose: 'Report',
+          data: 'cta',
+          archetype: resultsArchetype,
+          actions: [],
+          capabilities: [],
+        },
+      ],
+      actions: [],
+      capabilities: [],
+      processing: [],
+    }
+  }
+
+  const leadBlocks = {
+    title: 'Lead qualifier',
+    entryPath: 'home',
+    pages: [
+      {
+        path: 'home',
+        title: 'Form',
+        archetype: 'task',
+        sections: [
+          { kind: 'hero', title: 'Qualify a lead' },
+          {
+            kind: 'actionForm',
+            action: 'qualify_lead',
+            submitLabel: 'Score lead',
+            onSuccess: 'navigate:results',
+          },
+        ],
+      },
+      {
+        path: 'results',
+        title: 'Score',
+        archetype: 'results',
+        sections: [{ kind: 'resultView', action: 'qualify_lead', layout: 'keyValue' }],
+      },
+    ],
+  }
+
+  function toolMessage(input: unknown, id = 'tool-1') {
+    return {
+      content: [{ type: 'tool_use' as const, id, name: 'emit_block_app', input }],
+    }
+  }
+
+  const legacyManifest: ArenaGenerativeAppManifest = {
+    entryPath: 'home',
+    pages: {
+      home: {
+        title: 'Form',
+        path: 'home',
+        spec: {
+          root: 'page',
+          elements: {
+            page: { type: 'Page', props: { title: 'Form' }, children: ['form'] },
+            form: {
+              type: 'Form',
+              props: { actionId: 'submit_lead' },
+              children: ['name', 'email', 'go'],
+            },
+            name: { type: 'TextInput', props: { name: 'name', label: 'Name' }, children: [] },
+            email: { type: 'TextInput', props: { name: 'email', label: 'Email' }, children: [] },
+            go: { type: 'SubmitButton', props: { label: 'Score' }, children: [] },
+          },
+        },
+      },
+      results: {
+        title: 'Score',
+        path: 'results',
+        spec: {
+          root: 'page',
+          elements: {
+            page: { type: 'Page', props: { title: 'Score' }, children: ['score', 'tier'] },
+            score: { type: 'DataText', props: { statePath: 'score' }, children: [] },
+            tier: { type: 'DataText', props: { statePath: 'tier' }, children: [] },
+          },
+        },
+      },
+    },
+    actions: {
+      submit_lead: { apiKey: 'qualify_lead', onSuccess: { navigate: 'results' } },
+    },
+  }
+
+  beforeEach(() => {
+    mockPlanBrief.mockResolvedValue({ brief: null })
+    mockAnalyzeIntent.mockResolvedValue({ intent: null })
+  })
+
+  it('compiles a covered brief from one block reply and keeps the blocks', async () => {
+    mockCreateAnthropicMessage.mockResolvedValue(toolMessage(leadBlocks))
+
+    const result = await generateArenaGenerativeManifest({
+      userInput: '',
+      apiBindings: leadBindings,
+      lockedStructuredBrief: leadBrief(),
+      blockGeneration: true,
+    })
+
+    expect(result.success).toBe(true)
+    expect(result.generator).toBe('blocks')
+    expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(1)
+    expect(mockCreateAnthropicMessage.mock.calls[0]?.[1]?.tool_choice).toEqual({
+      type: 'tool',
+      name: 'emit_block_app',
+    })
+    expect(result.manifest?.blocks?.pages.map((page) => page.path)).toEqual(['home', 'results'])
+    expect(result.manifest?.actions.submit_qualify_lead?.onSuccess?.navigate).toBe('results')
+  })
+
+  it('repairs an invalid block reply in the same conversation', async () => {
+    mockCreateAnthropicMessage
+      .mockResolvedValueOnce(
+        toolMessage({ ...leadBlocks, pages: [leadBlocks.pages[0]] }, 'tool-bad')
+      )
+      .mockResolvedValueOnce(toolMessage(leadBlocks, 'tool-good'))
+
+    const result = await generateArenaGenerativeManifest({
+      userInput: '',
+      apiBindings: leadBindings,
+      lockedStructuredBrief: leadBrief(),
+      blockGeneration: true,
+    })
+
+    expect(result.generator).toBe('blocks')
+    const repairTurn = mockCreateAnthropicMessage.mock.calls[1]?.[1]?.messages?.at(-1)
+    expect(repairTurn?.content?.[0]).toMatchObject({
+      type: 'tool_result',
+      tool_use_id: 'tool-bad',
+      is_error: true,
+    })
+  })
+
+  it('falls back to the legacy generator with a warning when blocks never validate', async () => {
+    const unknownAction = {
+      ...leadBlocks,
+      pages: leadBlocks.pages.map((page) => ({
+        ...page,
+        sections: page.sections.map((section) =>
+          'action' in section ? { ...section, action: 'missing_binding' } : section
+        ),
+      })),
+    }
+    mockCreateAnthropicMessage
+      .mockResolvedValueOnce(toolMessage(unknownAction))
+      .mockResolvedValueOnce(toolMessage(unknownAction))
+      .mockResolvedValueOnce(
+        textMessage(JSON.stringify({ title: 'Lead qualifier', manifest: legacyManifest }))
+      )
+
+    const result = await generateArenaGenerativeManifest({
+      userInput: '',
+      apiBindings: leadBindings,
+      lockedStructuredBrief: leadBrief(),
+      blockGeneration: true,
+    })
+
+    expect(result.success).toBe(true)
+    expect(result.generator).toBe('legacy')
+    expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(3)
+    expect(result.generateWarnings?.map((warning) => warning.code)).toContain('blocks-fallback')
+  })
+
+  it('keeps a brief the blocks do not cover on the legacy generator', async () => {
+    mockCreateAnthropicMessage.mockResolvedValue(
+      textMessage(JSON.stringify({ title: 'Lead qualifier', manifest: legacyManifest }))
+    )
+
+    const result = await generateArenaGenerativeManifest({
+      userInput: '',
+      apiBindings: leadBindings,
+      lockedStructuredBrief: leadBrief('workflow'),
+      blockGeneration: true,
+    })
+
+    expect(result.generator).toBe('legacy')
+    expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(1)
+    expect(mockCreateAnthropicMessage.mock.calls[0]?.[1]?.tools).toBeUndefined()
+  })
+
+  it('edits a block draft as blocks', async () => {
+    const edited = {
+      ...leadBlocks,
+      pages: [
+        {
+          ...leadBlocks.pages[0],
+          sections: [
+            { kind: 'hero', title: 'Score a lead' },
+            ...leadBlocks.pages[0].sections.slice(1),
+          ],
+        },
+        leadBlocks.pages[1],
+      ],
+    }
+    mockCreateAnthropicMessage.mockResolvedValue(toolMessage(edited))
+
+    const result = await generateArenaGenerativeManifest({
+      userInput: 'Change the heading to Score a lead',
+      apiBindings: leadBindings,
+      existingManifest: { ...legacyManifest, blocks: leadBlocks as ArenaGenerativeBlockApp },
+      existingStructuredBrief: leadBrief(),
+      blockGeneration: true,
+    })
+
+    expect(result.generator).toBe('blocks')
+    expect(mockCreateAnthropicMessage.mock.calls[0]?.[1]?.messages?.[0]?.content).toContain(
+      'Current blocks:'
+    )
+    expect(result.manifest?.blocks?.pages[0]?.sections[0]).toEqual({
+      kind: 'hero',
+      title: 'Score a lead',
+    })
+  })
+
+  it('drops stale blocks when the legacy generator edits a block draft', async () => {
+    mockCreateAnthropicMessage.mockResolvedValue(
+      textMessage(JSON.stringify({ title: 'Lead qualifier', manifest: legacyManifest }))
+    )
+
+    const result = await generateArenaGenerativeManifest({
+      userInput: 'Change the heading to Score a lead',
+      apiBindings: leadBindings,
+      existingManifest: { ...legacyManifest, blocks: leadBlocks as ArenaGenerativeBlockApp },
+    })
+
+    expect(result.generator).toBe('legacy')
+    expect(result.manifest?.blocks).toBeUndefined()
+    const prompts = mockCreateAnthropicMessage.mock.calls.map((call) =>
+      JSON.stringify(call[1]?.messages)
+    )
+    expect(prompts.some((prompt) => prompt.includes('Existing manifest'))).toBe(true)
+    for (const prompt of prompts) {
+      expect(prompt).not.toContain('emit_block_app')
+      expect(prompt).not.toContain('\\"blocks\\"')
+    }
   })
 })

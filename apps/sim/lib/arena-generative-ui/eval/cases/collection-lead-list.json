@@ -1,0 +1,25 @@
+{
+  "id": "collection-lead-list",
+  "seed": "multi-page-app.fixture",
+  "brief": "Leads list. On arrival, load every lead into a searchable table with name, score, and status. Clicking a row opens a detail page for that lead.",
+  "bindings": [
+    {
+      "key": "load_leads",
+      "label": "Leads",
+      "kind": "workflow",
+      "workflowId": "wf-leads",
+      "outputSchema": [
+        { "name": "leads", "type": "array" },
+        { "name": "leads[].id", "type": "string" },
+        { "name": "leads[].name", "type": "string" },
+        { "name": "leads[].score", "type": "number" },
+        { "name": "leads[].status", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["load_leads"],
+    "fields": []
+  }
+}

@@ -758,6 +758,19 @@ function planIdentityKeys(plan: BindingLayoutPlan): string[] {
   return keys
 }
 
+/**
+ * Required host keys of `plan` that no element of `manifest` binds yet. The
+ * block compiler uses this to append a view for data the blocks left out,
+ * instead of spending a model repair turn on it.
+ */
+export function unboundRequiredHostKeys(
+  manifest: ArenaGenerativeAppManifest,
+  plan: BindingLayoutPlan
+): string[] {
+  if (!planHasStructuredSchema(plan)) return []
+  return missingRequiredHostKeys(plan, collectBoundDisplayKeys(manifest))
+}
+
 function missingRequiredHostKeys(plan: BindingLayoutPlan, bound: Set<string>): string[] {
   const missing: string[] = []
   for (const collection of plan.collections) {
@@ -777,10 +790,11 @@ function missingRequiredHostKeys(plan: BindingLayoutPlan, bound: Set<string>): s
   for (const key of plan.recordKeys) {
     if (!bound.has(key)) missing.push(key)
   }
-  if (plan.stringFieldNames.length > 0) {
-    const hasString = plan.stringFieldNames.some((name) => bound.has(name))
+  const displayStrings = plan.stringFieldNames.filter((name) => !HOST_RESERVED_ROOTS.has(name))
+  if (displayStrings.length > 0) {
+    const hasString = displayStrings.some((name) => bound.has(name))
     if (!hasString && !bound.has('content')) {
-      missing.push(plan.stringFieldNames[0] ?? 'content')
+      missing.push(displayStrings[0] ?? 'content')
     }
   } else if (plan.hostKeys.includes('content') && !bound.has('content')) {
     missing.push('content')

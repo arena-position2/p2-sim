@@ -1,0 +1,32 @@
+{
+  "id": "collection-analysis-history",
+  "seed": "synthetic",
+  "brief": "Keyword analysis tool with history. One page runs a new analysis for a keyword. A History page lists past runs by keyword and date; opening a run shows its report.",
+  "bindings": [
+    {
+      "key": "run_analysis",
+      "label": "Run analysis",
+      "kind": "workflow",
+      "workflowId": "wf-analysis",
+      "inputSchema": [{ "name": "keyword", "type": "string" }],
+      "outputSchema": [{ "name": "report", "type": "string" }]
+    },
+    {
+      "key": "run_history",
+      "label": "History",
+      "kind": "workflow",
+      "workflowId": "wf-history",
+      "outputSchema": [
+        { "name": "history", "type": "array" },
+        { "name": "history[].keyword", "type": "string" },
+        { "name": "history[].createdAt", "type": "string" },
+        { "name": "history[].output", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["run_analysis", "run_history"],
+    "fields": ["keyword"]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "dashboard-finance",
+  "seed": "synthetic",
+  "brief": "Finance overview for founders. Cash balance and monthly burn as KPIs, then expenses by category as a bar chart and a table.",
+  "bindings": [
+    {
+      "key": "load_finance",
+      "label": "Load finance",
+      "kind": "workflow",
+      "workflowId": "wf-finance",
+      "outputSchema": [
+        { "name": "cash_balance", "type": "number" },
+        { "name": "burn_rate", "type": "number" },
+        { "name": "expenses", "type": "array" },
+        { "name": "expenses[].category", "type": "string" },
+        { "name": "expenses[].amount", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "dashboard",
+    "actions": ["load_finance"],
+    "fields": []
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "collection-job-search",
+  "seed": "synthetic",
+  "brief": "Job search. Enter a keyword and a location, then browse matching jobs as cards with title, company, location, and salary.",
+  "bindings": [
+    {
+      "key": "search_jobs",
+      "label": "Search jobs",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/jobs" },
+      "inputSchema": [
+        { "name": "keyword", "type": "string" },
+        { "name": "location", "type": "string" }
+      ],
+      "outputSchema": [
+        { "name": "jobs", "type": "array" },
+        { "name": "jobs[].title", "type": "string" },
+        { "name": "jobs[].company", "type": "string" },
+        { "name": "jobs[].location", "type": "string" },
+        { "name": "jobs[].salary", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["search_jobs"],
+    "fields": ["keyword", "location"]
+  }
+}

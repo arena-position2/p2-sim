@@ -150,7 +150,7 @@ export function PreviewAuthorNotes({
                   screenshotMatchNotes={screenshotMatchNotes}
                 />
               ) : (
-                <pre className='whitespace-pre-wrap wrap-break-word font-sans'>
+                <pre className='wrap-break-word whitespace-pre-wrap font-sans'>
                   {editInstructions}
                 </pre>
               )}
@@ -194,7 +194,7 @@ function WarningsBody({
     <div className='flex flex-col gap-4'>
       {adoptedChanges.length > 0 ? (
         <section>
-          <h3 className='mb-2 font-medium text-xs uppercase tracking-wide text-(--gui-text-muted,#8a8d99)'>
+          <h3 className='mb-2 font-medium text-(--gui-text-muted,#8a8d99) text-xs uppercase tracking-wide'>
             Changes we applied
           </h3>
           <ul className='flex flex-col gap-3'>
@@ -215,7 +215,7 @@ function WarningsBody({
       ) : null}
       {generateWarnings.length > 0 ? (
         <section>
-          <h3 className='mb-2 font-medium text-xs uppercase tracking-wide text-(--gui-text-muted,#8a8d99)'>
+          <h3 className='mb-2 font-medium text-(--gui-text-muted,#8a8d99) text-xs uppercase tracking-wide'>
             Generate fallbacks
           </h3>
           <ul className='flex list-disc flex-col gap-1 pl-4'>
@@ -227,10 +227,10 @@ function WarningsBody({
       ) : null}
       {screenshot ? (
         <section>
-          <h3 className='mb-2 font-medium text-xs uppercase tracking-wide text-(--gui-text-muted,#8a8d99)'>
+          <h3 className='mb-2 font-medium text-(--gui-text-muted,#8a8d99) text-xs uppercase tracking-wide'>
             Screenshot
           </h3>
-          <p className='whitespace-pre-wrap wrap-break-word'>{screenshot}</p>
+          <p className='wrap-break-word whitespace-pre-wrap'>{screenshot}</p>
         </section>
       ) : null}
     </div>

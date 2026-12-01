@@ -2,17 +2,18 @@ import type { Spec } from '@json-render/core'
 import { omit } from '@sim/utils/object'
 import { parseShowWhen } from '@/lib/arena-generative-ui/form-fields'
 import { stripHostOwnedChrome } from '@/lib/arena-generative-ui/strip-host-owned-chrome'
-import type {
-  ArenaGenerativeApiBinding,
-  ArenaGenerativeAppManifest,
-  ArenaGenerativePageManifest,
-} from '@/lib/arena-generative-ui/types'
 import {
+  ARENA_GENERATIVE_CATALOG_VERSION,
   ARENA_GENERATIVE_SELECTED_ID_KEY,
+  type ArenaGenerativeApiBinding,
+  type ArenaGenerativeAppManifest,
+  type ArenaGenerativePageManifest,
+  manifestWithoutCompiled,
   specHasSamePageSelectItem,
   splitNavTarget,
 } from '@/lib/arena-generative-ui/types'
 import { UX_DEFAULTS } from '@/lib/arena-generative-ui/ux-defaults'
+import { applyWaitEstimateFromBrief } from '@/lib/arena-generative-ui/wait-estimate'
 
 export type ArenaGenerativeAsyncKind = 'query' | 'mutation' | 'longRunning'
 
@@ -945,6 +946,26 @@ function applyEmptyCopy(spec: Spec, emptyCopy: string | undefined): Spec {
   return changed ? withElements(spec, elements) : spec
 }
 
+/**
+ * Compiles chrome onto a copy of the manifest and stores it on `compiled`.
+ * Call this at draft save and publish. Readers use `compiled` instead of
+ * compiling again on each page request.
+ */
+export function attachCompiledUx(
+  manifest: ArenaGenerativeAppManifest,
+  bindings: ArenaGenerativeApiBinding[] = [],
+  briefs: Array<string | undefined> = []
+): ArenaGenerativeAppManifest {
+  const source = manifestWithoutCompiled(manifest)
+  const stamped = applyWaitEstimateFromBrief(source, ...briefs)
+  const compiled = compileGenerativeUx(stamped.manifest, bindings)
+  return {
+    ...stamped.manifest,
+    catalogVersion: ARENA_GENERATIVE_CATALOG_VERSION,
+    compiled,
+  }
+}
+
 export function compileGenerativeUx(
   manifest: ArenaGenerativeAppManifest,
   bindings: ArenaGenerativeApiBinding[] = []
@@ -1012,6 +1033,8 @@ export function compiledPageFromManifest(
   bindings: ArenaGenerativeApiBinding[],
   path: string
 ): ArenaGenerativePageManifest | undefined {
+  const stored = manifest.compiled?.pages[path]
+  if (stored) return stored
   if (!manifest.pages[path]) return undefined
-  return compileGenerativeUx(manifest, bindings).pages[path]
+  return compileGenerativeUx(manifestWithoutCompiled(manifest), bindings).pages[path]
 }

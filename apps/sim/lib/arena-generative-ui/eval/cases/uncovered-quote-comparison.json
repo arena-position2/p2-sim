@@ -1,0 +1,25 @@
+{
+  "id": "uncovered-quote-comparison",
+  "seed": "synthetic",
+  "brief": "Insurance quote comparison. Enter age and zip code, then compare quotes from several carriers side by side with premium and deductible.",
+  "bindings": [
+    {
+      "key": "get_quotes",
+      "label": "Get quotes",
+      "kind": "http",
+      "http": { "method": "POST", "url": "https://api.example.com/quotes" },
+      "inputSchema": [{ "name": "age", "type": "number" }, { "name": "zip", "type": "string" }],
+      "outputSchema": [
+        { "name": "quotes", "type": "array" },
+        { "name": "quotes[].carrier", "type": "string" },
+        { "name": "quotes[].premium", "type": "number" },
+        { "name": "quotes[].deductible", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "results",
+    "actions": ["get_quotes"],
+    "fields": ["age", "zip"]
+  }
+}

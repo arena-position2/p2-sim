@@ -1,0 +1,25 @@
+{
+  "id": "task-email-drafter-stream",
+  "seed": "synthetic",
+  "brief": "Email drafter. Enter the recipient, the topic, and a tone; the draft streams in below the form as it is written.",
+  "bindings": [
+    {
+      "key": "draft_email",
+      "label": "Draft email",
+      "kind": "workflow",
+      "workflowId": "wf-draft",
+      "stream": true,
+      "inputSchema": [
+        { "name": "recipient", "type": "string" },
+        { "name": "topic", "type": "string" },
+        { "name": "tone", "type": "string" }
+      ],
+      "outputHint": "Hi Sam,\n\nThanks for the call yesterday..."
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["draft_email"],
+    "fields": ["recipient", "topic", "tone"]
+  }
+}

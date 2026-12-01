@@ -1,0 +1,28 @@
+{
+  "id": "uncovered-company-profile",
+  "seed": "synthetic",
+  "brief": "Company profile page. Look up a company by domain and show its logo, description, headcount, funding, and key people.",
+  "bindings": [
+    {
+      "key": "lookup_company",
+      "label": "Lookup company",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/company" },
+      "inputSchema": [{ "name": "domain", "type": "string" }],
+      "outputSchema": [
+        { "name": "name", "type": "string" },
+        { "name": "description", "type": "string" },
+        { "name": "headcount", "type": "number" },
+        { "name": "funding", "type": "number" },
+        { "name": "people", "type": "array" },
+        { "name": "people[].name", "type": "string" },
+        { "name": "people[].title", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "detail",
+    "actions": ["lookup_company"],
+    "fields": ["domain"]
+  }
+}

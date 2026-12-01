@@ -62,7 +62,9 @@ export function pageSummariesFromManifest(manifest: ArenaGenerativeAppManifest) 
 }
 
 export function toDeployedAppConfig(deployment: DeployedAppRecord) {
-  const { uxPlan } = compileGenerativeUx(deployment.manifest, deployment.apiBindings)
+  const uxPlan =
+    deployment.manifest.compiled?.uxPlan ??
+    compileGenerativeUx(deployment.manifest, deployment.apiBindings).uxPlan
   return {
     id: deployment.id,
     title: deployment.title,

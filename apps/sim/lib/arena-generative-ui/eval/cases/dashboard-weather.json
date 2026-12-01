@@ -1,0 +1,30 @@
+{
+  "id": "dashboard-weather",
+  "seed": "chatgpt-weather-brief.fixture",
+  "brief": "Build a professional weather dashboard. Search a city, then show current temperature and humidity, an hourly temperature chart, and a 7-day forecast table with min and max.",
+  "bindings": [
+    {
+      "key": "get_forecast",
+      "label": "Get forecast",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/forecast" },
+      "inputSchema": [{ "name": "city", "type": "string" }],
+      "outputSchema": [
+        { "name": "temperature", "type": "number" },
+        { "name": "humidity", "type": "number" },
+        { "name": "hourly", "type": "array" },
+        { "name": "hourly[].time", "type": "string" },
+        { "name": "hourly[].temp", "type": "number" },
+        { "name": "daily", "type": "array" },
+        { "name": "daily[].date", "type": "string" },
+        { "name": "daily[].min", "type": "number" },
+        { "name": "daily[].max", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "dashboard",
+    "actions": ["get_forecast"],
+    "fields": ["city"]
+  }
+}

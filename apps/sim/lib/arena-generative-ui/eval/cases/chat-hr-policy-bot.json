@@ -1,0 +1,25 @@
+{
+  "id": "chat-hr-policy-bot",
+  "seed": "synthetic",
+  "brief": "HR policy assistant. Employees ask about leave, benefits, and expenses in a chat.",
+  "bindings": [
+    {
+      "key": "hr_chat",
+      "label": "HR chat",
+      "kind": "workflow",
+      "workflowId": "wf-hr",
+      "stream": true,
+      "chatProtocol": { "input": true, "conversationId": true },
+      "inputSchema": [
+        { "name": "input", "type": "string" },
+        { "name": "conversationId", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["hr_chat"],
+    "fields": [],
+    "chat": true
+  }
+}

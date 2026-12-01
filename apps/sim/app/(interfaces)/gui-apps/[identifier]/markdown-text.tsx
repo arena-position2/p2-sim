@@ -2,66 +2,59 @@
 
 import type { CSSProperties, HTMLAttributes } from 'react'
 import { Streamdown } from 'streamdown'
+import { safeHref } from '@/app/(interfaces)/gui-apps/safe-href'
 import 'streamdown/styles.css'
 
 const HEADING = 'text-(--gui-text,#2c2d33)'
 const BODY = 'text-(--gui-text,#2c2d33)'
 const META = 'text-(--gui-text-muted,#575a66)'
 
-function safeHref(href: string | undefined): string | undefined {
-  if (!href) return undefined
-  const trimmed = href.trim()
-  const lower = trimmed.toLowerCase()
-  if (lower.startsWith('javascript:') || lower.startsWith('data:')) return undefined
-  return trimmed
-}
-
 const COMPONENTS = {
   p: ({ children }: HTMLAttributes<HTMLParagraphElement>) => (
     <p
-      className={`mb-2 text-(length:--gui-body-size,16px) leading-(--gui-body-leading,24px) last:mb-0 ${BODY}`}
+      className={`text-(length:--gui-body-size,16px) mb-2 leading-(--gui-body-leading,24px) last:mb-0 ${BODY}`}
     >
       {children}
     </p>
   ),
   h1: ({ children }: HTMLAttributes<HTMLHeadingElement>) => (
     <h1
-      className={`mt-4 mb-2 font-semibold text-(length:--gui-title-size,24px) leading-(--gui-title-leading,32px) first:mt-0 ${HEADING}`}
+      className={`text-(length:--gui-title-size,24px) mt-4 mb-2 font-semibold leading-(--gui-title-leading,32px) first:mt-0 ${HEADING}`}
     >
       {children}
     </h1>
   ),
   h2: ({ children }: HTMLAttributes<HTMLHeadingElement>) => (
     <h2
-      className={`mt-4 mb-2 font-semibold text-(length:--gui-section-size,18px) leading-(--gui-section-leading,26px) first:mt-0 ${HEADING}`}
+      className={`text-(length:--gui-section-size,18px) mt-4 mb-2 font-semibold leading-(--gui-section-leading,26px) first:mt-0 ${HEADING}`}
     >
       {children}
     </h2>
   ),
   h3: ({ children }: HTMLAttributes<HTMLHeadingElement>) => (
     <h3
-      className={`mt-3 mb-2 font-semibold text-(length:--gui-body-size,16px) leading-(--gui-body-leading,24px) first:mt-0 ${HEADING}`}
+      className={`text-(length:--gui-body-size,16px) mt-3 mb-2 font-semibold leading-(--gui-body-leading,24px) first:mt-0 ${HEADING}`}
     >
       {children}
     </h3>
   ),
   h4: ({ children }: HTMLAttributes<HTMLHeadingElement>) => (
     <h4
-      className={`mt-2 mb-1 font-semibold text-(length:--gui-label-size,12px) leading-(--gui-label-leading,16px) first:mt-0 ${HEADING}`}
+      className={`text-(length:--gui-label-size,12px) mt-2 mb-1 font-semibold leading-(--gui-label-leading,16px) first:mt-0 ${HEADING}`}
     >
       {children}
     </h4>
   ),
   ul: ({ children }: HTMLAttributes<HTMLUListElement>) => (
     <ul
-      className={`mb-3 list-disc space-y-2 pl-5 text-(length:--gui-body-size,16px) last:mb-0 ${META}`}
+      className={`text-(length:--gui-body-size,16px) mb-3 list-disc space-y-2 pl-5 last:mb-0 ${META}`}
     >
       {children}
     </ul>
   ),
   ol: ({ children }: HTMLAttributes<HTMLOListElement>) => (
     <ol
-      className={`mb-3 list-decimal space-y-2 pl-5 text-(length:--gui-body-size,16px) last:mb-0 ${META}`}
+      className={`text-(length:--gui-body-size,16px) mb-3 list-decimal space-y-2 pl-5 last:mb-0 ${META}`}
     >
       {children}
     </ol>
@@ -91,7 +84,7 @@ const COMPONENTS = {
   },
   blockquote: ({ children }: HTMLAttributes<HTMLQuoteElement>) => (
     <blockquote
-      className={`my-2 border-(--color-ds-grey-300,#c5c6cc) border-l-2 pl-3 text-(length:--gui-body-size,16px) italic ${META}`}
+      className={`text-(length:--gui-body-size,16px) my-2 border-(--color-ds-grey-300,#c5c6cc) border-l-2 pl-3 italic ${META}`}
     >
       {children}
     </blockquote>

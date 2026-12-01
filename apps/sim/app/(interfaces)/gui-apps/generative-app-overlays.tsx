@@ -101,11 +101,11 @@ export function DestructiveConfirmDialog({ onCancel, onConfirm }: DestructiveCon
       >
         <h2
           id='destructive-confirm-title'
-          className='font-medium text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33)'
+          className='text-(length:--gui-body-size,16px) font-medium text-(--gui-text,#2c2d33)'
         >
           This cannot be undone
         </h2>
-        <p className='mt-1 text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+        <p className='text-(length:--gui-label-size,12px) mt-1 text-(--gui-text-muted,#575a66)'>
           Continue with this action?
         </p>
         <div className='mt-4 flex justify-end gap-2'>

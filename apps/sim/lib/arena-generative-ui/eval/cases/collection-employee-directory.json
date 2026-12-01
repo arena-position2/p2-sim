@@ -1,0 +1,25 @@
+{
+  "id": "collection-employee-directory",
+  "seed": "synthetic",
+  "brief": "Employee directory. A searchable list of people with name, role, team, and email.",
+  "bindings": [
+    {
+      "key": "list_employees",
+      "label": "List employees",
+      "kind": "workflow",
+      "workflowId": "wf-people",
+      "outputSchema": [
+        { "name": "employees", "type": "array" },
+        { "name": "employees[].name", "type": "string" },
+        { "name": "employees[].role", "type": "string" },
+        { "name": "employees[].team", "type": "string" },
+        { "name": "employees[].email", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["list_employees"],
+    "fields": []
+  }
+}

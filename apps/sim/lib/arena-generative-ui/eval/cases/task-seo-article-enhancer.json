@@ -1,0 +1,23 @@
+{
+  "id": "task-seo-article-enhancer",
+  "seed": "synthetic",
+  "brief": "SEO article enhancer. Paste an article URL and a target keyword, run the enhancer, and read the rewritten article as markdown with a copy button.",
+  "bindings": [
+    {
+      "key": "enhance_article",
+      "label": "Enhance article",
+      "kind": "workflow",
+      "workflowId": "wf-enhance",
+      "inputSchema": [
+        { "name": "url", "type": "string" },
+        { "name": "targetKeyword", "type": "string" }
+      ],
+      "outputSchema": [{ "name": "enhanced_article", "type": "string" }]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["enhance_article"],
+    "fields": ["url", "targetKeyword"]
+  }
+}

@@ -42,6 +42,7 @@ import {
 import { ARENA_GENERATIVE_UI_TOOL_TIMEOUT_MS } from '@/lib/arena-generative-ui/timeout'
 import {
   ARENA_GENERATIVE_APP_PAGE_PATH_PATTERN,
+  ARENA_GENERATIVE_SHELL_NAVIGATIONS,
   type ArenaGenerativeApiBinding,
   type ArenaGenerativePageHint,
 } from '@/lib/arena-generative-ui/types'
@@ -93,14 +94,6 @@ export const ARENA_GENERATIVE_DATA_MODES = [
 ] as const
 
 export type ArenaGenerativeDataMode = (typeof ARENA_GENERATIVE_DATA_MODES)[number]
-
-export const ARENA_GENERATIVE_SHELL_NAVIGATIONS = [
-  'minimal',
-  'none',
-  'tabs',
-  'sidebar',
-  'workspace',
-] as const
 
 export type ArenaGenerativeShellNavigation = (typeof ARENA_GENERATIVE_SHELL_NAVIGATIONS)[number]
 

@@ -1,9 +1,12 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { createLogger } from '@sim/logger'
 import { toError } from '@sim/utils/errors'
+import { omit } from '@sim/utils/object'
 import { truncate } from '@sim/utils/string'
 import { createAnthropicMessage } from '@/lib/anthropic/create-message'
 import { bindingsSummaryForPrompt } from '@/lib/arena-generative-ui/bindings-prompt'
+import { generateBlockAppManifest } from '@/lib/arena-generative-ui/blocks/generate'
+import { briefCoveredByBlocks } from '@/lib/arena-generative-ui/blocks/schema'
 import { resolveCapabilities } from '@/lib/arena-generative-ui/capabilities'
 import { compileProductBrief } from '@/lib/arena-generative-ui/compile-product-brief'
 import {
@@ -65,7 +68,7 @@ import type {
   ArenaGenerativeGenerateResult,
   ArenaGenerativePageHint,
 } from '@/lib/arena-generative-ui/types'
-import { streamingActionIdsFrom } from '@/lib/arena-generative-ui/types'
+import { manifestWithoutCompiled, streamingActionIdsFrom } from '@/lib/arena-generative-ui/types'
 import { hostCriticManifestIssues } from '@/lib/arena-generative-ui/ui-critic'
 import {
   GENERATOR_OMITTED_PAGES_ERROR,
@@ -308,7 +311,9 @@ function evaluateGeneratedCandidate(
     authoredPagePaths: options.validationOptions.authoredPagePaths,
   })
   if (hostIssues.length > 0) {
-    return { success: false, error: formatHostCriticRepairError(hostIssues) }
+    logger.warn('Host critic issues left to chrome compile', {
+      detail: formatHostCriticRepairError(hostIssues),
+    })
   }
   const knobs = parseHostEditKnobs(options.userInput ?? '')
   const knobbed = applyHostEditKnobs(repaired.manifest, knobs, {
@@ -367,11 +372,7 @@ function remainingIssuesForUser(
   if (!validation.success || !validation.manifest) {
     return [validation.error ?? fallback]
   }
-  const repaired = repairHostCriticExtras(validation.manifest, sanitizeOptionsFromEvaluate(options))
-  const hostIssues = hostCriticManifestIssues(repaired.manifest, {
-    authoredPagePaths: options.validationOptions.authoredPagePaths,
-  })
-  return hostIssues.length > 0 ? hostIssues : [fallback]
+  return [fallback]
 }
 
 function generateFailureForUser(
@@ -436,6 +437,11 @@ export interface GenerateArenaGenerativeManifestParams {
   existingGenerateWarnings?: ArenaGenerativeGenerateWarning[]
   /** Stored host auto-repairs. Preserve edits keep earlier entries. */
   existingAdoptedChanges?: ArenaGenerativeAdoptedChange[]
+  /**
+   * Generate covered briefs, and edit drafts that carry blocks, as semantic
+   * blocks. Falls back to the legacy generator when the block path fails.
+   */
+  blockGeneration?: boolean
 }
 
 /**
@@ -521,6 +527,16 @@ function pageHintsFromManifest(manifest: ArenaGenerativeAppManifest): ArenaGener
 export type GenerateArenaGenerativeManifestResult = ArenaGenerativeGenerateResult & {
   /** Full planner object for draft persistence. Not the block-output summary. */
   plannedBrief?: ArenaGenerativeStructuredBrief
+  /** Which generator wrote the manifest. Unset when no generator ran. */
+  generator?: 'legacy' | 'blocks'
+}
+
+/**
+ * Blocks describe the pages they compiled to. Once anything else rewrites a
+ * page they are stale, and a later block edit would recompile over that change.
+ */
+function withoutBlocks(manifest: ArenaGenerativeAppManifest): ArenaGenerativeAppManifest {
+  return manifest.blocks ? omit(manifest, ['blocks']) : manifest
 }
 
 /**
@@ -570,7 +586,7 @@ export async function generateArenaGenerativeManifest(
           : 'Applied host layout knobs without a spec rewrite.',
         formatEditScopeStatus(null, pagesUnchanged)
       ),
-      manifest: estimated.manifest,
+      manifest: pagesUnchanged ? estimated.manifest : withoutBlocks(estimated.manifest),
       adoptedChanges: [...applied.adoptedChanges, ...estimated.adoptedChanges],
       editScope: { mode: pagesUnchanged ? 'theme' : 'global', pages: [] },
     }
@@ -591,7 +607,7 @@ export async function generateArenaGenerativeManifest(
       title:
         params.existingManifest.pages[params.existingManifest.entryPath]?.title || 'Generated app',
       content: withStatusPrefix(impact.summary, formatEditScopeStatus(null, true)),
-      manifest: applied.manifest,
+      manifest: withoutBlocks(applied.manifest),
       adoptedChanges: applied.adoptedChanges,
       editScope: { mode: 'global', pages: [] },
     }
@@ -686,6 +702,91 @@ export async function generateArenaGenerativeManifest(
         error: `Locked plan does not match its composition: ${compositionIssues.join('; ')}`,
       }
     }
+  }
+
+  const blockEditSource = isPreserveEdit ? params.existingManifest?.blocks : undefined
+  const blockBrief = blockEditSource ? params.existingStructuredBrief : structuredBrief
+  const blockFallbackWarnings: ArenaGenerativeGenerateWarning[] = []
+  if (
+    params.blockGeneration &&
+    !visualBrief &&
+    blockBrief &&
+    (blockEditSource || (!isPreserveEdit && briefCoveredByBlocks(blockBrief)))
+  ) {
+    const generated = await generateBlockAppManifest({
+      brief: blockBrief,
+      userInput: isReplan ? plannerUserInput : userInput,
+      apiBindings: params.apiBindings,
+      designNotes: params.designNotes,
+      existingBlocks: blockEditSource,
+      theme: blockEditSource
+        ? params.existingManifest?.theme
+        : stampThemeFromIntent(undefined, blockBrief.designIntent, params.designNotes),
+    })
+    if (generated.success && generated.manifest) {
+      const estimated = applyWaitEstimateFromBrief(
+        generated.manifest,
+        userInput,
+        params.existingBrief
+      )
+      const pageCount = Object.keys(estimated.manifest.pages).length
+      return {
+        success: true,
+        title: generated.title ?? blockBrief.title,
+        content: withStatusPrefix(
+          blockEditSource ? 'Updated the app.' : `Generated ${pageCount} page(s).`,
+          ...(isReplan
+            ? [formatEditScopeStatus(null, false, true)]
+            : isPreserveEdit
+              ? [formatEditScopeStatus(null, false)]
+              : [
+                  formatIntentStatus(analyzedIntent, intentError),
+                  formatPlannerStatus(blockBrief, plannerError, droppedActions, uncoordinatedPages),
+                ])
+        ),
+        manifest: estimated.manifest,
+        ...(structuredBrief
+          ? {
+              structuredBrief: structuredBriefSummary(structuredBrief),
+              plannedBrief: structuredBrief,
+            }
+          : {}),
+        ...(plannerError ? { plannerError } : {}),
+        generateWarnings: [
+          ...collectGenerateWarnings({
+            intentError,
+            plannerError,
+            droppedActions,
+            uncoordinatedPages,
+            visualBriefError: params.visualBriefError,
+            criticSkipped: false,
+            isPreserveEdit,
+            existing: params.existingGenerateWarnings,
+          }),
+          ...generated.warnings,
+        ],
+        adoptedChanges: collectAdoptedChanges({
+          isPreserveEdit,
+          existing: params.existingAdoptedChanges,
+          current: [...compiledBrief.adoptedChanges, ...estimated.adoptedChanges],
+        }),
+        ...(isReplan
+          ? { editScope: { mode: 'replan' as const, pages: [] } }
+          : isPreserveEdit
+            ? { editScope: { mode: 'global' as const, pages: [] } }
+            : {}),
+        generator: 'blocks',
+      }
+    }
+    logger.warn('Block generation failed; falling back to the legacy generator', {
+      error: generated.error,
+      attempts: generated.attempts,
+      edit: Boolean(blockEditSource),
+    })
+    blockFallbackWarnings.push({
+      code: 'blocks-fallback',
+      message: `Block generation failed (${generated.error ?? 'unknown error'}); used the full generator.`,
+    })
   }
 
   /**
@@ -807,7 +908,7 @@ export async function generateArenaGenerativeManifest(
           compiledBrief.honorPrompt,
           ...sharedSections,
           isPreserveEdit && params.existingManifest
-            ? `Existing manifest:\n${JSON.stringify(params.existingManifest)}`
+            ? `Existing manifest:\n${JSON.stringify(withoutBlocks(manifestWithoutCompiled(params.existingManifest)))}`
             : '',
           isPreserveEdit
             ? `Requested changes:\n${userInput}`
@@ -1003,7 +1104,7 @@ export async function generateArenaGenerativeManifest(
       criticSkipped: false,
       isPreserveEdit,
       existing: params.existingGenerateWarnings,
-    })
+    }).concat(blockFallbackWarnings)
     const adoptedChanges = collectAdoptedChanges({
       isPreserveEdit,
       existing: params.existingAdoptedChanges,
@@ -1023,9 +1124,12 @@ export async function generateArenaGenerativeManifest(
       success: true,
       title,
       content: withStatusPrefix(content, ...statusLines),
-      manifest: applyCompositionToManifest(manifest, intentBrief?.composition, {
-        streamingActionIds: new Set(streamingActionIdsFrom(manifest, params.apiBindings)),
-      }),
+      manifest: withoutBlocks(
+        applyCompositionToManifest(manifest, intentBrief?.composition, {
+          streamingActionIds: new Set(streamingActionIdsFrom(manifest, params.apiBindings)),
+        })
+      ),
+      generator: 'legacy',
       ...(structuredBrief
         ? {
             structuredBrief: structuredBriefSummary(structuredBrief),

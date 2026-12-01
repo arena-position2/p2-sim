@@ -11,6 +11,7 @@ import { generateId } from '@sim/utils/id'
 import { and, eq, isNull } from 'drizzle-orm'
 import { chatDeploymentPasswordSchema } from '@/lib/api/contracts/chats'
 import { layoutPlansFromBindings } from '@/lib/arena-generative-ui/binding-layout-plan'
+import { ARENA_GENERATIVE_CATALOG_VERSION } from '@/lib/arena-generative-ui/catalog'
 import { isLaunchableGenerativeDraft } from '@/lib/arena-generative-ui/composition'
 import { buildHttpAllowlist } from '@/lib/arena-generative-ui/http-allowlist'
 import {
@@ -19,6 +20,7 @@ import {
   type ArenaGenerativeAppManifest,
   isReservedGenerativeAppIdentifier,
 } from '@/lib/arena-generative-ui/types'
+import { attachCompiledUx } from '@/lib/arena-generative-ui/ux-compiler'
 import { validateManifestBindingLayout } from '@/lib/arena-generative-ui/validate-binding-layout'
 import { isDev } from '@/lib/core/config/env-flags'
 import { encryptSecret } from '@/lib/core/security/encryption'
@@ -177,6 +179,12 @@ export async function performGenerativeAppDeploy(
   if (layoutError) {
     return { success: false, error: layoutError }
   }
+
+  manifest = attachCompiledUx(
+    { ...manifest, catalogVersion: ARENA_GENERATIVE_CATALOG_VERSION },
+    apiBindings,
+    [draft.brief ?? undefined]
+  )
 
   let encryptedPassword: string | null = null
   if (authType === 'password' && password) {

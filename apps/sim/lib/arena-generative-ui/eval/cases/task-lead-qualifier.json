@@ -1,0 +1,28 @@
+{
+  "id": "task-lead-qualifier",
+  "seed": "two-page-app.fixture",
+  "brief": "Lead qualifier. A sales rep enters a lead's name, email, and company, submits, and lands on a results page showing the score, the tier, and the reasoning.",
+  "bindings": [
+    {
+      "key": "qualify_lead",
+      "label": "Qualify",
+      "kind": "workflow",
+      "workflowId": "wf-bound",
+      "inputSchema": [
+        { "name": "name", "type": "string" },
+        { "name": "email", "type": "string" },
+        { "name": "company", "type": "string" }
+      ],
+      "outputSchema": [
+        { "name": "score", "type": "number" },
+        { "name": "tier", "type": "string" },
+        { "name": "reasoning", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["qualify_lead"],
+    "fields": ["name", "email", "company"]
+  }
+}

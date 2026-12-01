@@ -8,6 +8,8 @@ export const ARENA_GENERATIVE_GENERATE_WARNING_CODES = [
   'uncoordinated-regions',
   'visual-skipped',
   'critic-skipped',
+  'custom-section-dropped',
+  'blocks-fallback',
 ] as const
 
 export type ArenaGenerativeGenerateWarningCode =

@@ -58,7 +58,7 @@ export function GuiHostMonthGrid({
         >
           <ChevronLeft className='size-[14px]' />
         </button>
-        <p className='font-medium text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33)'>
+        <p className='text-(length:--gui-body-size,16px) font-medium text-(--gui-text,#2c2d33)'>
           {monthTitle(year, month)}
         </p>
         <button
@@ -74,7 +74,7 @@ export function GuiHostMonthGrid({
         {WEEKDAY_LABELS.map((label) => (
           <p
             key={label}
-            className='px-1 text-center font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'
+            className='text-(length:--gui-label-size,12px) px-1 text-center font-medium text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'
           >
             {label}
           </p>
@@ -125,7 +125,7 @@ function DayCell({
     >
       <span>{day.day}</span>
       {chips.length > 0 ? (
-        <span className='mt-0.5 line-clamp-1 w-full text-micro text-(--gui-brand,#1a73e8)'>
+        <span className='mt-0.5 line-clamp-1 w-full text-(--gui-brand,#1a73e8) text-micro'>
           {chips[0]?.title}
         </span>
       ) : null}
@@ -306,7 +306,7 @@ export function GuiHostCalendar({
     <button
       type='button'
       key={`${entry.index}-${entry.title}`}
-      className='w-full truncate rounded-(--gui-radius-sm,8px) bg-(--gui-brand-surface,#f3f8fe) px-1.5 py-0.5 text-left text-(length:--gui-label-size,12px) text-(--gui-brand,#1a73e8)'
+      className='text-(length:--gui-label-size,12px) w-full truncate rounded-(--gui-radius-sm,8px) bg-(--gui-brand-surface,#f3f8fe) px-1.5 py-0.5 text-left text-(--gui-brand,#1a73e8)'
       onClick={() => onSelectItem?.(entry.item, entry.index)}
     >
       {entry.title}
@@ -331,7 +331,7 @@ export function GuiHostCalendar({
                 key={next}
                 type='button'
                 className={cn(
-                  'rounded-(--gui-radius-sm,8px) px-2 py-1 text-(length:--gui-label-size,12px)',
+                  'text-(length:--gui-label-size,12px) rounded-(--gui-radius-sm,8px) px-2 py-1',
                   view === next
                     ? 'bg-(--gui-brand-surface,#f3f8fe) text-(--gui-brand,#1a73e8)'
                     : 'text-(--gui-text-muted,#575a66)'
@@ -368,7 +368,7 @@ export function GuiHostCalendar({
         <div className='grid grid-cols-7 gap-2'>
           {weekDays.map((day, index) => (
             <div key={day.iso} className='flex min-h-32 flex-col gap-1'>
-              <p className='text-center text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+              <p className='text-(length:--gui-label-size,12px) text-center text-(--gui-text-muted,#575a66)'>
                 {WEEKDAY_LABELS[index]} {day.day}
               </p>
               {(grouped.byDate.get(day.iso) ?? []).map(renderChip)}
@@ -381,7 +381,7 @@ export function GuiHostCalendar({
           data-testid='unscheduled'
           className='flex flex-col gap-1 border-(--gui-border,#e2e3e5) border-t pt-3'
         >
-          <p className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
+          <p className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
             Unscheduled
           </p>
           {grouped.unscheduled.map(renderChip)}

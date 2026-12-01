@@ -94,7 +94,7 @@ export function GuiFileInput({
           {value.map((file) => (
             <li
               key={`${file.name}-${file.data.slice(0, 24)}`}
-              className='flex items-center justify-between gap-2 text-(length:--gui-label-size,12px) text-(--gui-text,#2c2d33)'
+              className='text-(length:--gui-label-size,12px) flex items-center justify-between gap-2 text-(--gui-text,#2c2d33)'
             >
               <span className='min-w-0 truncate'>{file.name}</span>
               <button

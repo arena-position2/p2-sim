@@ -1,0 +1,25 @@
+{
+  "id": "collection-support-tickets",
+  "seed": "synthetic",
+  "brief": "Support ticket queue. Show open tickets with subject, priority, and status, newest first, and let agents search by subject.",
+  "bindings": [
+    {
+      "key": "list_tickets",
+      "label": "List tickets",
+      "kind": "workflow",
+      "workflowId": "wf-tickets",
+      "outputSchema": [
+        { "name": "tickets", "type": "array" },
+        { "name": "tickets[].id", "type": "string" },
+        { "name": "tickets[].subject", "type": "string" },
+        { "name": "tickets[].priority", "type": "string" },
+        { "name": "tickets[].status", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["list_tickets"],
+    "fields": []
+  }
+}

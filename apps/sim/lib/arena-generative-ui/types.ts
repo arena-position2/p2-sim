@@ -1,4 +1,5 @@
 import type { Spec } from '@json-render/core'
+import type { ArenaGenerativeBlockApp } from '@/lib/arena-generative-ui/blocks/schema'
 import { splitBindingDateFormat } from '@/lib/arena-generative-ui/bound-date-format'
 import {
   formatBoundDisplay,
@@ -23,6 +24,14 @@ export {
 } from '@/lib/arena-generative-ui/bound-number-format'
 
 export const ARENA_GENERATIVE_APP_PAGE_PATH_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+export const ARENA_GENERATIVE_SHELL_NAVIGATIONS = [
+  'minimal',
+  'none',
+  'tabs',
+  'sidebar',
+  'workspace',
+] as const
 
 /**
  * Narrows a page payload to a json-render Spec (`root` + `elements`).
@@ -215,12 +224,51 @@ export interface ArenaGenerativeActionManifest {
   }
 }
 
+/**
+ * Stamped onto every saved manifest. Bump when a catalog type or prop
+ * change would mis-render apps saved against the previous catalog.
+ */
+export const ARENA_GENERATIVE_CATALOG_VERSION = '2026-11-30'
+
+export interface ArenaGenerativeCompiledUx {
+  pages: Record<string, ArenaGenerativePageManifest>
+  uxPlan: {
+    actions: Record<
+      string,
+      { kind: 'query' | 'mutation' | 'longRunning'; confirm: boolean; retry: boolean }
+    >
+    fallbackLoading: Record<string, 'skeleton' | 'status'>
+    loadingChrome?: 'skeleton' | 'spinner'
+  }
+}
+
 export interface ArenaGenerativeAppManifest {
   entryPath: string
   pages: Record<string, ArenaGenerativePageManifest>
   actions: Record<string, ArenaGenerativeActionManifest>
+  /** Catalog this manifest was validated against. Absent on apps saved before it existed. */
+  catalogVersion?: string
+  /**
+   * Page specs and UX plan produced by `compileGenerativeUx` at save and publish.
+   * Source `pages` stay uncompiled so the next edit still sees the model output.
+   */
+  compiled?: ArenaGenerativeCompiledUx
+  /**
+   * Semantic blocks the pages were compiled from. Present only on block-path
+   * drafts; edits on those drafts rewrite the blocks, not the page specs.
+   */
+  blocks?: ArenaGenerativeBlockApp
   /** Scoped `--gui-*` tokens. Omitted apps keep the host defaults. */
   theme?: ArenaGenerativeTheme
+}
+
+/** Manifest handed to the generator. Drops the stored compile so the prompt stays the source spec. */
+export function manifestWithoutCompiled(
+  manifest: ArenaGenerativeAppManifest
+): ArenaGenerativeAppManifest {
+  if (!manifest.compiled) return manifest
+  const { compiled: _compiled, ...source } = manifest
+  return source
 }
 
 export interface ArenaGenerativeGenerateResult {

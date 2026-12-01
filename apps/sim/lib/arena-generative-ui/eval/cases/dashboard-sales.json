@@ -1,0 +1,25 @@
+{
+  "id": "dashboard-sales",
+  "seed": "synthetic",
+  "brief": "Sales dashboard. On arrival show total revenue and order count as KPIs, then a bar chart of revenue by month.",
+  "bindings": [
+    {
+      "key": "load_sales",
+      "label": "Load sales",
+      "kind": "workflow",
+      "workflowId": "wf-sales",
+      "outputSchema": [
+        { "name": "total_revenue", "type": "number" },
+        { "name": "orders_count", "type": "number" },
+        { "name": "revenue_by_month", "type": "array" },
+        { "name": "revenue_by_month[].month", "type": "string" },
+        { "name": "revenue_by_month[].revenue", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "dashboard",
+    "actions": ["load_sales"],
+    "fields": []
+  }
+}

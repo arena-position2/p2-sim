@@ -1,0 +1,25 @@
+{
+  "id": "dashboard-support-metrics",
+  "seed": "synthetic",
+  "brief": "Support metrics. Open tickets and average response hours as KPIs, and a pie chart of tickets by priority.",
+  "bindings": [
+    {
+      "key": "load_support_stats",
+      "label": "Load support stats",
+      "kind": "workflow",
+      "workflowId": "wf-support-stats",
+      "outputSchema": [
+        { "name": "open_tickets", "type": "number" },
+        { "name": "avg_response_hours", "type": "number" },
+        { "name": "tickets_by_priority", "type": "array" },
+        { "name": "tickets_by_priority[].priority", "type": "string" },
+        { "name": "tickets_by_priority[].count", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "dashboard",
+    "actions": ["load_support_stats"],
+    "fields": []
+  }
+}

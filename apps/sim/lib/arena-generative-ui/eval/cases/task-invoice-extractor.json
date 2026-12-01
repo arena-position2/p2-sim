@@ -1,0 +1,27 @@
+{
+  "id": "task-invoice-extractor",
+  "seed": "synthetic",
+  "brief": "Invoice extractor for accounts payable. Paste invoice text and get the vendor, the total, and a table of line items.",
+  "bindings": [
+    {
+      "key": "extract_invoice",
+      "label": "Extract invoice",
+      "kind": "workflow",
+      "workflowId": "wf-invoice",
+      "inputSchema": [{ "name": "invoiceText", "type": "string" }],
+      "outputSchema": [
+        { "name": "vendor", "type": "string" },
+        { "name": "total", "type": "number" },
+        { "name": "line_items", "type": "array" },
+        { "name": "line_items[].description", "type": "string" },
+        { "name": "line_items[].quantity", "type": "number" },
+        { "name": "line_items[].amount", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["extract_invoice"],
+    "fields": ["invoiceText"]
+  }
+}

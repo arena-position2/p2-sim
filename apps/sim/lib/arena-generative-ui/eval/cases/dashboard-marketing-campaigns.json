@@ -1,0 +1,25 @@
+{
+  "id": "dashboard-marketing-campaigns",
+  "seed": "synthetic",
+  "brief": "Marketing dashboard. Total spend and total conversions across campaigns, a bar chart of clicks per campaign, and a campaign table.",
+  "bindings": [
+    {
+      "key": "load_campaigns",
+      "label": "Load campaigns",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/campaigns" },
+      "outputSchema": [
+        { "name": "campaigns", "type": "array" },
+        { "name": "campaigns[].name", "type": "string" },
+        { "name": "campaigns[].spend", "type": "number" },
+        { "name": "campaigns[].clicks", "type": "number" },
+        { "name": "campaigns[].conversions", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "dashboard",
+    "actions": ["load_campaigns"],
+    "fields": []
+  }
+}

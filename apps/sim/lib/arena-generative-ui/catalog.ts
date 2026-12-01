@@ -18,6 +18,8 @@ function formFieldProps<T extends z.ZodRawShape>(extra: T) {
   })
 }
 
+export { ARENA_GENERATIVE_CATALOG_VERSION } from '@/lib/arena-generative-ui/types'
+
 /**
  * Interactive webpage catalog for Arena Generative UI (multi-page + CTA actions).
  */

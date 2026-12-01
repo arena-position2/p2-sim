@@ -161,7 +161,7 @@ export function GuiSelect({
           ) : null}
           <ul id={listId} aria-label={placeholder} className='max-h-56 overflow-auto py-1'>
             {filtered.length === 0 ? (
-              <li className='px-3 py-2 text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+              <li className='text-(length:--gui-label-size,12px) px-3 py-2 text-(--gui-text-muted,#575a66)'>
                 No matches
               </li>
             ) : (
@@ -175,7 +175,7 @@ export function GuiSelect({
                       role='option'
                       aria-selected={selected}
                       className={cn(
-                        'flex w-full px-3 py-2 text-left text-(length:--gui-body-size,16px)',
+                        'text-(length:--gui-body-size,16px) flex w-full px-3 py-2 text-left',
                         selected && 'bg-(--gui-brand-surface,#f3f8fe) text-(--gui-brand,#1a73e8)',
                         active && !selected && 'bg-(--gui-canvas,#f7f8f9)',
                         !selected && 'text-(--gui-text,#2c2d33)'

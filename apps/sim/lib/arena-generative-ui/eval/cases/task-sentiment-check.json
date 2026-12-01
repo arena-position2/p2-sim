@@ -1,0 +1,23 @@
+{
+  "id": "task-sentiment-check",
+  "seed": "synthetic",
+  "brief": "Sentiment checker for customer feedback. Paste a review and see whether it is positive, negative, or neutral, with a confidence number.",
+  "bindings": [
+    {
+      "key": "analyze_sentiment",
+      "label": "Analyze sentiment",
+      "kind": "http",
+      "http": { "method": "POST", "url": "https://api.example.com/sentiment" },
+      "inputSchema": [{ "name": "text", "type": "string" }],
+      "outputSchema": [
+        { "name": "sentiment", "type": "string" },
+        { "name": "confidence", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["analyze_sentiment"],
+    "fields": ["text"]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "task-compliance-check",
+  "seed": "synthetic",
+  "brief": "Policy compliance checker. Paste a document, run the check, and show the overall status plus a table of issues with rule, severity, and detail.",
+  "bindings": [
+    {
+      "key": "check_policy",
+      "label": "Check policy",
+      "kind": "workflow",
+      "workflowId": "wf-policy",
+      "inputSchema": [{ "name": "documentText", "type": "string" }],
+      "outputSchema": [
+        { "name": "status", "type": "string" },
+        { "name": "issues", "type": "array" },
+        { "name": "issues[].rule", "type": "string" },
+        { "name": "issues[].severity", "type": "string" },
+        { "name": "issues[].detail", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["check_policy"],
+    "fields": ["documentText"]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "chat-research-assistant",
+  "seed": "synthetic",
+  "brief": "Research assistant. Chat with an agent that can read uploaded PDFs and answer questions about them, with a few starter prompts.",
+  "bindings": [
+    {
+      "key": "research_chat",
+      "label": "Research chat",
+      "kind": "workflow",
+      "workflowId": "wf-research",
+      "stream": true,
+      "chatProtocol": { "input": true, "conversationId": true, "files": true },
+      "inputSchema": [
+        { "name": "input", "type": "string" },
+        { "name": "conversationId", "type": "string" },
+        { "name": "files", "type": "array" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["research_chat"],
+    "fields": [],
+    "chat": true
+  }
+}

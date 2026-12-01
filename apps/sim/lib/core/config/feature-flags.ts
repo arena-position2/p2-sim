@@ -154,6 +154,14 @@ const FEATURE_FLAGS = {
       'Off by default, so takeovers run unless this is turned on.',
     fallback: null,
   },
+  'generative-ui-blocks': {
+    description:
+      'Generate Arena generative UI apps as semantic blocks compiled by the host, for briefs the ' +
+      'block set covers, and edit block drafts as blocks. Failures fall back to the full ' +
+      'generator. Supports workspace rollout targeting; off by default. Off-AppConfig falls ' +
+      'back to GENERATIVE_UI_BLOCKS.',
+    fallback: 'GENERATIVE_UI_BLOCKS',
+  },
 } satisfies Record<string, FeatureFlagDefinition>
 
 /**

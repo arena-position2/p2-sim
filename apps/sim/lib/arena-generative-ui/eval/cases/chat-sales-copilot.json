@@ -1,0 +1,26 @@
+{
+  "id": "chat-sales-copilot",
+  "seed": "synthetic",
+  "brief": "Sales copilot. The rep enters the customer name first, then chats with the copilot about that account.",
+  "bindings": [
+    {
+      "key": "sales_chat",
+      "label": "Sales chat",
+      "kind": "workflow",
+      "workflowId": "wf-sales-copilot",
+      "stream": true,
+      "chatProtocol": { "input": true, "conversationId": true },
+      "inputSchema": [
+        { "name": "input", "type": "string" },
+        { "name": "conversationId", "type": "string" },
+        { "name": "customerName", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["sales_chat"],
+    "fields": ["customerName"],
+    "chat": true
+  }
+}

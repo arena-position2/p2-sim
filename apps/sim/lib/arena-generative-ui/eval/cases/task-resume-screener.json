@@ -1,0 +1,28 @@
+{
+  "id": "task-resume-screener",
+  "seed": "synthetic",
+  "brief": "Resume screener for recruiters. Enter the role and paste the candidate summary; show a verdict, a fit score, and the list of strengths.",
+  "bindings": [
+    {
+      "key": "screen_resume",
+      "label": "Screen resume",
+      "kind": "workflow",
+      "workflowId": "wf-screen",
+      "inputSchema": [
+        { "name": "role", "type": "string" },
+        { "name": "candidate_summary", "type": "string" }
+      ],
+      "outputSchema": [
+        { "name": "verdict", "type": "string" },
+        { "name": "fit_score", "type": "number" },
+        { "name": "strengths", "type": "array" },
+        { "name": "strengths[]", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["screen_resume"],
+    "fields": ["role", "candidate_summary"]
+  }
+}

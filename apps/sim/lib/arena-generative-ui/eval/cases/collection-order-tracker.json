@@ -1,0 +1,40 @@
+{
+  "id": "collection-order-tracker",
+  "seed": "synthetic",
+  "brief": "Order tracker for a support team. List recent orders with customer, total, status, and date. Open an order to see its full record.",
+  "bindings": [
+    {
+      "key": "list_orders",
+      "label": "List orders",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/orders" },
+      "outputSchema": [
+        { "name": "orders", "type": "array" },
+        { "name": "orders[].id", "type": "string" },
+        { "name": "orders[].customer", "type": "string" },
+        { "name": "orders[].total", "type": "number" },
+        { "name": "orders[].status", "type": "string" },
+        { "name": "orders[].createdAt", "type": "string" }
+      ]
+    },
+    {
+      "key": "get_order",
+      "label": "Get order",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/orders/detail" },
+      "inputSchema": [{ "name": "id", "type": "string" }],
+      "outputSchema": [
+        { "name": "order", "type": "object" },
+        { "name": "order.customer", "type": "string" },
+        { "name": "order.total", "type": "number" },
+        { "name": "order.status", "type": "string" },
+        { "name": "order.shippingAddress", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["list_orders", "get_order"],
+    "fields": []
+  }
+}

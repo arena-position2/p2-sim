@@ -6,6 +6,7 @@ import {
   toolSuccessResponseSchema,
 } from '@/lib/api/contracts/tool-primitives'
 import { defineRouteContract } from '@/lib/api/contracts/types'
+import { arenaGenerativeBlockAppSchema } from '@/lib/arena-generative-ui/blocks/schema'
 import {
   ARENA_GENERATIVE_IA_PRESET_IDS,
   ARENA_GENERATIVE_PLAN_STATUSES,
@@ -209,6 +210,35 @@ export const arenaGenerativeManifestSchema = z.object({
         .optional(),
     })
   ),
+  /** Semantic blocks the pages compiled from. A stale or unreadable copy is dropped, not rejected. */
+  blocks: arenaGenerativeBlockAppSchema.optional().catch(undefined),
+  catalogVersion: z.string().optional(),
+  compiled: z
+    .object({
+      pages: z.record(
+        z.string(),
+        z
+          .object({
+            title: z.string(),
+            path: z.string(),
+            spec: unknownRecordSchema,
+          })
+          .passthrough()
+      ),
+      uxPlan: z.object({
+        actions: z.record(
+          z.string(),
+          z.object({
+            kind: z.enum(['query', 'mutation', 'longRunning']),
+            confirm: z.boolean(),
+            retry: z.boolean(),
+          })
+        ),
+        fallbackLoading: z.record(z.string(), z.enum(['skeleton', 'status'])),
+        loadingChrome: z.enum(['skeleton', 'spinner']).optional(),
+      }),
+    })
+    .optional(),
 })
 
 export const arenaGenerativePageSummarySchema = z.object({

@@ -101,7 +101,7 @@ export function ChatComposer({
         placeholder={placeholder}
         rows={3}
         disabled={pending}
-        className='min-h-18 w-full resize-none bg-transparent text-(length:--gui-body-size,14px) text-(--gui-text,#1a1c21) outline-none placeholder:text-(--gui-text-muted,#575a66)'
+        className='text-(length:--gui-body-size,14px) min-h-18 w-full resize-none bg-transparent text-(--gui-text,#1a1c21) outline-none placeholder:text-(--gui-text-muted,#575a66)'
       />
       {files.length > 0 ? (
         <ul className='flex flex-wrap gap-2'>
@@ -122,7 +122,7 @@ export function ChatComposer({
           ))}
         </ul>
       ) : null}
-      {error ? <p className='text-caption text-(--gui-danger,#c62828)'>{error}</p> : null}
+      {error ? <p className='text-(--gui-danger,#c62828) text-caption'>{error}</p> : null}
       <div className='flex items-center justify-between gap-2'>
         {allowFiles ? (
           <>

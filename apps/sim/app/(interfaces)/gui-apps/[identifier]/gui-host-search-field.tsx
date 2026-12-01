@@ -69,7 +69,7 @@ export function GuiHostSearchField({
       {label ? (
         <label
           htmlFor={fieldId}
-          className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'
+          className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66)'
         >
           {label}
           {requiredMark}
@@ -93,7 +93,7 @@ export function GuiHostSearchField({
           placeholder={placeholder || undefined}
           value={query}
           onChange={(event) => onValueChange(event.target.value)}
-          className='h-full min-w-0 flex-1 bg-transparent text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) outline-none placeholder:text-(--gui-text-tertiary,#8a8d99)'
+          className='text-(length:--gui-body-size,16px) h-full min-w-0 flex-1 bg-transparent text-(--gui-text,#2c2d33) outline-none placeholder:text-(--gui-text-tertiary,#8a8d99)'
         />
         <button
           type='submit'

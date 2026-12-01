@@ -1,0 +1,20 @@
+{
+  "id": "uncovered-content-landing",
+  "seed": "synthetic",
+  "brief": "Product landing page for an AI note-taker: hero, three feature cards, a FAQ, and a waitlist signup that collects an email.",
+  "bindings": [
+    {
+      "key": "join_waitlist",
+      "label": "Join waitlist",
+      "kind": "http",
+      "http": { "method": "POST", "url": "https://api.example.com/waitlist" },
+      "inputSchema": [{ "name": "email", "type": "string" }],
+      "outputSchema": [{ "name": "position", "type": "number" }]
+    }
+  ],
+  "expected": {
+    "archetype": "content",
+    "actions": ["join_waitlist"],
+    "fields": ["email"]
+  }
+}

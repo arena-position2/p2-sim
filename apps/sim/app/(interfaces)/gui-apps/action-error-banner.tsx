@@ -46,7 +46,7 @@ export function ActionErrorBanner({
           : 'flex w-full items-start gap-3 border-(--gui-error-border,#faa3a3) border-b bg-(--gui-error-surface,#fff3f3) px-6 py-3 text-(--gui-error-text,#921010) text-sm'
       }
     >
-      <span className='flex-1 wrap-break-word'>{message}</span>
+      <span className='wrap-break-word flex-1'>{message}</span>
       {onRetry && !isWarning ? (
         <button
           type='button'

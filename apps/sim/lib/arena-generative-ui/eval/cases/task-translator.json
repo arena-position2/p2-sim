@@ -1,0 +1,23 @@
+{
+  "id": "task-translator",
+  "seed": "synthetic",
+  "brief": "Simple translator. Type text, pick a target language, and see the translation on the same page.",
+  "bindings": [
+    {
+      "key": "translate_text",
+      "label": "Translate",
+      "kind": "http",
+      "http": { "method": "POST", "url": "https://api.example.com/translate" },
+      "inputSchema": [
+        { "name": "text", "type": "string" },
+        { "name": "targetLanguage", "type": "string" }
+      ],
+      "outputSchema": [{ "name": "translation", "type": "string" }]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["translate_text"],
+    "fields": ["text", "targetLanguage"]
+  }
+}

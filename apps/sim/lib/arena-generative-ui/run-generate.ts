@@ -34,6 +34,7 @@ import {
   resolveArenaGenerativeScreenshots,
   screenshotResolveErrorMessage,
 } from '@/lib/arena-generative-ui/visual-reference'
+import { isFeatureEnabled } from '@/lib/core/config/feature-flags'
 
 const logger = createLogger('ArenaGenerativeUiRun')
 
@@ -236,6 +237,8 @@ export async function runArenaGenerativeUi(options: {
     if (compositionPatch) plannerBrief = patchComposition(plannerBrief, compositionPatch)
   }
 
+  const blockGeneration =
+    !planOnly && (await isFeatureEnabled('generative-ui-blocks', { workspaceId }))
   const generateStartedAt = Date.now()
   const generated = await generateArenaGenerativeManifest({
     userInput: userInput || existingBrief || 'Generate from the locked plan.',
@@ -256,10 +259,12 @@ export async function runArenaGenerativeUi(options: {
     ...(visualBriefError ? { visualBriefError } : {}),
     ...(existingGenerateWarnings.length > 0 ? { existingGenerateWarnings } : {}),
     ...(existingAdoptedChanges.length > 0 ? { existingAdoptedChanges } : {}),
+    ...(blockGeneration ? { blockGeneration } : {}),
   })
   logger.info('Generated Arena Generative UI manifest', {
     workspaceId,
     workflowId,
+    generator: generated.generator,
     ms: Date.now() - generateStartedAt,
     pageCount: Object.keys(generated.manifest?.pages ?? {}).length,
     bindingCount: apiBindings.length,

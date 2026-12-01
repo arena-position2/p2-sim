@@ -15,9 +15,9 @@ export function ChatTypingIndicator() {
     >
       <span className='sr-only'>Assistant is typing</span>
       <div className='flex space-x-0.5' aria-hidden>
-        <span className='size-1 animate-bounce rounded-full bg-(--gui-text-muted,#575a66) [animation-delay:0ms] animation-duration-[1.2s]' />
-        <span className='size-1 animate-bounce rounded-full bg-(--gui-text-muted,#575a66) [animation-delay:150ms] animation-duration-[1.2s]' />
-        <span className='size-1 animate-bounce rounded-full bg-(--gui-text-muted,#575a66) [animation-delay:300ms] animation-duration-[1.2s]' />
+        <span className='animation-duration-[1.2s] size-1 animate-bounce rounded-full bg-(--gui-text-muted,#575a66) [animation-delay:0ms]' />
+        <span className='animation-duration-[1.2s] size-1 animate-bounce rounded-full bg-(--gui-text-muted,#575a66) [animation-delay:150ms]' />
+        <span className='animation-duration-[1.2s] size-1 animate-bounce rounded-full bg-(--gui-text-muted,#575a66) [animation-delay:300ms]' />
       </div>
     </div>
   )

@@ -196,6 +196,37 @@ describe('validateManifestBindingLayout required host keys', () => {
       'hourly'
     )
   })
+
+  function cursorFeedPlan(stringFieldNames: string[]): BindingLayoutPlan {
+    return {
+      ...collectionPlan(['title', 'source']),
+      key: 'feed',
+      hostKeys: ['items', ...stringFieldNames],
+      aliasKeys: ['hasMore', 'nextCursor'],
+      stringFieldNames,
+    }
+  }
+
+  function boundFeedManifest(): ArenaGenerativeAppManifest {
+    return {
+      ...tableManifest('title, source'),
+      actions: { load_feed: { apiKey: 'feed' } },
+    }
+  }
+
+  it('does not require the pagination cursor field to be displayed', () => {
+    expect(
+      validateManifestBindingLayout(boundFeedManifest(), [cursorFeedPlan(['nextCursor'])])
+    ).toBeUndefined()
+  })
+
+  it('still requires a display string declared next to the cursor', () => {
+    expect(
+      validateManifestBindingLayout(boundFeedManifest(), [
+        cursorFeedPlan(['summary', 'nextCursor']),
+      ])
+    ).toContain('summary')
+  })
 })
 
 describe('validateManifestBindingLayout prose next to collections', () => {

@@ -1,0 +1,24 @@
+{
+  "id": "uncovered-onboarding-wizard",
+  "seed": "synthetic",
+  "brief": "Customer onboarding wizard in three steps: company details, billing contact, then a review step that submits everything.",
+  "bindings": [
+    {
+      "key": "submit_onboarding",
+      "label": "Submit onboarding",
+      "kind": "workflow",
+      "workflowId": "wf-onboarding",
+      "inputSchema": [
+        { "name": "companyName", "type": "string" },
+        { "name": "industry", "type": "string" },
+        { "name": "billingEmail", "type": "string" }
+      ],
+      "outputSchema": [{ "name": "accountId", "type": "string" }]
+    }
+  ],
+  "expected": {
+    "archetype": "workflow",
+    "actions": ["submit_onboarding"],
+    "fields": ["companyName", "industry", "billingEmail"]
+  }
+}

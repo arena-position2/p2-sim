@@ -1,0 +1,25 @@
+{
+  "id": "collection-inventory",
+  "seed": "synthetic",
+  "brief": "Inventory browser. Table of products with SKU, name, stock, and price; show the total stock under the table.",
+  "bindings": [
+    {
+      "key": "list_products",
+      "label": "List products",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/products" },
+      "outputSchema": [
+        { "name": "products", "type": "array" },
+        { "name": "products[].sku", "type": "string" },
+        { "name": "products[].name", "type": "string" },
+        { "name": "products[].stock", "type": "number" },
+        { "name": "products[].price", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["list_products"],
+    "fields": []
+  }
+}

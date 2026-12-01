@@ -106,9 +106,11 @@ export function GenerativeAppPreviewHost({
   )
   const compiled = useMemo(() => {
     if (!manifest) return undefined
-    const stamped = applyWaitEstimateFromBrief(manifest, brief)
+    if (manifest.compiled && !themeOverride) return manifest.compiled
+    const base = themeOverride ? { ...manifest, theme: themeOverride } : manifest
+    const stamped = applyWaitEstimateFromBrief(base, brief)
     return compileGenerativeUx(stamped.manifest, apiBindings ?? [])
-  }, [manifest, apiBindings, brief])
+  }, [manifest, apiBindings, brief, themeOverride])
   const compiledPages = compiled?.pages
   const uxPlan = compiled?.uxPlan
 

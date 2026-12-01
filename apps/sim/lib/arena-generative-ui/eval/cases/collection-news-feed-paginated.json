@@ -1,0 +1,27 @@
+{
+  "id": "collection-news-feed-paginated",
+  "seed": "synthetic",
+  "brief": "News feed. Load the latest articles as cards with title, source, and publish date, with a Load more control at the bottom.",
+  "bindings": [
+    {
+      "key": "list_articles",
+      "label": "List articles",
+      "kind": "http",
+      "http": { "method": "GET", "url": "https://api.example.com/articles" },
+      "pagination": { "mode": "cursor", "items": "articles", "cursor": "nextCursor" },
+      "outputSchema": [
+        { "name": "articles", "type": "array" },
+        { "name": "articles[].title", "type": "string" },
+        { "name": "articles[].source", "type": "string" },
+        { "name": "articles[].url", "type": "string" },
+        { "name": "articles[].publishedAt", "type": "string" },
+        { "name": "nextCursor", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "collection",
+    "actions": ["list_articles"],
+    "fields": []
+  }
+}

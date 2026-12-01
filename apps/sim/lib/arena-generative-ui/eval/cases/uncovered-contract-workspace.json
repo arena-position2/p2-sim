@@ -1,0 +1,25 @@
+{
+  "id": "uncovered-contract-workspace",
+  "seed": "synthetic",
+  "brief": "Contract review workspace. A list of contracts on the left, the selected contract text in the middle, and review findings in an inspector on the right.",
+  "bindings": [
+    {
+      "key": "list_contracts",
+      "label": "List contracts",
+      "kind": "workflow",
+      "workflowId": "wf-contracts",
+      "outputSchema": [
+        { "name": "contracts", "type": "array" },
+        { "name": "contracts[].id", "type": "string" },
+        { "name": "contracts[].title", "type": "string" },
+        { "name": "contracts[].counterparty", "type": "string" },
+        { "name": "contracts[].content", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "workspace",
+    "actions": ["list_contracts"],
+    "fields": []
+  }
+}

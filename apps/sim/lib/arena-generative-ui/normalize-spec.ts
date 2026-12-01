@@ -1,6 +1,4 @@
 import type { Spec } from '@json-render/core'
-import { arenaGenerativeUiCatalog } from '@/lib/arena-generative-ui/catalog'
-import { closestDeclaredName } from '@/lib/arena-generative-ui/closest-declared'
 import {
   isArenaGenerativeSpacingToken,
   resolveArenaGenerativeSpacing,
@@ -24,152 +22,6 @@ interface FlatElement {
 }
 
 type ElementMap = Record<string, FlatElement>
-
-/**
- * Component names models reach for that map cleanly onto a catalog type. Keeping
- * these as aliases rather than catalog entries avoids a second way to express
- * the same chrome.
- */
-const CHART_TYPE_ALIASES: Record<string, 'bar' | 'line' | 'area' | 'pie'> = {
-  BarChart: 'bar',
-  LineChart: 'line',
-  AreaChart: 'area',
-  PieChart: 'pie',
-}
-
-const TYPE_ALIASES: Record<string, string> = {
-  Box: 'Stack',
-  CheckBox: 'Checkbox',
-  CheckboxField: 'Checkbox',
-  Collection: 'Repeat',
-  Container: 'Stack',
-  Date: 'DateInput',
-  DateField: 'DateInput',
-  DatePicker: 'DateInput',
-  Accordion: 'Disclosure',
-  Collapse: 'Disclosure',
-  Collapsible: 'Disclosure',
-  Details: 'Disclosure',
-  Expander: 'Disclosure',
-  ExpansionPanel: 'Disclosure',
-  Dialog: 'Modal',
-  Dropdown: 'Select',
-  ComboBox: 'Combobox',
-  SearchSelect: 'Combobox',
-  FileField: 'FileInput',
-  FileUpload: 'FileInput',
-  FilterBar: 'Filter',
-  ForEach: 'Repeat',
-  GenerationStatus: 'WorkingCard',
-  HeroHeader: 'PageHeader',
-  AppBar: 'AppHeader',
-  Navbar: 'AppHeader',
-  NavBar: 'AppHeader',
-  SiteHeader: 'AppHeader',
-  TopBar: 'AppHeader',
-  HeaderBar: 'AppHeader',
-  JobStatus: 'WorkingCard',
-  LoadingCard: 'WorkingCard',
-  Input: 'TextInput',
-  InputField: 'TextInput',
-  KPI: 'Stat',
-  Loader: 'Skeleton',
-  Loading: 'Skeleton',
-  Logo: 'Avatar',
-  MapView: 'Map',
-  GeoMap: 'Map',
-  LocationMap: 'Map',
-  Metric: 'Stat',
-  MultiSelectField: 'MultiSelect',
-  Number: 'NumberInput',
-  Notification: 'Toast',
-  NumberField: 'NumberInput',
-  NumericInput: 'NumberInput',
-  Paragraph: 'Text',
-  Progress: 'ProgressBar',
-  Radio: 'RadioGroup',
-  RadioButtons: 'RadioGroup',
-  Search: 'SearchField',
-  Sheet: 'Drawer',
-  StatusCard: 'WorkingCard',
-  SelectField: 'Select',
-  SwitchField: 'Switch',
-  Tag: 'Chip',
-  TagSelect: 'MultiSelect',
-  Textarea: 'TextArea',
-  TextareaField: 'TextArea',
-  Toggle: 'Switch',
-  ToggleSwitch: 'Switch',
-  TreeView: 'Tree',
-  NestedList: 'Tree',
-  FileTree: 'Tree',
-  Slideshow: 'Carousel',
-  ImageCarousel: 'Carousel',
-  ActivityFeed: 'Timeline',
-  Chronology: 'Timeline',
-  EventTimeline: 'Timeline',
-  KanbanBoard: 'Kanban',
-  Board: 'Kanban',
-  HorizontalScroll: 'Filmstrip',
-  PaginationBar: 'Pagination',
-  Pager: 'Pagination',
-  PageControl: 'Pagination',
-  Hint: 'Tooltip',
-  HoverTip: 'Tooltip',
-  HoverCard: 'Popover',
-  Flyout: 'Popover',
-  CommandMenu: 'CommandPalette',
-  Spotlight: 'CommandPalette',
-  CmdK: 'CommandPalette',
-  Breadcrumbs: 'Breadcrumb',
-  CrumbTrail: 'Breadcrumb',
-  Gantt: 'Timeline',
-  GanttChart: 'Timeline',
-  Sidebar: 'Columns',
-  SideBar: 'Columns',
-  SideNav: 'Columns',
-  LeftNav: 'Columns',
-  DataGrid: 'Table',
-  DataTable: 'Table',
-  SplitPane: 'Columns',
-  SplitView: 'Columns',
-}
-
-/**
- * Catalog types models commonly misspell. Not every catalog entry — leftover
- * unknown types with no unique closest stay as-is for LLM repair.
- */
-const CLOSEST_CATALOG_TYPES: Record<string, string> = {
-  Tabel: 'Table',
-  Calander: 'Calendar',
-  Calender: 'Calendar',
-  Timline: 'Timeline',
-}
-
-const CLOSEST_CATALOG_TARGETS = [
-  'Timeline',
-  'Table',
-  'Columns',
-  'Kanban',
-  'Calendar',
-  'Chart',
-  'Repeat',
-  'Disclosure',
-  'Workspace',
-  'Button',
-  'Form',
-  'Card',
-  'List',
-  'Stat',
-  'Grid',
-  'Stack',
-  'Modal',
-  'Drawer',
-] as const
-
-const CATALOG_TYPE_SET = new Set(
-  (arenaGenerativeUiCatalog as { componentNames: readonly string[] }).componentNames
-)
 
 const SPACING_PROPS = ['gap', 'padding'] as const
 const CARD_VARIANTS = new Set(['default', 'muted'])
@@ -244,8 +96,8 @@ function createIdFactory(taken: Set<string>): () => string {
 
 /**
  * Normalizes a generated page spec into the flat `{ root, elements }` shape the
- * catalog validates: flattens nested children, resolves component aliases,
- * repairs props, and guarantees a `Page` root. Unknown component types are left
+ * catalog validates: flattens nested children, repairs props on real catalog
+ * types, and guarantees a `Page` root. Unknown component types are left
  * untouched so validation still reports them instead of dropping content.
  */
 export function normalizeGeneratedSpec(raw: unknown): Spec | null {
@@ -324,23 +176,11 @@ function normalizeElement(
   nextId: () => string
 ): FlatElement {
   const props = isRecord(raw.props) ? { ...raw.props } : {}
-  const type = resolveType(asString(raw.type), props)
+  const type = asString(raw.type)
   normalizeProps(type, props, raw.data)
   const children = normalizeChildren(raw.children, elements, nextId)
   appendSynthesizedChildren(type, props, children, elements, nextId)
   return { type, props, children }
-}
-
-function resolveType(type: string, props: Record<string, unknown>): string {
-  const chartType = CHART_TYPE_ALIASES[type]
-  if (chartType) {
-    if (!asString(props.chartType)) props.chartType = chartType
-    return 'Chart'
-  }
-  const aliased = TYPE_ALIASES[type] ?? CLOSEST_CATALOG_TYPES[type]
-  if (aliased) return aliased
-  if (CATALOG_TYPE_SET.has(type)) return type
-  return closestDeclaredName(type, CLOSEST_CATALOG_TARGETS) ?? type
 }
 
 function normalizeChildren(raw: unknown, elements: ElementMap, nextId: () => string): string[] {

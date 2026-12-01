@@ -124,7 +124,7 @@ export function GuiHostMap({
           referrerPolicy='no-referrer'
         />
       ) : (
-        <p className='py-2 text-(length:--gui-body-size,16px) text-(--gui-text-muted,#575a66)'>
+        <p className='text-(length:--gui-body-size,16px) py-2 text-(--gui-text-muted,#575a66)'>
           No coordinates to plot.
         </p>
       )}
@@ -149,7 +149,7 @@ export function GuiHostMap({
                 aria-label={marker.title}
                 title={marker.title}
                 className={cn(
-                  'absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full',
+                  '-translate-x-1/2 -translate-y-1/2 absolute size-3 rounded-full',
                   marker.index === selectedIndex
                     ? 'bg-(--gui-brand,#1a73e8)'
                     : 'bg-(--gui-text-muted,#575a66)'
@@ -167,7 +167,7 @@ export function GuiHostMap({
             <button
               type='button'
               className={cn(
-                'w-full rounded-(--gui-radius-sm,8px) px-2 py-1.5 text-left text-(length:--gui-body-size,16px)',
+                'text-(length:--gui-body-size,16px) w-full rounded-(--gui-radius-sm,8px) px-2 py-1.5 text-left',
                 marker.index === selectedIndex
                   ? 'bg-(--gui-brand-surface,#f3f8fe) text-(--gui-brand,#1a73e8)'
                   : 'text-(--gui-text,#2c2d33) hover:bg-(--gui-canvas,#f7f8f9)'
@@ -176,12 +176,12 @@ export function GuiHostMap({
             >
               <span className='block truncate'>{marker.title}</span>
               {marker.address && marker.address !== marker.title ? (
-                <span className='block truncate text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+                <span className='text-(length:--gui-label-size,12px) block truncate text-(--gui-text-muted,#575a66)'>
                   {marker.address}
                 </span>
               ) : null}
               {!markerHasCoordinates(marker) ? (
-                <span className='block text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+                <span className='text-(length:--gui-label-size,12px) block text-(--gui-text-muted,#575a66)'>
                   No location
                 </span>
               ) : null}
@@ -239,7 +239,7 @@ function TreeRow({
         )}
         <button
           type='button'
-          className='min-w-0 flex-1 truncate rounded-(--gui-radius-sm,8px) px-2 py-1 text-left text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) hover:bg-(--gui-canvas,#f7f8f9)'
+          className='text-(length:--gui-body-size,16px) min-w-0 flex-1 truncate rounded-(--gui-radius-sm,8px) px-2 py-1 text-left text-(--gui-text,#2c2d33) hover:bg-(--gui-canvas,#f7f8f9)'
           onClick={() => onSelect(node)}
         >
           {node.title}
@@ -429,7 +429,7 @@ export function GuiHostCarousel({
               className='max-h-80 w-full object-contain'
             />
           ) : (
-            <p className='px-4 py-16 text-center text-(length:--gui-body-size,16px) text-(--gui-text-muted,#575a66)'>
+            <p className='text-(length:--gui-body-size,16px) px-4 py-16 text-center text-(--gui-text-muted,#575a66)'>
               {caption}
             </p>
           )
@@ -500,7 +500,7 @@ export function GuiHostTimeline({
         onClick={() => onSelectItem?.(entry.item, entry.index)}
       >
         {entry.iso ? (
-          <span className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+          <span className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66)'>
             {formatBoundDateDisplay(entry.iso)}
           </span>
         ) : null}
@@ -510,7 +510,7 @@ export function GuiHostTimeline({
         {shortRecordLines(entry.item, new Set([resolvedDate, resolvedTitle])).map((line) => (
           <span
             key={line}
-            className='block truncate text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'
+            className='text-(length:--gui-label-size,12px) block truncate text-(--gui-text-muted,#575a66)'
           >
             {line}
           </span>
@@ -537,7 +537,7 @@ export function GuiHostTimeline({
           data-testid='unscheduled'
           className='flex flex-col gap-1 border-(--gui-border,#e2e3e5) border-t pt-3'
         >
-          <p className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
+          <p className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
             Undated
           </p>
           <ul className='flex flex-col'>{undated.map(renderEntry)}</ul>
@@ -597,7 +597,7 @@ export function GuiHostKanban({
           data-testid='gui-kanban-column'
           className={cn(SURFACE_CLASS, 'w-64 shrink-0')}
         >
-          <p className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
+          <p className='text-(length:--gui-label-size,12px) font-medium text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
             {lane.title}
             <span className='ml-1 font-normal'>({lane.cards.length})</span>
           </p>
@@ -622,7 +622,7 @@ export function GuiHostKanban({
                   <button
                     type='button'
                     draggable={Boolean(onMoveCard)}
-                    className='w-full rounded-(--gui-radius-sm,8px) border border-(--gui-border,#e2e3e5) bg-(--gui-surface,#ffffff) px-3 py-2 text-left text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) hover:bg-(--gui-canvas,#f7f8f9)'
+                    className='text-(length:--gui-body-size,16px) w-full rounded-(--gui-radius-sm,8px) border border-(--gui-border,#e2e3e5) bg-(--gui-surface,#ffffff) px-3 py-2 text-left text-(--gui-text,#2c2d33) hover:bg-(--gui-canvas,#f7f8f9)'
                     onDragStart={(event) => {
                       event.dataTransfer.setData('text/plain', String(card.index))
                       event.dataTransfer.effectAllowed = 'move'
@@ -633,7 +633,7 @@ export function GuiHostKanban({
                     {details.map((line) => (
                       <span
                         key={line}
-                        className='mt-1 block truncate text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'
+                        className='text-(length:--gui-label-size,12px) mt-1 block truncate text-(--gui-text-muted,#575a66)'
                       >
                         {line}
                       </span>
@@ -696,11 +696,11 @@ export function GuiHostFilmstrip({
           className='w-28 shrink-0 rounded-(--gui-radius-sm,8px) border border-(--gui-border,#e2e3e5) bg-(--gui-surface,#ffffff) px-3 py-2 text-left hover:bg-(--gui-canvas,#f7f8f9)'
           onClick={() => onSelectItem?.(slide.item, slide.index)}
         >
-          <span className='block truncate font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+          <span className='text-(length:--gui-label-size,12px) block truncate font-medium text-(--gui-text-muted,#575a66)'>
             {slide.title}
           </span>
           {slide.subtitle ? (
-            <span className='mt-1 block truncate text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33)'>
+            <span className='text-(length:--gui-body-size,16px) mt-1 block truncate text-(--gui-text,#2c2d33)'>
               {slide.subtitle}
             </span>
           ) : null}
@@ -756,11 +756,11 @@ export function GuiHostCollectionList({
       {rows.map((row) => {
         const body = (
           <>
-            <span className='block truncate text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33)'>
+            <span className='text-(length:--gui-body-size,16px) block truncate text-(--gui-text,#2c2d33)'>
               {row.title}
             </span>
             {row.body ? (
-              <span className='mt-0.5 block truncate text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+              <span className='text-(length:--gui-label-size,12px) mt-0.5 block truncate text-(--gui-text-muted,#575a66)'>
                 {row.body}
               </span>
             ) : null}

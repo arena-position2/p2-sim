@@ -109,7 +109,7 @@ export function GuiHostBreadcrumb({ items, currentPath, onNavigate }: GuiHostBre
   if (items.length === 0) return null
   return (
     <nav data-testid='gui-breadcrumb' aria-label='Breadcrumb'>
-      <ol className='flex flex-wrap items-center gap-1 text-(length:--gui-label-size,12px)'>
+      <ol className='text-(length:--gui-label-size,12px) flex flex-wrap items-center gap-1'>
         {items.map((item, index) => {
           const last = index === items.length - 1
           const current = last || !item.path || item.path === currentPath
@@ -169,7 +169,7 @@ export function GuiHostTooltip({ text, label, children }: GuiHostTooltipProps) {
         <span
           id={tooltipId}
           role='tooltip'
-          className='absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-xs -translate-x-1/2 rounded-(--gui-radius-sm,8px) bg-(--gui-text,#2c2d33) px-2 py-1 text-(length:--gui-label-size,12px) text-(--gui-surface,#ffffff)'
+          className='-translate-x-1/2 text-(length:--gui-label-size,12px) absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-xs rounded-(--gui-radius-sm,8px) bg-(--gui-text,#2c2d33) px-2 py-1 text-(--gui-surface,#ffffff)'
         >
           {text}
         </span>
@@ -243,7 +243,7 @@ export function GuiHostPopover({
           className={cn(GUI_SURFACE_CARD, 'absolute top-full left-0 z-20 mt-1 min-w-56')}
         >
           {title ? (
-            <p className='mb-2 font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'>
+            <p className='text-(length:--gui-label-size,12px) mb-2 font-medium text-(--gui-text-muted,#575a66)'>
               {title}
             </p>
           ) : null}
@@ -359,7 +359,7 @@ export function GuiHostCommandPalette({
             />
             <ul className='mt-2 max-h-72 overflow-auto'>
               {visible.length === 0 ? (
-                <li className='px-2 py-2 text-(length:--gui-body-size,16px) text-(--gui-text-muted,#575a66)'>
+                <li className='text-(length:--gui-body-size,16px) px-2 py-2 text-(--gui-text-muted,#575a66)'>
                   No commands
                 </li>
               ) : (

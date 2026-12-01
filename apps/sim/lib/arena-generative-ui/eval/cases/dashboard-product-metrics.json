@@ -1,0 +1,25 @@
+{
+  "id": "dashboard-product-metrics",
+  "seed": "multi-page-app.fixture",
+  "brief": "Operations dashboard. Active users and churn rate as KPIs, and a line chart of daily signups.",
+  "bindings": [
+    {
+      "key": "load_metrics",
+      "label": "Load metrics",
+      "kind": "workflow",
+      "workflowId": "wf-metrics",
+      "outputSchema": [
+        { "name": "active_users", "type": "number" },
+        { "name": "churn_rate", "type": "number" },
+        { "name": "signups", "type": "array" },
+        { "name": "signups[].date", "type": "string" },
+        { "name": "signups[].count", "type": "number" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "dashboard",
+    "actions": ["load_metrics"],
+    "fields": []
+  }
+}

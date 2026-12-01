@@ -1,0 +1,25 @@
+{
+  "id": "chat-support-agent",
+  "seed": "synthetic",
+  "brief": "Customer support agent. A single chat page where customers ask questions about their account and get streamed answers.",
+  "bindings": [
+    {
+      "key": "ask_agent",
+      "label": "Ask agent",
+      "kind": "workflow",
+      "workflowId": "wf-support-agent",
+      "stream": true,
+      "chatProtocol": { "input": true, "conversationId": true },
+      "inputSchema": [
+        { "name": "input", "type": "string" },
+        { "name": "conversationId", "type": "string" }
+      ]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["ask_agent"],
+    "fields": [],
+    "chat": true
+  }
+}

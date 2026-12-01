@@ -1,0 +1,23 @@
+{
+  "id": "task-product-description",
+  "seed": "synthetic",
+  "brief": "Product description writer for an e-commerce team. Enter the product name and its key features; get a polished description to paste into the store.",
+  "bindings": [
+    {
+      "key": "generate_description",
+      "label": "Generate description",
+      "kind": "workflow",
+      "workflowId": "wf-describe",
+      "inputSchema": [
+        { "name": "productName", "type": "string" },
+        { "name": "features", "type": "string" }
+      ],
+      "outputSchema": [{ "name": "description", "type": "string" }]
+    }
+  ],
+  "expected": {
+    "archetype": "task",
+    "actions": ["generate_description"],
+    "fields": ["productName", "features"]
+  }
+}
