@@ -1,10 +1,14 @@
+import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
 import {
-  checkOrganizationMemberUsageLimit,
-  checkServerSideUsageLimits,
-} from '@/lib/billing/calculations/usage-monitor'
-import type { BillingAttributionSnapshot } from '@/lib/billing/core/billing-attribution'
+  type BillingAttributionSnapshot,
+  checkAttributedUsageLimits,
+  resolveBillingAttribution,
+} from '@/lib/billing/core/billing-attribution'
 import { isBillingEnabled } from '@/lib/core/config/env-flags'
 import type { SpendCapSnapshot } from '@/local-copilot/lib/billing/spend-cap'
+
+const logger = createLogger('LocalCopilotSpendCap')
 
 const UNLIMITED_SPEND_CAP: SpendCapSnapshot = {
   isExceeded: false,
@@ -12,62 +16,82 @@ const UNLIMITED_SPEND_CAP: SpendCapSnapshot = {
   limit: Number.POSITIVE_INFINITY,
 }
 
+const BLOCKED_SPEND_CAP: SpendCapSnapshot = {
+  isExceeded: true,
+  currentUsage: 0,
+  limit: 0,
+  message:
+    'Unable to determine usage limits. Arena Copilot blocked for security. Please contact support.',
+}
+
 /**
  * Resolves the spend-cap snapshot for a Local Copilot turn.
  *
- * When mothership already passed billing attribution, check the billed account
- * via {@link checkServerSideUsageLimits} with no preloaded subscription so the
- * process-local UsageMonitor cache (warmed by mothership admission) can hit.
- * Member org caps are still enforced when an organization is present.
+ * Uses the same attributed org/personal payer gate as workflow runs
+ * ({@link checkAttributedUsageLimits}), including synthetic free-org handling
+ * after Arena Starter expiry. When mothership already passed attribution, that
+ * snapshot is reused; otherwise attribution is resolved from the workspace.
+ * Failures refuse the turn (fail closed).
  */
 export async function resolveLocalCopilotSpendCap(params: {
   userId: string
+  workspaceId?: string
   billingAttribution?: BillingAttributionSnapshot
 }): Promise<SpendCapSnapshot> {
   if (!isBillingEnabled) return UNLIMITED_SPEND_CAP
 
   try {
-    if (params.billingAttribution) {
-      const attribution = params.billingAttribution
-      const payerPromise = checkServerSideUsageLimits(attribution.billedAccountUserId)
-      const memberPromise = attribution.organizationId
-        ? checkOrganizationMemberUsageLimit(attribution.actorUserId, attribution.organizationId, {
-            start: new Date(attribution.billingPeriod.start),
-            end: new Date(attribution.billingPeriod.end),
+    const attribution =
+      params.billingAttribution ??
+      (params.workspaceId
+        ? await resolveBillingAttribution({
+            actorUserId: params.userId,
+            workspaceId: params.workspaceId,
           })
-        : null
+        : null)
 
-      const payer = await payerPromise
-      if (payer.isExceeded) {
-        return {
-          isExceeded: true,
-          currentUsage: payer.currentUsage,
-          limit: payer.limit,
-          ...(payer.message ? { message: payer.message } : {}),
-        }
-      }
+    if (!attribution) {
+      logger.error('Arena Copilot spend cap missing billing attribution', {
+        userId: params.userId,
+        workspaceId: params.workspaceId ?? null,
+      })
+      return BLOCKED_SPEND_CAP
+    }
 
-      if (memberPromise) {
-        const memberUsage = await memberPromise
-        if (memberUsage.isExceeded) {
-          return {
-            isExceeded: true,
-            currentUsage: memberUsage.currentUsage,
-            limit: memberUsage.limit ?? 0,
-            ...(memberUsage.message ? { message: memberUsage.message } : {}),
-          }
-        }
-      }
+    if (
+      attribution.actorUserId !== params.userId ||
+      (params.workspaceId && attribution.workspaceId !== params.workspaceId)
+    ) {
+      logger.error('Arena Copilot spend cap attribution mismatch', {
+        userId: params.userId,
+        workspaceId: params.workspaceId ?? null,
+        attributionActorUserId: attribution.actorUserId,
+        attributionWorkspaceId: attribution.workspaceId,
+      })
+      return BLOCKED_SPEND_CAP
+    }
 
+    const usage = await checkAttributedUsageLimits(attribution)
+    if (usage.isExceeded) {
       return {
-        isExceeded: false,
-        currentUsage: payer.currentUsage,
-        limit: payer.limit,
+        isExceeded: true,
+        currentUsage: usage.payerUsage?.currentUsage ?? usage.memberUsage?.currentUsage ?? 0,
+        limit: usage.payerUsage?.limit ?? usage.memberUsage?.limit ?? 0,
+        ...(usage.message ? { message: usage.message } : {}),
       }
     }
 
-    return await checkServerSideUsageLimits(params.userId)
-  } catch {
-    return UNLIMITED_SPEND_CAP
+    return {
+      isExceeded: false,
+      currentUsage: usage.payerUsage?.currentUsage ?? 0,
+      limit: usage.payerUsage?.limit ?? Number.POSITIVE_INFINITY,
+    }
+  } catch (error) {
+    logger.error('Arena Copilot spend cap check failed; blocking turn', {
+      userId: params.userId,
+      workspaceId: params.workspaceId ?? null,
+      error: getErrorMessage(error),
+    })
+    return BLOCKED_SPEND_CAP
   }
 }
