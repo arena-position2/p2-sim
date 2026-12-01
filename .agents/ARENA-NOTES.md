@@ -107,7 +107,7 @@ Add rows here as more custom work lands.
 | Supersede Starter on paid checkout | `arena/supersede-starter.ts` → `onSubscriptionComplete` + org ensure |
 | Personal / signup workspace creation | `apps/sim/lib/workspaces/README.md` |
 | Workflow panel Launch (deployed chat) | `apps/sim/app/workspace/.../panel/components/launch-deployed-chat.tsx`, rendered beside Run in `panel.tsx`. Shows only when the workflow has a chat or app deployment. Upstream's Run button stays the in-builder execution. |
-| Chat while included credits remain | `payerHasChatAccess` in `lib/billing/core/chat-access.ts` admits under Arena billing. The composer dialog (`chat-plan-modal.tsx`, opened from `use-chat-plan-required.ts`) opens only when the usage gate reports the allowance is used up. User-facing copy does not say “Sim”. Upstream’s free-plan refusal is prepaid `creditBalance`, not included credits. |
+| Chat while included credits remain | `payerHasChatAccess` in `lib/billing/core/chat-access.ts` admits under Arena billing. The composer does not open a dialog when the allowance is used up (`use-chat-plan-required.ts` holds a send only when `features.chat === false`). The request goes out, and the chat shows the API refusal. User-facing copy does not say “Sim”. Upstream’s free-plan refusal is prepaid `creditBalance`, not included credits. |
 
 ---
 
@@ -123,7 +123,7 @@ When pulling upstream Sim into an Arena branch:
 6. **Stripe / plans** — Follow `apps/sim/lib/billing/README.md` (runtime `getCreditsPerDollar()`, Checkout URL + non-blocking transfer, Starter has no Stripe ID, EE entitlement includes Starter/Max).
 7. **Workspaces** — Follow `apps/sim/lib/workspaces/README.md` (signup `ensurePersonalWorkspaceOnEmailSignup`, keep `/workspace` fallbacks, keep `isPersonal` + first-personal on free/lapsed orgs).
 8. **Workflow panel Launch** — `launch-deployed-chat.tsx` must still render beside upstream's Run chip in `panel.tsx`. Do not rename Run back to Test. Launch stays hidden unless chat status reports a deployment.
-9. **Chat plan gate** — If the sync touches `chat-access.ts`, `chat-plan.ts`, or the composer send path, re-apply the Arena rule: Chat stays available while included credits remain, and the dialog opens only when the usage gate reports the allowance is used up. Upstream’s free-plan refusal is Sim-cloud behavior. No user-facing string says “Sim”.
+9. **Chat plan gate** — If the sync touches `chat-access.ts`, `chat-plan.ts`, or the composer send path, re-apply the Arena rule: Chat stays available while included credits remain, and a used-up allowance does not open the composer dialog. The send goes to the API, and the chat shows that refusal. Upstream’s free-plan refusal is Sim-cloud behavior. No user-facing string says “Sim”.
 10. **This file** — Update the tables above if anything was added, removed, or renamed during the merge.
 
 ---

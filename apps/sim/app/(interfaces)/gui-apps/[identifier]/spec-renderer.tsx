@@ -211,7 +211,6 @@ import {
 } from '@/app/(interfaces)/gui-apps/[identifier]/gui-host-widgets'
 import { MarkdownText } from '@/app/(interfaces)/gui-apps/[identifier]/markdown-text'
 import { useGenerativeAppHostState } from '@/app/(interfaces)/gui-apps/generative-app-host-state'
-import { safeHref } from '@/app/(interfaces)/gui-apps/safe-href'
 import {
   asGuiFormFiles,
   GUI_BOUND_EMPTY_CLASS as BOUND_EMPTY_CLASS,
@@ -239,6 +238,7 @@ import {
   GUI_TONE_CLASSES as TONE_CLASSES,
   guiTextToneClass as textToneClass,
 } from '@/app/(interfaces)/gui-apps/gui-chrome'
+import { safeHref } from '@/app/(interfaces)/gui-apps/safe-href'
 
 interface SpecElement {
   type?: string

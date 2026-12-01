@@ -228,8 +228,8 @@ Upstream withholds Chat from a free plan unless prepaid `creditBalance` is above
 | Piece | Keep |
 |---|---|
 | `payerHasChatAccess` in `lib/billing/core/chat-access.ts` | When `isArenaBilling()` is true, admit. Do not change `payerHasPaidAccess`; hosted provider keys still use the prepaid balance. |
-| `use-chat-plan-required.ts` | Hold a send when `features.chat === false` or the workspace usage gate reports `isExceeded`. A gate that is still loading or failed does not hold the send. |
-| `chat-plan-modal.tsx` and `chat-plan.ts` | Credits used up: title “Usage limit reached”, body is the gate message. A free payer gets Upgrade Plan; a paid payer gets Increase Limit. No user-facing string says “Sim”. |
+| `use-chat-plan-required.ts` | Hold a send only when `features.chat === false`. A used-up allowance does not hold the send; the request goes out and the chat shows the API refusal. |
+| `chat-plan-modal.tsx` and `chat-plan.ts` | The dialog is only the paid-plan refusal. A used-up allowance is the API's usage card in the transcript, not this dialog. No user-facing string says “Sim”. |
 
 ## Before removing Arena behavior
 

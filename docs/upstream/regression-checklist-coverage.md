@@ -60,7 +60,7 @@ Fixes on `upstream-sync/2026-10-14` after the first checklist. New rows are manu
 
 | Checklist item | Why it is on the sheet |
 | --- | --- |
-| Chat sends while credits remain; usage dialog when used up | Upstream #9551 refuses Chat for a free plan whose prepaid balance is zero. Arena included credits are the usage allowance. Local and Cloud must both send while credits remain. When the allowance is used up, the dialog is “Usage limit reached” and does not say “Sim”. |
+| Chat sends while credits remain; API refusal when used up | Upstream #9551 refuses Chat for a free plan whose prepaid balance is zero. Arena included credits are the usage allowance. Local and Cloud must both send while credits remain. When the allowance is used up, the send still goes out and the chat shows the API refusal. Copy does not say “Sim”. |
 
 ## Automated snapshot (2026-10-14)
 
