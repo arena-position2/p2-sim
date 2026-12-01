@@ -221,6 +221,16 @@ Local Copilot is its own tree, and it still calls upstream tools and modules by 
 | `apps/sim/local-copilot/lib/prompts/sections.ts` | Prompt lines that tell the model to call those tools. Remove a line only when the report accepts the drop. |
 | Imports of `@/lib/mothership` and `@/lib/copilot` from `apps/sim/local-copilot` and `apps/sim/ee` | Re-point or wrap them when the upstream export moves or disappears. |
 
+### Chat plan gate
+
+Upstream withholds Chat from a free plan unless prepaid `creditBalance` is above zero, and the composer opens a paid-plan dialog before Local or Cloud runs. Arena included credits are the usage allowance. A clean merge of `chat-access.ts`, `chat-plan.ts`, or the composer send path puts that refusal back. Re-apply this seam when the sync touches any of them, even if Git reports no conflict.
+
+| Piece | Keep |
+|---|---|
+| `payerHasChatAccess` in `lib/billing/core/chat-access.ts` | When `isArenaBilling()` is true, admit. Do not change `payerHasPaidAccess`; hosted provider keys still use the prepaid balance. |
+| `use-chat-plan-required.ts` | Hold a send when `features.chat === false` or the workspace usage gate reports `isExceeded`. A gate that is still loading or failed does not hold the send. |
+| `chat-plan-modal.tsx` and `chat-plan.ts` | Credits used up: title “Usage limit reached”, body is the gate message. A free payer gets Upgrade Plan; a paid payer gets Increase Limit. No user-facing string says “Sim”. |
+
 ## Before removing Arena behavior
 
 Record why the customization exists, whether the requirement still exists, whether upstream now covers it, and whether removal changes observable behavior. If the reason is unclear, leave the code and flag it in the report.

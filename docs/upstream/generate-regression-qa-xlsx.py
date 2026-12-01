@@ -355,6 +355,17 @@ ROWS: list[tuple[str, str, str, str, str, str]] = [
         "1",
         "Workspace chat and Local/Cloud copilot",
         "P0",
+        "Chat sends while credits remain; usage dialog when used up",
+        "1. With credits remaining, send on Local, then on Cloud.\n"
+        "2. Use up the allowance (or use a workspace already at its limit) and send again on each.",
+        "While credits remain, both sends proceed and neither shows “Paid Plan Required”. "
+        "No chat text says “Sim”. When the allowance is used up, the dialog title is "
+        "“Usage limit reached” and the body still does not say “Sim”.",
+    ),
+    (
+        "1",
+        "Workspace chat and Local/Cloud copilot",
+        "P0",
         "Local model picker persists; session memory inspector",
         "1. Change the Local model picker; reload.\n"
         "2. On a longer Local thread, open the session memory inspector if shown.\n"

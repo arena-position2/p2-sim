@@ -18,6 +18,8 @@ Updated 2026-11-18: [sync-2026-11-18.md](./sync-2026-11-18.md). OAuth refresh mo
 
 Updated 2026-11-24: [sync-2026-11-24.md](./sync-2026-11-24.md). Upstream removed whitelabeling (Arena kept); Redis required; mothership go→worker; workflows-as-code / Pierre editor; migrations `0460`–`0469`.
 
+Updated 2026-11-30: Chat stays available while included credits remain. The paid-plan dialog opens only when that allowance is used up, and chat copy does not say “Sim”.
+
 | Field | Value |
 | --- | --- |
 | Date | |
@@ -123,6 +125,7 @@ The public chat page uses `ArenaDeployedChat`, not upstream `ChatClient`.
 - [ ] Workspace home chat streams a reply (theme, charts, and usage attribution still present).
 - [ ] Allowlisted users see the Local / Cloud switch on workspace home and on the workflow Copilot tab.
 - [ ] Local send uses Arena Copilot (local model reply). Cloud send uses Mothership when `COPILOT_API_KEY` is configured.
+- [ ] With credits remaining, Local and Cloud both send. Neither shows “Paid Plan Required”, and no chat text says “Sim”. With the allowance used up, the dialog title is “Usage limit reached” and the body still does not say “Sim”.
 - [ ] Local model picker selection persists as the user default; session memory inspector appears on longer Local threads. The picker includes Claude Fable 5.1, GPT-6 Astra, GPT-5.5, a Gemini model, and a Bedrock model. One Gemini model and one Bedrock model each return a reply.
 - [ ] Cloud: finish one turn, then send another after the chat has been idle. The second turn completes. The user does not see “Run not found”. A Local turn that reconnects stays on Local and also does not show “Run not found”.
 - [ ] On Local, fork a finished reply (“Fork in new chat”). The new chat opens, its title starts with `Fork |`, and it contains the messages up to that reply. There is no “Failed to fork chat” toast. On Cloud, with `COPILOT_API_KEY` set, the same action still succeeds.
