@@ -72,6 +72,14 @@ const validationLogger = createLogger('EditWorkflowValidation')
 const agentToolLintLogger = createLogger('EditWorkflowAgentToolLint')
 
 /**
+ * `readOnly` locks the editor (computed display, or an import helper). Copilot
+ * may still write import-helper fields that are the source of truth.
+ */
+function isCopilotWritableReadOnly(subBlock: SubBlockConfig): boolean {
+  return subBlock.copilotWritable === true || subBlock.importHelper === 'arena-api-binding'
+}
+
+/**
  * Maps a toolbar-hidden sunset block id to the successor new writes should store.
  * Legacy ids stay registered so existing workflows keep loading.
  */
@@ -392,7 +400,7 @@ export function validateInputsForBlock(
 
     // Display-only fields (e.g. webhookUrlDisplay, samplePayload) are computed or
     // static in the UI; a written value would be dead state the UI never shows.
-    if (subBlockConfig.readOnly === true) {
+    if (subBlockConfig.readOnly === true && !isCopilotWritableReadOnly(subBlockConfig)) {
       errors.push({
         blockId,
         blockType,

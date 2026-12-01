@@ -4,6 +4,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -25,6 +26,10 @@ import { useActiveSearchTarget } from '@/app/workspace/[workspaceId]/w/[workflow
 import { WandButton } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/wand-prompt-bar/wand-button'
 import { WandPromptBar } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/wand-prompt-bar/wand-prompt-bar'
 import { useAccessibleReferencePrefixes } from '@/app/workspace/[workspaceId]/w/[workflowId]/hooks/use-accessible-reference-prefixes'
+import {
+  formatBindingsForUserInputWand,
+  formatCompiledHonorForUserInputWand,
+} from '@/lib/arena-generative-ui/user-input-wand-prompt'
 import { useWand } from '@/app/workspace/[workspaceId]/w/[workflowId]/hooks/use-wand'
 import type { SubBlockConfig } from '@/blocks/types'
 
@@ -110,12 +115,41 @@ export function LongInput({
   const [localContent, setLocalContent] = useState<string>('')
   const [isFocused, setIsFocused] = useState(false)
   const persistSubBlockValueRef = useRef<(value: string) => void>(() => {})
+  const [apiBindingsRaw] = useSubBlockValue(blockId, 'apiBindings', false)
+  const wandConfig = useMemo(() => {
+    const configWand = config.wandConfig
+    if (!configWand) {
+      return configWand
+    }
+    const prompt = configWand.prompt
+    const hasBindings = prompt.includes('{bindings}')
+    const hasCompiled = prompt.includes('{compiled}')
+    if (!hasBindings && !hasCompiled) {
+      return configWand
+    }
+    let nextPrompt = prompt
+    if (hasBindings) {
+      nextPrompt = nextPrompt.replaceAll(
+        '{bindings}',
+        formatBindingsForUserInputWand(apiBindingsRaw)
+      )
+    }
+    if (hasCompiled) {
+      nextPrompt = nextPrompt.replaceAll(
+        '{compiled}',
+        formatCompiledHonorForUserInputWand(localContent, apiBindingsRaw)
+      )
+    }
+    return {
+      ...configWand,
+      prompt: nextPrompt,
+    }
+  }, [apiBindingsRaw, config.wandConfig, localContent])
 
-  // Wand functionality - always call the hook unconditionally
   const { workspaceId } = useWorkflowScope()
   const wandHook = useWand({
     workspaceId,
-    wandConfig: config.wandConfig,
+    wandConfig,
     currentValue: localContent,
     onStreamStart: () => {
       // Clear the content when streaming starts

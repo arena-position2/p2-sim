@@ -13,7 +13,7 @@ const DEPLOYMENT_AUTH_TOKEN_CLOCK_SKEW_MS = 60 * 1000
 const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/
 
 /** The kind of deployed resource an auth cookie/token belongs to. */
-export type DeploymentAuthKind = 'chat' | 'file'
+export type DeploymentAuthKind = 'chat' | 'file' | 'app'
 
 /** The current auth-policy fields needed to mint or validate a deployment cookie. */
 export interface DeploymentAuthResource {

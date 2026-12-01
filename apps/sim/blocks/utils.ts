@@ -1138,6 +1138,7 @@ export const AGENT_TOOL_BLOCK_TYPES = new Set([
   'table',
   'image_generator_v2',
   'chart_generator',
+  'arena_generative_ui',
 ])
 
 /**

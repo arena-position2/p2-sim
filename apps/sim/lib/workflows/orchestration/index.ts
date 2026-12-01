@@ -1,4 +1,8 @@
 export {
+  performGenerativeAppDeploy,
+  performGenerativeAppUndeploy,
+} from './app-deploy'
+export {
   performChatDeploy,
   performChatUndeploy,
 } from './chat-deploy'

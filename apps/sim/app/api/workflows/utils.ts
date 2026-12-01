@@ -14,6 +14,11 @@ export function createCodedErrorResponse(error: string, status: number, code?: s
   )
 }
 
+/** JSON error body used by deployed-app and draft routes. */
+export function createErrorResponse(error: string, status: number, code?: string) {
+  return createCodedErrorResponse(error, status, code)
+}
+
 export function createSuccessResponse(data: any) {
   return NextResponse.json(data)
 }

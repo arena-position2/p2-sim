@@ -32,6 +32,9 @@ export const AuditAction = {
   ASSISTANT_ACTION_REVIEWED: 'assistant_action.reviewed',
   CHAT_DELETED: 'chat.deleted',
   CHAT_PASSWORD_VIEWED: 'chat.password_viewed',
+  GENERATIVE_APP_DEPLOYED: 'generative_app.deployed',
+  GENERATIVE_APP_UPDATED: 'generative_app.updated',
+  GENERATIVE_APP_DELETED: 'generative_app.deleted',
 
   CHANGELOG_RELEASE_PUBLISHED: 'changelog_release.published',
   CHANGELOG_RELEASE_UPDATED: 'changelog_release.updated',
@@ -296,6 +299,7 @@ export const AuditResourceType = {
   BYOK_KEY: 'byok_key',
   CHANGELOG_RELEASE: 'changelog_release',
   CHAT: 'chat',
+  GENERATIVE_APP: 'generative_app',
   CONNECTOR: 'connector',
   CREDENTIAL: 'credential',
   CREDENTIAL_GROUP: 'credential_group',

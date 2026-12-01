@@ -70,6 +70,9 @@ import { ArenaProjectSelector } from './components/arena/arena-projects-selector
 import { ArenaStatesSelector } from './components/arena/arena-states-selector'
 import { ArenaTaskAndSubtaskSelector } from './components/arena/arena-task-and-subtask-selector'
 import { ArenaTaskSelector } from './components/arena/arena-tasks-selector'
+import { ArenaApiBindingImportHelper } from './components/arena-api-binding-import/arena-api-binding-import'
+import { ArenaDraftBriefPreview } from './components/arena-draft-brief-preview/arena-draft-brief-preview'
+import { ArenaProductContractPreview } from './components/arena-product-contract-preview/arena-product-contract-preview'
 import { SlackChannelSelector } from './components/slack-channel-selector'
 import { SlackClientSelector } from './components/slack-client-selector'
 
@@ -749,7 +752,7 @@ function SubBlockComponent({
             </div>
           )
         }
-        return (
+        const dropdown = (
           <div role='presentation' onMouseDown={handleMouseDown}>
             <Dropdown
               blockId={blockId}
@@ -773,6 +776,15 @@ function SubBlockComponent({
             />
           </div>
         )
+        if (config.previewHelper === 'arena-draft-brief') {
+          return <ArenaDraftBriefPreview blockId={blockId}>{dropdown}</ArenaDraftBriefPreview>
+        }
+        if (config.previewHelper === 'arena-product-contract') {
+          return (
+            <ArenaProductContractPreview blockId={blockId}>{dropdown}</ArenaProductContractPreview>
+          )
+        }
+        return dropdown
 
       case 'table-selector':
         return (
@@ -840,8 +852,8 @@ function SubBlockComponent({
           />
         )
 
-      case 'code':
-        return (
+      case 'code': {
+        const editor = (
           <Code
             blockId={blockId}
             subBlockId={config.id}
@@ -870,6 +882,20 @@ function SubBlockComponent({
             hideInternalWand={true}
           />
         )
+        if (config.importHelper === 'arena-api-binding') {
+          return (
+            <ArenaApiBindingImportHelper
+              blockId={blockId}
+              subBlockId={config.id}
+              isPreview={isPreview}
+              disabled={isDisabled}
+            >
+              {editor}
+            </ArenaApiBindingImportHelper>
+          )
+        }
+        return editor
+      }
 
       case 'switch':
         return (

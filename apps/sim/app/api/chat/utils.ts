@@ -79,6 +79,35 @@ export function addCorsHeaders(response: NextResponse, request: NextRequest) {
 /**
  * Check if user has access to view/edit/delete a specific chat
  */
+/**
+ * Whether the user may publish a deployment for this workflow.
+ * Matches chat management: workspace admin on the workflow.
+ */
+export async function checkWorkflowAccessForChatCreation(
+  workflowId: string,
+  userId: string
+): Promise<{ hasAccess: boolean; workflow?: typeof workflow.$inferSelect }> {
+  const [workflowRecord] = await db
+    .select()
+    .from(workflow)
+    .where(eq(workflow.id, workflowId))
+    .limit(1)
+
+  if (!workflowRecord) {
+    return { hasAccess: false }
+  }
+
+  const authorization = await authorizeWorkflowByWorkspacePermission({
+    workflowId,
+    userId,
+    action: 'admin',
+  })
+
+  return authorization.allowed
+    ? { hasAccess: true, workflow: workflowRecord }
+    : { hasAccess: false }
+}
+
 export async function checkChatAccess(
   chatId: string,
   userId: string

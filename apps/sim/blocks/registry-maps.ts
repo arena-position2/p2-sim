@@ -16,6 +16,7 @@ import { ApolloBlock, ApolloBlockMeta, ApolloV2Block } from '@/blocks/blocks/apo
 import { AppConfigBlock, AppConfigBlockMeta, AppConfigV2Block } from '@/blocks/blocks/appconfig'
 import { ArenaBlock, ArenaBlockMeta } from '@/blocks/blocks/arena'
 import { ArenaDevelopmentBlock } from '@/blocks/blocks/arena-development'
+import { ArenaGenerativeUiBlock } from '@/blocks/blocks/arena-generative-ui'
 import { ArxivBlock, ArxivBlockMeta } from '@/blocks/blocks/arxiv'
 import { AsanaBlock, AsanaBlockMeta } from '@/blocks/blocks/asana'
 import { AshbyBlock, AshbyBlockMeta, AshbyV2Block } from '@/blocks/blocks/ashby'
@@ -546,6 +547,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   apollo: ApolloBlock,
   apollo_v2: ApolloV2Block,
   arena_development: ArenaDevelopmentBlock,
+  arena_generative_ui: ArenaGenerativeUiBlock,
   arxiv: ArxivBlock,
   asana: AsanaBlock,
   ashby: AshbyBlock,

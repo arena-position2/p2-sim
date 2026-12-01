@@ -408,6 +408,21 @@ export interface SubBlockConfig {
    */
   password?: boolean
   readOnly?: boolean
+  /**
+   * When true, Copilot may set this field even if `readOnly` (the editor is
+   * owned by an import helper, not a display-only computed value).
+   */
+  copilotWritable?: boolean
+  /**
+   * Opt-in editor helper wrapping a `code` sub-block. `arena-api-binding`
+   * adds an "Add an API" curl importer that writes this field's JSON.
+   */
+  importHelper?: 'arena-api-binding'
+  /**
+   * Opt-in preview under a dropdown. `arena-draft-brief` shows the selected
+   * generative-app draft's original generate brief (read-only).
+   */
+  previewHelper?: 'arena-draft-brief' | 'arena-product-contract'
   showCopyButton?: boolean
   connectionDroppable?: boolean
   hidden?: boolean

@@ -3,7 +3,7 @@ import { safeCompare } from '@sim/security/compare'
 import { getRedisClient } from '@/lib/core/config/redis'
 import type { TokenBucketConfig } from '@/lib/core/rate-limiter'
 
-export type DeploymentKind = 'chat' | 'file'
+export type DeploymentKind = 'chat' | 'file' | 'app'
 
 /**
  * Shared OTP configuration for deployment email-auth gates (chat + public file shares).
@@ -38,6 +38,7 @@ export const OTP_RESOURCE_RATE_LIMIT: TokenBucketConfig = {
 const OTP_KEYS = {
   chat: (email: string, deploymentId: string) => `otp:${email}:${deploymentId}`,
   file: (email: string, deploymentId: string) => `otp:file:${email}:${deploymentId}`,
+  app: (email: string, deploymentId: string) => `otp:app:${email}:${deploymentId}`,
 } as const satisfies Record<DeploymentKind, (email: string, deploymentId: string) => string>
 
 /** Returns a cryptographically random 6-digit OTP code. */

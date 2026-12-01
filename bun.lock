@@ -268,6 +268,9 @@
         "@google-cloud/storage": "7.22.0",
         "@google/genai": "2.32.0",
         "@hookform/resolvers": "5.9.1",
+        "@json-render/core": "0.19.0",
+        "@json-render/react": "0.19.0",
+        "@json-render/react-email": "0.19.0",
         "@linear/sdk": "97.1.0",
         "@marsidev/react-turnstile": "1.6.3",
         "@modelcontextprotocol/sdk": "1.32.2",
@@ -1609,6 +1612,12 @@
     "@js-joda/core": ["@js-joda/core@6.1.0", "", {}, "sha512-H8NTMRDJqad/leyv/D/A3kSOsf5/58Ydj4DJGDyaCWk9OU/zuZOLhndVffJgQjsgrn5GC0znHMHie7TfvPPG4w=="],
 
     "@js-sdsl/ordered-map": ["@js-sdsl/ordered-map@4.4.2", "", {}, "sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw=="],
+
+    "@json-render/core": ["@json-render/core@0.19.0", "", { "dependencies": { "zod": "^4.3.6" } }, "sha512-vvcyZ+10EDZKbEyB1J2kXOGfDaiZR2LurZGSqi2r5STHyKr+Te85DWaBxTwRGgM7U1LtIvNx85BzzjElRKoAIg=="],
+
+    "@json-render/react": ["@json-render/react@0.19.0", "", { "dependencies": { "@json-render/core": "0.19.0" }, "peerDependencies": { "react": "^19.2.3" } }, "sha512-kTW6b6cSNRrlEfCUf/69SLoLn+CufC968ruge9tnQlp9pDTGG/SK8pgM541FdgwMFA4zm3s5mpM3G8rdODKc/A=="],
+
+    "@json-render/react-email": ["@json-render/react-email@0.19.0", "", { "dependencies": { "@json-render/core": "0.19.0", "@react-email/components": "^1.0.8", "@react-email/render": "^2.0.4" }, "peerDependencies": { "react": "^19.0.0", "zod": "^4.0.0" } }, "sha512-knqJmwQC2kFd/O/ErdMq/m8yQ5BW74P6zGj51qT0X1kaAnl/IFSrm7umMlGPZjJddDXNnpiUtlrFVZ7jZe5T5A=="],
 
     "@jsonhero/path": ["@jsonhero/path@1.0.21", "", {}, "sha512-gVUDj/92acpVoJwsVJ/RuWOaHyG4oFzn898WNGQItLCTQ+hOaVlEaImhwE1WqOTf+l3dGOUkbSiVKlb3q1hd1Q=="],
 

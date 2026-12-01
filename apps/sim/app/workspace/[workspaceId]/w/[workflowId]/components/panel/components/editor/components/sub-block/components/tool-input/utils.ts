@@ -31,6 +31,7 @@ const CORE_AGENT_TOOL_TYPES = new Set([
   'file',
   'image_generator',
   'chart_generator',
+  'arena_generative_ui',
 ])
 
 /**

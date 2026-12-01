@@ -1,0 +1,96 @@
+import { ARENA_GENERATIVE_UI_TOOL_TIMEOUT_MS } from '@/lib/arena-generative-ui/timeout'
+import { mapArenaGenerativeResultToToolResponse } from '@/tools/arena-generative-ui/map-response'
+import { arenaGenerativeToolRequestBody } from '@/tools/arena-generative-ui/request-body'
+import type {
+  ArenaGenerativeUiParams,
+  ArenaGenerativeUiResponse,
+} from '@/tools/arena-generative-ui/types'
+import type { ToolConfig } from '@/tools/types'
+
+export const arenaGenerativeUiGenerateTool: ToolConfig<
+  ArenaGenerativeUiParams,
+  ArenaGenerativeUiResponse
+> = {
+  id: 'arena_generative_ui_generate',
+  name: 'Generate Arena Generative UI',
+  description: 'Generate a multi-page json-render app draft with optional CTA API bindings',
+  version: '1.0.0',
+  params: {
+    userInput: {
+      type: 'string',
+      required: false,
+      visibility: 'user-or-llm',
+      description:
+        'App brief: pages, flows, CTAs, and copy. Required unless screenshots are uploaded or lockPlan generates from an existing draft.',
+    },
+    screenshots: {
+      type: 'file',
+      required: false,
+      visibility: 'user-only',
+      description: 'UI screenshots to match. Workspace uploads only; do not invent this object.',
+    },
+    pages: {
+      type: 'json',
+      required: false,
+      visibility: 'user-or-llm',
+      description: 'Optional sitemap [{ path, title, purpose? }]',
+    },
+    entryPath: {
+      type: 'string',
+      required: false,
+      visibility: 'user-or-llm',
+      description: 'Opening page path (default home)',
+    },
+    apiBindings: {
+      type: 'json',
+      required: false,
+      visibility: 'user-or-llm',
+      description:
+        'Named CTA backends. Prefer stubs [{ "key", "kind": "workflow", "workflowId", "stream"? }] or [{ "key", "kind": "http", "curl" }]; the host fills inputSchema. Leave blank when there is no backend (dummy/local or navigation-only); dummy lists seed sample rows on arrival; dummy create/complete stay local. Do not invent keys.',
+    },
+    designNotes: {
+      type: 'string',
+      required: false,
+      visibility: 'user-or-llm',
+      description: 'Optional design guidance',
+    },
+    existingDraftId: {
+      type: 'string',
+      required: false,
+      visibility: 'user-or-llm',
+      description: 'Planned draft to generate from when lockPlan is true',
+    },
+    lockPlan: {
+      type: 'boolean',
+      required: false,
+      visibility: 'user-or-llm',
+      description:
+        'When true with existingDraftId, skip the planner and generate the spec from the locked product contract',
+    },
+  },
+  request: {
+    url: '/api/tools/arena_generative_ui/generate',
+    method: 'POST',
+    timeout: ARENA_GENERATIVE_UI_TOOL_TIMEOUT_MS,
+    headers: () => ({ 'Content-Type': 'application/json' }),
+    body: (params) => arenaGenerativeToolRequestBody(params),
+  },
+  transformResponse: async (response) => {
+    const data = await response.json()
+    if (!response.ok) {
+      return mapArenaGenerativeResultToToolResponse({
+        success: false,
+        error: typeof data.error === 'string' ? data.error : response.statusText,
+      })
+    }
+    return data as ArenaGenerativeUiResponse
+  },
+  outputs: {
+    draftId: { type: 'string', description: 'Draft id for the Deploy modal' },
+    revisionId: { type: 'string', description: 'Revision snapshot id' },
+    entryPath: { type: 'string', description: 'Opening page path' },
+    pages: { type: 'json', description: 'Generated page path and title list' },
+    content: { type: 'string', description: 'Summary of the generated app' },
+    manifest: { type: 'json', description: 'Full multi-page json-render manifest' },
+  },
+}

@@ -8,6 +8,15 @@
  * settings load and save go through this path from the database.
  * @param theme - The desired theme ('system', 'light', or 'dark')
  */
+/**
+ * Reads the visitor color scheme from the account-synced `sim-theme` key.
+ * A missing value and `system` resolve to light, matching the generative-app host.
+ */
+export function getThemeFromNextThemes(): 'light' | 'dark' {
+  if (typeof window === 'undefined') return 'light'
+  return localStorage.getItem('sim-theme') === 'dark' ? 'dark' : 'light'
+}
+
 export function syncThemeToNextThemes(theme: 'light' | 'dark' | 'system') {
   if (typeof window === 'undefined') return
 
