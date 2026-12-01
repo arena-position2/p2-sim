@@ -1,4 +1,9 @@
 import { truncate } from '@sim/utils/string'
+import {
+  collectMarkdownImageSources,
+  markdownImage,
+  repairMarkdownImageDestinations,
+} from '@/lib/mothership/chat/markdown-images'
 import { buildOAuthConnectControl } from '@/local-copilot/lib/oauth-connect-text'
 import { stripDeepSeekDsmlMarkup } from '@/local-copilot/lib/providers/deepseek-dsml'
 import { extractCapturedOutput } from '@/local-copilot/lib/tools/format-tool-result'
@@ -740,10 +745,21 @@ export function generatedImageChatMarkdown(records: ToolTurnRecord[]): string | 
       if (seen.has(path)) continue
       seen.add(path)
       const alt = path.split('/').pop() || 'Image'
-      lines.push(`![${alt}](${path})`)
+      lines.push(markdownImage(alt, path))
     }
   }
   return lines.length > 0 ? lines.join('\n\n') : null
+}
+
+/** Image lines whose file is not already shown, including after spaced-path repair. */
+export function omittedImageMarkdownLines(visible: string, markdown: string): string[] {
+  const present = new Set(collectMarkdownImageSources(repairMarkdownImageDestinations(visible)))
+  return markdown.split('\n\n').filter((line) => {
+    if (!line) return false
+    const sources = collectMarkdownImageSources(line)
+    if (sources.length === 0) return !visible.includes(line)
+    return sources.some((source) => !present.has(source))
+  })
 }
 
 export function synthesizeAssistantSummaryFromTools(records: ToolTurnRecord[]): string | null {

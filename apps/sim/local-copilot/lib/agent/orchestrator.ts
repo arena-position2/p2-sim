@@ -184,6 +184,7 @@ import {
   isKnowledgeBaseConnectorWrapUpOperation,
   isKnowledgeBaseToolName,
   isWorkflowRunToolName,
+  omittedImageMarkdownLines,
   shouldAppendWorkflowRunChatResult,
   shouldEmitFileInspectionClosingAppendix,
   stripLeakedToolMarkers,
@@ -1914,6 +1915,24 @@ export async function* runLocalCopilotAgent(
         if (outcome.result?.mutationOutcomes?.length) {
           turnMutationOutcomes.push(...outcome.result.mutationOutcomes)
         }
+        // Specialist prose is a subagent lane, which the image snapshotter skips.
+        const imageFiles =
+          outcome.result?.resources?.filter(
+            (resource) => resource.type === 'file' && resource.path
+          ) ?? []
+        if (imageFiles.length > 0) {
+          turnToolRecords.push({
+            name: 'generate_image',
+            success: true,
+            result: {
+              files: imageFiles.map((file) => ({
+                fileId: file.id,
+                fileName: file.title,
+                vfsPath: file.path,
+              })),
+            },
+          })
+        }
       }
     }
 
@@ -3170,9 +3189,7 @@ export async function* runLocalCopilotAgent(
 
   const imageMarkdown = generatedImageChatMarkdown(turnToolRecords)
   if (imageMarkdown) {
-    const missing = imageMarkdown
-      .split('\n\n')
-      .filter((line) => line.length > 0 && !streamedUserFacingText.includes(line))
+    const missing = omittedImageMarkdownLines(streamedUserFacingText, imageMarkdown)
     if (missing.length > 0) {
       const body = missing.join('\n\n')
       const chunk = streamedUserFacingText.trim() ? `\n\n${body}` : body

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { collectMarkdownImageSources } from './markdown-images'
+import {
+  collectMarkdownImageSources,
+  markdownImage,
+  repairMarkdownImageDestinations,
+} from './markdown-images'
 
 describe('standard Markdown image references', () => {
   it('reads paths with spaces and parentheses, including named references', () => {
@@ -24,5 +28,27 @@ describe('standard Markdown image references', () => {
         '![A](/tmp/a.png) ![A again](/tmp/a.png) ![Remote](https://example.com/a.png)'
       )
     ).toEqual(['/tmp/a.png', 'https://example.com/a.png'])
+  })
+
+  it('quotes workspace paths that CommonMark would split on a space', () => {
+    expect(markdownImage('cat.png', 'files/diagram.png')).toBe('![cat.png](files/diagram.png)')
+    expect(markdownImage('cat.png', 'files/Agent Outputs/cat.png')).toBe(
+      '![cat.png](<files/Agent Outputs/cat.png>)'
+    )
+  })
+
+  it('repairs an unquoted spaced image and leaves code examples untouched', () => {
+    const broken = '![Variation 1](files/Agent Outputs/cat-riding-horse-v2.png)'
+    const repaired = repairMarkdownImageDestinations(broken)
+    expect(collectMarkdownImageSources(repaired)).toEqual([
+      'files/Agent Outputs/cat-riding-horse-v2.png',
+    ])
+
+    const coded =
+      '`![code](files/Agent Outputs/code.png)`\n\n```md\n![fenced](files/Agent Outputs/fenced.png)\n```\n![Variation 1](files/plot.png "Plot")'
+    expect(repairMarkdownImageDestinations(coded)).toBe(coded)
+    expect(collectMarkdownImageSources(repairMarkdownImageDestinations(coded))).toEqual([
+      'files/plot.png',
+    ])
   })
 })
