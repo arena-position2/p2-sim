@@ -1,23 +1,7 @@
 'use client'
 
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@sim/emcn'
-import {
-  GUI_BUTTON_BASE_CLASS,
-  GUI_BUTTON_SIZE_CLASSES,
-  GUI_BUTTON_VARIANT_CLASSES,
-  GUI_FIELD_INPUT_CLASS,
-  GUI_OVERLAY_DIALOG_CLASS,
-  GUI_OVERLAY_SCRIM_CLASS,
-  GUI_SURFACE_CARD,
-} from '@/app/(interfaces)/gui-apps/gui-chrome'
 import type { BreadcrumbEntry } from '@/lib/arena-generative-ui/gui-breadcrumb'
 import {
   type CommandPaletteEntry,
@@ -28,6 +12,15 @@ import {
   LOCAL_COLLECTION_PAGE_SIZE,
   type PaginatedCollection,
 } from '@/lib/arena-generative-ui/local-discovery'
+import {
+  GUI_BUTTON_BASE_CLASS,
+  GUI_BUTTON_SIZE_CLASSES,
+  GUI_BUTTON_VARIANT_CLASSES,
+  GUI_FIELD_INPUT_CLASS,
+  GUI_OVERLAY_DIALOG_CLASS,
+  GUI_OVERLAY_SCRIM_CLASS,
+  GUI_SURFACE_CARD,
+} from '@/app/(interfaces)/gui-apps/gui-chrome'
 
 interface GuiHostPaginationProps {
   mode: PaginationMode
@@ -128,10 +121,7 @@ export function GuiHostBreadcrumb({ items, currentPath, onNavigate }: GuiHostBre
                 </span>
               ) : null}
               {current ? (
-                <span
-                  aria-current='page'
-                  className='font-medium text-(--gui-text,#2c2d33)'
-                >
+                <span aria-current='page' className='font-medium text-(--gui-text,#2c2d33)'>
                   {item.label}
                 </span>
               ) : (

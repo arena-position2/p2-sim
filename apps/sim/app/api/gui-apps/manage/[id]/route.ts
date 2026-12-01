@@ -11,13 +11,13 @@ import {
 import { getValidationErrorMessage, parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import { PermissionGroupCapabilityError } from '@/lib/permission-groups/capability-error'
 import {
   performGenerativeAppDeploy,
   performGenerativeAppUndeploy,
 } from '@/lib/workflows/orchestration'
 import { checkWorkflowAccessForChatCreation } from '@/app/api/chat/utils'
 import { createErrorResponse, createSuccessResponse } from '@/app/api/workflows/utils'
-import { PermissionGroupCapabilityError } from '@/lib/permission-groups/capability-error'
 import { validateChatDeployAuth } from '@/ee/access-control/utils/permission-check'
 
 const logger = createLogger('GenerativeAppManageAPI')

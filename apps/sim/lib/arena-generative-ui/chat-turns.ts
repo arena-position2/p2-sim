@@ -3,7 +3,10 @@ import {
   type ArenaGenerativeChatProtocol,
   hasChatProtocolInput,
 } from '@/lib/arena-generative-ui/chat-protocol'
-import { isChatInputPrefixName, isReservedStartInputName } from '@/lib/arena-generative-ui/input-schema'
+import {
+  isChatInputPrefixName,
+  isReservedStartInputName,
+} from '@/lib/arena-generative-ui/input-schema'
 import {
   ARENA_GENERATIVE_CHAT_LAST_ASSISTANT_ERROR_KEY,
   ARENA_GENERATIVE_CHAT_LAST_ASSISTANT_KEY,

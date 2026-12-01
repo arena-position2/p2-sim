@@ -7,7 +7,6 @@ import { toError } from '@sim/utils/errors'
 import { useRouter } from 'next/navigation'
 import { flushSync } from 'react-dom'
 import { streamingContentState } from '@/lib/arena-generative-ui/consume-action-sse'
-import { resolvePageLanguage } from '@/lib/arena-generative-ui/visual-language'
 import { mergePageLoadValues } from '@/lib/arena-generative-ui/form-fields'
 import {
   ARENA_GENERATIVE_APP_BASE_PATH,
@@ -22,6 +21,7 @@ import {
   scrollGenerativeAppToTop,
   selectedItemHostState,
 } from '@/lib/arena-generative-ui/types'
+import { resolvePageLanguage } from '@/lib/arena-generative-ui/visual-language'
 import { SpecRenderer } from '@/app/(interfaces)/gui-apps/[identifier]/spec-renderer'
 import { ActionErrorBanner } from '@/app/(interfaces)/gui-apps/action-error-banner'
 import { useGenerativeAppHostState } from '@/app/(interfaces)/gui-apps/generative-app-host-state'
@@ -211,39 +211,39 @@ export function GenerativeAppHost({
         <div
           data-gui-language={resolvePageLanguage(pageSpec, configQuery.data.config.theme?.language)}
         >
-        <SpecRenderer
-          spec={pageSpec}
-          state={state}
-          pending={pendingActionIds.size > 0}
-          pendingActionIds={pendingActionIds}
-          actionHostKeys={config?.actionHostKeys ?? {}}
-          proseAliasKeys={config?.proseAliasKeys ?? []}
-          actionHiddenInputs={config?.actionHiddenInputs ?? {}}
-          actionChatProtocol={config?.actionChatProtocol ?? {}}
-          conversationStorageKey={config?.id ? `deployed:${config.id}` : undefined}
-          uxPlan={config?.uxPlan}
-          currentPath={pagePath}
-          onNavigate={navigate}
-          onRunAction={runtime.onRunAction}
-          onSelectItem={(item, index) => {
-            flushSync(() => {
-              mergeState(selectedItemHostState(item, index))
-            })
-            scrollGenerativeAppToResults({ fallbackToTop: true })
-          }}
-          onClearItem={() => {
-            flushSync(() => {
-              mergeState(clearedSelectedItemHostState())
-            })
-            scrollGenerativeAppToTop()
-          }}
-          onClearSelection={() => {
-            flushSync(() => {
-              mergeState(clearedSelectedIdHostState())
-            })
-          }}
-          onCancelPending={runtime.cancelPending}
-        />
+          <SpecRenderer
+            spec={pageSpec}
+            state={state}
+            pending={pendingActionIds.size > 0}
+            pendingActionIds={pendingActionIds}
+            actionHostKeys={config?.actionHostKeys ?? {}}
+            proseAliasKeys={config?.proseAliasKeys ?? []}
+            actionHiddenInputs={config?.actionHiddenInputs ?? {}}
+            actionChatProtocol={config?.actionChatProtocol ?? {}}
+            conversationStorageKey={config?.id ? `deployed:${config.id}` : undefined}
+            uxPlan={config?.uxPlan}
+            currentPath={pagePath}
+            onNavigate={navigate}
+            onRunAction={runtime.onRunAction}
+            onSelectItem={(item, index) => {
+              flushSync(() => {
+                mergeState(selectedItemHostState(item, index))
+              })
+              scrollGenerativeAppToResults({ fallbackToTop: true })
+            }}
+            onClearItem={() => {
+              flushSync(() => {
+                mergeState(clearedSelectedItemHostState())
+              })
+              scrollGenerativeAppToTop()
+            }}
+            onClearSelection={() => {
+              flushSync(() => {
+                mergeState(clearedSelectedIdHostState())
+              })
+            }}
+            onCancelPending={runtime.cancelPending}
+          />
         </div>
       </SpecRenderErrorBoundary>
       {runtime.toast ? (

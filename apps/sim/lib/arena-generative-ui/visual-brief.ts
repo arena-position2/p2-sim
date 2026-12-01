@@ -72,9 +72,7 @@ const visualGapSchema = z.object({
     .trim()
     .max(64)
     .optional()
-    .transform((value) =>
-      value && isArenaGenerativeCatalogType(value) ? value : undefined
-    ),
+    .transform((value) => (value && isArenaGenerativeCatalogType(value) ? value : undefined)),
   reason: z.string().trim().min(1).max(400),
 })
 

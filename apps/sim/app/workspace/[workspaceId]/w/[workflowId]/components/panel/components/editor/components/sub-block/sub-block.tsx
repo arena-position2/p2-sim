@@ -732,7 +732,7 @@ function SubBlockComponent({
           />
         )
 
-      case 'dropdown':
+      case 'dropdown': {
         // Use Slack-specific date range selector for Slack blocks with dateRange field
         if (blockType === 'slack' && config.id === 'dateRange') {
           return (
@@ -785,6 +785,7 @@ function SubBlockComponent({
           )
         }
         return dropdown
+      }
 
       case 'table-selector':
         return (

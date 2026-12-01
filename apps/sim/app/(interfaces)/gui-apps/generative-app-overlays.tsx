@@ -3,6 +3,7 @@
 import { type KeyboardEvent, useEffect, useRef } from 'react'
 import { cn } from '@sim/emcn'
 import { Loader2 } from 'lucide-react'
+import { GENERATIVE_APP_SUCCESS_TOAST_MS } from '@/lib/arena-generative-ui/action-runtime'
 import {
   GUI_BUTTON_BASE_CLASS,
   GUI_BUTTON_FILLED_DANGER_CLASS,
@@ -11,7 +12,6 @@ import {
   GUI_OVERLAY_SCRIM_CLASS,
   GuiButton,
 } from '@/app/(interfaces)/gui-apps/gui-chrome'
-import { GENERATIVE_APP_SUCCESS_TOAST_MS } from '@/lib/arena-generative-ui/action-runtime'
 
 interface ActionSuccessToastProps {
   message: string
@@ -96,10 +96,7 @@ export function DestructiveConfirmDialog({ onCancel, onConfirm }: DestructiveCon
         aria-modal='true'
         aria-labelledby='destructive-confirm-title'
         data-testid='destructive-confirm'
-        className={cn(
-          GUI_OVERLAY_DIALOG_CLASS,
-          'w-full max-w-sm rounded-(--gui-radius,12px) p-4'
-        )}
+        className={cn(GUI_OVERLAY_DIALOG_CLASS, 'w-full max-w-sm rounded-(--gui-radius,12px) p-4')}
         onKeyDown={onKeyDown}
       >
         <h2

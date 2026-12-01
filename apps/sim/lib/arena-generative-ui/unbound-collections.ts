@@ -1,11 +1,4 @@
-const HOST_STATE_KEYS = new Set([
-  'inputs',
-  'selected',
-  'selectedId',
-  'content',
-  'error',
-  'toast',
-])
+const HOST_STATE_KEYS = new Set(['inputs', 'selected', 'selectedId', 'content', 'error', 'toast'])
 
 interface SpecLike {
   elements?: Record<string, { props?: Record<string, unknown> }>
@@ -30,7 +23,9 @@ export function unboundCollections(
   for (const [key, value] of Object.entries(state)) {
     if (HOST_STATE_KEYS.has(key) || bound.has(key)) continue
     if (!Array.isArray(value) || value.length === 0) continue
-    const records = value.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
+    const records = value.every(
+      (item) => item !== null && typeof item === 'object' && !Array.isArray(item)
+    )
     if (!records) continue
     found.push({ key, items: value })
   }

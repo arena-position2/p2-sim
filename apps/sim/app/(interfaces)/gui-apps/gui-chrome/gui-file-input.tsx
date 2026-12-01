@@ -109,7 +109,9 @@ export function GuiFileInput({
           ))}
         </ul>
       ) : null}
-      {message ? <p className='text-(length:--gui-label-size,12px) text-(--gui-danger,#f31a1a)'>{message}</p> : null}
+      {message ? (
+        <p className='text-(length:--gui-label-size,12px) text-(--gui-danger,#f31a1a)'>{message}</p>
+      ) : null}
     </div>
   )
 }

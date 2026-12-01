@@ -2160,8 +2160,12 @@ describe('validateArenaGenerativeManifest', () => {
 
       expect(result.success).toBe(true)
       expect(
-        (result.manifest?.pages.results?.spec.elements as Record<string, { props?: { statePath?: string } }>)
-          .table?.props?.statePath
+        (
+          result.manifest?.pages.results?.spec.elements as Record<
+            string,
+            { props?: { statePath?: string } }
+          >
+        ).table?.props?.statePath
       ).toBe('articles')
     })
 
@@ -2204,8 +2208,12 @@ describe('validateArenaGenerativeManifest', () => {
 
       expect(result.success).toBe(true)
       expect(
-        (result.manifest?.pages.home?.spec.elements as Record<string, { props?: { name?: string } }>)
-          .company?.props?.name
+        (
+          result.manifest?.pages.home?.spec.elements as Record<
+            string,
+            { props?: { name?: string } }
+          >
+        ).company?.props?.name
       ).toBe('company')
     })
 

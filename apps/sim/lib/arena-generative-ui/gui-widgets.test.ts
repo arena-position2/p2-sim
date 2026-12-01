@@ -2,11 +2,17 @@
  * @vitest-environment node
  */
 import { describe, expect, it } from 'vitest'
+import { parseBreadcrumbItems } from '@/lib/arena-generative-ui/gui-breadcrumb'
 import {
   carouselSlidesFromCollection,
   defaultCarouselSrcField,
   defaultCarouselTitleField,
 } from '@/lib/arena-generative-ui/gui-carousel'
+import {
+  commandPaletteEntriesFromCollection,
+  filterCommandPaletteEntries,
+  parseCommandPaletteItems,
+} from '@/lib/arena-generative-ui/gui-command-palette'
 import {
   defaultFilmstripSubtitleField,
   defaultFilmstripTitleField,
@@ -23,29 +29,20 @@ import {
   parseCoordinate,
 } from '@/lib/arena-generative-ui/gui-map'
 import {
-  defaultTreeChildrenField,
-  defaultTreeTitleField,
-  treeNodesFromCollection,
-} from '@/lib/arena-generative-ui/gui-tree'
-import { timelineItemsForCollection } from '@/lib/arena-generative-ui/gui-timeline'
-import { parseBreadcrumbItems } from '@/lib/arena-generative-ui/gui-breadcrumb'
-import {
-  commandPaletteEntriesFromCollection,
-  filterCommandPaletteEntries,
-  parseCommandPaletteItems,
-} from '@/lib/arena-generative-ui/gui-command-palette'
-import {
   paginationPageKey,
   parsePaginationMode,
   specHasPaginationControl,
 } from '@/lib/arena-generative-ui/gui-pagination'
+import { timelineItemsForCollection } from '@/lib/arena-generative-ui/gui-timeline'
+import {
+  defaultTreeChildrenField,
+  defaultTreeTitleField,
+  treeNodesFromCollection,
+} from '@/lib/arena-generative-ui/gui-tree'
 
 describe('gui-map', () => {
   it('discovers lat/lng/title keys and keeps rows without coordinates', () => {
-    const items = [
-      { name: 'HQ', latitude: '37.77', longitude: '-122.42' },
-      { name: 'Remote' },
-    ]
+    const items = [{ name: 'HQ', latitude: '37.77', longitude: '-122.42' }, { name: 'Remote' }]
     expect(defaultMapLatField(items)).toBe('latitude')
     expect(defaultMapLngField(items)).toBe('longitude')
     expect(defaultMapTitleField(items, new Set(['latitude', 'longitude']))).toBe('name')
@@ -177,12 +174,7 @@ describe('gui-command-palette', () => {
     ])
     expect(filterCommandPaletteEntries(parsed, 'cre')).toEqual([parsed[1]])
     expect(
-      commandPaletteEntriesFromCollection(
-        [{ title: 'Open', path: 'detail' }],
-        'title',
-        'path',
-        ''
-      )
+      commandPaletteEntriesFromCollection([{ title: 'Open', path: 'detail' }], 'title', 'path', '')
     ).toEqual([{ label: 'Open', kind: 'navigate', target: 'detail' }])
   })
 })

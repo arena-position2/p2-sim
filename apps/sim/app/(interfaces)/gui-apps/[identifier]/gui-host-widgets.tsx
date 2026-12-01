@@ -1,41 +1,15 @@
 'use client'
 
-import {
-  Children,
-  useEffect,
-  useId,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react'
+import { Children, type KeyboardEvent, type ReactNode, useEffect, useId, useState } from 'react'
 import { cn } from '@sim/emcn'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import {
-  GUI_BOUND_EMPTY_CLASS,
-  GUI_WIDGET_SURFACE_CLASS,
-} from '@/app/(interfaces)/gui-apps/gui-chrome'
 import { formatBoundDateDisplay } from '@/lib/arena-generative-ui/bound-date-format'
-import { shortRecordLines } from '@/lib/arena-generative-ui/gui-collection-fields'
 import {
   carouselSlidesFromCollection,
   defaultCarouselSrcField,
   defaultCarouselTitleField,
 } from '@/lib/arena-generative-ui/gui-carousel'
-import {
-  defaultMapLatField,
-  defaultMapLngField,
-  defaultMapTitleField,
-  mapMarkersForCollection,
-  markerHasCoordinates,
-  osmEmbedUrl,
-} from '@/lib/arena-generative-ui/gui-map'
-import {
-  defaultTreeChildrenField,
-  defaultTreeTitleField,
-  treeNodesFromCollection,
-  treeRootIds,
-  type TreeNode,
-} from '@/lib/arena-generative-ui/gui-tree'
+import { shortRecordLines } from '@/lib/arena-generative-ui/gui-collection-fields'
 import {
   collectionListRowsFromCollection,
   defaultCollectionListBodyField,
@@ -52,10 +26,29 @@ import {
   kanbanColumnsForCollection,
 } from '@/lib/arena-generative-ui/gui-kanban'
 import {
+  defaultMapLatField,
+  defaultMapLngField,
+  defaultMapTitleField,
+  mapMarkersForCollection,
+  markerHasCoordinates,
+  osmEmbedUrl,
+} from '@/lib/arena-generative-ui/gui-map'
+import {
   defaultTimelineDateField,
   defaultTimelineTitleField,
   timelineItemsForCollection,
 } from '@/lib/arena-generative-ui/gui-timeline'
+import {
+  defaultTreeChildrenField,
+  defaultTreeTitleField,
+  type TreeNode,
+  treeNodesFromCollection,
+  treeRootIds,
+} from '@/lib/arena-generative-ui/gui-tree'
+import {
+  GUI_BOUND_EMPTY_CLASS,
+  GUI_WIDGET_SURFACE_CLASS,
+} from '@/app/(interfaces)/gui-apps/gui-chrome'
 
 const SURFACE_CLASS = GUI_WIDGET_SURFACE_CLASS
 const BOUND_EMPTY_CLASS = GUI_BOUND_EMPTY_CLASS
@@ -95,10 +88,7 @@ export function GuiHostMap({
 
   if (items.length === 0) {
     return (
-      <p
-        data-testid='empty-state'
-        className={BOUND_EMPTY_CLASS}
-      >
+      <p data-testid='empty-state' className={BOUND_EMPTY_CLASS}>
         {emptyText}
       </p>
     )
@@ -229,10 +219,7 @@ function TreeRow({
   const hasChildren = node.children.length > 0
   return (
     <li>
-      <div
-        className='flex items-center gap-1'
-        style={{ paddingLeft: `${depth * 16}px` }}
-      >
+      <div className='flex items-center gap-1' style={{ paddingLeft: `${depth * 16}px` }}>
         {hasChildren ? (
           <button
             type='button'
@@ -296,10 +283,7 @@ export function GuiHostTree({
 
   if (items.length === 0) {
     return (
-      <p
-        data-testid='empty-state'
-        className={BOUND_EMPTY_CLASS}
-      >
+      <p data-testid='empty-state' className={BOUND_EMPTY_CLASS}>
         {emptyText}
       </p>
     )
@@ -395,10 +379,7 @@ export function GuiHostCarousel({
 
   if (count === 0) {
     return (
-      <p
-        data-testid='empty-state'
-        className={BOUND_EMPTY_CLASS}
-      >
+      <p data-testid='empty-state' className={BOUND_EMPTY_CLASS}>
         {emptyText}
       </p>
     )
@@ -413,7 +394,6 @@ export function GuiHostCarousel({
       aria-roledescription='carousel'
       aria-busy={busy || undefined}
       aria-labelledby={headingId}
-      tabIndex={0}
       onKeyDown={onKeyDown}
       className={SURFACE_CLASS}
     >
@@ -467,9 +447,7 @@ export function GuiHostCarousel({
               aria-current={slideIndex === index ? 'true' : undefined}
               className={cn(
                 'size-2 rounded-full',
-                slideIndex === index
-                  ? 'bg-(--gui-brand,#1a73e8)'
-                  : 'bg-(--gui-border,#e2e3e5)'
+                slideIndex === index ? 'bg-(--gui-brand,#1a73e8)' : 'bg-(--gui-border,#e2e3e5)'
               )}
               onClick={() => go(slideIndex)}
             />
@@ -504,10 +482,7 @@ export function GuiHostTimeline({
 
   if (items.length === 0) {
     return (
-      <p
-        data-testid='empty-state'
-        className={BOUND_EMPTY_CLASS}
-      >
+      <p data-testid='empty-state' className={BOUND_EMPTY_CLASS}>
         {emptyText}
       </p>
     )
@@ -558,7 +533,10 @@ export function GuiHostTimeline({
         {dated.map(renderEntry)}
       </ol>
       {undated.length > 0 ? (
-        <div data-testid='unscheduled' className='flex flex-col gap-1 border-(--gui-border,#e2e3e5) border-t pt-3'>
+        <div
+          data-testid='unscheduled'
+          className='flex flex-col gap-1 border-(--gui-border,#e2e3e5) border-t pt-3'
+        >
           <p className='font-medium text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66) uppercase tracking-[0.25px]'>
             Undated
           </p>
@@ -638,33 +616,30 @@ export function GuiHostKanban({
             }}
           >
             {lane.cards.map((card) => {
-              const details = shortRecordLines(
-                card.item,
-                new Set([resolvedGroup, resolvedTitle])
-              )
+              const details = shortRecordLines(card.item, new Set([resolvedGroup, resolvedTitle]))
               return (
-              <li key={card.index}>
-                <button
-                  type='button'
-                  draggable={Boolean(onMoveCard)}
-                  className='w-full rounded-(--gui-radius-sm,8px) border border-(--gui-border,#e2e3e5) bg-(--gui-surface,#ffffff) px-3 py-2 text-left text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) hover:bg-(--gui-canvas,#f7f8f9)'
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData('text/plain', String(card.index))
-                    event.dataTransfer.effectAllowed = 'move'
-                  }}
-                  onClick={() => onSelectItem?.(card.item, card.index)}
-                >
-                  <span className='block'>{card.title}</span>
-                  {details.map((line) => (
-                    <span
-                      key={line}
-                      className='mt-1 block truncate text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'
-                    >
-                      {line}
-                    </span>
-                  ))}
-                </button>
-              </li>
+                <li key={card.index}>
+                  <button
+                    type='button'
+                    draggable={Boolean(onMoveCard)}
+                    className='w-full rounded-(--gui-radius-sm,8px) border border-(--gui-border,#e2e3e5) bg-(--gui-surface,#ffffff) px-3 py-2 text-left text-(length:--gui-body-size,16px) text-(--gui-text,#2c2d33) hover:bg-(--gui-canvas,#f7f8f9)'
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData('text/plain', String(card.index))
+                      event.dataTransfer.effectAllowed = 'move'
+                    }}
+                    onClick={() => onSelectItem?.(card.item, card.index)}
+                  >
+                    <span className='block'>{card.title}</span>
+                    {details.map((line) => (
+                      <span
+                        key={line}
+                        className='mt-1 block truncate text-(length:--gui-label-size,12px) text-(--gui-text-muted,#575a66)'
+                      >
+                        {line}
+                      </span>
+                    ))}
+                  </button>
+                </li>
               )
             })}
           </ul>
@@ -692,8 +667,7 @@ export function GuiHostFilmstrip({
   onSelectItem,
 }: GuiHostFilmstripProps) {
   const resolvedTitle = titleField || defaultFilmstripTitleField(items)
-  const resolvedSubtitle =
-    subtitleField || defaultFilmstripSubtitleField(items, resolvedTitle)
+  const resolvedSubtitle = subtitleField || defaultFilmstripSubtitleField(items, resolvedTitle)
   const slides = filmstripSlidesFromCollection(items, resolvedTitle, resolvedSubtitle)
   const headingId = useId()
 

@@ -31,16 +31,12 @@ import {
   dummyCollectionKeysFromManifest,
   implicitDummyTableKeysFromManifest,
 } from '@/lib/arena-generative-ui/local-discovery'
-import {
-  effectiveOutputSchema,
-  outputSchemaWarning,
-} from '@/lib/arena-generative-ui/output-schema'
+import { effectiveOutputSchema, outputSchemaWarning } from '@/lib/arena-generative-ui/output-schema'
 import {
   applyPaginationToInput,
   collectAppendKeys,
   paginationStateFromData,
 } from '@/lib/arena-generative-ui/pagination'
-import { unwrapPayloadToSchema } from '@/lib/arena-generative-ui/unwrap-to-schema'
 import {
   ARENA_GENERATIVE_ACTOR_EMAIL_KEY,
   ARENA_GENERATIVE_CHAT_TURNS_KEY,
@@ -51,6 +47,7 @@ import {
   displayTextFromActionData,
   streamingActionIdsFrom,
 } from '@/lib/arena-generative-ui/types'
+import { unwrapPayloadToSchema } from '@/lib/arena-generative-ui/unwrap-to-schema'
 import { releaseExecutionSlot } from '@/lib/billing/calculations/usage-reservation'
 import { isDev } from '@/lib/core/config/env-flags'
 import { encodeSSE, readSSELines, SSE_HEADERS } from '@/lib/core/utils/sse'
@@ -943,13 +940,13 @@ function dummySetStateWritesCollection(setState: Record<string, unknown>): boole
 }
 
 function isClosingCreateOverlay(setState: Record<string, unknown>): boolean {
-  if (!Object.prototype.hasOwnProperty.call(setState, 'creating')) return false
+  if (!Object.hasOwn(setState, 'creating')) return false
   const value = setState.creating
   return value === false || value === '' || value == null
 }
 
 function looksLikeDummyEdit(actionId: string, setState: Record<string, unknown>): boolean {
-  if (Object.prototype.hasOwnProperty.call(setState, 'editing')) return true
+  if (Object.hasOwn(setState, 'editing')) return true
   return /^(edit|update|rename)(_|$)/i.test(actionId) || /_(edit|update|rename)$/i.test(actionId)
 }
 
@@ -990,7 +987,15 @@ function dummyCreateRowFromSetState(
   return Object.keys(row).length === 0 ? null : row
 }
 
-const DUMMY_CREATE_ACTION_VERBS = new Set(['add', 'create', 'new', 'save', 'submit', 'open', 'load'])
+const DUMMY_CREATE_ACTION_VERBS = new Set([
+  'add',
+  'create',
+  'new',
+  'save',
+  'submit',
+  'open',
+  'load',
+])
 
 const DUMMY_CHILD_CREATE_ACTION = /task|item|row|todo|note|issue|card|entry/i
 
@@ -1086,7 +1091,7 @@ function remapOrphanDummyCreateCollection(
   const implicitKeys = implicitDummyTableKeysFromManifest(manifest)
   if (implicitKeys.length !== 1) return setState
   const implicitKey = implicitKeys[0]
-  if (Object.prototype.hasOwnProperty.call(setState, implicitKey)) return setState
+  if (Object.hasOwn(setState, implicitKey)) return setState
   const known = new Set(dummyCollectionKeysFromManifest(manifest))
   const orphans = dummyCreateCollectionArrays(setState).filter(([key]) => !known.has(key))
   if (orphans.length !== 1) return setState

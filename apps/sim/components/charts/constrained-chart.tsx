@@ -3,10 +3,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { EChartsOptionRenderer } from '@/components/charts/echarts-option-renderer'
 import {
+  buildConstrainedEChartsOption,
   type ConstrainedChartDsl,
   type ConstrainedChartTheme,
   DEFAULT_CONSTRAINED_CHART_THEME,
-  buildConstrainedEChartsOption,
 } from '@/lib/chart-generation/constrained-echarts-option'
 import type { EChartsOptionLike } from '@/lib/chart-generation/echarts-option'
 

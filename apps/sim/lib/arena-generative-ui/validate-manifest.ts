@@ -5,9 +5,9 @@ import {
   layoutPlansFromBindings,
 } from '@/lib/arena-generative-ui/binding-layout-plan'
 import { arenaGenerativeUiCatalog } from '@/lib/arena-generative-ui/catalog'
-import { dummyCollectionSeedFromSpec } from '@/lib/arena-generative-ui/local-discovery'
-import { resolveHostContentAction } from '@/lib/arena-generative-ui/host-content-actions'
 import type { ArenaGenerativeAdoptedChange } from '@/lib/arena-generative-ui/generate-warnings'
+import { resolveHostContentAction } from '@/lib/arena-generative-ui/host-content-actions'
+import { dummyCollectionSeedFromSpec } from '@/lib/arena-generative-ui/local-discovery'
 import { normalizeGeneratedSpec } from '@/lib/arena-generative-ui/normalize-spec'
 import {
   remapBindingLayout,

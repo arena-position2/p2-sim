@@ -1,5 +1,5 @@
-import type { ArenaGenerativeSchemaField } from '@/lib/arena-generative-ui/output-schema'
 import type { ArenaGenerativeInputSourceOverride } from '@/lib/arena-generative-ui/input-schema'
+import type { ArenaGenerativeSchemaField } from '@/lib/arena-generative-ui/output-schema'
 import type {
   ArenaGenerativeApiBinding,
   ArenaGenerativeInputSchemaField,

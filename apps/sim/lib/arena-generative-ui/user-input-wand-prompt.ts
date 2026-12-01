@@ -65,9 +65,7 @@ export function formatCompiledHonorForUserInputWand(brief: unknown, rawBindings:
     return NO_COMPILED_SUMMARY
   }
 
-  return compiled.adoptedChanges
-    .map((change) => `- ${change.asked} → ${change.adopted}`)
-    .join('\n')
+  return compiled.adoptedChanges.map((change) => `- ${change.asked} → ${change.adopted}`).join('\n')
 }
 
 /**

@@ -82,9 +82,7 @@ describe('hydrateApiBindingsForCopilot', () => {
     )
 
     const [binding] = JSON.parse(result.json)
-    expect(binding.inputSchema).toEqual([
-      { name: 'email', type: 'string', source: 'visitorEmail' },
-    ])
+    expect(binding.inputSchema).toEqual([{ name: 'email', type: 'string', source: 'visitorEmail' }])
     expect(binding.inputMapping).toBeUndefined()
   })
 
@@ -349,7 +347,9 @@ describe('hydrateArenaGenerativeUiApiBindingsInOperations', () => {
     )
 
     const added = JSON.parse(String(operations[0].params.inputs.apiBindings))
-    expect(added[0].inputSchema).toEqual([{ name: 'email', type: 'string', source: 'visitorEmail' }])
+    expect(added[0].inputSchema).toEqual([
+      { name: 'email', type: 'string', source: 'visitorEmail' },
+    ])
   })
 
   it('reads User Input from the existing block when the edit only sets apiBindings', async () => {
@@ -385,7 +385,9 @@ describe('hydrateArenaGenerativeUiApiBindingsInOperations', () => {
     )
 
     const edited = JSON.parse(String(operations[0].params.inputs.apiBindings))
-    expect(edited[0].inputSchema).toEqual([{ name: 'email', type: 'string', source: 'visitorEmail' }])
+    expect(edited[0].inputSchema).toEqual([
+      { name: 'email', type: 'string', source: 'visitorEmail' },
+    ])
   })
 
   it('leaves other block types untouched', async () => {

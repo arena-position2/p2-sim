@@ -34,13 +34,13 @@ const validBrief = {
     brandColor: '#1a73e8',
   },
   catalogMapping: [{ observed: 'data grid', catalogType: 'Table' }],
-    unrepresentable: [
-      {
-        observed: 'glassmorphism hero',
-        closestCatalogType: 'Section',
-        reason: 'No custom CSS materials',
-      },
-    ],
+  unrepresentable: [
+    {
+      observed: 'glassmorphism hero',
+      closestCatalogType: 'Section',
+      reason: 'No custom CSS materials',
+    },
+  ],
 }
 
 describe('parseArenaGenerativeVisualBrief', () => {
@@ -70,9 +70,9 @@ describe('parseArenaGenerativeVisualBrief', () => {
 
 describe('parseStoredVisualBrief', () => {
   it('reads a nested visualBrief on stored jsonb', () => {
-    expect(parseStoredVisualBrief({ title: 'Orders', visualBrief: validBrief })?.screens).toHaveLength(
-      1
-    )
+    expect(
+      parseStoredVisualBrief({ title: 'Orders', visualBrief: validBrief })?.screens
+    ).toHaveLength(1)
   })
 
   it('returns null when none was stored', () => {

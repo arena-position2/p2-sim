@@ -2,8 +2,8 @@
  * @vitest-environment node
  */
 import { describe, expect, it } from 'vitest'
-import { ArenaGenerativeUiBlock } from '@/blocks/blocks/arena-generative-ui'
 import { isCoreAgentToolBlock } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/tool-input/utils'
+import { ArenaGenerativeUiBlock } from '@/blocks/blocks/arena-generative-ui'
 import { AGENT_TOOL_BLOCK_TYPES } from '@/blocks/utils'
 import { arenaGenerativeUiEditTool } from '@/tools/arena-generative-ui/edit_app'
 import { arenaGenerativeUiGenerateTool } from '@/tools/arena-generative-ui/generate_app'

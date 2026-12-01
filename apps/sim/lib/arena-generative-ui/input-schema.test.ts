@@ -9,8 +9,8 @@ import {
   bindingWithInputOverrides,
   briefFromGenerativeUiInputs,
   briefHasEmailFormField,
-  explicitInputSourceOverrides,
   constrainBindingInput,
+  explicitInputSourceOverrides,
   inferInputFieldSource,
   inputFieldRowNeedsValue,
   inputSourceOverridesForSave,
@@ -422,12 +422,12 @@ describe('applyBriefInputSourcesToBinding', () => {
   })
 
   it('stamps visitorEmail when the brief has no email form field', () => {
-    expect(applyBriefInputSourcesToBinding(binding, 'Submit calls qualify_lead').inputSchema).toEqual(
-      [
-        { name: 'email', type: 'string', source: 'visitorEmail' },
-        { name: 'company', type: 'string' },
-      ]
-    )
+    expect(
+      applyBriefInputSourcesToBinding(binding, 'Submit calls qualify_lead').inputSchema
+    ).toEqual([
+      { name: 'email', type: 'string', source: 'visitorEmail' },
+      { name: 'company', type: 'string' },
+    ])
   })
 
   it('keeps form email when the brief declares an email field', () => {

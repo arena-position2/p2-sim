@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@sim/emcn'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { GUI_BOUND_EMPTY_CLASS } from '@/app/(interfaces)/gui-apps/gui-chrome'
 import {
   addCalendarDays,
   addCalendarMonths,
+  type CalendarDay,
   calendarItemsForCollection,
   defaultCalendarDateField,
   defaultCalendarTitleField,
@@ -17,8 +17,8 @@ import {
   parseIsoDateParts,
   WEEKDAY_LABELS,
   weekGridDays,
-  type CalendarDay,
 } from '@/lib/arena-generative-ui/gui-calendar'
+import { GUI_BOUND_EMPTY_CLASS } from '@/app/(interfaces)/gui-apps/gui-chrome'
 
 const DAY_BUTTON_CLASS =
   'flex min-h-8 w-full flex-col items-center justify-center rounded-(--gui-radius-sm,8px) text-(length:--gui-label-size,12px) outline-none transition-[background-color,color] duration-100 focus-visible:shadow-[0_0_0_3px_var(--gui-focus,rgb(26_115_232/30%))]'

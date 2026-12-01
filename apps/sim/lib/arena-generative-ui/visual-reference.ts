@@ -1,18 +1,18 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { verifyFileAccess } from '@/app/api/files/authorization'
 import {
   isModelSafeWorkspaceFileKey,
   MODEL_UNSAFE_WORKSPACE_FILE_ERROR_MESSAGE,
 } from '@/lib/uploads/contexts/workspace/file-secret-provenance'
-import { transcodeHeicToJpeg, isHeifContainer } from '@/lib/uploads/server/heic'
+import { isHeifContainer, transcodeHeicToJpeg } from '@/lib/uploads/server/heic'
 import {
   MODEL_SUPPORTED_IMAGE_MIME_TYPES,
   processFilesToUserFiles,
   type RawFileInput,
 } from '@/lib/uploads/utils/file'
 import { downloadFileFromStorage } from '@/lib/uploads/utils/file.server'
+import { verifyFileAccess } from '@/app/api/files/authorization'
 
 const logger = createLogger('ArenaGenerativeUiVisualRef')
 
@@ -48,10 +48,7 @@ function sniffMime(buffer: Buffer, claimed: string): string {
   ) {
     return 'image/png'
   }
-  if (
-    buffer.length >= 6 &&
-    buffer.toString('ascii', 0, 3) === 'GIF'
-  ) {
+  if (buffer.length >= 6 && buffer.toString('ascii', 0, 3) === 'GIF') {
     return 'image/gif'
   }
   if (

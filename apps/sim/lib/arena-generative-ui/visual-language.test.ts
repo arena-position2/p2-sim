@@ -28,12 +28,9 @@ describe('visual language', () => {
         elements: { form: { type: 'Form' }, article: { type: 'DataText' } },
       })
     ).toBe('task')
-    expect(
-      resolvePageLanguage(
-        { elements: { article: { type: 'DataText' } } },
-        'task'
-      )
-    ).toBe('task')
+    expect(resolvePageLanguage({ elements: { article: { type: 'DataText' } } }, 'task')).toBe(
+      'task'
+    )
     expect(
       resolvePageLanguage({ elements: { article: { type: 'Markdown' } } }, 'operational')
     ).toBe('editorial')

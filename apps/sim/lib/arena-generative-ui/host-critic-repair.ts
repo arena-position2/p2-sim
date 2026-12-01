@@ -169,7 +169,14 @@ function insertCopyElement(
       ? { type: 'Heading', props: { text, level: 'h2', tone: null, color: null }, children: [] }
       : {
           type: 'Text',
-          props: { text, tone: null, color: null, size: null, dateFormat: null, numberFormat: null },
+          props: {
+            text,
+            tone: null,
+            color: null,
+            size: null,
+            dateFormat: null,
+            numberFormat: null,
+          },
           children: [],
         }
   return nextId

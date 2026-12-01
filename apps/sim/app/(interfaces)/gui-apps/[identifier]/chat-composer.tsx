@@ -3,7 +3,6 @@
 import { type FormEvent, useRef, useState } from 'react'
 import { getErrorMessage } from '@sim/utils/errors'
 import { Paperclip, Send, X } from 'lucide-react'
-import { GuiButton } from '@/app/(interfaces)/gui-apps/gui-chrome'
 import {
   type ArenaGenerativeChatProtocol,
   chatActionValues,
@@ -11,6 +10,7 @@ import {
   getGenerativeAppConversationId,
 } from '@/lib/arena-generative-ui/chat-protocol'
 import { ARENA_GENERATIVE_INPUTS_KEY } from '@/lib/arena-generative-ui/types'
+import { GuiButton } from '@/app/(interfaces)/gui-apps/gui-chrome'
 
 const MAX_CHAT_FILES = 15
 const MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024

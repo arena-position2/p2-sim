@@ -223,7 +223,12 @@ describe('mergeHostState', () => {
           selectedId: 'p1',
           selected: { id: 'p1', name: 'Alpha' },
         },
-        { tasks: [{ id: 't1', name: 'Ship', projectId: 'p1' }, { id: 't3', name: 'Review' }] }
+        {
+          tasks: [
+            { id: 't1', name: 'Ship', projectId: 'p1' },
+            { id: 't3', name: 'Review' },
+          ],
+        }
       )
     ).toEqual({
       tasks: [

@@ -137,8 +137,8 @@ import {
   visibleMarkdownForElement,
 } from '@/lib/arena-generative-ui/host-content-actions'
 import {
-  type CollectionSort,
   buildElementParents,
+  type CollectionSort,
   collectionHasApiOwnedSort,
   collectionItemIdentity,
   collectKnownActionIds,
@@ -160,7 +160,6 @@ import {
   withDummyCollectionSeed,
   workspacePaneId,
 } from '@/lib/arena-generative-ui/local-discovery'
-import { unboundCollections } from '@/lib/arena-generative-ui/unbound-collections'
 import { paginationActionValues } from '@/lib/arena-generative-ui/pagination'
 import { sectionIsMeasureOnly } from '@/lib/arena-generative-ui/section-measure'
 import { resolveArenaGenerativeSpacing } from '@/lib/arena-generative-ui/theme'
@@ -180,6 +179,7 @@ import {
   specHasSamePageSelectItem,
   splitNavTarget,
 } from '@/lib/arena-generative-ui/types'
+import { unboundCollections } from '@/lib/arena-generative-ui/unbound-collections'
 import {
   type ArenaGenerativeUxPlan,
   specKeepsCollectionVisible,
@@ -718,16 +718,6 @@ function isEqualTwoColFormGrid(withinForm: boolean, props: Record<string, unknow
   return withinForm && gridColumnCount(props) === '2'
 }
 
-function visibleLayoutChildIds(
-  elements: Record<string, SpecElement>,
-  childIds: string[]
-): string[] {
-  return childIds.filter((id) => {
-    const child = elements[id]
-    return Boolean(child) && child.type !== 'Modal' && child.type !== 'Drawer'
-  })
-}
-
 function hasSingleVisibleLayoutChild(
   elements: Record<string, SpecElement>,
   childIds: string[],
@@ -743,43 +733,6 @@ function hasSingleVisibleLayoutChild(
     if (count > 1) return false
   }
   return true
-}
-
-function singleVisibleLayoutChildId(
-  elements: Record<string, SpecElement>,
-  childIds: string[],
-  visibilityValues: Record<string, unknown>
-): string | undefined {
-  let found: string | undefined
-  for (const id of childIds) {
-    const child = elements[id]
-    if (!child) continue
-    if (child.type === 'Modal' || child.type === 'Drawer') continue
-    if (!fieldIsVisible(child.props ?? {}, visibilityValues)) continue
-    if (found) return undefined
-    found = id
-  }
-  return found
-}
-
-/**
- * Repeat uses `display: contents`, so a Grid whose only child is Repeat is
- * still a multi-cell collection. Collapsing that to one column would ignore
- * `columns: 2` on History / card lists.
- */
-function isRepeatCollectionRoot(
-  elements: Record<string, SpecElement>,
-  id: string | undefined,
-  visibilityValues: Record<string, unknown>
-): boolean {
-  if (!id) return false
-  const element = elements[id]
-  if (!element) return false
-  if (!fieldIsVisible(element.props ?? {}, visibilityValues)) return false
-  if (element.type === 'Repeat') return true
-  if (element.type !== 'Stack' && element.type !== 'Section') return false
-  const nestedId = singleVisibleLayoutChildId(elements, element.children ?? [], visibilityValues)
-  return isRepeatCollectionRoot(elements, nestedId, visibilityValues)
 }
 
 /** Splits `a | b | c` cells, keeping empty middles so columns stay aligned. */
@@ -1067,8 +1020,7 @@ function WorkingCardView({
   )
 }
 
-const SKELETON_BAR =
-  'animate-pulse rounded-(--gui-radius-sm,8px) bg-(--gui-border,#e2e3e5)'
+const SKELETON_BAR = 'animate-pulse rounded-(--gui-radius-sm,8px) bg-(--gui-border,#e2e3e5)'
 
 const DEFAULT_SKELETON_LINES: Record<SkeletonVariant, number> = {
   text: 3,
@@ -1427,10 +1379,7 @@ function StateTable({
               {columnDefs.map((column) => {
                 const total = aggregateTableColumn(footerSource, column)
                 return (
-                  <td
-                    key={`footer-${column.key}`}
-                    className='px-4 py-3 text-(--gui-text,#2c2d33)'
-                  >
+                  <td key={`footer-${column.key}`} className='px-4 py-3 text-(--gui-text,#2c2d33)'>
                     {total === undefined ? (
                       ''
                     ) : (
@@ -2647,8 +2596,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3072,15 +3020,9 @@ export function SpecRenderer({
             discoveryForElement(id)
           )
           const panePick = regionSelection[workspacePaneId(elements, elementParents, id) ?? '']
-          const selectedRows =
-            panePick
-              ? filterStaticTableRowsBySelection(
-                  headers,
-                  discoveredRows,
-                  panePick.id,
-                  panePick.item
-                )
-              : specKeepsCollectionVisible(spec) && selectedIdSet
+          const selectedRows = panePick
+            ? filterStaticTableRowsBySelection(headers, discoveredRows, panePick.id, panePick.item)
+            : specKeepsCollectionVisible(spec) && selectedIdSet
               ? filterStaticTableRowsBySelection(
                   headers,
                   discoveredRows,
@@ -3140,8 +3082,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3174,8 +3115,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3204,8 +3144,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3235,8 +3174,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3265,8 +3203,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3298,8 +3235,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3345,8 +3281,7 @@ export function SpecRenderer({
         const stateValue = statePath ? readStatePath(state, statePath, scope) : undefined
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           statePath &&
           boundPending(statePath) &&
@@ -3388,8 +3323,7 @@ export function SpecRenderer({
         const stateValue = readStatePath(state, statePath, scope)
         const rawItems = collectionFromBoundValue(stateValue) ?? []
         const discovered = filterCollectionItems(rawItems, discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         const key = collectionPageKey(id, statePath, scope)
         const paged = paginateCollection(items, localPages[key] ?? 1)
         return (
@@ -3876,9 +3810,7 @@ export function SpecRenderer({
       }
       case 'Alert':
         return (
-          <div
-            className={cn('rounded-(--gui-radius-sm,8px) px-4 py-3', toneClass(props.tone))}
-          >
+          <div className={cn('rounded-(--gui-radius-sm,8px) px-4 py-3', toneClass(props.tone))}>
             <MarkdownText content={asString(props.text)} />
           </div>
         )
@@ -4739,8 +4671,7 @@ export function SpecRenderer({
         const stateValue = readStatePath(state, statePath, scope)
         const rawItems = collectionFromBoundValue(stateValue)
         const discovered = filterCollectionItems(rawItems ?? [], discoveryForElement(id))
-        const items =
-          applySelectionFilter(id, discovered)
+        const items = applySelectionFilter(id, discovered)
         if (
           boundPending(statePath) &&
           isEmptyStateValue(stateValue) &&
@@ -4784,11 +4715,12 @@ export function SpecRenderer({
     >
       {renderNode(spec.root)}
       {unboundCollections(spec, state).map((entry) => (
-        <section key={entry.key} data-testid='unbound-collection' className='mx-auto w-full max-w-3xl px-4 py-4'>
-          <GuiHostCollectionList
-            items={entry.items}
-            emptyText='No rows'
-          />
+        <section
+          key={entry.key}
+          data-testid='unbound-collection'
+          className='mx-auto w-full max-w-3xl px-4 py-4'
+        >
+          <GuiHostCollectionList items={entry.items} emptyText='No rows' />
         </section>
       ))}
     </LoadingChromeContext.Provider>

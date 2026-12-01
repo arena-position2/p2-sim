@@ -25,9 +25,7 @@ function pageSpec(elements: Spec['elements'], children: string[]): Spec {
   }
 }
 
-function manifestWithPages(
-  pages: ArenaGenerativeAppManifest['pages']
-): ArenaGenerativeAppManifest {
+function manifestWithPages(pages: ArenaGenerativeAppManifest['pages']): ArenaGenerativeAppManifest {
   return {
     entryPath: 'home',
     pages,

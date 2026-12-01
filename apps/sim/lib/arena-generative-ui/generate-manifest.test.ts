@@ -594,7 +594,9 @@ describe('generateArenaGenerativeManifest', () => {
     expect(result.success).toBe(false)
     expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(MAX_REPAIR_ATTEMPTS + 1)
     expect(result.error).toContain(GENERATOR_OMITTED_PAGES_ERROR)
-    expect(result.error).toContain(`Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`)
+    expect(result.error).toContain(
+      `Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`
+    )
     expect(result.error).toContain('What you can do:')
     expect(result.error).toContain('Pin a JSON sitemap')
     expect(result.error).not.toMatch(/keyed by page path/)
@@ -660,7 +662,9 @@ describe('generateArenaGenerativeManifest', () => {
 
     expect(result.success).toBe(false)
     expect(result.error).toContain('invented_key')
-    expect(result.error).toContain(`Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`)
+    expect(result.error).toContain(
+      `Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`
+    )
     expect(result.error).toContain('What still needs to be fixed:')
     expect(result.error).toContain('What you can do:')
     expect(result.error).toContain('Add an API')
@@ -1672,7 +1676,9 @@ describe('generateArenaGenerativeManifest', () => {
 
       expect(result.success).toBe(false)
       expect(mockCreateAnthropicMessage).toHaveBeenCalledTimes(MAX_REPAIR_ATTEMPTS + 1)
-      expect(result.error).toContain(`Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`)
+      expect(result.error).toContain(
+        `Could not generate a valid app after ${MAX_REPAIR_ATTEMPTS} repair attempts.`
+      )
       expect(result.error).toContain('share API key')
       expect(result.error).toContain('What you can do:')
       expect(result.error).toContain('one actionId per API job')

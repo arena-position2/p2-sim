@@ -73,11 +73,7 @@ const SHORT_FIELD_SKIP = new Set([
  * Short scalar lines on a row, skipping the title, the group, and identity keys.
  * Long prose stays out so a card title is not a paragraph.
  */
-export function shortRecordLines(
-  item: unknown,
-  omit: ReadonlySet<string>,
-  limit = 3
-): string[] {
+export function shortRecordLines(item: unknown, omit: ReadonlySet<string>, limit = 3): string[] {
   const record = recordFromUnknown(item)
   if (!record) return []
   const lines: string[] = []

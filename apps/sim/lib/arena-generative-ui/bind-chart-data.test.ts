@@ -35,27 +35,38 @@ describe('bindChartData', () => {
   it('falls back to name/label/date and numeric fields', () => {
     const bound = bindChartData(
       { chartType: 'bar', statePath: 'rows' },
-      { rows: [{ label: 'Meta', spend: 31 }, { label: 'TikTok', spend: 17 }] }
+      {
+        rows: [
+          { label: 'Meta', spend: 31 },
+          { label: 'TikTok', spend: 17 },
+        ],
+      }
     )
     expect(bound.dsl?.categories).toEqual(['Meta', 'TikTok'])
     expect(bound.dsl?.series).toEqual([{ name: 'spend', data: [31, 17] }])
   })
 
   it('binds a number array as a single series', () => {
-    const bound = bindChartData({ chartType: 'line', statePath: 'orderVolume' }, {
-      orderVolume: [1, 3, 2],
-    })
+    const bound = bindChartData(
+      { chartType: 'line', statePath: 'orderVolume' },
+      {
+        orderVolume: [1, 3, 2],
+      }
+    )
     expect(bound.dsl?.categories).toEqual(['1', '2', '3'])
     expect(bound.dsl?.series).toEqual([{ name: 'Series', data: [1, 3, 2] }])
   })
 
   it('uses dummy categories and values when there is no statePath', () => {
-    const bound = bindChartData({
-      chartType: 'bar',
-      categories: 'Mon, Tue',
-      values: '10, 20',
-      title: 'Spend',
-    }, {})
+    const bound = bindChartData(
+      {
+        chartType: 'bar',
+        categories: 'Mon, Tue',
+        values: '10, 20',
+        title: 'Spend',
+      },
+      {}
+    )
     expect(bound.dsl).toMatchObject({
       chartType: 'bar',
       categories: ['Mon', 'Tue'],

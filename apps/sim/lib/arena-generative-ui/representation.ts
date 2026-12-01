@@ -30,9 +30,7 @@ const REPRESENTATION_ALIASES: Record<string, ArenaGenerativeRepresentation> = {
  * Maps a planner/stored value onto the closed enum. Unknown values fail open
  * to `auto` so an old or sloppy tag does not null the whole brief.
  */
-export function parseArenaGenerativeRepresentation(
-  value: unknown
-): ArenaGenerativeRepresentation {
+export function parseArenaGenerativeRepresentation(value: unknown): ArenaGenerativeRepresentation {
   if (typeof value !== 'string') return 'auto'
   const kebab = value.trim().toLowerCase().replace(/_/g, '-')
   if (REPRESENTATION_SET.has(kebab)) return kebab as ArenaGenerativeRepresentation

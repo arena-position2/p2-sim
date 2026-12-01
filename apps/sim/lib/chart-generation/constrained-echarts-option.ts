@@ -60,7 +60,9 @@ export const DEFAULT_CONSTRAINED_CHART_THEME: ConstrainedChartTheme = {
 }
 
 export function isConstrainedChartType(value: unknown): value is ConstrainedChartType {
-  return typeof value === 'string' && CONSTRAINED_CHART_TYPES.includes(value as ConstrainedChartType)
+  return (
+    typeof value === 'string' && CONSTRAINED_CHART_TYPES.includes(value as ConstrainedChartType)
+  )
 }
 
 /**

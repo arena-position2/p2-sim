@@ -51,7 +51,12 @@ describe('composeFormChatInput', () => {
         { company_name: 'Open AI' },
         {
           inputSchema: [
-            { name: 'input', type: 'string', source: 'constant', value: 'Do a comprehensive research on ' },
+            {
+              name: 'input',
+              type: 'string',
+              source: 'constant',
+              value: 'Do a comprehensive research on ',
+            },
             { name: 'company_name', type: 'string' },
           ],
         }
@@ -150,11 +155,7 @@ describe('applyChatProtocolToActionValues', () => {
   it('keeps non-reserved file-shaped fields on form submits', () => {
     const resume = [{ type: 'file', name: 'cv.pdf', mime: 'application/pdf', data: 'data:x' }]
     expect(
-      applyChatProtocolToActionValues(
-        { resume, files: resume, input: 'drop-me' },
-        binding,
-        'form'
-      )
+      applyChatProtocolToActionValues({ resume, files: resume, input: 'drop-me' }, binding, 'form')
     ).toEqual({
       resume,
       input: 'Research ',

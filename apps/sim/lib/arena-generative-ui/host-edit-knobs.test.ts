@@ -1,6 +1,7 @@
 /**
  * @vitest-environment node
  */
+import { omit } from '@sim/utils/object'
 import { describe, expect, it } from 'vitest'
 import {
   applyHostEditKnobs,
@@ -134,11 +135,15 @@ describe('parseSplitResultsAsk', () => {
 describe('applySplitResultsBack', () => {
   it('inserts Back to the entry page when the destination has none', () => {
     const withoutBack: ArenaGenerativeAppManifest = structuredClone(twoPageManifest)
-    const elements = withoutBack.pages.results.spec.elements as Record<
-      string,
-      { type?: string; children?: string[] }
-    >
-    delete elements.back
+    const elements = omit(
+      withoutBack.pages.results.spec.elements as Record<
+        string,
+        { type?: string; children?: string[] }
+      >,
+      ['back']
+    )
+    withoutBack.pages.results.spec.elements =
+      elements as typeof withoutBack.pages.results.spec.elements
     elements.section = {
       ...elements.section,
       children: (elements.section.children ?? []).filter((id) => id !== 'back'),

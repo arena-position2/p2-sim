@@ -905,9 +905,7 @@ describe('compiledPageFromManifest', () => {
         },
       },
     }
-    const compiled = compileGenerativeUx(manifest, [
-      { key: 'job', label: 'Job', kind: 'workflow' },
-    ])
+    const compiled = compileGenerativeUx(manifest, [{ key: 'job', label: 'Job', kind: 'workflow' }])
     const home = compiled.pages.home?.spec.elements as Record<
       string,
       { type?: string; props?: Record<string, unknown>; children?: string[] }
@@ -917,7 +915,9 @@ describe('compiledPageFromManifest', () => {
       { type?: string; props?: Record<string, unknown> }
     >
     expect(
-      Object.values(home).some((element) => element.type === 'NavLink' && element.props?.to === 'results')
+      Object.values(home).some(
+        (element) => element.type === 'NavLink' && element.props?.to === 'results'
+      )
     ).toBe(true)
     expect(
       Object.values(results).some(

@@ -161,9 +161,7 @@ function addFilterValue(
 }
 
 /** Parent id for each element. First parent wins when a child is listed twice. */
-export function buildElementParents(
-  elements: Record<string, SpecElement>
-): Map<string, string> {
+export function buildElementParents(elements: Record<string, SpecElement>): Map<string, string> {
   const parents = new Map<string, string>()
   for (const [id, element] of Object.entries(elements)) {
     for (const childId of element.children ?? []) {
@@ -383,7 +381,9 @@ export function collectionHasApiOwnedSort(
       const actionId = asString(props.actionId)
       if (!actionId || !knownActionIds.has(actionId)) return
       const name = asString(props.name, child.type === 'Chip' ? asString(props.setValue) : '')
-      const key = normalizeDiscoveryKey(name.includes('=') ? name.slice(0, name.indexOf('=')) : name)
+      const key = normalizeDiscoveryKey(
+        name.includes('=') ? name.slice(0, name.indexOf('=')) : name
+      )
       if (IGNORED_FILTER_KEYS.has(key)) owned = true
     })
     if (owned) return true
@@ -510,7 +510,10 @@ export function hostStatePatchAtPath(
   path: string,
   value: unknown
 ): Record<string, unknown> {
-  const parts = path.split('.').map((part) => part.trim()).filter(Boolean)
+  const parts = path
+    .split('.')
+    .map((part) => part.trim())
+    .filter(Boolean)
   if (parts.length === 0) return {}
   if (parts.length === 1) return { [parts[0] as string]: value }
   const rootKey = parts[0] as string
@@ -616,9 +619,7 @@ export function filterCollectionItemsBySelection<T>(
     return items.filter((item) => itemMatchesSelectionAnchors(item, parentIds))
   }
   if (!collectionHasForeignKeys(items)) return [...items]
-  return items.filter((item) =>
-    itemMatchesSelectionAnchors(item, selectionAnchorIds(id, selected))
-  )
+  return items.filter((item) => itemMatchesSelectionAnchors(item, selectionAnchorIds(id, selected)))
 }
 
 function inferForeignKeyName(items: readonly unknown[]): string | undefined {
@@ -693,8 +694,7 @@ export function stampSelectionForeignKeys<T>(
     existing.find((item) => itemIdentityId(item) === id) ??
     incoming.find((item) => itemIdentityId(item) === id)
   if (sourceItem && foreignKeyValues(sourceItem).length === 0) return [...incoming]
-  const fkName =
-    inferForeignKeyName(existing) ?? inferForeignKeyName(incoming) ?? 'projectId'
+  const fkName = inferForeignKeyName(existing) ?? inferForeignKeyName(incoming) ?? 'projectId'
   const selectedInExisting = existing.some((item) => itemIdentityId(item) === id)
   const parentId = selectedInExisting
     ? foreignKeyValues(sourceItem ?? selected)[0]
@@ -743,9 +743,7 @@ function simpleCollectionStatePath(element: SpecElement): string {
   return SIMPLE_HOST_STATE_KEY.test(key) ? key : ''
 }
 
-function authoredCollectionStatePaths(spec: {
-  elements?: Record<string, SpecElement>
-}): string[] {
+function authoredCollectionStatePaths(spec: { elements?: Record<string, SpecElement> }): string[] {
   const keys: string[] = []
   for (const element of Object.values(spec.elements ?? {})) {
     const key = simpleCollectionStatePath(element)
@@ -996,10 +994,7 @@ export function applySelectedRowFields(
   const id = itemIdentityId(patch) || selectedId
   if (!id) return
   if (patchWritesCollection(patch)) return
-  if (
-    Object.prototype.hasOwnProperty.call(patch, 'creating') &&
-    !Object.prototype.hasOwnProperty.call(patch, 'editing')
-  ) {
+  if (Object.hasOwn(patch, 'creating') && !Object.hasOwn(patch, 'editing')) {
     return
   }
   const fields = selectedRowFieldPatch(patch)
@@ -1010,7 +1005,7 @@ export function applySelectedRowFields(
   }
   for (const [key, value] of Object.entries(next)) {
     if (!Array.isArray(value) || key === ARENA_GENERATIVE_CHAT_TURNS_KEY) continue
-    if (Object.prototype.hasOwnProperty.call(patch, key)) continue
+    if (Object.hasOwn(patch, key)) continue
     let changed = false
     const updated = value.map((item) => {
       if (itemIdentityId(item) !== id) return item

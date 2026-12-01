@@ -30,9 +30,9 @@ describe('closestDeclaredName', () => {
   })
 
   it('remaps any invented key onto the only declared name when asked', () => {
-    expect(
-      closestDeclaredName('get_order', ['load_order'], { singleNameFallback: true })
-    ).toBe('load_order')
+    expect(closestDeclaredName('get_order', ['load_order'], { singleNameFallback: true })).toBe(
+      'load_order'
+    )
     expect(
       closestDeclaredName('invented_key', ['qualify_lead'], { singleNameFallback: true })
     ).toBe('qualify_lead')

@@ -40,9 +40,7 @@ export function kanbanColumnsForCollection(
     const record = recordFromUnknown(item)
     const groupRaw = record?.[groupField]
     const group =
-      typeof groupRaw === 'string' && groupRaw.trim()
-        ? groupRaw.trim()
-        : KANBAN_UNASSIGNED_COLUMN
+      typeof groupRaw === 'string' && groupRaw.trim() ? groupRaw.trim() : KANBAN_UNASSIGNED_COLUMN
     const card: KanbanCard = {
       item,
       index,

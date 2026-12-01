@@ -3,11 +3,11 @@
  * discovery so ISO-only values never shift by timezone.
  */
 
+import { boundIsoDateOnly } from '@/lib/arena-generative-ui/bound-date-format'
 import {
   defaultCalendarDateField,
   defaultCalendarTitleField,
 } from '@/lib/arena-generative-ui/gui-calendar'
-import { boundIsoDateOnly } from '@/lib/arena-generative-ui/bound-date-format'
 
 export interface TimelineEntry {
   item: unknown

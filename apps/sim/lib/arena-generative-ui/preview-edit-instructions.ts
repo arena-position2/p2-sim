@@ -315,8 +315,6 @@ export function buildPreviewEditInstructions(input: PreviewEditInstructionInput)
 
   if (lines.length === 0) return ''
   const needsPlaceholder = lines.some((line) => line.includes(USER_INPUT_PLACEHOLDER))
-  const header = needsPlaceholder
-    ? HEADER
-    : 'Paste into Requested Changes.'
+  const header = needsPlaceholder ? HEADER : 'Paste into Requested Changes.'
   return [header, ...lines.map((line) => `- ${line}`)].join('\n')
 }

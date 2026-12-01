@@ -27,11 +27,7 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function pushRemap(
-  changes: ArenaGenerativeAdoptedChange[],
-  asked: string,
-  adopted: string
-): void {
+function pushRemap(changes: ArenaGenerativeAdoptedChange[], asked: string, adopted: string): void {
   if (asked === adopted) return
   changes.push({
     code: 'product-map',

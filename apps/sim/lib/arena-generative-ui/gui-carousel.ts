@@ -41,10 +41,7 @@ export function defaultCarouselSrcField(items: readonly unknown[]): string {
   return firstMatchingKey(items, SRC_KEYS, isHttpUrl)
 }
 
-export function defaultCarouselTitleField(
-  items: readonly unknown[],
-  srcField: string
-): string {
+export function defaultCarouselTitleField(items: readonly unknown[], srcField: string): string {
   return firstMatchingKey(
     items,
     TITLE_KEYS.filter((key) => key !== srcField),

@@ -45,7 +45,9 @@ describe('formatBoundDateDisplay', () => {
   it('formats relative datetimes on a coarse minute/hour scale', () => {
     const now = Date.parse('2026-09-11T12:00:00.000Z')
     expect(formatBoundDateDisplay('2026-09-11T11:59:40.000Z', 'relative', now)).toBe('just now')
-    expect(formatBoundDateDisplay('2026-09-11T11:50:00.000Z', 'relative', now)).toBe('10 minutes ago')
+    expect(formatBoundDateDisplay('2026-09-11T11:50:00.000Z', 'relative', now)).toBe(
+      '10 minutes ago'
+    )
     expect(formatBoundDateDisplay('2026-09-11T10:00:00.000Z', 'relative', now)).toBe('2 hours ago')
     expect(formatBoundDateDisplay('2026-09-11T12:05:00.000Z', 'relative', now)).toBe('in 5 minutes')
   })

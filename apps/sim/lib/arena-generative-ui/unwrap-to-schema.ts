@@ -47,10 +47,7 @@ export function schemaAnchors(schema: Array<{ name: string }> | undefined): Set<
  * Peels `{ ok, data }`, Response `{ data, status, headers }`, and singleton
  * object wrappers until the payload’s own keys overlap schema anchors.
  */
-export function unwrapPayloadToSchema(
-  data: unknown,
-  schema?: Array<{ name: string }>
-): unknown {
+export function unwrapPayloadToSchema(data: unknown, schema?: Array<{ name: string }>): unknown {
   const coerced = coerceJson(data)
   const mechanical = unwrapPastedSample(coerced)
   const anchors = schemaAnchors(schema)

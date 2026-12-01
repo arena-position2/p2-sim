@@ -13,9 +13,7 @@ interface LanguageIntent {
  * App-wide look from the brief the planner already emitted.
  * Unknown briefs stay operational.
  */
-export function visualLanguageFromIntent(
-  intent?: LanguageIntent
-): ArenaGenerativeThemeLanguage {
+export function visualLanguageFromIntent(intent?: LanguageIntent): ArenaGenerativeThemeLanguage {
   if (
     intent?.visualPriority === 'data' ||
     intent?.productType === 'analytics' ||

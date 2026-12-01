@@ -90,8 +90,9 @@ export function parseHostEditKnobs(text: string): HostEditKnobs {
     trimmed.match(
       /\b(?:use|show|render)\s+(\d|two|three|four)\s+columns?\s+for\s+(?:the\s+)?(?:history|run\s+)?cards?\b/i
     )
-  const stacked = /\b(?:one|1)\s+card\s+(?:in|per)\s+(?:a\s+)?row\b/i.test(trimmed)
-    || /\bstack\s+(?:the\s+)?cards\b/i.test(trimmed)
+  const stacked =
+    /\b(?:one|1)\s+card\s+(?:in|per)\s+(?:a\s+)?row\b/i.test(trimmed) ||
+    /\bstack\s+(?:the\s+)?cards\b/i.test(trimmed)
   const pxCards = trimmed.match(PX_CARDS)
   const pxWidth = pxCards?.[1] ?? pxCards?.[2]
   if (stacked) {
@@ -220,9 +221,7 @@ function subtreeHasCardTemplate(
   const element = elements[id]
   if (!element) return false
   if (CARD_TEMPLATE_TYPES.has(element.type ?? '')) return true
-  return (element.children ?? []).some((childId) =>
-    subtreeHasCardTemplate(childId, elements, seen)
-  )
+  return (element.children ?? []).some((childId) => subtreeHasCardTemplate(childId, elements, seen))
 }
 
 function isCardCollectionRepeat(id: string, elements: Record<string, FlatElement>): boolean {
@@ -261,8 +260,12 @@ function resolvePagePaths(manifest: ArenaGenerativeAppManifest, hint?: string): 
   const matched = all.filter((path) => {
     const page = manifest.pages[path]
     const title = (page?.title ?? '').toLowerCase()
-    return path.toLowerCase() === needle || title === needle || path.toLowerCase().includes(needle)
-      || title.includes(needle)
+    return (
+      path.toLowerCase() === needle ||
+      title === needle ||
+      path.toLowerCase().includes(needle) ||
+      title.includes(needle)
+    )
   })
   return matched.length > 0 ? matched : all
 }
@@ -385,13 +388,10 @@ function applyHeadingScale(spec: Spec): { spec: Spec; changed: boolean } {
   return changed ? { spec: withElements(spec, elements), changed } : { spec, changed: false }
 }
 
-function pageHasCardRepeatInColumns(
-  spec: Spec,
-  columns: HostCollectionColumns
-): boolean {
+function pageHasCardRepeatInColumns(spec: Spec, columns: HostCollectionColumns): boolean {
   const elements = specElements(spec)
   const parents = parentByChild(elements)
-  for (const [id, element] of Object.entries(elements)) {
+  for (const id of Object.keys(elements)) {
     if (!isCardCollectionRepeat(id, elements)) continue
     const parent = elements[parents.get(id) ?? '']
     if (columns === '1') {

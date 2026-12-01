@@ -64,8 +64,8 @@ import { mergeSubblockState } from '@/stores/workflows/utils'
 import { useWorkflowStore } from '@/stores/workflows/workflow/store'
 import type { WorkflowState } from '@/stores/workflows/workflow/types'
 import { ApiDeploy, ChatDeploy, type ExistingChat, GeneralDeploy, McpDeploy } from './components'
-import { GenerativeAppDeploy } from './components/generative-app'
 import { ApiInfoModal } from './components/general/components/api-info-modal'
+import { GenerativeAppDeploy } from './components/generative-app'
 
 const logger = createLogger('DeployModal')
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { type KeyboardEvent, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { cn } from '@sim/emcn'
 import type {
   ArenaGenerativeAdoptedChange,
@@ -53,10 +53,16 @@ export function PreviewAuthorNotes({
 }: PreviewAuthorNotesProps) {
   const [panel, setPanel] = useState<PreviewAuthorNotesPanel | null>(null)
   const [copied, setCopied] = useState(false)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
   const warningText = warningsCopyText(generateWarnings, adoptedChanges, screenshotMatchNotes)
   const hasWarnings = warningText.length > 0
   const hasEditInstructions = editInstructions.trim().length > 0
   const copyText = panel === 'edit-instructions' ? editInstructions : warningText
+
+  useEffect(() => {
+    if (!panel) return
+    closeButtonRef.current?.focus()
+  }, [panel])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
@@ -127,8 +133,8 @@ export function PreviewAuthorNotes({
                 {panel === 'warnings' ? 'Warnings' : 'Edit instructions'}
               </h2>
               <button
+                ref={closeButtonRef}
                 type='button'
-                autoFocus
                 data-testid='preview-author-notes-close'
                 onClick={() => setPanel(null)}
                 className='text-(--gui-text-muted,#8a8d99) text-xs hover:underline'
@@ -144,7 +150,9 @@ export function PreviewAuthorNotes({
                   screenshotMatchNotes={screenshotMatchNotes}
                 />
               ) : (
-                <pre className='whitespace-pre-wrap wrap-break-word font-sans'>{editInstructions}</pre>
+                <pre className='whitespace-pre-wrap wrap-break-word font-sans'>
+                  {editInstructions}
+                </pre>
               )}
             </div>
             <div className='flex justify-end border-(--gui-border,#e2e3e5) border-t px-4 py-3'>

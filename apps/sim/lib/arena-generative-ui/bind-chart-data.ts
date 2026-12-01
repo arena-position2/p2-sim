@@ -98,10 +98,7 @@ function firstStringField(row: Record<string, unknown>): string | undefined {
   return undefined
 }
 
-function pickCategoryField(
-  rows: Record<string, unknown>[],
-  requested: string
-): string | undefined {
+function pickCategoryField(rows: Record<string, unknown>[], requested: string): string | undefined {
   if (requested && rows.some((row) => row[requested] !== undefined)) return requested
   const sample = rows[0]
   if (!sample) return undefined
@@ -214,9 +211,7 @@ export function bindChartData(
     const numbers = numbersFromArray(raw)
     if (numbers && numbers.length > 0) {
       const name = seriesNames[0] ?? title ?? 'Series'
-      return finish(
-        dslFromNumbers(numbers, chartType, name, title, withLegend(1), stacked)
-      )
+      return finish(dslFromNumbers(numbers, chartType, name, title, withLegend(1), stacked))
     }
     const rows = recordsFromValue(raw)
     if (rows.length === 0) return finish(null)

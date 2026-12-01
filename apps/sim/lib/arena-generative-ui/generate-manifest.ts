@@ -608,7 +608,7 @@ export async function generateArenaGenerativeManifest(
       ? { honorPrompt: '', adoptedChanges: [] }
       : compileProductBrief(plannerUserInput, params.apiBindings)
 
-  let analyzedIntent: ArenaGenerativeIntent | null = isPreserveEdit
+  const analyzedIntent: ArenaGenerativeIntent | null = isPreserveEdit
     ? (params.existingStructuredBrief?.intent ?? null)
     : (params.lockedStructuredBrief?.intent ?? null)
   const intentError: string | undefined = undefined

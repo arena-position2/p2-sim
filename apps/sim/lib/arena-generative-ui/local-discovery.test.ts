@@ -3,34 +3,34 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  collectKnownActionIds,
-  collectLocalDiscoveryQuery,
-  buildElementParents,
-  discoveryRegionId,
-  workspacePaneId,
-  filterCollectionItems,
-  filterCollectionItemsBySelection,
-  filterStaticTableRows,
-  filterStaticTableRowsBySelection,
   applySelectedRowDelete,
   applySelectedRowFields,
+  buildElementParents,
+  collectionHasApiOwnedSort,
   collectionIdentitiesOverlap,
+  collectKnownActionIds,
+  collectLocalDiscoveryQuery,
+  discoveryRegionId,
   dummyCollectionKeysFromManifest,
   dummyCollectionKeysFromSpec,
   dummyCollectionSeedFromSpec,
   ensureCollectionItemIds,
   fillMissingHostCollections,
+  filterCollectionItems,
+  filterCollectionItemsBySelection,
+  filterStaticTableRows,
+  filterStaticTableRowsBySelection,
+  hostStatePatchAtPath,
   implicitDummyTableStatePath,
-  stampSelectionForeignKeys,
   isLocalDiscoveryPassthrough,
   itemMatchesLocalDiscovery,
+  LOCAL_COLLECTION_PAGE_SIZE,
+  paginateCollection,
   sortCollectionItems,
   sortStaticTableRows,
   spliceCollectionItems,
-  collectionHasApiOwnedSort,
-  hostStatePatchAtPath,
-  paginateCollection,
-  LOCAL_COLLECTION_PAGE_SIZE,
+  stampSelectionForeignKeys,
+  workspacePaneId,
 } from '@/lib/arena-generative-ui/local-discovery'
 
 const headers = ['TASK', 'CATEGORY', 'PRIORITY', 'STATUS']
@@ -333,7 +333,10 @@ describe('applySelectedRowFields', () => {
     }
     const next: Record<string, unknown> = {
       ...current,
-      tasks: [{ id: 't1', name: 'Ship', done: false }, { id: 't2', name: 'Review' }],
+      tasks: [
+        { id: 't1', name: 'Ship', done: false },
+        { id: 't2', name: 'Review' },
+      ],
     }
     applySelectedRowFields(next, current, {
       tasks: next.tasks,
@@ -567,7 +570,10 @@ describe('collectionIdentitiesOverlap', () => {
 describe('fillMissingHostCollections', () => {
   it('fills only keys the host has not written', () => {
     expect(
-      fillMissingHostCollections({ tasks: [{ id: 'kept' }] }, { tasks: [{ id: 'seed' }], notes: [] })
+      fillMissingHostCollections(
+        { tasks: [{ id: 'kept' }] },
+        { tasks: [{ id: 'seed' }], notes: [] }
+      )
     ).toBeNull()
     expect(fillMissingHostCollections({}, { tasks: [{ id: 'seed' }] })).toEqual({
       tasks: [{ id: 'seed' }],
@@ -677,21 +683,15 @@ describe('sortCollectionItems', () => {
       { name: 'a', amount: 10, date: '2026-09-01' },
       { name: 'c', amount: undefined, date: '' },
     ]
-    expect(sortCollectionItems(items, { key: 'amount', direction: 'desc' }).map((row) => row.name)).toEqual([
-      'a',
-      'b',
-      'c',
-    ])
-    expect(sortCollectionItems(items, { key: 'date', direction: 'asc' }).map((row) => row.name)).toEqual([
-      'a',
-      'b',
-      'c',
-    ])
-    expect(sortCollectionItems(items, { key: 'name', direction: 'asc' }).map((row) => row.name)).toEqual([
-      'a',
-      'b',
-      'c',
-    ])
+    expect(
+      sortCollectionItems(items, { key: 'amount', direction: 'desc' }).map((row) => row.name)
+    ).toEqual(['a', 'b', 'c'])
+    expect(
+      sortCollectionItems(items, { key: 'date', direction: 'asc' }).map((row) => row.name)
+    ).toEqual(['a', 'b', 'c'])
+    expect(
+      sortCollectionItems(items, { key: 'name', direction: 'asc' }).map((row) => row.name)
+    ).toEqual(['a', 'b', 'c'])
   })
 
   it('sorts after filter and splices the full host array', () => {
@@ -701,14 +701,13 @@ describe('sortCollectionItems', () => {
       { id: '3', status: 'Open', name: 'C' },
     ]
     const filtered = filterCollectionItems(items, { search: '', filters: { status: 'Open' } })
-    expect(sortCollectionItems(filtered, { key: 'name', direction: 'asc' }).map((row) => row.id)).toEqual([
-      '1',
-      '3',
-    ])
+    expect(
+      sortCollectionItems(filtered, { key: 'name', direction: 'asc' }).map((row) => row.id)
+    ).toEqual(['1', '3'])
     expect(spliceCollectionItems(items, 0, 2).map((row) => row.id)).toEqual(['2', '3', '1'])
-    expect(sortStaticTableRows(['TASK', 'STATUS'], rows, { key: 'TASK', direction: 'asc' })[0]?.[0]).toBe(
-      'Prepare Q3 budget report'
-    )
+    expect(
+      sortStaticTableRows(['TASK', 'STATUS'], rows, { key: 'TASK', direction: 'asc' })[0]?.[0]
+    ).toBe('Prepare Q3 budget report')
   })
 
   it('detects API-owned sort controls and patches nested host paths', () => {

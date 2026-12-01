@@ -58,7 +58,8 @@ describe('collectGenerateWarnings', () => {
         existing: [
           {
             code: 'planner-failed',
-            message: 'Planner failed (not a valid structured brief); generated from the prose brief.',
+            message:
+              'Planner failed (not a valid structured brief); generated from the prose brief.',
           },
           {
             code: 'actions-dropped',
@@ -204,9 +205,9 @@ describe('parseStoredGenerateWarnings', () => {
   it('returns an empty list when none were stored', () => {
     expect(parseStoredGenerateWarnings({ title: 'Orders' })).toEqual([])
     expect(parseStoredGenerateWarnings(null)).toEqual([])
-    expect(parseStoredGenerateWarnings({ generateWarnings: [{ code: 'nope', message: 'x' }] })).toEqual(
-      []
-    )
+    expect(
+      parseStoredGenerateWarnings({ generateWarnings: [{ code: 'nope', message: 'x' }] })
+    ).toEqual([])
   })
 })
 
@@ -252,15 +253,18 @@ describe('parseStoredAdoptedChanges', () => {
 describe('applyGenerateNotesToStoredBrief', () => {
   it('nests adopted changes beside generate warnings', () => {
     expect(
-      applyGenerateNotesToStoredBrief({ title: 'Orders' }, {
-        adoptedChanges: [
-          {
-            code: 'extra-primary',
-            asked: 'Section "hero" on page "home" had more than one primary action (a, b).',
-            adopted: 'Kept "a" as primary; changed "b" to a secondary Button.',
-          },
-        ],
-      })
+      applyGenerateNotesToStoredBrief(
+        { title: 'Orders' },
+        {
+          adoptedChanges: [
+            {
+              code: 'extra-primary',
+              asked: 'Section "hero" on page "home" had more than one primary action (a, b).',
+              adopted: 'Kept "a" as primary; changed "b" to a secondary Button.',
+            },
+          ],
+        }
+      )
     ).toEqual({
       title: 'Orders',
       adoptedChanges: [
@@ -297,14 +301,20 @@ describe('applyGenerateWarningsToStoredBrief', () => {
       applyGenerateWarningsToStoredBrief(
         {
           title: 'Orders',
-          generateWarnings: [{ code: 'critic-skipped', message: 'UI critic: skipped (unavailable)' }],
+          generateWarnings: [
+            { code: 'critic-skipped', message: 'UI critic: skipped (unavailable)' },
+          ],
         },
         []
       )
     ).toEqual({ title: 'Orders' })
     expect(
       applyGenerateWarningsToStoredBrief(
-        { generateWarnings: [{ code: 'critic-skipped', message: 'UI critic: skipped (unavailable)' }] },
+        {
+          generateWarnings: [
+            { code: 'critic-skipped', message: 'UI critic: skipped (unavailable)' },
+          ],
+        },
         []
       )
     ).toBeNull()

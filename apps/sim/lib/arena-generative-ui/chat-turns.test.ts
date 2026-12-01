@@ -93,9 +93,9 @@ describe('chatTurnsSeedFromCta', () => {
   })
 
   it('seeds a chat-protocol Form CTA from field values', () => {
-    expect(
-      chatTurnsSeedFromCta('ask', { name: 'Ada' }, 'form', { ask: { input: true } })
-    ).toEqual(chatTurnPair('name: Ada'))
+    expect(chatTurnsSeedFromCta('ask', { name: 'Ada' }, 'form', { ask: { input: true } })).toEqual(
+      chatTurnPair('name: Ada')
+    )
   })
 
   it('does not seed a non-chat Form CTA', () => {

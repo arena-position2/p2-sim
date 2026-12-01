@@ -57,10 +57,7 @@ export function defaultMapLngField(items: readonly unknown[]): string {
   return firstMatchingKey(items, LNG_KEYS, (value) => parseCoordinate(value, 'lng') !== undefined)
 }
 
-export function defaultMapTitleField(
-  items: readonly unknown[],
-  skip: ReadonlySet<string>
-): string {
+export function defaultMapTitleField(items: readonly unknown[], skip: ReadonlySet<string>): string {
   for (const item of items) {
     const record = recordFromUnknown(item)
     if (!record) continue
@@ -73,7 +70,10 @@ export function defaultMapTitleField(
   return 'title'
 }
 
-function addressFromRecord(record: Record<string, unknown> | undefined, titleField: string): string | undefined {
+function addressFromRecord(
+  record: Record<string, unknown> | undefined,
+  titleField: string
+): string | undefined {
   if (!record) return undefined
   for (const key of ADDRESS_KEYS) {
     if (key === titleField) continue

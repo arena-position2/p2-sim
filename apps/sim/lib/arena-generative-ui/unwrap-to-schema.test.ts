@@ -27,11 +27,13 @@ describe('schemaAnchors', () => {
 
   it('strips a common output. envelope prefix', () => {
     expect(
-      [...schemaAnchors([
-        { name: 'output', type: 'object' },
-        { name: 'output.gap_analysis', type: 'object' },
-        { name: 'output.gap_analysis.coverage_gaps', type: 'array' },
-      ])].sort()
+      [
+        ...schemaAnchors([
+          { name: 'output', type: 'object' },
+          { name: 'output.gap_analysis', type: 'object' },
+          { name: 'output.gap_analysis.coverage_gaps', type: 'array' },
+        ]),
+      ].sort()
     ).toEqual(['coverage_gaps', 'gap_analysis'])
   })
 
@@ -46,27 +48,22 @@ describe('unwrapPayloadToSchema', () => {
   })
 
   it('peels a network-tab paste with ok and nested data', () => {
-    expect(
-      unwrapPayloadToSchema({ ok: true, data: { data: BUSINESS } }, GAP_SCHEMA)
-    ).toEqual(BUSINESS)
+    expect(unwrapPayloadToSchema({ ok: true, data: { data: BUSINESS } }, GAP_SCHEMA)).toEqual(
+      BUSINESS
+    )
   })
 
   it('peels when the envelope has extra sibling keys', () => {
-    expect(
-      unwrapPayloadToSchema({ data: BUSINESS, success: true }, GAP_SCHEMA)
-    ).toEqual(BUSINESS)
+    expect(unwrapPayloadToSchema({ data: BUSINESS, success: true }, GAP_SCHEMA)).toEqual(BUSINESS)
   })
 
   it('peels a singleton output object using output.* schema names', () => {
     expect(
-      unwrapPayloadToSchema(
-        { data: { output: BUSINESS } },
-        [
-          { name: 'output', type: 'object' },
-          { name: 'output.gap_analysis', type: 'object' },
-          { name: 'output.gap_analysis.coverage_gaps', type: 'array' },
-        ]
-      )
+      unwrapPayloadToSchema({ data: { output: BUSINESS } }, [
+        { name: 'output', type: 'object' },
+        { name: 'output.gap_analysis', type: 'object' },
+        { name: 'output.gap_analysis.coverage_gaps', type: 'array' },
+      ])
     ).toEqual(BUSINESS)
   })
 
@@ -95,13 +92,10 @@ describe('unwrapPayloadToSchema', () => {
       history: [{ id: 'run_1', input: { keyword: 'digital camera' }, output: '# Title' }],
     }
     expect(
-      unwrapPayloadToSchema(
-        { data: JSON.stringify(history), status: 200, headers: {} },
-        [
-          { name: 'history', type: 'array' },
-          { name: 'history[].output', type: 'string' },
-        ]
-      )
+      unwrapPayloadToSchema({ data: JSON.stringify(history), status: 200, headers: {} }, [
+        { name: 'history', type: 'array' },
+        { name: 'history[].output', type: 'string' },
+      ])
     ).toEqual(history)
   })
 

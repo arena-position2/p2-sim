@@ -37,10 +37,7 @@ export function defaultTreeChildrenField(items: readonly unknown[]): string {
   return firstMatchingKey(items, CHILDREN_KEYS, Array.isArray)
 }
 
-export function defaultTreeTitleField(
-  items: readonly unknown[],
-  childrenField: string
-): string {
+export function defaultTreeTitleField(items: readonly unknown[], childrenField: string): string {
   return firstMatchingKey(
     items,
     TITLE_KEYS.filter((key) => key !== childrenField),

@@ -40,8 +40,7 @@ export const ARENA_GENERATIVE_CATALOG_ICON_NAMES = [
   'thermometer',
 ] as const
 
-export type ArenaGenerativeCatalogIconName =
-  (typeof ARENA_GENERATIVE_CATALOG_ICON_NAMES)[number]
+export type ArenaGenerativeCatalogIconName = (typeof ARENA_GENERATIVE_CATALOG_ICON_NAMES)[number]
 
 const ICON_NAME_SET = new Set<string>(ARENA_GENERATIVE_CATALOG_ICON_NAMES)
 

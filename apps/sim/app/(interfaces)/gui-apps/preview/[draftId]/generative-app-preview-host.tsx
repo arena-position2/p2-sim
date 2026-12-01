@@ -13,7 +13,6 @@ import {
   proseAliasKeysFromPlans,
 } from '@/lib/arena-generative-ui/binding-layout-plan'
 import { streamingContentState } from '@/lib/arena-generative-ui/consume-action-sse'
-import { resolvePageLanguage } from '@/lib/arena-generative-ui/visual-language'
 import { mergePageLoadValues } from '@/lib/arena-generative-ui/form-fields'
 import {
   buildPreviewEditInstructions,
@@ -27,6 +26,8 @@ import {
 import type { ArenaGenerativeTheme } from '@/lib/arena-generative-ui/theme'
 import {
   ARENA_GENERATIVE_APP_PREVIEW_BASE_PATH,
+  type ArenaGenerativeApiBinding,
+  type ArenaGenerativeAppManifest,
   actionErrorFrom,
   actionNavigateFrom,
   actionNavigateWhenFrom,
@@ -40,10 +41,9 @@ import {
   scrollGenerativeAppToTop,
   selectedItemHostState,
   streamingActionIdsFrom,
-  type ArenaGenerativeApiBinding,
-  type ArenaGenerativeAppManifest,
 } from '@/lib/arena-generative-ui/types'
 import { compileGenerativeUx } from '@/lib/arena-generative-ui/ux-compiler'
+import { resolvePageLanguage } from '@/lib/arena-generative-ui/visual-language'
 import { applyWaitEstimateFromBrief } from '@/lib/arena-generative-ui/wait-estimate'
 import { SpecRenderer } from '@/app/(interfaces)/gui-apps/[identifier]/spec-renderer'
 import { ActionErrorBanner } from '@/app/(interfaces)/gui-apps/action-error-banner'
@@ -295,39 +295,39 @@ export function GenerativeAppPreviewHost({
               liveTheme?.language
             )}
           >
-          <SpecRenderer
-            spec={compiledPages?.[pagePath]?.spec ?? page.spec}
-            state={state}
-            pending={pending}
-            pendingActionIds={pendingActionIds}
-            actionHostKeys={actionHostKeys}
-            proseAliasKeys={proseAliasKeys}
-            actionHiddenInputs={actionHiddenInputs}
-            actionChatProtocol={actionChatProtocol}
-            conversationStorageKey={`preview:${draftId}`}
-            uxPlan={uxPlan}
-            currentPath={pagePath}
-            onNavigate={navigate}
-            onRunAction={runtime.onRunAction}
-            onSelectItem={(item, index) => {
-              flushSync(() => {
-                mergeState(selectedItemHostState(item, index))
-              })
-              scrollGenerativeAppToResults({ fallbackToTop: true })
-            }}
-            onClearItem={() => {
-              flushSync(() => {
-                mergeState(clearedSelectedItemHostState())
-              })
-              scrollGenerativeAppToTop()
-            }}
-            onClearSelection={() => {
-              flushSync(() => {
-                mergeState(clearedSelectedIdHostState())
-              })
-            }}
-            onCancelPending={runtime.cancelPending}
-          />
+            <SpecRenderer
+              spec={compiledPages?.[pagePath]?.spec ?? page.spec}
+              state={state}
+              pending={pending}
+              pendingActionIds={pendingActionIds}
+              actionHostKeys={actionHostKeys}
+              proseAliasKeys={proseAliasKeys}
+              actionHiddenInputs={actionHiddenInputs}
+              actionChatProtocol={actionChatProtocol}
+              conversationStorageKey={`preview:${draftId}`}
+              uxPlan={uxPlan}
+              currentPath={pagePath}
+              onNavigate={navigate}
+              onRunAction={runtime.onRunAction}
+              onSelectItem={(item, index) => {
+                flushSync(() => {
+                  mergeState(selectedItemHostState(item, index))
+                })
+                scrollGenerativeAppToResults({ fallbackToTop: true })
+              }}
+              onClearItem={() => {
+                flushSync(() => {
+                  mergeState(clearedSelectedItemHostState())
+                })
+                scrollGenerativeAppToTop()
+              }}
+              onClearSelection={() => {
+                flushSync(() => {
+                  mergeState(clearedSelectedIdHostState())
+                })
+              }}
+              onCancelPending={runtime.cancelPending}
+            />
           </div>
         </SpecRenderErrorBoundary>
         {runtime.toast ? (

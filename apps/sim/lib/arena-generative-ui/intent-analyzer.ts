@@ -10,9 +10,9 @@ import { parseLlmJsonObject } from '@/lib/arena-generative-ui/parse-inputs'
 import { ARENA_GENERATIVE_UI_TOOL_TIMEOUT_MS } from '@/lib/arena-generative-ui/timeout'
 import type { ArenaGenerativeApiBinding } from '@/lib/arena-generative-ui/types'
 import {
+  type ArenaGenerativeVisualBrief,
   formatVisualBriefForPlanner,
   MATCH_SCREENSHOT_USER_INPUT,
-  type ArenaGenerativeVisualBrief,
 } from '@/lib/arena-generative-ui/visual-brief'
 import { getRotatingApiKey } from '@/lib/core/config/api-keys'
 import { getMaxOutputTokensForModel, supportsTemperature } from '@/providers/models'

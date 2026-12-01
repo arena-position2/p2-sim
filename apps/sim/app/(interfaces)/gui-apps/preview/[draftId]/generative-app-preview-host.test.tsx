@@ -500,7 +500,8 @@ describe('GenerativeAppPreviewHost two-page flow', () => {
         adoptedChanges: [
           {
             code: 'extra-primary',
-            asked: 'Section "section" on page "home" had more than one primary action (submit, go).',
+            asked:
+              'Section "section" on page "home" had more than one primary action (submit, go).',
             adopted: 'Kept "submit" as primary; changed "go" to a secondary Button.',
           },
         ],

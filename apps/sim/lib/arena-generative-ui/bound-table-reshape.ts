@@ -5,7 +5,10 @@
 
 import { isBoundRelativeDateFormat } from '@/lib/arena-generative-ui/bound-date-format'
 import { formatBoundDisplay } from '@/lib/arena-generative-ui/bound-display'
-import { isBoundNumberFormat, parseBoundNumber } from '@/lib/arena-generative-ui/bound-number-format'
+import {
+  isBoundNumberFormat,
+  parseBoundNumber,
+} from '@/lib/arena-generative-ui/bound-number-format'
 
 export const BOUND_TABLE_AGGREGATES = ['sum', 'avg', 'min', 'max', 'count'] as const
 
@@ -178,7 +181,9 @@ export function parseProseTable(value: unknown): ParsedProseTable | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   if (!trimmed) return undefined
-  return parseMarkdownTable(trimmed) ?? parseJsonObjectArray(trimmed) ?? parseDelimitedTable(trimmed)
+  return (
+    parseMarkdownTable(trimmed) ?? parseJsonObjectArray(trimmed) ?? parseDelimitedTable(trimmed)
+  )
 }
 
 function parseMarkdownTable(text: string): ParsedProseTable | undefined {
@@ -234,7 +239,10 @@ function parseJsonObjectArray(text: string): ParsedProseTable | undefined {
 }
 
 function parseDelimitedTable(text: string): ParsedProseTable | undefined {
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
   if (lines.length < 2) return undefined
   const delimiter = lines[0]?.includes('\t') ? '\t' : lines[0]?.includes(',') ? ',' : ''
   if (!delimiter) return undefined

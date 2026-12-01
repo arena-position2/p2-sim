@@ -13,10 +13,7 @@ import {
   visitorFacingActionError,
 } from '@/lib/arena-generative-ui/action-runtime'
 import type { ArenaGenerativeChatProtocol } from '@/lib/arena-generative-ui/chat-protocol'
-import {
-  chatTurnsSeedFromCta,
-  lastAssistantErrorPatch,
-} from '@/lib/arena-generative-ui/chat-turns'
+import { chatTurnsSeedFromCta, lastAssistantErrorPatch } from '@/lib/arena-generative-ui/chat-turns'
 import { streamingContentState } from '@/lib/arena-generative-ui/consume-action-sse'
 import type { RunDeployedAppActionResult } from '@/lib/arena-generative-ui/run-action'
 import {
@@ -128,25 +125,22 @@ export function useGenerativeAppRuntime(options: UseGenerativeAppRuntimeOptions)
     []
   )
 
-  const applyResult = useCallback(
-    (result: RunDeployedAppActionResult, skipNavigate: boolean) => {
-      const current = optionsRef.current
-      const { patch: rawPatch, appendKeys } = hostStatePatchFromResult(result)
-      const patch = chatResultLastAssistantPatch(rawPatch)
-      if (Object.keys(patch).length > 0 || appendKeys?.length) {
-        flushSync(() => {
-          current.mergeState(patch, appendKeys)
-        })
-      }
-      if (!skipNavigate && result.navigate) {
-        current.navigate(result.navigate)
-      }
-      if (!result.ok) {
-        current.logger.warn('App action returned an error', { error: result.error })
-      }
-    },
-    []
-  )
+  const applyResult = useCallback((result: RunDeployedAppActionResult, skipNavigate: boolean) => {
+    const current = optionsRef.current
+    const { patch: rawPatch, appendKeys } = hostStatePatchFromResult(result)
+    const patch = chatResultLastAssistantPatch(rawPatch)
+    if (Object.keys(patch).length > 0 || appendKeys?.length) {
+      flushSync(() => {
+        current.mergeState(patch, appendKeys)
+      })
+    }
+    if (!skipNavigate && result.navigate) {
+      current.navigate(result.navigate)
+    }
+    if (!result.ok) {
+      current.logger.warn('App action returned an error', { error: result.error })
+    }
+  }, [])
 
   const runCta = useCallback(
     async (

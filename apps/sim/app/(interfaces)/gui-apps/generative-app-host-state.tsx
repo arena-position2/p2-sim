@@ -74,7 +74,10 @@ function useHostStateValue(): GenerativeAppHostStateValue {
   const setLoadPending = useCallback((actionId: string, pending: boolean) => {
     setLoadPendingIds((current) => togglePendingId(current, actionId, pending))
   }, [])
-  const hasVisitedLoad = useCallback((loadKey: string) => visitedLoadKeysRef.current.has(loadKey), [])
+  const hasVisitedLoad = useCallback(
+    (loadKey: string) => visitedLoadKeysRef.current.has(loadKey),
+    []
+  )
   const markLoadVisited = useCallback((loadKey: string) => {
     if (!loadKey) return
     visitedLoadKeysRef.current.add(loadKey)

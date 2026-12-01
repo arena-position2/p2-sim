@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { cn } from '@sim/emcn'
-import { GUI_CHIP_TONE_CLASSES as CHIP_TONE_CLASSES } from '@/app/(interfaces)/gui-apps/gui-chrome'
 import {
   SEARCH_LIVE_DEBOUNCE_MS,
   SEARCH_LIVE_MIN_CHARS,
 } from '@/lib/arena-generative-ui/catalog-icon'
 import { asFieldString } from '@/lib/arena-generative-ui/form-fields'
+import { GUI_CHIP_TONE_CLASSES as CHIP_TONE_CLASSES } from '@/app/(interfaces)/gui-apps/gui-chrome'
 
 interface GuiHostSearchFieldProps {
   fieldId: string

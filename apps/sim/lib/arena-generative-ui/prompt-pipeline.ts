@@ -1,7 +1,5 @@
 import { ARENA_GENERATIVE_UI_ACTION_CONTRACT_PROMPT } from '@/lib/arena-generative-ui/action-contract'
-import {
-  type ArenaGenerativeCapability,
-} from '@/lib/arena-generative-ui/capabilities'
+import type { ArenaGenerativeCapability } from '@/lib/arena-generative-ui/capabilities'
 import {
   ARENA_GENERATIVE_UI_ACTION_INPUT_RULE,
   ARENA_GENERATIVE_UI_ENVELOPE_RULES,
@@ -14,6 +12,10 @@ import {
   buildArenaGenerativeUiPrompt,
   resolveCatalogComponentNames,
 } from '@/lib/arena-generative-ui/catalog'
+import type {
+  ArenaGenerativeProductType,
+  ArenaGenerativeVisualPriority,
+} from '@/lib/arena-generative-ui/design-intent'
 import {
   ARENA_GENERATIVE_UI_DUMMY_DATA_PROMPT,
   type ArenaGenerativeArchetype,
@@ -22,10 +24,6 @@ import {
   briefHasDummyOrLocalData,
   recipesForBlueprint,
 } from '@/lib/arena-generative-ui/structured-brief'
-import type {
-  ArenaGenerativeProductType,
-  ArenaGenerativeVisualPriority,
-} from '@/lib/arena-generative-ui/design-intent'
 
 export interface BuildGeneratorSystemPromptOptions {
   archetype?: ArenaGenerativeArchetype

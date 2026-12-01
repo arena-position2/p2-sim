@@ -1,5 +1,7 @@
 import type { Spec } from '@json-render/core'
+import { omit } from '@sim/utils/object'
 import { parseShowWhen } from '@/lib/arena-generative-ui/form-fields'
+import { stripHostOwnedChrome } from '@/lib/arena-generative-ui/strip-host-owned-chrome'
 import type {
   ArenaGenerativeApiBinding,
   ArenaGenerativeAppManifest,
@@ -10,7 +12,6 @@ import {
   specHasSamePageSelectItem,
   splitNavTarget,
 } from '@/lib/arena-generative-ui/types'
-import { stripHostOwnedChrome } from '@/lib/arena-generative-ui/strip-host-owned-chrome'
 import { UX_DEFAULTS } from '@/lib/arena-generative-ui/ux-defaults'
 
 export type ArenaGenerativeAsyncKind = 'query' | 'mutation' | 'longRunning'
@@ -531,9 +532,7 @@ function ancestorHasForeignShowWhen(
   return false
 }
 
-function formatShowWhen(
-  clauses: Array<{ name: string; op: string; value?: string }>
-): string {
+function formatShowWhen(clauses: Array<{ name: string; op: string; value?: string }>): string {
   return clauses
     .map((clause) => {
       if (clause.op === 'falsy') return `!${clause.name}`
@@ -549,13 +548,12 @@ function dropSelectedIdListHidden(element: SpecElement): SpecElement {
     (clause) => !(clause.op === 'falsy' && clause.name === ARENA_GENERATIVE_SELECTED_ID_KEY)
   )
   if (clauses.length === parseShowWhen(element.props?.showWhen).length) return element
-  const props = { ...element.props }
-  if (clauses.length === 0) {
-    delete props.showWhen
-  } else {
-    props.showWhen = formatShowWhen(clauses)
-  }
-  return { ...element, props }
+  const props: Record<string, unknown> = { ...element.props }
+  const nextProps =
+    clauses.length === 0
+      ? omit(props, ['showWhen'])
+      : { ...props, showWhen: formatShowWhen(clauses) }
+  return { ...element, props: nextProps }
 }
 
 function isPageCollection(element: SpecElement): boolean {
@@ -658,9 +656,7 @@ export function injectSamePageSelectChrome(spec: Spec, pagePath: string): Spec {
   const repeatIds = repeatIdsWithSamePageSelect(elements, parents, pagePath)
   if (repeatIds.size === 0) return cloned
 
-  const viewGated = [...repeatIds].every((id) =>
-    ancestorHasForeignShowWhen(id, elements, parents)
-  )
+  const viewGated = [...repeatIds].every((id) => ancestorHasForeignShowWhen(id, elements, parents))
   if (viewGated) return cloned
 
   for (const repeatId of repeatIds) {
@@ -804,7 +800,9 @@ export function injectPlannedShellNav(
     ])
     const elements = specElements(spec)
     const stackId = Object.keys(elements).find(
-      (id) => id === SHELL_NAV_KEY || id.startsWith(`${SHELL_NAV_KEY}-`) && elements[id]?.type === 'Stack'
+      (id) =>
+        id === SHELL_NAV_KEY ||
+        (id.startsWith(`${SHELL_NAV_KEY}-`) && elements[id]?.type === 'Stack')
     )
     if (!stackId || !elements[stackId]) {
       next[path] = { ...page, spec }
@@ -819,7 +817,12 @@ export function injectPlannedShellNav(
       const parent = elements[parentId]
       elements[parentId] = {
         ...parent,
-        children: [stackId, ...(parent.children ?? []).filter((childId) => childId !== stackId && !linkIds.includes(childId))],
+        children: [
+          stackId,
+          ...(parent.children ?? []).filter(
+            (childId) => childId !== stackId && !linkIds.includes(childId)
+          ),
+        ],
       }
     }
     next[path] = { ...page, spec: withElements(spec, elements) }
@@ -971,7 +974,10 @@ export function compileGenerativeUx(
   const fallbackLoading: Record<string, ArenaGenerativeFallbackLoading> = {}
   const pages: Record<string, ArenaGenerativePageManifest> = {}
   for (const [path, page] of Object.entries(withWait)) {
-    const withSelectChrome = applyEmptyCopy(injectSamePageSelectChrome(page.spec, path), page.emptyCopy)
+    const withSelectChrome = applyEmptyCopy(
+      injectSamePageSelectChrome(page.spec, path),
+      page.emptyCopy
+    )
     const loaderActionId =
       incomingGenerateActionId(path, manifest, onLoadIds) || formActionIdFromSpec(withSelectChrome)
     const stamped = stampPendingLoaderActionIds(withSelectChrome, loaderActionId)

@@ -6,12 +6,17 @@ import { truncate } from '@sim/utils/string'
 import { z } from 'zod'
 import { createAnthropicMessage } from '@/lib/anthropic/create-message'
 import { bindingsSummaryForPrompt } from '@/lib/arena-generative-ui/bindings-prompt'
-import { remapDeclaredApiKey } from '@/lib/arena-generative-ui/remap-declared-bindings'
 import {
   type ArenaGenerativeCapability,
   isCapability,
   plannedCapabilities,
 } from '@/lib/arena-generative-ui/capabilities'
+import {
+  type ArenaGenerativeComposition,
+  formatCompositionForGenerator,
+  parseArenaGenerativeComposition,
+  withComposition,
+} from '@/lib/arena-generative-ui/composition'
 import {
   type ArenaGenerativeDesignIntent,
   parseArenaGenerativeDesignIntent,
@@ -20,12 +25,6 @@ import {
   type ArenaGenerativeIntent,
   arenaGenerativeIntentSchema,
 } from '@/lib/arena-generative-ui/intent-analyzer'
-import {
-  type ArenaGenerativeComposition,
-  formatCompositionForGenerator,
-  parseArenaGenerativeComposition,
-  withComposition,
-} from '@/lib/arena-generative-ui/composition'
 import { parseLlmJsonObject } from '@/lib/arena-generative-ui/parse-inputs'
 import {
   buildPlannerSystemPrompt,
@@ -33,6 +32,7 @@ import {
   requestSignalsWait,
 } from '@/lib/arena-generative-ui/planner-contract'
 import { isProcessingPattern } from '@/lib/arena-generative-ui/processing-patterns'
+import { remapDeclaredApiKey } from '@/lib/arena-generative-ui/remap-declared-bindings'
 import {
   ARENA_GENERATIVE_REPRESENTATIONS,
   ARENA_GENERATIVE_UI_REPRESENTATION_PROMPT,
@@ -761,7 +761,13 @@ function withParsedPlanClassifiers(
   const pageCapabilities = brief.pages.flatMap((page) => page.capabilities)
   const capabilities = plannedCapabilities([...brief.capabilities, ...pageCapabilities])
   return withComposition({
-    ...omit(brief, ['designIntent', 'informationHierarchy', 'interactionModel', 'design', 'composition']),
+    ...omit(brief, [
+      'designIntent',
+      'informationHierarchy',
+      'interactionModel',
+      'design',
+      'composition',
+    ]),
     capabilities,
     ...(designIntent ? { designIntent } : {}),
     ...(informationHierarchy ? { informationHierarchy } : {}),

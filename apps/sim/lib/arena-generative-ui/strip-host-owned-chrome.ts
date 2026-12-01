@@ -4,6 +4,7 @@
  */
 
 import type { Spec } from '@json-render/core'
+import { omit } from '@sim/utils/object'
 import type { ArenaGenerativeAdoptedChange } from '@/lib/arena-generative-ui/generate-warnings'
 import { requestSignalsHistory } from '@/lib/arena-generative-ui/planner-contract'
 import type {
@@ -39,9 +40,9 @@ export interface SanitizeHostOwnedManifestOptions {
 }
 
 const FORM_TYPES = new Set(['Form', 'SubmitButton'])
-const WAIT_STRIP_TYPES = new Set(['Spinner', 'ProgressBar', 'ProgressSteps'])
 const PROSE_LEAVES = new Set(['output', 'content', 'body', 'text', 'message', 'assistantContent'])
-const ITEM_PROSE_TEMPLATE = /\{item\.(output|content|body|text|message|assistantContent)(?:\|[^}]*)?\}/gi
+const ITEM_PROSE_TEMPLATE =
+  /\{item\.(output|content|body|text|message|assistantContent)(?:\|[^}]*)?\}/gi
 const ELAPSED_COPY = /elapsed|seconds remaining|time remaining/i
 const TOAST_COPY = /\b(saved|success|successfully|copied|deleted|complete[d]?)\b/i
 const ALERT_COPY = /\b(error|failed|failure|retry|something went wrong|unable to|went wrong)\b/i
@@ -108,7 +109,10 @@ function isProseItemPath(statePath: string): boolean {
 }
 
 function stripProseTemplates(value: string): string {
-  return value.replace(ITEM_PROSE_TEMPLATE, '').replace(/\s{2,}/g, ' ').trim()
+  return value
+    .replace(ITEM_PROSE_TEMPLATE, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
 }
 
 function buttonHasVerb(props: Record<string, unknown> | undefined): boolean {
@@ -161,10 +165,7 @@ function stripElements(spec: Spec, ids: ReadonlySet<string>): Spec {
   return withElements(spec, next)
 }
 
-function collectFormWaitIds(
-  elements: Record<string, SpecElement>,
-  hasForm: boolean
-): string[] {
+function collectFormWaitIds(elements: Record<string, SpecElement>, hasForm: boolean): string[] {
   if (!hasForm) return []
   const ids: string[] = []
   for (const [id, element] of Object.entries(elements)) {
@@ -178,14 +179,15 @@ function collectFormWaitIds(
       ids.push(id)
       continue
     }
-    if (type === 'Button' && CANCEL_LABEL.test(asString(element.props?.label)) && !buttonHasVerb(element.props)) {
+    if (
+      type === 'Button' &&
+      CANCEL_LABEL.test(asString(element.props?.label)) &&
+      !buttonHasVerb(element.props)
+    ) {
       ids.push(id)
       continue
     }
-    if (
-      (type === 'Text' || type === 'Heading') &&
-      ELAPSED_COPY.test(elementCopy(element))
-    ) {
+    if ((type === 'Text' || type === 'Heading') && ELAPSED_COPY.test(elementCopy(element))) {
       ids.push(id)
     }
   }
@@ -378,7 +380,7 @@ function rewriteNavItems(items: string, dropped: ReadonlySet<string>): string {
     .map((line) => line.trim())
     .filter((line) => {
       if (!line) return false
-      const path = line.includes('|') ? line.split('|').at(-1)?.trim() ?? '' : ''
+      const path = line.includes('|') ? (line.split('|').at(-1)?.trim() ?? '') : ''
       if (!path) return true
       return !dropped.has(splitNavTarget(path).path)
     })
@@ -426,9 +428,7 @@ function onLoadIdsFromManifest(manifest: ArenaGenerativeAppManifest): Set<string
   return ids
 }
 
-function actionApiKeysFromManifest(
-  manifest: ArenaGenerativeAppManifest
-): Record<string, string> {
+function actionApiKeysFromManifest(manifest: ArenaGenerativeAppManifest): Record<string, string> {
   const keys: Record<string, string> = {}
   for (const [actionId, action] of Object.entries(manifest.actions)) {
     if (action.apiKey) keys[actionId] = action.apiKey
@@ -436,10 +436,7 @@ function actionApiKeysFromManifest(
   return keys
 }
 
-function heuristicDropPath(
-  path: string,
-  keepHistory: boolean
-): boolean {
+function heuristicDropPath(path: string, keepHistory: boolean): boolean {
   if (INVENTED_PAGE.test(path)) return true
   if (path === 'history' && !keepHistory) return true
   return false
@@ -647,9 +644,7 @@ export function sanitizeHostOwnedCandidate(
           : undefined
       fakeManifest.actions[actionId] = {
         apiKey: asString(action.apiKey) || undefined,
-        onSuccess: onSuccess
-          ? { navigate: asString(onSuccess.navigate) || undefined }
-          : undefined,
+        onSuccess: onSuccess ? { navigate: asString(onSuccess.navigate) || undefined } : undefined,
       }
     }
   }
@@ -685,8 +680,7 @@ export function sanitizeHostOwnedCandidate(
             record.onSuccess && typeof record.onSuccess === 'object'
               ? { ...(record.onSuccess as Record<string, unknown>) }
               : {}
-          delete onSuccess.navigate
-          record.onSuccess = onSuccess
+          record.onSuccess = omit(onSuccess, ['navigate'])
         }
       }
       cloned.actions = nextActions

@@ -64,8 +64,9 @@ describe('interpretArenaGenerativeVisualBrief', () => {
     })
 
     expect(interpreted.brief?.screens[0]?.archetype).toBe('task')
-    const content = mockCreateAnthropicMessage.mock.calls[0]?.[1].messages[0]
-      .content as Array<{ type: string }>
+    const content = mockCreateAnthropicMessage.mock.calls[0]?.[1].messages[0].content as Array<{
+      type: string
+    }>
     expect(content[0]?.type).toBe('text')
     expect(content[1]).toEqual(image)
   })

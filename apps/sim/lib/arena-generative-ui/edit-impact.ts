@@ -14,18 +14,14 @@ const WAIT_HERE =
   /\b(?:wait here|stay on (?:this|the) (?:page|form)|show (?:the )?loader (?:here|on the form)|leave after (?:it |the )?(?:succeeds|success))\b/i
 const LEAVE_NOW =
   /\b(?:leave now|navigate first|open the results page first|show the loader on the results)\b/i
-const SURFACE_MOVE =
-  /\b(?:own page|separate page|its own page|on this page|same page)\b/i
+const SURFACE_MOVE = /\b(?:own page|separate page|its own page|on this page|same page)\b/i
 const OTHER_ASK =
   /\b(?:add|remove|rename|change|move|replace|column|dashboard|title|label|button)\b/i
 
 /**
  * Lists pages that share a navigation, an action, or the entry, before any rewrite.
  */
-export function editImpact(
-  manifest: ArenaGenerativeAppManifest,
-  text: string
-): EditImpact {
+export function editImpact(manifest: ArenaGenerativeAppManifest, text: string): EditImpact {
   const pages = relatedPagePaths(manifest)
   const where = pageRoleSummary(manifest, pages)
   const trimmed = text.trim()

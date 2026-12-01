@@ -100,19 +100,14 @@ export type GuiStatusTone = keyof typeof GUI_TONE_CLASSES
 export type GuiTextTone = keyof typeof GUI_TEXT_TONE_CLASSES
 
 export function guiFieldErrorClass(error: string | undefined): string {
-  return error
-    ? 'border-(--gui-danger,#f31a1a) focus-visible:border-(--gui-danger,#f31a1a)'
-    : ''
+  return error ? 'border-(--gui-danger,#f31a1a) focus-visible:border-(--gui-danger,#f31a1a)' : ''
 }
 
 export function guiCardSurfaceClass(variant: unknown): string {
   return variant === 'muted' ? GUI_SURFACE_CARD_MUTED : GUI_SURFACE_CARD
 }
 
-export function guiToneClass(
-  value: unknown,
-  fallback: GuiStatusTone = 'info'
-): string {
+export function guiToneClass(value: unknown, fallback: GuiStatusTone = 'info'): string {
   const tone = typeof value === 'string' ? value : fallback
   return GUI_TONE_CLASSES[tone as GuiStatusTone] ?? GUI_TONE_CLASSES[fallback]
 }

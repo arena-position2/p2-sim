@@ -141,10 +141,7 @@ export function GuiSelect({
         onKeyDown={onTriggerKeyDown}
       >
         <span className='min-w-0 truncate'>{label}</span>
-        <ChevronDown
-          className='size-[14px] shrink-0 text-(--gui-text-muted,#575a66)'
-          aria-hidden
-        />
+        <ChevronDown className='size-[14px] shrink-0 text-(--gui-text-muted,#575a66)' aria-hidden />
       </button>
       {open ? (
         <div
@@ -179,8 +176,7 @@ export function GuiSelect({
                       aria-selected={selected}
                       className={cn(
                         'flex w-full px-3 py-2 text-left text-(length:--gui-body-size,16px)',
-                        selected &&
-                          'bg-(--gui-brand-surface,#f3f8fe) text-(--gui-brand,#1a73e8)',
+                        selected && 'bg-(--gui-brand-surface,#f3f8fe) text-(--gui-brand,#1a73e8)',
                         active && !selected && 'bg-(--gui-canvas,#f7f8f9)',
                         !selected && 'text-(--gui-text,#2c2d33)'
                       )}

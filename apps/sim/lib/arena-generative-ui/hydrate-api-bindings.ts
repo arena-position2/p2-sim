@@ -8,12 +8,12 @@ import {
   extractOutputSchemaFromBlocks,
   workflowBindingFromSelection,
 } from '@/lib/arena-generative-ui/from-workflow'
-import { loadLastSuccessfulRunOutputSchema } from '@/lib/arena-generative-ui/last-run-output-schema'
 import {
   applyBriefInputSourcesToBinding,
   briefFromGenerativeUiInputs,
   explicitInputSourceOverrides,
 } from '@/lib/arena-generative-ui/input-schema'
+import { loadLastSuccessfulRunOutputSchema } from '@/lib/arena-generative-ui/last-run-output-schema'
 import { parseApiBindings, parseLooseJsonValue } from '@/lib/arena-generative-ui/parse-inputs'
 import type { ArenaGenerativeApiBinding } from '@/lib/arena-generative-ui/types'
 import { extractInputFieldsFromBlocks } from '@/lib/workflows/input-format'
@@ -359,9 +359,7 @@ async function hydrateWorkflowBinding(params: {
             label: params.label,
             stream: params.stream,
             outputFields: lastRun.fields,
-            ...(lastRun.warnings.length > 0
-              ? { outputSchemaWarnings: lastRun.warnings }
-              : {}),
+            ...(lastRun.warnings.length > 0 ? { outputSchemaWarnings: lastRun.warnings } : {}),
           })
         }
       }
