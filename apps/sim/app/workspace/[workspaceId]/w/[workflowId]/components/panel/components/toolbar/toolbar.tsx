@@ -74,6 +74,8 @@ interface ToolbarItemProps {
   onContextMenu: (e: React.MouseEvent, type: string, isTrigger: boolean, docsLink?: string) => void
   itemRef: (el: HTMLDivElement | null) => void
   searchQuery?: string
+  /** False when the canvas will not accept a new block. The click still reports why. */
+  canAdd?: boolean
 }
 
 const ToolbarItem = memo(function ToolbarItem({
@@ -84,6 +86,7 @@ const ToolbarItem = memo(function ToolbarItem({
   onContextMenu,
   itemRef,
   searchQuery,
+  canAdd = true,
 }: ToolbarItemProps) {
   const Icon = item.icon
   const isTriggerCapable = isTrigger && item.config ? hasTriggerCapability(item.config) : false
@@ -159,14 +162,15 @@ const ToolbarItem = memo(function ToolbarItem({
       role='button'
       aria-label={item.restricted ? `View or request access to ${item.name}` : `Add ${item.name}`}
       tabIndex={-1}
-      draggable={!item.restricted}
-      onDragStart={item.restricted ? undefined : handleDragStart}
+      draggable={!item.restricted && canAdd}
+      onDragStart={item.restricted || !canAdd ? undefined : handleDragStart}
       onClick={addBlockToPanel}
       onContextMenu={item.restricted ? undefined : handleContextMenu}
       className={cn(
         chipVariants({ fullWidth: true }),
         'focus-visible:bg-[var(--surface-active)] focus-visible:outline-hidden',
-        !item.restricted && 'active:cursor-grabbing'
+        !item.restricted && canAdd && 'active:cursor-grabbing',
+        !item.restricted && !canAdd && 'opacity-70'
       )}
       onKeyDown={handleKeyDown}
     >
@@ -328,6 +332,7 @@ interface ToolbarSectionProps {
   onDragStart: ToolbarItemProps['onDragStart']
   onItemClick: ToolbarItemProps['onClick']
   onContextMenu: ToolbarItemProps['onContextMenu']
+  canAdd?: boolean
 }
 
 const ToolbarSection = memo(function ToolbarSection({
@@ -344,6 +349,7 @@ const ToolbarSection = memo(function ToolbarSection({
   onDragStart,
   onItemClick,
   onContextMenu,
+  canAdd = true,
 }: ToolbarSectionProps) {
   const toggle = useCallback(() => onToggle(sectionKey), [onToggle, sectionKey])
 
@@ -381,6 +387,7 @@ const ToolbarSection = memo(function ToolbarSection({
                 onClick={onItemClick}
                 onContextMenu={onContextMenu}
                 itemRef={getItemRef(index)}
+                canAdd={canAdd}
               />
             ))}
           </div>
@@ -393,6 +400,8 @@ const ToolbarSection = memo(function ToolbarSection({
 interface ToolbarProps {
   /** Whether the toolbar tab is currently active */
   isActive?: boolean
+  /** False when the open canvas will not accept a block. Rows stay clickable so the canvas can say why. */
+  canAddBlocks?: boolean
 }
 
 /**
@@ -412,10 +421,14 @@ interface ToolbarRef {
  *
  * @param props - Component props
  * @param props.isActive - Whether the toolbar tab is currently active
+ * @param props.canAddBlocks - Whether the canvas will accept a new block
  * @returns Toolbar view with triggers, blocks, and tools sections
  */
 export const Toolbar = memo(
-  forwardRef<ToolbarRef, ToolbarProps>(function Toolbar({ isActive = true }: ToolbarProps, ref) {
+  forwardRef<ToolbarRef, ToolbarProps>(function Toolbar(
+    { isActive = true, canAddBlocks = true }: ToolbarProps,
+    ref
+  ) {
     const rootRef = useRef<HTMLDivElement>(null)
     const searchInputRef = useRef<HTMLInputElement>(null)
     const triggerItemRefs = useRef<Array<HTMLDivElement | null>>([])
@@ -935,6 +948,7 @@ export const Toolbar = memo(
             getItemRef={getTriggerRefCallback}
             onDragStart={handleDragStart}
             onItemClick={handleItemClick}
+            canAdd={canAddBlocks}
             onContextMenu={handleItemContextMenu}
           />
           <ToolbarSection
@@ -950,6 +964,7 @@ export const Toolbar = memo(
             getItemRef={getBlockRefCallback}
             onDragStart={handleDragStart}
             onItemClick={handleItemClick}
+            canAdd={canAddBlocks}
             onContextMenu={handleItemContextMenu}
           />
           {allCustomBlocks.length > 0 && (
@@ -966,6 +981,7 @@ export const Toolbar = memo(
               getItemRef={getCustomBlockRefCallback}
               onDragStart={handleDragStart}
               onItemClick={handleItemClick}
+              canAdd={canAddBlocks}
               onContextMenu={handleItemContextMenu}
             />
           )}
@@ -982,6 +998,7 @@ export const Toolbar = memo(
             getItemRef={getToolRefCallback}
             onDragStart={handleDragStart}
             onItemClick={handleItemClick}
+            canAdd={canAddBlocks}
             onContextMenu={handleItemContextMenu}
           />
           {filteredRestrictedItems.length > 0 && (

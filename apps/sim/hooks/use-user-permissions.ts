@@ -5,6 +5,15 @@ import type { WorkspacePermissions } from '@/hooks/queries/workspace'
 
 export type PermissionType = 'admin' | 'write' | 'read'
 
+/**
+ * Whether this workspace role may create a workflow.
+ * Realtime join failures and the operation queue force `canEdit` off without
+ * changing the role; creating a workflow is an HTTP post and does not need that room.
+ */
+export function hasWorkflowCreateRole(role: PermissionType): boolean {
+  return role === 'write' || role === 'admin'
+}
+
 const logger = createLogger('useUserPermissions')
 
 export interface WorkspaceUserPermissions {

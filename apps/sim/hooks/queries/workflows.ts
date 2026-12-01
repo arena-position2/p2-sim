@@ -2,7 +2,9 @@
  * React Query hooks for managing workflow metadata and mutations.
  */
 
+import { toast } from '@sim/emcn'
 import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
 import {
   keepPreviousData,
@@ -299,7 +301,7 @@ export function useCreateWorkflow() {
 
       useWorkflowRegistry.getState().markWorkflowCreated(data.id)
     },
-    onError: (_error, variables, context) => {
+    onError: (error, variables, context) => {
       if (context?.snapshot) {
         queryClient.setQueryData(
           workflowKeys.list(variables.workspaceId, 'active'),
@@ -309,6 +311,7 @@ export function useCreateWorkflow() {
       }
 
       useWorkflowRegistry.getState().markWorkflowCreated(null)
+      toast.error(getErrorMessage(error, 'Failed to create workflow'))
     },
     onSettled: (_data, _error, variables) => {
       return invalidateWorkflowLists(queryClient, variables.workspaceId, ['active', 'archived'])

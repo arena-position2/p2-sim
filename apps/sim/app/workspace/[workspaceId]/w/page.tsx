@@ -11,6 +11,7 @@ import { useUserPermissionsContext } from '@/app/workspace/[workspaceId]/provide
 import { Panel, Terminal } from '@/app/workspace/[workspaceId]/w/[workflowId]/components'
 import { useWorkflowOperations } from '@/app/workspace/[workspaceId]/w/components/sidebar/hooks'
 import { useWorkflows } from '@/hooks/queries/workflows'
+import { hasWorkflowCreateRole } from '@/hooks/use-user-permissions'
 
 const logger = createLogger('WorkflowsPage')
 
@@ -21,7 +22,8 @@ export default function WorkflowsPage() {
 
   const { data: workflows = [], isLoading, isError, isPlaceholderData } = useWorkflows(workspaceId)
   const { handleCreateWorkflow, isCreatingWorkflow } = useWorkflowOperations({ workspaceId })
-  const { canEdit, isLoading: permissionsLoading } = useUserPermissionsContext()
+  const { isLoading: permissionsLoading, userPermissions: workspaceRole } =
+    useUserPermissionsContext()
 
   // An id rather than the filtered array: `data` defaults to a fresh `[]` while
   // the query has no data, so an array dependency would re-fire this on every
@@ -49,7 +51,7 @@ export default function WorkflowsPage() {
    * longer a landing option, so it has to offer a way out rather than spin.
    */
   const isEmpty = !isResolving && !isError && !firstWorkflowId
-  const canCreate = !permissionsLoading && canEdit
+  const canCreate = !permissionsLoading && hasWorkflowCreateRole(workspaceRole)
 
   return (
     <div className='flex size-full flex-col overflow-hidden bg-[var(--bg)]'>

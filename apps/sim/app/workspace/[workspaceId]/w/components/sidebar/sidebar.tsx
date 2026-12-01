@@ -147,6 +147,7 @@ import { useIntegrationAccess } from '@/hooks/use-integration-access'
 import { useMothershipChatEvents } from '@/hooks/use-mothership-chat-events'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
 import { useSettingsNavigation } from '@/hooks/use-settings-navigation'
+import { hasWorkflowCreateRole } from '@/hooks/use-user-permissions'
 import { useFolderStore } from '@/stores/folders/store'
 import type { WorkflowFolder } from '@/stores/folders/types'
 import { useFilterStore } from '@/stores/logs/filters/store'
@@ -416,7 +417,13 @@ export const Sidebar = memo(function Sidebar({
   const { workspace: routeWorkspace } = useWorkspaceHostContext()
   const brand = useOrgBrandConfig()
   const { hosted, chatEnabled } = useDeploymentShape()
-  const { canAdmin, canEdit, isLoading: permissionsLoading } = useUserPermissionsContext()
+  const {
+    canAdmin,
+    canEdit,
+    isLoading: permissionsLoading,
+    userPermissions: workspaceRole,
+  } = useUserPermissionsContext()
+  const canOfferWorkflowCreate = permissionsLoading || hasWorkflowCreateRole(workspaceRole)
   const {
     config: permissionConfig,
     filterBlocks,
@@ -1289,6 +1296,7 @@ export const Sidebar = memo(function Sidebar({
   const workflowsPrimaryAction = {
     label: 'New workflow',
     onSelect: handleCreateWorkflow,
+    disabled: isCreatingWorkflow || !canOfferWorkflowCreate,
   }
 
   const handleSeeMoreChats = useCallback(() => setVisibleChatCount((prev) => prev + 5), [])
@@ -1382,7 +1390,7 @@ export const Sidebar = memo(function Sidebar({
       {
         id: 'add-workflow',
         handler: () => {
-          if (!canEdit || isCreatingWorkflow) return
+          if (!canOfferWorkflowCreate || isCreatingWorkflow) return
           handleCreateWorkflow()
         },
       },
@@ -1795,7 +1803,7 @@ export const Sidebar = memo(function Sidebar({
                                   variant='quiet'
                                   size='icon'
                                   onClick={handleCreateWorkflow}
-                                  disabled={isCreatingWorkflow || (!permissionsLoading && !canEdit)}
+                                  disabled={isCreatingWorkflow || !canOfferWorkflowCreate}
                                 >
                                   <Plus className='size-[16px]' />
                                 </Button>
@@ -1886,7 +1894,8 @@ export const Sidebar = memo(function Sidebar({
                               scrollContainerRef={scrollContainerRef}
                               onCreateWorkflow={handleCreateWorkflow}
                               onCreateFolder={handleCreateFolder}
-                              disableCreate={!canEdit || isCreatingWorkflow || isCreatingFolder}
+                              disableCreate={!canOfferWorkflowCreate || isCreatingWorkflow}
+                              disableCreateFolder={!canEdit || isCreatingFolder}
                             />
                           )}
                         </div>
@@ -1990,6 +1999,7 @@ export const Sidebar = memo(function Sidebar({
         pageContext={searchModalPageContext}
         canEdit={canEdit}
         canAdmin={canAdmin}
+        canCreateWorkflow={canOfferWorkflowCreate}
         onCreateWorkflow={handleCreateWorkflow}
         onCreateFolder={handleCreateFolder}
         onImportWorkflow={handleImportWorkflow}

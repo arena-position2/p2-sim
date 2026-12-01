@@ -149,7 +149,7 @@ function tabButtonClass(isActive: boolean): string {
  *
  * @returns Panel on the right side of the workflow
  */
-export const Panel = memo(function Panel() {
+export const Panel = memo(function Panel({ canAddBlocks = true }: { canAddBlocks?: boolean }) {
   const router = useResourceRouter()
   const { workspaceId, workflowId: scopedWorkflowId } = useWorkflowScope()
 
@@ -1184,7 +1184,11 @@ export const Panel = memo(function Panel() {
               }
               data-tab-content='toolbar'
             >
-              <Toolbar ref={toolbarRef} isActive={activeTab === 'toolbar'} />
+              <Toolbar
+                ref={toolbarRef}
+                isActive={activeTab === 'toolbar'}
+                canAddBlocks={canAddBlocks}
+              />
             </div>
             {isCodeTabAvailable && (
               <div

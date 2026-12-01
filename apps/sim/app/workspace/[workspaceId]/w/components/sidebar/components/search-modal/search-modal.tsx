@@ -149,6 +149,7 @@ function SearchModalContent({
   pageContext = null,
   canEdit = false,
   canAdmin = false,
+  canCreateWorkflow = canEdit,
   onCreateWorkflow,
   onCreateFolder,
   onImportWorkflow,
@@ -386,7 +387,7 @@ function SearchModalContent({
         run: () => routerRef.current.push(`/workspace/${workspaceId}/home`),
       })
     }
-    if (canEdit && onCreateWorkflow) {
+    if (canCreateWorkflow && onCreateWorkflow) {
       list.push({
         id: 'create-workflow',
         name: 'Create workflow',
@@ -658,6 +659,7 @@ function SearchModalContent({
     workspaceId,
     canEdit,
     canAdmin,
+    canCreateWorkflow,
     chatEnabled,
     pageContext,
     onCreateWorkflow,

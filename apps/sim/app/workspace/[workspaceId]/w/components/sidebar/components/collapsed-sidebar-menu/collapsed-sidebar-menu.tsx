@@ -180,6 +180,7 @@ type CollapsedSidebarMenuProps = {
   primaryAction?: {
     label: string
     onSelect: () => void
+    disabled?: boolean
   }
 } & (
   | { icon: React.ReactNode; ariaLabel?: string; navLink?: never }
@@ -294,7 +295,7 @@ export function CollapsedSidebarMenu({
       >
         {primaryAction && (
           <>
-            <DropdownMenuItem onSelect={primaryAction.onSelect}>
+            <DropdownMenuItem onSelect={primaryAction.onSelect} disabled={primaryAction.disabled}>
               <Plus className='size-[14px]' />
               {primaryAction.label}
             </DropdownMenuItem>

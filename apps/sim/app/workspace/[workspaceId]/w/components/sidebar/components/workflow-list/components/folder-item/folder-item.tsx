@@ -51,6 +51,7 @@ import {
 import { getWorkflows } from '@/hooks/queries/utils/workflow-cache'
 import { useCreateWorkflow } from '@/hooks/queries/workflows'
 import { useContextMenu } from '@/hooks/use-context-menu'
+import { hasWorkflowCreateRole } from '@/hooks/use-user-permissions'
 import { useFolderStore } from '@/stores/folders/store'
 import type { FolderTreeNode } from '@/stores/folders/types'
 import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
@@ -594,7 +595,10 @@ export const FolderItem = memo(function FolderItem({ workspaceId, folder }: Fold
         showExport={true}
         disableRename={!userPermissions.canEdit || effectiveLocked}
         disableCreate={
-          !userPermissions.canEdit || effectiveLocked || createWorkflowMutation.isPending
+          userPermissions.isLoading ||
+          !hasWorkflowCreateRole(userPermissions.userPermissions) ||
+          effectiveLocked ||
+          createWorkflowMutation.isPending
         }
         disableCreateFolder={
           !userPermissions.canEdit || effectiveLocked || createFolderMutation.isPending

@@ -178,6 +178,11 @@ export interface SearchModalProps {
   pageContext?: PageActionContext | null
   canEdit?: boolean
   canAdmin?: boolean
+  /**
+   * Workspace role may create a workflow even when `canEdit` is off because the
+   * open workflow's realtime room is down. Defaults to `canEdit`.
+   */
+  canCreateWorkflow?: boolean
   onCreateWorkflow?: () => void
   onCreateFolder?: () => void
   onImportWorkflow?: () => void

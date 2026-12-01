@@ -707,7 +707,13 @@ export function SocketProvider({ children, user }: SocketProviderProps) {
             if (result.workflowId) {
               useOperationQueueStore.getState().cancelOperationsForWorkflow(result.workflowId)
             }
-            setBlockedJoinWorkflowId(result.workflowId ?? null)
+            const hydration = useWorkflowRegistryStore.getState().hydration
+            // The id does not exist on the server yet, so a join error must not stick as read-only.
+            const creatingThis =
+              hydration.phase === 'creating' && hydration.workflowId === result.workflowId
+            if (!creatingThis) {
+              setBlockedJoinWorkflowId(result.workflowId ?? null)
+            }
 
             logger.error('Failed to join workflow:', {
               workflowId: result.workflowId,
@@ -1042,15 +1048,27 @@ export function SocketProvider({ children, user }: SocketProviderProps) {
   }, [user?.id, authFailed])
 
   const hydrationPhase = useWorkflowRegistryStore((s) => s.hydration.phase)
+  const hydrationWorkflowId = useWorkflowRegistryStore((s) => s.hydration.workflowId)
+  const creatingWorkflowIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (hydrationPhase === 'creating') {
+      if (hydrationWorkflowId) creatingWorkflowIdRef.current = hydrationWorkflowId
+      setBlockedJoinWorkflowId((prev) => (prev && prev === hydrationWorkflowId ? null : prev))
       return
     }
 
-    setBlockedJoinWorkflowId((prev) => (prev && prev !== requestedWorkflowId ? null : prev))
+    const settledCreatingId = creatingWorkflowIdRef.current
+    creatingWorkflowIdRef.current = null
+
+    setBlockedJoinWorkflowId((prev) => {
+      if (!prev) return prev
+      if (settledCreatingId && prev === settledCreatingId) return null
+      if (prev !== requestedWorkflowId) return null
+      return prev
+    })
     executeJoinCommands(joinController.requestWorkflow(requestedWorkflowId))
-  }, [requestedWorkflowId, hydrationPhase, executeJoinCommands])
+  }, [requestedWorkflowId, hydrationPhase, hydrationWorkflowId, executeJoinCommands])
 
   const joinWorkflow = useCallback(
     (workflowId: string) => {

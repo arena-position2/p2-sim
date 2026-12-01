@@ -38,6 +38,8 @@ interface WorkflowListProps {
   onCreateWorkflow?: () => void
   onCreateFolder?: () => void
   disableCreate?: boolean
+  /** Defaults to `disableCreate` when a caller still uses one flag for both actions. */
+  disableCreateFolder?: boolean
 }
 
 const DropIndicatorLine = memo(function DropIndicatorLine({
@@ -73,6 +75,7 @@ export const WorkflowList = memo(function WorkflowList({
   onCreateWorkflow,
   onCreateFolder,
   disableCreate = false,
+  disableCreateFolder = disableCreate,
 }: WorkflowListProps) {
   const { isLoading: foldersLoading } = useFolders(workspaceId)
   const { data: folderMap = {} } = useFolderMap(workspaceId)
@@ -611,7 +614,7 @@ export const WorkflowList = memo(function WorkflowList({
           onCreateWorkflow={onCreateWorkflow}
           onCreateFolder={onCreateFolder}
           disableCreateWorkflow={disableCreate}
-          disableCreateFolder={disableCreate}
+          disableCreateFolder={disableCreateFolder}
         />
       )}
     </SidebarListContext.Provider>

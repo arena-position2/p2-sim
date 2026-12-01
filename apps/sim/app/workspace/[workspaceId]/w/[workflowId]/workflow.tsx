@@ -309,6 +309,29 @@ interface AddBlockFromToolbarDetail {
   pendingConnect?: PendingConnect
 }
 
+/** Why a toolbar click or drop was ignored. The canvas stays unchanged. */
+function blockedCanvasEditMessage(input: {
+  isSnapshotView: boolean
+  workflowReadOnly: boolean
+  isWorkspaceAdmin: boolean
+  isOfflineMode: boolean
+  isLoading: boolean
+  workspaceRole: 'admin' | 'write' | 'read'
+}): string {
+  if (input.isLoading) return 'Workspace access is still loading.'
+  if (input.isSnapshotView) return 'This view is read-only.'
+  if (input.workflowReadOnly) {
+    return input.isWorkspaceAdmin
+      ? 'Unlock the workflow to add blocks.'
+      : 'This workflow is locked. Ask an admin to unlock it.'
+  }
+  if (input.isOfflineMode) return 'Connection unavailable. Refresh to edit the canvas.'
+  if (input.workspaceRole === 'write' || input.workspaceRole === 'admin') {
+    return 'Unable to connect to this workflow. Refresh to edit the canvas.'
+  }
+  return 'You have read-only access to this workspace.'
+}
+
 /**
  * Main workflow canvas content component.
  * Renders the ReactFlow canvas with blocks, edges, and all interactive features.
@@ -746,6 +769,25 @@ const WorkflowContent = React.memo(
       }
       return userPermissions
     }, [userPermissions, currentWorkflow.isSnapshotView, workflowReadOnly])
+
+    const explainBlockedCanvasEdit = useCallback(() => {
+      toast({
+        message: blockedCanvasEditMessage({
+          isSnapshotView: currentWorkflow.isSnapshotView,
+          workflowReadOnly,
+          isWorkspaceAdmin: userPermissions.userPermissions === 'admin',
+          isOfflineMode: userPermissions.isOfflineMode === true,
+          isLoading: userPermissions.isLoading,
+          workspaceRole: userPermissions.userPermissions,
+        }),
+      })
+    }, [
+      currentWorkflow.isSnapshotView,
+      workflowReadOnly,
+      userPermissions.userPermissions,
+      userPermissions.isOfflineMode,
+      userPermissions.isLoading,
+    ])
     const {
       collaborativeBatchAddEdges,
       collaborativeBatchRemoveEdges,
@@ -2343,6 +2385,7 @@ const WorkflowContent = React.memo(
     useEffect(() => {
       const handleAddBlockFromToolbar = (event: CustomEvent<AddBlockFromToolbarDetail>) => {
         if (!effectivePermissions.canEdit) {
+          explainBlockedCanvasEdit()
           return
         }
 
@@ -2448,6 +2491,7 @@ const WorkflowContent = React.memo(
       blocks,
       addBlock,
       effectivePermissions.canEdit,
+      explainBlockedCanvasEdit,
       checkTriggerConstraints,
       handleToolbarDrop,
       tryCreateEdgeForPositionlessAdd,
@@ -2593,16 +2637,18 @@ const WorkflowContent = React.memo(
       [screenToFlowPosition, handleToolbarDrop]
     )
 
-    const onDropLocked = useCallback(
+    const onDragOverBlocked = useCallback((event: React.DragEvent) => {
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+    }, [])
+
+    const onDropBlocked = useCallback(
       (event: React.DragEvent) => {
         event.preventDefault()
         if (!event.dataTransfer?.types.includes('application/json')) return
-        const message = effectivePermissions.canAdmin
-          ? 'Unlock the workflow to add blocks.'
-          : 'This workflow is locked. Ask an admin to unlock it.'
-        toast({ message })
+        explainBlockedCanvasEdit()
       },
-      [effectivePermissions.canAdmin]
+      [explainBlockedCanvasEdit]
     )
 
     const handleCanvasPointerMove = useCallback(
@@ -5127,16 +5173,8 @@ const WorkflowContent = React.memo(
                     nodeTypes={nodeTypes}
                     edgeTypes={edgeTypes}
                     onMouseDown={handleCanvasMouseDown}
-                    onDrop={
-                      effectivePermissions.canEdit
-                        ? onDrop
-                        : workflowReadOnly
-                          ? onDropLocked
-                          : undefined
-                    }
-                    onDragOver={
-                      effectivePermissions.canEdit || workflowReadOnly ? onDragOver : undefined
-                    }
+                    onDrop={effectivePermissions.canEdit ? onDrop : onDropBlocked}
+                    onDragOver={effectivePermissions.canEdit ? onDragOver : onDragOverBlocked}
                     onInit={(instance) => {
                       if (embedded) {
                         return
@@ -5313,7 +5351,7 @@ const WorkflowContent = React.memo(
             <Terminal />
           </div>
 
-          {!embedded && <Panel />}
+          {!embedded && <Panel canAddBlocks={effectivePermissions.canEdit} />}
         </div>
 
         {!embedded && oauthModal && oauthModalRequiresDraft && (
