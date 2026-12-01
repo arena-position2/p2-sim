@@ -231,6 +231,9 @@ export const chatDetailSchema = z.object({
   department: z.preprocess((value) => value ?? '', z.string()),
   authType: z.enum(['public', 'password', 'email', 'sso']),
   allowedEmails: z.preprocess((value) => value ?? [], z.array(z.string())),
+  specificUsers: z.preprocess((value) => value ?? [], z.array(z.string())),
+  showToAllUsers: z.preprocess((value) => value ?? true, z.boolean()),
+  private: z.preprocess((value) => value ?? false, z.boolean()),
   outputConfigs: z.preprocess(
     (value) => value ?? [],
     z.array(

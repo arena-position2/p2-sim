@@ -52,6 +52,9 @@ export interface UpdateChatDeploymentInput {
   authType?: ChatAuthType
   password?: string
   allowedEmails?: string[]
+  specificUsers?: string[]
+  showToAllUsers?: boolean
+  private?: boolean
   outputConfigs?: Array<{ blockId: string; path: string }>
   deploymentType?: ChatDeploymentType
   redirectUrl?: string
@@ -239,6 +242,9 @@ export const updateChatDeployment = defineAuthorizedWorkspaceUseCase({
     }
     if (encryptedPassword !== undefined) values.password = encryptedPassword
     if (input.allowedEmails) values.allowedEmails = input.allowedEmails
+    if (input.specificUsers) values.specificUsers = input.specificUsers
+    if (input.showToAllUsers !== undefined) values.showToAllUsers = input.showToAllUsers
+    if (input.private !== undefined) values.private = input.private
     if (input.outputConfigs) values.outputConfigs = input.outputConfigs
     if (input.deploymentType) {
       values.deploymentType = input.deploymentType

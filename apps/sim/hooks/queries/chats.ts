@@ -199,6 +199,12 @@ export interface ChatFormData {
   authType: AuthType
   password: string
   emails: string[]
+  /** Generic-agents: emails/domains for "Show to specific users". */
+  specificUsers: string[]
+  /** Generic-agents audience: true = show to all users. */
+  showToAllUsers: boolean
+  /** Generic-agents visibility: true = private. */
+  private: boolean
   welcomeMessage: string
   goldenQueries: string[]
   selectedOutputBlocks: string[]
@@ -290,6 +296,9 @@ function buildChatPayload(
     password: formData.authType === 'password' ? formData.password : undefined,
     allowedEmails:
       formData.authType === 'email' || formData.authType === 'sso' ? formData.emails : [],
+    specificUsers: formData.showToAllUsers ? [] : formData.specificUsers,
+    showToAllUsers: formData.showToAllUsers,
+    private: formData.private,
     outputConfigs,
     deploymentType: formData.deploymentType,
     ...(formData.deploymentType === 'app' && formData.redirectUrl.trim()
