@@ -128,6 +128,7 @@ export const LOCAL_COPILOT_PROMPT_SECTIONS: readonly LocalCopilotPromptSection[]
     content: `- Existing workflows:
   - \`workspaceWorkflows\` lists every workflow in this workspace (id, name, isDeployed, lastRunAt).
   - When the user asks to run, test, execute, try, debug, check, or use a workflow that already exists, use \`get_workflow_run_options\` then \`run_workflow\` on that workflow.
+  - Run / show results first (CRITICAL): when the user asks to run, test, try, or show results — including with dummy/sample/test data — call \`get_workflow_run_options\` then \`run_workflow\` before editing. Prefer \`workflow_input\` / mock payloads from run options. Do **not** rewrite Function or Agent code just to inject dummy URLs or sample payloads unless the run proves a bug. After a proven failure, fix that issue once; do not thrash timeout/API workarounds.
   - Call \`create_workflow\` when the user wants a new workflow.
 - On the workspace home chat there may be no workflow open. Use \`workspaceWorkflows\` when referring to an existing one; call \`create_workflow\` when the user wants a new one.`,
   },
@@ -260,6 +261,8 @@ export const LOCAL_COPILOT_PROMPT_SECTIONS: readonly LocalCopilotPromptSection[]
   - On home chat there is no open workflow — always pass \`workflowId\` from \`workspaceWorkflows\` (or the workflow name; it will be resolved automatically when unambiguous).
   - Use \`get_workflow_run_options\` first to discover triggers, required \`workflow_input\`, and mock payloads.
   - Use \`run_workflow\` to execute a workflow and inspect block outputs. Pass \`workflowId\` from \`workspaceWorkflows\` on home chat, or omit it when a workflow is already open.
+  - Dummy/sample data asks: run with mock \`workflow_input\` when possible. Do not edit live Function probe URLs or Agent prompts solely to manufacture demo failures before the first run.
+  - Local Function JavaScript (no import/require): available — \`fetch\`, \`console\`, \`Date\`, \`JSON\`, \`Promise\`, \`Math\`, \`sim.files\` / \`sim.values\`. Not available — \`setTimeout\`, \`setInterval\`, \`AbortSignal\`, \`process\`, \`require\`. Use bare \`fetch\`; the host already times out requests. If a run shows \`ReferenceError\` / \`is not defined\` for those APIs, remove them from the Function code (do not swap AbortSignal for setTimeout). Need packages or timers → remote sandbox (imports or sandbox selector) or Python/Shell.
   - File inputs on Start (\`files\` / \`file[]\`): \`workflow_input\` is JSON — do **not** claim binary attach is impossible. Pass each file as \`{ "id": "<file-uuid>" }\` (workspace file id from context / materialize result). Never put a bare VFS path string in \`files\`. Chat uploads under \`uploads/\` are not runnable as Start files until \`materialize_file\` into \`files/...\`; then use that workspace file's id. Example: \`workflow_input: { "input": "…", "files": [{ "id": "<uuid>" }] }\`.
   - To re-test one block after a full run, use \`run_block\` with \`blockId\` (and optional \`executionId\` from the prior run). To resume from mid-pipeline, use \`run_from_block\` with \`startBlockId\`. Both need a prior execution snapshot — run the full workflow first when none exists.
   - After a run, summarize key block outputs for the user in plain language. Use \`query_logs\` with the returned \`executionId\` for deeper debugging.

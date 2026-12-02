@@ -121,15 +121,9 @@ interface BillingProps {
   scope: 'account' | 'organization'
   organizationId?: string
   creditUsageHref?: string
-  governingWorkspaceName?: string
 }
 
-export function Billing({
-  scope,
-  organizationId,
-  creditUsageHref,
-  governingWorkspaceName,
-}: BillingProps) {
+export function Billing({ scope, organizationId, creditUsageHref }: BillingProps) {
   const router = useRouter()
   const isOrganizationScope = scope === 'organization'
 
@@ -469,19 +463,26 @@ export function Billing({
     : subscriptionData?.data?.billingInterval
   const billingPeriod = billingInterval === 'year' ? 'billed annually' : 'billed monthly'
   const organizationSubscriptionState = organizationBilling?.subscriptionState
+  const planEnded =
+    organizationSubscriptionState === 'lapsed' ||
+    organizationSubscriptionState === 'starter_expired'
   const planTitle = isOrganizationScope
-    ? organizationSubscriptionState === 'lapsed'
+    ? planEnded
       ? `Organization ${planName} plan ended`
       : `Organization ${planName} plan`
     : `Personal ${planName} plan`
   const priceText =
     organizationSubscriptionState === 'free'
       ? 'No active organization subscription'
-      : organizationSubscriptionState === 'lapsed'
-        ? 'Choose a new plan for this organization'
-        : subscription.isEnterprise
-          ? 'Custom pricing'
-          : `$${getPlanTierDollars(subscription.plan)}/month per organization, ${billingPeriod}`
+      : organizationSubscriptionState === 'starter_expired'
+        ? 'Upgrade to continue using this organization'
+        : organizationSubscriptionState === 'lapsed'
+          ? 'Choose a new plan for this organization'
+          : subscription.isEnterprise
+            ? 'Custom pricing'
+            : isStarterPlan(subscription.plan)
+              ? 'Included for 1 month'
+              : `$${getPlanTierDollars(subscription.plan)}/month per organization, ${billingPeriod}`
 
   const periodEnd = isOrganizationScope
     ? (organizationBilling?.billingPeriodEnd ?? null)
