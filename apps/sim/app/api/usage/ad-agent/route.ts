@@ -12,6 +12,10 @@ import { generateId } from '@sim/utils/id'
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
+import {
+  resolveBillingAttributionForPayerUser,
+  toBillingContext,
+} from '@/lib/billing/core/billing-attribution'
 import { recordUsage, stableEventKey } from '@/lib/billing/core/usage-log'
 import { isAdCreativeAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import { hasAgentEmailAccess } from '@/lib/chat/agent-email-access'
@@ -113,6 +117,18 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     const executionId = `ad-agent:${requestId}`
     const now = new Date()
 
+    // Workspace usage needs an explicit payer: bill the person's own organization
+    // (or personal plan), the same way a deployed-API call names its payer by email.
+    // Resolved before any write so a failure here leaves no orphan execution row.
+    const { billingEntity, billingPeriod } = toBillingContext(
+      await resolveBillingAttributionForPayerUser({
+        actorUserId: person.id,
+        workspaceId: attribution.workspaceId,
+        payerUserId: person.id,
+      })
+    )
+    const executionActor = { actorUserId: person.id, actorType: 'user' as const }
+
     const stateSnapshotId = await ensureAdAgentSnapshot(attribution.workflowId)
     await db
       .insert(workflowExecutionLogs)
@@ -136,8 +152,8 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
         },
         costTotal: cost.toString(),
         userId: person.id,
-        actorUserId: person.id,
-        actorType: 'api_key',
+        actorUserId: executionActor.actorUserId,
+        actorType: executionActor.actorType,
         chatId: attribution.chatId,
         rootExecutionId: executionId,
         initialInput: endpointId,
@@ -149,6 +165,9 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       workspaceId: attribution.workspaceId,
       workflowId: attribution.workflowId,
       executionId,
+      billingEntity,
+      billingPeriod,
+      executionActor,
       entries: [
         {
           category: 'tool',
