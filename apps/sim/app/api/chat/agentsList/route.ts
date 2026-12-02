@@ -1,3 +1,14 @@
+/**
+ * Deployed chat/app agents list API (Arena).
+ *
+ * Generic-agents workspace support (GENERIC_AGENTS_WORKSPACE_ID):
+ * - Deploy modal can set show_to_all_users / private / specific_users.
+ * - tabName=global merges classic domain+shared agents with other users'
+ *   generic-workspace agents via getGenericWorkspaceAgentsList +
+ *   mergeExistingAgentsWithGenericAgents (disabled follows request-access).
+ * - A creator's own generic-workspace deploys appear on myagents only, not global.
+ * - Access rules live in resolveGenericAgentAccess (lib/chat/generic-agent-access).
+ */
 import { db } from '@sim/db'
 import { chat, user, workflow, workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
@@ -242,6 +253,10 @@ async function fetchAgentChats(whereConditions: SQL<unknown> | undefined): Promi
 /**
  * Returns agents (chats) whose workflow was created by the user with the given email.
  * Creator is determined by workflow.userId, not chat.userId.
+ *
+ * Generic-workspace agents the user deployed always appear here (including
+ * show-to-all + public, where allowedEmails is empty). Non-generic agents still
+ * require an allowedEmails match, matching the pre-existing myagents rule.
  */
 async function getMyAgentsList(emailId: string): Promise<NextResponse> {
   const userRecord = await db
@@ -256,15 +271,22 @@ async function getMyAgentsList(emailId: string): Promise<NextResponse> {
   }
 
   const creatorUserId = userRecord[0].id
+  const genericWorkspaceIds = new Set(getGenericAgentsWorkspaceIds())
 
   const chats = await fetchAgentChats(eq(workflow.userId, creatorUserId))
 
   /**
-   * Core logic: for the "myagents" tab we keep the current behavior:
-   * - Only return chats created by the current user
-   * - And that are explicitly accessible via `allowedEmails` (exact email or domain pattern)
+   * accessibleChats: keep only agents this user should see on myagents.
+   * - Generic-workspace deploys: always include (even show-to-all + public with
+   *   empty allowedEmails, which would otherwise be filtered out).
+   * - Other workspaces: keep the old rule — emailId must be in allowedEmails.
    */
-  const accessibleChats = getAgentsListAllowedEmail(chats, emailId)
+  const accessibleChats = chats.filter((chatRecord) => {
+    if (chatRecord.workspaceId && genericWorkspaceIds.has(chatRecord.workspaceId)) {
+      return true
+    }
+    return getAgentsListAllowedEmail([chatRecord], emailId).length > 0
+  })
 
   const departmentLabelMap = await getAgentDepartmentLabelMap()
   const agentList = await sortAgentListByRecentUsage(
@@ -328,19 +350,38 @@ async function getSharedWithMeAgentsList(emailId: string): Promise<NextResponse>
 /**
  * Loads deployed chat/app agents from GENERIC_AGENTS_WORKSPACE_ID workspaces and
  * applies show_to_all_users / private / specific_users visibility for emailId.
+ *
+ * The requesting user's own generic-workspace deployments are excluded here —
+ * those belong on the myagents tab for the creator, and only appear on global
+ * for everyone else.
+ *
+ * Access / disabled rules (see resolveGenericAgentAccess):
+ * 1. show_to_all + public  → listed, disabled=false
+ * 2. show_to_all + private → listed, disabled until email is in allowedEmails
+ * 3. specific + public     → listed if email in specific_users; disabled=false when also in allowedEmails
+ * 4. specific + private    → listed if email in specific_users; disabled until email is in allowedEmails
  */
 async function getGenericWorkspaceAgentsList(
   emailId: string,
+  requestingUserId: string,
   departmentValue: string | undefined,
   departmentLabelMap: Map<string, string>
 ): Promise<AgentListItemWithDisabled[]> {
   const genericWorkspaceIds = getGenericAgentsWorkspaceIds()
   if (genericWorkspaceIds.length === 0) return []
 
+  // Other users' generic agents only — creator's own stay on myagents.
   const genericWhere =
     departmentValue !== undefined
-      ? and(inArray(workflow.workspaceId, genericWorkspaceIds), eq(chat.department, departmentValue))
-      : inArray(workflow.workspaceId, genericWorkspaceIds)
+      ? and(
+          inArray(workflow.workspaceId, genericWorkspaceIds),
+          ne(workflow.userId, requestingUserId),
+          eq(chat.department, departmentValue)
+        )
+      : and(
+          inArray(workflow.workspaceId, genericWorkspaceIds),
+          ne(workflow.userId, requestingUserId)
+        )
 
   const genericRows = await fetchAgentChats(genericWhere)
   const visibleGenericRows: AgentChatRow[] = []
@@ -377,8 +418,18 @@ function mergeExistingAgentsWithGenericAgents(
 }
 
 /**
+ * True when this chat row lives in a configured generic-agents workspace.
+ */
+function isGenericWorkspaceChatRow(row: AgentChatRow, genericWorkspaceIds: Set<string>): boolean {
+  return Boolean(row.workspaceId && genericWorkspaceIds.has(row.workspaceId))
+}
+
+/**
  * Returns global agents (domain-wide allowedEmails) + shared-with-me agents,
- * then merges generic-workspace agents, sorted by recent chat usage.
+ * then merges generic-workspace agents (for other users), sorted by recent usage.
+ *
+ * Creator's own GENERIC_AGENTS_WORKSPACE_ID deployments are kept off this tab
+ * (they are returned from getMyAgentsList instead).
  */
 async function getGlobalAgentsList(
   emailId: string,
@@ -396,6 +447,7 @@ async function getGlobalAgentsList(
   }
 
   const userId = userRecord[0].id
+  const genericWorkspaceIds = new Set(getGenericAgentsWorkspaceIds())
 
   const globalWhereConditions =
     departmentValue !== undefined ? eq(chat.department, departmentValue) : undefined
@@ -403,10 +455,19 @@ async function getGlobalAgentsList(
 
   const globalChats = await fetchAgentChats(globalWhereConditions)
   const departmentLabelMap = await getAgentDepartmentLabelMap()
+
+  // Drop the viewer's own generic-workspace agents from the domain global bucket
+  // so they only appear under myagents for that creator (match via author email).
   const globalAgentList = await toAgentListItems(
-    globalChats.filter((row) =>
-      hasAllowedEmailStartingWithAtSymbol(row.allowedEmails, userEmailDomain)
-    ),
+    globalChats.filter((row) => {
+      if (
+        row.authorEmail?.toLowerCase() === emailId.toLowerCase() &&
+        isGenericWorkspaceChatRow(row, genericWorkspaceIds)
+      ) {
+        return false
+      }
+      return hasAllowedEmailStartingWithAtSymbol(row.allowedEmails, userEmailDomain)
+    }),
     departmentLabelMap,
     emailId
   )
@@ -414,9 +475,11 @@ async function getGlobalAgentsList(
   const sharedChats = await fetchSharedWithMeChats(emailId, userId, departmentValue)
   const sharedAgentList = await toAgentListItems(sharedChats, departmentLabelMap, emailId)
 
+  // existingAgents = classic global + shared; genericAgents = other users' generic-workspace list
   const existingAgents = mergeAgentListsById(globalAgentList, sharedAgentList)
   const genericAgents = await getGenericWorkspaceAgentsList(
     emailId,
+    userId,
     departmentValue,
     departmentLabelMap
   )
@@ -432,12 +495,20 @@ async function getGlobalAgentsList(
 
 /**
  * GET /api/chat/agentsList
- * Query: tabName=global — returns global agents (domain allowedEmails) plus shared-with-me agents,
- *        merged with GENERIC_AGENTS_WORKSPACE_ID agents (show_to_all_users / private / specific_users),
- *        sorted by recent usage; requires emailId.
- *        tabName=myagents — returns agents created by user or in allowedEmails; requires emailId.
- *        tabName=sharedwithme — returns agents where emailId is in allowedEmails (exact or domain) but NOT created by this user; requires emailId.
- * Optional for global: departmentName — filters global, shared-with-me, and generic agents by department.
+ *
+ * tabName=global:
+ *   Classic domain/shared agents, plus GENERIC_AGENTS_WORKSPACE_ID agents for
+ *   other users (audience/visibility rules + disabled). The viewer's own
+ *   generic-workspace deployments are omitted (they live on myagents).
+ *
+ * tabName=myagents:
+ *   Agents created by the user. Generic-workspace deploys always included;
+ *   other workspaces still require allowedEmails membership.
+ *
+ * tabName=sharedwithme:
+ *   Agents where emailId is in allowedEmails but workflow was not created by the user.
+ *
+ * Optional for global: departmentName — filters global, shared-with-me, and generic agents.
  */
 export async function GET(request: NextRequest) {
   const authError = verifyCronAuth(request, 'Schedule execution')

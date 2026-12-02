@@ -476,7 +476,16 @@ export function ChatDeploy({
       onDeployed?.()
       onVersionActivated?.()
 
-      if (isNewChat) {
+      /**
+       * Specific + private: do not open the chat/app URL after deploy or update —
+       * those agents stay request-access gated until approved into allowedEmails.
+       */
+      const skipPostDeployRedirect =
+        isGenericAgentsWorkspace(workflowWorkspaceId) &&
+        !submitFormData.showToAllUsers &&
+        submitFormData.private
+
+      if (isNewChat && !skipPostDeployRedirect) {
         if (isAppMode && submitFormData.redirectUrl.trim()) {
           window.open(submitFormData.redirectUrl.trim(), '_blank', 'noopener,noreferrer')
         } else if (chatUrl) {
@@ -1038,8 +1047,12 @@ function AuthSelector({
     onEmailsChange,
   ])
 
+  /**
+   * Specific + public: hide Allowed emails UI, but keep syncing specificUsers → emails
+   * behind the scenes via handleSpecificUsersChange / effects above.
+   */
   const showAllowedEmailsInput = showAudienceVisibilityControls
-    ? isShowAllPrivate || isSpecificPublic
+    ? isShowAllPrivate
     : authType === 'email' || authType === 'sso'
 
   return (
@@ -1110,11 +1123,6 @@ function AuthSelector({
             placeholderWithTags='Add email or domain'
             disabled={disabled}
           />
-          {isSpecificPublic && (
-            <p className='mt-[6.5px] text-[var(--text-secondary)] text-xs'>
-              These emails are also added to allowed emails.
-            </p>
-          )}
           {isSpecificPrivate && (
             <p className='mt-[6.5px] text-[var(--text-secondary)] text-xs'>
               Users appear in the list as disabled until access is approved into allowed emails.
@@ -1135,13 +1143,8 @@ function AuthSelector({
             allowDomains
             placeholder='Enter emails or domains'
             placeholderWithTags='Add email or domain'
-            disabled={disabled || isSpecificPublic}
+            disabled={disabled}
           />
-          {isSpecificPublic && (
-            <p className='mt-[6.5px] text-[var(--text-secondary)] text-xs'>
-              Synced from specific users.
-            </p>
-          )}
         </div>
       )}
 
