@@ -241,8 +241,9 @@ export const updateChatDeployment = defineAuthorizedWorkspaceUseCase({
       Object.assign(values, clearedGateColumnsFor(input.authType))
     }
     if (encryptedPassword !== undefined) values.password = encryptedPassword
-    if (input.allowedEmails) values.allowedEmails = input.allowedEmails
-    if (input.specificUsers) values.specificUsers = input.specificUsers
+    // Arena: empty [] must persist — truthy checks would skip wipes when switching modes
+    if (input.allowedEmails !== undefined) values.allowedEmails = input.allowedEmails
+    if (input.specificUsers !== undefined) values.specificUsers = input.specificUsers
     if (input.showToAllUsers !== undefined) values.showToAllUsers = input.showToAllUsers
     if (input.private !== undefined) values.private = input.private
     if (input.outputConfigs) values.outputConfigs = input.outputConfigs

@@ -1,13 +1,16 @@
 /**
  * Deployed chat/app agents list API (Arena).
  *
- * Generic-agents workspace support (GENERIC_AGENTS_WORKSPACE_ID):
+ * Upstream Sim does not ship this route as-is. Keep Arena behavior on sync:
  * - Deploy modal can set show_to_all_users / private / specific_users.
  * - tabName=global merges classic domain+shared agents with other users'
  *   generic-workspace agents via getGenericWorkspaceAgentsList +
  *   mergeExistingAgentsWithGenericAgents (disabled follows request-access).
  * - A creator's own generic-workspace deploys appear on myagents only, not global.
  * - Access rules live in resolveGenericAgentAccess (lib/chat/generic-agent-access).
+ *
+ * On upstream sync: prefer keeping this file's Arena list/merge/access rules;
+ * re-apply onto upstream structure if they add a competing agents list endpoint.
  */
 import { db } from '@sim/db'
 import { chat, user, workflow, workflowExecutionLogs } from '@sim/db/schema'

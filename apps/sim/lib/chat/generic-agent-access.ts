@@ -8,7 +8,8 @@ export interface GenericAgentAccessFields {
 }
 
 /**
- * Generic-workspace audience/visibility rules for agentsList (chat + app).
+ * Arena seam — generic-workspace audience/visibility rules for agentsList (chat + app).
+ * Exclusive Arena module; upstream has no equivalent. Keep on sync; do not inline into routes.
  * Returns null when the agent should not appear for this viewer.
  *
  * 1. show_to_all + public  → visible, disabled=false
