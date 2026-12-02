@@ -6,8 +6,8 @@
  * Upstream Sim only has authType + allowedEmails. This fork adds for generic workspaces:
  * - Audience: showToAllUsers | specificUsers
  * - Visibility: public | private (maps to chat.private)
- * - Changing audience/visibility wipes list drafts so old access does not carry into the new mode
- * - On save, buildChatPayload writes only the active mode (unused lists cleared in DB)
+ * - emails + specificUsers drafts stay while switching audience/visibility so returning
+ *   to a mode still shows the saved/edited lists; save maps only the active mode to DB
  * - specific+private: no post-deploy new-tab redirect
  * - Non-generic workspaces keep upstream-style allowed-emails-only UI
  *
@@ -986,29 +986,10 @@ function AuthSelector({
   ])
 
   /**
-   * Arena: switching access mode starts a new allowlist — wipe drafts that belonged to
-   * the previous mode so e.g. specific+public dual-write does not fill show-all+private.
-   * On save, buildChatPayload also clears columns that do not apply to the active mode.
+   * Arena: keep emails + specificUsers drafts across audience/visibility switches.
+   * Returning to show-all + private (or specific) must still show the lists already in the form.
+   * Only save (buildChatPayload) wipes columns that do not apply to the active mode.
    */
-  const handleAudienceChange = (value: string) => {
-    const nextShowToAll = value === 'all'
-    if (nextShowToAll === showToAllUsers) return
-    onShowToAllUsersChange(nextShowToAll)
-    hasPrefilledSessionEmailRef.current = false
-    hasPrefilledSpecificUsersRef.current = false
-    onEmailsChange([])
-    onSpecificUsersChange([])
-  }
-
-  const handleVisibilityChange = (value: string) => {
-    const nextPrivate = value === 'private'
-    if (nextPrivate === privateMode) return
-    onPrivateModeChange(nextPrivate)
-    if (showToAllUsers && nextPrivate) {
-      hasPrefilledSessionEmailRef.current = false
-      onEmailsChange([])
-    }
-  }
 
   /** Reset prefill refs when editing so create mode can prefill again on next open. */
   useEffect(() => {
@@ -1094,7 +1075,7 @@ function AuthSelector({
             <Label className='mb-[6.5px] block pl-0.5 text-small'>Audience</Label>
             <ChipButtonGroup
               value={audienceMode}
-              onValueChange={handleAudienceChange}
+              onValueChange={(value) => onShowToAllUsersChange(value === 'all')}
               disabled={disabled}
             >
               <ChipButtonGroupItem value='all'>Show to all users</ChipButtonGroupItem>
@@ -1106,7 +1087,7 @@ function AuthSelector({
             <Label className='mb-[6.5px] block pl-0.5 text-small'>Visibility</Label>
             <ChipButtonGroup
               value={visibilityMode}
-              onValueChange={handleVisibilityChange}
+              onValueChange={(value) => onPrivateModeChange(value === 'private')}
               disabled={disabled}
             >
               <ChipButtonGroupItem value='public'>Public</ChipButtonGroupItem>
