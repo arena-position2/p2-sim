@@ -925,6 +925,7 @@ export async function* runLocalCopilotAgent(
     structuredContext,
     selectedBlockId: params.selectedBlockId,
     lastUserMessage: userTurnText,
+    imageGenerationBudget: createCopilotImageGenerationBudget(userTurnText),
     turnJob,
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),

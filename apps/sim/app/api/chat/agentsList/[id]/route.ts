@@ -6,12 +6,9 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { chatAgentDetailContract } from '@/lib/api/contracts/arena-chat'
 import { getValidationErrorMessage, parseRequest } from '@/lib/api/server'
 import { verifyCronAuth } from '@/lib/auth/internal'
+import { isAdCreativeAgentUrl, withLoggedInEmailOnAdAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import { hasAgentEmailAccess } from '@/lib/chat/agent-email-access'
 import { getAgentDepartmentLabel } from '@/lib/chat/arena-departments'
-import {
-  isAdCreativeAgentUrl,
-  withLoggedInEmailOnAdAgentUrl,
-} from '@/lib/chat/ad-agent-redirect'
 import {
   isVideoBuilderAgentUrl,
   withLoggedInEmailOnVideoAgentUrl,

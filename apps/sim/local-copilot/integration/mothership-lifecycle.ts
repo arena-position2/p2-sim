@@ -501,12 +501,16 @@ async function dispatchLocalCopilotEvent(
   }
 
   if (event.type === 'trusted_control') {
+    const controlText = formatTrustedControl(event.control)
+    const prior = context.accumulatedContent ?? ''
+    const text =
+      prior.trim().length > 0 && !prior.endsWith('\n') ? `\n\n${controlText}` : controlText
     await dispatchStreamEvent(
       {
         type: MothershipStreamV1EventType.text,
         payload: {
           channel: MothershipStreamV1TextChannel.assistant,
-          text: formatTrustedControl(event.control),
+          text,
         },
       },
       context,

@@ -602,6 +602,46 @@ describe('CredentialDisplay link tag', () => {
     act(() => root.unmount())
   })
 
+  it('keeps the connect card open when continue is clicked before any sign-in lands', async () => {
+    mockRefetchWorkspaceCredentials.mockResolvedValueOnce({ data: [] })
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    const container = document.createElement('div')
+    const root: Root = createRoot(container)
+    const onOptionSelect = vi.fn()
+
+    act(() => {
+      root.render(
+        <SpecialTags
+          segment={{
+            type: 'credential',
+            data: [
+              {
+                type: 'link',
+                provider: 'OneDrive',
+                value: 'https://sim.test/api/auth/oauth2/authorize?providerId=microsoft-onedrive',
+              },
+            ],
+          }}
+          onOptionSelect={onOptionSelect}
+        />
+      )
+    })
+
+    const continueButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Continue'
+    )
+    await act(async () => {
+      continueButton?.click()
+    })
+
+    expect(onOptionSelect).not.toHaveBeenCalled()
+    expect(errorToast).toHaveBeenCalledWith('Connect the integration first, then continue.')
+    expect(container.textContent).toContain('Connect OneDrive')
+    expect(container.textContent).not.toContain('Skipped')
+    errorToast.mockRestore()
+    act(() => root.unmount())
+  })
+
   it('shows not connected after an unfinished OAuth tab returns focus', async () => {
     const attempt = createOAuthChatAttempt({
       workspaceId: 'workspace-1',

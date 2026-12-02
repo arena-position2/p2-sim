@@ -7,6 +7,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { chatAgentsListContract } from '@/lib/api/contracts/arena-chat'
 import { getValidationErrorMessage, parseRequest } from '@/lib/api/server'
 import { verifyCronAuth } from '@/lib/auth/internal'
+import { withLoggedInEmailOnAdAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import {
   hasAgentEmailAccess,
   hasAllowedEmailStartingWithAtSymbol,
@@ -16,7 +17,6 @@ import {
   labelFromDepartmentMap,
   resolveAgentDepartmentValue,
 } from '@/lib/chat/arena-departments'
-import { withLoggedInEmailOnAdAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import { withLoggedInEmailOnVideoAgentUrl } from '@/lib/chat/video-agent-redirect'
 import { getUniqueBlockNamesByWorkflowId } from '@/lib/chat/workflow-block-names'
 import { getBaseUrl } from '@/lib/core/utils/urls'

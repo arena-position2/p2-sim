@@ -42,12 +42,6 @@ export function buildOAuthConnectControl(result: unknown): OAuthConnectControl |
   }
 }
 
-function joinProviderNames(providers: readonly string[]): string {
-  if (providers.length <= 1) return providers[0] ?? 'the account'
-  if (providers.length === 2) return `${providers[0]} and ${providers[1]}`
-  return `${providers.slice(0, -1).join(', ')}, and ${providers[providers.length - 1]}`
-}
-
 function workspaceIdFromAuthorizeUrl(url: string): string | undefined {
   try {
     const workspaceId = new URL(url).searchParams.get('workspaceId')?.trim()
@@ -60,6 +54,7 @@ function workspaceIdFromAuthorizeUrl(url: string): string | undefined {
 /**
  * One credential tag for every authorize link gathered in the turn.
  * A single link stays an object; several links are one array so the card has one continue control.
+ * The card owns the "connect, then continue" instruction — repeating it here glues a second copy onto the summary.
  */
 export function formatOAuthConnectBatch(controls: readonly OAuthConnectControl[]): string {
   const links = controls.map((control) => {
@@ -71,9 +66,8 @@ export function formatOAuthConnectBatch(controls: readonly OAuthConnectControl[]
       ...(workspaceId ? { workspaceId } : {}),
     }
   })
-  const names = joinProviderNames(links.map((link) => link.provider))
   const body = links.length === 1 ? links[0] : links
-  return `Connect ${names}, then continue.\n\n<credential>${JSON.stringify(body)}</credential>`
+  return `<credential>${JSON.stringify(body)}</credential>`
 }
 
 /**

@@ -184,30 +184,26 @@ export async function extractWorkspaceFileRecordText(
    * is what the name promises, so it is what gets parsed. Matches the download
    * path, which resolves the same artifact for the same reason.
    */
-  const content = needsRenderedArtifact(file.type, file.name)
-    ? (
-        await resolveRenderedWorkspaceArtifact(file, principal, {
-          maxBytes,
-          signal,
-          tooLargeMessage: (limit) =>
-            `"${file.name}" renders to more than ${limit}, above the text-extraction limit; download the raw bytes instead of extracting text`,
-        })
-      ).buffer
-    : await readSourceBuffer(file, maxBytes, signal)
-  const parsed = await parseFileText(content, parseExtension, file.name, signal)
-  const metadata = parsed.metadata ?? {}
-
-  const truncated = metadata.truncated === true
-  const { text, lineRange } = sliceFileTextLines(
-    parsed.content,
-    input.offset,
-    input.limit,
-    truncated
-  )
-
+  let content: Buffer
+  if (needsRenderedArtifact(file.type, file.name)) {
+    const rendered = await resolveRenderedWorkspaceArtifact(file, principal, {
+      maxBytes,
+      signal,
+      tooLargeMessage: (limit) => renderedTextTooLargeMessage(file.name, limit),
+    })
+    await requireAdmittedContributors(
+      principal,
+      file.workspaceId,
+      rendered.contributingFiles,
+      'complete'
+    )
+    content = rendered.buffer
+  } else {
+    content = await readSourceBuffer(file, maxBytes, signal)
+  }
   return {
     file,
-    ...(await extractFileTextFromBytes(content, extension, file.name, input, {
+    ...(await extractFileTextFromBytes(content, parseExtension, file.name, input, {
       principal,
       kind: 'workspace-file',
       signal,

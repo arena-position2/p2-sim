@@ -3398,7 +3398,11 @@ function CredentialInputCard({
             },
             records
           )
-          if (matched) connectedIntegrationIndexes.add(index)
+          if (matched || connectedIntegrationRows.has(index)) connectedIntegrationIndexes.add(index)
+        }
+        if (connectedIntegrationIndexes.size === 0) {
+          toast.error('Connect the integration first, then continue.')
+          return false
         }
         onContinue(
           formatCredentialSubmissionMessage(data, {
