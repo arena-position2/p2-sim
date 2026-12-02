@@ -1,4 +1,6 @@
+import { observeContentDelivery } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
+import { createRegistryContentGate } from '@/lib/mothership/content-delivery'
 import {
   importWorkspaceFileSnapshotProvenance,
   MODEL_UNSAFE_WORKSPACE_FILE_ERROR_MESSAGE,
@@ -20,10 +22,10 @@ export class WorkspaceFileDeliveryUnobservedError extends Error {
 }
 
 /**
- * Cloud's file-read transport installs a delivery observer before any Copilot
- * principal reaches stored bytes. Local VFS tools call the same application use
- * cases in-process, so they must wrap the same way — otherwise a secret in the
- * content can reach the model without its provenance being recorded.
+ * Local VFS reads call sourced file use cases in-process. Those use cases admit
+ * through the content gate, and the delivery observer still records a snapshot
+ * a caller reports. Without the gate, a Copilot principal is refused before
+ * any bytes load (`Content provenance is unavailable for this read`).
  */
 export async function withLocalWorkspaceFileDeliveryObservation<T>(
   ctx: LocalFileDeliveryContext,
@@ -38,17 +40,24 @@ export async function withLocalWorkspaceFileDeliveryObservation<T>(
 
   const workspaceId = ctx.workspaceId
   const registry = ctx.resolvedSecretTraceRegistry
+  const gate = createRegistryContentGate({
+    registry,
+    workspaceId,
+    actorUserId: ctx.userId,
+  })
 
-  return observeWorkspaceFileDelivery(async (source, fileId) => {
-    const admitted = await importWorkspaceFileSnapshotProvenance({
-      workspaceId,
-      provenance: source ?? { status: 'unknown' },
-      registry,
-      actorUserId: ctx.userId,
-      resourceId: fileId,
-    })
-    if (!admitted) {
-      throw new OrchestrationError('forbidden', MODEL_UNSAFE_WORKSPACE_FILE_ERROR_MESSAGE)
-    }
-  }, execute)
+  return observeContentDelivery(gate, () =>
+    observeWorkspaceFileDelivery(async (source, fileId) => {
+      const admitted = await importWorkspaceFileSnapshotProvenance({
+        workspaceId,
+        provenance: source ?? { status: 'unknown' },
+        registry,
+        actorUserId: ctx.userId,
+        resourceId: fileId,
+      })
+      if (!admitted) {
+        throw new OrchestrationError('forbidden', MODEL_UNSAFE_WORKSPACE_FILE_ERROR_MESSAGE)
+      }
+    }, execute)
+  )
 }
