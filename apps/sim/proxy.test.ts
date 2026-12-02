@@ -76,6 +76,14 @@ describe('resolveApiCorsPolicy', () => {
     expect(policy.headers).toContain('X-Execution-Timeout-Seconds')
   })
 
+  it('lets browsers send the billing email header to the v2 execute endpoint', () => {
+    const policy = resolveApiCorsPolicy(makeRequest('/api/v2/workflows/workflow-123/execute'))
+    expect(policy.origin).toBe('*')
+    expect(policy.headers).toContain('X-Sim-Email')
+    expect(policy.headers).toContain('X-Sim-Stream-Protocol')
+    expect(policy.headers).toContain('X-Run-Id')
+  })
+
   it('does not match the v2 execute rule for nested or runs paths', () => {
     const nested = resolveApiCorsPolicy(
       makeRequest('/api/v2/workflows/workflow-123/execute/extra', 'https://other.example')
