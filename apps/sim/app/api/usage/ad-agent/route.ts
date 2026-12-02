@@ -55,9 +55,10 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
  * POST /api/usage/ad-agent
  *
  * Records one Fal call from the Ad Creative app into usage_log attributed to the
- * Ad Generator workflow in Generic Agents (same Arena Usage → By Workflow rollup
- * ABM uses). Creates a matching workflow_execution_logs row so runs/credits show.
- * Auth is `x-api-key: INTERNAL_API_SECRET`. A repeated request id writes nothing again.
+ * Ad Generator workflow in Generic Agents. Execution ids are `ad-agent:<requestId>`
+ * so Arena Usage rolls Ad Gen under By Agent (Ad Gen only; other agents unchanged).
+ * Creates a matching workflow_execution_logs row. Auth is `x-api-key: INTERNAL_API_SECRET`.
+ * A repeated request id writes nothing again.
  */
 export const POST = withRouteHandler(async (request: NextRequest) => {
   const auth = checkInternalApiKey(request)
