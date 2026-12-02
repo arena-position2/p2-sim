@@ -6,7 +6,8 @@
  * - tabName=global merges classic domain+shared agents with other users'
  *   generic-workspace agents via getGenericWorkspaceAgentsList +
  *   mergeExistingAgentsWithGenericAgents (disabled follows request-access).
- * - A creator's own generic-workspace deploys appear on myagents only, not global.
+ * - A creator's own generic-workspace deploys appear on myagents only, not global,
+ *   and still pass resolveGenericAgentAccess (specific_users can hide them from the creator).
  * - Access rules live in resolveGenericAgentAccess (lib/chat/generic-agent-access).
  *
  * On upstream sync: prefer keeping this file's Arena list/merge/access rules;
@@ -257,9 +258,10 @@ async function fetchAgentChats(whereConditions: SQL<unknown> | undefined): Promi
  * Returns agents (chats) whose workflow was created by the user with the given email.
  * Creator is determined by workflow.userId, not chat.userId.
  *
- * Generic-workspace agents the user deployed always appear here (including
- * show-to-all + public, where allowedEmails is empty). Non-generic agents still
- * require an allowedEmails match, matching the pre-existing myagents rule.
+ * Generic-workspace deploys use resolveGenericAgentAccess (same as global):
+ * specific + public/private only lists the agent when emailId is in specific_users —
+ * the creator does not get a bypass. Show-to-all + public still lists with empty
+ * allowedEmails. Non-generic agents still require an allowedEmails match.
  */
 async function getMyAgentsList(emailId: string): Promise<NextResponse> {
   const userRecord = await db
@@ -280,21 +282,30 @@ async function getMyAgentsList(emailId: string): Promise<NextResponse> {
 
   /**
    * accessibleChats: keep only agents this user should see on myagents.
-   * - Generic-workspace deploys: always include (even show-to-all + public with
-   *   empty allowedEmails, which would otherwise be filtered out).
-   * - Other workspaces: keep the old rule — emailId must be in allowedEmails.
+   * - Generic-workspace: resolveGenericAgentAccess (no creator bypass for specific_users).
+   * - Other workspaces: emailId must be in allowedEmails.
    */
+  const disabledByChatId = new Map<string, boolean>()
   const accessibleChats = chats.filter((chatRecord) => {
     if (chatRecord.workspaceId && genericWorkspaceIds.has(chatRecord.workspaceId)) {
+      const access = resolveGenericAgentAccess(chatRecord, emailId)
+      if (!access) return false
+      disabledByChatId.set(chatRecord.chatId, access.disabled)
       return true
     }
     return getAgentsListAllowedEmail([chatRecord], emailId).length > 0
   })
 
   const departmentLabelMap = await getAgentDepartmentLabelMap()
-  const agentList = await sortAgentListByRecentUsage(
-    await toAgentListItems(accessibleChats, departmentLabelMap, emailId),
-    creatorUserId
+  const agentList = (
+    await sortAgentListByRecentUsage(
+      await toAgentListItems(accessibleChats, departmentLabelMap, emailId),
+      creatorUserId
+    )
+  ).map((item) =>
+    disabledByChatId.has(item.id)
+      ? { ...item, disabled: disabledByChatId.get(item.id) ?? false }
+      : item
   )
 
   logger.info(`agentsList (myagents): returning ${agentList.length} chats for ${emailId}`)
@@ -505,8 +516,9 @@ async function getGlobalAgentsList(
  *   generic-workspace deployments are omitted (they live on myagents).
  *
  * tabName=myagents:
- *   Agents created by the user. Generic-workspace deploys always included;
- *   other workspaces still require allowedEmails membership.
+ *   Agents created by the user. Generic-workspace deploys use audience/visibility
+ *   (specific_users can hide an agent from the creator); other workspaces still
+ *   require allowedEmails membership.
  *
  * tabName=sharedwithme:
  *   Agents where emailId is in allowedEmails but workflow was not created by the user.
