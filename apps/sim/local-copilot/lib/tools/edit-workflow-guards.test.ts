@@ -35,9 +35,11 @@ import {
   canForceMandatoryFollowUp,
   classifyEditWorkflowPrecondition,
   coalesceToolExecutionPayloadForLlm,
+  detectFunctionMissingGlobal,
   detectMandatoryFollowUp,
   editWorkflowNeedsFollowUp,
   formatToolResultForLlm,
+  functionCapabilityFollowUpHint,
   isAlreadyCopilotSanitizedWorkflowState,
   type MandatoryFollowUp,
   PATCH_REPAIR_USER_HINT,
@@ -342,6 +344,53 @@ describe('coalesceToolExecutionPayloadForLlm', () => {
   })
 })
 
+describe('Function local capability errors in run results', () => {
+  it('detects setTimeout ReferenceError buried in block output', () => {
+    const result = {
+      success: true,
+      logs: [
+        {
+          blockName: 'Probe and Evaluate',
+          output: {
+            alerts: [
+              {
+                client: 'Healthy Client',
+                error: 'ReferenceError: setTimeout is not defined',
+                state: 'DOWN',
+              },
+            ],
+          },
+        },
+      ],
+    }
+    expect(detectFunctionMissingGlobal(result)).toBe('setTimeout')
+    expect(functionCapabilityFollowUpHint(result)).toMatch(/bare fetch/i)
+  })
+
+  it('adds followUpHint on run_workflow when AbortSignal is missing', () => {
+    const formatted = JSON.parse(
+      formatToolResultForLlm('run_workflow', {
+        success: true,
+        output: {
+          results: [{ error: 'ReferenceError: AbortSignal is not defined' }],
+        },
+      })
+    ) as Record<string, unknown>
+    expect(formatted.functionCapabilityError).toBe(true)
+    expect(String(formatted.followUpHint)).toMatch(/AbortSignal/i)
+    expect(String(formatted.followUpHint)).toMatch(/Do not swap AbortSignal for setTimeout/i)
+  })
+
+  it('ignores ordinary domain probe failures', () => {
+    expect(
+      detectFunctionMissingGlobal({
+        success: true,
+        output: { alerts: [{ state: 'DOWN', error: 'HTTP 503' }] },
+      })
+    ).toBeNull()
+  })
+})
+
 describe('edit_workflow stagnation fingerprints', () => {
   it('changes when prompt values change on an incomplete edit', () => {
     const result = { success: true, partialApply: true, skippedItems: [{ reason: 'x' }] }
@@ -374,6 +423,64 @@ describe('edit_workflow stagnation fingerprints', () => {
       result
     )
     expect(a).not.toBe(b)
+  })
+
+  it('distinguishes successful Function code edits that share a long prefix', () => {
+    const sites =
+      "const sites = [{client:'Healthy Client',url:'https://example.com'}," +
+      "{client:'Broken Server Client',url:'https://httpbin.org/status/503'}," +
+      "{client:'Missing Page Client',url:'https://httpbin.org/status/404'}," +
+      "{client:'Unreachable Client',url:'https://this-domain-does-not-exist-12345.invalid'}," +
+      "{client:'Slow Client',url:'https://httpbin.org/delay/7'}];\n"
+    const result = { success: true }
+    const fingerprint = (suffix: string) =>
+      fingerprintToolCall(
+        'edit_workflow',
+        JSON.stringify({
+          workflowId: 'wf-1',
+          operations: [
+            {
+              block_id: 'fn-1',
+              operation_type: 'edit',
+              params: { inputs: { code: sites + suffix } },
+            },
+          ],
+        }),
+        true,
+        result
+      )
+    const abortSignal = fingerprint(
+      'const r = await fetch(s.url, { signal: AbortSignal.timeout(15000) });'
+    )
+    const setTimeoutRace = fingerprint(
+      'const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("t")), ms))]);'
+    )
+    const bareFetch = fingerprint(
+      'const r = await fetch(s.url, { headers: { "User-Agent": "x" } });'
+    )
+    expect(abortSignal).not.toBe(setTimeoutRace)
+    expect(setTimeoutRace).not.toBe(bareFetch)
+    expect(abortSignal).not.toBe(bareFetch)
+  })
+
+  it('still groups identical successful Function code edits', () => {
+    const code =
+      `${'const sites = [{client:"A",url:"https://example.com"}];'.repeat(8)}` +
+      'return { ok: true };'
+    const args = JSON.stringify({
+      workflowId: 'wf-1',
+      operations: [
+        {
+          block_id: 'fn-1',
+          operation_type: 'edit',
+          params: { inputs: { code } },
+        },
+      ],
+    })
+    const result = { success: true }
+    expect(fingerprintToolCall('edit_workflow', args, true, result)).toBe(
+      fingerprintToolCall('edit_workflow', args, true, result)
+    )
   })
 })
 

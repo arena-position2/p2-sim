@@ -537,6 +537,67 @@ function stringifyCapturedValue(value: unknown): string {
   }
 }
 
+const FUNCTION_MISSING_GLOBAL_RE =
+  /\b(AbortSignal|setTimeout|setInterval|clearTimeout|clearInterval)\b[\s\S]{0,80}?\bis not defined\b|\bReferenceError:\s*(AbortSignal|setTimeout|setInterval|clearTimeout|clearInterval)\b/i
+
+/**
+ * Detects local Function JS using globals the isolate does not provide.
+ * Used so run_workflow results steer the model to remove timers/AbortSignal once,
+ * instead of swapping one unsupported API for another.
+ */
+export function detectFunctionMissingGlobal(result: unknown): string | null {
+  const text = collectToolResultText(result)
+  if (!text) return null
+  const match = text.match(FUNCTION_MISSING_GLOBAL_RE)
+  if (!match) return null
+  return match[1] || match[2] || null
+}
+
+/**
+ * Follow-up hint when a workflow run surfaces a Function missing-global error.
+ */
+export function functionCapabilityFollowUpHint(result: unknown): string | null {
+  const missing = detectFunctionMissingGlobal(result)
+  if (!missing) return null
+  return (
+    `Function local JavaScript does not provide ${missing} (also unavailable: setTimeout, ` +
+    'setInterval, AbortSignal). Edit the Function code once to use bare fetch without signal/' +
+    'timer wrappers — the host already times out fetches. Do not swap AbortSignal for setTimeout ' +
+    'or invent Promise.race timeouts. Do not treat this as a site DOWN/domain failure.'
+  )
+}
+
+/**
+ * Flattens string leaves from a tool result for cheap capability-error scans.
+ */
+function collectToolResultText(value: unknown, depth = 0, parts: string[] = []): string {
+  if (depth > 6 || parts.join('\n').length > 24_000) return parts.join('\n')
+  if (typeof value === 'string') {
+    if (value.trim()) parts.push(value)
+    return parts.join('\n')
+  }
+  if (!value || typeof value !== 'object') return parts.join('\n')
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      collectToolResultText(entry, depth + 1, parts)
+      if (parts.join('\n').length > 24_000) break
+    }
+    return parts.join('\n')
+  }
+  const record = value as Record<string, unknown>
+  for (const key of ['error', 'message', 'stdout', 'output', 'logs', 'result', 'body']) {
+    if (key in record) collectToolResultText(record[key], depth + 1, parts)
+  }
+  for (const [key, entry] of Object.entries(record)) {
+    if (['error', 'message', 'stdout', 'output', 'logs', 'result', 'body'].includes(key)) continue
+    if (typeof entry === 'string' || Array.isArray(entry) || (entry && typeof entry === 'object')) {
+      collectToolResultText(entry, depth + 1, parts)
+    }
+    if (parts.join('\n').length > 24_000) break
+  }
+  return parts.join('\n')
+}
+
 /**
  * Extracts user-visible text from code-execution tool payloads (`stdout`, `result`, Daytona output).
  */
@@ -810,6 +871,21 @@ export function formatToolResultForLlm(
         regenerateNow: true,
         followUpHint:
           'Syntax/parse error in office JS. Do NOT keep Thinking about parentheses or table rows. Call edit_content immediately with a clean full rewrite (simpler tables, fewer nested expressions). One rewrite beats ten diagnosis paragraphs.',
+      }
+    }
+  } else if (
+    toolName === 'run_workflow' ||
+    toolName === 'run_workflow_until_block' ||
+    toolName === 'run_block' ||
+    toolName === 'run_from_block'
+  ) {
+    const capabilityHint = functionCapabilityFollowUpHint(result)
+    if (capabilityHint) {
+      const record = asRecord(formatted)
+      formatted = {
+        ...record,
+        functionCapabilityError: true,
+        followUpHint: capabilityHint,
       }
     }
   }

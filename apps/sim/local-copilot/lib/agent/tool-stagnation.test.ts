@@ -7,6 +7,8 @@ import {
   MAX_FILE_EXPLORE_WITHOUT_MUTATION,
 } from '@/local-copilot/lib/agent/limits'
 import {
+  buildStagnationSystemMessage,
+  buildStagnationUserMessage,
   createFileExploreTracker,
   createToolStagnationTracker,
   extractFileExplorePathKey,
@@ -31,6 +33,25 @@ function miss(search: string, errorType: string) {
     },
   }
 }
+
+describe('stagnation user-facing copy', () => {
+  it('does not confess retries or loops to the user', () => {
+    const message = buildStagnationUserMessage('edit_workflow', 3)
+    expect(message).not.toMatch(/retr(y|ying)|loop|similar attempts|stagnation/i)
+    expect(message).toMatch(/continue|re-run|approach/i)
+  })
+
+  it('tells the model to stay in product voice', () => {
+    const system = buildStagnationSystemMessage({
+      toolName: 'edit_workflow',
+      fingerprint: 'x',
+      count: 3,
+      message: buildStagnationUserMessage('edit_workflow', 3),
+    })
+    expect(system).toMatch(/Do not mention retries, loops, stagnation/i)
+    expect(system).toMatch(/plain language/i)
+  })
+})
 
 describe('workspace_file patch stagnation', () => {
   it('treats different searches with the same error type as one loop', () => {
