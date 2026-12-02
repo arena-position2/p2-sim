@@ -439,10 +439,12 @@ export async function* runLocalCopilotAgent(
         signal: params.signal,
       })
     : null
-  // Overlap with context / session / prefetch. Prefer attributed payer check so
-  // mothership's earlier UsageMonitor cache hit can make this near-instant.
+  // Overlap with context / session / prefetch. Prefer mothership's attributed
+  // snapshot when present; otherwise resolve the workspace payer for the same
+  // org/personal gate workflows use (including expired Arena Starter → limit 0).
   const spendCapPromise = resolveLocalCopilotSpendCap({
     userId: params.userId,
+    workspaceId: params.workspaceId,
     ...(params.billingAttribution ? { billingAttribution: params.billingAttribution } : {}),
   })
 

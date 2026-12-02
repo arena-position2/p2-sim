@@ -118,7 +118,11 @@ const WORKFLOW_EXECUTE_HEADERS = allowedHeaders(
 )
 
 /** v2 execute: run identity and modes use the v2 wire names while streaming negotiates its protocol. */
-const WORKFLOW_EXECUTE_V2_HEADERS = allowedHeaders('X-Run-Id', 'X-Sim-Stream-Protocol')
+const WORKFLOW_EXECUTE_V2_HEADERS = allowedHeaders(
+  'X-Run-Id',
+  'X-Sim-Stream-Protocol',
+  'X-Sim-Email'
+)
 
 /** Subpaths under /api/chat/* that serve the workspace UI, not embeds. */
 const EMBED_RESERVED_SEGMENTS = new Set(['manage', 'validate'])

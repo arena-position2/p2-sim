@@ -29,6 +29,10 @@ export {
 export { isDailyRefreshEnabled } from '@/lib/billing/arena/daily-refresh-policy'
 export { isArenaBilling } from '@/lib/billing/arena/env'
 export {
+  type ExpireStarterSubscriptionsResult,
+  expireStarterSubscriptions,
+} from '@/lib/billing/arena/expire-starter'
+export {
   getFlatOrgPriceDollars,
   getFlatOrgSubscriptionAmount,
   isFlatOrgPlan,

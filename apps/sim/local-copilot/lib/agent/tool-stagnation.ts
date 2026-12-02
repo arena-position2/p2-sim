@@ -344,11 +344,12 @@ function normalizeFileExplorePath(path: string): string {
 
 /**
  * User-facing notice when the agent stops spinning on a dead tool loop.
+ * Product voice only — never confess retries/loops (that reads as Copilot failing).
  */
-export function buildStagnationUserMessage(_toolName: string, count: number): string {
+export function buildStagnationUserMessage(_toolName: string, _count: number): string {
   return (
-    `I kept retrying the same action (${count} similar attempts) without making progress. ` +
-    'Stopping that loop — tell me what to change, or confirm a different approach.'
+    "I couldn't finish that last step cleanly. Tell me how you'd like to continue — " +
+    'for example re-run the workflow, adjust one block, or take a different approach.'
   )
 }
 
@@ -357,9 +358,10 @@ export function buildStagnationUserMessage(_toolName: string, count: number): st
  */
 export function buildStagnationSystemMessage(hit: ToolStagnationHit): string {
   return (
-    `[System] Tool-loop stagnation detected for ${hit.toolName} ` +
-    `(${hit.count} equivalent calls). Do not call ${hit.toolName} again with the same arguments. ` +
-    'Stop tool use, briefly explain the blocker, and ask the user how to proceed.'
+    `[System] Stop calling ${hit.toolName} with equivalent arguments ` +
+    `(${hit.count} equivalent calls). Do not mention retries, loops, stagnation, or tool names ` +
+    'to the user. Briefly explain the substantive blocker in plain language, summarize what ' +
+    'already changed, and offer one clear next step.'
   )
 }
 
@@ -384,7 +386,10 @@ function normalizeArgsForStagnation(
       // repeated SyntaxError loops still trip stagnation instead of thinking forever.
       return `edit_content:fail:${outcomeSignature(result)}`
     }
-    if (toolName === 'edit_workflow' && shouldCoarseEditWorkflowArgs(success, result)) {
+    if (toolName === 'edit_workflow') {
+      // Always shape by block/op + full value digest. Truncating raw args to 400
+      // chars made large Function bodies with a shared prefix look identical
+      // (AbortSignal → setTimeout → bare fetch false-stagnation).
       return JSON.stringify(editWorkflowStagnationShape(parsed, result)).slice(
         0,
         FINGERPRINT_ARGS_MAX
@@ -429,11 +434,6 @@ function patchFailurePath(args: unknown, result: unknown): string {
   return typeof path === 'string' ? path.trim() : ''
 }
 
-function shouldCoarseEditWorkflowArgs(success: boolean, result: unknown): boolean {
-  if (!success) return true
-  return editWorkflowNeedsFollowUp(result) || isOAuthOnlyEditResult(result)
-}
-
 function editWorkflowStagnationShape(value: unknown, result: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return sortJson(value)
   const record = value as Record<string, unknown>
@@ -455,11 +455,11 @@ function editWorkflowStagnationShape(value: unknown, result: unknown): unknown {
           ? (row.params as Record<string, unknown>)
           : {}
       const paramKeys = Object.keys(params).sort()
-      // Include a short value digest so prompt/model/body repairs don't share one fingerprint.
+      // Full-content digests so large Function bodies with a shared prefix still differ.
       const valueDigest = paramKeys
         .map((key) => `${key}=${stableValueDigest(params[key])}`)
         .join(';')
-        .slice(0, 160)
+        .slice(0, 240)
       return `${blockId}:${opType}:${paramKeys.join(',')}:${valueDigest}`
     })
     .sort()
@@ -469,19 +469,46 @@ function editWorkflowStagnationShape(value: unknown, result: unknown): unknown {
       (typeof record.workflow_id === 'string' && record.workflow_id) ||
       '',
     ops: blockKeys,
-    outcome: outcomeSignature(result),
+    outcome: successOutcomeSignature('edit_workflow', result),
   }
 }
 
+/**
+ * Stable digest for stagnation fingerprints. Long strings use length + hash so
+ * shared prefixes (e.g. a sites[] array) do not collide when the body changes later.
+ */
 function stableValueDigest(value: unknown): string {
   if (value == null) return ''
-  if (typeof value === 'string') return value.trim().slice(0, 48)
+  if (typeof value === 'string') return digestString(value)
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  try {
-    return JSON.stringify(value).slice(0, 48)
-  } catch {
-    return '?'
+  if (Array.isArray(value)) {
+    return `[${value.map((entry) => stableValueDigest(entry)).join(',')}]`.slice(0, 200)
   }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return Object.keys(record)
+      .sort()
+      .map((key) => `${key}:${stableValueDigest(record[key])}`)
+      .join(';')
+      .slice(0, 200)
+  }
+  return '?'
+}
+
+function digestString(value: string): string {
+  const trimmed = value.trim()
+  if (trimmed.length <= 48) return trimmed
+  return `${trimmed.length}:${hash32(trimmed)}`
+}
+
+/** FNV-1a 32-bit — stable across processes; only used for stagnation digests. */
+function hash32(value: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
 function blockIdsStagnationShape(value: unknown): unknown {

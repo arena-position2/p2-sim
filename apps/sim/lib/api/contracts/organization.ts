@@ -790,7 +790,7 @@ export const getOrganizationPlanSeatsContract = defineRouteContract({
 
 export const organizationBillingSummarySchema = z.object({
   organizationId: z.string().min(1),
-  subscriptionState: z.enum(['active', 'free', 'lapsed']),
+  subscriptionState: z.enum(['active', 'free', 'lapsed', 'starter_expired']),
   subscriptionPlan: z.string().min(1),
   subscriptionStatus: z.string().nullable(),
   creditBalance: z.number(),

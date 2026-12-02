@@ -1,7 +1,8 @@
 /**
  * @vitest-environment node
  */
-import { queueTableRows, resetDbChainMock, schemaMock } from '@sim/testing'
+import { queueTableRows, resetDbChainMock } from '@sim/testing/mocks/database.mock'
+import { schemaMock } from '@sim/testing/mocks/schema.mock'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockIsArenaBilling } = vi.hoisted(() => ({
@@ -23,6 +24,8 @@ import { STARTER_PLAN } from '@/lib/billing/arena/constants'
 import { applyArenaOrganizationSubscriptionPolicy } from '@/lib/billing/arena/subscription-resolution'
 import { resolveArenaStarterOrgUsageLimit } from '@/lib/billing/arena/usage-limit'
 import { getSubscriptionAccessState } from '@/lib/billing/client/utils'
+import { toUsageLimitSubscription } from '@/lib/billing/core/billing-attribution'
+import { getUserUsageLimit } from '@/lib/billing/core/usage'
 
 describe('expired starter integration', () => {
   beforeEach(() => {
@@ -70,6 +73,47 @@ describe('expired starter integration', () => {
     })
     expect(presentation.subscriptionState).toBe('starter_expired')
     expect(presentation.activeStarter).toBe(false)
+  })
+
+  it('synthetic free org payer after starter expiry refuses leftover orgUsageLimit', async () => {
+    const expiredStarterRow = {
+      id: 'sub-1',
+      plan: STARTER_PLAN,
+      status: 'active',
+      periodStart: new Date(Date.now() - 86_400_000 * 40),
+      periodEnd: expiredPeriodEnd,
+    }
+
+    expect(applyArenaOrganizationSubscriptionPolicy(expiredStarterRow)).toBeNull()
+
+    const syntheticFree = toUsageLimitSubscription({
+      actorUserId: 'owner',
+      workspaceId: 'ws-1',
+      organizationId: 'org_1',
+      billedAccountUserId: 'owner',
+      billingEntity: { type: 'organization', id: 'org_1' },
+      billingPeriod: {
+        start: '2026-11-01T00:00:00.000Z',
+        end: '2026-12-01T00:00:00.000Z',
+      },
+      payerSubscription: null,
+    })
+    expect(syntheticFree).toMatchObject({
+      referenceId: 'org_1',
+      plan: 'free',
+    })
+
+    queueTableRows(schemaMock.subscription, [expiredStarterRow])
+    queueTableRows(schemaMock.organization, [{ orgUsageLimit: '100' }])
+
+    const direct = await resolveArenaStarterOrgUsageLimit('org_1', 'free', 100, db)
+    expect(direct).toEqual({ limit: 0, minimum: 0 })
+
+    resetDbChainMock()
+    queueTableRows(schemaMock.subscription, [expiredStarterRow])
+    queueTableRows(schemaMock.organization, [{ orgUsageLimit: '100' }])
+
+    await expect(getUserUsageLimit('owner', syntheticFree)).resolves.toBe(0)
   })
 
   it('active starter retains usage limit and max product access', async () => {

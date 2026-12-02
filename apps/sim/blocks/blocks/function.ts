@@ -15,11 +15,13 @@ export const FunctionBlock: BlockConfig = {
   - JavaScript code with import/require statements runs in a remote sandbox.
   - Python code always runs in a remote sandbox.
   - Shell code runs CLI commands in a remote sandbox.
+  - Local JavaScript (no import/require) globals: fetch, console, Date, JSON, Promise, Math, and sim.files / sim.values. Not available locally: setTimeout, setInterval, clearTimeout, clearInterval, AbortSignal, process, or require. Use bare await fetch(url, { headers }) — do not pass signal / AbortSignal.timeout / Promise.race+setTimeout; the host already times out fetch. Need packages, timers, or Node builtins → add import/require (remote sandbox) or select a sandbox / use Python or Shell.
   - To import third-party packages or add curated CLI tools, create a sandbox in Settings > Sandboxes and select it under the block's advanced options. Without one, only the default image's packages and commands are available.
   - Can reference workflow variables using <blockName.output> syntax as usual within code. Avoid XML/HTML tags.
   - To read a file from an earlier block, reference its path: <blockName.files[0].path> mounts the file and resolves to its location on the sandbox filesystem, which any language can open. Use <blockName.files[0].base64> instead when you only want the contents inline in JavaScript.
   - Anything the code writes to ${SANDBOX_OUTPUT_DIR} is returned as \`files\`, ready to attach to an email or upload without any extra step.
   - Referencing a file path runs the block in the remote sandbox, so it is slower to start than a plain local JavaScript run.
+  - Do not catch ReferenceError / "is not defined" for missing globals and rewrite them as domain failures (e.g. marking a probe DOWN). Let the block fail so the missing API is obvious.
   `,
   docsLink: 'https://docs.sim.ai/workflows/blocks/function',
   category: 'blocks',
@@ -66,6 +68,7 @@ IMPORTANT FORMATTING RULES:
 5. Output: Ensure the code returns a value if the function is expected to produce output. Use 'return'.
 6. Clarity: Write clean, readable code.
 7. No Explanations: Do NOT include markdown formatting, comments explaining the rules, or any text other than the raw JavaScript code for the function body.
+8. Local JS runtime (no import/require): never use setTimeout, setInterval, clearTimeout, clearInterval, AbortSignal, or fetch({ signal }). Use bare await fetch(...). The host already times out fetches. Do not invent timer polyfills.
 
 Example Scenario:
 User Prompt: "Fetch user data from an API. Use the User ID passed in as 'userId' and an API Key stored as the 'SERVICE_API_KEY' environment variable."

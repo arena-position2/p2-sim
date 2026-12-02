@@ -234,8 +234,16 @@ interface ExternalApiUsageQuery {
   period: ResolvedPeriod
 }
 
-/** Same rows By Agent lists: billed API runs whose workflow lives in another organization. */
-function externalApiRunConditions(params: ExternalApiUsageQuery) {
+/**
+ * Ad Creative Generator usage_log / execution ids only (`ad-agent:<falRequestId>`).
+ * Used so Ad Gen can always roll up under By Agent without touching other agents.
+ */
+export function isAdAgentExecutionIdSql(executionIdColumn: SQLWrapper = usageLog.executionId) {
+  return sql`${executionIdColumn} like 'ad-agent:%'`
+}
+
+/** Classic By Agent: billed API runs whose workflow lives in another organization. */
+function classicExternalApiRunConditions(params: ExternalApiUsageQuery) {
   const { payerCondition, homeOrganizationIds, period } = params
   return and(
     payerCondition,
@@ -247,8 +255,30 @@ function externalApiRunConditions(params: ExternalApiUsageQuery) {
       : undefined,
     eq(usageLog.billable, true),
     isNotNull(usageLog.workflowId),
+    sql`not (${usageLog.executionId} like 'ad-agent:%')`,
     ...ledgerPeriodBounds(period)
   )
+}
+
+/**
+ * Ad Generator only: always list under By Agent for the billed org/user, even when
+ * payer org = Generic Agents org (Position2). Does not apply to any other agent.
+ */
+function adGeneratorByAgentConditions(params: ExternalApiUsageQuery) {
+  const { payerCondition, period } = params
+  return and(
+    payerCondition,
+    isNotNull(workspace.organizationId),
+    eq(usageLog.billable, true),
+    isNotNull(usageLog.workflowId),
+    isAdAgentExecutionIdSql(usageLog.executionId),
+    ...ledgerPeriodBounds(period)
+  )
+}
+
+/** By Agent table: classic cross-org API agents OR Ad Generator (Ad Gen only). */
+function externalApiRunConditions(params: ExternalApiUsageQuery) {
+  return or(classicExternalApiRunConditions(params), adGeneratorByAgentConditions(params))
 }
 
 function externalApiExecutionJoin() {
@@ -259,12 +289,13 @@ function externalApiExecutionJoin() {
 }
 
 /**
- * API runs billed to an organization other than the one that owns the workflow.
+ * By Agent rows: (1) classic cross-org API agent runs, and (2) Ad Generator only
+ * (`executionId` like `ad-agent:%`), including same-org Position2 / Generic Agents.
+ * Other agents are unchanged.
  *
- * `payerCondition` selects which billed rows the viewer may see. The workflow's
- * organization must differ from the billed organization, so the owning
- * organization keeps those runs in its normal workflow rollup. `homeOrganizationIds`
- * additionally drops workflows from organizations the viewer belongs to.
+ * `payerCondition` selects which billed rows the viewer may see. For classic rows,
+ * the workflow org must differ from the billed org; `homeOrganizationIds` drops
+ * home-org workflows from that classic path only.
  */
 export async function listExternalApiUsage(
   params: ExternalApiUsageQuery
@@ -329,6 +360,8 @@ export interface ExternalApiCostBucket {
 
 /**
  * By Agent cost rolled into the same hour or day buckets as Cost & activity.
+ * Classic cross-org only — Ad Gen same-org spend is already in the main ledger
+ * chart, so including it here would double-count.
  */
 export async function listExternalApiCostBuckets(
   params: ExternalApiUsageQuery & { useHourlyBuckets: boolean }
@@ -344,7 +377,7 @@ export async function listExternalApiCostBuckets(
     .from(usageLog)
     .innerJoin(workflowExecutionLogs, externalApiExecutionJoin())
     .innerJoin(workspace, eq(workspace.id, usageLog.workspaceId))
-    .where(externalApiRunConditions(params))
+    .where(classicExternalApiRunConditions(params))
     .groupBy(bucketExpr)
 
   return rows.flatMap((row) => {
@@ -948,7 +981,8 @@ export function buildExpensiveWorkflowsQuery(options: QueryExpensiveWorkflowsOpt
         ...ledgerJoinConditions
       )
     )
-    .where(and(...executionConditions))
+    // Ad Gen executions roll up under By Agent only — keep them out of By Workflow.
+    .where(and(...executionConditions, sql`not (${workflowExecutionLogs.executionId} like 'ad-agent:%')`))
     .groupBy(
       workflowExecutionLogs.workspaceId,
       workspace.name,

@@ -467,8 +467,11 @@ export function Billing({ scope, organizationId, creditUsageHref }: BillingProps
     : subscriptionData?.data?.billingInterval
   const billingPeriod = billingInterval === 'year' ? 'billed annually' : 'billed monthly'
   const organizationSubscriptionState = organizationBilling?.subscriptionState
+  const planEnded =
+    organizationSubscriptionState === 'lapsed' ||
+    organizationSubscriptionState === 'starter_expired'
   const planTitle = isOrganizationScope
-    ? organizationSubscriptionState === 'lapsed'
+    ? planEnded
       ? `Organization ${planName} plan ended`
       : `Organization ${planName} plan`
     : `Personal ${planName} plan`
@@ -478,11 +481,15 @@ export function Billing({ scope, organizationId, creditUsageHref }: BillingProps
       : 'Billed through AWS Marketplace'
     : organizationSubscriptionState === 'free'
       ? 'No active organization subscription'
-      : organizationSubscriptionState === 'lapsed'
-        ? 'Choose a new plan for this organization'
-        : subscription.isEnterprise
-          ? 'Custom pricing'
-          : `$${getPlanTierDollars(subscription.plan)}/month per organization, ${billingPeriod}`
+      : organizationSubscriptionState === 'starter_expired'
+        ? 'Upgrade to continue using this organization'
+        : organizationSubscriptionState === 'lapsed'
+          ? 'Choose a new plan for this organization'
+          : subscription.isEnterprise
+            ? 'Custom pricing'
+            : isStarterPlan(subscription.plan)
+              ? 'Included for 1 month'
+              : `$${getPlanTierDollars(subscription.plan)}/month per organization, ${billingPeriod}`
 
   const periodEnd = isOrganizationScope
     ? (organizationBilling?.billingPeriodEnd ?? null)
