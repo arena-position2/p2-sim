@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-18",
+  "updatedAt": "2026-12-02",
   "integrations": [
     {
       "type": "onepassword",
@@ -27167,11 +27167,11 @@
         },
         {
           "name": "Unarchive Conversation",
-          "description": "Restore an archived Slack channel. Slack does not currently let bot tokens unarchive conversations, so this fails with the Sim app or a custom bot until Slack lifts that limit."
+          "description": "Restore an archived Slack channel. Slack does not currently let bot tokens unarchive conversations, so this fails with the Arena app or a custom bot until Slack lifts that limit."
         },
         {
           "name": "Close Conversation",
-          "description": "Close a direct message or group direct message for the authenticated identity. The Sim app can close 1:1 direct messages only; closing a group direct message needs a custom bot with the mpim:write scope."
+          "description": "Close a direct message or group direct message for the authenticated identity. The Arena app can close 1:1 direct messages only; closing a group direct message needs a custom bot with the mpim:write scope."
         },
         {
           "name": "Mark Conversation Read",
@@ -27341,7 +27341,7 @@
         },
         "aiDisclaimer": "A paid Slack plan is required to use Sim's AI agent in Slack's app container. Other Sim features continue to work on free Slack plans. Sim agents use AI models to generate messages and responses sent to Slack. AI-generated content can be inaccurate or incomplete, so review automated outputs before relying on them, especially for important communications."
       },
-      "updatedAt": "2026-11-18"
+      "updatedAt": "2026-12-02"
     },
     {
       "type": "smartlead_v2",

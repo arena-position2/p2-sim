@@ -14,6 +14,11 @@ export interface UseWorkspaceInvitePolicyReturn {
   inviteDisabledReason: string | null
   /** Whether inviting is blocked at all, by any of the sources below. */
   isInvitationsDisabled: boolean
+  /**
+   * The billed user can open billing to lift a plan block. False for a
+   * contact-owner block and for a config switch that has no upgrade to act on.
+   */
+  inviteUpgradeRequired: boolean
 }
 
 /**
@@ -28,21 +33,23 @@ export interface UseWorkspaceInvitePolicyReturn {
  * then refuses.
  *
  * For callers that are already handed the workspace — the workspace switcher gets
- * the whole list as a prop — deriving the same two fields inline is correct; this
+ * the whole list as a prop — deriving the same fields inline is correct; this
  * hook is for the ones that would otherwise fetch the list just to ask.
  */
 export function useWorkspaceInvitePolicy(workspaceId: string): UseWorkspaceInvitePolicyReturn {
   const { isInvitationsDisabled: isInvitationsDisabledByConfig } = usePermissionConfig()
   const { data: workspaces } = useWorkspacesQuery()
 
-  const inviteDisabledReason =
-    workspaces?.find((workspace) => workspace.id === workspaceId)?.inviteDisabledReason ?? null
+  const workspace = workspaces?.find((candidate) => candidate.id === workspaceId)
+  const inviteDisabledReason = workspace?.inviteDisabledReason ?? null
+  const inviteUpgradeRequired = workspace?.inviteUpgradeRequired ?? false
 
   return useMemo(
     () => ({
       inviteDisabledReason,
       isInvitationsDisabled: isInvitationsDisabledByConfig || inviteDisabledReason !== null,
+      inviteUpgradeRequired,
     }),
-    [inviteDisabledReason, isInvitationsDisabledByConfig]
+    [inviteDisabledReason, inviteUpgradeRequired, isInvitationsDisabledByConfig]
   )
 }
