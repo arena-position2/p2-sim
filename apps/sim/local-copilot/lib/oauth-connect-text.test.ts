@@ -35,6 +35,16 @@ describe('formatOAuthConnectBatch', () => {
     expect(text).toContain('"provider":"Google Calendar"')
   })
 
+  it('copies the authorize URL workspace onto the credential tag', () => {
+    const text = formatOAuthConnectCredentialTag({
+      type: 'credential_link',
+      provider: 'Microsoft Teams',
+      url: 'https://sim.test/api/auth/oauth2/authorize?providerId=microsoft-teams&workspaceId=ws-1',
+    })
+    expect(text).toContain('"workspaceId":"ws-1"')
+    expect(text).toContain('"provider":"Microsoft Teams"')
+  })
+
   it('names three providers in one sentence', () => {
     const text = formatOAuthConnectBatch([
       gmail,

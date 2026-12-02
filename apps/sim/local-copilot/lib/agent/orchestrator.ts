@@ -295,6 +295,7 @@ import {
   filterHtmlEditForcedTools,
   type HtmlEditToolSuppressMode,
   hasHtmlEditContext,
+  htmlEditSuppressModeIsWrite,
   resolveHtmlEditMidStreamSuppress,
   shouldForceHtmlEditGrepNudge,
   shouldForceHtmlEditWriteAfterEmptyGreps,
@@ -1098,6 +1099,14 @@ export async function* runLocalCopilotAgent(
   let endTurnAfterThisRound = false
   const pendingOAuthControls: OAuthConnectControl[] = []
   let pendingOAuthToolCallId: string | undefined
+  const rememberOAuthConnectControl = (result: unknown, toolCallId: string) => {
+    const control = buildOAuthConnectControl(result)
+    if (!control) return false
+    if (pendingOAuthControls.some((existing) => existing.url === control.url)) return true
+    pendingOAuthControls.push(control)
+    pendingOAuthToolCallId ??= toolCallId
+    return true
+  }
   /** Full user-visible prose streamed this turn (survives per-round assistantText resets). */
   let streamedUserFacingText = ''
   /**
@@ -1905,7 +1914,9 @@ export async function* runLocalCopilotAgent(
         forcedHtmlEditWriteNudges += 1
         // First empty-grep force keeps read; later forced writes strip inspect tools.
         htmlEditToolSuppressMode =
-          forcedHtmlEditWriteNudges > 1 || htmlEditToolSuppressMode === 'write' ? 'write' : 'search'
+          forcedHtmlEditWriteNudges > 1 || htmlEditSuppressModeIsWrite(htmlEditToolSuppressMode)
+            ? 'write'
+            : 'search'
         if (intentDisplay.trim()) {
           messages.push({ role: 'assistant', content: intentDisplay })
           assistantText = ''
@@ -2115,7 +2126,17 @@ export async function* runLocalCopilotAgent(
 
       let specialistNext = await specialistRunner.next()
       while (!specialistNext.done) {
-        yield specialistNext.value
+        const specialistEvent = specialistNext.value
+        if (
+          specialistEvent.type === 'tool_call_result' &&
+          specialistEvent.toolName === 'oauth_get_auth_link' &&
+          specialistEvent.success &&
+          rememberOAuthConnectControl(specialistEvent.output, specialistEvent.toolCallId)
+        ) {
+          postBuildToolMode = 'done'
+          endTurnAfterThisRound = true
+        }
+        yield specialistEvent
         specialistNext = await specialistRunner.next()
       }
 
@@ -2981,11 +3002,7 @@ export async function* runLocalCopilotAgent(
       if (call.name === 'oauth_get_auth_link' && toolResult.success) {
         postBuildToolMode = 'done'
         endTurnAfterThisRound = true
-        const control = buildOAuthConnectControl(toolResult.result)
-        if (control) {
-          pendingOAuthControls.push(control)
-          pendingOAuthToolCallId ??= call.id
-        }
+        rememberOAuthConnectControl(toolResult.result, call.id)
         deferredSystemMessages.push({
           role: 'system',
           content:

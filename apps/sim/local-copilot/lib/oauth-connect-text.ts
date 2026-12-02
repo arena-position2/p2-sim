@@ -48,16 +48,29 @@ function joinProviderNames(providers: readonly string[]): string {
   return `${providers.slice(0, -1).join(', ')}, and ${providers[providers.length - 1]}`
 }
 
+function workspaceIdFromAuthorizeUrl(url: string): string | undefined {
+  try {
+    const workspaceId = new URL(url).searchParams.get('workspaceId')?.trim()
+    return workspaceId || undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * One credential tag for every authorize link gathered in the turn.
  * A single link stays an object; several links are one array so the card has one continue control.
  */
 export function formatOAuthConnectBatch(controls: readonly OAuthConnectControl[]): string {
-  const links = controls.map((control) => ({
-    type: 'link' as const,
-    provider: control.provider,
-    value: control.url,
-  }))
+  const links = controls.map((control) => {
+    const workspaceId = workspaceIdFromAuthorizeUrl(control.url)
+    return {
+      type: 'link' as const,
+      provider: control.provider,
+      value: control.url,
+      ...(workspaceId ? { workspaceId } : {}),
+    }
+  })
   const names = joinProviderNames(links.map((link) => link.provider))
   const body = links.length === 1 ? links[0] : links
   return `Connect ${names}, then continue.\n\n<credential>${JSON.stringify(body)}</credential>`

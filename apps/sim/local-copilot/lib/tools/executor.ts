@@ -64,6 +64,7 @@ import {
   executeLoadUserSkill,
   LOAD_USER_SKILL_TOOL_NAME,
 } from '@/local-copilot/lib/tools/user-skills'
+import { prepareUserTableCall } from '@/local-copilot/lib/tools/user-table'
 import {
   executeLocalFileFolderTool,
   isLocalFileFolderToolName,
