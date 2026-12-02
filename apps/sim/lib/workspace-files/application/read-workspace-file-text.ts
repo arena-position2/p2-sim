@@ -44,7 +44,13 @@ export interface ReadWorkspaceFileTextInput {
   offset?: number
   /** How many lines to return from `offset`. Absent reads to the end. */
   limit?: number
-  /** Internal agent reads can decode plain source files identified by their MIME type. */
+  /** Private classification for runtime consumers, omitted from ordinary API reads. */
+  includeSecretProvenance?: boolean
+  /**
+   * Internal agent reads can decode plain source files identified by their MIME type.
+   * For `.html`/`.htm`, also returns raw markup (tags intact) instead of HtmlParser prose —
+   * Copilot/edit paths need source they can patch.
+   */
   allowPlainText?: boolean
 }
 
@@ -159,6 +165,15 @@ export async function extractWorkspaceFileRecordText(
     : getFileExtension(file.name)
   if (!isSupportedFileType(extension)) throw textExtractionUnsupportedError(file.name)
 
+  /**
+   * HtmlParser turns markup into structured prose (tags/scripts stripped). That
+   * is right for ordinary extraction, but agent/Copilot reads with
+   * `allowPlainText` need the editable source so greps for `class=` / `<script`
+   * work and patches stay surgical. Decode those as plain text instead.
+   */
+  const parseExtension =
+    input.allowPlainText && (extension === 'html' || extension === 'htm') ? 'txt' : extension
+
   const maxBytes = Math.min(input.maxBytes ?? MAX_TEXT_EXTRACTION_BYTES, MAX_TEXT_EXTRACTION_BYTES)
 
   /**
@@ -169,23 +184,27 @@ export async function extractWorkspaceFileRecordText(
    * is what the name promises, so it is what gets parsed. Matches the download
    * path, which resolves the same artifact for the same reason.
    */
-  let content: Buffer
-  if (needsRenderedArtifact(file.type, file.name)) {
-    const rendered = await resolveRenderedWorkspaceArtifact(file, principal, {
-      maxBytes,
-      signal,
-      tooLargeMessage: (limit) => renderedTextTooLargeMessage(file.name, limit),
-    })
-    await requireAdmittedContributors(
-      principal,
-      file.workspaceId,
-      rendered.contributingFiles,
-      'complete'
-    )
-    content = rendered.buffer
-  } else {
-    content = await readSourceBuffer(file, maxBytes, signal)
-  }
+  const content = needsRenderedArtifact(file.type, file.name)
+    ? (
+        await resolveRenderedWorkspaceArtifact(file, principal, {
+          maxBytes,
+          signal,
+          tooLargeMessage: (limit) =>
+            `"${file.name}" renders to more than ${limit}, above the text-extraction limit; download the raw bytes instead of extracting text`,
+        })
+      ).buffer
+    : await readSourceBuffer(file, maxBytes, signal)
+  const parsed = await parseFileText(content, parseExtension, file.name, signal)
+  const metadata = parsed.metadata ?? {}
+
+  const truncated = metadata.truncated === true
+  const { text, lineRange } = sliceFileTextLines(
+    parsed.content,
+    input.offset,
+    input.limit,
+    truncated
+  )
+
   return {
     file,
     ...(await extractFileTextFromBytes(content, extension, file.name, input, {
