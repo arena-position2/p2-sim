@@ -303,9 +303,16 @@ async function executeCopilotServerTool(
   const { createServerToolHandler } = await import(
     '@/lib/mothership/tools/registry/server-tool-adapter'
   )
+  const { runCopilotServerTool } = await import('@/local-copilot/lib/tools/admit-server-tool')
   const serverToolName = toServerRegistryToolName(arenaToolName)
   const handler = createServerToolHandler(serverToolName)
-  const result = await handler(args, toCopilotServerToolContext(ctx, workflowId))
+  const result = await runCopilotServerTool({
+    toolId: serverToolName,
+    registry: ctx.resolvedSecretTraceRegistry,
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    execute: () => handler(args, toCopilotServerToolContext(ctx, workflowId)),
+  })
   const output =
     result.output ??
     (result.error
