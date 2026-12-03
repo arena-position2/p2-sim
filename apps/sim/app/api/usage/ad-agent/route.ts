@@ -130,9 +130,16 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     const executionActor = { actorUserId: person.id, actorType: 'user' as const }
 
     const stateSnapshotId = await ensureAdAgentSnapshot(attribution.workflowId)
-    await db
-      .insert(workflowExecutionLogs)
-      .values({
+    // Dev DBs may lack workflow_execution_logs_execution_id_unique, so
+    // ON CONFLICT (execution_id) raises 42P10. Select-then-insert stays
+    // idempotent for the same Fal request without requiring that index.
+    const [existingExecution] = await db
+      .select({ id: workflowExecutionLogs.id })
+      .from(workflowExecutionLogs)
+      .where(eq(workflowExecutionLogs.executionId, executionId))
+      .limit(1)
+    if (!existingExecution) {
+      await db.insert(workflowExecutionLogs).values({
         id: generateId(),
         workflowId: attribution.workflowId,
         workspaceId: attribution.workspaceId,
@@ -158,7 +165,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
         rootExecutionId: executionId,
         initialInput: endpointId,
       })
-      .onConflictDoNothing({ target: workflowExecutionLogs.executionId })
+    }
 
     await recordUsage({
       userId: person.id,
