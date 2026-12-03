@@ -163,6 +163,54 @@ describe('Knowledge direct operations', () => {
     expect(result.body).toEqual({ success: true, message: 'Sync triggered' })
   })
 
+  it('bills a deployed chat search to the compatibility actor', async () => {
+    const attribution = { actorUserId: 'payer-1', workspaceId: 'kb-workspace' }
+    mockResolveBillingAttribution.mockResolvedValue(attribution)
+    mockSearchKnowledgeExecute.mockImplementation(async ({ input }) => {
+      await expect(input.resolveBillingAttribution('kb-workspace')).resolves.toBe(attribution)
+      return {
+        results: [],
+        query: 'answer',
+        knowledgeBaseIds: ['kb-1'],
+        knowledgeBaseId: 'kb-1',
+        topK: 10,
+        totalResults: 0,
+        resultSecretRegistry: { isComplete: () => true },
+      }
+    })
+    const chatPrincipal = createExecutorPrincipal({
+      subjectUserId: undefined,
+      audience: 'sim:knowledge',
+      expiresAt: new Date('2026-01-01T00:05:00.000Z'),
+      delegationContext: {
+        kind: 'workflow_execution',
+        workflowId: 'workflow-1',
+        principal: {
+          kind: 'system',
+          serviceId: 'chat',
+          workspaceId: 'workspace-1',
+          workflowId: 'workflow-1',
+        },
+        currentWorkflow: {
+          workflowId: 'workflow-1',
+          mode: 'deployment',
+          deploymentVersionId: 'version-1',
+        },
+        compatibilityActor: { kind: 'legacy_execution_user', userId: 'payer-1' },
+      },
+    })
+
+    await searchOperation(
+      { knowledgeBaseIds: ['kb-1'], query: 'answer', topK: 10, skipUsageBilling: true },
+      { principal: chatPrincipal, headers: new Headers() }
+    )
+
+    expect(mockResolveBillingAttribution).toHaveBeenCalledWith({
+      actorUserId: 'payer-1',
+      workspaceId: 'kb-workspace',
+    })
+  })
+
   it('searches by knowledge base id without asserting the workflow workspace', async () => {
     mockSearchKnowledgeExecute.mockResolvedValue({
       results: [],

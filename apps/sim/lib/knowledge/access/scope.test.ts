@@ -122,6 +122,42 @@ describe('resolveKnowledgeAccessScope', () => {
     expect(dbChainMockFns.select).not.toHaveBeenCalled()
   })
 
+  it('searches deployed chat as the workspace, not as its billing account', async () => {
+    mockCheckWorkspaceAccess.mockClear()
+    const chatExecutor = {
+      kind: 'delegated',
+      serviceId: 'executor',
+      workspaceId: 'ws-1',
+      delegationId: 'd-chat',
+      audience: 'sim:knowledge',
+      issuedAt: 0,
+      expiresAt: 1,
+      delegationContext: {
+        kind: 'workflow_execution',
+        workflowId: 'wf-1',
+        principal: {
+          kind: 'system',
+          serviceId: 'chat',
+          workspaceId: 'ws-1',
+          workflowId: 'wf-1',
+        },
+        currentWorkflow: {
+          workflowId: 'wf-1',
+          mode: 'deployment',
+          deploymentVersionId: 'version-1',
+        },
+        compatibilityActor: { kind: 'legacy_execution_user', userId: 'payer-1' },
+      },
+    } as unknown as Principal
+
+    await expect(resolveKnowledgeAccessScope(chatExecutor, WORKSPACE)).resolves.toEqual({
+      kind: 'workspace',
+      tokens: ['pub', 'ws'],
+    })
+    expect(mockCheckWorkspaceAccess).not.toHaveBeenCalled()
+    expect(dbChainMockFns.select).not.toHaveBeenCalled()
+  })
+
   it('follows an executor delegation back to the person who triggered it', async () => {
     queueSubjects([])
     const executor = {

@@ -28,8 +28,73 @@ const chatContext: InternalToolOperationContext = {
 }
 
 describe('knowledgeExecutorContext', () => {
-  it('binds deployed chat as the execution user without a deployment claim', () => {
-    expect(knowledgeExecutorContext(chatContext).executorDelegationOrigin).toEqual({
+  it('keeps a deployed chat origin, including its deployment claim', () => {
+    expect(knowledgeExecutorContext(chatContext).executorDelegationOrigin).toBe(
+      chatContext.executorDelegationOrigin
+    )
+  })
+
+  it('keeps deployed chat actorless before the snapshot version is known', () => {
+    const context: InternalToolOperationContext = {
+      ...chatContext,
+      executorDelegationOrigin: {
+        workflowId: 'workflow-1',
+        executionId: 'exec-1',
+        principal: {
+          kind: 'system',
+          serviceId: 'chat',
+          workspaceId: 'workspace-1',
+          workflowId: 'workflow-1',
+        },
+      },
+    }
+
+    expect(knowledgeExecutorContext(context).executorDelegationOrigin).toBe(
+      context.executorDelegationOrigin
+    )
+  })
+
+  it('keeps an actorless deployment claim instead of binding the execution user', () => {
+    const context: InternalToolOperationContext = {
+      ...chatContext,
+      executorDelegationOrigin: {
+        workflowId: 'workflow-1',
+        executionId: 'exec-1',
+        principal: {
+          kind: 'system',
+          serviceId: 'schedule',
+          workspaceId: 'workspace-1',
+          workflowId: 'workflow-1',
+        },
+        currentWorkflow: {
+          workflowId: 'workflow-1',
+          mode: 'deployment',
+          deploymentVersionId: 'version-1',
+        },
+      },
+    }
+
+    expect(knowledgeExecutorContext(context).executorDelegationOrigin).toBe(
+      context.executorDelegationOrigin
+    )
+  })
+
+  it('rewrites an actorless run with no deployment claim onto the execution user', () => {
+    const context: InternalToolOperationContext = {
+      ...chatContext,
+      executorDelegationOrigin: {
+        workflowId: 'workflow-1',
+        executionId: 'exec-1',
+        principal: {
+          kind: 'system',
+          serviceId: 'schedule',
+          workspaceId: 'workspace-1',
+          workflowId: 'workflow-1',
+        },
+      },
+    }
+
+    expect(knowledgeExecutorContext(context).executorDelegationOrigin).toEqual({
       subjectUserId: 'owner-1',
       workflowId: 'workflow-1',
       executionId: 'exec-1',
