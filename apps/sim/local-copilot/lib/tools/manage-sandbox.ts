@@ -10,6 +10,8 @@ import {
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
 import { executeCopilotSandboxUseCase } from '@/local-copilot/lib/tools/execute-sandbox-use-case'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
+import { rejectHtmlFileViaSandbox } from '@/local-copilot/lib/tools/reject-html-via-sandbox'
+import { rejectOfficeFileViaSandbox } from '@/local-copilot/lib/tools/reject-office-via-sandbox'
 
 const MANAGE_SANDBOX_TOOL_NAME = 'manage_sandbox'
 
@@ -100,6 +102,11 @@ export async function executeManageSandbox(
   ctx: ToolExecutionContext
 ): Promise<ToolExecutionResult> {
   if (!ctx.workspaceId) return fail('workspaceId is required')
+  const officeRejection = rejectOfficeFileViaSandbox(MANAGE_SANDBOX_TOOL_NAME, args)
+  if (officeRejection) return officeRejection
+  const htmlRejection = rejectHtmlFileViaSandbox(MANAGE_SANDBOX_TOOL_NAME, args)
+  if (htmlRejection) return htmlRejection
+
   const operation = stringArg(args, 'operation')
   if (!operation) return fail('operation is required')
   if (!['add', 'edit', 'list', 'delete'].includes(operation)) {

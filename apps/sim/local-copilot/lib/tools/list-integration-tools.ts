@@ -1,6 +1,8 @@
 import { projectIntegrationToolsForViewer } from '@/lib/integrations/tool-projection'
+import { getBlockVisibilityForCopilot } from '@/lib/mothership/block-visibility'
+import { resolvePermissionGroupConfig } from '@/lib/permission-groups/config-scope.server'
 import { adaptListIntegrationToolsForLocal } from '@/local-copilot/lib/tools/adapt-list-integration-tools'
-import type { ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
+import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
 
 const LIST_INTEGRATION_TOOLS_NAME = 'list_integration_tools'
 
@@ -37,11 +39,20 @@ function fail(message: string): ToolExecutionResult {
 }
 
 /** Local `list_integration_tools` from the viewer projection, then the Arena invoke adapter. */
-export function executeListIntegrationTools(args: Record<string, unknown>): ToolExecutionResult {
+export async function executeListIntegrationTools(
+  args: Record<string, unknown>,
+  ctx: Pick<ToolExecutionContext, 'userId' | 'workspaceId'>
+): Promise<ToolExecutionResult> {
   const integration = typeof args.integration === 'string' ? args.integration.trim() : ''
   if (!integration) return fail('integration is required')
 
-  const projection = projectIntegrationToolsForViewer(null, null)
+  const [visibility, permissionConfig] = await Promise.all([
+    getBlockVisibilityForCopilot(ctx.userId, ctx.workspaceId),
+    ctx.workspaceId
+      ? resolvePermissionGroupConfig(ctx.userId, ctx.workspaceId, undefined)
+      : Promise.resolve(null),
+  ])
+  const projection = projectIntegrationToolsForViewer(visibility, permissionConfig)
   const tools = projection.tools
     .filter((tool) => integrationToolMatches(tool, integration))
     .map((tool) => ({

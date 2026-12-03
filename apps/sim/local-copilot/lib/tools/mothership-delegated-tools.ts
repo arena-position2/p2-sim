@@ -604,7 +604,10 @@ export async function executeMothershipDelegatedTool(
     workspaceId: ctx.workspaceId,
   })
   const { executeTool, hasHandler } = await import('@/lib/mothership/tool-executor/executor')
-  if (!hasHandler(serverToolName)) {
+  const { getTool } = await import('@/tools/utils')
+  // App tools such as enrichment_run have no mothership handler and still run
+  // through executeTool. Only names in neither registry are refused here.
+  if (!hasHandler(serverToolName) && !getTool(serverToolName)) {
     const { unavailableLocalCopilotToolMessage } = await import(
       '@/local-copilot/lib/tools/remaining-delegated-stubs'
     )

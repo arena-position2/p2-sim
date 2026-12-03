@@ -798,7 +798,7 @@ async function executeLocalCopilotToolInner(
   }
 
   if (toolName === 'list_integration_tools') {
-    return executeListIntegrationTools(args)
+    return executeListIntegrationTools(args, ctx)
   }
 
   if (toolName === 'get_workflow_data') {
