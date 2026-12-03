@@ -27,35 +27,22 @@ import {
   updateTableUseCase,
 } from '@/lib/table/application/tables'
 import { columnTypeForLeaf, deriveOutputColumnName } from '@/lib/table/column-naming'
+import { NAME_PATTERN, TABLE_LIMITS } from '@/lib/table/constants'
+import { sanitizeName } from '@/lib/table/import'
 import type { ColumnDefinition, RowData, TablePredicate, TableSchema } from '@/lib/table/types'
 import { resolveWorkflowOutputs } from '@/lib/workflows/application/resolve-workflow-outputs'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
+import { LOCAL_USER_TABLE_OPERATIONS } from '@/local-copilot/lib/tools/user-table-operations'
 
 const logger = createLogger('LocalCopilotUserTable')
 
 /** Catalog id — Cloud implements this as a sim-route Go tool; Arena runs it locally. */
 export const USER_TABLE_TOOL_NAME = 'user_table' as const
 
-const SUPPORTED_OPERATIONS = new Set([
-  'create',
-  'get',
-  'get_schema',
-  'rename',
-  'insert_row',
-  'batch_insert_rows',
-  'get_row',
-  'query_rows',
-  'update_row',
-  'delete_row',
-  'add_column',
-  'rename_column',
-  'delete_column',
-  'update_column',
-  'add_workflow_group',
-  'list_workflow_outputs',
-  'delete',
-])
+const SUPPORTED_OPERATIONS = new Set<string>(LOCAL_USER_TABLE_OPERATIONS)
+
+const FILE_IMPORT_OPERATIONS = new Set(['import_file', 'create_from_file'])
 
 type UserTableSuccess = {
   success: true
@@ -88,6 +75,54 @@ function requireTableId(args: Record<string, unknown>): string | UserTableFailur
   const tableId = stringArg(args, 'tableId')
   if (!tableId) return fail('args.tableId is required')
   return tableId
+}
+
+function unsupportedUserTableOperationMessage(operation: string): string {
+  const supported = LOCAL_USER_TABLE_OPERATIONS.join(', ')
+  if (FILE_IMPORT_OPERATIONS.has(operation)) {
+    return (
+      `user_table operation "${operation}" is not available in Arena Local Copilot yet. ` +
+      'Create the table with operation=create (snake_case name), then load rows with ' +
+      `batch_insert_rows (or insert_row). Supported: ${supported}.`
+    )
+  }
+  return `user_table operation "${operation}" is not available in Arena Local Copilot yet. Supported: ${supported}.`
+}
+
+/**
+ * Normalizes a Copilot-supplied table name to NAME_PATTERN. Display titles with
+ * spaces become snake_case; already-valid names are unchanged.
+ */
+export function resolveLocalTableName(
+  raw: string
+): { name: string; requestedName: string; sanitized: boolean } | { error: string } {
+  const requestedName = raw.trim()
+  if (!requestedName) {
+    return {
+      error:
+        'args.name is required. Use a snake_case identifier like casa_onboarding_questionnaire (put the human title in description).',
+    }
+  }
+
+  let name = NAME_PATTERN.test(requestedName) ? requestedName : sanitizeName(requestedName, 'table')
+
+  if (name.length > TABLE_LIMITS.MAX_TABLE_NAME_LENGTH) {
+    name = name.slice(0, TABLE_LIMITS.MAX_TABLE_NAME_LENGTH).replace(/_+$/g, '')
+  }
+
+  if (!NAME_PATTERN.test(name)) {
+    return {
+      error:
+        `Invalid table name: "${requestedName}". Use a snake_case identifier like ` +
+        'casa_onboarding_questionnaire (letters, digits, underscore; put the human title in description).',
+    }
+  }
+
+  return {
+    name,
+    requestedName,
+    sanitized: name !== requestedName,
+  }
 }
 
 function parseSchema(raw: unknown): TableSchema | UserTableFailure {
@@ -156,7 +191,7 @@ export async function executeUserTable(
   }
 
   if (!SUPPORTED_OPERATIONS.has(operation)) {
-    const message = `user_table operation "${operation}" is not available in Arena Local Copilot yet. Supported: ${[...SUPPORTED_OPERATIONS].join(', ')}.`
+    const message = unsupportedUserTableOperationMessage(operation)
     return {
       toolName: USER_TABLE_TOOL_NAME,
       success: false,
@@ -222,8 +257,10 @@ async function dispatchUserTableOperation(
 
   switch (operation) {
     case 'create': {
-      const name = stringArg(args, 'name')
-      if (!name) return fail('args.name is required for create')
+      const rawName = stringArg(args, 'name')
+      if (!rawName) return fail('args.name is required for create')
+      const resolvedName = resolveLocalTableName(rawName)
+      if ('error' in resolvedName) return fail(resolvedName.error)
       let schema: TableSchema = { columns: [] }
       if (args.schema !== undefined) {
         const parsed = parseSchema(args.schema)
@@ -232,7 +269,7 @@ async function dispatchUserTableOperation(
       }
       const result = await executeCopilotTableUseCase(toolContext, createTableUseCase, {
         workspaceId,
-        name,
+        name: resolvedName.name,
         ...(typeof args.description === 'string' ? { description: args.description } : {}),
         schema,
         ...(typeof args.folderPath === 'string' ? { folderPath: args.folderPath } : {}),
@@ -240,6 +277,9 @@ async function dispatchUserTableOperation(
       return ok(`Created table "${result.table.name}"`, {
         table: projectTable(result.table),
         folderPath: result.folderPath,
+        ...(resolvedName.sanitized
+          ? { requestedName: resolvedName.requestedName, sanitizedName: resolvedName.name }
+          : {}),
       })
     }
 
@@ -267,17 +307,22 @@ async function dispatchUserTableOperation(
     case 'rename': {
       const tableId = requireTableId(args)
       if (typeof tableId !== 'string') return tableId
-      const name = stringArg(args, 'name')
-      if (!name) return fail('args.name is required for rename')
+      const rawName = stringArg(args, 'name')
+      if (!rawName) return fail('args.name is required for rename')
+      const resolvedName = resolveLocalTableName(rawName)
+      if ('error' in resolvedName) return fail(resolvedName.error)
       const result = await executeCopilotTableUseCase(
         toolContext,
         updateTableUseCase,
-        { tableId, workspaceId, name },
+        { tableId, workspaceId, name: resolvedName.name },
         { tableId }
       )
-      return ok(`Renamed table to "${name}"`, {
+      return ok(`Renamed table to "${resolvedName.name}"`, {
         table: result.table ? projectTable(result.table) : null,
         applied: result.applied,
+        ...(resolvedName.sanitized
+          ? { requestedName: resolvedName.requestedName, sanitizedName: resolvedName.name }
+          : {}),
       })
     }
 

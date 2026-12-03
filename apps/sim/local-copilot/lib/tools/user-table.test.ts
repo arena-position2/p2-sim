@@ -4,7 +4,9 @@
  * Failure modes under test:
  * - missing operation → rejected without table use-case calls
  * - unsupported operation → clear Local message (not "Tool not found")
+ * - import_file / create_from_file → hint to create + batch_insert_rows
  * - get_schema without tableId → rejected
+ * - spaced display titles on create → sanitized before the use case
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,7 +25,7 @@ vi.mock('@/lib/mothership/application/execute-workflow-use-case', () => ({
 }))
 
 import type { ToolExecutionContext } from '@/local-copilot/lib/tools/executor'
-import { executeUserTable } from '@/local-copilot/lib/tools/user-table'
+import { executeUserTable, resolveLocalTableName } from '@/local-copilot/lib/tools/user-table'
 import type { LocalCopilotStructuredContext } from '@/local-copilot/lib/types'
 
 function toolCtx(): ToolExecutionContext {
@@ -72,6 +74,87 @@ describe('executeUserTable', () => {
     expect(executeCopilotTableUseCase).not.toHaveBeenCalled()
   })
 
+  it('rejects import_file with a create + batch_insert_rows hint', async () => {
+    const result = await executeUserTable(
+      {
+        operation: 'import_file',
+        args: { tableId: 'tbl_1', filePath: 'files/rows.csv', mode: 'replace' },
+      },
+      toolCtx()
+    )
+    expect(result.success).toBe(false)
+    expect(result.error).toMatch(/import_file/i)
+    expect(result.error).toMatch(/batch_insert_rows/i)
+    expect(result.error).not.toMatch(/import_file \/ create_from_file/)
+    expect(executeCopilotTableUseCase).not.toHaveBeenCalled()
+  })
+
+  it('sanitizes spaced table names on create', async () => {
+    executeCopilotTableUseCase.mockResolvedValue({
+      table: {
+        id: 'tbl_1',
+        name: 'CASA_Onboarding_Questionnaire',
+        description: 'title',
+        workspaceId: 'workspace-1',
+        schema: { columns: [{ name: 'Answer', type: 'string' }] },
+      },
+      folderPath: '/',
+    })
+
+    const result = await executeUserTable(
+      {
+        operation: 'create',
+        args: {
+          name: 'CASA Onboarding Questionnaire',
+          description: 'Arena CASA questionnaire',
+          schema: { columns: [{ name: 'Answer', type: 'string' }] },
+        },
+      },
+      toolCtx()
+    )
+
+    expect(result.success).toBe(true)
+    expect(executeCopilotTableUseCase).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ name: 'CASA_Onboarding_Questionnaire' })
+    )
+    expect(result.result).toMatchObject({
+      success: true,
+      data: expect.objectContaining({
+        requestedName: 'CASA Onboarding Questionnaire',
+        sanitizedName: 'CASA_Onboarding_Questionnaire',
+      }),
+    })
+  })
+
+  it('leaves already-valid table names unchanged', async () => {
+    executeCopilotTableUseCase.mockResolvedValue({
+      table: {
+        id: 'tbl_2',
+        name: 'casa_onboarding_questionnaire',
+        description: null,
+        workspaceId: 'workspace-1',
+        schema: { columns: [] },
+      },
+      folderPath: '/',
+    })
+
+    const result = await executeUserTable(
+      { operation: 'create', args: { name: 'casa_onboarding_questionnaire' } },
+      toolCtx()
+    )
+
+    expect(result.success).toBe(true)
+    expect(executeCopilotTableUseCase).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ name: 'casa_onboarding_questionnaire' })
+    )
+    const data = (result.result as { data?: Record<string, unknown> }).data
+    expect(data?.requestedName).toBeUndefined()
+  })
+
   it('rejects get_schema without tableId', async () => {
     const result = await executeUserTable({ operation: 'get_schema', args: {} }, toolCtx())
     expect(result.success).toBe(false)
@@ -102,6 +185,24 @@ describe('executeUserTable', () => {
       data: {
         table: expect.objectContaining({ id: 'tbl_1', name: 'Scrapes' }),
       },
+    })
+  })
+})
+
+describe('resolveLocalTableName', () => {
+  it('converts display titles to NAME_PATTERN identifiers', () => {
+    expect(resolveLocalTableName('CASA Onboarding Questionnaire')).toEqual({
+      name: 'CASA_Onboarding_Questionnaire',
+      requestedName: 'CASA Onboarding Questionnaire',
+      sanitized: true,
+    })
+  })
+
+  it('keeps valid snake_case names', () => {
+    expect(resolveLocalTableName('casa_onboarding_questionnaire')).toEqual({
+      name: 'casa_onboarding_questionnaire',
+      requestedName: 'casa_onboarding_questionnaire',
+      sanitized: false,
     })
   })
 })
