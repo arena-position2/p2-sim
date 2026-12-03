@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react'
 import { usePathname } from 'next/navigation'
+import { parseThemeSetting, readArenaThemeQuery } from '@/lib/core/utils/theme'
 import {
   LIGHT_MODE_SEGMENTS,
   SIM_THEME_STORAGE_KEY,
@@ -38,22 +39,8 @@ const defaultContext: ThemeContextValue = {
 
 const COLOR_SCHEMES: ColorScheme[] = ['light', 'dark']
 
-function isThemeSetting(value: string | null): value is ThemeSetting {
-  return value === 'light' || value === 'dark' || value === 'system'
-}
-
 function getSystemTheme(): ColorScheme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function readStoredTheme(): ThemeSetting {
-  try {
-    const stored = localStorage.getItem(SIM_THEME_STORAGE_KEY)
-    if (isThemeSetting(stored)) return stored
-  } catch {
-    return 'light'
-  }
-  return 'light'
 }
 
 function persistTheme(theme: ThemeSetting) {
@@ -62,6 +49,25 @@ function persistTheme(theme: ThemeSetting) {
   } catch {
     return
   }
+}
+
+function readStoredTheme(): ThemeSetting {
+  try {
+    const stored = parseThemeSetting(localStorage.getItem(SIM_THEME_STORAGE_KEY))
+    if (stored) return stored
+  } catch {
+    return 'light'
+  }
+  return 'light'
+}
+
+function readInitialTheme(): ThemeSetting {
+  const fromQuery = readArenaThemeQuery()
+  if (fromQuery) {
+    persistTheme(fromQuery)
+    return fromQuery
+  }
+  return readStoredTheme()
 }
 
 function applyThemeClass(theme: ColorScheme) {
@@ -122,7 +128,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const [storageReady, setStorageReady] = useState(false)
 
   useEffect(() => {
-    setThemeState(readStoredTheme())
+    setThemeState(readInitialTheme())
     setSystemTheme(getSystemTheme())
     setStorageReady(true)
   }, [])
@@ -142,8 +148,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== SIM_THEME_STORAGE_KEY) return
-      if (isThemeSetting(event.newValue)) {
-        setThemeState(event.newValue)
+      const next = parseThemeSetting(event.newValue)
+      if (next) {
+        setThemeState(next)
         return
       }
       if (!event.newValue) setThemeState('light')
