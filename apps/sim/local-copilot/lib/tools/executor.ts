@@ -26,6 +26,7 @@ import {
   executeDeploymentTool,
   isDeploymentToolName,
 } from '@/local-copilot/lib/tools/deployment-tools'
+import { executeDownloadToWorkspaceFile } from '@/local-copilot/lib/tools/download-to-workspace-file'
 import { canonicalCreateFilePath } from '@/local-copilot/lib/tools/enrich-file-tool-args'
 import {
   enrichLocalIntegrationToolParams,
@@ -34,6 +35,7 @@ import {
 import { ensureStartReservedInputFormatInEditOperations } from '@/local-copilot/lib/tools/ensure-start-reserved-input-format'
 import type { CopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
 import { injectWorkspaceEnvApiKeyIfNeeded } from '@/local-copilot/lib/tools/inject-workspace-env-api-key'
+import { executeListIntegrationTools } from '@/local-copilot/lib/tools/list-integration-tools'
 import {
   executeManageCustomTool,
   MANAGE_CUSTOM_TOOL_NAME,
@@ -42,6 +44,7 @@ import {
   executeManageMcpConnection,
   MANAGE_MCP_CONNECTION_TOOL_NAME,
 } from '@/local-copilot/lib/tools/manage-mcp-connection'
+import { executeManageSandbox } from '@/local-copilot/lib/tools/manage-sandbox'
 import { executeManageSkill, MANAGE_SKILL_TOOL_NAME } from '@/local-copilot/lib/tools/manage-skill'
 import {
   executeMothershipDelegatedTool,
@@ -50,6 +53,7 @@ import {
   resolveWorkflowIdFromDatabase,
 } from '@/local-copilot/lib/tools/mothership-delegated-tools'
 import { normalizeLocalEditConnections } from '@/local-copilot/lib/tools/normalize-edit-connections'
+import { executeQueryLogs } from '@/local-copilot/lib/tools/query-logs'
 import {
   isRemainingDelegatedStubToolName,
   remainingDelegatedStubMessage,
@@ -78,6 +82,10 @@ import {
   executeWorkflowOrgTool,
   isWorkflowOrgToolName,
 } from '@/local-copilot/lib/tools/workflow-org-tools'
+import {
+  executeWorkspaceFileItemTool,
+  isWorkspaceFileItemToolName,
+} from '@/local-copilot/lib/tools/workspace-file-items'
 import {
   executeWorkspaceMcpDeployTool,
   isWorkspaceMcpDeployToolName,
@@ -784,6 +792,31 @@ async function executeLocalCopilotToolInner(
   }
 
   logger.info('Executing Arena Copilot tool', { toolName, workflowId: ctx.workflowId })
+
+  if (toolName === 'query_logs') {
+    return executeQueryLogs(args, ctx)
+  }
+
+  if (toolName === 'list_integration_tools') {
+    return executeListIntegrationTools(args)
+  }
+
+  if (toolName === 'get_workflow_data') {
+    const result = await executeLocalCopilotToolInner('get_workflow_context', args, ctx)
+    return { ...result, toolName: 'get_workflow_data' }
+  }
+
+  if (isWorkspaceFileItemToolName(toolName)) {
+    return executeWorkspaceFileItemTool(toolName, args, ctx)
+  }
+
+  if (toolName === 'manage_sandbox') {
+    return executeManageSandbox(args, ctx)
+  }
+
+  if (toolName === 'download_to_workspace_file') {
+    return executeDownloadToWorkspaceFile(args, ctx)
+  }
 
   if (isMothershipDelegatedTool(toolName)) {
     if (toolName === 'create_file') {

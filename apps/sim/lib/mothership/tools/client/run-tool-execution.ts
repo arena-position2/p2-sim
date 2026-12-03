@@ -29,6 +29,7 @@ import {
   CompletionReportError,
   reportClientToolCompletion as reportCompletion,
 } from '@/lib/mothership/tools/client/completion'
+import { workflowRunFailureMessage } from '@/lib/mothership/tools/workflow-run-failure'
 import {
   getWorkflowToolCompletionMessage,
   getWorkflowToolLaunchError,
@@ -941,12 +942,17 @@ async function doExecuteRunTool(
         status: MothershipStreamV1ToolOutcome.error,
         executionId,
       }
+      const runError = workflowRunFailureMessage(result)
       savePendingCompletionReport(toolCallId, pendingCompletion)
       await reportCompletion(
         toolCallId,
         pendingCompletion.status,
-        getWorkflowToolCompletionMessage(pendingCompletion.status),
-        undefined,
+        runError,
+        {
+          success: false,
+          workflowId: targetWorkflowId,
+          error: runError,
+        },
         pendingCompletion.executionId
       )
       clearPendingCompletionReport(toolCallId)

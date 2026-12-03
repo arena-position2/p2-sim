@@ -1,12 +1,14 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage, toError } from '@sim/utils/errors'
 import { isRecordLike, toArray, toRecord } from '@sim/utils/object'
+import { observeContentDelivery } from '@/lib/core/application'
 import { executeCopilotTableUseCase } from '@/lib/mothership/application/execute-table-use-case'
 import {
   executeCopilotWorkflowUseCase,
   messageForCopilotWorkflowError,
 } from '@/lib/mothership/application/execute-workflow-use-case'
 import { messageForCopilotTableError } from '@/lib/mothership/auth/table-delegation'
+import { createRegistryContentGate } from '@/lib/mothership/content-delivery'
 import {
   addTableColumnUseCase,
   deleteTableColumnUseCase,
@@ -27,12 +29,30 @@ import {
   updateTableUseCase,
 } from '@/lib/table/application/tables'
 import { columnTypeForLeaf, deriveOutputColumnName } from '@/lib/table/column-naming'
-import type { ColumnDefinition, RowData, TablePredicate, TableSchema } from '@/lib/table/types'
+import type {
+  ColumnDefinition,
+  RowData,
+  SortSpec,
+  TablePredicate,
+  TableSchema,
+} from '@/lib/table/types'
 import { resolveWorkflowOutputs } from '@/lib/workflows/application/resolve-workflow-outputs'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
 
 const logger = createLogger('LocalCopilotUserTable')
+
+/** Catalog `order` is the table use case's `sort`. Invalid entries are dropped. */
+export function sortSpecFromQueryOrder(order: unknown): SortSpec | undefined {
+  if (!Array.isArray(order)) return undefined
+  const sort: SortSpec = []
+  for (const item of order) {
+    if (!isRecordLike(item) || typeof item.field !== 'string' || !item.field.trim()) continue
+    if (item.direction !== 'asc' && item.direction !== 'desc') continue
+    sort.push({ field: item.field, direction: item.direction })
+  }
+  return sort.length > 0 ? sort : undefined
+}
 
 /** Catalog id — Cloud implements this as a sim-route Go tool; Arena runs it locally. */
 export const USER_TABLE_TOOL_NAME = 'user_table' as const
@@ -262,7 +282,14 @@ export async function executeUserTable(
   }
 
   try {
-    const envelope = await dispatchUserTableOperation(operation, args, ctx, toolContext)
+    const envelope = await observeContentDelivery(
+      createRegistryContentGate({
+        registry: ctx.resolvedSecretTraceRegistry,
+        workspaceId: ctx.workspaceId,
+        actorUserId: ctx.userId,
+      }),
+      () => dispatchUserTableOperation(operation, args, ctx, toolContext)
+    )
     return {
       toolName: USER_TABLE_TOOL_NAME,
       success: envelope.success,
@@ -521,6 +548,7 @@ async function dispatchUserTableOperation(
     case 'query_rows': {
       const tableId = requireTableId(args)
       if (typeof tableId !== 'string') return tableId
+      const sort = sortSpecFromQueryOrder(args.order)
       const result = await executeCopilotTableUseCase(
         toolContext,
         queryTableRows,
@@ -528,6 +556,7 @@ async function dispatchUserTableOperation(
           tableId,
           assertedWorkspaceId: workspaceId,
           ...(isRecordLike(args.filter) ? { predicate: args.filter as TablePredicate } : {}),
+          ...(sort ? { sort } : {}),
           ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
           ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
           includeTotal: true,

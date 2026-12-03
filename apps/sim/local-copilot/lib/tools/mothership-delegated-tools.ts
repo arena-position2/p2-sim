@@ -603,7 +603,14 @@ export async function executeMothershipDelegatedTool(
     billingEntityType: ctx.billingAttribution?.billingEntity.type ?? null,
     workspaceId: ctx.workspaceId,
   })
-  const { executeTool } = await import('@/lib/mothership/tool-executor/executor')
+  const { executeTool, hasHandler } = await import('@/lib/mothership/tool-executor/executor')
+  if (!hasHandler(serverToolName)) {
+    const { unavailableLocalCopilotToolMessage } = await import(
+      '@/local-copilot/lib/tools/remaining-delegated-stubs'
+    )
+    const message = unavailableLocalCopilotToolMessage(toolName)
+    return { toolName, success: false, error: message, result: { error: message } }
+  }
   // Always execute under the Cloud/handler id (run_function, save_upload, …)
   // while keeping the Arena leaf name on the tool result for the model.
   let result = await executeTool(
