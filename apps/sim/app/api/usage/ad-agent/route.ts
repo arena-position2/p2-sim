@@ -1,6 +1,7 @@
 import { db } from '@sim/db'
 import {
   chat,
+  usageLog,
   user,
   workflow,
   workflowExecutionLogs,
@@ -17,9 +18,12 @@ import {
   toBillingContext,
 } from '@/lib/billing/core/billing-attribution'
 import { recordUsage, stableEventKey } from '@/lib/billing/core/usage-log'
+import { checkAndBillPayerOverageThreshold } from '@/lib/billing/threshold-billing'
 import { isAdCreativeAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import { hasAgentEmailAccess } from '@/lib/chat/agent-email-access'
+import { isBillingEnabled } from '@/lib/core/config/env-flags'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import { acquireAdvisoryXactLock } from '@/lib/db/advisory-locks'
 import { getFalApiKey } from '@/lib/media/falai'
 import { checkInternalApiKey, createUnauthorizedResponse } from '@/lib/mothership/request/http'
 import { FALAI_HOSTED_KEY_MARKUP_MULTIPLIER, getFalAICostMetadata } from '@/lib/tools/falai-pricing'
@@ -61,8 +65,14 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
  * Records one Fal call from the Ad Creative app into usage_log attributed to the
  * Ad Generator workflow in Generic Agents. Execution ids are `ad-agent:<requestId>`
  * so Arena Usage rolls Ad Gen under By Agent (Ad Gen only; other agents unchanged).
- * Creates a matching workflow_execution_logs row. Auth is `x-api-key: INTERNAL_API_SECRET`.
- * A repeated request id writes nothing again.
+ * Auth is `x-api-key: INTERNAL_API_SECRET`.
+ *
+ * Follows the workflow completion path: one execution row and its ledger row are
+ * written together, `cost_total` is set to the ledger sum for that execution, and
+ * the payer's overage threshold is checked afterwards. Each image is a new
+ * execution, so a user's total grows by one row per image. A repeated request id
+ * adds no second charge, and fills in the ledger row when only the execution row
+ * exists.
  */
 export const POST = withRouteHandler(async (request: NextRequest) => {
   const auth = checkInternalApiKey(request)
@@ -130,79 +140,115 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     const executionActor = { actorUserId: person.id, actorType: 'user' as const }
 
     const stateSnapshotId = await ensureAdAgentSnapshot(attribution.workflowId)
-    // Dev DBs may lack workflow_execution_logs_execution_id_unique, so
-    // ON CONFLICT (execution_id) raises 42P10. Select-then-insert stays
-    // idempotent for the same Fal request without requiring that index.
-    const [existingExecution] = await db
-      .select({ id: workflowExecutionLogs.id })
-      .from(workflowExecutionLogs)
-      .where(eq(workflowExecutionLogs.executionId, executionId))
-      .limit(1)
-    if (!existingExecution) {
-      await db.insert(workflowExecutionLogs).values({
-        id: generateId(),
-        workflowId: attribution.workflowId,
-        workspaceId: attribution.workspaceId,
-        executionId,
-        stateSnapshotId,
-        level: 'info',
-        status: 'completed',
-        trigger: 'api',
-        startedAt: now,
-        endedAt: now,
-        totalDurationMs: 0,
-        executionData: {
-          source: 'ad-agent',
-          endpointId,
-          requestId,
-          email,
-        },
-        costTotal: cost.toString(),
-        userId: person.id,
-        actorUserId: executionActor.actorUserId,
-        actorType: executionActor.actorType,
-        chatId: attribution.chatId,
-        rootExecutionId: executionId,
-        initialInput: endpointId,
-      })
-    }
 
-    await recordUsage({
-      userId: person.id,
-      workspaceId: attribution.workspaceId,
-      workflowId: attribution.workflowId,
-      executionId,
-      billingEntity,
-      billingPeriod,
-      executionActor,
-      entries: [
-        {
-          category: 'tool',
-          source: 'workflow',
-          description: endpointId,
-          cost,
-          rawCost,
-          toolId: endpointId,
-          toolName: endpointId,
-          provider: 'falai',
-          vendor: 'Fal',
-          eventKey: stableEventKey({ source: 'ad-agent', requestId }),
-          pricingSnapshot: {
-            tool: endpointId,
-            multiplier: FALAI_HOSTED_KEY_MARKUP_MULTIPLIER,
-            pricingSource: 'hosted-key',
-            capturedAt: new Date().toISOString(),
-          },
-          metadata: {
-            requestId,
+    // The execution row and its ledger row commit together, the way a workflow
+    // run's completion does, so a failed ledger write can never leave a run that
+    // shows a cost but charged nobody.
+    await db.transaction(async (tx) => {
+      // Serializes repeats of the same Fal request. Dev DBs may lack
+      // workflow_execution_logs_execution_id_unique, so the row is guarded by
+      // this lock and a select instead of ON CONFLICT (execution_id).
+      await acquireAdvisoryXactLock(tx, 'ad_agent_usage', executionId)
+
+      const [existingExecution] = await tx
+        .select({ id: workflowExecutionLogs.id })
+        .from(workflowExecutionLogs)
+        .where(eq(workflowExecutionLogs.executionId, executionId))
+        .limit(1)
+      if (!existingExecution) {
+        await tx.insert(workflowExecutionLogs).values({
+          id: generateId(),
+          workflowId: attribution.workflowId,
+          workspaceId: attribution.workspaceId,
+          executionId,
+          stateSnapshotId,
+          level: 'info',
+          status: 'completed',
+          trigger: 'api',
+          startedAt: now,
+          endedAt: now,
+          totalDurationMs: 0,
+          executionData: {
+            source: 'ad-agent',
             endpointId,
-            pricingSource: pricing.source,
+            requestId,
             email,
-            attributedFrom: 'ad-agent',
           },
-        },
-      ],
+          costTotal: cost.toString(),
+          userId: person.id,
+          actorUserId: executionActor.actorUserId,
+          actorType: executionActor.actorType,
+          chatId: attribution.chatId,
+          rootExecutionId: executionId,
+          initialInput: endpointId,
+        })
+      }
+
+      await recordUsage({
+        tx,
+        userId: person.id,
+        workspaceId: attribution.workspaceId,
+        workflowId: attribution.workflowId,
+        executionId,
+        billingEntity,
+        billingPeriod,
+        executionActor,
+        entries: [
+          {
+            category: 'tool',
+            source: 'workflow',
+            description: endpointId,
+            cost,
+            rawCost,
+            toolId: endpointId,
+            toolName: endpointId,
+            provider: 'falai',
+            vendor: 'Fal',
+            eventKey: stableEventKey({ source: 'ad-agent', requestId }),
+            pricingSnapshot: {
+              tool: endpointId,
+              multiplier: FALAI_HOSTED_KEY_MARKUP_MULTIPLIER,
+              pricingSource: 'hosted-key',
+              capturedAt: new Date().toISOString(),
+            },
+            metadata: {
+              requestId,
+              endpointId,
+              pricingSource: pricing.source,
+              email,
+              attributedFrom: 'ad-agent',
+            },
+          },
+        ],
+      })
+
+      // Same invariant every workflow run keeps: cost_total equals the sum of the
+      // execution's usage_log rows, including any usage-log cost multiplier.
+      const [ledger] = await tx
+        .select({ total: sql<string>`COALESCE(SUM(${usageLog.cost}), 0)` })
+        .from(usageLog)
+        .where(and(eq(usageLog.executionId, executionId), eq(usageLog.source, 'workflow')))
+      await tx
+        .update(workflowExecutionLogs)
+        .set({ costTotal: ledger?.total ?? cost.toString() })
+        .where(eq(workflowExecutionLogs.executionId, executionId))
     })
+
+    // The organization step every other usage writer runs after its ledger write.
+    // The charge is already committed, so a settlement failure is logged and the
+    // next usage write for this payer settles it.
+    if (isBillingEnabled) {
+      try {
+        await checkAndBillPayerOverageThreshold(billingEntity)
+      } catch (error) {
+        logger.error('Overage threshold check failed after ad-agent usage was recorded', {
+          email,
+          requestId,
+          billingEntity,
+          error,
+        })
+      }
+    }
 
     return NextResponse.json({
       ok: true,
