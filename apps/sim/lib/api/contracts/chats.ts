@@ -93,6 +93,12 @@ export const createChatBodySchema = z.object({
   authType: chatAuthTypeSchema.default('public'),
   password: chatDeploymentPasswordSchema.optional(),
   allowedEmails: z.array(z.string()).optional().default([]),
+  /** Generic-agents: emails/domains for "Show to specific users". */
+  specificUsers: z.array(z.string()).optional().default([]),
+  /** Generic-agents audience: true = show to all users. */
+  showToAllUsers: z.boolean().optional().default(true),
+  /** Generic-agents visibility: true = private (request-access / disabled until allowed). */
+  private: z.boolean().optional().default(false),
   outputConfigs: z.array(chatOutputConfigSchema).optional().default([]),
   deploymentType: chatDeploymentTypeSchema.optional().default('chat'),
   redirectUrl: chatRedirectUrlSchema.optional(),
@@ -117,6 +123,9 @@ export const updateChatBodySchema = z.object({
   authType: chatAuthTypeSchema.optional(),
   password: chatDeploymentPasswordSchema.optional(),
   allowedEmails: z.array(z.string()).optional(),
+  specificUsers: z.array(z.string()).optional(),
+  showToAllUsers: z.boolean().optional(),
+  private: z.boolean().optional(),
   outputConfigs: z.array(chatOutputConfigSchema).optional(),
   deploymentType: chatDeploymentTypeSchema.optional(),
   redirectUrl: chatRedirectUrlSchema.optional(),

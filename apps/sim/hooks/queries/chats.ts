@@ -199,6 +199,12 @@ export interface ChatFormData {
   authType: AuthType
   password: string
   emails: string[]
+  /** Generic-agents: emails/domains for "Show to specific users". */
+  specificUsers: string[]
+  /** Generic-agents audience: true = show to all users. */
+  showToAllUsers: boolean
+  /** Generic-agents visibility: true = private. */
+  private: boolean
   welcomeMessage: string
   goldenQueries: string[]
   selectedOutputBlocks: string[]
@@ -264,6 +270,39 @@ function parseOutputConfigs(selectedOutputBlocks: string[]): OutputConfig[] {
 }
 
 /**
+ * Arena: map the active audience/visibility onto persisted columns for this save.
+ * Old mode lists are wiped so the new access config fully replaces the previous one.
+ *
+ * - show-all + public  → allowedEmails [], specificUsers []
+ * - show-all + private → allowedEmails from emails, specificUsers [] (old specific users wiped)
+ * - specific + public  → both from specificUsers (dual-write)
+ * - specific + private → allowedEmails [], specificUsers from draft
+ * Non-generic (show-all + public defaults with email/SSO auth) keeps upstream emails behavior.
+ */
+function resolveAccessListsForSave(formData: ChatFormData): {
+  allowedEmails: string[]
+  specificUsers: string[]
+} {
+  if (!formData.showToAllUsers) {
+    if (formData.private) {
+      return { allowedEmails: [], specificUsers: formData.specificUsers }
+    }
+    return {
+      allowedEmails: formData.specificUsers,
+      specificUsers: formData.specificUsers,
+    }
+  }
+
+  if (formData.private) {
+    return { allowedEmails: formData.emails, specificUsers: [] }
+  }
+
+  const allowedEmails =
+    formData.authType === 'email' || formData.authType === 'sso' ? formData.emails : []
+  return { allowedEmails, specificUsers: [] }
+}
+
+/**
  * Build chat payload from form data
  */
 function buildChatPayload(
@@ -273,6 +312,7 @@ function buildChatPayload(
 ): CreateChatBody {
   const outputConfigs =
     formData.deploymentType === 'app' ? [] : parseOutputConfigs(formData.selectedOutputBlocks)
+  const { allowedEmails, specificUsers } = resolveAccessListsForSave(formData)
 
   return {
     workflowId,
@@ -288,8 +328,10 @@ function buildChatPayload(
     },
     authType: formData.authType,
     password: formData.authType === 'password' ? formData.password : undefined,
-    allowedEmails:
-      formData.authType === 'email' || formData.authType === 'sso' ? formData.emails : [],
+    allowedEmails,
+    specificUsers,
+    showToAllUsers: formData.showToAllUsers,
+    private: formData.private,
     outputConfigs,
     deploymentType: formData.deploymentType,
     ...(formData.deploymentType === 'app' && formData.redirectUrl.trim()

@@ -50,6 +50,9 @@ export interface DeployWorkflowChatInput {
   authType?: ChatAuthType
   password?: string | null
   allowedEmails?: string[]
+  specificUsers?: string[]
+  showToAllUsers?: boolean
+  private?: boolean
   outputConfigs?: unknown[]
   deploymentType?: ChatDeploymentType
   redirectUrl?: string
@@ -117,6 +120,10 @@ export const deployWorkflowChat = defineAuthorizedWorkflowUseCase({
     const authType = input.authType ?? (existingDeployment?.authType as ChatAuthType) ?? 'public'
     const allowedEmails =
       input.allowedEmails ?? (existingDeployment?.allowedEmails as string[] | null) ?? []
+    const specificUsers =
+      input.specificUsers ?? (existingDeployment?.specificUsers as string[] | null) ?? []
+    const showToAllUsers = input.showToAllUsers ?? existingDeployment?.showToAllUsers ?? true
+    const isPrivate = input.private ?? existingDeployment?.private ?? false
     const outputConfigs =
       parseChatOutputConfigs(input.outputConfigs) ??
       (existingDeployment?.outputConfigs as ChatOutputConfig[] | null) ??
@@ -155,13 +162,30 @@ export const deployWorkflowChat = defineAuthorizedWorkflowUseCase({
      * login form has nothing to match, so the deployment fails closed for
      * everyone. Enforced here rather than at the HTTP boundary because the
      * Copilot tool reaches this use case without one.
+     *
+     * Exception: generic-agents "specific users + private" stores the audience
+     * in `specificUsers` and leaves `allowedEmails` empty until request-access
+     * approval adds the viewer.
      */
-    if ((authType === 'email' || authType === 'sso') && allowedEmails.length === 0) {
+    const allowsEmptyAllowlistForSpecificPrivate =
+      !showToAllUsers && isPrivate && specificUsers.length > 0
+    if (
+      (authType === 'email' || authType === 'sso') &&
+      allowedEmails.length === 0 &&
+      !allowsEmptyAllowlistForSpecificPrivate
+    ) {
       throw new OrchestrationError(
         'validation',
         authType === 'email'
           ? 'At least one email or domain is required when using email access control'
           : 'At least one email or domain is required when using SSO access control'
+      )
+    }
+
+    if (!showToAllUsers && specificUsers.length === 0) {
+      throw new OrchestrationError(
+        'validation',
+        'At least one email or domain is required when showing to specific users'
       )
     }
 
@@ -187,6 +211,9 @@ export const deployWorkflowChat = defineAuthorizedWorkflowUseCase({
       authType,
       password: input.password,
       allowedEmails,
+      specificUsers,
+      showToAllUsers,
+      private: isPrivate,
       outputConfigs,
       department,
       deploymentType,

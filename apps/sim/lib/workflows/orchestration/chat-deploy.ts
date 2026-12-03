@@ -33,6 +33,9 @@ export interface ChatDeployPayload {
   authType?: 'public' | 'password' | 'email' | 'sso'
   password?: string | null
   allowedEmails?: string[]
+  specificUsers?: string[]
+  showToAllUsers?: boolean
+  private?: boolean
   outputConfigs?: Array<{ blockId: string; path: string }>
   deploymentType?: 'chat' | 'app'
   redirectUrl?: string | null
@@ -134,6 +137,10 @@ export async function performChatDeploy(
     params.description !== undefined ? params.description : (existingDeployment?.description ?? '')
   const allowedEmails =
     params.allowedEmails ?? (existingDeployment?.allowedEmails as string[] | null) ?? []
+  const specificUsers =
+    params.specificUsers ?? (existingDeployment?.specificUsers as string[] | null) ?? []
+  const showToAllUsers = params.showToAllUsers ?? existingDeployment?.showToAllUsers ?? true
+  const isPrivate = params.private ?? existingDeployment?.private ?? false
   const outputConfigs =
     params.outputConfigs ??
     (existingDeployment?.outputConfigs as Array<{ blockId: string; path: string }> | null) ??
@@ -292,6 +299,9 @@ export async function performChatDeploy(
         authType,
         password: passwordToStore,
         allowedEmails: authType === 'email' || authType === 'sso' ? allowedEmails : [],
+        specificUsers,
+        showToAllUsers,
+        private: isPrivate,
         outputConfigs,
         deploymentType,
         redirectUrl: redirectUrlValue,
@@ -323,6 +333,9 @@ export async function performChatDeploy(
       authType,
       password: encryptedPassword,
       allowedEmails: authType === 'email' || authType === 'sso' ? allowedEmails : [],
+      specificUsers,
+      showToAllUsers,
+      private: isPrivate,
       outputConfigs,
       deploymentType,
       redirectUrl: redirectUrlValue,
