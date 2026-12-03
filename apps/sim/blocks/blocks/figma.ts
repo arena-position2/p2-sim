@@ -1,6 +1,22 @@
 import { FigmaIcon } from '@/components/icons'
 import type { BlockConfig, SubBlockType } from '@/blocks/types'
 
+/** Operations that can identify their file, and node, from a pasted Figma link. */
+const FIGMA_URL_OPERATIONS = ['figma_get_file', 'figma_get_file_nodes', 'figma_get_file_images']
+
+/** Operations that only accept a file key. */
+const FILE_KEY_ONLY_OPERATIONS = [
+  'figma_convert',
+  'figma_to_html_ai',
+  'figma_get_comments',
+  'figma_post_comment',
+  'figma_delete_comment',
+]
+
+function hasFigmaUrl(values?: Record<string, unknown>): boolean {
+  return typeof values?.figmaUrl === 'string' && values.figmaUrl.trim().length > 0
+}
+
 export const FigmaBlock: BlockConfig = {
   type: 'figma',
   name: 'Figma',
@@ -114,6 +130,15 @@ export const FigmaBlock: BlockConfig = {
       description: 'Additional text information to guide the design generation',
       condition: { field: 'operation', value: 'figma_create' },
     },
+    {
+      id: 'figmaUrl',
+      title: 'Figma URL',
+      type: 'short-input',
+      placeholder: 'https://www.figma.com/design/abc123/My-Design?node-id=1-23',
+      description:
+        'Paste a Figma link. The file and the layer it points at are read from the link, so File Key and Node IDs can be left empty.',
+      condition: { field: 'operation', value: FIGMA_URL_OPERATIONS },
+    },
     // Convert to Code parameters
     {
       id: 'fileKey',
@@ -122,18 +147,14 @@ export const FigmaBlock: BlockConfig = {
       placeholder: 'e.g., abc123def456',
       condition: {
         field: 'operation',
-        value: [
-          'figma_convert',
-          'figma_to_html_ai',
-          'figma_get_comments',
-          'figma_post_comment',
-          'figma_delete_comment',
-          'figma_get_file',
-          'figma_get_file_nodes',
-          'figma_get_file_images',
-        ],
+        value: [...FILE_KEY_ONLY_OPERATIONS, ...FIGMA_URL_OPERATIONS],
       },
-      required: true,
+      required: (values) => ({
+        field: 'operation',
+        value: hasFigmaUrl(values)
+          ? FILE_KEY_ONLY_OPERATIONS
+          : [...FILE_KEY_ONLY_OPERATIONS, ...FIGMA_URL_OPERATIONS],
+      }),
     },
     {
       id: 'nodeId',
@@ -238,7 +259,10 @@ export const FigmaBlock: BlockConfig = {
         field: 'operation',
         value: ['figma_get_file_nodes', 'figma_get_file_images'],
       },
-      required: true,
+      required: (values) => ({
+        field: 'operation',
+        value: hasFigmaUrl(values) ? [] : ['figma_get_file_nodes', 'figma_get_file_images'],
+      }),
     },
     {
       id: 'format',
@@ -311,6 +335,7 @@ export const FigmaBlock: BlockConfig = {
     operation: { type: 'string', description: 'Operation to perform' },
     name: { type: 'string', description: 'File name' },
     description: { type: 'string', description: 'File description' },
+    figmaUrl: { type: 'string', description: 'Figma file, design, prototype, or board link' },
     fileKey: { type: 'string', description: 'Figma file key' },
     nodeId: { type: 'string', description: 'Node ID' },
     outputFormat: { type: 'string', description: 'Output format for conversion' },

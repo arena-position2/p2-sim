@@ -1,16 +1,24 @@
 import type { ToolConfig } from '@/tools/types'
 import type { GetFileParams, GetFileResponse } from './types'
+import { formatFigmaDesignContent, normalizeNodeIds, resolveFigmaTarget } from './utils'
 
 export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
   id: 'get_file',
   name: 'Get Figma File',
-  description: 'Retrieve a Figma file and its contents',
+  description: 'Retrieve a Figma file and its contents from a Figma link or file key',
   version: '1.0.0',
   params: {
+    figmaUrl: {
+      type: 'string',
+      description:
+        'Figma file, design, prototype, or board link. The file key is read from it and the whole file is returned',
+      required: false,
+      visibility: 'user-or-llm',
+    },
     fileKey: {
       type: 'string',
-      description: 'Figma file key',
-      required: true,
+      description: 'Figma file key. Not needed when figmaUrl is provided',
+      required: false,
       visibility: 'user-or-llm',
     },
     version: {
@@ -52,23 +60,27 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
   },
   request: {
     url: (params) => {
+      const { fileKey } = resolveFigmaTarget(params)
+      // Only explicit node IDs narrow the file; the node a link points at does not.
+      const ids = normalizeNodeIds(params.ids)
+
       const queryParams = new URLSearchParams()
       if (params.version) queryParams.append('version', params.version)
-      if (params.ids && params.ids.length > 0) queryParams.append('ids', params.ids.join(','))
+      if (ids.length > 0) queryParams.append('ids', ids.join(','))
       if (params.depth) queryParams.append('depth', params.depth.toString())
       if (params.geometry) queryParams.append('geometry', params.geometry)
       if (params.plugin_data) queryParams.append('plugin_data', params.plugin_data)
       if (params.branch_data !== undefined)
         queryParams.append('branch_data', params.branch_data.toString())
 
-      return `https://api.figma.com/v1/files/${params.fileKey}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`
+      return `https://api.figma.com/v1/files/${fileKey}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`
     },
     method: 'GET',
     headers: () => ({
       'X-Figma-Token': process.env.FIGMA_API_KEY || '',
     }),
   },
-  transformResponse: async (response) => {
+  transformResponse: async (response, params) => {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}))
       throw new Error(
@@ -79,14 +91,18 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
     }
 
     const data = await response.json()
+    const fileKey = params ? resolveFigmaTarget(params).fileKey : ''
 
     return {
       success: true,
       output: {
-        content: `Successfully retrieved Figma file "${data.name}"`,
+        content: formatFigmaDesignContent(
+          `Successfully retrieved Figma file "${data.name}"`,
+          data.document ? [data.document] : []
+        ),
         metadata: {
           file: {
-            key: data.key,
+            key: data.key || fileKey,
             name: data.name,
             lastModified: data.lastModified,
             thumbnailUrl: data.thumbnailUrl || '',
@@ -103,7 +119,8 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
   outputs: {
     content: {
       type: 'string',
-      description: 'File data and summary',
+      description:
+        'Summary line followed by a layer outline of the file: each layer with its size, text, typography, and colors',
     },
     metadata: {
       type: 'object',
