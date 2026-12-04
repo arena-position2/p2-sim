@@ -491,6 +491,17 @@ export function proxy(request: NextRequest) {
     return track(request, response)
   }
 
+  // `/app-builder/*` is the app builder POC: it spends the server's Anthropic key, so it needs a session.
+  if (url.pathname.startsWith('/app-builder')) {
+    if (!hasActiveSession) {
+      return track(request, redirectUnauthenticated(request))
+    }
+    const response = NextResponse.next()
+    response.headers.set('Content-Security-Policy', generateRuntimeCSP())
+    response.headers.set('X-Content-Type-Options', 'nosniff')
+    return track(request, response)
+  }
+
   // Arena redirect SSO callback / error — no Better Auth session yet
   if (url.pathname === '/auth/arena-sso-callback' || url.pathname === '/auth/arena-sso-error') {
     return track(request, NextResponse.next())
@@ -563,6 +574,7 @@ export const config = {
     '/w', // Legacy /w redirect
     '/w/:path*', // Legacy /w/* redirects
     '/workspace/:path*', // New workspace routes
+    '/app-builder/:path*', // App builder POC (session-gated)
     '/home', // App entry
     '/o', // Organization surface
     '/o/:path*',

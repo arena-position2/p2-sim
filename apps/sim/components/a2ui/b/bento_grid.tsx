@@ -1,0 +1,113 @@
+"use client";
+
+import { AtomIcon } from "../shared/icon";
+import { ChildGrid } from "../shared/layout";
+import { AtomCard, AtomTitle, clamp, color, EmptyNote, itemsOf, num, pick, rec, Rich, seriesColor, text, type AtomProps } from "../shared";
+
+const GRID_COLS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-1 sm:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-2 md:grid-cols-3",
+  4: "grid-cols-1 sm:grid-cols-2 md:grid-cols-4",
+};
+
+const COL_SPAN: Record<number, string> = {
+  1: "",
+  2: "sm:col-span-2",
+  3: "sm:col-span-2 md:col-span-3",
+  4: "sm:col-span-2 md:col-span-4",
+};
+
+export default function BentoGrid({ props, emit, children }: AtomProps<"bento_grid">) {
+  const raw = rec(props);
+  const heading = pick(raw, "heading", "title");
+  const cols = clamp(Math.round(num(props.columns ?? raw.cols, 3)), 1, 4);
+  const tiles = itemsOf(raw, "tiles", "items");
+
+  if (!tiles.length && children) {
+    return (
+      <section className="min-w-0">
+        {heading ? <AtomTitle className="mb-3 text-[17px]">{heading}</AtomTitle> : null}
+        <ChildGrid options={{ layout: "bento", cols, spans: raw.spans, rowHeight: raw.row_height, gap: "0.75rem" }}>
+          {children}
+        </ChildGrid>
+      </section>
+    );
+  }
+
+  if (!tiles.length) {
+    return (
+      <AtomCard title={heading || undefined}>
+        <EmptyNote>No bento tiles provided.</EmptyNote>
+      </AtomCard>
+    );
+  }
+
+  return (
+    <section className="min-w-0">
+      {heading ? <AtomTitle className="mb-3 text-[17px]">{heading}</AtomTitle> : null}
+      <div className={`grid gap-3 ${GRID_COLS[cols] ?? GRID_COLS[3]}`}>
+        {tiles.map((tile, index) => {
+          const title = pick(tile, "title", "label", "name");
+          const subtitle = pick(tile, "subtitle", "description", "body", "text");
+          const icon = pick(tile, "icon", "emoji");
+          const span = clamp(Math.round(num(tile.span, 1)), 1, cols);
+          const accent = color(tile.color ?? tile.color_scheme, seriesColor(index));
+          const bg = tile.background ? color(tile.background, "") : "";
+          const badge = text(tile.badge ?? tile.tag);
+
+          return (
+            <article
+              key={`${title}-${index}`}
+              onClick={() => emit("press")}
+              className={`aurora-g flex min-w-0 flex-col justify-between gap-2 !rounded-2xl border p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5 ${COL_SPAN[span] ?? ""}`}
+              style={{
+                background: bg
+                  ? `color-mix(in srgb, ${bg} 18%, var(--aurora-glass2))`
+                  : `color-mix(in srgb, ${accent} 8%, var(--aurora-glass2))`,
+                borderColor: `color-mix(in srgb, ${accent} 28%, var(--aurora-line))`,
+              }}
+            >
+              <div className="min-w-0">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  {icon ? (
+                    <span
+                      className="inline-flex size-9 items-center justify-center rounded-xl border"
+                      style={{
+                        background: `color-mix(in srgb, ${accent} 14%, var(--aurora-panel))`,
+                        borderColor: `color-mix(in srgb, ${accent} 28%, var(--aurora-line))`,
+                        color: accent,
+                      }}
+                    >
+                      <AtomIcon name={icon} size={20} />
+                    </span>
+                  ) : null}
+                  {badge ? (
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        background: `color-mix(in srgb, ${accent} 16%, transparent)`,
+                        color: accent,
+                      }}
+                    >
+                      {badge}
+                    </span>
+                  ) : null}
+                </div>
+                {title ? (
+                  <h4 className={`font-semibold leading-snug text-[var(--aurora-text)] ${span > 1 ? "text-[16px]" : "text-[14px]"}`}>
+                    {title}
+                  </h4>
+                ) : null}
+                {subtitle ? (
+                  <Rich value={subtitle} className="mt-1 text-[13px] leading-relaxed text-[var(--aurora-text2)]" />
+                ) : null}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {children ? <div className="mt-3">{children}</div> : null}
+    </section>
+  );
+}

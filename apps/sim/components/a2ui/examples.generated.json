@@ -1,0 +1,3370 @@
+{
+ "abbr_tooltip": {
+  "text": "A concise description of the content.",
+  "title": "Abbr Tooltip"
+ },
+ "accordion_item": {
+  "header": "Section Header",
+  "content": "A concise description of the content."
+ },
+ "achievement_badge": {
+  "title": "Achievement Badge"
+ },
+ "action_items": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "action_required_card": {
+  "title": "Action Required Card",
+  "description": "A concise description of the content.",
+  "action_label": "Action label",
+  "action_url": "https://example.com"
+ },
+ "actual_vs_estimate": {
+  "label": "Actual Vs Estimate",
+  "actual": 1,
+  "estimate": 1
+ },
+ "adsb_feed": {},
+ "agenda_block": {
+  "slots": [
+   {
+    "time": "09:00",
+    "title": "Opening keynote"
+   },
+   {
+    "time": "10:00",
+    "title": "Workshop A"
+   }
+  ]
+ },
+ "agent_sketchpad": {},
+ "ai_build_trace": {},
+ "airspace_command_deck": {},
+ "alert_banner": {
+  "text": "A concise description of the content.",
+  "variant": "primary"
+ },
+ "ambient_gradient": {},
+ "anchor_list": {},
+ "animated_beam": {
+  "from_label": "From label",
+  "to_label": "To label"
+ },
+ "animated_border": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ],
+  "content": "A concise description of the content."
+ },
+ "animated_border_card": {
+  "body": "A concise description of the content."
+ },
+ "animated_counter": {},
+ "annotated_code": {
+  "language": "json",
+  "code": "{\"type\": \"example\"}",
+  "annotations": 1
+ },
+ "annotation_highlight": {
+  "text": "A concise description of the content.",
+  "notes": [
+   {
+    "text": "Important annotation",
+    "range": "line 5"
+   }
+  ]
+ },
+ "api_param_table": {},
+ "api_reference": {
+  "name": "Api Reference",
+  "kind": 1,
+  "description": "A concise description of the content."
+ },
+ "arc_diagram": {},
+ "article_hero": {
+  "title": "Article Hero",
+  "image_url": "https://example.com"
+ },
+ "article_series_nav": {
+  "series_id": "Series id",
+  "current_part": 2
+ },
+ "atom_anatomy": {
+  "schema": "{\"type\": \"example\", \"value\": \"1,234\"}"
+ },
+ "audio_link": {
+  "audio_url": "https://example.com",
+  "label": "Audio Link",
+  "icon_type": "star"
+ },
+ "audio_player": {
+  "audio_url": "https://example.com",
+  "title": "Audio Player",
+  "autoplay": true,
+  "loop": true
+ },
+ "aurora_background": {},
+ "author_bio_card": {
+  "name": "Author Bio Card",
+  "avatar_url": "https://example.com",
+  "bio": "Short author biography goes here."
+ },
+ "avatar_group": {
+  "avatars": [
+   {
+    "src": "https://example.com/image.png",
+    "name": "Alice"
+   },
+   {
+    "src": "https://example.com/image.png",
+    "name": "Bob"
+   }
+  ],
+  "total_count": 5,
+  "label": "Avatar Group"
+ },
+ "back_button": {},
+ "badge": {
+  "text": "New"
+ },
+ "badge_group": {},
+ "badge_showcase": {
+  "badges": [
+   {
+    "label": "TypeScript",
+    "color": "#3178c6"
+   },
+   {
+    "label": "React",
+    "color": "#61dafb"
+   },
+   {
+    "label": "A2UI",
+    "color": "#6366f1"
+   }
+  ]
+ },
+ "balance_header": {
+  "label": "Total balance",
+  "amount": "1,24,380.50",
+  "currency": "INR",
+  "change": "+₹2,140 this month",
+  "change_tone": "success",
+  "hidden": false
+ },
+ "before_after": {
+  "language": "json",
+  "before": "// example code",
+  "after": "// example code"
+ },
+ "before_after_stack": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ],
+  "result": "Improved"
+ },
+ "benchmark_comparison": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "bento_grid": {},
+ "big_reveal": {
+  "text": "A concise description of the content."
+ },
+ "block_robot": {},
+ "block_rocket": {},
+ "blockquote": {
+  "text": "A concise description of the content."
+ },
+ "blockquote_with_avatar": {
+  "quote": "The vocabulary IS the discovery layer.",
+  "author_name": "Author Name"
+ },
+ "blur_fade_in": {},
+ "body": {
+  "text": "A concise description of the content."
+ },
+ "bottom_sheet": {
+  "title": "Choose a ride",
+  "subtitle": "3 options nearby",
+  "expanded": false,
+  "peek": 180
+ },
+ "bottom_tab_bar": {
+  "items": [
+   {
+    "label": "Home",
+    "icon": "house",
+    "value": "home"
+   },
+   {
+    "label": "Search",
+    "icon": "search",
+    "value": "search"
+   },
+   {
+    "label": "Reels",
+    "icon": "film",
+    "value": "reels"
+   },
+   {
+    "label": "Profile",
+    "icon": "user",
+    "value": "profile",
+    "badge": "2"
+   }
+  ],
+  "value": "home"
+ },
+ "box_plot": {},
+ "breadcrumb": {
+  "items": true
+ },
+ "brevet_timeline": {
+  "events": [
+   {
+    "date": "2025",
+    "title": "Launch",
+    "body": "First release."
+   },
+   {
+    "date": "2026",
+    "title": "Today",
+    "body": "Still growing."
+   }
+  ]
+ },
+ "brick_build_3d": {},
+ "bullet_list": {},
+ "buy_box": {
+  "title": "Wireless Headphones",
+  "price": "₹3,499",
+  "compare_at_price": "₹4,999",
+  "delivery": "Free delivery by Thu, 6 Dec",
+  "stock_label": "In stock",
+  "quantity": 1,
+  "max": 10,
+  "primary_label": "Buy now",
+  "secondary_label": "Save for later"
+ },
+ "calendar_today": {},
+ "calendar_upcoming": {},
+ "calibration_plot": {},
+ "call_mood_board": {
+  "moods": 1,
+  "themes": [
+   {
+    "label": "Positive",
+    "count": 42
+   },
+   {
+    "label": "Neutral",
+    "count": 18
+   },
+   {
+    "label": "Negative",
+    "count": 7
+   }
+  ]
+ },
+ "callout": {
+  "kind": "info",
+  "text": "A concise description of the content."
+ },
+ "candlestick_chart": {
+  "dates": [],
+  "open": 1,
+  "high": 1,
+  "low": 1,
+  "close": 1
+ },
+ "canvas_plexus": {},
+ "capability_checklist": {
+  "capability_names": [
+   "Vision",
+   "Code execution",
+   "Web search"
+  ],
+  "items": [
+   {
+    "label": "First item"
+   },
+   {
+    "label": "Second item"
+   }
+  ]
+ },
+ "card_stack": {
+  "cards": [
+   {
+    "title": "Card 1",
+    "body": "First card content."
+   },
+   {
+    "title": "Card 2",
+    "body": "Second card content."
+   }
+  ]
+ },
+ "carousel": {},
+ "cart_line": {
+  "title": "Wireless Headphones",
+  "variant": "Black",
+  "unit_price": "₹3,499",
+  "quantity": 1,
+  "line_total": "₹3,499",
+  "image_url": "https://picsum.photos/id/160/200/200"
+ },
+ "case_study_card": {
+  "title": "Case Study Card",
+  "situation": "A startup facing rapid growth challenges."
+ },
+ "category_tile": {
+  "icon": "headphones",
+  "label": "Electronics",
+  "count": "120",
+  "page": "products",
+  "category": "electronics"
+ },
+ "caution_block": {
+  "message": "Your action was completed successfully."
+ },
+ "certification_card": {
+  "course": "A2UI Fundamentals"
+ },
+ "changed_mind": {
+  "before": "// example code",
+  "after": "// example code"
+ },
+ "changelog_entry": {
+  "version": "1.2.0",
+  "date": "2026-06-28",
+  "changes": [
+   {
+    "type": "added",
+    "text": "New feature added"
+   },
+   {
+    "type": "fixed",
+    "text": "Bug fix applied"
+   }
+  ]
+ },
+ "chartjs_bar": {
+  "labels": [
+   "Category A",
+   "Category B",
+   "Category C",
+   "Category D"
+  ],
+  "show_values": true,
+  "value_format": "Value format",
+  "y_format": "Y format",
+  "y_range": 75,
+  "y_reverse": true
+ },
+ "chartjs_line": {
+  "labels": [
+   "Category A",
+   "Category B",
+   "Category C",
+   "Category D"
+  ],
+  "datasets": [
+   {
+    "label": "Dataset A",
+    "data": [
+     65,
+     59,
+     80,
+     72
+    ]
+   },
+   {
+    "label": "Dataset B",
+    "data": [
+     28,
+     48,
+     40,
+     55
+    ]
+   }
+  ]
+ },
+ "chartjs_pie": {
+  "data": [
+   {
+    "label": "Category A",
+    "value": 40
+   },
+   {
+    "label": "Category B",
+    "value": 35
+   },
+   {
+    "label": "Category C",
+    "value": 25
+   }
+  ]
+ },
+ "chat_sequence": {},
+ "checklist_interactive": {
+  "items": 1
+ },
+ "chip_group": {
+  "chips": true
+ },
+ "choicebox_group": {
+  "name": "Choicebox Group",
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "chord_diagram": {
+  "groups": 1,
+  "matrix": 1
+ },
+ "choropleth_map": {
+  "region_set": "Region set",
+  "values": 1
+ },
+ "circle_pack": {},
+ "cli_command": {
+  "command": "npm install a2ui"
+ },
+ "clipart": {
+  "asset": []
+ },
+ "closing": {
+  "text": "A concise description of the content."
+ },
+ "code": {
+  "language": "json",
+  "content": "A concise description of the content."
+ },
+ "code_block": {
+  "content": "A concise description of the content."
+ },
+ "code_diff": {
+  "old_code": "Old code",
+  "new_code": "New code"
+ },
+ "code_snippet_pair": {
+  "left_code": "Left code",
+  "right_code": "Right code",
+  "language": "json",
+  "left_label": "Left label",
+  "right_label": "Right label"
+ },
+ "cohort_progress_board": {
+  "course_id": "course-101"
+ },
+ "cohort_retention": {
+  "cohorts": [
+   {
+    "label": "Jan 2025",
+    "data": [
+     100,
+     72,
+     58,
+     45
+    ]
+   },
+   {
+    "label": "Feb 2025",
+    "data": [
+     80,
+     65,
+     50,
+     38
+    ]
+   }
+  ],
+  "periods": [
+   "Week 1",
+   "Week 2",
+   "Week 3",
+   "Week 4"
+  ],
+  "color_scale": [
+   "#3b82f6",
+   "#10b981",
+   "#f59e0b",
+   "#ef4444"
+  ]
+ },
+ "collapsible_panel": {
+  "toggle_label": "Toggle label",
+  "content": "A concise description of the content."
+ },
+ "color_section": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ]
+ },
+ "color_swatch_grid": {
+  "colors": [
+   "#3b82f6",
+   "#10b981",
+   "#f59e0b",
+   "#ef4444"
+  ]
+ },
+ "columns": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "combobox": {
+  "name": "Combobox",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ]
+ },
+ "command_palette": {
+  "commands": [
+   {
+    "label": "New File",
+    "shortcut": "Ctrl+N"
+   },
+   {
+    "label": "Open File",
+    "shortcut": "Ctrl+O"
+   }
+  ]
+ },
+ "command_step": {
+  "command": "npm install a2ui"
+ },
+ "comparison_grid": {
+  "products": [
+   {
+    "name": "Product A"
+   },
+   {
+    "name": "Product B"
+   }
+  ],
+  "features": [
+   "Core feature",
+   "Advanced analytics",
+   "API access"
+  ]
+ },
+ "comparison_morph": {},
+ "completion_gate": {
+  "requires": "complete_intro"
+ },
+ "concept_ladder": {
+  "rungs": []
+ },
+ "concept_rung": {},
+ "confetti_burst": {
+  "colors": [
+   "#3b82f6",
+   "#10b981",
+   "#f59e0b",
+   "#ef4444"
+  ],
+  "accent": "#6366f1"
+ },
+ "confetti_trigger": {
+  "label": "Confetti Trigger",
+  "trigger": "click"
+ },
+ "confidence_bar": {
+  "label": "Confidence Bar",
+  "value": 75
+ },
+ "content_tabs": {},
+ "contour_plot": {
+  "grid": 1,
+  "points": 1
+ },
+ "contrast_audit": {},
+ "contributor_list": {
+  "contributors": [
+   {
+    "name": "Alice",
+    "role": "Developer"
+   },
+   {
+    "name": "Bob",
+    "role": "Designer"
+   }
+  ],
+  "title": "Contributor List"
+ },
+ "conversation_snippet": {
+  "user": "How does this work?",
+  "response": "Here's a clear explanation of how it works."
+ },
+ "conversion_funnel": {
+  "steps": [
+   {
+    "title": "Step one",
+    "body": "First thing to do."
+   },
+   {
+    "title": "Step two",
+    "body": "Then this."
+   }
+  ]
+ },
+ "copy_code_button": {
+  "text_to_copy": "Text to copy"
+ },
+ "copy_prompt": {
+  "prompt": "Describe what you'd like to create."
+ },
+ "copy_to_clipboard": {
+  "text": "A concise description of the content.",
+  "value": "1,234"
+ },
+ "count_up_stat": {
+  "value": 1
+ },
+ "countdown_ring": {
+  "label": "Countdown Ring"
+ },
+ "countdown_timer": {},
+ "counter_group": {},
+ "coupon_card": {
+  "code": "WELCOME10",
+  "discount": "10% off",
+  "minimum": "Min ₹500",
+  "maximum": "Max ₹500",
+  "action_label": "Apply"
+ },
+ "course_progress_card": {
+  "course_title": "Course title",
+  "modules": 75
+ },
+ "css_dropdown_menu": {
+  "trigger_text": "Click to trigger",
+  "menu_items": [
+   {
+    "label": "Dashboard"
+   },
+   {
+    "label": "Settings"
+   },
+   {
+    "label": "Help"
+   }
+  ]
+ },
+ "css_modal": {
+  "trigger_text": "Click to trigger",
+  "modal_title": "Modal title",
+  "modal_body": "Modal body"
+ },
+ "css_slide_panel": {
+  "trigger_text": "Click to trigger",
+  "panel_content": "Panel content",
+  "slide_from_side": "Slide from side"
+ },
+ "cta_button": {
+  "url": "https://example.com",
+  "label": "Cta Button"
+ },
+ "cta_section": {
+  "heading": "Cta Section",
+  "body": "A concise description of the content.",
+  "primary_cta": "https://example.com"
+ },
+ "cursor_glow": {},
+ "cursor_trail": {},
+ "custom_checkbox_group": {
+  "group_label": "Group label",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ],
+  "name": "Custom Checkbox Group"
+ },
+ "customer_logo_grid": {
+  "logos": [
+   {
+    "src": "https://example.com/image.png",
+    "alt": "Company A"
+   },
+   {
+    "src": "https://example.com/image.png",
+    "alt": "Company B"
+   }
+  ],
+  "title": "Customer Logo Grid"
+ },
+ "dark_divider": {},
+ "dark_feature_grid": {
+  "features": [
+   "Core feature",
+   "Advanced analytics",
+   "API access"
+  ]
+ },
+ "dark_hero": {
+  "heading": "Dark Hero"
+ },
+ "data_grid": {
+  "columns": 1,
+  "rows": [
+   [
+    "Example",
+    "42",
+    "Active"
+   ],
+   [
+    "Another",
+    "17",
+    "Pending"
+   ]
+  ]
+ },
+ "data_source": {
+  "name": "Data Source",
+  "url": 1
+ },
+ "data_table_sortable": {
+  "headers": [
+   "Name",
+   "Value",
+   "Status"
+  ],
+  "rows": [
+   [
+    "Example",
+    "42",
+    "Active"
+   ],
+   [
+    "Another",
+    "17",
+    "Pending"
+   ]
+  ],
+  "select_state": [],
+  "select_count_state": [],
+  "delete_action_id": "Delete action id"
+ },
+ "deadline_ticker": {
+  "target_date": "Target date"
+ },
+ "decision_tree": {
+  "nodes": [
+   {
+    "label": "src/",
+    "children": [
+     {
+      "label": "index.ts"
+     }
+    ]
+   },
+   {
+    "label": "package.json"
+   }
+  ]
+ },
+ "deprecation_notice": {
+  "alternative": "new_component"
+ },
+ "depth_stack": {
+  "cards": [
+   {
+    "title": "Card 1",
+    "body": "First card content."
+   },
+   {
+    "title": "Card 2",
+    "body": "Second card content."
+   }
+  ]
+ },
+ "diagram": {
+  "url": "https://example.com"
+ },
+ "difficulty_badge": {
+  "level": 1
+ },
+ "display_quote": {
+  "text": "A concise description of the content."
+ },
+ "divider": {},
+ "doc_ai_summary": {
+  "doc_id": "Doc id"
+ },
+ "document_link": {
+  "document_url": "https://example.com",
+  "label": "Document Link",
+  "icon_type": "star"
+ },
+ "domain_picker": {
+  "target": "end-node"
+ },
+ "donut_stat": {
+  "value": 75,
+  "max_value": 5,
+  "label": "Donut Stat",
+  "color": "#6366f1",
+  "size": "md"
+ },
+ "dot_grid_background": {},
+ "drive_file_card": {
+  "file_id": "File id",
+  "name": "Drive File Card",
+  "mime": "application/pdf",
+  "url": "https://example.com"
+ },
+ "drive_file_list": {
+  "folder_id": [
+   {
+    "title": "Doc 1",
+    "url": "https://example.com"
+   },
+   {
+    "title": "Doc 2",
+    "url": "https://example.com"
+   }
+  ]
+ },
+ "drive_folder_contents": {
+  "folder_id": "Folder id",
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ],
+  "auth_token": "your-api-token"
+ },
+ "drive_image": {
+  "url": "https://example.com",
+  "id": "https://example.com",
+  "alt": "Descriptive alt text for this image",
+  "caption": "A descriptive caption"
+ },
+ "drive_recent_files": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ],
+  "auth_token": "your-api-token"
+ },
+ "drive_storage_usage": {
+  "used_gb": 1,
+  "total_gb": 5,
+  "auth_token": "your-api-token"
+ },
+ "drop_cap": {
+  "text": "A concise description of the content."
+ },
+ "effect_overlay": {
+  "trigger": "click"
+ },
+ "embed_codepen": {
+  "pen_id": "Pen id",
+  "user_handle": "User handle"
+ },
+ "embed_gist": {
+  "gist_id": "Gist id"
+ },
+ "embed_google_slides": {
+  "presentation_id": "Presentation id"
+ },
+ "embed_stackblitz": {
+  "project_id": "Project id"
+ },
+ "embed_tweet": {
+  "tweet_id": "Tweet id"
+ },
+ "empty_state": {
+  "title": "Empty State",
+  "description": "A concise description of the content."
+ },
+ "encrypted_reveal": {
+  "text": "A concise description of the content."
+ },
+ "entity_list": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "env_var_list": {},
+ "expandable_list": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "expandable_text": {
+  "summary": "A concise description of the content.",
+  "details": "Click to expand and read the full details.",
+  "initial_state_expanded": true
+ },
+ "experimental_banner": {
+  "message": "Your action was completed successfully."
+ },
+ "expert_endorsement": {
+  "quote": "The vocabulary IS the discovery layer.",
+  "expert_name": "Expert name",
+  "expert_title": "Expert title",
+  "expert_organization": "Expert organization",
+  "expert_avatar_url": "https://example.com"
+ },
+ "faq_accordion": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "feature_grid": {},
+ "feature_matrix": {
+  "product_names": [
+   "Starter",
+   "Pro",
+   "Enterprise"
+  ],
+  "features": [
+   "Core feature",
+   "Advanced analytics",
+   "API access"
+  ]
+ },
+ "feed_post": {
+  "author": "maya.codes",
+  "location": "Lisbon",
+  "time": "2h",
+  "image_url": "https://picsum.photos/id/1015/800/800",
+  "caption": "Golden hour on the river.",
+  "likes": 1284,
+  "comments": 42,
+  "liked": false,
+  "saved": false
+ },
+ "feed_status": {
+  "name": "Feed Status"
+ },
+ "feedback_prompt": {},
+ "figma_embed": {
+  "embed_url": "https://example.com"
+ },
+ "file_tree": {
+  "nodes": [
+   {
+    "label": "src/",
+    "children": [
+     {
+      "label": "index.ts"
+     }
+    ]
+   },
+   {
+    "label": "package.json"
+   }
+  ]
+ },
+ "fill_in_blank": {
+  "template": "Hello, {{name}}!",
+  "answers": [
+   {
+    "text": "Option A"
+   },
+   {
+    "text": "Option B"
+   },
+   {
+    "text": "Option C"
+   }
+  ]
+ },
+ "filterable_list": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "firestore_read": {
+  "name": "Firestore Read",
+  "project": "my-project-id",
+  "collection": "users",
+  "doc_id": "Doc id"
+ },
+ "flashcard_deck": {
+  "cards": [
+   {
+    "title": "Card 1",
+    "body": "First card content."
+   },
+   {
+    "title": "Card 2",
+    "body": "Second card content."
+   }
+  ]
+ },
+ "flip_card": {
+  "front_content": "Front content",
+  "back_content": "Back content",
+  "trigger_on_hover": true
+ },
+ "floating_badge": {
+  "icon": "⭐"
+ },
+ "floating_orbs": {},
+ "floating_particles": {},
+ "flow_connector": {
+  "from": "start-node",
+  "to": "end-node"
+ },
+ "flow_field": {},
+ "focus_lens": {},
+ "follow_button": {
+  "target_handle": "Target handle",
+  "platform": "twitter"
+ },
+ "follow_cta": {
+  "message": 1,
+  "platform_links": "https://example.com"
+ },
+ "follow_up_chips": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "footnote": {
+  "number": 1,
+  "text": "A concise description of the content.",
+  "id": "example-id"
+ },
+ "footnote_group": {
+  "footnotes": [
+   {
+    "id": 1,
+    "text": "Source: Example Report, 2026."
+   }
+  ]
+ },
+ "form": {},
+ "form_checkbox_group": {
+  "name": "Form Checkbox Group"
+ },
+ "form_date_picker": {
+  "name": "Form Date Picker"
+ },
+ "form_input": {
+  "label": "Form Input",
+  "name": "Form Input"
+ },
+ "form_radio_group": {
+  "name": "Form Radio Group",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ],
+  "wired": "Wired"
+ },
+ "form_select": {
+  "label": "Form Select",
+  "name": "Form Select",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ]
+ },
+ "form_slider": {
+  "name": "Form Slider",
+  "min": 1,
+  "max": 5
+ },
+ "form_switch_group": {
+  "name": "Form Switch Group"
+ },
+ "form_textarea": {},
+ "framed_screenshot": {
+  "image_url": "https://example.com",
+  "alt_text": "Descriptive alt text for accessibility",
+  "device_type": "Device type",
+  "caption": "A descriptive caption"
+ },
+ "further_reading": {
+  "links": [
+   {
+    "label": "GitHub",
+    "url": "https://github.com/a2uicatalog/a2ui"
+   }
+  ]
+ },
+ "gallery": {},
+ "gauge_sla": {
+  "value": 75,
+  "max_value": 5
+ },
+ "gdm_rocket_panel": {},
+ "gemini_prompt": {},
+ "geo_contour_waves": {},
+ "geo_europe_airspace": {},
+ "geo_iso_fleet": {},
+ "geo_iso_heli_hover": {},
+ "geo_iso_rocket_launch": {},
+ "geo_iso_takeoff": {},
+ "geo_map": {},
+ "geo_mercator_radar": {},
+ "github_activity_grid": {
+  "activity": 1
+ },
+ "github_repo_card": {
+  "repo": "a2uicatalog/a2ui",
+  "label": "Github Repo Card",
+  "description": "A concise description of the content."
+ },
+ "glass_card": {},
+ "glitch_text": {
+  "text": "A concise description of the content."
+ },
+ "globe_3d": {},
+ "glossary_inline": {
+  "term": "API",
+  "definition": "Application Programming Interface"
+ },
+ "glossary_term": {
+  "term": "API",
+  "definition": "Application Programming Interface"
+ },
+ "glow_button": {
+  "label": "Glow Button"
+ },
+ "glowing_stat": {
+  "value": 1
+ },
+ "gmail_inbox": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ],
+  "auth_token": "your-api-token"
+ },
+ "gmail_summary": {
+  "query": "inbox is:unread"
+ },
+ "gmail_unread_count": {
+  "counts": "42",
+  "auth_token": "your-api-token"
+ },
+ "google_icon": {
+  "name": "Google Icon"
+ },
+ "gradient_border_card": {},
+ "gradient_heading": {
+  "text": "A concise description of the content."
+ },
+ "gradient_hero": {
+  "title": "Gradient Hero"
+ },
+ "gradient_mesh_live": {},
+ "gradient_text": {
+  "text": "A concise description of the content."
+ },
+ "halftone_wave": {},
+ "heading": {
+  "text": "A concise description of the content."
+ },
+ "heatmap": {
+  "data": 1,
+  "labels_x": [
+   "Category A",
+   "Category B",
+   "Category C",
+   "Category D"
+  ],
+  "labels_y": [
+   "Low",
+   "Medium",
+   "High"
+  ],
+  "color_scale": [
+   "#3b82f6",
+   "#10b981",
+   "#f59e0b",
+   "#ef4444"
+  ]
+ },
+ "heatmap_calendar": {
+  "data": [
+   {
+    "date": "2026-06-01",
+    "value": 5
+   },
+   {
+    "date": "2026-06-15",
+    "value": 12
+   }
+  ]
+ },
+ "highlight_box": {},
+ "highlight_sweep": {
+  "text": "A concise description of the content."
+ },
+ "highlighted_text": {
+  "text": "A concise description of the content."
+ },
+ "hint_reveal": {
+  "hint": 1
+ },
+ "histogram": {
+  "values": 1
+ },
+ "histogram2d": {
+  "x": 1,
+  "y": 1
+ },
+ "hover_card": {
+  "trigger_element": "Trigger element",
+  "card_title": "Card title",
+  "card_content": "Card content"
+ },
+ "http_request_block": {
+  "method": "GET",
+  "url": 1,
+  "headers": [
+   "Name",
+   "Value",
+   "Status"
+  ]
+ },
+ "hub": {
+  "subjects": []
+ },
+ "icon_badge": {
+  "name": "Icon Badge"
+ },
+ "icon_checklist": {
+  "items": [
+   {
+    "label": "First item"
+   },
+   {
+    "label": "Second item"
+   }
+  ]
+ },
+ "icon_feature_grid": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "icon_list": {},
+ "icon_row": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "icon_stat_row": {
+  "stats": [
+   {
+    "label": "Views",
+    "value": "1.2M"
+   },
+   {
+    "label": "Clicks",
+    "value": "42K"
+   },
+   {
+    "label": "CTR",
+    "value": "3.5%"
+   }
+  ]
+ },
+ "image": {
+  "url": "https://example.com",
+  "alt": "Descriptive alt text for this image"
+ },
+ "image_hotspots": {
+  "image_url": "https://example.com",
+  "alt_text": "Descriptive alt text for accessibility",
+  "hotspots": [
+   {
+    "x": 25,
+    "y": 30,
+    "label": "Feature A"
+   },
+   {
+    "x": 60,
+    "y": 70,
+    "label": "Feature B"
+   }
+  ]
+ },
+ "image_pair": {},
+ "image_with_caption": {
+  "image_url": "https://example.com",
+  "alt_text": "Descriptive alt text for accessibility",
+  "caption": "A descriptive caption",
+  "link_url": "https://example.com"
+ },
+ "incident_log": {
+  "week": 1,
+  "incidents": true
+ },
+ "info_card": {
+  "title": "Info Card",
+  "text": "A concise description of the content."
+ },
+ "inline_alert": {
+  "variant": "primary",
+  "message": "Your action was completed successfully."
+ },
+ "inline_code": {
+  "text": "A concise description of the content."
+ },
+ "inline_feedback_message": {
+  "message": "Your action was completed successfully."
+ },
+ "intro": {
+  "series_label": "Series label",
+  "series_url": "https://example.com"
+ },
+ "inventory_table": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "isometric_mesh": {},
+ "jira_ticket": {
+  "key": "example-id",
+  "summary": "A concise description of the content."
+ },
+ "json_tree_viewer": {
+  "data": "{\"key\": \"value\", \"count\": 42}"
+ },
+ "jump_nav": {
+  "links": [
+   {
+    "label": "GitHub",
+    "url": "https://github.com/a2uicatalog/a2ui"
+   }
+  ]
+ },
+ "key_takeaways": {
+  "points": [
+   "First key point",
+   "Second key point",
+   "Third key point"
+  ]
+ },
+ "key_value": {},
+ "keyboard_shortcut": {
+  "keys": [
+   "Ctrl",
+   "Shift",
+   "K"
+  ],
+  "action": "submit"
+ },
+ "kinetic_headline": {
+  "text": "A concise description of the content."
+ },
+ "knowledge_check": {
+  "question": "Which option do you prefer?",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ],
+  "correct": 1
+ },
+ "layer_stack": {
+  "layers": []
+ },
+ "leaderboard_card": {
+  "course_id": "course-101"
+ },
+ "learning_objectives": {
+  "objectives": [
+   "Understand the core concept",
+   "Apply it in practice",
+   "Evaluate the results"
+  ]
+ },
+ "learning_path_selector": {
+  "paths": [
+   {
+    "label": "Beginner Path",
+    "steps": []
+   },
+   {
+    "label": "Advanced Path",
+    "steps": []
+   }
+  ]
+ },
+ "lens_grid": {
+  "target": "end-node",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ]
+ },
+ "lesson_nav": {
+  "current_title": "Current title"
+ },
+ "light_type": {},
+ "link_button": {
+  "url": "https://example.com",
+  "label": "Link Button"
+ },
+ "linkedin_post_image": {
+  "quote": "The vocabulary IS the discovery layer.",
+  "attribution": "Source: Example Report, 2026",
+  "value": 1,
+  "label": "Linkedin Post Image",
+  "title": "Linkedin Post Image",
+  "body": "A concise description of the content."
+ },
+ "liquid_button": {
+  "text": "A concise description of the content."
+ },
+ "live_aggregator": {},
+ "live_clock": {},
+ "live_demo_embed": {
+  "url": "https://example.com"
+ },
+ "live_edit": {},
+ "live_metric": {
+  "value": 1
+ },
+ "live_vote": {
+  "question": "Which option do you prefer?",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ]
+ },
+ "living_type": {},
+ "llm_comparison_table": {
+  "models": [
+   {
+    "name": "GPT-4",
+    "context": "128k"
+   },
+   {
+    "name": "Claude Sonnet",
+    "context": "200k"
+   }
+  ]
+ },
+ "loading_dots": {},
+ "loading_skeleton": {
+  "shape": [
+   {
+    "type": "rect",
+    "width": "100%",
+    "height": "20px"
+   },
+   {
+    "type": "rect",
+    "width": "60%",
+    "height": "20px"
+   }
+  ],
+  "lines": 1,
+  "has_image": true
+ },
+ "log_output": {
+  "logs": "2026-06-28 INFO: Process started\n2026-06-28 INFO: Completed."
+ },
+ "lottie_animation": {
+  "src_url": "https://example.com",
+  "loop": true
+ },
+ "lozenge": {
+  "text": "New"
+ },
+ "magnetic_button": {
+  "text": "A concise description of the content."
+ },
+ "magnetic_element": {},
+ "maps_embed": {
+  "q": "Eiffel Tower, Paris"
+ },
+ "markdown_block": {
+  "content": "A concise description of the content."
+ },
+ "marquee": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "marquee_strip": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "masonry_elevation": {
+  "width_mm": 1,
+  "height_mm": 1,
+  "unit_l_mm": 1,
+  "course_h_mm": 1,
+  "courses": 1
+ },
+ "match_exercise": {
+  "pairs": [
+   {
+    "key": "API_KEY",
+    "value": "your-key"
+   },
+   {
+    "key": "ENV",
+    "value": "production"
+   }
+  ]
+ },
+ "math_block": {
+  "mathml": "Mathml"
+ },
+ "me": {},
+ "media_mention_card": {
+  "publication_name": "Publication name",
+  "publication_logo_url": "https://example.com",
+  "headline": "Main headline text here",
+  "article_url": "https://example.com",
+  "date": "2026-06-28"
+ },
+ "media_rail": {
+  "title": "Because you watched",
+  "items": [
+   {
+    "title": "Neon Harbor",
+    "subtitle": "Thriller · 2024",
+    "image_url": "https://picsum.photos/id/237/400/600",
+    "progress": 60
+   },
+   {
+    "title": "Quiet Hours",
+    "subtitle": "Drama · 2023",
+    "image_url": "https://picsum.photos/id/238/400/600"
+   }
+  ]
+ },
+ "media_stream_card": {
+  "url": "https://example.com"
+ },
+ "mesh_gradient": {},
+ "message_bubble": {
+  "text": "Are we still on for 7?",
+  "direction": "in",
+  "sender": "Ana",
+  "time": "18:42"
+ },
+ "message_lanes": {},
+ "metar_feed": {},
+ "meteor_shower": {},
+ "metric_comparison_card": {
+  "label": "Metric Comparison Card",
+  "value": 1,
+  "previous": 1
+ },
+ "metric_delta": {
+  "label": "Metric Delta",
+  "current_value": "Current value",
+  "delta_value": "Delta value",
+  "delta_type": "increase"
+ },
+ "metric_row": {
+  "metrics": [
+   {
+    "label": "Revenue",
+    "value": "$1.2M",
+    "trend": "up"
+   },
+   {
+    "label": "Users",
+    "value": "42K",
+    "trend": "up"
+   }
+  ]
+ },
+ "mini_player": {
+  "title": "Midnight City",
+  "artist": "M83",
+  "image_url": "https://picsum.photos/id/1027/200/200",
+  "playing": true,
+  "progress": 42
+ },
+ "mini_sparkline_set": {
+  "series": [
+   {
+    "label": "Series A",
+    "data": [
+     10,
+     20,
+     30,
+     40
+    ]
+   },
+   {
+    "label": "Series B",
+    "data": [
+     5,
+     15,
+     25,
+     35
+    ]
+   }
+  ]
+ },
+ "modal": {
+  "title": "Modal",
+  "children": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ]
+ },
+ "model_card": {
+  "name": "Model Card",
+  "capabilities": [
+   {
+    "label": "Vision",
+    "supported": true
+   },
+   {
+    "label": "Code execution",
+    "supported": true
+   },
+   {
+    "label": "Web search",
+    "supported": false
+   }
+  ]
+ },
+ "module_map": {
+  "modules": 1
+ },
+ "motion_arch": {
+  "messages": 1,
+  "groups": []
+ },
+ "motion_bricks": {},
+ "motion_browser": {
+  "chips": [],
+  "cards": [
+   {
+    "title": "Card 1",
+    "body": "First card content."
+   },
+   {
+    "title": "Card 2",
+    "body": "Second card content."
+   }
+  ]
+ },
+ "motion_checklist": {},
+ "motion_code": {
+  "lines": [
+   "$ npm install a2ui",
+   "added 42 packages",
+   "✓ Done in 1.2s"
+  ]
+ },
+ "motion_counter": {},
+ "motion_envelope": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ]
+ },
+ "motion_finish": {},
+ "motion_group": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ]
+ },
+ "motion_hud": {},
+ "motion_layer": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ]
+ },
+ "motion_leader": {},
+ "motion_lower_third": {
+  "name": "Motion Lower Third"
+ },
+ "motion_map3d": {},
+ "motion_mark": {},
+ "motion_mask": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ]
+ },
+ "motion_orbit": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "motion_pill": {},
+ "motion_rays": {},
+ "motion_shader": {},
+ "motion_shape": {},
+ "motion_sketch": {},
+ "motion_text": {},
+ "motion_timeline": {},
+ "motion_tokens": {},
+ "motion_transition": {
+  "to": "end-node"
+ },
+ "motion_video": {
+  "url": "https://example.com"
+ },
+ "multi_doc_ai_brief": {
+  "docs": [
+   {
+    "title": "Doc 1",
+    "url": "https://example.com"
+   },
+   {
+    "title": "Doc 2",
+    "url": "https://example.com"
+   }
+  ]
+ },
+ "multi_select_input": {
+  "name": "Multi Select Input",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ],
+  "selected": [
+   "Option A"
+  ]
+ },
+ "multi_surface": {},
+ "nav_bar": {
+  "links": [
+   {
+    "label": "GitHub",
+    "url": "https://github.com/a2uicatalog/a2ui"
+   }
+  ]
+ },
+ "nav_link": {
+  "nav_slug": "Nav slug"
+ },
+ "navigation_menu": {},
+ "neon_glow": {
+  "text": "A concise description of the content."
+ },
+ "neon_text": {
+  "text": "A concise description of the content."
+ },
+ "newsletter_cta": {
+  "headline": "Main headline text here"
+ },
+ "next_step_strip": {},
+ "noise_card": {},
+ "notification_badge": {
+  "text": "New"
+ },
+ "notification_stack": {},
+ "number_flip": {
+  "value": 1,
+  "prefix": 1,
+  "suffix": 1,
+  "label": "Number Flip"
+ },
+ "number_odometer": {
+  "value": 1
+ },
+ "numbered_list": {},
+ "onboarding_stepper": {
+  "steps": [
+   {
+    "title": "Step one",
+    "body": "First thing to do."
+   },
+   {
+    "title": "Step two",
+    "body": "Then this."
+   }
+  ]
+ },
+ "orbit_diagram": {
+  "center": "Core Concept",
+  "nodes": [
+   {
+    "id": "node-1",
+    "label": "Node 1"
+   },
+   {
+    "id": "node-2",
+    "label": "Node 2"
+   }
+  ]
+ },
+ "orbit_mark": {},
+ "orbit_rings": {},
+ "order_status_card": {
+  "order_number": "Order number",
+  "status": "Active"
+ },
+ "org_chart": {
+  "title": "Engineering leadership",
+  "nodes": [
+   {
+    "id": "1",
+    "label": "VP Engineering",
+    "parent_id": ""
+   },
+   {
+    "id": "2",
+    "label": "Staff architect",
+    "parent_id": "1"
+   },
+   {
+    "id": "3",
+    "label": "Director, core",
+    "parent_id": "1"
+   },
+   {
+    "id": "4",
+    "label": "Director, apps",
+    "parent_id": "1"
+   },
+   {
+    "id": "5",
+    "label": "Data lead",
+    "parent_id": "3"
+   },
+   {
+    "id": "6",
+    "label": "Frontend lead",
+    "parent_id": "4"
+   }
+  ]
+ },
+ "otp_input": {},
+ "page_header": {
+  "title": "Page Header"
+ },
+ "pagination": {
+  "current_page": 2,
+  "total_pages": 5,
+  "base_url": "https://example.com",
+  "page_param": 1
+ },
+ "palette": {},
+ "paragraph": {
+  "text": "A concise description of the content."
+ },
+ "parallax_card": {},
+ "parallax_section": {},
+ "parallel_coords": {},
+ "particle_burst": {},
+ "particle_type": {},
+ "pattern_background": {},
+ "pdf_preview": {
+  "pdf_url": "https://example.com",
+  "thumbnail_url": "https://example.com",
+  "title": "Pdf Preview",
+  "alt_text": "Descriptive alt text for accessibility"
+ },
+ "person_card": {
+  "name": "Person Card"
+ },
+ "photo_grid": {
+  "images": 1
+ },
+ "photo_stepper": {},
+ "pipeline": {
+  "steps": [
+   {
+    "title": "Step one",
+    "body": "First thing to do."
+   },
+   {
+    "title": "Step two",
+    "body": "Then this."
+   }
+  ]
+ },
+ "playbook": {},
+ "polar_chart": {},
+ "poll_block": {
+  "question": "Which option do you prefer?",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ]
+ },
+ "post_metadata_bar": {
+  "author": "Author Name",
+  "date": "2026-06-28",
+  "readTime": 75
+ },
+ "prerequisite_checklist": {
+  "title": "Prerequisite Checklist",
+  "items": [
+   {
+    "label": "First item"
+   },
+   {
+    "label": "Second item"
+   }
+  ]
+ },
+ "preview_frame": {},
+ "price_summary": {
+  "title": "Order summary",
+  "rows": [
+   {
+    "label": "Subtotal",
+    "value": "₹3,499"
+   },
+   {
+    "label": "Shipping",
+    "value": "₹49"
+   }
+  ],
+  "total_label": "Payable",
+  "total": "₹3,548"
+ },
+ "pricing_tier_card": {
+  "plan_name": "Plan name",
+  "price": "$29/mo",
+  "currency": "USD",
+  "frequency": "monthly",
+  "features": [
+   "Core feature",
+   "Advanced analytics",
+   "API access"
+  ],
+  "call_to_action_label": "Call to action label",
+  "call_to_action_url": "https://example.com",
+  "is_highlighted": true
+ },
+ "pricing_tier_group": {
+  "tiers": [
+   {
+    "name": "Starter",
+    "price": "$9/mo",
+    "features": []
+   },
+   {
+    "name": "Pro",
+    "price": "$29/mo",
+    "features": []
+   }
+  ]
+ },
+ "print_button": {
+  "align": "center",
+  "size": "md",
+  "accent": "#6366f1"
+ },
+ "product_card": {
+  "title": "Wireless Headphones",
+  "brand": "SoundMax",
+  "price": "₹3,499",
+  "compare_at_price": "₹4,999",
+  "discount": "30% off",
+  "rating": 4.5,
+  "review_count": 128,
+  "image_url": "https://picsum.photos/id/160/800/600"
+ },
+ "product_spec_table": {
+  "product_name": "Product name",
+  "specs": [
+   {
+    "label": "Weight",
+    "value": "1.2 kg"
+   },
+   {
+    "label": "Dimensions",
+    "value": "20×15 cm"
+   }
+  ]
+ },
+ "product_thumbnail": {
+  "title": "Product Thumbnail",
+  "price": "$29/mo"
+ },
+ "progress_bar": {
+  "value": 75,
+  "label": "Progress Bar"
+ },
+ "progress_checkpoint": {
+  "current_step": 2,
+  "total_steps": 5
+ },
+ "progress_circle": {
+  "value": 75
+ },
+ "progress_reveal": {
+  "value": 75
+ },
+ "progress_ring": {
+  "value": "1,234"
+ },
+ "progress_store": {
+  "course_id": "course-101"
+ },
+ "prompt_template": {
+  "template": "Hello, {{name}}!"
+ },
+ "prompt_to_schema": {
+  "prompt": "Describe what you'd like to create.",
+  "schema": "{\"type\": \"example\", \"value\": \"1,234\"}",
+  "output": "✓ Done in 1.2s"
+ },
+ "pros_cons_list": {
+  "subject": "Example subject matter",
+  "pros": [
+   "Scalable architecture",
+   "Clean API design",
+   "Excellent documentation"
+  ],
+  "cons": [
+   "Steeper learning curve",
+   "Limited third-party plugins"
+  ]
+ },
+ "pull_stat": {
+  "value": 1,
+  "label": "Pull Stat"
+ },
+ "pulse_dot": {},
+ "punch_card": {
+  "data": 1
+ },
+ "quantity_stepper": {
+  "label": "Quantity",
+  "value": 1,
+  "min": 1,
+  "max": 20
+ },
+ "quiet_link": {
+  "text": "A concise description of the content."
+ },
+ "quiver": {},
+ "quiz_question": {
+  "question": "Which option do you prefer?",
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ],
+  "correct": 1
+ },
+ "quiz_result_summary": {
+  "score": 75,
+  "total": 5,
+  "quiz_id": "Quiz id"
+ },
+ "quiz_set": {},
+ "quote": {
+  "text": "A concise description of the content."
+ },
+ "raise_hand": {},
+ "rating_comparison": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "rating_stars": {
+  "rating": 75,
+  "max_rating": 75,
+  "is_interactive": true
+ },
+ "rating_summary_bar": {
+  "average": 75,
+  "total": 5,
+  "breakdown": [
+   {
+    "stars": 5,
+    "count": 48
+   },
+   {
+    "stars": 4,
+    "count": 30
+   },
+   {
+    "stars": 3,
+    "count": 12
+   }
+  ]
+ },
+ "reaction_group": {
+  "enabled_emojis": [
+   "👍",
+   "❤️",
+   "🎉",
+   "🚀"
+  ]
+ },
+ "reaction_shower": {},
+ "readability_card": {
+  "text": "A concise description of the content."
+ },
+ "reading_progress_bar": {
+  "color": "#6366f1"
+ },
+ "receipt": {
+  "claim": 1
+ },
+ "reel_card": {
+  "poster_url": "https://picsum.photos/id/237/450/800",
+  "author": "@trailrunner",
+  "caption": "Sunrise run above the clouds",
+  "sound": "Original audio · trailrunner",
+  "likes": 24500,
+  "comments": 318,
+  "shares": 1200
+ },
+ "reflection_prompt": {
+  "prompt": "Describe what you'd like to create."
+ },
+ "related_posts_grid": {},
+ "release_notes": {
+  "title": "Release Notes"
+ },
+ "renderer_stats": {
+  "stats": [
+   {
+    "label": "Views",
+    "value": "1.2M"
+   },
+   {
+    "label": "Clicks",
+    "value": "42K"
+   },
+   {
+    "label": "CTR",
+    "value": "3.5%"
+   }
+  ]
+ },
+ "repo_links": {
+  "links": [
+   {
+    "label": "GitHub",
+    "url": "https://github.com/a2uicatalog/a2ui"
+   }
+  ]
+ },
+ "resources_list": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "restaurant_card": {
+  "image_url": "https://picsum.photos/id/292/800/500",
+  "name": "Spice Route",
+  "cuisine": "Indian · Biryani",
+  "rating": 4.6,
+  "review_count": 1200,
+  "delivery_time": "25–30 min",
+  "delivery_fee": "₹29",
+  "promo": "Free delivery over ₹300",
+  "closed": false
+ },
+ "reveal": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ]
+ },
+ "reveal_line": {
+  "text": "A concise description of the content."
+ },
+ "reveal_on_scroll": {},
+ "review_callout": {
+  "review_text": "Review text",
+  "author_name": "Author Name",
+  "rating": 75,
+  "max_rating": 75,
+  "product_name": "Product name"
+ },
+ "ride_option": {
+  "name": "Go",
+  "icon": "car",
+  "capacity": 4,
+  "eta": "3 min",
+  "price": "₹212",
+  "note": "Affordable rides",
+  "selected": true
+ },
+ "ripple_button": {
+  "label": "Ripple Button",
+  "accent": "#6366f1"
+ },
+ "risk_flag": {
+  "risks": [
+   {
+    "label": "Scope creep",
+    "severity": "high"
+   },
+   {
+    "label": "Timeline slip",
+    "severity": "medium"
+   }
+  ]
+ },
+ "roadmap_card": {
+  "periods": [
+   "Week 1",
+   "Week 2",
+   "Week 3",
+   "Week 4"
+  ]
+ },
+ "rubric_card": {
+  "criteria": [
+   {
+    "label": "Accuracy",
+    "score": 4,
+    "max": 5
+   },
+   {
+    "label": "Clarity",
+    "score": 3,
+    "max": 5
+   }
+  ]
+ },
+ "sankey_flow": {
+  "links": [
+   {
+    "label": "GitHub",
+    "url": "https://github.com/a2uicatalog/a2ui"
+   }
+  ]
+ },
+ "scatter_matrix": {},
+ "scatter_trend": {
+  "data_points": [
+   {
+    "x": 10,
+    "y": 20
+   },
+   {
+    "x": 30,
+    "y": 45
+   },
+   {
+    "x": 50,
+    "y": 35
+   }
+  ]
+ },
+ "scenario_branch": {
+  "scenario": "Success path",
+  "choices": [
+   {
+    "label": "Path A",
+    "next": "node-a"
+   },
+   {
+    "label": "Path B",
+    "next": "node-b"
+   }
+  ]
+ },
+ "scene_stage": {
+  "backdrop": 1,
+  "ground": "Ground",
+  "stage": "Stage"
+ },
+ "schema_qr": {},
+ "schema_reveal": {},
+ "score_summary": {
+  "correct": 1,
+  "total": 5
+ },
+ "scramble_reveal": {
+  "text": "A concise description of the content."
+ },
+ "script_run_button": {
+  "label": "Script Run Button",
+  "function_name": "Function name"
+ },
+ "scroll_progress": {},
+ "scroll_to_top": {
+  "behavior": "smooth"
+ },
+ "scroll_trigger": {
+  "text": "A concise description of the content."
+ },
+ "search_result_card": {
+  "title": "Search Result Card",
+  "description": "A concise description of the content."
+ },
+ "section_break": {},
+ "section_label": {
+  "text": "New"
+ },
+ "segmented_control": {
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ],
+  "selected_value": "Selected value",
+  "name": "Segmented Control"
+ },
+ "sentiment_summary": {
+  "sentiment_index": 1,
+  "emotional_journey": 1,
+  "themes": [
+   {
+    "label": "Positive",
+    "count": 42
+   },
+   {
+    "label": "Neutral",
+    "count": 18
+   },
+   {
+    "label": "Negative",
+    "count": 7
+   }
+  ]
+ },
+ "sequence_diagram": {
+  "actors": []
+ },
+ "series_overview_card": {
+  "series_name": "Series name"
+ },
+ "service_status_board": {
+  "services": []
+ },
+ "share_quote": {
+  "text": "A concise description of the content."
+ },
+ "sheet_form": {
+  "sheet": "Sheet1",
+  "accent": "#6366f1"
+ },
+ "sheet_form_submit": {
+  "spreadsheet_id": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+  "fields": 1
+ },
+ "sheet_preview": {
+  "spreadsheet_id": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+  "sheet_name": "Sheet name",
+  "range": "A1:D10"
+ },
+ "sheet_stats": {
+  "spreadsheet_id": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+  "range": "A1:D10"
+ },
+ "shimmer_button": {
+  "label": "Shimmer Button"
+ },
+ "shimmer_text": {
+  "text": "A concise description of the content."
+ },
+ "shortcut_legend": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "side_by_side_spec": {
+  "item_a_name": "Item a name",
+  "item_b_name": "Item b name",
+  "specs": [
+   {
+    "label": "Weight",
+    "value": "1.2 kg"
+   },
+   {
+    "label": "Dimensions",
+    "value": "20×15 cm"
+   }
+  ]
+ },
+ "sidebar_note": {
+  "title": "Sidebar Note",
+  "content": "A concise description of the content."
+ },
+ "signal_tunnel": {},
+ "site_footer": {
+  "brand": "ShopSphere",
+  "note": "Everyday prices, delivered.",
+  "columns": [
+   {
+    "title": "Help",
+    "links": [
+     {
+      "label": "FAQ",
+      "page": "home"
+     }
+    ]
+   }
+  ]
+ },
+ "skeleton": {},
+ "skeleton_stage_card": {},
+ "skill_bars": {
+  "skills": [
+   {
+    "label": "Python",
+    "value": 85
+   },
+   {
+    "label": "JavaScript",
+    "value": 70
+   },
+   {
+    "label": "TypeScript",
+    "value": 65
+   }
+  ]
+ },
+ "skill_radar": {
+  "skills": [
+   {
+    "label": "Python",
+    "value": 85
+   },
+   {
+    "label": "JavaScript",
+    "value": 70
+   },
+   {
+    "label": "TypeScript",
+    "value": 65
+   }
+  ]
+ },
+ "social_feed_embed": {
+  "embed_code": "Embed code",
+  "platform": "twitter",
+  "post_url": "https://example.com"
+ },
+ "social_proof_banner": {
+  "metric_value": "Metric value",
+  "metric_label": "Metric label",
+  "icon_url": "https://example.com",
+  "link_url": "https://example.com"
+ },
+ "social_share_bar": {
+  "platforms": [
+   "twitter",
+   "linkedin",
+   "facebook"
+  ]
+ },
+ "sonar_pulse": {},
+ "sortable_list": {},
+ "source_citation": {
+  "sources": 1
+ },
+ "spaced_repetition_card": {
+  "front": "What is an atom?",
+  "back": "A self-contained UI block with a type and fields."
+ },
+ "spacer": {},
+ "sparkline": {
+  "data": 1,
+  "color": "#6366f1",
+  "line_width": 1,
+  "height": "80px",
+  "width": "100%"
+ },
+ "speed_counter": {},
+ "spinner": {
+  "size": "md",
+  "color": "#6366f1"
+ },
+ "split_pane": {},
+ "split_reveal": {},
+ "split_stat": {
+  "value": 1
+ },
+ "spotlight_card": {
+  "blocks": [
+   {
+    "type": "body",
+    "text": "Example content."
+   }
+  ],
+  "content": "A concise description of the content."
+ },
+ "spotlight_cursor": {},
+ "spring_nodes": {},
+ "sprint_board": {
+  "columns": [
+   {
+    "title": "To Do",
+    "cards": []
+   },
+   {
+    "title": "In Progress",
+    "cards": []
+   },
+   {
+    "title": "Done",
+    "cards": []
+   }
+  ]
+ },
+ "stack_layer": {
+  "name": "Stack Layer"
+ },
+ "stacked_area": {
+  "labels": [
+   "Category A",
+   "Category B",
+   "Category C",
+   "Category D"
+  ],
+  "series": [
+   {
+    "label": "Series A",
+    "data": [
+     10,
+     20,
+     30,
+     40
+    ]
+   },
+   {
+    "label": "Series B",
+    "data": [
+     5,
+     15,
+     25,
+     35
+    ]
+   }
+  ]
+ },
+ "stagger_list": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "stance": {
+  "claim": "Claim"
+ },
+ "star_rating_display": {
+  "rating": 75,
+  "max_rating": 75,
+  "review_count": 1
+ },
+ "star_rating_input": {
+  "max_stars": 5,
+  "initial_rating": 75,
+  "name": "Star Rating Input"
+ },
+ "stat_card": {
+  "value": "1,234",
+  "label": "Stat Card"
+ },
+ "stat_pulse": {
+  "stats": [
+   {
+    "label": "Views",
+    "value": "1.2M"
+   },
+   {
+    "label": "Clicks",
+    "value": "42K"
+   },
+   {
+    "label": "CTR",
+    "value": "3.5%"
+   }
+  ],
+  "trend": 1
+ },
+ "status_dashboard": {
+  "items": 1
+ },
+ "status_pill": {
+  "label": "Status Pill",
+  "color": "#6366f1"
+ },
+ "status_timeline": {},
+ "stay_card": {
+  "image_url": "https://picsum.photos/id/1040/800/600",
+  "title": "Seaside loft with balcony",
+  "location": "Goa, India",
+  "rating": 4.9,
+  "review_count": 212,
+  "dates": "12–16 Jan",
+  "price": "₹6,400",
+  "price_unit": "night",
+  "badge": "Superhost",
+  "wished": false
+ },
+ "step_progress": {
+  "current": 2,
+  "steps": [
+   {
+    "title": "Step one",
+    "body": "First thing to do."
+   },
+   {
+    "title": "Step two",
+    "body": "Then this."
+   }
+  ]
+ },
+ "step_reveal_sequence": {
+  "steps": [
+   {
+    "title": "Step one",
+    "body": "First thing to do."
+   },
+   {
+    "title": "Step two",
+    "body": "Then this."
+   }
+  ]
+ },
+ "stepper": {
+  "steps": [
+   {
+    "title": "Step one",
+    "body": "First thing to do."
+   },
+   {
+    "title": "Step two",
+    "body": "Then this."
+   }
+  ]
+ },
+ "steps": {},
+ "store_header": {
+  "brand": "ShopSphere",
+  "value": "home",
+  "links": [
+   {
+    "label": "Home",
+    "value": "home",
+    "icon": "house"
+   },
+   {
+    "label": "Products",
+    "value": "products",
+    "icon": "layout-grid"
+   }
+  ],
+  "cart_count": 2,
+  "cart_page": "cart",
+  "account_page": "account"
+ },
+ "store_hero": {
+  "badge": "Sale up to 50% off",
+  "title": "Discover amazing products",
+  "body": "Free shipping on orders above ₹999.",
+  "primary_label": "Shop Now",
+  "primary_icon": "arrow-right",
+  "secondary_label": "View Deals",
+  "secondary_icon": "tag",
+  "stats": [
+   {
+    "value": "500+",
+    "label": "Products"
+   },
+   {
+    "value": "100+",
+    "label": "Brands"
+   }
+  ]
+ },
+ "story_tray": {
+  "title": "Stories",
+  "stories": [
+   {
+    "label": "Your story",
+    "image_url": "https://picsum.photos/id/64/200/200",
+    "is_own": true
+   },
+   {
+    "label": "maya.codes",
+    "image_url": "https://picsum.photos/id/65/200/200",
+    "seen": false
+   },
+   {
+    "label": "trail.daily",
+    "image_url": "https://picsum.photos/id/66/200/200",
+    "seen": true
+   }
+  ]
+ },
+ "streak_pill": {
+  "days": 12,
+  "label": "day streak",
+  "active": true
+ },
+ "stripe_background": {},
+ "study_timer": {},
+ "subheading": {
+  "text": "A concise description of the content."
+ },
+ "summary_box": {
+  "text": "A concise description of the content."
+ },
+ "sunburst": {},
+ "surface_map": {},
+ "surface_unlocked": {
+  "surface": "google-apps-script-web"
+ },
+ "svg_path_draw": {},
+ "swimlane": {
+  "title": "Vulnerability lifecycle",
+  "phases": [
+   "Triage",
+   "Remediation",
+   "Verification"
+  ],
+  "roles": [
+   "Security team",
+   "Engineering lead",
+   "QA"
+  ],
+  "tasks": [
+   {
+    "role": "Security team",
+    "phase": "Triage",
+    "task": "Validate severity and reproduce"
+   },
+   {
+    "role": "Engineering lead",
+    "phase": "Remediation",
+    "task": "Patch in a feature branch"
+   },
+   {
+    "role": "QA",
+    "phase": "Verification",
+    "task": "Run regression and fuzz suites"
+   }
+  ]
+ },
+ "tab_bar": {},
+ "tab_group": {
+  "options": [
+   {
+    "label": "Option A",
+    "value": "a"
+   },
+   {
+    "label": "Option B",
+    "value": "b"
+   },
+   {
+    "label": "Option C",
+    "value": "c"
+   }
+  ],
+  "panels": "Panels"
+ },
+ "tabbed_code": {
+  "tabs": [
+   {
+    "label": "Tab 1",
+    "content": "Content one."
+   },
+   {
+    "label": "Tab 2",
+    "content": "Content two."
+   }
+  ]
+ },
+ "table": {
+  "headers": [
+   "Name",
+   "Value",
+   "Status"
+  ],
+  "rows": [
+   [
+    "Example",
+    "42",
+    "Active"
+   ],
+   [
+    "Another",
+    "17",
+    "Pending"
+   ]
+  ]
+ },
+ "table_of_contents": {
+  "headings": [
+   {
+    "level": 2,
+    "text": "Introduction"
+   },
+   {
+    "level": 2,
+    "text": "Methods"
+   },
+   {
+    "level": 2,
+    "text": "Results"
+   }
+  ]
+ },
+ "tabs": {
+  "tabs": [
+   {
+    "label": "Tab 1",
+    "content": "Content one."
+   },
+   {
+    "label": "Tab 2",
+    "content": "Content two."
+   }
+  ]
+ },
+ "tag_block": {
+  "tags": [
+   "typescript",
+   "react",
+   "a2ui"
+  ]
+ },
+ "tag_chip": {
+  "text": "New"
+ },
+ "tag_cloud": {},
+ "take_away_card": {
+  "headline": "Main headline text here"
+ },
+ "task_list": {},
+ "tasks_today": {
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ],
+  "auth_token": "your-api-token"
+ },
+ "terminal_block": {
+  "command": "npm install a2ui",
+  "output": "✓ Done in 1.2s",
+  "shell": "bash"
+ },
+ "terminal_boot": {
+  "lines": [
+   "$ npm install a2ui",
+   "added 42 packages",
+   "✓ Done in 1.2s"
+  ]
+ },
+ "ternary_plot": {},
+ "testimonial_card": {
+  "text": "A concise description of the content.",
+  "author_name": "Author Name",
+  "author_title": "Author title",
+  "author_avatar_url": "https://example.com",
+  "rating": 75
+ },
+ "text_block": {
+  "text": "A concise description of the content."
+ },
+ "text_callout": {
+  "variant": "primary",
+  "title": "Text Callout",
+  "description": "A concise description of the content."
+ },
+ "text_highlight": {
+  "text": "A concise description of the content."
+ },
+ "text_reveal_mask": {
+  "text": "A concise description of the content."
+ },
+ "theme_toggle": {},
+ "tilt_card": {},
+ "time_estimate": {
+  "minutes": 1
+ },
+ "timeline": {
+  "events": [
+   {
+    "date": "2024",
+    "title": "A2UI v1",
+    "body": "First atoms defined."
+   },
+   {
+    "date": "2025",
+    "title": "576 atoms",
+    "body": "Full schema published."
+   },
+   {
+    "date": "2026",
+    "title": "ARD catalog",
+    "body": "Live on a2uicatalog.ai."
+   }
+  ]
+ },
+ "toast_notification": {},
+ "toggle_switch": {
+  "label": "Toggle Switch",
+  "is_checked": true,
+  "name": "Toggle Switch"
+ },
+ "token_budget_meter": {
+  "used": 1,
+  "total": 5
+ },
+ "tool_call_card": {
+  "tool_name": "Tool name"
+ },
+ "tool_tile": {
+  "label": "Tool Tile"
+ },
+ "tooltip": {
+  "trigger_text": "Click to trigger",
+  "tooltip_content": "Tooltip content"
+ },
+ "tooltip_glossary": {
+  "terms": [
+   {
+    "term": "API",
+    "definition": "Application Programming Interface"
+   },
+   {
+    "term": "A2UI",
+    "definition": "Adaptive Atom-based UI"
+   }
+  ]
+ },
+ "transaction_row": {
+  "merchant": "Blue Bottle Coffee",
+  "category": "Food & drink",
+  "date": "Today, 09:12",
+  "amount": "-₹320",
+  "icon": "coffee"
+ },
+ "tree_view": {
+  "nodes": [
+   {
+    "label": "src/",
+    "children": [
+     {
+      "label": "index.ts"
+     }
+    ]
+   },
+   {
+    "label": "package.json"
+   }
+  ]
+ },
+ "treemap": {
+  "items": 1
+ },
+ "trend_indicator": {
+  "trend_direction": "up",
+  "label": "Trend Indicator"
+ },
+ "two_tone_card": {
+  "title": "Two Tone Card"
+ },
+ "type_scale": {},
+ "typewriter": {
+  "text": "A concise description of the content."
+ },
+ "typewriter_text": {
+  "text": "A concise description of the content."
+ },
+ "typing_indicator": {},
+ "uptime_timeline": {
+  "uptime": 1
+ },
+ "url_anatomy": {},
+ "user_greeting": {},
+ "user_profile_card": {
+  "name": "User Profile Card",
+  "email": "user@example.com"
+ },
+ "variant_selector": {
+  "name": "Variant Selector",
+  "items": [
+   {
+    "label": "Item 1"
+   },
+   {
+    "label": "Item 2"
+   }
+  ]
+ },
+ "venn_diagram": {
+  "title": "Core competencies",
+  "set_a_name": "Product management",
+  "set_b_name": "Technical leadership",
+  "set_a_exclusive": [
+   "Market research",
+   "Roadmap priorities"
+  ],
+  "set_b_exclusive": [
+   "System design",
+   "Code review"
+  ],
+  "intersection": [
+   "Sprint planning",
+   "Feature scoping"
+  ]
+ },
+ "version_badge": {
+  "version": 1,
+  "status": "Active"
+ },
+ "versus_block": {
+  "entity_a_name": "Entity a name",
+  "entity_a_description": "Entity a description",
+  "entity_a_image_url": "https://example.com",
+  "entity_b_name": "Entity b name",
+  "entity_b_description": "Entity b description",
+  "entity_b_image_url": "https://example.com",
+  "comparison_points": [
+   {
+    "label": "Performance",
+    "a": "Fast",
+    "b": "Moderate"
+   },
+   {
+    "label": "Price",
+    "a": "$9",
+    "b": "$19"
+   }
+  ]
+ },
+ "video_card": {
+  "video_url": "https://example.com",
+  "thumbnail_url": "https://example.com",
+  "title": "Video Card",
+  "description": "A concise description of the content.",
+  "alt_text": "Descriptive alt text for accessibility"
+ },
+ "video_checkpoint": {
+  "youtube_id": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "checkpoints": [
+   {
+    "time": "1:30",
+    "question": "What is X?"
+   },
+   {
+    "time": "3:00",
+    "question": "How does Y work?"
+   }
+  ]
+ },
+ "video_pair": {},
+ "video_thumbnail": {
+  "video_url": "https://example.com",
+  "thumbnail_url": "https://example.com",
+  "alt_text": "Descriptive alt text for accessibility",
+  "title": "Video Thumbnail"
+ },
+ "voronoi": {},
+ "vote_button_group": {},
+ "waterfall": {},
+ "wave_divider": {},
+ "wave_terrain": {},
+ "weather_now": {
+  "city_line": "City line",
+  "temp": 1,
+  "condition": "Condition",
+  "code": "{\"type\": \"example\"}",
+  "hi": 1,
+  "lo": 1,
+  "stats": [
+   {
+    "label": "Views",
+    "value": "1.2M"
+   },
+   {
+    "label": "Clicks",
+    "value": "42K"
+   },
+   {
+    "label": "CTR",
+    "value": "3.5%"
+   }
+  ]
+ },
+ "weather_outlook": {
+  "scale": 1,
+  "days": 1
+ },
+ "weighted_words": {},
+ "word_cloud": {},
+ "word_flip": {
+  "words": [
+   "Amazing",
+   "Fast",
+   "Reliable",
+   "Scalable"
+  ]
+ },
+ "word_reveal": {
+  "text": "A concise description of the content."
+ },
+ "word_scramble": {
+  "text": "A concise description of the content."
+ },
+ "workspace_logo": {
+  "app": "MyWorkspace"
+ },
+ "workspace_logo_grid": {},
+ "workspace_logo_strip": {},
+ "xp_bar": {
+  "level_label": 75,
+  "xp_current": 2,
+  "xp_next": 75
+ },
+ "youtube": {
+  "url": "https://example.com"
+ },
+ "zoomable_image": {
+  "image_url": "https://example.com",
+  "alt_text": "Descriptive alt text for accessibility",
+  "zoom_factor": "Zoom factor"
+ }
+}

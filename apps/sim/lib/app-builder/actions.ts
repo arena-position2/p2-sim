@@ -1,0 +1,152 @@
+import type { Actions } from "@json-render/react";
+import type { auroraCatalog } from "./catalog";
+import { downloadableOf, downloadValue } from "./download";
+import { asRecord, readWorkflowEndpoints, type WorkflowEndpoint } from "./curl";
+import { RUN_IDLE, runEndpoint } from "./runtime";
+
+/** One run at a time per page. A new run or a stop aborts the previous one. */
+let activeRun: AbortController | null = null;
+
+/**
+ * Operation selectors in a curl body (such as `action: "list"`). Form values never supply them, so a form field cannot turn
+ * a list call into a create. An explicit `input` on the runEndpoint action can still set them.
+ */
+const OPERATION_KEYS = ["action"] as const;
+
+function formInputs(form: unknown): Record<string, unknown> {
+  const values = { ...asRecord(form) };
+  for (const key of OPERATION_KEYS) delete values[key];
+  return values;
+}
+
+/** Reads a `/`-separated state path such as `/run/output/<blockId>`. */
+function readStatePath(state: Record<string, unknown>, path: string): unknown {
+  let current: unknown = state;
+  for (const segment of path.split("/").filter(Boolean)) {
+    if (Array.isArray(current)) {
+      current = current[Number(segment)];
+    } else {
+      current = asRecord(current)[segment];
+    }
+  }
+  return current;
+}
+
+/** Segments that would reach a prototype when a state path is written. */
+const UNSAFE_PATH_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Returns `state` with `value` written at a `/`-separated path. Containers along the path are copied, never mutated. */
+export function writeStatePath(state: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
+  const segments = path.split("/").filter(Boolean);
+  if (segments.length === 0) return state;
+  return setAtSegments(state, segments, value) as Record<string, unknown>;
+}
+
+function setAtSegments(node: unknown, segments: string[], value: unknown): unknown {
+  const [head, ...rest] = segments;
+  if (head === undefined) return value;
+  if (Array.isArray(node)) {
+    const index = Number(head);
+    const copy = [...node];
+    if (Number.isInteger(index) && index >= 0) copy[index] = setAtSegments(copy[index], rest, value);
+    return copy;
+  }
+  const record = asRecord(node);
+  return { ...record, [head]: setAtSegments(record[head], rest, value) };
+}
+
+function isWritablePath(path: string): boolean {
+  const segments = path.split("/").filter(Boolean);
+  return path.startsWith("/") && segments.length > 0 && !segments.some((segment) => UNSAFE_PATH_SEGMENTS.has(segment));
+}
+
+/** In-flight `target` runs, one per target path. A second run to the same target aborts the first. */
+const targetRuns = new Map<string, AbortController>();
+
+type StateUpdater = (updater: (prev: Record<string, unknown>) => Record<string, unknown>) => void;
+
+/**
+ * Runs an endpoint independently of `/run` and writes its output to `target` on success.
+ * Failures go to `/run` so the page can show them.
+ */
+async function runIntoTarget(
+  endpoint: WorkflowEndpoint,
+  inputs: Record<string, unknown>,
+  target: string,
+  setState: StateUpdater,
+): Promise<void> {
+  if (!isWritablePath(target)) {
+    setState((prev) => ({
+      ...prev,
+      run: { ...RUN_IDLE, status: "error", error: `Invalid target path: ${target}` },
+    }));
+    return;
+  }
+
+  targetRuns.get(target)?.abort();
+  const controller = new AbortController();
+  targetRuns.set(target, controller);
+  const result = await runEndpoint(endpoint, inputs, controller.signal);
+  if (targetRuns.get(target) !== controller) return;
+  targetRuns.delete(target);
+
+  if (result.status === "done") {
+    setState((prev) => writeStatePath(prev, target, result.output));
+    return;
+  }
+  if (result.status !== "cancelled") setState((prev) => ({ ...prev, run: result }));
+}
+
+export const auroraActions: Actions<typeof auroraCatalog> = {
+  runEndpoint: async (params, setState, state) => {
+    const endpoints = readWorkflowEndpoints(asRecord(state.config).endpoints);
+    const endpoint = endpoints.find((item) => item.name === params?.endpoint) ?? endpoints[0];
+    if (!endpoint) {
+      setState((prev) => ({
+        ...prev,
+        run: { ...RUN_IDLE, status: "error", error: "No endpoint is set up. Paste a curl first." },
+      }));
+      return;
+    }
+
+    const inputs = { ...formInputs(state.form), ...asRecord(params?.input) };
+    if (params?.target) {
+      await runIntoTarget(endpoint, inputs, params.target, setState);
+      return;
+    }
+
+    activeRun?.abort();
+    const controller = new AbortController();
+    activeRun = controller;
+    setState((prev) => ({ ...prev, run: { ...RUN_IDLE, status: "running", endpoint: endpoint.name } }));
+
+    const result = await runEndpoint(endpoint, inputs, controller.signal, (run) => {
+      if (activeRun === controller) setState((prev) => ({ ...prev, run }));
+    });
+    // A newer run, a stop, or a reset has taken over /run; its own updates own it now.
+    if (activeRun !== controller) return;
+    activeRun = null;
+    setState((prev) => ({ ...prev, run: result }));
+  },
+
+  stopRun: async (_params, setState) => {
+    const controller = activeRun;
+    if (!controller) return;
+    activeRun = null;
+    controller.abort();
+    setState((prev) => ({ ...prev, run: { ...asRecord(prev.run), status: "cancelled" } }));
+  },
+
+  resetRun: async (_params, setState) => {
+    activeRun?.abort();
+    activeRun = null;
+    setState((prev) => ({ ...prev, run: RUN_IDLE }));
+  },
+
+  exportCsv: async (params, _setState, state) => {
+    const source = params?.source ?? "";
+    const downloadable = downloadableOf(readStatePath(state, source));
+    if (!downloadable) return;
+    downloadValue(source.split("/").filter(Boolean).pop() ?? "export", downloadable);
+  },
+};
