@@ -1796,6 +1796,12 @@ export const chat = pgTable(
     password: text('password'),
     /** Array of allowed emails or domains when authType is 'email' or 'sso' */
     allowedEmails: json('allowed_emails').default('[]'),
+    /** Array of emails or domains when audience is "Show to specific users" */
+    specificUsers: json('specific_users').default('[]'),
+    /** When true, agent is listed for all users in the generic-agents workspace flow */
+    showToAllUsers: boolean('show_to_all_users').notNull().default(true),
+    /** When true, deployment is private; default false matches Public selected in the UI */
+    private: boolean('private').notNull().default(false),
 
     /** Array of {blockId, path} objects */
     outputConfigs: json('output_configs').default('[]'),
