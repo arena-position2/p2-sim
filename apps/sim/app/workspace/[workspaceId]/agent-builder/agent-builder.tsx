@@ -8,11 +8,13 @@ import { useRouter } from 'next/navigation'
 import { AgentStep } from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
 import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify-chat'
 import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
+import { TestStep } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ToolsStep } from '@/app/workspace/[workspaceId]/agent-builder/tools-step'
 import {
   useAgentBuilder,
   useAgentBuilderDeployResult,
   useAgentBuilderPrd,
+  useAgentBuilderTestCases,
   useCreateAgentBuilder,
   useDeployAndTestAgentBuilder,
   useGenerateAgentBuilderTestCases,
@@ -25,6 +27,7 @@ const AGENT_BUILDER_STEPS = [
   { id: 2, label: 'Clarify & plan' },
   { id: 3, label: 'Tools' },
   { id: 4, label: 'Agent' },
+  { id: 5, label: 'Test' },
 ] as const
 
 interface AgentBuilderProps {
@@ -77,6 +80,11 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     workspaceId,
     activeAgentId,
     Boolean(activeAgentId && currentStep === 4)
+  )
+  const testCasesQuery = useAgentBuilderTestCases(
+    workspaceId,
+    activeAgentId,
+    Boolean(activeAgentId && currentStep === 5)
   )
 
   useEffect(() => {
@@ -501,7 +509,13 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
         </div>
       ) : (
         <main className='flex-1 overflow-y-auto px-7 py-10'>
-          <div className={cn(currentStep === 3 || currentStep === 4 ? 'w-full' : 'max-w-[760px]')}>
+          <div
+            className={cn(
+              currentStep === 3 || currentStep === 4 || currentStep === 5
+                ? 'w-full'
+                : 'max-w-[760px]'
+            )}
+          >
             {agentId && existingAgent.isLoading ? (
               <div className='flex h-48 items-center justify-center'>
                 <Loader className='size-5 animate-spin text-[var(--text-muted)]' />
@@ -597,12 +611,21 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 isDeploying={deployAndTest.isPending}
                 deployError={deployAndTest.error?.message ?? null}
                 deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
-                isGeneratingTestCases={generateTestCases.isPending}
-                testCasesError={generateTestCases.error?.message ?? null}
-                testCasesResult={generateTestCases.data ?? null}
                 onRetryCreateWorkflow={() => void handleCreateWorkflow()}
                 onDeployAndTest={handleDeployAndTest}
+                onContinueToTest={() => setCurrentStep(5)}
+              />
+            ) : currentStep === 5 && activeAgentId ? (
+              <TestStep
+                agentName={agentName || breadcrumbName}
+                workflowId={workflowId}
+                isGeneratingTestCases={generateTestCases.isPending}
+                testCasesError={generateTestCases.error?.message ?? null}
+                testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
                 onGenerateTestCases={handleGenerateTestCases}
+                onGenerateUi={() => {
+                  if (workflowId) handleOpenWorkflow(workflowId)
+                }}
               />
             ) : (
               <div className='flex flex-col gap-2'>

@@ -9358,6 +9358,21 @@ export const agentBuilder = pgTable(
       responseFilePath: string
       responseFileName: string
     }>(),
+    testCasesResult: jsonb('test_cases_result').$type<{
+      docFilePath: string
+      docFileName: string
+      docContent: string
+      testCases: Array<{
+        index: number
+        title: string
+        description: string
+        inputPayload: string
+        statusCode: number
+        outputBody: string
+        inputFilePath: string
+        outputFilePath: string
+      }>
+    }>(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

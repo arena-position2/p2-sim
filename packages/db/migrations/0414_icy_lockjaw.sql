@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS "agent_builder" (
 	"workflow_id" text,
 	"required_tools" jsonb,
 	"deploy_result" jsonb,
+	"test_cases_result" jsonb,
 	"user_id" text NOT NULL,
 	"workspace_id" text NOT NULL,
 	"created_by" text NOT NULL,

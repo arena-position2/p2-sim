@@ -5,7 +5,10 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
-import { generateAgentBuilderTestCasesContract } from '@/lib/api/contracts/agent-builder'
+import {
+  generateAgentBuilderTestCasesContract,
+  getAgentBuilderTestCasesContract,
+} from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { getSession } from '@/lib/auth'
@@ -19,7 +22,7 @@ import {
   getWorkspaceFileByName,
   uploadWorkspaceFile,
 } from '@/lib/uploads/contexts/workspace/workspace-file-manager'
-import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
+import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderTestCasesAPI')
 
@@ -144,6 +147,42 @@ async function generateTwoSampleTestCases(params: {
     return fallback
   }
 }
+
+export const GET = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(getAgentBuilderTestCasesContract, request, context)
+    if (!parsed.success) {
+      return parsed.response
+    }
+
+    const { agentId } = parsed.data.params
+    const { workspaceId } = parsed.data.query
+
+    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
+    if (!permission) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const [agent] = await db
+      .select()
+      .from(agentBuilder)
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .limit(1)
+
+    if (!agent) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    return NextResponse.json({
+      result: agent.testCasesResult ?? null,
+    })
+  }
+)
 
 export const POST = withRouteHandler(
   async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
@@ -345,6 +384,18 @@ export const POST = withRouteHandler(
     )
     const docFilePath = `${folderSegments.join('/')}/${uploadedDoc.name}`
 
+    const testCasesPayload = {
+      docFilePath,
+      docFileName: uploadedDoc.name,
+      docContent,
+      testCases: executedCases,
+    }
+
+    await db
+      .update(agentBuilder)
+      .set({ testCasesResult: testCasesPayload })
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+
     logger.info('Generated and executed agent builder test cases', {
       agentId,
       workflowId,
@@ -353,11 +404,6 @@ export const POST = withRouteHandler(
       docFilePath,
     })
 
-    return NextResponse.json({
-      docFilePath,
-      docFileName: uploadedDoc.name,
-      docContent,
-      testCases: executedCases,
-    })
+    return NextResponse.json(testCasesPayload)
   }
 )

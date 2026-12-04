@@ -321,6 +321,18 @@ const generateAgentBuilderTestCasesResponseSchema = z.object({
   testCases: z.array(agentBuilderTestCaseItemSchema),
 })
 
+const getAgentBuilderTestCasesResponseSchema = z.object({
+  result: generateAgentBuilderTestCasesResponseSchema.nullable(),
+})
+
+export const getAgentBuilderTestCasesContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/agent-builder/[agentId]/test-cases',
+  params: agentBuilderIdParamsSchema,
+  query: listAgentBuildersQuerySchema,
+  response: { mode: 'json', schema: getAgentBuilderTestCasesResponseSchema },
+})
+
 export const generateAgentBuilderTestCasesContract = defineRouteContract({
   method: 'POST',
   path: '/api/agent-builder/[agentId]/test-cases',

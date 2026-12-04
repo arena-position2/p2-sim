@@ -12,6 +12,7 @@ import {
   getAgentBuilderChatContract,
   getAgentBuilderContract,
   getAgentBuilderPrdContract,
+  getAgentBuilderTestCasesContract,
   getAgentBuilderToolsContract,
   getDeployAndTestAgentBuilderContract,
   listAgentBuildersContract,
@@ -34,6 +35,8 @@ const agentBuilderKeys = {
     [...agentBuilderKeys.all, 'tools', workspaceId, agentId] as const,
   deployResult: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'deploy-result', workspaceId, agentId] as const,
+  testCases: (workspaceId: string, agentId: string) =>
+    [...agentBuilderKeys.all, 'test-cases', workspaceId, agentId] as const,
 }
 
 export function useAgentBuilders(workspaceId: string) {
@@ -262,13 +265,38 @@ export function useAgentBuilderDeployResult(workspaceId: string, agentId?: strin
   })
 }
 
+export function useAgentBuilderTestCases(
+  workspaceId: string,
+  agentId: string | undefined,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: agentBuilderKeys.testCases(workspaceId, agentId ?? ''),
+    queryFn: ({ signal }) =>
+      requestJson(getAgentBuilderTestCasesContract, {
+        params: { agentId: agentId as string },
+        query: { workspaceId },
+        signal,
+      }),
+    enabled: Boolean(workspaceId && agentId && enabled),
+  })
+}
+
 export function useGenerateAgentBuilderTestCases() {
+  const queryClient = useQueryClient()
+
   return useMutation({
     mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
       requestJson(generateAgentBuilderTestCasesContract, {
         params: { agentId },
         body: { workspaceId },
       }),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(
+        agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
+        { result: data }
+      )
+    },
   })
 }
 
