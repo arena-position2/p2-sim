@@ -2,12 +2,16 @@ import { FigmaIcon } from '@/components/icons'
 import type { BlockConfig, SubBlockType } from '@/blocks/types'
 
 /** Operations that can identify their file, and node, from a pasted Figma link. */
-const FIGMA_URL_OPERATIONS = ['figma_get_file', 'figma_get_file_nodes', 'figma_get_file_images']
+const FIGMA_URL_OPERATIONS = [
+  'figma_get_file',
+  'figma_get_file_nodes',
+  'figma_get_file_images',
+  'figma_to_html_ai',
+]
 
 /** Operations that only accept a file key. */
 const FILE_KEY_ONLY_OPERATIONS = [
   'figma_convert',
-  'figma_to_html_ai',
   'figma_get_comments',
   'figma_post_comment',
   'figma_delete_comment',
@@ -136,7 +140,7 @@ export const FigmaBlock: BlockConfig = {
       type: 'short-input',
       placeholder: 'https://www.figma.com/design/abc123/My-Design?node-id=1-23',
       description:
-        'Paste a Figma link. The file and the layer it points at are read from the link, so File Key and Node IDs can be left empty.',
+        'Paste a Figma link. The file and the layer it points at are read from the link, so File Key and Node ID can be left empty. Convert to HTML renders that layer.',
       condition: { field: 'operation', value: FIGMA_URL_OPERATIONS },
     },
     // Convert to Code parameters

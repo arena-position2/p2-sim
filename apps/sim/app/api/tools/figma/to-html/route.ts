@@ -17,7 +17,7 @@ const logger = createLogger('FigmaToHTMLAPI')
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
-const FIGMA_AI_MODEL = 'claude-opus-4-8'
+const FIGMA_AI_MODEL = 'claude-opus-5-5'
 const FIGMA_AI_MAX_OUTPUT_TOKENS = getMaxOutputTokensForModel(FIGMA_AI_MODEL)
 
 const VECTOR_NODE_TYPES = new Set([
