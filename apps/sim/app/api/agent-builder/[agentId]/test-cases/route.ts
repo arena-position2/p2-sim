@@ -97,9 +97,9 @@ async function generateTwoSampleTestCases(params: {
           role: 'system',
           content: [
             'You are a QA engineer designing API test cases for a Sim workflow agent.',
-            'Given the Agent PRD and the workflow cURL request, generate EXACTLY 2 distinct, realistic sample test cases with different kinds of inputs (e.g. a standard happy-path scenario and a distinct edge/targeted scenario).',
+            'Given the Agent PRD (especially Section 3: Inputs & Input Types) and the workflow cURL request, generate EXACTLY 2 distinct, realistic sample test cases with different kinds of inputs matching the exact input field names and data types defined in the PRD.',
             'Respond ONLY with a valid JSON array of 2 objects matching this exact shape:',
-            '[{"title": "string", "description": "string", "input": {"input": "string"}}]',
+            '[{"title": "string", "description": "string", "input": { ...exact input fields from the PRD/cURL... }}]',
             'Do not wrap in markdown fences or add any explanation.',
           ].join('\n'),
         },

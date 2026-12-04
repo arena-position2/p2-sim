@@ -229,7 +229,7 @@ export const POST = withRouteHandler(
             messages: llmMessages,
             temperature: 0.4,
             maxTokens: 4096,
-            thinkingLevel: 'medium',
+            thinkingLevel: 'high',
           })) {
             if (chunk.type === 'thinking' && chunk.content) {
               accumulatedThinking += chunk.content

@@ -38,12 +38,19 @@ function ThinkingBlock({
   isStreaming?: boolean
 }) {
   const [expanded, setExpanded] = useState(isStreaming)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (isStreaming) {
       setExpanded(true)
     }
   }, [isStreaming])
+
+  useEffect(() => {
+    if (isStreaming && expanded && contentRef.current) {
+      contentRef.current.scrollTop = contentRef.current.scrollHeight
+    }
+  }, [thinking, isStreaming, expanded])
 
   return (
     <div className='rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/60'>
@@ -62,8 +69,14 @@ function ThinkingBlock({
         <span className='font-medium'>{isStreaming ? 'Thinking...' : 'Thought process'}</span>
       </button>
       {expanded && (
-        <div className='whitespace-pre-wrap border-[var(--border)] border-t px-3 py-2.5 text-[var(--text-muted)] text-caption leading-relaxed'>
+        <div
+          ref={contentRef}
+          className='max-h-60 overflow-y-auto whitespace-pre-wrap border-[var(--border)] border-t px-3 py-2.5 text-[var(--text-muted)] text-caption leading-relaxed'
+        >
           {thinking}
+          {isStreaming && (
+            <span className='ml-0.5 inline-block h-3 w-1 animate-pulse bg-[var(--text-muted)] align-middle' />
+          )}
         </div>
       )}
     </div>
@@ -450,7 +463,7 @@ export function ClarifyChat({
               )}
             </div>
           ) : (
-            <div className='rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 transition-colors focus-within:border-[var(--text-muted)]'>
+            <div className='flex items-end gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 transition-colors focus-within:border-[var(--text-muted)]'>
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -461,29 +474,24 @@ export function ClarifyChat({
                   }
                 }}
                 placeholder='Reply to continue...'
-                rows={3}
-                className='w-full resize-none bg-transparent text-[var(--text-primary)] text-small leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
+                rows={2}
+                className='min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[var(--text-primary)] text-small leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
               />
-              <div className='mt-2 flex items-center justify-between border-[var(--border)] border-t pt-2.5'>
-                <span className='text-[var(--text-muted)] text-caption'>
-                  Press Enter to send · Shift+Enter for new line
-                </span>
-                <button
-                  type='button'
-                  disabled={!input.trim() || isStreaming}
-                  onClick={handleSend}
-                  aria-label='Send response'
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-caption transition-colors',
-                    input.trim() && !isStreaming
-                      ? 'bg-[var(--text-primary)] text-[var(--bg)] hover:opacity-90'
-                      : 'cursor-not-allowed bg-[var(--surface-5)] text-[var(--text-muted)]'
-                  )}
-                >
-                  <span>Send</span>
-                  <ArrowUp className='size-3.5' />
-                </button>
-              </div>
+              <button
+                type='button'
+                disabled={!input.trim() || isStreaming}
+                onClick={handleSend}
+                aria-label='Send response'
+                className={cn(
+                  'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-caption transition-colors',
+                  input.trim() && !isStreaming
+                    ? 'bg-[var(--text-primary)] text-[var(--bg)] hover:opacity-90'
+                    : 'cursor-not-allowed bg-[var(--surface-5)] text-[var(--text-muted)]'
+                )}
+              >
+                <span>Send</span>
+                <ArrowUp className='size-3.5' />
+              </button>
             </div>
           )}
         </div>

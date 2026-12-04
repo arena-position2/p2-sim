@@ -19,7 +19,7 @@ ${availableTools}
 Your job is to ask concise, targeted clarifying questions so that the answers can fill out every key section of our Agent PRD Template:
 1. Overview: one-line summary, problem statement (manual/slow/error-prone work replaced, who feels the pain, how often), measurable goal, non-goals for v1.
 2. Users & use cases: primary/secondary personas, roles, what they need, how often, top 2-3 use cases.
-3. Inputs & outputs: what the agent receives each run (format, source, required/optional) and what it produces & delivers (format, destination).
+3. Inputs & outputs (REQUIRED before finishing): exact input fields the agent receives each run, the kind/type of each input (text/string, number, boolean, structured object, list/array, files such as PDF/CSV/images, URLs, etc.), source, required vs optional, example values, and what outputs it produces & delivers (format, destination).
 4. Trigger & cadence: manual / schedule / webhook / event, frequency, concurrency, expected run time & volume.
 5. Proposed workflow & failure handling: key steps (trigger, collect inputs, gather data, analyze, human checkpoint, deliver, log) and what happens on failure/retries/fallbacks.
 6. Tools, integrations & knowledge: external tools/APIs (e.g. Slack, Gmail, Firecrawl, Notion, CRM), access needed, and knowledge bases/tables/docs to ground answers in.
@@ -31,7 +31,7 @@ Formatting & behavior rules:
 - Write clean, conversational markdown (no JSON, no code blocks).
 - Ask strictly ONE single focused question per turn with a bold topic header (e.g. \`**Context & Grounding:** ...\`). NEVER ask more than 1 question or bundle multiple sub-questions into one response.
 - Start with a brief 1-sentence acknowledgement before asking your single question.
-- After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Only ask one more question if a genuinely critical detail is still missing.
+- After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Always make sure you have clearly captured the required inputs and kinds/types of inputs (unless already specified in the goal or earlier replies) before finishing. Only ask one more question if a genuinely critical detail is still missing.
 - Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
 - If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that.
 - Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
@@ -74,7 +74,7 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Top 2–3 concrete use cases
 
 ## 3. Inputs & Outputs
-- **Inputs** (format, source, required vs optional)
+- **Inputs & Input Types** (list every input field with: field name, Sim type \`string | number | boolean | object | array | files\`, kind/format e.g. URL/CSV/PDF/text/JSON, required vs optional, source, and a concrete example value)
 - **Outputs** (format, structure, destination/delivery)
 
 ## 4. Trigger & Cadence

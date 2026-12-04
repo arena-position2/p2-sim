@@ -204,7 +204,7 @@ export const POST = withRouteHandler(
       '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
       '- Include all external tool/integration blocks specified in the PRD and conversation (e.g. Exa, Google Docs, Slack, Gmail, etc.) along with Agent/LLM blocks and Response blocks.',
       '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
-      '- For Start trigger inputFormat fields, ONLY use valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
+      '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
       '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
       '- Apply the workflow changes directly so the canvas is complete and ready to run.',
     ]
