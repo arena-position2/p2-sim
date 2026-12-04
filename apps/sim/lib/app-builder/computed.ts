@@ -78,11 +78,66 @@ function pluralize({ count, one, other }: Record<string, unknown>): string {
   return typeof chosen === "string" ? chosen : "";
 }
 
+function matchesCriterion(cell: unknown, expected: unknown): boolean {
+  if (expected === null || expected === undefined || expected === "") return true;
+  if (Array.isArray(expected)) {
+    const active = expected.filter((v) => v !== null && v !== undefined && v !== "");
+    if (active.length === 0) return true;
+    return active.some((v) => matchesCriterion(cell, v));
+  }
+  if (typeof expected === "string") {
+    const target = expected.trim().toLowerCase();
+    if (!target) return true;
+    return String(cell ?? "").trim().toLowerCase() === target;
+  }
+  return cell === expected;
+}
+
+/**
+ * Filters an array of row objects by exact/case-insensitive field matches (`where`) and/or substring `search`.
+ * Empty string, null, or undefined filter values are ignored so "All" dropdown options pass every row through.
+ */
+function filterRows({ rows, where, search, searchFields }: Record<string, unknown>): unknown[] {
+  if (!Array.isArray(rows)) return [];
+  const criteria =
+    where !== null && typeof where === "object" && !Array.isArray(where)
+      ? Object.entries(where as Record<string, unknown>)
+      : [];
+  const query = typeof search === "string" ? search.trim().toLowerCase() : "";
+  const fields = Array.isArray(searchFields)
+    ? searchFields.filter((f): f is string => typeof f === "string" && f.length > 0)
+    : [];
+
+  return rows.filter((row) => {
+    const record = row !== null && typeof row === "object" && !Array.isArray(row)
+      ? (row as Record<string, unknown>)
+      : null;
+
+    for (const [key, expected] of criteria) {
+      const cell = record ? readPath(record, key) : undefined;
+      if (!matchesCriterion(cell, expected)) return false;
+    }
+
+    if (query) {
+      const values = record
+        ? (fields.length > 0 ? fields.map((f) => readPath(record, f)) : Object.values(record))
+        : Array.isArray(row)
+          ? row
+          : [row];
+      const hit = values.some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(query));
+      if (!hit) return false;
+    }
+
+    return true;
+  });
+}
+
 /** Functions available to `$computed` in generated specs. */
 export const auroraComputedFunctions: Record<string, ComputedFunction> = {
   pick: ({ source, path }) =>
     typeof path === "string" ? readPath(source, path) : undefined,
   count: ({ value }) => (Array.isArray(value) ? value.length : 0),
+  filterRows,
   formatNumber,
   formatCurrency,
   formatDate,
