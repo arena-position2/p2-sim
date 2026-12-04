@@ -56,6 +56,7 @@
   --aurora-track: rgba(30, 20, 80, 0.1);
   --aurora-accent: #4c63db;
   --aurora-accent-2: #1d4ed8;
+  --aurora-accent-tint: rgba(76, 99, 219, 0.14);
   --aurora-selected: #6b81f2;
   --aurora-tooltip-bg: #ffffff;
   --aurora-tooltip-line: rgba(30, 20, 80, 0.14);
@@ -144,6 +145,7 @@ html.dark [data-aurora-listing],
   --aurora-track: #0e0d16;
   --aurora-accent: #d6dcfe;
   --aurora-accent-2: #93c5fd;
+  --aurora-accent-tint: rgba(214, 220, 254, 0.14);
   --aurora-selected: #6b81f2;
   --aurora-tooltip-bg: #1a1926;
   --aurora-tooltip-line: rgba(107, 129, 242, 0.35);
