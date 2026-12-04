@@ -97,47 +97,64 @@ export function AgentStep({
             </div>
             <div className='flex flex-col gap-0.5'>
               <p className='font-medium text-[var(--text-primary)] text-small'>
-                Thinking · Generating your workflow with Copilot...
+                {workflowSteps.length > 0
+                  ? workflowSteps[workflowSteps.length - 1]
+                  : 'Generating your workflow with Copilot...'}
               </p>
               <p className='text-[var(--text-muted)] text-caption'>
-                Reading your PRD and chat, adding trigger, tool, and agent blocks, and wiring the
-                workflow on the canvas.
+                Reading your PRD, input schema, and conversation to design and wire the workflow on
+                the canvas.
               </p>
             </div>
           </div>
 
-          <div className='flex flex-wrap gap-2 pl-12'>
-            {(workflowSteps.length > 0
-              ? workflowSteps
-              : [
-                  '1. Reading PRD & conversation',
-                  '2. Designing blocks & edges',
-                  '3. Saving workflow to canvas',
-                ]
-            ).map((step, idx) => (
-              <span
-                key={`${step}-${idx}`}
-                className='rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[var(--text-muted)] text-caption'
-              >
-                {step}
-              </span>
-            ))}
+          <div className='flex flex-col gap-1.5 pl-12'>
+            {(workflowSteps.length > 0 ? workflowSteps : ['Preparing workflow generation...']).map(
+              (step, idx, arr) => {
+                const isCurrent = idx === arr.length - 1
+                return (
+                  <div
+                    key={`${step}-${idx}`}
+                    className='flex items-center gap-2 text-[var(--text-muted)] text-caption'
+                  >
+                    {isCurrent ? (
+                      <Loader className='size-3 shrink-0 animate-spin text-[var(--brand-blue)]' />
+                    ) : (
+                      <Check className='size-3 shrink-0 text-[var(--brand-blue)]' />
+                    )}
+                    <span
+                      className={isCurrent ? 'font-medium text-[var(--text-primary)]' : undefined}
+                    >
+                      {step}
+                    </span>
+                  </div>
+                )
+              }
+            )}
           </div>
 
           {workflowThinking ? (
             <div className='ml-12 rounded-xl border border-[var(--border)] bg-[var(--bg)]'>
               <div className='flex items-center gap-2 border-[var(--border)] border-b px-3.5 py-2 text-[var(--text-muted)] text-caption'>
                 <Loader className='size-3.5 shrink-0 animate-spin text-[var(--brand-blue)]' />
-                <span className='font-medium text-[var(--text-primary)]'>Workflow Building...</span>
+                <span className='font-medium text-[var(--text-primary)]'>Thinking...</span>
               </div>
               <div className='max-h-60 overflow-y-auto whitespace-pre-wrap px-3.5 py-3 text-[var(--text-muted)] text-caption leading-relaxed'>
                 {workflowThinking}
+                <span className='ml-0.5 inline-block h-3 w-1 animate-pulse bg-[var(--text-muted)] align-middle' />
               </div>
             </div>
           ) : (
             <div className='flex flex-col gap-2.5 pt-1 pl-12'>
               <div className='h-3.5 w-2/3 animate-pulse rounded bg-[var(--bg)]' />
               <div className='h-3.5 w-1/2 animate-pulse rounded bg-[var(--bg)]' />
+            </div>
+          )}
+
+          {workflowSummary && (
+            <div className='ml-12 whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 text-[var(--text-body)] text-caption leading-relaxed'>
+              {workflowSummary}
+              <span className='ml-0.5 inline-block h-3 w-1 animate-pulse bg-[var(--text-muted)] align-middle' />
             </div>
           )}
         </div>
@@ -200,7 +217,7 @@ export function AgentStep({
                 ) : (
                   <ChevronRight className='size-3.5 shrink-0' />
                 )}
-                <span className='font-medium'>Building your workflow...</span>
+                <span className='font-medium'>Thought process</span>
               </button>
               {cotExpanded && (
                 <div className='max-h-64 overflow-y-auto whitespace-pre-wrap border-[var(--border)] border-t px-4 py-3 text-[var(--text-muted)] text-caption leading-relaxed'>

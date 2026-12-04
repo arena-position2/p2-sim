@@ -239,6 +239,28 @@ export const POST = withRouteHandler(
               type: 'step',
               label: `Created workflow "${workflowName}"`,
             })
+            send({
+              type: 'step',
+              label: 'Reading PRD, inputs schema, and conversation...',
+            })
+
+            const formatToolStep = (toolName: string): string => {
+              switch (toolName) {
+                case 'get_workflow':
+                case 'get_workflow_state':
+                case 'read_workflow':
+                  return 'Inspecting workflow canvas...'
+                case 'edit_workflow':
+                case 'update_workflow':
+                  return 'Designing blocks, inputs, and connections...'
+                case 'list_blocks':
+                case 'get_block':
+                case 'search_blocks':
+                  return 'Checking available blocks and schemas...'
+                default:
+                  return `Running ${toolName.replaceAll('_', ' ')}...`
+              }
+            }
 
             for await (const event of runLocalCopilotAgent({
               userId,
@@ -252,7 +274,7 @@ export const POST = withRouteHandler(
                 thinking += event.content
                 send({ type: 'thinking', content: event.content })
               } else if (event.type === 'tool_start') {
-                send({ type: 'step', label: `Running ${event.toolName}...` })
+                send({ type: 'step', label: formatToolStep(event.toolName) })
               } else if (event.type === 'text' && event.content) {
                 summary += event.content
                 send({ type: 'text', content: event.content })
@@ -267,6 +289,10 @@ export const POST = withRouteHandler(
                   error: copilotError,
                 })
               }
+            }
+
+            if (proposedPatchIds.length > 0) {
+              send({ type: 'step', label: 'Saving finalized workflow to workspace...' })
             }
 
             for (const patchId of proposedPatchIds) {
