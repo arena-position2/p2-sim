@@ -22,6 +22,8 @@ export type ChildGridOptions = {
   justify?: unknown;
   /** Whether a flex row wraps on small screens (default true). */
   wrap?: unknown;
+  /** Shared height for a split whose panes must match, e.g. min(760px, calc(100dvh - 6.5rem)). */
+  height?: unknown;
 };
 
 const ALIGN_CLASS: Record<string, string> = {
@@ -44,11 +46,13 @@ const JUSTIFY_CLASS: Record<string, string> = {
 };
 
 const PRESET_TEMPLATES: Record<string, string[]> = {
+  "master-detail": ["minmax(260px, 340px)", "minmax(0, 1fr)"],
   "sidebar-left": ["minmax(320px, 1fr)", "minmax(0, 2.2fr)"],
   "sidebar-right": ["minmax(0, 2.2fr)", "minmax(320px, 1fr)"],
   "split-left": ["minmax(0, 1fr)", "minmax(0, 2fr)"],
   "split-right": ["minmax(0, 2fr)", "minmax(0, 1fr)"],
   "holy-grail": ["minmax(240px, 1fr)", "minmax(0, 2.5fr)", "minmax(240px, 1fr)"],
+  chat: ["minmax(260px, 340px)", "minmax(0, 1fr)"],
 };
 
 const TRACK = /^\d+(\.\d+)?(fr|px|rem|em|%)$/;
@@ -95,10 +99,19 @@ function spanOf(value: unknown): Span | null {
  * pattern, with optional per-child column and row spans. Collapses to one column below the breakpoint, where
  * spans are ignored so nothing overflows on a phone.
  */
+/** A CSS length the layout may apply as a height. Rejects anything that is not a size expression. */
+export function cssLength(value: unknown): string {
+  const raw = text(value).trim();
+  if (!raw || raw.length > 96) return "";
+  if (!/^[\d\s.+*/,()a-z%-]+$/i.test(raw)) return "";
+  return raw;
+}
+
 export function ChildGrid({ children, options }: { children: ReactNode; options: ChildGridOptions }) {
   const items = Children.toArray(children);
   const layout = text(options.layout, "equal").trim().toLowerCase();
   const gap = options.gap ?? "1rem";
+  const height = cssLength(options.height);
 
   if (layout === "row" || layout === "flex" || layout === "toolbar") {
     const justify = JUSTIFY_CLASS[text(options.justify, "start").toLowerCase()] ?? "justify-start";
@@ -118,10 +131,15 @@ export function ChildGrid({ children, options }: { children: ReactNode; options:
   const rowHeight = text(options.rowHeight).trim();
   const safeRowHeight = /^[\w\s.,%()-]+$/.test(rowHeight) ? rowHeight : "";
   const autoRows = safeRowHeight || (bento ? "minmax(160px, auto)" : "");
-  const isSidebar = layout === "sidebar-left" || layout === "sidebar-right" || layout === "holy-grail";
+  const isSidebar =
+    layout === "master-detail" ||
+    layout === "chat" ||
+    layout === "sidebar-left" ||
+    layout === "sidebar-right" ||
+    layout === "holy-grail";
   const stretch =
-    !isSidebar &&
-    (text(options.align).trim() === "" || text(options.align).toLowerCase() === "stretch");
+    Boolean(height) ||
+    (!isSidebar && (text(options.align).trim() === "" || text(options.align).toLowerCase() === "stretch"));
   const alignKey = text(options.align, stretch ? "stretch" : "top").toLowerCase();
   const align = ALIGN_CLASS[alignKey] ?? (stretch ? "items-stretch" : "items-start");
 
@@ -141,6 +159,7 @@ export function ChildGrid({ children, options }: { children: ReactNode; options:
     gap,
     "--a2ui-cols": resolvedTracks.join(" "),
     ...(autoRows ? { "--a2ui-rows": autoRows } : {}),
+    ...(height ? { height, gridAutoRows: "minmax(0, 1fr)" } : {}),
   } as CSSProperties;
 
   // Container-query breakpoints so a 2-col form inside a narrow sidebar automatically collapses to 1 column.
@@ -190,7 +209,12 @@ export function ChildGrid({ children, options }: { children: ReactNode; options:
           return (
             <div
               key={index}
-              className={cn("flex min-w-0 flex-col", cellSpanClass, stretch ? "[&>*]:flex-1" : "")}
+              className={cn(
+              "flex min-w-0 flex-col",
+              cellSpanClass,
+              stretch ? "[&>*]:min-h-0 [&>*]:flex-1" : "",
+              height ? "h-full min-h-0" : "",
+            )}
               style={cellStyle}
             >
               {child}

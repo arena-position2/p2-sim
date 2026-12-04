@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { color, pick, text, type AtomProps } from "../shared";
 
 export default function MagneticButton({ props, emit }: AtomProps<"magnetic_button">) {
-  const label = pick(props, "text", "label", "title") || "Click me";
+  const hasLabelKey = ["text", "label", "title"].some((key) => props[key] !== undefined);
+  const label = pick(props, "text", "label", "title") || (hasLabelKey ? "" : "Click me");
   const hasCustomColor = Boolean(text(props.color).trim());
   const accent = color(props.color);
   const ref = useRef<HTMLButtonElement | null>(null);

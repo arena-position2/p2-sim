@@ -12,7 +12,7 @@ const strNumReq = () => z.union([z.string(), z.number()]);
 const any = () => z.unknown();
 const anyReq = () => z.unknown().refine((value) => value !== undefined && value !== null, "Required");
 
-/** The 613 A2UI atoms as json-render component definitions, keyed by their snake_case type. */
+/** The 615 A2UI atoms as json-render component definitions, keyed by their snake_case type. */
 export const A2UI_CATALOG = {
   abbr_tooltip: {
     props: z.object({ "text": str(), "title": str() }).passthrough(),
@@ -334,17 +334,21 @@ export const A2UI_CATALOG = {
     props: z.object({ "placeholder": str(), "value": str(), "model": str(), "attachments": any(), "status": str(), "disabled": bool() }).passthrough(),
     description: "Chat message box: a growing text field, attachment chips, an optional model label, and a send button that becomes Stop while status is streaming. Enter sends; Shift+Enter adds a line. Bind value with {$bindState} to keep the draft in state. Emits send, stop, and attach. The send action should clear the bound draft.",
   },
+  chat_header: {
+    props: z.object({ "name": str(), "subtitle": str(), "avatar": str(), "status": str(), "kind": str(), "hide_avatar": bool(), "actions": any() }).passthrough(),
+    description: "Header bar above a thread or detail pane: optional avatar with presence dot, title (name), status or model subtitle, and right-side icon buttons (actions: subset of search, call, video, info, more). Set hide_avatar: true or kind: 'assistant' for AI threads. Clicking an action emits its name.",
+  },
   chat_sequence: {
-    props: z.object({ "messages": any() }).passthrough(),
-    description: "Animated conversation thread with user/assistant bubbles Fields: messages: array of {role (user|assistant), name (optional), text}.",
+    props: z.object({ "messages": any(), "style": str() }).passthrough(),
+    description: "Scrollable message stream for messaging threads, AI assistants, or comment logs. Pass messages: [{id, role (\"user\"|\"assistant\"|\"other\"|\"system\"), kind (\"text\"|\"tool_call\"), sender, text, time, day, status, reactions, reply_to, tool, meta}]. Set style: \"document\" for full-width markdown AI answers (user right-aligned, assistant unboxed full-width prose + collapsible tool calls) or style: \"bubbles\" (default) for messa…",
   },
   checklist_interactive: {
     props: z.object({ "items": any() }).passthrough(),
     description: "Renders a list of items with actionable checkboxes for readers to track task progress. Fields: items: array. Individual checkpoint task strings..",
   },
   chip_group: {
-    props: z.object({ "label": str(), "layout": str(), "same_tab": bool(), "chips": anyReq() }).passthrough(),
-    description: "Row of filter/tag chips, optionally scrollable. Chips can link to URLs and have active state. Fields: label: string (optional, group heading); layout: string (optional, \"wrap\"|\"scroll\", default \"wrap\"); same_tab: bool (optional, default false). Chip links open in a new tab by default, which …; chips (required): array (required). Array of {label, color? (hex), url? (href), active? (bool)}.",
+    props: z.object({ "label": str(), "layout": str(), "same_tab": bool(), "chips": anyReq(), "value": str() }).passthrough(),
+    description: "Horizontal row of filter or choice chips. Pass chips: [{value, label, color, active}]. Bind value: {$bindState: \"/filters/<key>\"} for single-select filter pills that drive filterRows; emits change and press.",
   },
   choicebox_group: {
     props: z.object({ "label": str(), "name": str(), "multiple": bool(), "accent": str(), "submit_label": str(), "items": any() }).passthrough(),
@@ -415,7 +419,7 @@ export const A2UI_CATALOG = {
   columns: {
     props: z.object({ "cols": num(), "gap": str(), "align": str(), "items": anyReq() }).passthrough(),
     slots: ["default"],
-    description: "Layout container for child elements. With items: [] and no cols, stacks children vertically. Set layout: \"row\" (with justify: \"start\"|\"center\"|\"end\"|\"between\", align, gap) for horizontal toolbars and button rows; cols: 2–12 for equal grids; layout: \"sidebar-left\"|\"sidebar-right\"|\"2:1\"|\"bento\" and spans: [number | {col, row}] for asymmetric and bento grids.",
+    description: "Layout container. items: [] stacks children. layout \"row\" is a toolbar (justify start|center|end|between). cols 2–12, master-detail (260–340px sidebar beside flexible main), sidebar-left, split-left, 2:1, or bento for grids. layout \"panel\" is one card: pin_head and pin_foot stay fixed, the middle scrolls; pad \"inset\" pads a sidebar. Set height \"min(760px, calc(100dvh - 6.5rem))\" and align \"stretch\" so panes match.",
   },
   combobox: {
     props: z.object({ "label": str(), "name": str(), "placeholder": str(), "options": any(), "selected": str(), "rules": any() }).passthrough(),
@@ -478,6 +482,10 @@ export const A2UI_CATALOG = {
   contributor_list: {
     props: z.object({ "contributors": any(), "title": str() }).passthrough(),
     description: "Renders a list of individuals who have contributed to a project or community, with their avatars and roles. Fields: contributors: list; title: string.",
+  },
+  conversation_list: {
+    props: z.object({ "title": str(), "items": any(), "value": str(), "empty_text": str(), "framed": bool(), "compact": bool(), "hide_avatar": bool() }).passthrough(),
+    description: "Selectable sidebar list for conversations, AI chat history, or inbox threads. items: [{id, name, last_message, time, group, unread, status (online|away|busy|offline), kind (direct|group|channel), avatar, pinned, muted}]. Bind value with {$bindState: '/ui/activeConversation'}. Set framed: false inside a panel, and compact: true or hide_avatar: true for AI chat history lists. Emits select.",
   },
   conversation_snippet: {
     props: z.object({ "user_label": str(), "user": str(), "ai_label": str(), "response": str(), "accent": str() }).passthrough(),
@@ -1572,7 +1580,7 @@ export const A2UI_CATALOG = {
   },
   page_header: {
     props: z.object({ "title": strReq(), "subtitle": str(), "icon": str(), "tag": str(), "accent": str(), "theme": str(), "background": str(), "meta": any() }).passthrough(),
-    description: "Full-width app-style page header with title, subtitle, icon, accent color, and optional tag badge. Sets the visual tone of a pop-up app or brief. Use as the first block of any page. Fields: title (required): string (required, markdown); subtitle: string (optional, markdown); icon: string (optional, emoji or short text); tag: string (optional, badge label shown in accent pill); accent: string (optional, hex, default …",
+    description: "Title block. variant \"pane\" is a compact icon, title, and subtitle with no card, for the top of a panel such as a sidebar. The default is a large bordered header for a document page, not inside a card.",
   },
   pagination: {
     props: z.object({ "current_page": num(), "total_pages": num(), "base_url": str(), "page_param": strNum(), "current": num(), "total": num() }).passthrough(),
@@ -2230,7 +2238,7 @@ export const A2UI_CATALOG = {
   tab_group: {
     props: z.object({ "target": str(), "options": anyReq(), "panels": any(), "value": str() }).passthrough(),
     slots: ["default"],
-    description: "Tab bar with switchable panels. Pass options: [{value, label, icon}] and value: {$bindState: \"/ui/tab\"}. Put one child element per option in tab_group's children (same order as options) — tab_group renders only the active tab's child. The parent page's children must list ONLY the tab_group key, NEVER the panel keys.",
+    description: "Tab bar with switchable panels, or a bare filter-pill bar when given no children. Pass options: [{value, label, icon}] and value: {$bindState: \"/ui/tab\"}. When switching pages/views, put one child element per option in tab_group's children and list ONLY the tab_group key in parent children.",
   },
   tabbed_code: {
     props: z.object({ "tabs": any() }).passthrough(),

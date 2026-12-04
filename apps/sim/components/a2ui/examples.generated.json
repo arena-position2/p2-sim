@@ -454,6 +454,17 @@
   ],
   "status": "idle"
  },
+ "chat_header": {
+  "name": "Sarah Wilson",
+  "subtitle": "Online · Active now",
+  "status": "online",
+  "kind": "direct",
+  "actions": [
+   "search",
+   "call",
+   "info"
+  ]
+ },
  "chat_sequence": {},
  "checklist_interactive": {
   "items": 1
@@ -665,6 +676,30 @@
    }
   ],
   "title": "Contributor List"
+ },
+ "conversation_list": {
+  "title": "Conversations",
+  "value": "conv-1",
+  "items": [
+   {
+    "id": "conv-1",
+    "name": "Sarah Wilson",
+    "last_message": "Hey! Are you free for a quick call?",
+    "time": "2m",
+    "unread": 3,
+    "status": "online",
+    "kind": "direct"
+   },
+   {
+    "id": "conv-2",
+    "name": "Product Team",
+    "last_message": "Roadmap finalized for Q3",
+    "time": "15m",
+    "unread": 1,
+    "status": "online",
+    "kind": "group"
+   }
+  ]
  },
  "conversation_snippet": {
   "user": "How does this work?",

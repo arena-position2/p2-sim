@@ -4,7 +4,7 @@ import { A2UI_DEMOS, atomPayload } from "@/components/a2ui/demos.generated";
 import { A2UI_CATALOG, type A2uiAtomName } from "@/components/a2ui/schemas.generated";
 import { AURORA_ACTION_DEFINITIONS } from "./catalog";
 import type { EndpointDescriptor } from "./curl";
-import { A2UI_RECIPES } from "./recipes";
+import { A2UI_RECIPE_META, type RecipeMeta } from "./recipes";
 import type { RepairRequest } from "./repair";
 import { REVISION_OUTPUT_RULE, revisionSection, type RevisionRequest } from "./revise";
 import { selectAtoms } from "./select-atoms";
@@ -13,14 +13,16 @@ const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 const MAX_OUTPUT_TOKENS = 64_000;
 
+const STOREFRONT_RULE =
+  'Storefronts: for shops, carts, catalogs, checkout, coupons, and wishlists, follow the ecommerce recipe. The header is store_header with value bound to /ui/page. The hero is store_hero (one surface: promo column and a 2x2 stat grid stretched to the same height). Never build a hero from a glass_card wrapped around another card plus metric_row. Category rows are category_tile. Product grids are product_card inside columns with cols 3 or 4. A product page is split-left: carousel beside rating_stars, variant_selector, quantity_stepper, and product_spec_table. The cart is sidebar-right with align stretch: cart_line elements beside price_summary. Coupons are coupon_card. The footer is site_footer. With no endpoints, put sample products, coupons, cart lines, and orders inline in props.';
+
 const CUSTOM_RULES = [
   "Output only JSONL patch lines. No prose and no code fences.",
   "Every component is an A2UI atom from the catalog. Use only the atom names, props and enum values the catalog lists, and give every element type and props ({} when it has none). Props marked required must be present.",
-  'Layout & grid: the root is a columns atom with items: [] (no cols) so top-level sections stack vertically. For 1D horizontal toolbars, headers, filter/action bars, and compact button groups, use columns with items: [], layout: "row", justify: "between" | "end" | "start" | "center", align: "center", gap: "0.75rem" — NEVER put action buttons inside cols: 2 (that puts a huge gap between them). For 2D grids, use columns with items: [] plus: cols: 2–12 for equal columns; layout: "sidebar-left" | "sidebar-right" (1:3), "split-left" | "split-right" (1:2), "holy-grail" (1:3:1), or a ratio like "2:1" / "1:2:1"; layout: "bento" with cols: 3 or 4; spans: [per-child number or {"col": 2, "row": 2}]; row_height: "180px"; gap: "1rem". bento_grid (columns: 3, optional heading and spans) also accepts live children. All grids collapse to one column on phones.',
+  'Layout & grid: the root is a columns atom with items: [] (no cols) so top-level sections stack vertically. For 1D horizontal toolbars, headers, filter/action bars, and compact button groups, use columns with items: [], layout: "row", justify: "between" | "end" | "start" | "center", align: "center", gap: "0.75rem" — NEVER put action buttons inside cols: 2 (that puts a huge gap between them). For 2D grids, use columns with items: [] plus: cols: 2–12 for equal columns; layout: "master-detail" (260–340px sidebar beside a flexible detail pane), "sidebar-left" | "sidebar-right" (1:3), "split-left" | "split-right" (1:2), "holy-grail" (1:3:1), or a ratio like "2:1" / "1:2:1"; layout: "bento" with cols: 3 or 4; spans: [per-child number or {"col": 2, "row": 2}]; row_height: "180px"; gap: "1rem". layout: "panel" is one scroll-managed card that fills its cell: pin_head and pin_foot keep those children fixed while the middle scrolls; pad: "inset" pads a sidebar. Set height to "min(760px, calc(100dvh - 6.5rem))" and align: "stretch" when two panes must share one height. bento_grid (columns: 3, optional heading and spans) also accepts live children. All grids collapse to one column on phones.',
   'Overlays (modals, drawers, popovers): use modal with children for secondary forms and filters. Set presentation: "popover" for a floating filter/options popup anchored under its trigger, "drawer" for a right slide-over panel (filters or create/edit forms), or "modal" (default) for a centered dialog. Set trigger_icon to a Lucide name (e.g. "sliders-horizontal" for Filters, "plus" for New Task, "pencil" for Edit, "trash-2" for Delete) and trigger_variant: "icon" (icon-only), "secondary", or "primary". Optionally bind open: {"$bindState": "/ui/<name>"} so a submit button inside the modal can close it with setState {"statePath": "/ui/<name>", "value": false}.',
   'Workspace UX: for CRUD apps (todos, tasks, tickets, expenses, inventory), keep the live data view (table or list) visible right on the page under a compact horizontal toolbar (layout: "row", justify: "between") holding a Refresh button on the left and Filter popover/drawer + "+ New" modal/drawer + Update/Delete modal triggers on the right. Do NOT turn Create / Update / Delete into top-level tabs, and do NOT dump a full-width multi-field filter form permanently above the table when a Filter popover or drawer is cleaner.',
-  'Multi-page navigation: for AI agents, analyzers, support resolvers, or any app with multiple views other than a storefront, follow Recipe 8 (multi-page workspace) instead of cramming everything onto one scrolling page or squeezing forms + policies into sidebar-left. Use tab_group ALONE as the top page switcher bound to value: {"$bindState": "/ui/page"} with one container child per page in tab_group.children (page.children lists ONLY ["header", "pages"] — NEVER list page panels in page.children, and NEVER add a static nav_bar above tab_group). Reserve sidebar-left strictly for compact filter sidebars. Any ripple_button inside a page can navigate to another page via on.press: [runEndpoint(...), {"action": "setState", "params": {"statePath": "/ui/page", "value": "results"}}] (or just setState when there is no endpoint), and sub-pages should include a secondary Back button (icon: "arrow-left", variant: "secondary").',
-  'Storefronts: for shops, carts, catalogs, checkout, coupons, and wishlists, follow the ecommerce recipe. The header is store_header with value bound to /ui/page. The hero is store_hero (one surface: promo column and a 2x2 stat grid stretched to the same height). Never build a hero from a glass_card wrapped around another card plus metric_row. Category rows are category_tile. Product grids are product_card inside columns with cols 3 or 4. A product page is split-left: carousel beside rating_stars, variant_selector, quantity_stepper, and product_spec_table. The cart is sidebar-right with align stretch: cart_line elements beside price_summary. Coupons are coupon_card. The footer is site_footer. With no endpoints, put sample products, coupons, cart lines, and orders inline in props.',
+  'Multi-page navigation: when an app has multiple distinct pages/views, use tab_group ALONE as the top page switcher bound to value: {"$bindState": "/ui/page"} with one container child per page in tab_group.children (page.children lists ONLY ["header", "pages"] — NEVER list page panels in page.children, and NEVER add a static nav_bar above tab_group). Reserve sidebar-left strictly for compact filter sidebars. Any ripple_button inside a page can navigate to another page via on.press: [runEndpoint(...), {"action": "setState", "params": {"statePath": "/ui/page", "value": "results"}}] (or just setState when there is no endpoint), and sub-pages should include a secondary Back button (icon: "arrow-left", variant: "secondary").',
   "Sections: group each section inside glass_card (a titled card), color_section (blocks: [], a tinted band) or collapsible_panel (title). Only atoms whose catalog entry has slots take children; every other atom is self-contained and gets its data from props.",
   'Icons: NEVER use emojis, HTML entities (&#128187;), or ASCII/Unicode symbols (no ✅, 📋, ➕, ✏️, 🗑️, 🔍, →, ←) anywhere — not in icon props, not in button labels, not in headings or tab labels. Always pass kebab-case Lucide icon names in the icon prop (e.g. "check-square", "clipboard-list", "plus", "pencil", "trash-2", "search", "filter", "refresh-cw", "list", "sliders-horizontal", "send", "arrow-right", "arrow-left").',
   'No raw HTML: NEVER write raw HTML tags (<p>, <b>, <br/>, <small>, <div>, <img>, style=...) in any prop. Use plain Markdown (**bold**, newlines, - bullets) for formatted text, and dedicated image/gallery atoms (photo_grid, carousel, image_card) for images.',
@@ -137,25 +139,50 @@ function recipeAtomNames(recipes: readonly string[]): A2uiAtomName[] {
   return [...found];
 }
 
-/** Picks the top 2-3 recipes relevant to the request so the model is not drowned in unrelated full-app JSONL. */
-function selectRecipes(promptText?: string): string[] {
-  const multiPage = A2UI_RECIPES[A2UI_RECIPES.length - 1];
-  const entryLog = A2UI_RECIPES[0];
-  if (!promptText) return [entryLog, multiPage];
-  const tokens = new Set(promptText.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
-  const scored = A2UI_RECIPES.map((text, index) => {
-    const header = (text.split("\n")[0] ?? "").toLowerCase();
-    const words = header.match(/[a-z0-9]{3,}/g) ?? [];
-    const hits = words.reduce((sum, word) => sum + (tokens.has(word) ? 1 : 0), 0);
-    return { text, index, hits };
-  }).sort((a, b) => b.hits - a.hits || a.index - b.index);
+function scoreRecipe(meta: RecipeMeta, promptText: string): number {
+  const normalized = ` ${promptText.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  let score = 0;
+  for (const intent of meta.intents) {
+    const phrase = intent.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!phrase) continue;
+    if (normalized.includes(` ${phrase} `)) score += phrase.includes(" ") ? 4 : 2;
+  }
+  for (const anti of meta.antiIntents ?? []) {
+    const phrase = anti.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!phrase) continue;
+    if (normalized.includes(` ${phrase} `)) score -= phrase.includes(" ") ? 5 : 3;
+  }
+  return score;
+}
 
-  const picked: string[] = [multiPage];
+/** Picks the top recipes by shape and intent metadata so the model gets the right structural skeleton without keyword collisions. */
+export function selectRecipeMeta(promptText?: string): RecipeMeta[] {
+  const entryLog = A2UI_RECIPE_META[0];
+  const multiPage = A2UI_RECIPE_META[A2UI_RECIPE_META.length - 1];
+  if (!promptText) return [entryLog, multiPage];
+
+  const scored = A2UI_RECIPE_META.map((meta, index) => ({
+    meta,
+    index,
+    score: scoreRecipe(meta, promptText),
+  }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+
+  if (!scored.length) return [entryLog, multiPage];
+
+  const topScore = scored[0].score;
+  const picked: RecipeMeta[] = [];
   for (const item of scored) {
     if (picked.length >= MAX_RECIPES_PER_PROMPT) break;
-    if (!picked.includes(item.text)) picked.push(item.text);
+    if (picked.length > 0 && item.score < topScore * 0.4) break;
+    picked.push(item.meta);
   }
   return picked;
+}
+
+export function selectRecipes(promptText?: string): string[] {
+  return selectRecipeMeta(promptText).map((meta) => meta.recipe);
 }
 
 /** The atom types an earlier spec used, so a repair turn can keep them. */
@@ -176,14 +203,16 @@ export function auroraSystemPrompt(
   promptText?: string,
   extraRules: readonly string[] = [],
 ): string {
-  const recipes = selectRecipes(promptText);
+  const selectedMeta = selectRecipeMeta(promptText);
+  const recipes = selectedMeta.map((meta) => meta.recipe);
+  const contextualRules = selectedMeta.some((meta) => meta.id === "shop-storefront") ? [STOREFRONT_RULE] : [];
   const offered = [...new Set<A2uiAtomName>([...atoms, ...recipeAtomNames(recipes), ...BASE_ATOMS])];
   const catalog = defineCatalog(schema, {
     components: Object.fromEntries(offered.map((name) => [name, A2UI_CATALOG[name]])),
     actions: AURORA_ACTION_DEFINITIONS,
   });
   return catalog.prompt({
-    customRules: [...CUSTOM_RULES, ...recipes, ...atomExampleRules(atoms), ...extraRules],
+    customRules: [...CUSTOM_RULES, ...contextualRules, ...recipes, ...atomExampleRules(atoms), ...extraRules],
   });
 }
 
