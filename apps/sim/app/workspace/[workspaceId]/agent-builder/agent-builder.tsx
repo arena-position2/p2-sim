@@ -1,0 +1,635 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
+import { ChevronRight, PanelLeft } from '@sim/emcn/icons'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRouter } from 'next/navigation'
+import { AgentStep } from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
+import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify-chat'
+import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
+import { ToolsStep } from '@/app/workspace/[workspaceId]/agent-builder/tools-step'
+import {
+  useAgentBuilder,
+  useAgentBuilderDeployResult,
+  useAgentBuilderPrd,
+  useCreateAgentBuilder,
+  useDeployAndTestAgentBuilder,
+  useGenerateAgentBuilderTestCases,
+  useUpdateAgentBuilder,
+  useUpdateAgentBuilderPrd,
+} from '@/hooks/queries/agent-builder'
+
+const AGENT_BUILDER_STEPS = [
+  { id: 1, label: 'Purpose' },
+  { id: 2, label: 'Clarify & plan' },
+  { id: 3, label: 'Tools' },
+  { id: 4, label: 'Agent' },
+] as const
+
+interface AgentBuilderProps {
+  workspaceId: string
+  agentId?: string
+}
+
+export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const [currentStep, setCurrentStep] = useState<number>(1)
+  const [agentName, setAgentName] = useState('')
+  const [agentGoal, setAgentGoal] = useState('')
+  const [activeAgentId, setActiveAgentId] = useState<string | undefined>(agentId)
+  const [initialized, setInitialized] = useState(!agentId)
+  const [shouldStartChat, setShouldStartChat] = useState(false)
+  const [isGeneratingPrd, setIsGeneratingPrd] = useState(false)
+  const [streamingPrdThinking, setStreamingPrdThinking] = useState('')
+  const [streamingPrdContent, setStreamingPrdContent] = useState('')
+  const [prdStreamError, setPrdStreamError] = useState<string | null>(null)
+  const [generatedPrdResult, setGeneratedPrdResult] = useState<{
+    prdPath: string
+    fileName: string
+    content: string
+    status: string
+  } | null>(null)
+  const [isCreatingWorkflow, setIsCreatingWorkflow] = useState(false)
+  const [streamingWorkflowThinking, setStreamingWorkflowThinking] = useState('')
+  const [streamingWorkflowSteps, setStreamingWorkflowSteps] = useState<string[]>([])
+  const [workflowStreamError, setWorkflowStreamError] = useState<string | null>(null)
+  const [createdWorkflowResult, setCreatedWorkflowResult] = useState<{
+    workflowId: string
+    status: string
+    summary: string
+    thinking?: string
+  } | null>(null)
+
+  const existingAgent = useAgentBuilder(workspaceId, agentId)
+  const createAgentBuilder = useCreateAgentBuilder()
+  const updateAgentBuilder = useUpdateAgentBuilder()
+  const updatePrd = useUpdateAgentBuilderPrd()
+  const deployAndTest = useDeployAndTestAgentBuilder()
+  const generateTestCases = useGenerateAgentBuilderTestCases()
+  const prdQuery = useAgentBuilderPrd(
+    workspaceId,
+    activeAgentId,
+    Boolean(activeAgentId && currentStep === 2)
+  )
+  const deployResultQuery = useAgentBuilderDeployResult(
+    workspaceId,
+    activeAgentId,
+    Boolean(activeAgentId && currentStep === 4)
+  )
+
+  useEffect(() => {
+    if (agentId && existingAgent.data?.agent && !initialized) {
+      setAgentName(existingAgent.data.agent.agentName)
+      setAgentGoal(existingAgent.data.agent.goals)
+      const agent = existingAgent.data.agent
+      const stage = agent.currentStage
+      const status = agent.status
+
+      const nextStep =
+        status === 'DEPLOYED' ||
+        stage === 'DEPLOYED' ||
+        status === 'WORKFLOW_CREATED' ||
+        stage === 'WORKFLOW_CREATED' ||
+        Boolean(agent.workflowId)
+          ? 4
+          : status === 'PRD_GENERATED' || stage === 'PRD_GENERATED' || Boolean(agent.prdPath)
+            ? 3
+            : stage === 'CONVERSATION_STARTED' || Boolean(agent.conversationId)
+              ? 2
+              : 1
+
+      setCurrentStep(nextStep)
+      setInitialized(true)
+    }
+  }, [agentId, existingAgent.data, initialized])
+
+  const isSaving = createAgentBuilder.isPending || updateAgentBuilder.isPending
+  const mutationError = updateAgentBuilder.error ?? createAgentBuilder.error
+
+  const prdContent = generatedPrdResult?.content ?? prdQuery.data?.content ?? null
+  const prdPath =
+    generatedPrdResult?.prdPath ??
+    prdQuery.data?.prdPath ??
+    existingAgent.data?.agent.prdPath ??
+    null
+  const prdFileName = generatedPrdResult?.fileName ?? prdQuery.data?.fileName ?? null
+  const agentStatus =
+    createdWorkflowResult?.status ??
+    generatedPrdResult?.status ??
+    updateAgentBuilder.data?.agent.status ??
+    createAgentBuilder.data?.agent.status ??
+    existingAgent.data?.agent.status
+  const workflowId =
+    createdWorkflowResult?.workflowId ?? existingAgent.data?.agent.workflowId ?? null
+  const showPrdPanel = Boolean(
+    currentStep === 2 &&
+      activeAgentId &&
+      (isGeneratingPrd || prdContent || prdPath || prdStreamError)
+  )
+
+  const handleGeneratePrd = async () => {
+    if (!activeAgentId || isGeneratingPrd) return
+    setIsGeneratingPrd(true)
+    setStreamingPrdThinking('')
+    setStreamingPrdContent('')
+    setPrdStreamError(null)
+
+    try {
+      // boundary-raw-fetch: streaming SSE response from agent-builder PRD generation endpoint
+      const response = await fetch(`/api/agent-builder/${activeAgentId}/prd`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({ workspaceId }),
+      })
+
+      if (!response.ok || !response.body) {
+        throw new Error(`Request failed (${response.status})`)
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let fullThinking = ''
+      let fullText = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split('\n\n')
+        buffer = events.pop() ?? ''
+
+        for (const rawEvent of events) {
+          const line = rawEvent.trim()
+          if (!line.startsWith('data:')) continue
+          const jsonStr = line.slice(5).trim()
+          if (!jsonStr) continue
+
+          const event = JSON.parse(jsonStr) as {
+            type: string
+            content?: string
+            prdPath?: string
+            fileName?: string
+            status?: string
+            message?: string
+          }
+
+          if (event.type === 'thinking' && event.content) {
+            fullThinking += event.content
+            setStreamingPrdThinking(fullThinking)
+          } else if (event.type === 'text' && event.content) {
+            fullText += event.content
+            setStreamingPrdContent(fullText)
+          } else if (event.type === 'done' && event.prdPath && event.fileName && event.content) {
+            setGeneratedPrdResult({
+              prdPath: event.prdPath,
+              fileName: event.fileName,
+              content: event.content,
+              status: event.status ?? 'PRD_GENERATED',
+            })
+            queryClient.setQueryData(['agent-builder', 'prd', workspaceId, activeAgentId], {
+              prdPath: event.prdPath,
+              fileName: event.fileName,
+              content: event.content,
+            })
+            void queryClient.invalidateQueries({
+              queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
+            })
+          } else if (event.type === 'error') {
+            throw new Error(event.message || 'Failed to generate PRD')
+          }
+        }
+      }
+    } catch (err) {
+      setPrdStreamError(err instanceof Error ? err.message : 'Failed to generate PRD')
+    } finally {
+      setIsGeneratingPrd(false)
+    }
+  }
+
+  const handleSavePrd = async (nextContent: string) => {
+    if (!activeAgentId) return
+    const saved = await updatePrd.mutateAsync({
+      agentId: activeAgentId,
+      workspaceId,
+      content: nextContent,
+    })
+    setGeneratedPrdResult((prev) => ({
+      prdPath: saved.prdPath,
+      fileName: saved.fileName,
+      content: saved.content,
+      status: prev?.status ?? agentStatus ?? 'PRD_GENERATED',
+    }))
+  }
+
+  const handleCreateWorkflow = async () => {
+    if (!activeAgentId || isCreatingWorkflow) return
+    setCurrentStep(4)
+    setIsCreatingWorkflow(true)
+    setStreamingWorkflowThinking('')
+    setStreamingWorkflowSteps([])
+    setWorkflowStreamError(null)
+
+    try {
+      // boundary-raw-fetch: streaming SSE response from agent-builder workflow generation endpoint
+      const response = await fetch(`/api/agent-builder/${activeAgentId}/workflow`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({ workspaceId }),
+      })
+
+      if (!response.ok || !response.body) {
+        throw new Error(`Request failed (${response.status})`)
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let fullThinking = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split('\n\n')
+        buffer = events.pop() ?? ''
+
+        for (const rawEvent of events) {
+          const line = rawEvent.trim()
+          if (!line.startsWith('data:')) continue
+          const jsonStr = line.slice(5).trim()
+          if (!jsonStr) continue
+
+          const event = JSON.parse(jsonStr) as {
+            type: string
+            content?: string
+            label?: string
+            workflowId?: string
+            status?: string
+            summary?: string
+            thinking?: string
+            message?: string
+          }
+
+          if (event.type === 'thinking' && event.content) {
+            fullThinking += event.content
+            setStreamingWorkflowThinking(fullThinking)
+          } else if (event.type === 'step' && event.label) {
+            const label = event.label
+            setStreamingWorkflowSteps((prev) =>
+              prev[prev.length - 1] === label ? prev : [...prev, label]
+            )
+          } else if (event.type === 'done' && event.workflowId) {
+            setCreatedWorkflowResult({
+              workflowId: event.workflowId,
+              status: event.status ?? 'WORKFLOW_CREATED',
+              summary: event.summary ?? 'Workflow created successfully.',
+              thinking: event.thinking ?? (fullThinking.trim() || undefined),
+            })
+            void queryClient.invalidateQueries({
+              queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
+            })
+            void queryClient.invalidateQueries({
+              queryKey: ['agent-builder', 'list', workspaceId],
+            })
+            void queryClient.invalidateQueries({
+              queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
+            })
+          } else if (event.type === 'error') {
+            throw new Error(event.message || 'Failed to generate workflow')
+          }
+        }
+      }
+    } catch (err) {
+      setWorkflowStreamError(err instanceof Error ? err.message : 'Failed to generate workflow')
+    } finally {
+      setIsCreatingWorkflow(false)
+    }
+  }
+
+  const handleDeployAndTest = () => {
+    if (!activeAgentId || deployAndTest.isPending) return
+    setCurrentStep(4)
+    deployAndTest.mutate({ agentId: activeAgentId, workspaceId })
+  }
+
+  const handleGenerateTestCases = () => {
+    if (!activeAgentId || generateTestCases.isPending) return
+    generateTestCases.mutate({ agentId: activeAgentId, workspaceId })
+  }
+
+  const handleOpenWorkflow = (targetWorkflowId: string) => {
+    router.push(`/workspace/${workspaceId}/w/${targetWorkflowId}`)
+  }
+
+  const breadcrumbName =
+    updateAgentBuilder.data?.agent.agentName ??
+    createAgentBuilder.data?.agent.agentName ??
+    existingAgent.data?.agent.agentName ??
+    'New agent'
+
+  const canContinue =
+    currentStep === 1
+      ? agentName.trim().length > 0 && agentGoal.trim().length > 0 && !isSaving
+      : true
+
+  const handleBack = () => {
+    if (currentStep > 1) {
+      setCurrentStep((prev) => prev - 1)
+      return
+    }
+    router.push(`/workspace/${workspaceId}/agent-builder`)
+  }
+
+  const handleContinue = async () => {
+    if (currentStep === 1) {
+      try {
+        let savedAgent: { id: string; conversationId: string | null }
+        if (activeAgentId) {
+          const updated = await updateAgentBuilder.mutateAsync({
+            agentId: activeAgentId,
+            body: {
+              workspaceId,
+              agentName: agentName.trim(),
+              goals: agentGoal.trim(),
+            },
+          })
+          savedAgent = updated.agent
+        } else {
+          const created = await createAgentBuilder.mutateAsync({
+            workspaceId,
+            agentName: agentName.trim(),
+            goals: agentGoal.trim(),
+          })
+          setActiveAgentId(created.agent.id)
+          savedAgent = created.agent
+        }
+
+        if (!savedAgent.conversationId) {
+          setShouldStartChat(true)
+        }
+
+        setCurrentStep(2)
+      } catch {
+        // Error state is surfaced via mutationError
+      }
+      return
+    }
+
+    if (currentStep < AGENT_BUILDER_STEPS.length) {
+      setCurrentStep((prev) => prev + 1)
+    }
+  }
+
+  return (
+    <div className='flex h-full flex-col bg-[var(--bg)]'>
+      <header className='flex items-center justify-between border-[var(--border)] border-b px-6 py-2.5'>
+        <nav aria-label='Agent builder steps' className='flex items-center gap-2'>
+          {AGENT_BUILDER_STEPS.map((step, index) => {
+            const isActive = step.id === currentStep
+            const isCompleted = step.id < currentStep
+
+            return (
+              <div key={step.id} className='flex items-center gap-2'>
+                <button
+                  type='button'
+                  onClick={() => setCurrentStep(step.id)}
+                  className={cn(
+                    'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-small transition-colors',
+                    isActive
+                      ? 'bg-[var(--surface-5)] font-medium text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-body)]'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex size-5 items-center justify-center rounded-full border text-caption',
+                      isActive
+                        ? 'border-[var(--text-primary)] font-medium text-[var(--text-primary)]'
+                        : isCompleted
+                          ? 'border-[var(--brand-blue)] text-[var(--brand-blue)]'
+                          : 'border-[var(--border)] text-[var(--text-muted)]'
+                    )}
+                  >
+                    {step.id}
+                  </span>
+                  <span>{step.label}</span>
+                </button>
+                {index < AGENT_BUILDER_STEPS.length - 1 && (
+                  <div className='h-px w-5 bg-[var(--border)]' aria-hidden='true' />
+                )}
+              </div>
+            )
+          })}
+        </nav>
+
+        <button
+          type='button'
+          aria-label='Toggle panel'
+          className='flex size-7 items-center justify-center rounded-md text-[var(--text-icon)] transition-colors hover:bg-[var(--surface-5)] hover:text-[var(--text-primary)]'
+        >
+          <PanelLeft className='size-[14px]' />
+        </button>
+      </header>
+
+      <div className='flex items-center justify-between border-[var(--border)] border-b px-7 py-2.5'>
+        <div className='flex items-center gap-1.5 text-caption'>
+          <button
+            type='button'
+            onClick={() => router.push(`/workspace/${workspaceId}/agent-builder`)}
+            className='text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]'
+          >
+            Agents
+          </button>
+          <ChevronRight className='size-3 text-[var(--text-muted)]' />
+          <span className='font-medium text-[var(--text-primary)]'>{breadcrumbName}</span>
+        </div>
+
+        <div className='h-1 w-32 overflow-hidden rounded-full bg-[var(--surface-5)]'>
+          <div
+            className='h-full rounded-full bg-[var(--border)] transition-all'
+            style={{ width: `${(currentStep / AGENT_BUILDER_STEPS.length) * 100}%` }}
+          />
+        </div>
+      </div>
+
+      {currentStep === 2 && activeAgentId ? (
+        <div className='flex min-h-0 flex-1 overflow-hidden'>
+          <main className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
+            <ClarifyChat
+              workspaceId={workspaceId}
+              agentId={activeAgentId}
+              agentName={agentName || breadcrumbName}
+              agentGoal={agentGoal}
+              shouldAutoStart={shouldStartChat}
+              isGeneratingPrd={isGeneratingPrd}
+              hasPrd={Boolean(prdContent || prdPath)}
+              workflowId={workflowId}
+              onAutoStartHandled={() => setShouldStartChat(false)}
+              onGeneratePrd={() => void handleGeneratePrd()}
+              onContinueToTools={() => setCurrentStep(3)}
+              onOpenWorkflow={handleOpenWorkflow}
+            />
+          </main>
+          {showPrdPanel && (
+            <div className='w-[46%] min-w-[380px] max-w-[640px] shrink-0'>
+              <PrdPreviewPanel
+                fileName={prdFileName}
+                prdPath={prdPath}
+                content={prdContent}
+                streamingThinking={streamingPrdThinking}
+                streamingContent={streamingPrdContent}
+                status={agentStatus}
+                isLoading={prdQuery.isLoading}
+                isGenerating={isGeneratingPrd}
+                isSaving={updatePrd.isPending}
+                onSave={handleSavePrd}
+                error={prdStreamError ?? prdQuery.error?.message ?? null}
+              />
+            </div>
+          )}
+        </div>
+      ) : (
+        <main className='flex-1 overflow-y-auto px-7 py-10'>
+          <div className={cn(currentStep === 3 || currentStep === 4 ? 'w-full' : 'max-w-[760px]')}>
+            {agentId && existingAgent.isLoading ? (
+              <div className='flex h-48 items-center justify-center'>
+                <Loader className='size-5 animate-spin text-[var(--text-muted)]' />
+              </div>
+            ) : agentId && existingAgent.error ? (
+              <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
+                {existingAgent.error.message}
+              </div>
+            ) : currentStep === 1 ? (
+              <>
+                <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>
+                  <span className='font-semibold'>What should your agent</span>{' '}
+                  <span className='font-normal'>do for you?</span>
+                </h1>
+                <p className='mt-2 text-[var(--text-muted)] text-sm'>
+                  Give your agent a name and describe what you want it to accomplish.
+                </p>
+
+                <div className='mt-8 flex flex-col gap-6'>
+                  <div className='flex flex-col gap-2'>
+                    <div className='flex flex-col gap-0.5'>
+                      <label
+                        htmlFor='agent-builder-name'
+                        className='font-semibold text-[var(--text-primary)] text-small'
+                      >
+                        Agent name
+                      </label>
+                      <p className='text-[var(--text-muted)] text-caption'>
+                        Shown in your workspace and in notifications it sends.
+                      </p>
+                    </div>
+                    <ChipInput
+                      id='agent-builder-name'
+                      value={agentName}
+                      onChange={(e) => setAgentName(e.target.value)}
+                      placeholder='e.g. Meeting summarizer'
+                      className='w-full'
+                    />
+                  </div>
+
+                  <div className='flex flex-col gap-2'>
+                    <div className='flex flex-col gap-0.5'>
+                      <label
+                        htmlFor='agent-builder-goal'
+                        className='font-semibold text-[var(--text-primary)] text-small'
+                      >
+                        Describe the goal in your own words
+                      </label>
+                      <p className='text-[var(--text-muted)] text-caption'>
+                        Be specific about what it should monitor, analyze, or deliver.
+                      </p>
+                    </div>
+                    <ChipTextarea
+                      id='agent-builder-goal'
+                      value={agentGoal}
+                      onChange={(e) => setAgentGoal(e.target.value)}
+                      placeholder='e.g. Turns meeting transcripts into structured notes, key decisions, and action items with owners.'
+                      rows={4}
+                      className='w-full'
+                    />
+                  </div>
+
+                  {mutationError && (
+                    <p className='text-[var(--text-error)] text-caption'>{mutationError.message}</p>
+                  )}
+                </div>
+              </>
+            ) : currentStep === 3 && activeAgentId ? (
+              <ToolsStep
+                workspaceId={workspaceId}
+                agentId={activeAgentId}
+                agentName={agentName || breadcrumbName}
+                workflowId={workflowId}
+                isCreatingWorkflow={isCreatingWorkflow}
+                onCreateWorkflow={() => void handleCreateWorkflow()}
+                onViewWorkflow={() => setCurrentStep(4)}
+                onOpenWorkflow={handleOpenWorkflow}
+              />
+            ) : currentStep === 4 && activeAgentId ? (
+              <AgentStep
+                workspaceId={workspaceId}
+                agentName={agentName || breadcrumbName}
+                workflowId={workflowId}
+                workflowSummary={createdWorkflowResult?.summary ?? null}
+                workflowThinking={
+                  isCreatingWorkflow
+                    ? streamingWorkflowThinking
+                    : (createdWorkflowResult?.thinking ?? (streamingWorkflowThinking || null))
+                }
+                workflowSteps={streamingWorkflowSteps}
+                isCreatingWorkflow={isCreatingWorkflow}
+                workflowError={workflowStreamError}
+                isDeploying={deployAndTest.isPending}
+                deployError={deployAndTest.error?.message ?? null}
+                deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
+                isGeneratingTestCases={generateTestCases.isPending}
+                testCasesError={generateTestCases.error?.message ?? null}
+                testCasesResult={generateTestCases.data ?? null}
+                onRetryCreateWorkflow={() => void handleCreateWorkflow()}
+                onDeployAndTest={handleDeployAndTest}
+                onGenerateTestCases={handleGenerateTestCases}
+              />
+            ) : (
+              <div className='flex flex-col gap-2'>
+                <h1 className='font-semibold text-2xl text-[var(--text-primary)] tracking-tight'>
+                  {AGENT_BUILDER_STEPS[currentStep - 1]?.label}
+                </h1>
+                <p className='text-[var(--text-muted)] text-sm'>
+                  {agentName
+                    ? `Configuring "${agentName}".`
+                    : 'Complete step 1 to define your agent purpose.'}
+                </p>
+              </div>
+            )}
+          </div>
+        </main>
+      )}
+
+      {currentStep === 1 && (
+        <footer className='flex items-center justify-between border-[var(--border)] border-t px-7 py-4'>
+          <Button variant='outline' onClick={handleBack}>
+            Back
+          </Button>
+          <Button variant='primary' disabled={!canContinue} onClick={handleContinue}>
+            {isSaving ? 'Saving...' : 'Continue'}
+          </Button>
+        </footer>
+      )}
+    </div>
+  )
+}
