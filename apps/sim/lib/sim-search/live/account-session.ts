@@ -7,10 +7,12 @@ import { readCodaMcp, searchCodaMcp } from '@/lib/sim-search/live/coda-mcp'
 import { readFirefliesMcp, searchFirefliesMcp } from '@/lib/sim-search/live/fireflies-mcp'
 import { createAdminGitLabSession } from '@/lib/sim-search/live/gitlab-admin'
 import { readGranolaMcp, searchGranolaMcp } from '@/lib/sim-search/live/granola-mcp'
+import { readHexMcp, searchHexMcp } from '@/lib/sim-search/live/hex-mcp'
 import {
   createNativeClient,
   NATIVE_SEARCH_REQUEST_BUDGET,
   NativeSearchError,
+  withRequestSignal,
 } from '@/lib/sim-search/live/http'
 import { readHubSpotMcp, searchHubSpotMcp } from '@/lib/sim-search/live/hubspot-mcp'
 import { readLucidMcp, searchLucidMcp } from '@/lib/sim-search/live/lucid-mcp'
@@ -18,7 +20,7 @@ import { createManagedSearchMcpClient } from '@/lib/sim-search/live/managed-mcp'
 import { isManagedSearchMcpProvider } from '@/lib/sim-search/live/managed-mcp-config'
 import { readNotionMcp, searchNotionMcp } from '@/lib/sim-search/live/notion-mcp'
 import { createPolicyVerifier } from '@/lib/sim-search/live/policy'
-import type { LiveSearchPolicy } from '@/lib/sim-search/live/policy-schema'
+import { type LiveSearchPolicy, requiresScopedRetrieval } from '@/lib/sim-search/live/policy-schema'
 import { livePolicyFor, loadLiveSearchPolicies } from '@/lib/sim-search/live/policy-store'
 import { LIVE_SEARCH_PROVIDER_CATALOG } from '@/lib/sim-search/live/provider-catalog'
 import { isSearchProviderEnabled } from '@/lib/sim-search/live/provider-rollout'
@@ -36,7 +38,7 @@ import { readZoomMcp, searchZoomMcp } from '@/lib/sim-search/live/zoom-mcp'
 
 type Reference = Pick<
   NativeDocument,
-  'id' | 'container' | 'kind' | 'revision' | 'threadId' | 'accessMetadata'
+  'id' | 'container' | 'kind' | 'revision' | 'threadId' | 'accessMetadata' | 'connectionBinding'
 >
 
 /** One member account's provider clients and the source boundary that bounds its results. */
@@ -51,8 +53,16 @@ export interface LiveAccountSession {
   /** True only when the document is inside the source boundary and the member may read it. */
   verify(document: Reference): Promise<boolean>
   read(reference: Reference, filters?: WorkspaceSearchFilters): Promise<NativeDocument>
-  /** Full text of a verified search result whose provider returned only an excerpt or metadata. */
-  previewText(document: NativeDocument): Promise<string | undefined>
+  /**
+   * Full text of a search result whose provider returned only an excerpt or metadata; `signal`
+   * cancels the read when its preview is no longer wanted.
+   */
+  previewText(document: NativeDocument, signal: AbortSignal): Promise<string | undefined>
+  /**
+   * True when `verify` spends requests from the member budget `previewText` also draws on, so a
+   * preview read before verification finishes could leave a later result unverified.
+   */
+  verifySharesPreviewBudget: boolean
   /** Checks a fetched document against the source settings saved now, not at session start. */
   verifyCurrent(document: NativeDocument): Promise<boolean>
 }
@@ -79,6 +89,9 @@ export async function openLiveAccountSession(
   const { owner, userId, resolved, signal } = input
   const { account } = resolved
   const provider = account.provider
+  const connectionBinding = 'connectionBinding' in resolved ? resolved.connectionBinding : undefined
+  const bind = (document: NativeDocument): NativeDocument =>
+    connectionBinding ? { ...document, connectionBinding } : document
   if (!(await isSearchProviderEnabled(provider, resourceScopeFromOwner(owner))))
     throw new NativeSearchError(
       'unavailable',
@@ -86,11 +99,15 @@ export async function openLiveAccountSession(
     )
   const origin =
     'origin' in resolved ? resolved.origin : LIVE_SEARCH_PROVIDER_CATALOG[provider].origin
+  if (!origin)
+    throw new NativeSearchError('reconnect', 'Reconnect this provider to restore its API host.')
   const client =
     account.type === 'managed_mcp'
       ? null
       : createNativeClient({
           origin,
+          credentialHeaders:
+            'credentialHeaders' in resolved ? resolved.credentialHeaders : undefined,
           accessToken: resolved.accessToken,
           signal,
           pool: input.pool,
@@ -127,6 +144,8 @@ export async function openLiveAccountSession(
         return searchFirefliesMcp(mcp, search)
       case 'granola':
         return searchGranolaMcp(mcp, search)
+      case 'hex':
+        return searchHexMcp(mcp, search)
       case 'notion':
         return searchNotionMcp(mcp, search)
       case 'hubspot':
@@ -149,6 +168,8 @@ export async function openLiveAccountSession(
         return readFirefliesMcp(mcp, id)
       case 'granola':
         return readGranolaMcp(mcp, id)
+      case 'hex':
+        return readHexMcp(mcp, reference)
       case 'notion':
         return readNotionMcp(mcp, id)
       case 'hubspot':
@@ -174,7 +195,7 @@ export async function openLiveAccountSession(
       signal,
       pool: input.pool,
     })
-    if (service) return service
+    if (service) return { ...service, spendsMemberBudget: service.spendsMemberBudget === true }
     const verifyPolicy = createPolicyVerifier(provider, memberPolicy, client, origin, mcp, {
       fresh,
     })
@@ -182,6 +203,7 @@ export async function openLiveAccountSession(
       policy: memberPolicy,
       partial: false,
       scopeSearch: undefined,
+      spendsMemberBudget: requiresScopedRetrieval(provider, memberPolicy),
       verify: (document: Reference) => verifyPolicy(document, document.accessMetadata),
     }
   }
@@ -196,37 +218,45 @@ export async function openLiveAccountSession(
     },
     policy: boundary.policy,
     servicePartial: boundary.partial,
+    verifySharesPreviewBudget: boundary.spendsMemberBudget,
     async search(search) {
       const searchOnce = async (request: NativeSearchInput): Promise<NativePage> => {
         const scoped = boundary.scopeSearch ? boundary.scopeSearch(request) : request
         if (scoped === null) return { documents: [] }
         if (admin) return admin.search(scoped)
         return searchWithinPolicy(provider, client, scoped, (native) =>
-          client ? searchNativeProvider(provider, client, native) : searchMcp(native)
+          client ? searchNativeProvider(provider, client, native, origin) : searchMcp(native)
         )
       }
-      return client && requiresEveryTerm(provider)
-        ? searchWithAnyTermFallback(searchOnce, search, signal)
-        : searchOnce(search)
+      /** Providers see the session's cancellation, whatever its reason, on every request. */
+      const request = search.signal ? search : { ...search, signal }
+      const page = await (client && requiresEveryTerm(provider)
+        ? searchWithAnyTermFallback(searchOnce, request, signal)
+        : searchOnce(request))
+      return connectionBinding ? { ...page, documents: page.documents.map(bind) } : page
     },
     async verify(document) {
+      if (connectionBinding && document.connectionBinding !== connectionBinding) return false
       if (!(await boundary.verify(document))) return false
       return !admin || admin.verify(document, document.accessMetadata)
     },
-    read(reference, filters) {
+    async read(reference, filters) {
       if (admin) return admin.read(reference)
       if (client)
-        return readNativeProvider(provider, client, reference, {
-          policy: boundary.policy,
-          filters,
-          signal,
-          verify: boundary.verify,
-        })
+        return bind(
+          await readNativeProvider(provider, client, reference, {
+            policy: boundary.policy,
+            origin,
+            filters,
+            signal,
+            verify: boundary.verify,
+          })
+        )
       return readMcp(reference)
     },
-    async previewText(document) {
+    async previewText(document, previewSignal) {
       if (admin || !client) return undefined
-      return previewNativeText(provider, client, document)
+      return previewNativeText(provider, withRequestSignal(client, previewSignal), document)
     },
     async verifyCurrent(document) {
       if (!(await isSearchProviderEnabled(provider, resourceScopeFromOwner(owner)))) return false

@@ -11,6 +11,7 @@ import {
   serializePauseSnapshot,
 } from '@/executor/execution/snapshot-serializer'
 import type { SerializableExecutionState } from '@/executor/execution/types'
+import { capturePauseDisplay } from '@/executor/human-in-the-loop/utils'
 import type { NodeExecutionOrchestrator } from '@/executor/orchestrators/node'
 import type {
   ExecutionContext,
@@ -22,7 +23,7 @@ import type {
 } from '@/executor/types'
 import { attachExecutionResult, normalizeError } from '@/executor/utils/errors'
 import { projectResolvedSecretDiagnosticError } from '@/executor/utils/resolved-secret-content-projection'
-import { buildSentinelEndId } from '@/executor/utils/subflow-utils'
+import { buildSentinelEndId } from '@/executor/utils/subflow'
 
 const logger = createLogger('ExecutionEngine')
 
@@ -859,9 +860,12 @@ export class ExecutionEngine {
     this.context.metadata.status = 'paused'
 
     const snapshotSeed = serializePauseSnapshot(this.context, [], this.dag, this.edgeManager)
+    const registry = this.context.resolvedSecretTraceRegistry
     const pausePoints: PausePoint[] = Array.from(this.pausedBlocks.values()).map((pause) => ({
+      ...capturePauseDisplay(pause, registry),
       contextId: pause.contextId,
       blockId: pause.blockId,
+      blockName: this.dag.nodes.get(pause.blockId)?.block.metadata?.name,
       response: pause.response,
       registeredAt: pause.timestamp,
       resumeStatus: 'paused' as ResumeStatus,

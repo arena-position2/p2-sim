@@ -1,35 +1,23 @@
 ---
 title: AWS Textract
 description: Extract text, tables, and forms from documents
+integration:
+  type: "textract_v3"
+  color: "linear-gradient(135deg, #055F4E 0%, #56C0A7 100%)"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="textract_v2"
-  color="linear-gradient(135deg, #055F4E 0%, #56C0A7 100%)"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[AWS Textract](https://aws.amazon.com/textract/) is a powerful AI service from Amazon Web Services designed to automatically extract printed text, handwriting, tables, forms, key-value pairs, and other structured data from scanned documents and images. Textract leverages advanced optical character recognition (OCR) and document analysis to transform documents into actionable data, enabling automation, analytics, compliance, and more.
+Use [AWS Textract](https://aws.amazon.com/textract/) to extract text, handwriting, tables, forms, key-value pairs, and supported document-analysis features. Expense and identity-document actions return their corresponding structured results. Connect with a saved [AWS credential](/integrations/aws-credentials).
 
-With AWS Textract, you can:
-
-- **Extract text from images and documents**: Recognize printed text and handwriting in formats such as PDF, JPEG, PNG, or TIFF
-- **Detect and extract tables**: Automatically find tables and output their structured content
-- **Parse forms and key-value pairs**: Pull structured data from forms, including fields and their corresponding values
-- **Identify signatures and layout features**: Detect signatures, geometric layout, and relationships between document elements
-- **Customize extraction with queries**: Extract specific fields and answers using query-based extraction (e.g., "What is the invoice number?")
-
-In Sim, the AWS Textract integration empowers your agents to intelligently process documents as part of their workflows. This unlocks automation scenarios such as data entry from invoices, onboarding documents, contracts, receipts, and more. Your agents can extract relevant data, analyze structured forms, and generate summaries or reports directly from document uploads or URLs. By connecting Sim with AWS Textract, you can reduce manual effort, improve data accuracy, and streamline your business processes with robust document understanding.
+Single-page parsing supports JPEG, PNG, and single-page PDF supplied as a file or URL. Multi-page parsing supports PDF and TIFF stored in S3; provide the document's `s3://bucket/key` URI. Choose the document mode supported by the selected action.
 {/* MANUAL-CONTENT-END */}
 
-
-## Usage Instructions
+## Use the block [#usage-instructions]
 
 Integrate AWS Textract into your workflow to extract text, tables, forms, and key-value pairs from documents. Single-page mode supports JPEG, PNG, and single-page PDF. Multi-page mode supports multi-page PDF and TIFF.
-
-
 
 ## Actions
 
@@ -37,12 +25,12 @@ Integrate AWS Textract into your workflow to extract text, tables, forms, and ke
 
 Parse documents using AWS Textract OCR and document analysis
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKeyId` | string | Yes | AWS Access Key ID |
-| `secretAccessKey` | string | Yes | AWS Secret Access Key |
 | `region` | string | Yes | AWS region for Textract service \(e.g., us-east-1\) |
 | `processingMode` | string | No | Document type: single-page or multi-page. Defaults to single-page. |
 | `file` | file | No | Document to be processed \(JPEG, PNG, or single-page PDF\). |
@@ -62,7 +50,7 @@ Parse documents using AWS Textract OCR and document analysis
 |   ↳ `Confidence` | number | Confidence score \(0-100\) |
 |   ↳ `Page` | number | Page number |
 |   ↳ `Geometry` | object | Location and bounding box information |
-|     ↳ `BoundingBox` | object | BoundingBox output from the tool |
+|     ↳ `BoundingBox` | object |  |
 |       ↳ `Height` | number | Height as ratio of document height |
 |       ↳ `Left` | number | Left position as ratio of document width |
 |       ↳ `Top` | number | Top position as ratio of document height |
@@ -86,17 +74,24 @@ Parse documents using AWS Textract OCR and document analysis
 | `documentMetadata` | object | Metadata about the analyzed document |
 |   ↳ `pages` | number | Number of pages in the document |
 | `modelVersion` | string | Version of the Textract model used for processing |
+| `jobStatus` | string | Async job status: SUCCEEDED or PARTIAL_SUCCESS \(multi-page mode only\) |
+| `statusMessage` | string | Why an async job only partially succeeded \(multi-page mode only\) |
+| `warnings` | array | Async job warnings for pages Textract could not fully process |
+|   ↳ `errorCode` | string | Warning error code |
+|   ↳ `pages` | array | Page numbers the warning applies to |
+
+</ReferenceDetails>
 
 ### AWS Textract Analyze Expense
 
 Extract structured invoice and receipt fields using AWS Textract AnalyzeExpense
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKeyId` | string | Yes | AWS Access Key ID |
-| `secretAccessKey` | string | Yes | AWS Secret Access Key |
 | `region` | string | Yes | AWS region for Textract service \(e.g., us-east-1\) |
 | `processingMode` | string | No | Document type: single-page or multi-page. Defaults to single-page. |
 | `file` | file | No | Invoice or receipt to be processed \(JPEG, PNG, or single-page PDF\). |
@@ -117,17 +112,24 @@ Extract structured invoice and receipt fields using AWS Textract AnalyzeExpense
 | `documentMetadata` | object | Metadata about the analyzed document |
 |   ↳ `pages` | number | Number of pages in the document |
 | `modelVersion` | string | Version of the AnalyzeExpense model used \(multi-page/async only\) |
+| `jobStatus` | string | Async job status: SUCCEEDED or PARTIAL_SUCCESS \(multi-page mode only\) |
+| `statusMessage` | string | Why an async job only partially succeeded \(multi-page mode only\) |
+| `warnings` | array | Async job warnings for pages Textract could not fully process |
+|   ↳ `errorCode` | string | Warning error code |
+|   ↳ `pages` | array | Page numbers the warning applies to |
+
+</ReferenceDetails>
 
 ### AWS Textract Analyze ID
 
 Extract identity document fields using AWS Textract AnalyzeID
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKeyId` | string | Yes | AWS Access Key ID |
-| `secretAccessKey` | string | Yes | AWS Secret Access Key |
 | `region` | string | Yes | AWS region for Textract service \(e.g., us-east-1\) |
 | `file` | file | No | Front of the identity document \(JPEG, PNG, or PDF\). |
 | `filePath` | string | No | URL to the front of the identity document, if not uploaded directly. |
@@ -150,5 +152,7 @@ Extract identity document fields using AWS Textract AnalyzeID
 | `documentMetadata` | object | Metadata about the analyzed document |
 |   ↳ `pages` | number | Number of pages analyzed |
 | `modelVersion` | string | Version of the AnalyzeID model used for processing |
+
+</ReferenceDetails>
 
 

@@ -10,8 +10,8 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { randomFloat } from '@sim/utils/random'
 import { toAnthropicModelUsage } from '@/providers/anthropic/usage'
 import { GEO_PROFILE_PREFIX_PATTERN, getBedrockBaseModelId } from '@/providers/bedrock/model-id'
-import type { ModelUsage } from '@/providers/cost-policy'
 import { getModelCapabilities, supportsTemperature } from '@/providers/models'
+import type { ModelUsage } from '@/providers/pricing'
 import type { AgentStreamEvent } from '@/providers/stream-events'
 import { trackForcedToolUsage } from '@/providers/utils'
 
@@ -295,6 +295,9 @@ const GEO_PROFILE_MODEL_IDS = new Set([
 
 /** Current Claude profiles use AU rather than the older APAC geography. */
 const CLAUDE_GEO_PROFILE_MODEL_IDS = new Set([
+  'anthropic.claude-opus-5-5',
+  'anthropic.claude-sonnet-5-5',
+  'anthropic.claude-haiku-5-5',
   'anthropic.claude-opus-5',
   'anthropic.claude-sonnet-5',
   'anthropic.claude-opus-4-8',
@@ -306,6 +309,8 @@ const CLAUDE_GEO_PROFILE_MODEL_IDS = new Set([
 /** Unqualified IDs for these models use US geographic inference profiles. */
 const US_GEO_PROFILE_MODEL_IDS = new Set([
   'openai.gpt-6.1-sol',
+  'anthropic.claude-fable-5-2',
+  'anthropic.claude-fable-5-1',
   'anthropic.claude-fable-5',
   'anthropic.claude-fable-5-1',
   'openai.gpt-6-astra',

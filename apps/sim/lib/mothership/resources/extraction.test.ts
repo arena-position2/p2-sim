@@ -125,6 +125,46 @@ describe('extractResourcesFromToolResult', () => {
     expect(resources).toEqual([{ type: 'file', id: 'file_media_123', title: fileName }])
   })
 
+  it('opens every generate_image file, not only the first fileId', () => {
+    expect(
+      extractResourcesFromToolResult(
+        'generate_image',
+        {},
+        {
+          success: true,
+          fileId: 'file-v2',
+          fileName: 'cat-v2.png',
+          vfsPath: 'files/Agent Outputs/cat-v2.png',
+          files: [
+            {
+              fileId: 'file-v2',
+              fileName: 'cat-v2.png',
+              vfsPath: 'files/Agent Outputs/cat-v2.png',
+            },
+            {
+              fileId: 'file-v3',
+              fileName: 'cat-v3.png',
+              vfsPath: 'files/Agent Outputs/cat-v3.png',
+            },
+          ],
+        }
+      )
+    ).toEqual([
+      {
+        type: 'file',
+        id: 'file-v2',
+        title: 'cat-v2.png',
+        path: 'files/Agent Outputs/cat-v2.png',
+      },
+      {
+        type: 'file',
+        id: 'file-v3',
+        title: 'cat-v3.png',
+        path: 'files/Agent Outputs/cat-v3.png',
+      },
+    ])
+  })
+
   it('does not create a resource for ffmpeg probe (no file written)', () => {
     const resources = extractResourcesFromToolResult(
       'ffmpeg',

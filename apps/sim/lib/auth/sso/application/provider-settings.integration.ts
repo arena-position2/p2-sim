@@ -29,7 +29,12 @@ describe('Organization SSO administration through API credentials', () => {
   const domain = `sso-${suffix}.test`
   const providerId = `saml-${suffix}`
   const apiKeyValue = `sk-sim-${generateId()}`
-  const principal = { kind: 'personal_api_key' as const, userId, keyId: generateId() }
+  const principal = {
+    kind: 'personal_api_key' as const,
+    userId,
+    keyId: generateId(),
+    access: 'write' as const,
+  }
   let runtime: Awaited<ReturnType<typeof loadRuntime>>
 
   async function loadRuntime() {
@@ -37,7 +42,7 @@ describe('Organization SSO administration through API credentials', () => {
     const schema = await import('@sim/db/schema')
     const { and, eq, inArray, sql } = await import('drizzle-orm')
     const providers = await import('@/lib/auth/sso/application/provider-settings')
-    const requirements = await import('@/lib/auth/sso/application/sso-requirement')
+    const requirements = await import('@/lib/auth/sso/application/requirement')
     const primary = await import('@/lib/auth/sso/application/set-primary-provider')
     const { saveSsoProvider } = await import('@/lib/auth/sso/application/provider-registration')
     const { presentSsoProvider } = await import('@/lib/api/server/sso-presenters')
@@ -1079,7 +1084,12 @@ describe('Organization SSO administration through API credentials', () => {
     const input = { ...config(), organizationId: generateId() }
     await expect(
       runtime.saveSsoProvider.execute({
-        principal: { kind: 'workspace_api_key', keyId: generateId(), workspaceId: generateId() },
+        principal: {
+          kind: 'workspace_api_key',
+          keyId: generateId(),
+          access: 'write',
+          workspaceId: generateId(),
+        },
         input,
       })
     ).rejects.toMatchObject({ detailCode: 'PRINCIPAL_KIND_NOT_PERMITTED' })

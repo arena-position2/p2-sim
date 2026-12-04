@@ -1,25 +1,25 @@
 ---
 title: ServiceNow
 description: Create, read, update, and delete ServiceNow records
+integration:
+  type: "servicenow_v3"
+  color: "#032D42"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="servicenow_v2"
-  color="#032D42"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-Use [ServiceNow](https://www.servicenow.com/) in Sim to create, read, update, and delete records in your ServiceNow instance. Operations accept a table name, such as an incident, task, change-request, or user table, and the fields required by that operation.
+Use [ServiceNow](https://www.servicenow.com/) in Sim to create or update incidents and change requests, order catalog items, and process approvals. Read configuration items, knowledge articles, users, and groups, and transfer attachments. Generic record and aggregate operations accept a table name, such as incident, task, change_request, or sys_user, and the fields required by the operation. List Attachments and Upload Attachment also require a table name.
+
+Connect ServiceNow once as a ServiceNow credential: enter the instance URL plus the username and password of a dedicated integration user that has the roles your workflows need and does not use multi-factor authentication. Enter the instance's https URL, such as `acme.service-now.com` or a custom instance URL; the instance must be reachable from the internet. Workflows built with the earlier ServiceNow block keep the instance URL, username, and password they entered in the block.
+
+To connect without a password, set **Authentication** to **OAuth client credentials** and enter the instance URL with the client ID and secret of an inbound OAuth client. A ServiceNow admin first creates the system property `glide.oauth.inbound.client.credential.grant_type.enabled` (true/false) in the global scope and sets it to `true`, then creates the OAuth client (on Zurich and later, in **Machine Identity Console > Inbound integrations > New integration > OAuth - Client credentials grant**) with an **OAuth Application User** that has the roles your workflows need. Sim requests a token from the instance's `/oauth_token.do` whenever the current one expires, and every request acts as the OAuth Application User. See ServiceNow's [client credentials](https://www.servicenow.com/docs/r/xanadu/platform-security/authentication/client-credentials.html) documentation.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate ServiceNow into your workflow. Create, read, update, and delete records in any ServiceNow table including incidents, tasks, change requests, users, and more.
-
-
+Create or update incidents and change requests, order catalog items, and process approvals. Read configuration items, knowledge articles, users, and groups, and transfer attachments. Generic record, aggregate, and table-scoped attachment operations accept a table name. Connect with your ServiceNow instance URL, username, and password.
 
 ## Actions
 
@@ -27,13 +27,12 @@ Integrate ServiceNow into your workflow. Create, read, update, and delete record
 
 Create a new record in a ServiceNow table
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `tableName` | string | Yes | Table name \(e.g., incident, task, sys_user\) |
 | `fields` | json | Yes | Fields to set on the record as JSON object \(e.g., \{"short_description": "Issue title", "priority": "1"\}\) |
 
@@ -44,17 +43,18 @@ Create a new record in a ServiceNow table
 | `record` | json | Created ServiceNow record with sys_id and other fields |
 | `metadata` | json | Operation metadata |
 
+</ReferenceDetails>
+
 ### Read ServiceNow Records
 
 Read records from a ServiceNow table
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `tableName` | string | Yes | Table name \(e.g., incident, task, sys_user, change_request\) |
 | `sysId` | string | No | Specific record sys_id \(e.g., 6816f79cc0a8016401c5a33be04be441\) |
 | `number` | string | No | Record number \(e.g., INC0010001\) |
@@ -71,17 +71,18 @@ Read records from a ServiceNow table
 | `records` | array | Array of ServiceNow records |
 | `metadata` | json | Operation metadata |
 
+</ReferenceDetails>
+
 ### Update ServiceNow Record
 
 Update an existing record in a ServiceNow table
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `tableName` | string | Yes | Table name \(e.g., incident, task, sys_user, change_request\) |
 | `sysId` | string | Yes | Record sys_id to update \(e.g., 6816f79cc0a8016401c5a33be04be441\) |
 | `fields` | json | Yes | Fields to update as JSON object \(e.g., \{"state": "2", "priority": "1"\}\) |
@@ -93,17 +94,18 @@ Update an existing record in a ServiceNow table
 | `record` | json | Updated ServiceNow record |
 | `metadata` | json | Operation metadata |
 
+</ReferenceDetails>
+
 ### Delete ServiceNow Record
 
 Delete a record from a ServiceNow table
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `tableName` | string | Yes | Table name \(e.g., incident, task, sys_user, change_request\) |
 | `sysId` | string | Yes | Record sys_id to delete \(e.g., 6816f79cc0a8016401c5a33be04be441\) |
 
@@ -114,17 +116,18 @@ Delete a record from a ServiceNow table
 | `success` | boolean | Whether the deletion was successful |
 | `metadata` | json | Operation metadata |
 
+</ReferenceDetails>
+
 ### Aggregate ServiceNow Records
 
 Compute aggregate statistics (count, sum, average, min, max, group by) over a ServiceNow table
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `tableName` | string | Yes | Table name \(e.g., incident, change_request, task\) |
 | `query` | string | No | Encoded query string to filter records before aggregating \(e.g., "active=true"\) |
 | `count` | boolean | No | Return the count of matching records |
@@ -144,17 +147,18 @@ Compute aggregate statistics (count, sum, average, min, max, group by) over a Se
 | `count` | number | Total matching record count \(only present for ungrouped count queries\) |
 | `metadata` | json | Operation metadata \(grouped, groupCount\) |
 
+</ReferenceDetails>
+
 ### List ServiceNow Attachments
 
 List the attachments on a ServiceNow record
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `tableName` | string | Yes | Table that owns the record \(e.g., incident, change_request\) |
 | `recordSysId` | string | Yes | sys_id of the record whose attachments should be listed |
 | `limit` | number | No | Maximum number of attachments to return |
@@ -171,17 +175,18 @@ List the attachments on a ServiceNow record
 |   ↳ `download_link` | string | Direct download URL for the file |
 | `metadata` | json | Operation metadata \(recordCount\) |
 
+</ReferenceDetails>
+
 ### Download ServiceNow Attachment
 
 Download an attachment file from ServiceNow by its sys_id
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `attachmentSysId` | string | Yes | sys_id of the attachment to download \(from List Attachments\) |
 
 #### Output
@@ -190,17 +195,18 @@ Download an attachment file from ServiceNow by its sys_id
 | --------- | ---- | ----------- |
 | `file` | file | Downloaded attachment stored in execution files |
 
+</ReferenceDetails>
+
 ### Upload ServiceNow Attachment
 
 Attach a file to a ServiceNow record
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `tableName` | string | Yes | Table that owns the record \(e.g., incident, change_request\) |
 | `recordSysId` | string | Yes | sys_id of the record to attach the file to |
 | `fileName` | string | Yes | Name to give the uploaded file \(e.g., logs.txt\) |
@@ -213,17 +219,18 @@ Attach a file to a ServiceNow record
 | `attachment` | json | Created attachment metadata \(sys_id, file_name, content_type, download_link\) |
 | `metadata` | json | Operation metadata |
 
+</ReferenceDetails>
+
 ### Create ServiceNow Incident
 
 Create an incident in ServiceNow. Reference fields (caller, assignment group, assigned to, configuration item) take sys_ids unless input display value is enabled.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `shortDescription` | string | Yes | Short description — the one-line summary of the incident. |
 | `description` | string | No | Detailed description of the incident. |
 | `callerId` | string | No | Caller \(caller_id\) — sys_id of the sys_user who reported the incident. Use Find ServiceNow User to resolve an email address to a sys_id. |
@@ -277,17 +284,18 @@ Create an incident in ServiceNow. Reference fields (caller, assignment group, as
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Get ServiceNow Incident
 
 Retrieve a single ServiceNow incident by number (e.g., INC0010001) or sys_id. Reference fields are returned with both their sys_id and their label by default.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | No | Record sys_id. Provide either this or the record number. |
 | `number` | string | No | Record number \(e.g., INC0010001\). Provide either this or the sys_id. |
 | `fields` | string | No | Comma-separated list of fields to return \(e.g., number,short_description,state\). Returns all fields when omitted. |
@@ -325,17 +333,18 @@ Retrieve a single ServiceNow incident by number (e.g., INC0010001) or sys_id. Re
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### List ServiceNow Incidents
 
 Search ServiceNow incidents by state, priority, assignment, caller, or text. All filters are ANDed together.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `searchText` | string | No | Text to match against the incident short description using the ServiceNow LIKE operator, which matches anywhere in the field. |
 | `state` | string | No | Incident state coded value. Base system: 1=New, 2=In Progress, 3=On Hold, 6=Resolved, 7=Closed, 8=Canceled. |
 | `priority` | string | No | Priority coded value 1-5 \(1 Critical … 5 Planning\). |
@@ -381,17 +390,18 @@ Search ServiceNow incidents by state, priority, assignment, caller, or text. All
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Update ServiceNow Incident
 
 Update fields on an existing ServiceNow incident. Only the fields you supply are changed. Reference fields take sys_ids unless input display value is enabled.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | Yes | sys_id of the record to update. If you only have the record number, look it up first \(for example with Get ServiceNow Incident\). |
 | `shortDescription` | string | No | New short description. |
 | `description` | string | No | New detailed description. |
@@ -443,17 +453,18 @@ Update fields on an existing ServiceNow incident. Only the fields you supply are
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Resolve ServiceNow Incident
 
 Move a ServiceNow incident to Resolved (state 6) with a resolution code and resolution notes.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | Yes | sys_id of the record to update. If you only have the record number, look it up first \(for example with Get ServiceNow Incident\). |
 | `closeCode` | string | Yes | Resolution code \(close_code\). This is a choice field whose values are configured per instance — read the choice list on your incident table and pass one of its values. |
 | `closeNotes` | string | Yes | Resolution notes \(close_notes\) documenting how the incident was resolved. |
@@ -494,18 +505,19 @@ Move a ServiceNow incident to Resolved (state 6) with a resolution code and reso
 | `stateTransitions` | json | \[\{sys_id, display_value, from_state, to_state, transition_available, automatic_transition, conditions\}\] |
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
+
+</ReferenceDetails>
 
 ### Close ServiceNow Incident
 
 Move a ServiceNow incident to Closed (state 7) with a resolution code and resolution notes. Which roles may close an incident is instance-configurable, so the credential may need elevated rights.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | Yes | sys_id of the record to update. If you only have the record number, look it up first \(for example with Get ServiceNow Incident\). |
 | `closeCode` | string | Yes | Resolution code \(close_code\). This is a choice field whose values are configured per instance — read the choice list on your incident table and pass one of its values. |
 | `closeNotes` | string | Yes | Resolution notes \(close_notes\) documenting how the incident was resolved. |
@@ -547,17 +559,18 @@ Move a ServiceNow incident to Closed (state 7) with a resolution code and resolu
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Add ServiceNow Incident Comment
 
 Append an internal work note or a customer-visible additional comment to a ServiceNow incident. Both are journal fields, so the text is appended rather than replacing earlier entries.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | Yes | sys_id of the record to update. If you only have the record number, look it up first \(for example with Get ServiceNow Incident\). |
 | `comment` | string | Yes | Text to append to the journal field. |
 | `commentField` | string | No | Which journal field to write to: "work_notes" for an internal note \(default\) or "comments" for a customer-visible additional comment. |
@@ -597,17 +610,18 @@ Append an internal work note or a customer-visible additional comment to a Servi
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Create ServiceNow Change Request
 
 Create a change request in ServiceNow. Reference fields (assignment group, assigned to, requested by, configuration item) take sys_ids unless input display value is enabled.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `shortDescription` | string | Yes | Short description — the one-line summary of the change. |
 | `description` | string | No | Detailed description of the change. |
 | `type` | string | No | Change type: "normal", "standard", or "emergency". |
@@ -662,17 +676,18 @@ Create a change request in ServiceNow. Reference fields (assignment group, assig
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Get ServiceNow Change Request
 
 Retrieve a single ServiceNow change request by number (e.g., CHG0030001) or sys_id. Reference fields are returned with both their sys_id and their label by default.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | No | Record sys_id. Provide either this or the record number. |
 | `number` | string | No | Record number \(e.g., INC0010001\). Provide either this or the sys_id. |
 | `fields` | string | No | Comma-separated list of fields to return \(e.g., number,short_description,state\). Returns all fields when omitted. |
@@ -710,17 +725,18 @@ Retrieve a single ServiceNow change request by number (e.g., CHG0030001) or sys_
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### List ServiceNow Change Requests
 
 Search ServiceNow change requests by state, type, risk, assignment, or text. All filters are ANDed together.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `searchText` | string | No | Text to match against the change short description using the ServiceNow LIKE operator, which matches anywhere in the field. |
 | `state` | string | No | Change state coded value. Base system: -5=New, -4=Assess, -3=Authorize, -2=Scheduled, -1=Implement, 0=Review, 3=Closed, 4=Canceled. |
 | `type` | string | No | Change type: "normal", "standard", or "emergency". |
@@ -766,17 +782,18 @@ Search ServiceNow change requests by state, type, risk, assignment, or text. All
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Update ServiceNow Change Request
 
 Update fields on an existing ServiceNow change request. Only the fields you supply are changed. Use Move ServiceNow Change State for state transitions.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | Yes | sys_id of the record to update. If you only have the record number, look it up first \(for example with Get ServiceNow Incident\). |
 | `shortDescription` | string | No | New short description. |
 | `description` | string | No | New detailed description. |
@@ -828,17 +845,18 @@ Update fields on an existing ServiceNow change request. Only the fields you supp
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Move ServiceNow Change State
 
 Move a ServiceNow change request to another state. Base-system change model states are -5=New, -4=Assess, -3=Authorize, -2=Scheduled, -1=Implement, 0=Review, 3=Closed, 4=Canceled. The state machine rejects transitions whose conditions are not met.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | Yes | sys_id of the record to update. If you only have the record number, look it up first \(for example with Get ServiceNow Incident\). |
 | `state` | string | Yes | Target state coded value: -5 \(New\), -4 \(Assess\), -3 \(Authorize\), -2 \(Scheduled\), -1 \(Implement\), 0 \(Review\), 3 \(Closed\), or 4 \(Canceled\). |
 | `closeCode` | string | No | Close code, required when moving to Closed \(3\): "successful", "successful_issues", or "unsuccessful". |
@@ -881,17 +899,18 @@ Move a ServiceNow change request to another state. Base-system change model stat
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### List ServiceNow Change Tasks
 
 List the change tasks belonging to a ServiceNow change request, via the Change Management API. Every field is returned as \{value, display_value\}, so a reference field carries both its sys_id and its label. This endpoint is not the Table API: the shape is fixed with no display-value option, and the results come back under `tasks` rather than the `records` the other list operations use.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `changeSysId` | string | Yes | sys_id of the change request whose tasks should be listed. |
 | `query` | string | No | ServiceNow encoded query used to filter the tasks \(e.g., "active=true^ORDERBYnumber"\). |
 | `order` | string | No | Field to sort the returned tasks by. |
@@ -906,17 +925,18 @@ List the change tasks belonging to a ServiceNow change request, via the Change M
 | `metadata` | json | Operation metadata |
 |   ↳ `recordCount` | number | Number of change tasks returned |
 
+</ReferenceDetails>
+
 ### Get ServiceNow Change Next States
 
 Read the states a ServiceNow change request can actually move to next, with the instance's own state-to-label map and the conditions each transition still has to meet. Use this instead of assuming the base-system state codes, which a customized change model can change.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `changeSysId` | string | Yes | sys_id of the change request. Use Get ServiceNow Change Request to resolve a CHG number to its sys_id. |
 
 #### Output
@@ -939,17 +959,18 @@ Read the states a ServiceNow change request can actually move to next, with the 
 | `metadata` | json | Operation metadata |
 |   ↳ `transitionCount` | number | Number of transitions returned |
 
+</ReferenceDetails>
+
 ### List ServiceNow Catalog Items
 
 Browse or search the ServiceNow service catalog. Returns each item with its sys_id, name, description, type, category, and catalogs, which is what Order ServiceNow Catalog Item needs.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `searchText` | string | No | Text to search for in the catalog items \(e.g., "iPhone"\). |
 | `catalogSysId` | string | No | Restrict results to a specific catalog, by catalog sys_id. |
 | `categorySysId` | string | No | Restrict results to a specific category, by category sys_id. |
@@ -981,17 +1002,18 @@ Browse or search the ServiceNow service catalog. Returns each item with its sys_
 | `metadata` | json | Operation metadata |
 |   ↳ `recordCount` | number | Number of catalog items returned |
 
+</ReferenceDetails>
+
 ### Order ServiceNow Catalog Item
 
 Submit a service catalog request for a catalog item using the Service Catalog API order_now endpoint. Returns the generated request number and sys_id.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `catalogItemSysId` | string | Yes | sys_id of the catalog item to order. Use List ServiceNow Catalog Items to find it. |
 | `quantity` | number | No | Quantity to order. Must not be negative. Defaults to 1. |
 | `requestedFor` | string | No | sys_id of the sys_user the item is ordered for. Ordering on behalf of another user is governed by the glide.sc.req_for.roles instance properties. |
@@ -1007,17 +1029,18 @@ Submit a service catalog request for a catalog item using the Service Catalog AP
 | `requestId` | string | Sys_id of the order request |
 | `table` | string | Table name of the request |
 
+</ReferenceDetails>
+
 ### List ServiceNow Requested Items
 
 List requested items (RITMs) from the ServiceNow Requested Item [sc_req_item] table, optionally scoped to a parent request or a catalog item. To scope by requester, pass an encoded query against the parent request, for example "request.requested_for=&lt;sys_id&gt;".
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `requestSysId` | string | No | sys_id of the parent request \(sc_request\) whose items should be listed. |
 | `catalogItemSysId` | string | No | sys_id of the catalog item \(cat_item\) to filter by. |
 | `active` | string | No | Restrict to active \("true"\) or inactive \("false"\) requested items. |
@@ -1059,17 +1082,18 @@ List requested items (RITMs) from the ServiceNow Requested Item [sc_req_item] ta
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Get ServiceNow Requested Item
 
 Retrieve a single ServiceNow requested item (RITM) by number (e.g., RITM0010001) or sys_id from the Requested Item [sc_req_item] table.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `sysId` | string | No | Record sys_id. Provide either this or the record number. |
 | `number` | string | No | Record number \(e.g., INC0010001\). Provide either this or the sys_id. |
 | `fields` | string | No | Comma-separated list of fields to return \(e.g., number,short_description,state\). Returns all fields when omitted. |
@@ -1107,17 +1131,18 @@ Retrieve a single ServiceNow requested item (RITM) by number (e.g., RITM0010001)
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### List ServiceNow Approvals
 
 List approval records from the ServiceNow Approval [sysapproval_approver] table. Defaults to the "requested" state, which is what a user's pending approvals look like.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `approverSysId` | string | No | sys_id of the approver \(sys_user\) whose approvals should be listed. Use Find ServiceNow User to resolve an email address to a sys_id. |
 | `state` | string | No | Approval state: "requested" \(pending, the default\), "approved", or "rejected". Pass an empty string with a custom query to list every state. |
 | `approvalFor` | string | No | sys_id of the record being approved, matched against the sysapproval reference field. |
@@ -1159,17 +1184,18 @@ List approval records from the ServiceNow Approval [sysapproval_approver] table.
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Approve or Reject ServiceNow Approval
 
 Approve or reject a ServiceNow approval record by setting its state on the Approval [sysapproval_approver] table.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `approvalSysId` | string | Yes | sys_id of the approval record on the sysapproval_approver table. Use List ServiceNow Approvals to find it. |
 | `decision` | string | Yes | Decision to record: "approved" or "rejected". |
 | `comments` | string | No | Comment to record alongside the decision. This is a journal field. |
@@ -1209,17 +1235,18 @@ Approve or reject a ServiceNow approval record by setting its state on the Appro
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Search ServiceNow Configuration Items
 
 Search the ServiceNow CMDB for configuration items. Defaults to the base cmdb_ci table, which returns CIs of every class; pass a CI class to scope the search to a subclass such as cmdb_ci_linux_server.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `ciClass` | string | No | CMDB class \(table\) to search, e.g., cmdb_ci_linux_server or cmdb_ci_app_server. Defaults to cmdb_ci, which covers every CI class. |
 | `name` | string | No | Text to match against the CI name using the ServiceNow LIKE operator, which matches anywhere in the field. |
 | `operationalStatus` | string | No | Operational status coded value \(operational_status\). The choice list is configured per instance. |
@@ -1261,17 +1288,18 @@ Search the ServiceNow CMDB for configuration items. Defaults to the base cmdb_ci
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Get ServiceNow Configuration Item
 
 Retrieve a configuration item and its CMDB relationships through the CMDB Instance API. Returns the CI attributes plus its inbound and outbound relations, each carrying the related CI and the relationship type.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `ciClass` | string | Yes | CMDB class \(table\) the CI belongs to, e.g., cmdb_ci_linux_server. Read it from the sys_class_name field returned by Search ServiceNow Configuration Items. |
 | `sysId` | string | Yes | sys_id of the configuration item to retrieve. |
 
@@ -1292,17 +1320,18 @@ Retrieve a configuration item and its CMDB relationships through the CMDB Instan
 |   ↳ `inboundCount` | number | Number of inbound relations |
 |   ↳ `outboundCount` | number | Number of outbound relations |
 
+</ReferenceDetails>
+
 ### List ServiceNow CI Relationships
 
 List rows from the CI Relationship [cmdb_rel_ci] table for a configuration item. Each row carries the parent CI, the child CI, and the relationship type.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `ciSysId` | string | Yes | sys_id of the configuration item whose relationships should be listed. |
 | `direction` | string | No | Which side of the relationship the CI sits on: "parent", "child", or "both" \(default\). "both" matches rows where the CI is either the parent or the child. |
 | `query` | string | No | Additional ServiceNow encoded query, ANDed with the other filters \(e.g., "opened_at&gt;=javascript:gs.beginningOfLastMonth\(\)"\). |
@@ -1343,17 +1372,18 @@ List rows from the CI Relationship [cmdb_rel_ci] table for a configuration item.
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### Search ServiceNow Knowledge
 
 Search ServiceNow knowledge base articles through the Knowledge Management API. Returns ranked results with a snippet and the article number, which Get ServiceNow Knowledge Article accepts to fetch the full body.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `query` | string | No | Text to search for across knowledge articles. |
 | `filter` | string | No | Encoded query used to filter the results, against the Knowledge \[kb_knowledge\] table \(e.g., "workflow_state=published"\). |
 | `knowledgeBaseSysIds` | string | No | Comma-separated knowledge base sys_ids \(from kb_knowledge_base\) to restrict results to. |
@@ -1379,17 +1409,18 @@ Search ServiceNow knowledge base articles through the Knowledge Management API. 
 |   ↳ `recordCount` | number | Number of articles returned |
 |   ↳ `totalCount` | number | Total number of available articles reported by ServiceNow |
 
+</ReferenceDetails>
+
 ### Get ServiceNow Knowledge Article
 
 Retrieve the full content of a ServiceNow knowledge article by sys_id or KB number through the Knowledge Management API.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `articleId` | string | Yes | sys_id or KB number of the knowledge article \(e.g., KB0000011\). |
 | `fields` | string | No | Comma-separated kb_knowledge fields to include alongside the article content \(e.g., workflow_state,author\). |
 | `language` | string | No | Two-letter ISO 639-1 language code. Only applies when the article is addressed by KB number and a translation exists. |
@@ -1410,17 +1441,18 @@ Retrieve the full content of a ServiceNow knowledge article by sys_id or KB numb
 |   ↳ `size_bytes` | string | Attachment size in bytes |
 |   ↳ `state` | string | Attachment state: available, available_conditionally, not_available, or pending |
 
+</ReferenceDetails>
+
 ### Find ServiceNow User
 
 Look up ServiceNow users by email, user name, or display name. Use this to resolve the sys_id needed by reference fields such as caller_id, assigned_to, and approver.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `email` | string | No | Exact email address to match. |
 | `userName` | string | No | Exact user name \(user_name\) to match. |
 | `name` | string | No | Text to match against the display name using the ServiceNow LIKE operator, which matches anywhere in the field. |
@@ -1463,17 +1495,18 @@ Look up ServiceNow users by email, user name, or display name. Use this to resol
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 ### List ServiceNow Group Members
 
 List the members of a ServiceNow group from the Group Member [sys_user_grmember] table. Each row links a user to a group, so use it to find who can be assigned work for an assignment group.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `instanceUrl` | string | Yes | ServiceNow instance URL \(e.g., https://instance.service-now.com) |
-| `username` | string | Yes | ServiceNow username |
-| `password` | string | Yes | ServiceNow password |
 | `groupSysId` | string | No | sys_id of the sys_user_group whose members should be listed. |
 | `groupName` | string | No | Exact group name, resolved against the referenced group record. Provide this or the group sys_id. |
 | `query` | string | No | Additional ServiceNow encoded query, ANDed with the other filters \(e.g., "opened_at&gt;=javascript:gs.beginningOfLastMonth\(\)"\). |
@@ -1514,16 +1547,20 @@ List the members of a ServiceNow group from the Group Member [sys_user_grmember]
 | `title` | string | Knowledge article title |
 | `fields` | json | Requested knowledge article field values |
 
+</ReferenceDetails>
+
 
 
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
 ### ServiceNow Change Request Created
 
 Trigger workflow when a new change request is created in ServiceNow
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1557,13 +1594,14 @@ Trigger workflow when a new change request is created in ServiceNow
 | `category` | string | Change category |
 | `record` | json | Full change request record data |
 
-
----
+</ReferenceDetails>
 
 ### ServiceNow Change Request Updated
 
 Trigger workflow when a change request is updated in ServiceNow
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1597,13 +1635,14 @@ Trigger workflow when a change request is updated in ServiceNow
 | `category` | string | Change category |
 | `record` | json | Full change request record data |
 
-
----
+</ReferenceDetails>
 
 ### ServiceNow Incident Created
 
 Trigger workflow when a new incident is created in ServiceNow
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1638,13 +1677,14 @@ Trigger workflow when a new incident is created in ServiceNow
 | `closeNotes` | string | Notes added when the incident was closed |
 | `record` | json | Full incident record data |
 
-
----
+</ReferenceDetails>
 
 ### ServiceNow Incident Updated
 
 Trigger workflow when an incident is updated in ServiceNow
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1679,12 +1719,13 @@ Trigger workflow when an incident is updated in ServiceNow
 | `closeNotes` | string | Notes added when the incident was closed |
 | `record` | json | Full incident record data |
 
-
----
+</ReferenceDetails>
 
 ### ServiceNow Webhook (All Events)
 
 Trigger workflow on any ServiceNow webhook event
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -1713,4 +1754,6 @@ Trigger workflow on any ServiceNow webhook event
 | `eventType` | string | The type of event that triggered this workflow \(e.g., insert, update, delete\) |
 | `category` | string | Record category |
 | `record` | json | Full record data from the webhook payload |
+
+</ReferenceDetails>
 

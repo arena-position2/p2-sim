@@ -5,19 +5,11 @@
  * hanging until a watchdog calls it "hung". Runs against real PostgreSQL and Redis: the call is
  * persisted and dispatched by the production stream handlers, the desktop claims it through the
  * authorize route and reports through the confirm route.
+ * Cases own separate calls and waiters; the shared authorization and parent-run fixtures stay fixed.
  */
 import { deleteWorkspaceFixture, insertWorkspaceFixture } from '@sim/db/testing/workspace-fixtures'
 import { authMock, authMockFns } from '@sim/testing/mocks/auth.mock'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-
-const { redisUrl, inheritedEnv } = await vi.hoisted(async () => {
-  const { readTestRedisUrl } = await import('@sim/db/testing/test-infrastructure')
-  const url = readTestRedisUrl()
-  const inheritedEnv = { REDIS_URL: process.env.REDIS_URL }
-  /** The real Redis module and the confirmation channel read this at import. */
-  if (url) process.env.REDIS_URL = url
-  return { redisUrl: url, inheritedEnv }
-})
+import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 
 vi.mock('@/lib/auth', () => authMock)
 
@@ -30,10 +22,10 @@ import { NextRequest } from 'next/server'
 import { closeRedisConnection } from '@/lib/core/config/redis'
 import { SIM_TOOL_EXECUTION_VERSION } from '@/lib/mothership/async-runs/lifecycle'
 import { prePersistClientExecutableToolCall, sseHandlers } from '@/lib/mothership/request/handlers'
-import { TraceCollector } from '@/lib/mothership/request/trace'
 import type { StreamEvent, StreamingContext } from '@/lib/mothership/request/types'
 import { POST as confirmPOST } from '@/app/api/copilot/confirm/route'
 import { POST as authorizePOST } from '@/app/api/desktop/tool/authorize/route'
+import { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 
 const APP_ORIGIN = 'http://localhost:3000'
 /** Longer than the pickup grace, far shorter than the budget the call used to wait out. */
@@ -62,13 +54,9 @@ afterAll(async () => {
   channels._toolConfirmationChannel?.dispose()
   channels._toolConfirmationChannel = undefined
   await closeRedisConnection()
-  for (const [key, value] of Object.entries(inheritedEnv)) {
-    if (value === undefined) delete process.env[key]
-    else process.env[key] = value
-  }
 })
 
-describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
+describe.concurrent('a desktop tool call nobody picks up', () => {
   const userId = generateId()
   const workspaceId = generateId()
   const chatId = generateId()
@@ -89,7 +77,6 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
       accumulatedContent: '',
       finalAssistantContent: '',
       sawMainToolCall: false,
-      trace: new TraceCollector(),
       contentBlocks: [],
       toolCalls: new Map(),
       pendingToolPromises: new Map(),
@@ -120,13 +107,15 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
       },
     }
     const options = { timeout: TURN_WAIT_MS, desktopClaimsLocalReads }
-    await prePersistClientExecutableToolCall(event, context, options)
-    await sseHandlers.tool(
-      event,
-      context,
-      { userId, chatId, workspaceId, workflowId: generateId() },
-      options
-    )
+    const executionContext = {
+      userId,
+      chatId,
+      workspaceId,
+      workflowId: generateId(),
+      resolvedSecretTraceRegistry: new ResolvedSecretTraceRegistry([]),
+    }
+    await prePersistClientExecutableToolCall(event, context, options, executionContext)
+    await sseHandlers.tool(event, context, executionContext, options)
     const answer = context.pendingToolPromises.get(toolCallId)
     if (!answer) throw new Error('The desktop call was not dispatched to a client waiter')
     return { toolCallId, answer }
@@ -178,12 +167,13 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
     await db.delete(user).where(eq(user.id, userId))
   })
 
-  it.each([
+  it.for([
     ['browser_snapshot', {}],
     ['terminal', { operation: 'run', args: { command: 'ls' } }],
-  ])(
+  ] as const)(
     'tells the agent a %s call never started, and refuses a late pickup',
-    async (toolName, args) => {
+    { timeout: TURN_WAIT_MS + 10_000 },
+    async ([toolName, args], { expect }) => {
       const startedAt = Date.now()
       const { toolCallId, answer } = await agentCalls(toolName, args)
 
@@ -200,13 +190,12 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
         .where(eq(copilotAsyncToolCalls.toolCallId, toolCallId))
       expect(row.status).toBe('failed')
       expect((await desktopClaims(toolCallId)).ok).toBe(false)
-    },
-    TURN_WAIT_MS + 10_000
+    }
   )
 
   it(
     'keeps waiting for a call the desktop picked up in time, past the pickup grace',
-    async () => {
+    async ({ expect }) => {
       const { toolCallId, answer } = await agentCalls('browser_snapshot', {})
       expect((await desktopClaims(toolCallId)).status).toBe(200)
 
@@ -226,7 +215,7 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
 
   it(
     'never lets a stale "not started" report end a call the desktop is running',
-    async () => {
+    async ({ expect }) => {
       const { toolCallId, answer } = await agentCalls('terminal', {
         operation: 'run',
         args: { command: 'bun run test' },
@@ -255,7 +244,7 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
 
   it(
     'tells the agent a local read nobody picked up never started, for a desktop that claims reads',
-    async () => {
+    async ({ expect }) => {
       const startedAt = Date.now()
       const { toolCallId, answer } = await agentCalls(
         'read_local_file',
@@ -274,7 +263,7 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
 
   it(
     'lets a desktop that claimed a local read keep reading it, past the pickup grace',
-    async () => {
+    async ({ expect }) => {
       const { toolCallId, answer } = await agentCalls(
         'grep',
         { path: 'user-local/Project--mount-1', pattern: 'TODO' },
@@ -299,7 +288,7 @@ describe.runIf(Boolean(redisUrl))('a desktop tool call nobody picks up', () => {
 
   it(
     'reads as before for a desktop that does not claim local reads',
-    async () => {
+    async ({ expect }) => {
       const { toolCallId, answer } = await agentCalls('read_local_file', {
         path: '/Users/me/notes.txt',
       })

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
-import { slugify } from '@sim/utils/string'
+import { compareStrings, slugify } from '@sim/utils/string'
 import { type ModelCapabilities, PROVIDER_DEFINITIONS } from '@/providers/models'
-import type { ModelPricing } from '@/providers/types'
+import type { ModelPricing, ModelPricingTier } from '@/providers/types'
 
 const PROVIDER_PREFIXES: Record<string, string[]> = {
   'azure-openai': ['azure/'],
@@ -17,6 +17,21 @@ const PROVIDER_PREFIXES: Record<string, string[]> = {
   kie: ['kie/'],
   openrouter: ['openrouter/'],
   vllm: ['vllm/'],
+}
+
+/**
+ * How searchers name a provider's API when the model family differs from the company name
+ * ("Claude", not "Anthropic"). `family` names the models in copy ("the Claude context window");
+ * `apiName` leads the provider page title and defaults to `{provider name} ({family})`
+ * ("Anthropic (Claude) API Pricing & Models"). Providers left out use their own name for both.
+ */
+const PROVIDER_MODEL_FAMILIES: Record<string, { family: string; apiName?: string }> = {
+  anthropic: { family: 'Claude' },
+  'azure-anthropic': { family: 'Claude' },
+  google: { family: 'Gemini', apiName: 'Google Gemini' },
+  openai: { family: 'GPT', apiName: 'OpenAI' },
+  xai: { family: 'Grok' },
+  zai: { family: 'GLM' },
 }
 
 const TOKEN_REPLACEMENTS: Record<string, string> = {
@@ -95,6 +110,7 @@ const UPDATED_AT_DATE_FORMAT = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
+  timeZone: 'UTC',
 })
 
 export type PricingInfo = ModelPricing
@@ -120,7 +136,10 @@ export interface CatalogModel {
   providerSlug: string
   contextWindow: number | null
   releaseDate: string | null
+  /** Superseded or retired: the model carries any `sunset` status. */
   deprecated: boolean
+  /** Retired by the provider (`sunset.status === 'deprecated'`): API calls to it now fail. */
+  retired: boolean
   featured: boolean
   recommended: boolean
   pricing: PricingInfo
@@ -142,6 +161,10 @@ export interface CatalogProvider {
   defaultModelDisplayName: string
   icon?: ComponentType<{ className?: string }>
   color?: string
+  /** Model family name searchers use ("Claude", "Gemini"); the provider name when it has none. */
+  modelFamily: string
+  /** Name searchers pair with "API pricing" ("Anthropic (Claude)"); the provider name by default. */
+  apiName: string
   isReseller: boolean
   contextInformationAvailable: boolean
   /** Max agent-block file attachment size in bytes when the provider exceeds the default. */
@@ -149,6 +172,8 @@ export interface CatalogProvider {
   providerCapabilityTags: string[]
   modelCount: number
   models: CatalogModel[]
+  /** The models that still accept requests; every recommendation reads these, never `models`. */
+  currentModels: CatalogModel[]
   featuredModels: CatalogModel[]
   searchText: string
 }
@@ -212,12 +237,38 @@ export function formatCapabilityBoolean(
   return value ? positive : negative
 }
 
-function supportsCatalogStructuredOutputs(capabilities: ModelCapabilities): boolean {
-  return !capabilities.deepResearch
+/**
+ * A retired model accepts no requests, and evaluation models answer native questions and reject a
+ * response format.
+ */
+function supportsCatalogStructuredOutputs(
+  capabilities: ModelCapabilities,
+  retired: boolean
+): boolean {
+  return !retired && !capabilities.evaluation
 }
 
 export function getEffectiveMaxOutputTokens(capabilities: ModelCapabilities): number | null {
   return capabilities.maxOutputTokens ?? null
+}
+
+/** True when a model lists a non-zero input or output token price. */
+export function hasPublishedPricing(pricing: PricingInfo): boolean {
+  return pricing.input > 0 || pricing.output > 0
+}
+
+/**
+ * True for a model that takes a prompt. Evaluation models (`capabilities.evaluation`) take native
+ * state and questions instead, so prompt token, cost, and context-window comparisons leave them out,
+ * as the non-Agent model pickers do.
+ */
+export function isPromptModel(model: CatalogModel): boolean {
+  return !model.capabilities.evaluation
+}
+
+/** One long-context surcharge tier as a sentence fragment, without trailing punctuation. */
+export function formatPricingTier(tier: ModelPricingTier): string {
+  return `Above ${formatTokenCount(tier.aboveInputTokens)} input tokens, the full request is priced at ${formatPrice(tier.input)}/1M input tokens${tier.cachedInput !== undefined ? `, ${formatPrice(tier.cachedInput)}/1M cached input tokens` : ''}, and ${formatPrice(tier.output)}/1M output tokens`
 }
 
 function trimTrailingZeros(value: string): string {
@@ -255,17 +306,19 @@ function tokenizeModelName(value: string): string[] {
 function mergeVersionTokens(tokens: string[]): string[] {
   const merged: string[] = []
 
-  for (let index = 0; index < tokens.length; index += 1) {
-    const current = tokens[index]
-    const next = tokens[index + 1]
+  for (const token of tokens) {
+    const previous = merged[merged.length - 1]
 
-    if (/^\d{1,2}$/.test(current) && /^\d{1,2}$/.test(next)) {
-      merged.push(`${current}.${next}`)
-      index += 1
+    if (
+      previous !== undefined &&
+      /^[a-z]*\d{1,2}(\.\d{1,2})*$/i.test(previous) &&
+      /^\d{1,2}$/.test(token)
+    ) {
+      merged[merged.length - 1] = `${previous}.${token}`
       continue
     }
 
-    merged.push(current)
+    merged.push(token)
   }
 
   return merged
@@ -298,15 +351,19 @@ function formatModelToken(token: string): string {
     return token.toUpperCase()
   }
 
-  if (/^\d+\.\d+$/.test(token)) {
+  if (/^\d+(\.\d+)+$/.test(token)) {
     return token
   }
 
-  if (/^[a-z]{3,}\d+$/i.test(token)) {
-    const [, prefix, version] = token.match(/^([a-z]{3,})(\d+)$/i) ?? []
+  if (/^[a-z]{3,}\d+(\.\d+)*$/i.test(token)) {
+    const [, prefix, version] = token.match(/^([a-z]{3,})(\d+(?:\.\d+)*)$/i) ?? []
     if (prefix && version) {
       return `${formatModelToken(prefix)} ${version}`
     }
+  }
+
+  if (/^[a-z]\d+(\.\d+)+$/i.test(token)) {
+    return token.toUpperCase()
   }
 
   if (/^[a-z]\d+[a-z]$/i.test(token)) {
@@ -337,7 +394,7 @@ function formatModelDisplayName(providerId: string, modelId: string): string {
   return displayName.replace(/^GPT (\d[\w.]*)/i, 'GPT-$1').replace(/\bGpt\b/g, 'GPT')
 }
 
-function buildCapabilityTags(capabilities: ModelCapabilities): string[] {
+function buildCapabilityTags(capabilities: ModelCapabilities, retired: boolean): string[] {
   const tags: string[] = []
 
   if (capabilities.temperature) {
@@ -348,16 +405,12 @@ function buildCapabilityTags(capabilities: ModelCapabilities): string[] {
     tags.push('Tool choice')
   }
 
-  if (supportsCatalogStructuredOutputs(capabilities)) {
+  if (supportsCatalogStructuredOutputs(capabilities, retired)) {
     tags.push('Structured outputs')
   }
 
   if (capabilities.computerUse) {
     tags.push('Computer use')
-  }
-
-  if (capabilities.deepResearch) {
-    tags.push('Deep research')
   }
 
   if (capabilities.reasoningEffort) {
@@ -387,12 +440,11 @@ function buildBestForLine(model: {
   pricing: PricingInfo
   capabilities: ModelCapabilities
   contextWindow: number | null
+  retired: boolean
 }): string | null {
-  const { pricing, capabilities, contextWindow } = model
+  const { pricing, capabilities, contextWindow, retired } = model
 
-  if (capabilities.deepResearch) {
-    return 'Best for multi-step research workflows and agent-led web investigation.'
-  }
+  if (retired) return null
 
   if (capabilities.reasoningEffort || capabilities.thinking) {
     return 'Best for reasoning-heavy tasks that need more deliberate model control.'
@@ -436,7 +488,6 @@ function computeModelRelevanceScore(model: CatalogModel): number {
   return (
     (model.capabilities.reasoningEffort ? 10 : 0) +
     (model.capabilities.thinking ? 10 : 0) +
-    (model.capabilities.deepResearch ? 8 : 0) +
     (model.capabilities.nativeStructuredOutputs ? 4 : 0) +
     (model.contextWindow ?? 0) / 100000
   )
@@ -455,16 +506,18 @@ function compareModelsByRelevance(a: CatalogModel, b: CatalogModel): number {
 const rawProviders = Object.values(PROVIDER_DEFINITIONS).map((provider) => {
   const providerSlug = slugify(provider.id)
   const providerDisplayName = provider.name
-  const providerCapabilityTags = buildCapabilityTags(provider.capabilities ?? {})
+  const providerCapabilityTags = buildCapabilityTags(provider.capabilities ?? {}, false)
 
   const models: CatalogModel[] = provider.models.map((model) => {
     const shortId = stripProviderPrefix(provider.id, model.id)
     const mergedCapabilities = { ...provider.capabilities, ...model.capabilities }
-    const capabilityTags = buildCapabilityTags(mergedCapabilities)
+    const retired = model.sunset?.status === 'deprecated'
+    const capabilityTags = buildCapabilityTags(mergedCapabilities, retired)
     const bestFor = buildBestForLine({
       pricing: model.pricing,
       capabilities: mergedCapabilities,
       contextWindow: model.contextWindow ?? null,
+      retired,
     })
     const displayName = formatModelDisplayName(provider.id, model.id)
     const modelSlug = slugify(shortId)
@@ -482,6 +535,7 @@ const rawProviders = Object.values(PROVIDER_DEFINITIONS).map((provider) => {
       contextWindow: model.contextWindow ?? null,
       releaseDate: model.releaseDate ?? null,
       deprecated: !!model.sunset,
+      retired,
       featured: model.featured ?? false,
       recommended: model.recommended ?? false,
       pricing: model.pricing,
@@ -515,7 +569,10 @@ const rawProviders = Object.values(PROVIDER_DEFINITIONS).map((provider) => {
     models.find((model) => model.id === provider.defaultModel)?.displayName ||
     (provider.defaultModel ? formatModelDisplayName(provider.id, provider.defaultModel) : 'Dynamic')
 
-  const featuredModels = [...models].sort(compareModelsByRelevance).slice(0, 6)
+  const currentModels = models.filter((model) => !model.retired)
+  const featuredModels = [...currentModels].sort(compareModelsByRelevance).slice(0, 6)
+  const naming = PROVIDER_MODEL_FAMILIES[provider.id]
+  const modelFamily = naming?.family ?? providerDisplayName
 
   return {
     id: provider.id,
@@ -528,12 +585,17 @@ const rawProviders = Object.values(PROVIDER_DEFINITIONS).map((provider) => {
     defaultModelDisplayName,
     icon: provider.icon,
     color: provider.color,
+    modelFamily,
+    apiName: naming
+      ? (naming.apiName ?? `${providerDisplayName} (${modelFamily})`)
+      : providerDisplayName,
     isReseller: provider.isReseller ?? false,
     contextInformationAvailable: provider.contextInformationAvailable !== false,
     maxFileAttachmentBytes: provider.fileAttachment?.maxBytes ?? null,
     providerCapabilityTags,
     modelCount: models.length,
     models,
+    currentModels,
     featuredModels,
     searchText: [
       provider.name,
@@ -585,11 +647,21 @@ export const MODEL_PROVIDERS_WITH_MODELS = MODEL_CATALOG_PROVIDERS.filter(
 export const MODEL_PROVIDERS_WITH_CATALOGS = MODEL_CATALOG_PROVIDERS.filter(
   (provider) => provider.models.length > 0 && !provider.isReseller
 )
+/** Cloud platforms and inference hosts that serve other providers' models, each with its own page. */
+export const MODEL_RESELLER_PROVIDERS = MODEL_PROVIDERS_WITH_MODELS.filter(
+  (provider) => provider.isReseller
+)
 export const MODEL_PROVIDERS_WITH_DYNAMIC_CATALOGS = MODEL_CATALOG_PROVIDERS.filter(
   (provider) => provider.models.length === 0
 )
 export const ALL_CATALOG_MODELS = MODEL_PROVIDERS_WITH_CATALOGS.flatMap(
   (provider) => provider.models
+)
+/** Display names more than one first-party provider lists, so their pages name the provider too. */
+const SHARED_FIRST_PARTY_NAMES = new Set(
+  ALL_CATALOG_MODELS.map((model) => model.displayName).filter(
+    (name, index, names) => names.indexOf(name) !== index
+  )
 )
 export const TOTAL_MODEL_PROVIDERS = MODEL_CATALOG_PROVIDERS.length
 export const TOTAL_MODELS = ALL_CATALOG_MODELS.length
@@ -633,7 +705,7 @@ export function getRelatedModels(targetModel: CatalogModel, limit = 6): CatalogM
 
   const targetTokens = new Set(tokenizeModelName(stripTechnicalSuffixes(targetModel.shortId)))
 
-  const scored = provider.models.reduce<Array<{ model: CatalogModel; score: number }>>(
+  const scored = provider.currentModels.reduce<Array<{ model: CatalogModel; score: number }>>(
     (acc, model) => {
       if (model.id === targetModel.id) {
         return acc
@@ -664,19 +736,19 @@ export function buildProviderFaqs(provider: CatalogProvider): CatalogFaq[] {
   const cheapestModel = getCheapestProviderModel(provider)
   const largestContextModel = getLargestContextProviderModel(provider)
 
-  const toolUseModels = provider.models.filter(
+  const toolUseModels = provider.currentModels.filter(
     (m) =>
       m.capabilities.toolUsageControl !== undefined ||
       provider.providerCapabilityTags.includes('Tool Use')
   )
+  const namedModels = provider.currentModels.slice(0, 6)
 
   const faqs: CatalogFaq[] = [
     {
       question: `What ${provider.name} models are available in Sim?`,
-      answer: `Sim currently tracks ${provider.modelCount} ${provider.name} model${provider.modelCount === 1 ? '' : 's'} including ${provider.models
-        .slice(0, 6)
+      answer: `Sim currently supports ${provider.currentModels.length} ${provider.name} model${provider.currentModels.length === 1 ? '' : 's'} including ${namedModels
         .map((model) => model.displayName)
-        .join(', ')}${provider.modelCount > 6 ? ', and more' : ''}.`,
+        .join(', ')}${provider.currentModels.length > namedModels.length ? ', and more' : ''}.`,
     },
     {
       question: `What is the default ${provider.name} model in Sim?`,
@@ -706,7 +778,7 @@ export function buildProviderFaqs(provider: CatalogProvider): CatalogFaq[] {
     faqs.push({
       question: `Which ${provider.name} models support tool use and function calling in Sim?`,
       answer:
-        toolUseModels.length === provider.modelCount
+        toolUseModels.length === provider.currentModels.length
           ? `All ${provider.name} models in Sim support tool use and function calling, allowing agents to invoke external APIs, query databases, and run custom actions.`
           : `${toolUseModels
               .slice(0, 5)
@@ -730,10 +802,7 @@ export function buildModelFaqs(provider: CatalogProvider, model: CatalogModel): 
     {
       question: `How much does ${model.displayName} cost?`,
       answer: `${model.displayName} starts at ${formatPrice(model.pricing.input)}/1M input tokens${model.pricing.cachedInput !== undefined ? `, ${formatPrice(model.pricing.cachedInput)}/1M cached input tokens` : ''}, and ${formatPrice(model.pricing.output)}/1M output tokens.${pricingTiers
-        .map(
-          (tier) =>
-            ` Above ${formatTokenCount(tier.aboveInputTokens)} input tokens, the full request is priced at ${formatPrice(tier.input)}/1M input tokens${tier.cachedInput !== undefined ? `, ${formatPrice(tier.cachedInput)}/1M cached input tokens` : ''}, and ${formatPrice(tier.output)}/1M output tokens.`
-        )
+        .map((tier) => ` ${formatPricingTier(tier)}.`)
         .join('')}`,
     },
     {
@@ -763,7 +832,7 @@ export function buildModelFaqs(provider: CatalogProvider, model: CatalogModel): 
 
 export function buildModelCapabilityFacts(model: CatalogModel): CapabilityFact[] {
   const { capabilities } = model
-  const supportsStructuredOutputs = supportsCatalogStructuredOutputs(capabilities)
+  const supportsStructuredOutputs = supportsCatalogStructuredOutputs(capabilities, model.retired)
 
   return [
     {
@@ -807,10 +876,6 @@ export function buildModelCapabilityFacts(model: CatalogModel): CapabilityFact[]
       value: formatCapabilityBoolean(capabilities.computerUse),
     },
     {
-      label: 'Deep research',
-      value: formatCapabilityBoolean(capabilities.deepResearch),
-    },
-    {
       label: 'Memory support',
       value: capabilities.memory === false ? 'Disabled' : 'Supported',
     },
@@ -823,14 +888,111 @@ export function buildModelCapabilityFacts(model: CatalogModel): CapabilityFact[]
   ]
 }
 
+/** The provider's current model with the lowest input price. */
 export function getCheapestProviderModel(provider: CatalogProvider): CatalogModel | null {
-  if (provider.models.length === 0) return null
-  return provider.models.reduce((min, m) => (m.pricing.input < min.pricing.input ? m : min))
+  if (provider.currentModels.length === 0) return null
+  return provider.currentModels.reduce((min, m) => (m.pricing.input < min.pricing.input ? m : min))
 }
 
-export function getLargestContextProviderModel(provider: CatalogProvider): CatalogModel | null {
-  if (provider.models.length === 0) return null
-  return provider.models.reduce((max, m) =>
-    (m.contextWindow ?? 0) > (max.contextWindow ?? 0) ? m : max
+/**
+ * Largest context window first. Ties put current models before superseded or retired ones, then
+ * newer releases first, then the display name, so the order is stable between builds.
+ */
+export function compareByContextWindow(a: CatalogModel, b: CatalogModel): number {
+  return (
+    (b.contextWindow ?? 0) - (a.contextWindow ?? 0) ||
+    Number(a.deprecated) - Number(b.deprecated) ||
+    compareStrings(b.releaseDate ?? '', a.releaseDate ?? '') ||
+    compareStrings(a.displayName, b.displayName)
   )
+}
+
+/**
+ * The provider's largest-context current model. Ties go to the first model in catalog
+ * order, so the answer names the provider's headline model rather than a smaller sibling with the
+ * same window.
+ */
+export function getLargestContextProviderModel(provider: CatalogProvider): CatalogModel | null {
+  const candidates = provider.currentModels.filter((model) => model.contextWindow)
+  if (candidates.length === 0) return null
+  return candidates.reduce((max, model) =>
+    (model.contextWindow ?? 0) > (max.contextWindow ?? 0) ? model : max
+  )
+}
+
+function providerHasPublishedPricing(provider: CatalogProvider): boolean {
+  return provider.models.some((model) => hasPublishedPricing(model.pricing))
+}
+
+/**
+ * Provider page title. A provider with published token prices is titled for the API-pricing
+ * searches people run ("Anthropic (Claude) API Pricing & Models"); one without keeps a plain
+ * models title, so the page never promises pricing it does not list.
+ */
+export function getProviderPageTitle(provider: CatalogProvider): string {
+  return providerHasPublishedPricing(provider)
+    ? `${provider.apiName} API Pricing & Models`
+    : `${provider.name} Models`
+}
+
+/** Provider meta description: per-1M-token pricing and context windows when prices are listed. */
+export function getProviderPageDescription(provider: CatalogProvider): string {
+  const models = `${provider.modelCount} model${provider.modelCount === 1 ? '' : 's'}`
+  return providerHasPublishedPricing(provider)
+    ? `${provider.apiName} API pricing per 1M input and output tokens, context windows, and capabilities for ${models}. Use any of them in Sim's AI agents.`
+    : `Context windows and capabilities for ${models}. Use any of them in Sim's AI agents.`
+}
+
+/** Longest page title that keeps the rendered `<title>` (with the " | Sim" template) at 60 chars. */
+export const MAX_PAGE_TITLE_LENGTH = 54
+
+/** The first candidate within `maxLength` characters, else the last (shortest) candidate. */
+export function fitWithinLength(candidates: readonly [string, ...string[]], maxLength: number) {
+  return (
+    candidates.find((candidate) => candidate.length <= maxLength) ??
+    candidates[candidates.length - 1]
+  )
+}
+
+/**
+ * Model name qualified by its host ("Claude Opus 4.7 on AWS Bedrock") on a reseller's page or when
+ * two first-party providers list the same name, so every model page has a distinct title and H1.
+ */
+export function getModelPageName(provider: CatalogProvider, model: CatalogModel): string {
+  return provider.isReseller || SHARED_FIRST_PARTY_NAMES.has(model.displayName)
+    ? `${model.displayName} on ${provider.name}`
+    : model.displayName
+}
+
+/**
+ * Model page title, as specific as the 60-character `<title>` budget allows. A model without
+ * published token prices is never titled for pricing.
+ */
+export function getModelPageTitle(provider: CatalogProvider, model: CatalogModel): string {
+  const name = getModelPageName(provider, model)
+  return hasPublishedPricing(model.pricing)
+    ? fitWithinLength(
+        [
+          `${name} API Pricing & Context Window`,
+          `${name} API Pricing & Specs`,
+          `${name} API Pricing`,
+          `${name} Pricing`,
+          name,
+        ],
+        MAX_PAGE_TITLE_LENGTH
+      )
+    : fitWithinLength([`${name} Context Window & Features`, name], MAX_PAGE_TITLE_LENGTH)
+}
+
+/** Model meta description; long model names drop the trailing Sim sentence. */
+export function getModelPageDescription(provider: CatalogProvider, model: CatalogModel): string {
+  const lead = hasPublishedPricing(model.pricing)
+    ? `${model.displayName} by ${provider.name}: API pricing per 1M tokens, cached input cost, context window, and capabilities.`
+    : `${model.displayName} by ${provider.name}: context window, max output, and capabilities.`
+  return fitWithinLength([`${lead} Use it in Sim's AI agents.`, lead], 155)
+}
+
+/** Most recent `pricing.updatedAt` across a non-empty list of models. */
+export function getLatestModelUpdate(models: CatalogModel[]): Date {
+  return new Date(Math.max(...models.map((model) => new Date(model.pricing.updatedAt).getTime())))
 }

@@ -41,9 +41,9 @@ vi.mock('@/lib/internal/sharepoint/client', () => {
   return { SharePointClient, SharePointGraphError }
 })
 
-vi.mock('@/lib/uploads/utils/file-utils', () => fileUtilsMock)
+vi.mock('@/lib/uploads/utils/file', () => fileUtilsMock)
 
-vi.mock('@/lib/uploads/utils/file-utils.server', () => fileUtilsServerMock)
+vi.mock('@/lib/uploads/utils/file.server', () => fileUtilsServerMock)
 
 vi.mock('@/app/api/files/authorization', () => filesAuthorizationMock)
 
@@ -105,6 +105,21 @@ describe('SharePoint operations', () => {
 
     expect(response.status).toBe(404)
     expect(mockDownloadServableFileFromStorage).not.toHaveBeenCalled()
+    expect(mocks.uploadGraph).not.toHaveBeenCalled()
+  })
+
+  it('refuses a folder path that climbs out of the drive root', async () => {
+    const response = await executeSharePointUploadFile(
+      {
+        accessToken: 'token',
+        siteId: 'contoso.sharepoint.com,guid-1,guid-2',
+        folderPath: '/Reports/../../../../me/drive/root',
+        files: [userFile],
+      },
+      { userId: 'user-1', requestId: 'request-1' }
+    )
+
+    expect(response.status).toBe(400)
     expect(mocks.uploadGraph).not.toHaveBeenCalled()
   })
 

@@ -17,6 +17,7 @@ import type { DbOrTx, DbTransaction } from '@/lib/db/types'
 import { deduplicateFolderName } from '@/lib/folders/naming'
 import { nextFolderSortOrder } from '@/lib/folders/orchestration'
 import { assertFolderCollectionHasRoom, toFolderApi } from '@/lib/folders/queries'
+import { isWorkspaceFolder } from '@/lib/folders/scope'
 import { folderMutationStatus } from '@/lib/folders/status'
 import { collectDescendantFolderIds } from '@/lib/folders/subtree'
 import { duplicateWorkflow } from '@/lib/workflows/persistence/duplicate'
@@ -57,7 +58,7 @@ export const POST = withRouteHandler(
 
     const session = await getSession()
     if (!session?.user?.id) {
-      logger.warn(`[${requestId}] Unauthorized folder duplication attempt for ${sourceFolderId}`)
+      logger.warn(`Unauthorized folder duplication attempt for ${sourceFolderId}`)
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
@@ -66,7 +67,7 @@ export const POST = withRouteHandler(
       if (!parsed.success) return parsed.response
       const { name, workspaceId, parentId, newId: clientNewId } = parsed.data.body
 
-      logger.info(`[${requestId}] Duplicating folder ${sourceFolderId} for user ${session.user.id}`)
+      logger.info(`Duplicating folder ${sourceFolderId} for user ${session.user.id}`)
 
       const sourceFolder = await db
         .select()
@@ -80,7 +81,7 @@ export const POST = withRouteHandler(
         )
         .then((rows) => rows[0])
 
-      if (!sourceFolder) {
+      if (!sourceFolder || !isWorkspaceFolder(sourceFolder)) {
         throw new FolderDuplicationError('Source folder not found', 404)
       }
 
@@ -211,7 +212,7 @@ export const POST = withRouteHandler(
 
       const elapsed = Date.now() - startTime
       logger.info(
-        `[${requestId}] Successfully duplicated folder ${sourceFolderId} to ${newFolderId} in ${elapsed}ms`,
+        `Successfully duplicated folder ${sourceFolderId} to ${newFolderId} in ${elapsed}ms`,
         {
           foldersCount: folderMapping.size,
           workflowsCount: workflowStats.total,
@@ -251,7 +252,7 @@ export const POST = withRouteHandler(
       }
 
       if (error instanceof FolderDuplicationError) {
-        logger.warn(`[${requestId}] Folder duplication rejected: ${error.message}`, {
+        logger.warn(`Folder duplication rejected: ${error.message}`, {
           sourceFolderId,
           userId: session.user.id,
         })
@@ -266,7 +267,7 @@ export const POST = withRouteHandler(
        */
       const orchestrationError = asOrchestrationError(error)
       if (orchestrationError) {
-        logger.warn(`[${requestId}] Folder duplication rejected: ${orchestrationError.message}`, {
+        logger.warn(`Folder duplication rejected: ${orchestrationError.message}`, {
           sourceFolderId,
           userId: session.user.id,
         })
@@ -277,10 +278,7 @@ export const POST = withRouteHandler(
       }
 
       const elapsed = Date.now() - startTime
-      logger.error(
-        `[${requestId}] Error duplicating folder ${sourceFolderId} after ${elapsed}ms:`,
-        error
-      )
+      logger.error(`Error duplicating folder ${sourceFolderId} after ${elapsed}ms:`, error)
       return NextResponse.json({ error: 'Failed to duplicate folder' }, { status: 500 })
     }
   }

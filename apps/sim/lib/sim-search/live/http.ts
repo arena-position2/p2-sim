@@ -2,8 +2,15 @@ import {
   type PinnedConnectionPool,
   secureFetchWithValidation,
 } from '@/lib/core/security/input-validation.server'
-import type { NativeClient } from '@/lib/sim-search/live/types'
-import { isGoogleQuotaReason } from '@/connectors/google-workspace/api-errors'
+import {
+  type SearchFailureReason,
+  withSearchRequestDiagnostics,
+} from '@/lib/knowledge/search/diagnostics'
+import type { NativeClient, NativeRequestOptions } from '@/lib/sim-search/live/types'
+import {
+  isGoogleQuotaReason,
+  safeGoogleErrorReasons,
+} from '@/connectors/google-workspace/api-errors'
 
 export class NativeSearchError extends Error {
   constructor(
@@ -11,7 +18,8 @@ export class NativeSearchError extends Error {
     message: string,
     readonly retryAfterSeconds?: number,
     /** The provider's HTTP status, when the failure is a plain non-success response. */
-    readonly httpStatus?: number
+    readonly httpStatus?: number,
+    readonly diagnosticCode: SearchFailureReason = 'provider_validation'
   ) {
     super(message)
   }
@@ -22,10 +30,39 @@ export const NATIVE_SEARCH_REQUEST_BUDGET = 30
 /** Decoded bytes allowed in any native provider response, including file downloads. */
 export const NATIVE_RESPONSE_MAX_BYTES = 4 * 1024 * 1024
 
-/** Tokens only go to a code-selected provider origin; redirects never carry credentials. */
+/**
+ * Sibling hosts a provider's token may reach, each only from its own provider origin: Google
+ * serves Sheets apart from Drive, and Slack serves file contents apart from its Web API. Slack's
+ * file host follows redirects only within itself: Slack sends a token it will not serve to a
+ * workspace sign-in page, which must be refused rather than read as the file.
+ */
+const NATIVE_SERVICES = {
+  sheets: {
+    origin: 'https://www.googleapis.com',
+    hostname: 'sheets.googleapis.com',
+    maxRedirects: 0,
+  },
+  slackFiles: { origin: 'https://slack.com', hostname: 'files.slack.com', maxRedirects: 3 },
+} as const
+
+function assertSameHost(requested: URL, target: string) {
+  const next = new URL(target)
+  if (next.origin !== requested.origin)
+    throw new NativeSearchError(
+      'unavailable',
+      `The provider redirected this file to ${next.hostname}, outside its file host. Open the source.`
+    )
+}
+
+/** A sibling host a request may target instead of its client's provider origin. */
+export type NativeService = keyof typeof NATIVE_SERVICES
+
+/** Tokens only go to a code-selected provider origin; a redirect never carries them elsewhere. */
 export function createNativeClient(input: {
   origin: string
   accessToken: string
+  /** Credential-bound provider headers; never taken from search arguments. */
+  credentialHeaders?: Readonly<Record<string, string>>
   signal: AbortSignal
   /** Reuses connections across this client's requests; the caller owns its lifetime. */
   pool?: PinnedConnectionPool
@@ -33,106 +70,164 @@ export function createNativeClient(input: {
   requestBudget?: number
 }): NativeClient {
   let requests = 0
-  async function request(
+  async function request<T>(
     path: string,
-    options?: {
-      query?: Record<string, string | string[]>
-      body?: unknown
-      googleService?: 'sheets'
-      signal?: AbortSignal
-    }
+    options:
+      | (NativeRequestOptions & { query?: Record<string, string | string[]>; body?: unknown })
+      | undefined,
+    read: (response: Awaited<ReturnType<typeof secureFetchWithValidation>>) => Promise<T>
   ) {
     const signal = options?.signal ? AbortSignal.any([input.signal, options.signal]) : input.signal
-    signal.throwIfAborted()
-    if (++requests > (input.requestBudget ?? NATIVE_SEARCH_REQUEST_BUDGET))
-      throw new NativeSearchError('unavailable', 'Request budget reached. Narrow the query.')
-    const url = new URL(input.origin)
-    if (options?.googleService === 'sheets') {
-      if (url.origin !== 'https://www.googleapis.com') throw new Error('Invalid Google service')
-      url.hostname = 'sheets.googleapis.com'
-    }
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\'))
-      throw new Error('Invalid provider path')
-    url.pathname = path
-    for (const [key, value] of Object.entries(options?.query ?? {})) {
-      for (const item of Array.isArray(value) ? value : [value]) url.searchParams.append(key, item)
-    }
-    const response = await secureFetchWithValidation(url.toString(), {
-      profile: 'configuredEndpoint',
-      headers: {
-        Authorization: `Bearer ${input.accessToken}`,
-        Accept:
-          url.hostname === 'api.github.com'
-            ? 'application/vnd.github.text-match+json'
-            : 'application/json',
-        ...(url.hostname === 'api.github.com' ? { 'X-GitHub-Api-Version': '2026-03-10' } : {}),
-        ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
-      },
-      method: options?.body ? 'POST' : 'GET',
-      ...(options?.body ? { body: JSON.stringify(options.body) } : {}),
-      signal,
-      timeout: 10_000,
-      maxResponseBytes: NATIVE_RESPONSE_MAX_BYTES,
-      maxRedirects: 0,
-      acceptCompressed: true,
-      connectionPool: input.pool,
-    })
-    if (!response.ok) {
-      /** Reading the small error body also returns a pooled connection for reuse. */
-      let quotaExceeded = false
-      if (response.status === 403 && url.hostname.endsWith('.googleapis.com'))
-        quotaExceeded = isGoogleQuotaError(await response.json().catch(() => null))
-      else await response.text().catch(() => '')
-      if (
-        response.status === 429 ||
-        quotaExceeded ||
-        (response.status === 403 &&
-          (response.headers.get('retry-after') !== null ||
-            response.headers.get('x-ratelimit-remaining') === '0'))
-      ) {
-        const retry = Number(response.headers.get('retry-after'))
-        const reset = Number(response.headers.get('x-ratelimit-reset'))
-        const seconds = retry > 0 ? retry : reset > 0 ? Math.ceil(reset - Date.now() / 1000) : 0
-        throw new NativeSearchError(
-          'rate_limited',
-          'Provider rate limit reached. Try again later.',
-          Number.isFinite(seconds) && seconds > 0 ? seconds : undefined
-        )
+    return withSearchRequestDiagnostics(
+      { transport: 'native_http', method: options?.body ? 'POST' : 'GET' },
+      async (record) => {
+        signal.throwIfAborted()
+        if (++requests > (input.requestBudget ?? NATIVE_SEARCH_REQUEST_BUDGET))
+          throw new NativeSearchError(
+            'unavailable',
+            'Request budget reached. Narrow the query.',
+            undefined,
+            undefined,
+            'request_budget_exceeded'
+          )
+        const url = new URL(input.origin)
+        const service = options?.service ? NATIVE_SERVICES[options.service] : undefined
+        if (service) {
+          if (url.origin !== service.origin) throw new Error('Invalid provider service')
+          url.hostname = service.hostname
+        }
+        if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\'))
+          throw new Error('Invalid provider path')
+        url.pathname = `${url.pathname.replace(/\/$/, '')}${path}`
+        for (const [key, value] of Object.entries(options?.query ?? {})) {
+          for (const item of Array.isArray(value) ? value : [value])
+            url.searchParams.append(key, item)
+        }
+        const response = await secureFetchWithValidation(url.toString(), {
+          profile: 'configuredEndpoint',
+          headers: {
+            ...(input.credentialHeaders ?? { Authorization: `Bearer ${input.accessToken}` }),
+            Accept:
+              url.hostname === 'api.github.com'
+                ? 'application/vnd.github.text-match+json'
+                : 'application/json',
+            ...(url.hostname === 'api.github.com' ? { 'X-GitHub-Api-Version': '2026-03-10' } : {}),
+            ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
+          },
+          method: options?.body ? 'POST' : 'GET',
+          ...(options?.body ? { body: JSON.stringify(options.body) } : {}),
+          signal,
+          timeout: 10_000,
+          maxResponseBytes: NATIVE_RESPONSE_MAX_BYTES,
+          maxRedirects: service?.maxRedirects ?? 0,
+          ...(service?.maxRedirects
+            ? { assertRedirectTarget: (target: string) => assertSameHost(url, target) }
+            : {}),
+          acceptCompressed: true,
+          connectionPool: input.pool,
+        })
+        record({ httpStatus: response.status })
+        if (!response.ok) {
+          /** Reading the small error body also returns a pooled connection for reuse. */
+          let quotaExceeded = false
+          if (response.status === 403 && url.hostname.endsWith('.googleapis.com')) {
+            const body = await response.json().catch(() => null)
+            quotaExceeded = isGoogleQuotaError(body)
+            const error = object(object(body).error)
+            record({
+              providerReasons: safeGoogleErrorReasons(
+                [...array(error.errors), ...array(error.details)].map((entry) =>
+                  string(entry.reason)
+                )
+              ),
+            })
+          } else await response.text().catch(() => '')
+          if (
+            response.status === 429 ||
+            quotaExceeded ||
+            (response.status === 403 &&
+              (response.headers.get('retry-after') !== null ||
+                response.headers.get('x-ratelimit-remaining') === '0'))
+          ) {
+            const retry = Number(response.headers.get('retry-after'))
+            const reset = Number(response.headers.get('x-ratelimit-reset'))
+            const seconds = retry > 0 ? retry : reset > 0 ? Math.ceil(reset - Date.now() / 1000) : 0
+            throw new NativeSearchError(
+              'rate_limited',
+              'Provider rate limit reached. Try again later.',
+              Number.isFinite(seconds) && seconds > 0 ? seconds : undefined,
+              response.status,
+              'provider_rate_limited'
+            )
+          }
+          if (response.status === 401 || response.status === 403)
+            throw new NativeSearchError(
+              'reconnect',
+              url.hostname === 'api.github.com'
+                ? 'GitHub denied access. Reconnect your account and check that the GitHub App has access to this repository, with read permissions for Contents, Issues, and Pull requests.'
+                : 'The provider denied access. Reconnect your account with search and read permissions.',
+              undefined,
+              response.status,
+              'provider_access_denied'
+            )
+          throw new NativeSearchError(
+            'unavailable',
+            response.status === 400 || response.status === 422
+              ? `The provider rejected this query (${response.status}). Check its native query syntax and supported search scope.`
+              : `Provider request failed (${response.status}).`,
+            undefined,
+            response.status,
+            'provider_http_error'
+          )
+        }
+        return read(response)
       }
-      if (response.status === 401 || response.status === 403)
-        throw new NativeSearchError(
-          'reconnect',
-          url.hostname === 'api.github.com'
-            ? 'GitHub denied access. Reconnect your account and check that the GitHub App has access to this repository, with read permissions for Contents, Issues, and Pull requests.'
-            : 'The provider denied access. Reconnect your account with search and read permissions.'
-        )
-      throw new NativeSearchError(
-        'unavailable',
-        response.status === 400 || response.status === 422
-          ? `The provider rejected this query (${response.status}). Check its native query syntax and supported search scope.`
-          : `Provider request failed (${response.status}).`,
-        undefined,
-        response.status
-      )
-    }
-    return response
+    )
   }
   return withJsonMemo({
     async json(path, options) {
-      return (await request(path, options)).json()
+      return request(path, options, (response) => response.json())
     },
-    async bytes(path, query) {
+    async bytes(path, query, options) {
       try {
-        return Buffer.from(await (await request(path, { query })).arrayBuffer())
+        return await request(
+          path,
+          { query, service: options?.service, signal: options?.signal },
+          async (response) => Buffer.from(await response.arrayBuffer())
+        )
       } catch (error) {
         input.signal.throwIfAborted()
         throw error
       }
     },
-    async text(path, query) {
-      return (await request(path, { query })).text()
+    async text(path, query, options) {
+      return request(
+        path,
+        { query, service: options?.service, signal: options?.signal },
+        (response) => response.text()
+      )
     },
   })
+}
+
+/**
+ * The client with `signal` cancelling each of its requests, for work that may be abandoned
+ * before the client's own operation ends. A memoized GET keeps only the client's signal, since
+ * its response is shared with callers that did not abandon it.
+ */
+export function withRequestSignal(client: NativeClient, signal: AbortSignal): NativeClient {
+  const scoped = (own?: AbortSignal) => (own ? AbortSignal.any([own, signal]) : signal)
+  return {
+    json: (path, options) =>
+      client.json(
+        path,
+        options?.memo && !options.body ? options : { ...options, signal: scoped(options?.signal) }
+      ),
+    text: (path, query, options) =>
+      client.text(path, query, { ...options, signal: scoped(options?.signal) }),
+    bytes: (path, query, options) =>
+      client.bytes(path, query, { ...options, signal: scoped(options?.signal) }),
+  }
 }
 
 /**
@@ -147,7 +242,7 @@ export function withJsonMemo(client: NativeClient): NativeClient {
     json(...request) {
       const [path, options] = request
       if (!options?.memo || options.body) return client.json(...request)
-      const key = JSON.stringify([path, options.query, options.googleService])
+      const key = JSON.stringify([path, options.query, options.service])
       let pending = memo.get(key)
       if (!pending) {
         pending = client.json(...request)

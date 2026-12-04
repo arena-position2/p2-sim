@@ -1,17 +1,32 @@
 import { createLogger } from '@sim/logger'
+import { validateSalesforceInstanceUrl } from '@/lib/core/security/input-validation'
 import { isSalesforceLoginOrigin } from '@/lib/oauth/salesforce'
+import { assertNoDotPathSegments, safeUrlPathSegment } from '@/tools/url-path'
 
 const logger = createLogger('SalesforceUtils')
+
+/** The https origin of `url` when it is an org API host on a Salesforce domain. */
+function toInstanceOrigin(url: string): string | undefined {
+  const result = validateSalesforceInstanceUrl(url)
+  if (!result.isValid || !result.sanitized || isSalesforceLoginOrigin(result.sanitized)) {
+    return undefined
+  }
+  return result.sanitized
+}
 
 /**
  * Extracts Salesforce instance URL from ID token or uses provided instance URL
  * @param idToken - The Salesforce ID token containing instance URL
  * @param instanceUrl - Direct instance URL if provided
- * @returns The Salesforce instance URL
- * @throws Error if instance URL cannot be determined
+ * @returns The Salesforce instance URL, as an https origin on a Salesforce domain
+ * @throws Error if instance URL cannot be determined or is not on a Salesforce domain
  */
 export function getInstanceUrl(idToken?: string, instanceUrl?: string): string {
-  if (instanceUrl) return instanceUrl
+  if (instanceUrl) {
+    const origin = toInstanceOrigin(instanceUrl)
+    if (!origin) throw new Error('Salesforce instance URL must be on a Salesforce domain')
+    return origin
+  }
   if (idToken) {
     try {
       const base64Url = idToken.split('.')[1]
@@ -29,18 +44,8 @@ export function getInstanceUrl(idToken?: string, instanceUrl?: string): string {
       // `sub` be tried rather than short-circuiting the whole lookup.
       for (const claim of [decoded.profile, decoded.sub]) {
         if (typeof claim !== 'string') continue
-        // `URL` rather than a hand-rolled prefix regex: it normalizes away
-        // userinfo, default ports, and case, so the origin compared against the
-        // login-host set is the same one a fetch would actually use.
-        let origin: string
-        try {
-          const url = new URL(claim)
-          if (url.protocol !== 'https:') continue
-          origin = url.origin
-        } catch {
-          continue
-        }
-        if (!isSalesforceLoginOrigin(origin)) return origin
+        const origin = toInstanceOrigin(claim)
+        if (origin) return origin
       }
     } catch (error) {
       logger.error('Failed to decode Salesforce idToken', { error })
@@ -64,6 +69,46 @@ export function requireId(value: string | undefined, label: string): string {
     throw new Error(`${label} is required. Please provide a valid Salesforce ${label}.`)
   }
   return trimmed
+}
+
+/**
+ * Trims a record, report, dashboard, or object identifier and returns it as one
+ * encoded URL path segment, rejecting empty, dot, and separator values.
+ * @param value - The raw ID value from params
+ * @param label - Human-readable field name used in the error message
+ * @returns The encoded path segment
+ */
+export function idPathSegment(value: string | undefined, label: string): string {
+  return safeUrlPathSegment(requireId(value, label), label)
+}
+
+/**
+ * Resolves a query `nextRecordsUrl` to a path on the connected instance. Salesforce
+ * returns it relative (`/services/data/vXX.X/query/01g...-2000`); an absolute URL on
+ * the same instance is accepted too, so a value copied from a browser or log works.
+ * @param value - The nextRecordsUrl from a previous query response
+ * @param instanceUrl - The connected org's https origin
+ * @returns The path (with query string) to request on `instanceUrl`
+ * @throws Error if the URL points at another host or outside the REST data API
+ * @see https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_query.htm
+ */
+export function resolveNextRecordsPath(value: string, instanceUrl: string): string {
+  let path = value.trim()
+  if (/^https?:\/\//i.test(path)) {
+    const parsed = new URL(path)
+    if (parsed.origin !== new URL(instanceUrl).origin) {
+      throw new Error('Next Records URL must belong to the connected Salesforce instance.')
+    }
+    path = `${parsed.pathname}${parsed.search}`
+  }
+  if (!path.startsWith('/')) path = `/${path}`
+  if (!path.startsWith('/services/data/')) {
+    throw new Error(
+      'Next Records URL must be the nextRecordsUrl from a query response (e.g., /services/data/v59.0/query/01g...).'
+    )
+  }
+  assertNoDotPathSegments(path)
+  return path
 }
 
 /**

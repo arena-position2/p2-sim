@@ -23,6 +23,22 @@ const enterprise: OrganizationSettingsFeatures = {
 const available = { connectedAccounts: true, search: true }
 
 describe('organization settings navigation', () => {
+  it('lists Desktop settings only inside the desktop app, where the page resolves', () => {
+    const ids = (desktopSettings: boolean) =>
+      organizationSurfaceSettingsNavigation(
+        false,
+        enterprise,
+        { connectedAccounts: false, search: true, desktopSettings },
+        false
+      ).map(({ id }) => id)
+    expect(ids(true)).toContain('desktop')
+    expect(ids(false)).not.toContain('desktop')
+    expect(resolveOrganizationSurfaceSection('/o/one/settings/desktop')).toEqual({
+      plane: 'account',
+      section: 'desktop',
+    })
+  })
+
   it('exposes MCP setup to an ordinary organization member and keeps the roster for admins', () => {
     expect(
       organizationSettingsNavigation(false, enterprise, available).map(({ id }) => id)
@@ -105,11 +121,11 @@ describe('organization settings navigation', () => {
     expect(resolveOrganizationSettingsSection('credential-groups')).toBe('connected-accounts')
     expect(resolveOrganizationSettingsSection('/o/one/settings/network')).toBeNull()
     expect(resolveOrganizationSettingsSection('skills')).toBeNull()
-    expect(buildOrganizationNavItems('org', true, true).map(({ id }) => id)).toEqual([
-      'home',
-      'search',
-      'integrations',
-    ])
+    expect(
+      buildOrganizationNavItems('org', { searchAvailable: true, mothershipAvailable: true }).map(
+        ({ id }) => id
+      )
+    ).toEqual(['home', 'search', 'integrations'])
   })
 
   it('groups the sections as account, organization, governance, and Sim Search, in order', () => {

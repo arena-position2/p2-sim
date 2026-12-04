@@ -29,6 +29,7 @@ export const CORE_CONFIGURATION_KEYS = [
   'NEXT_PUBLIC_APP_URL',
   'ENCRYPTION_KEY',
   'INTERNAL_API_SECRET',
+  'REDIS_URL',
 ] as const
 
 export type EnvCapabilityValues =
@@ -1105,10 +1106,7 @@ export const SANDBOX_CAPABILITY = defineCapability({
           },
         })
       ),
-      optionalFields: [
-        envField('NEXT_PUBLIC_E2B_ENABLED'),
-        envField('NEXT_PUBLIC_SANDBOXES_ENABLED'),
-      ],
+      optionalFields: [envField('NEXT_PUBLIC_E2B_ENABLED')],
     },
     {
       id: 'daytona',
@@ -1126,10 +1124,7 @@ export const SANDBOX_CAPABILITY = defineCapability({
           },
         })
       ),
-      optionalFields: [
-        envField('NEXT_PUBLIC_E2B_ENABLED'),
-        envField('NEXT_PUBLIC_SANDBOXES_ENABLED'),
-      ],
+      optionalFields: [envField('NEXT_PUBLIC_E2B_ENABLED')],
     },
   ],
 } as const)
@@ -1154,54 +1149,34 @@ export const ASYNC_JOBS_CAPABILITY = defineCapability({
   ],
 } as const)
 
-/** Validates the one provider dependency that cannot be expressed as a field-shape rule. */
-function validateRedisProvider(values: EnvCapabilityValues): readonly EnvProviderValidationIssue[] {
-  if (!hasValue(values, 'REDIS_URL')) return []
+const REDIS_URL_PROTOCOLS = ['redis:', 'rediss:'] as const
+
+/**
+ * Validates the required Redis configuration: REDIS_URL must be a `redis://` or
+ * `rediss://` URL, and a `rediss://` URL targeting a bare IPv4 address needs
+ * REDIS_TLS_SERVERNAME, because certificate hostname verification cannot match
+ * an IP. Returns the first problem, or `null` when the configuration is usable.
+ */
+export function getRedisConfigurationError(values: EnvCapabilityValues): string | null {
+  if (!hasValue(values, 'REDIS_URL')) return 'REDIS_URL is required'
   let redisUrl: URL
   try {
     redisUrl = new URL(String(readValue(values, 'REDIS_URL')))
   } catch {
-    return []
+    return 'REDIS_URL must be a valid redis:// or rediss:// URL'
+  }
+  if (!(REDIS_URL_PROTOCOLS as readonly string[]).includes(redisUrl.protocol)) {
+    return 'REDIS_URL must be a valid redis:// or rediss:// URL'
   }
   if (
     redisUrl.protocol === 'rediss:' &&
     /^\d+\.\d+\.\d+\.\d+$/.test(redisUrl.hostname) &&
     !hasValue(values, 'REDIS_TLS_SERVERNAME')
   ) {
-    return [
-      {
-        kind: 'missing',
-        fields: ['REDIS_TLS_SERVERNAME'],
-        message: 'REDIS_TLS_SERVERNAME is required for rediss:// IP addresses',
-      },
-    ]
+    return 'REDIS_TLS_SERVERNAME is required for rediss:// IP addresses'
   }
-  return []
+  return null
 }
-
-export const CACHE_CAPABILITY = defineCapability({
-  strategy: 'selected',
-  id: 'cache',
-  label: 'Cache',
-  whenUnset: 'first-ready',
-  defaultProvider: { id: 'database', kind: 'built-in', label: 'Postgres' },
-  providers: [
-    {
-      id: 'redis',
-      label: 'Redis',
-      activation: { mode: 'any-present', keys: ['REDIS_URL'] },
-      requires: envField('REDIS_URL', {
-        validation: {
-          kind: 'url',
-          protocols: ['redis:', 'rediss:'],
-          message: 'must be a valid redis:// or rediss:// URL',
-        },
-      }),
-      optionalFields: [envField('REDIS_TLS_SERVERNAME')],
-      validate: validateRedisProvider,
-    },
-  ],
-} as const)
 
 export const OCR_CAPABILITY = defineCapability({
   strategy: 'selected',
@@ -1481,6 +1456,7 @@ export const KNOWLEDGE_EMBEDDINGS_CAPABILITY = defineCapability({
 } as const)
 
 export const OAUTH_CLIENT_CAPABILITIES = {
+  apollo: ['APOLLO_CLIENT_ID', 'APOLLO_CLIENT_SECRET'],
   google: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
   x: ['X_CLIENT_ID', 'X_CLIENT_SECRET'],
   tiktok: ['TIKTOK_CLIENT_ID', 'TIKTOK_CLIENT_SECRET'],
@@ -1490,6 +1466,7 @@ export const OAUTH_CLIENT_CAPABILITIES = {
   airtable: ['AIRTABLE_CLIENT_ID', 'AIRTABLE_CLIENT_SECRET'],
   bitbucket: ['BITBUCKET_CLIENT_ID', 'BITBUCKET_CLIENT_SECRET'],
   'github-repositories': ['GITHUB_APP_CLIENT_ID', 'GITHUB_APP_CLIENT_SECRET'],
+  greenhouse: ['GREENHOUSE_CLIENT_ID', 'GREENHOUSE_CLIENT_SECRET'],
   notion: ['NOTION_CLIENT_ID', 'NOTION_CLIENT_SECRET'],
   microsoft: ['MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET'],
   clickup: ['CLICKUP_CLIENT_ID', 'CLICKUP_CLIENT_SECRET'],
@@ -1501,6 +1478,7 @@ export const OAUTH_CLIENT_CAPABILITIES = {
   slack: ['SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET'],
   reddit: ['REDDIT_CLIENT_ID', 'REDDIT_CLIENT_SECRET'],
   ramp: ['RAMP_CLIENT_ID', 'RAMP_CLIENT_SECRET'],
+  helpscout: ['HELPSCOUT_CLIENT_ID', 'HELPSCOUT_CLIENT_SECRET'],
   wealthbox: ['WEALTHBOX_CLIENT_ID', 'WEALTHBOX_CLIENT_SECRET'],
   webflow: ['WEBFLOW_CLIENT_ID', 'WEBFLOW_CLIENT_SECRET'],
   asana: ['ASANA_CLIENT_ID', 'ASANA_CLIENT_SECRET'],
@@ -1528,7 +1506,6 @@ export const ENV_CAPABILITIES = [
   STORAGE_CAPABILITY,
   SANDBOX_CAPABILITY,
   ASYNC_JOBS_CAPABILITY,
-  CACHE_CAPABILITY,
   OCR_CAPABILITY,
   KNOWLEDGE_EMBEDDINGS_CAPABILITY,
 ] as const
@@ -1568,11 +1545,11 @@ export const DEPLOYMENT_CONFIGURATION_KEYS: readonly string[] = [
   ...new Set([
     ...CORE_CONFIGURATION_KEYS,
     ...ENV_CAPABILITIES.flatMap(capabilityKeys),
+    'REDIS_TLS_SERVERNAME',
     'COPILOT_API_KEY',
     'EMAIL_VERIFICATION_ENABLED',
     'NEXT_PUBLIC_CHAT_DISABLED',
     'NEXT_PUBLIC_E2B_ENABLED',
-    'NEXT_PUBLIC_SANDBOXES_ENABLED',
     'SIM_AGENT_API_URL',
     ...Object.values(LLM_KEY_POOLS).flatMap((pool) => [
       ...pool.keys,
@@ -1640,6 +1617,9 @@ export function resolveOAuthClientCapabilityId(serviceId: string): OAuthClientCa
   // One consumer key serves both Salesforce login hosts, so the sandbox provider
   // is configured by the same env pair — without this alias it is silently dropped.
   if (normalized === 'salesforce-sandbox') return 'salesforce'
+  // Arena renamed Zoom's OAuth services off the provider key; both still use
+  // the `zoom` client env pair (`ZOOM_CLIENT_ID` / `ZOOM_CLIENT_SECRET`).
+  if (normalized === 'zoom-client' || normalized === 'zoom-admin') return 'zoom'
   return normalized in OAUTH_CLIENT_CAPABILITIES ? (normalized as OAuthClientCapabilityId) : null
 }
 

@@ -249,6 +249,8 @@ export async function resolveWorkflowIdForUser(
  * Adds settled runs to a workflow's `runCount` and stamps `lastRunAt`. The
  * increment happens in SQL: concurrent runs of one workflow settle at the same
  * time, and a read-then-write would let one overwrite the other's count.
+ * Resolves `null` when the workflow was deleted while its run settled, which
+ * leaves nothing to count.
  */
 export async function updateWorkflowRunCounts(workflowId: string, runs = 1) {
   try {
@@ -261,8 +263,8 @@ export async function updateWorkflowRunCounts(workflowId: string, runs = 1) {
       .where(eq(workflowTable.id, workflowId))
       .returning({ runCount: workflowTable.runCount })
     if (!updated) {
-      logger.error(`Workflow ${workflowId} not found`)
-      throw new Error(`Workflow ${workflowId} not found`)
+      logger.info(`Skipped run count for deleted workflow ${workflowId}`)
+      return null
     }
 
     return {
@@ -382,7 +384,7 @@ export async function validateWorkflowPermissions(
 ) {
   const session = await getSession()
   if (!session?.user?.id) {
-    logger.warn(`[${requestId}] No authenticated user session for workflow ${action}`)
+    logger.warn(`No authenticated user session for workflow ${action}`, { requestId })
     return {
       error: { message: 'Unauthorized', status: 401 },
       session: null,
@@ -397,7 +399,7 @@ export async function validateWorkflowPermissions(
   })
 
   if (!authorization.workflow) {
-    logger.warn(`[${requestId}] Workflow ${workflowId} not found`)
+    logger.warn(`Workflow ${workflowId} not found`, { requestId })
     return {
       error: { message: 'Workflow not found', status: 404 },
       session: null,
@@ -408,13 +410,11 @@ export async function validateWorkflowPermissions(
   if (!authorization.allowed) {
     const message =
       authorization.message || `Unauthorized: Access denied to ${action} this workflow`
-    logger.warn(
-      `[${requestId}] User ${session.user.id} unauthorized to ${action} workflow ${workflowId}`,
-      {
-        action,
-        workflowId,
-      }
-    )
+    logger.warn(`User ${session.user.id} unauthorized to ${action} workflow ${workflowId}`, {
+      requestId,
+      action,
+      workflowId,
+    })
     return {
       error: { message, status: authorization.status },
       session: null,

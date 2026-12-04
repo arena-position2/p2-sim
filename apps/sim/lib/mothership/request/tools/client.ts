@@ -6,28 +6,45 @@ import {
   type AsyncTerminalCompletionSnapshot,
   getTerminalConfirmationStatus,
   isAsyncTerminalConfirmationStatus,
+  isTerminalAsyncStatus,
 } from '@/lib/mothership/async-runs/lifecycle'
 import { replaceTerminalAsyncToolCallResult } from '@/lib/mothership/async-runs/repository'
 import { MothershipStreamV1ToolOutcome } from '@/lib/mothership/generated/mothership-stream-v1'
-import { waitForToolConfirmation } from '@/lib/mothership/persistence/tool-confirm'
+import {
+  getToolConfirmation,
+  waitForToolConfirmation,
+} from '@/lib/mothership/persistence/tool-confirm'
 import {
   type ClientToolUnsealFailureReason,
+  SEALED_CLIENT_TOOL_PROJECTION_FIELD,
+  sealProjectedClientToolCompletion,
   unsealClientToolCompletion,
   unsealClientToolContext,
+  unsealProjectedClientToolCompletion,
 } from '@/lib/mothership/request/tools/client-completion-seal.server'
-import { inspectToolResultForCopilot } from '@/lib/mothership/request/tools/resolved-secret-result'
+import {
+  inspectToolResultForCopilot,
+  TOOL_RESULT_UNAVAILABLE_ERROR,
+} from '@/lib/mothership/request/tools/resolved-secret-result'
 import {
   boundRunResultForModel,
   presentWorkflowLogsForModel,
 } from '@/lib/mothership/tools/workflow-output'
 import {
+  buildPausedWorkflowToolCompletion,
   createStructuralWorkflowToolCompletionData,
   getWorkflowToolCompletionExecutionId,
   getWorkflowToolCompletionMessage,
   getWorkflowToolLaunchError,
+  WORKFLOW_TOOL_PAUSED_STATUS,
   type WorkflowToolLaunchError,
 } from '@/lib/mothership/tools/workflow-tools'
-import { getTrustedWorkflowToolExecution } from '@/lib/workflows/executor/execution-state'
+import {
+  getHumanPauseResumeUrl,
+  getTrustedWorkflowToolExecution,
+  getWorkflowExecutionCopilotToolCallId,
+  getWorkflowExecutionLogStatus,
+} from '@/lib/workflows/executor/execution-state'
 import type { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 
 const logger = createLogger('CopilotClientToolWaiter')
@@ -79,8 +96,26 @@ function getGenericCompletionMessage(status: AsyncTerminalCompletionSnapshot['st
   return 'Tool failed'
 }
 
+function unavailableClientCompletion(
+  status: AsyncTerminalCompletionSnapshot['status']
+): AsyncTerminalCompletionSnapshot {
+  return {
+    status:
+      status === MothershipStreamV1ToolOutcome.cancelled
+        ? status
+        : MothershipStreamV1ToolOutcome.error,
+    message: TOOL_RESULT_UNAVAILABLE_ERROR,
+    data: {
+      error: TOOL_RESULT_UNAVAILABLE_ERROR,
+      resultWithheld: true,
+      outcomeUnknown: true,
+      doNotRetry: true,
+    },
+  }
+}
+
 /**
- * Restores a generic browser/terminal result from its sealed transport envelope,
+ * Restores a client result from its sealed transport envelope,
  * projects active Secrets values, then replaces the durable row before delivery.
  */
 export async function waitForClientToolCompletion({
@@ -95,9 +130,22 @@ export async function waitForClientToolCompletion({
   const completion = await waitForToolCompletion(toolCallId, timeoutMs, abortSignal, settleOverdue)
   if (!completion) return null
 
+  const binding = runId ? { toolCallId, runId, userId } : undefined
+  if (
+    isPlainRecord(completion.data) &&
+    Object.hasOwn(completion.data, SEALED_CLIENT_TOOL_PROJECTION_FIELD)
+  ) {
+    const recovered = binding
+      ? await unsealProjectedClientToolCompletion(completion.data, {
+          ...binding,
+          status: completion.status,
+        })
+      : null
+    return recovered ?? unavailableClientCompletion(completion.status)
+  }
+
   const toolRegistry = registry?.forkForInputPaths([])
   const genericMessage = getGenericCompletionMessage(completion.status)
-  const binding = runId ? { toolCallId, runId, userId } : undefined
   const registryCanImport = toolRegistry !== undefined && !toolRegistry.isPermanentlyIncomplete()
   const finishPendingActivation = toolRegistry?.beginPendingActivation()
   let content: Awaited<ReturnType<typeof unsealClientToolCompletion>> = null
@@ -124,7 +172,7 @@ export async function waitForClientToolCompletion({
     if (toolRegistry && registryCanImport) {
       if (!sealedContent || !sealedContext) {
         if (sealingAttempted) {
-          /** The durable row is replaced below, so report the failing guard before it is lost. */
+          /** Report the refusing guard without exposing or replacing the durable source. */
           logger.error('Client tool provenance could not be restored', {
             toolCallId,
             runId,
@@ -161,7 +209,7 @@ export async function waitForClientToolCompletion({
   } finally {
     finishPendingActivation?.()
   }
-  if (!toolRegistry?.isComplete()) content = null
+  if (!toolRegistry?.isComplete() || !content) return unavailableClientCompletion(completion.status)
 
   const rawOutput: Record<string, unknown> = {
     ...(content?.message !== undefined ? { message: content.message } : {}),
@@ -176,6 +224,7 @@ export async function waitForClientToolCompletion({
     },
     toolRegistry
   )
+  if (!projection.safe) return unavailableClientCompletion(completion.status)
   const projected = projection.result
   const projectedOutput = isPlainRecord(projected.output) ? projected.output : undefined
   const modelSucceeded = succeeded && projected.success
@@ -206,22 +255,48 @@ export async function waitForClientToolCompletion({
           ? 'cancelled'
           : 'failed'
     try {
+      if (!binding) return unavailableClientCompletion(completion.status)
+      const receipt = await sealProjectedClientToolCompletion({
+        ...binding,
+        status: modelSucceeded
+          ? 'success'
+          : completion.status === 'cancelled'
+            ? 'cancelled'
+            : 'error',
+        message,
+        data: terminalData,
+      })
       const updated = await replaceTerminalAsyncToolCallResult({
         toolCallId,
         status,
-        result: terminalData,
+        result: receipt,
         error: modelSucceeded ? null : message,
+        expectedResult: completion.data,
       })
       if (!updated) {
-        logger.warn('Client tool row was no longer terminal during safe payload update', {
-          toolCallId,
-        })
+        const winner = await getToolConfirmation(toolCallId)
+        const recovered =
+          winner && isAsyncTerminalConfirmationStatus(winner.status)
+            ? await unsealProjectedClientToolCompletion(winner.data, {
+                ...binding,
+                status: winner.status,
+              })
+            : null
+        return (
+          recovered ??
+          unavailableClientCompletion(
+            winner && isAsyncTerminalConfirmationStatus(winner.status)
+              ? winner.status
+              : completion.status
+          )
+        )
       }
     } catch (error) {
       logger.warn('Failed to persist projected client tool result', {
         toolCallId,
         error: getErrorMessage(error),
       })
+      return unavailableClientCompletion(completion.status)
     }
   }
 
@@ -280,10 +355,7 @@ export async function waitForWorkflowToolCompletion({
 
   try {
     completion = await waitForToolCompletion(toolCallId, timeoutMs, abortSignal)
-    if (!completion) {
-      toolRegistry?.markIncomplete('client-tool-completion-missing')
-      return null
-    }
+    if (!completion) return null
 
     const executionId = getWorkflowToolCompletionExecutionId(completion.data)
     const launchError = getWorkflowToolLaunchError(completion.data)
@@ -298,6 +370,42 @@ export async function waitForWorkflowToolCompletion({
           ? MothershipStreamV1ToolOutcome.error
           : completion.status
       return structuralWorkflowCompletion(structuralStatus, workflowId, executionId, launchError)
+    }
+
+    if (
+      completion.status === MothershipStreamV1ToolOutcome.success &&
+      isPlainRecord(completion.data) &&
+      completion.data.status === WORKFLOW_TOOL_PAUSED_STATUS
+    ) {
+      // Re-read rather than trust the confirmation; a run resumed since then reads as finished.
+      const [resumeUrl, boundToolCallId, logStatus] = await Promise.all([
+        getHumanPauseResumeUrl(executionId, workflowId),
+        getWorkflowExecutionCopilotToolCallId(executionId, workflowId),
+        getWorkflowExecutionLogStatus(executionId, workflowId),
+      ]).catch((error) => {
+        logger.warn('Failed to read paused workflow tool execution', {
+          toolCallId,
+          workflowId,
+          executionId,
+          error: getErrorMessage(error),
+        })
+        return [null, undefined, undefined] as const
+      })
+      if (boundToolCallId === toolCallId) {
+        if (resumeUrl) {
+          toolRegistry?.markIncomplete('client-tool-completion-deferred')
+          return buildPausedWorkflowToolCompletion(workflowId, executionId, resumeUrl)
+        }
+        // The person answered before this read and the resumed run has no result yet.
+        if (logStatus !== undefined && !isTerminalAsyncStatus(logStatus)) {
+          toolRegistry?.markIncomplete('client-tool-completion-deferred')
+          return structuralWorkflowCompletion(
+            ASYNC_TOOL_CONFIRMATION_STATUS.background,
+            workflowId,
+            executionId
+          )
+        }
+      }
     }
 
     try {
@@ -377,11 +485,11 @@ export async function waitForWorkflowToolCompletion({
   const executionId = trustedExecution.executionId
   const status = getTerminalConfirmationStatus(trustedExecution.status)
   const genericMessage = getWorkflowToolCompletionMessage(status)
-  const error =
+  const runError =
     status !== MothershipStreamV1ToolOutcome.success
       ? (trustedExecution.error ?? genericMessage)
       : undefined
-  const rawData = boundRunResultForModel(
+  const { data: rawData, error } = boundRunResultForModel(
     {
       success: status === MothershipStreamV1ToolOutcome.success,
       workflowId,
@@ -396,7 +504,7 @@ export async function waitForWorkflowToolCompletion({
         ? { reason: 'user_cancelled', cancelledByUser: true }
         : {}),
     },
-    error,
+    runError,
     executionId,
     toolRegistry
   )

@@ -1,4 +1,5 @@
 import { resetEnvFlagsMock, setEnvFlags } from '@sim/testing'
+import { omit } from '@sim/utils/object'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const workflowMetadataMocks = vi.hoisted(() => ({
@@ -11,10 +12,29 @@ vi.mock('@/lib/internal/workflows/read-tool-enrichment', () => ({
   readWorkflowMetadataForTool: workflowMetadataMocks.readWorkflowMetadataForTool,
 }))
 
+import {
+  filterRulesToFilter,
+  filterRulesToPredicate,
+  sortRulesToSort,
+} from '@/lib/table/query-builder/converters'
+import { normalizeTablePredicate } from '@/lib/table/query-builder/predicate'
+import type { FilterRule, Predicate, SortRule } from '@/lib/table/types'
+import { getParamsForToolOperation } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/tool-input/param-dependents'
+import { CbInsightsV2Block } from '@/blocks/blocks/cbinsights'
+import { CheckrV2Block } from '@/blocks/blocks/checkr'
+import { GaugeBlock } from '@/blocks/blocks/gauge'
+import { GreenhouseV2Block } from '@/blocks/blocks/greenhouse'
 import { IntuneBlock } from '@/blocks/blocks/intune'
+import { MicrosoftExcelV2Block } from '@/blocks/blocks/microsoft_excel'
 import { RampBlock } from '@/blocks/blocks/ramp'
+import { ResendV2Block } from '@/blocks/blocks/resend'
 import { RevenueCatBlock } from '@/blocks/blocks/revenuecat'
+import { SharepointV2Block } from '@/blocks/blocks/sharepoint'
+import { TableBlock } from '@/blocks/blocks/table'
+import { TableV2Block } from '@/blocks/blocks/table_v2'
+import { TrelloBlock } from '@/blocks/blocks/trello'
 import { VideoGeneratorV3Block } from '@/blocks/blocks/video_generator'
+import * as blockRegistry from '@/blocks/registry'
 import { normalizeFileInput } from '@/blocks/utils'
 import {
   findProviderFromModel,
@@ -23,6 +43,7 @@ import {
   supportsTemperature,
 } from '@/providers/models'
 import { assignProviderToolIdentities } from '@/providers/tool-identity'
+import { ToolCallParamsError } from '@/providers/tool-params-error'
 import type { ProviderToolConfig } from '@/providers/types'
 import {
   buildBlockToolParamsTransform,
@@ -44,11 +65,57 @@ import {
   transformBlockTool,
 } from '@/providers/utils'
 import { useProvidersStore } from '@/stores/providers/store'
+import { cbinsightsSearchFirmographicsTool } from '@/tools/cbinsights/search_firmographics'
+import { checkrCreateReportTool } from '@/tools/checkr/create_report'
+import { checkrListCandidatesTool } from '@/tools/checkr/list_candidates'
+import { gaugeGetQueryMetadataTool } from '@/tools/gauge/get_query_metadata'
+import { gaugeListAnswersTool } from '@/tools/gauge/list_answers'
+import { gaugeListCitationsTool } from '@/tools/gauge/list_citations'
+import { gaugeListPromptsTool } from '@/tools/gauge/list_prompts'
+import { gaugeQueryTool } from '@/tools/gauge/query'
+import type {
+  GaugeGetQueryMetadataParams,
+  GaugeListAnswersParams,
+  GaugeListPromptsParams,
+  GaugeQueryParams,
+  GaugeUpdatePromptParams,
+} from '@/tools/gauge/types'
+import { gaugeUpdatePromptTool } from '@/tools/gauge/update_prompt'
+import { greenhouseConvertProspectV2Tool } from '@/tools/greenhouse/convert_prospect_v2'
+import { greenhouseCreateApplicationV2Tool } from '@/tools/greenhouse/create_application_v2'
+import { greenhouseHireApplicationV2Tool } from '@/tools/greenhouse/hire_application_v2'
+import { greenhouseListCandidatesV2Tool } from '@/tools/greenhouse/list_candidates_v2'
+import { greenhouseListJobOwnersV2Tool } from '@/tools/greenhouse/list_job_owners_v2'
+import { greenhouseListJobsV2Tool } from '@/tools/greenhouse/list_jobs_v2'
+import { greenhouseListNotesV2Tool } from '@/tools/greenhouse/list_notes_v2'
+import { greenhouseListOffersV2Tool } from '@/tools/greenhouse/list_offers_v2'
+import type {
+  GreenhouseConvertProspectV2Params,
+  GreenhouseCreateApplicationV2Params,
+  GreenhouseHireApplicationV2Params,
+  GreenhouseListCandidatesV2Params,
+  GreenhouseUpdateApplicationV2Params,
+} from '@/tools/greenhouse/types'
+import { greenhouseUpdateApplicationV2Tool } from '@/tools/greenhouse/update_application_v2'
 import { intuneListDetectedAppsTool } from '@/tools/intune/list-detected-apps'
 import { intuneListDevicesTool } from '@/tools/intune/list-devices'
+import * as toolMetadata from '@/tools/metadata'
+import { clearRangeTool } from '@/tools/microsoft_excel/clear_range'
+import { createTableTool } from '@/tools/microsoft_excel/create_table'
+import { sortRangeTool } from '@/tools/microsoft_excel/sort_range'
+import { getSubBlocksForToolInput } from '@/tools/params'
 import { rampListReimbursementsTool } from '@/tools/ramp/list-reimbursements'
 import { rampListTransactionsTool } from '@/tools/ramp/list-transactions'
+import { resendCreateBroadcastTool } from '@/tools/resend/create_broadcast'
+import type { CreateBroadcastParams } from '@/tools/resend/types'
 import { revenuecatGetCustomerTool } from '@/tools/revenuecat/get_customer'
+import { getListTool as sharepointGetListTool } from '@/tools/sharepoint/get_list'
+import { tableDeleteRowsByFilterTool } from '@/tools/table/delete_rows_by_filter'
+import { tableQueryRowsTool } from '@/tools/table/query_rows'
+import { tableQueryRowsV2Tool } from '@/tools/table/query_rows_v2'
+import { tableUpdateRowsByFilterTool } from '@/tools/table/update_rows_by_filter'
+import { trelloListListsTool } from '@/tools/trello/list_lists'
+import { trelloUpdateListTool } from '@/tools/trello/update_list'
 import { falaiVideoTool } from '@/tools/video/falai'
 import { runwayVideoTool } from '@/tools/video/runway'
 
@@ -56,6 +123,518 @@ const mockGetRotatingApiKey = vi.fn().mockReturnValue('rotating-server-key')
 const originalRequire = module.require
 
 describe('integration filters through agent execution', () => {
+  it.each([
+    { tool: gaugeListAnswersTool, field: 'topicFilterSelector' },
+    { tool: gaugeListAnswersTool, field: 'manualTopicFilter' },
+    { tool: gaugeListCitationsTool, field: 'topicFilterSelector' },
+    { tool: gaugeListCitationsTool, field: 'manualTopicFilter' },
+  ])('ignores stale $field aliases for $tool.id', async ({ tool, field }) => {
+    const providerTool = await transformBlockTool(
+      {
+        type: 'gauge',
+        params: {
+          org: 'example',
+          category: 'example',
+          [field]: 'top_stale',
+          topic: '["top_active"]',
+          promptTrackingType: 'branded_own',
+          trackingType: 'all',
+        },
+      },
+      { selectedOperation: tool.id, getAllBlocks: () => [GaugeBlock], getTool: () => tool }
+    )
+    if (!providerTool) throw new Error('Gauge agent tool was not created')
+    const { executionParams } = prepareToolExecution(providerTool, {}, {}, undefined)
+    const params = { ...executionParams, accessToken: 'fixture-token' } as GaugeListAnswersParams
+    const url = typeof tool.request.url === 'function' ? tool.request.url(params) : tool.request.url
+    expect(new URL(url).searchParams.getAll('topic')).toEqual(['top_active'])
+    expect(new URL(url).searchParams.get('trackingType')).toBe('all')
+  })
+
+  it.each(['answers', 'all'])(
+    'ignores a stale %s metadata selection when querying a different dataset',
+    async (metadataDataset) => {
+      const tool = gaugeQueryTool
+      const providerTool = await transformBlockTool(
+        {
+          type: 'gauge',
+          params: {
+            org: 'example',
+            dataset: 'citations',
+            metrics: '["citations"]',
+            metadataDataset,
+          },
+        },
+        { selectedOperation: tool.id, getAllBlocks: () => [GaugeBlock], getTool: () => tool }
+      )
+      if (!providerTool) throw new Error('Gauge agent tool was not created')
+      const { executionParams } = prepareToolExecution(providerTool, {}, {}, undefined)
+      const params = { ...executionParams, accessToken: 'fixture-token' } as GaugeQueryParams
+      expect(tool.request.body?.(params)).toMatchObject({ dataset: 'citations' })
+    }
+  )
+
+  it('clears an incompatible Gauge topic array when switching an agent to List Prompts', async () => {
+    const tool = gaugeListPromptsTool
+    vi.spyOn(blockRegistry, 'getBlock').mockReturnValue(GaugeBlock)
+    const params = getParamsForToolOperation(
+      { type: 'gauge', params: { org: 'example', category: 'example', topic: '["top_stale"]' } },
+      tool,
+      tool.id
+    )
+    const providerTool = await transformBlockTool(
+      { type: 'gauge', params },
+      { selectedOperation: tool.id, getAllBlocks: () => [GaugeBlock], getTool: () => tool }
+    )
+    if (!providerTool) throw new Error('Gauge agent tool was not created')
+    const { executionParams } = prepareToolExecution(
+      providerTool,
+      { topic: 'top_model' },
+      {},
+      undefined
+    )
+    const requestParams = {
+      ...executionParams,
+      accessToken: 'fixture-token',
+    } as GaugeListPromptsParams
+    const url =
+      typeof tool.request.url === 'function' ? tool.request.url(requestParams) : tool.request.url
+    expect(new URL(url).searchParams.get('topic')).toBe('top_model')
+  })
+
+  it.each(['configured', 'model'] as const)(
+    'retains the %s Gauge topic filter without a stored operation',
+    async (source) => {
+      const tool = gaugeListPromptsTool
+      vi.spyOn(toolMetadata, 'getToolMetadata').mockReturnValue(tool)
+      const field = getSubBlocksForToolInput(
+        tool.id,
+        'gauge',
+        { operation: tool.id },
+        undefined,
+        GaugeBlock
+      )?.subBlocks.find((item) => item.canonicalParamId === 'topicFilter')
+      if (!field) throw new Error('Gauge topic filter control is unavailable')
+      const providerTool = await transformBlockTool(
+        {
+          type: 'gauge',
+          params: {
+            org: 'example',
+            category: 'example',
+            ...(source === 'configured' ? { [field.id]: 'top_configured' } : {}),
+          },
+        },
+        { selectedOperation: tool.id, getAllBlocks: () => [GaugeBlock], getTool: () => tool }
+      )
+      if (!providerTool) throw new Error('Gauge agent tool was not created')
+      const { executionParams } = prepareToolExecution(
+        providerTool,
+        { topic: 'top_model' },
+        {},
+        undefined
+      )
+      const params = { ...executionParams, accessToken: 'fixture-token' } as GaugeListPromptsParams
+      const url =
+        typeof tool.request.url === 'function' ? tool.request.url(params) : tool.request.url
+      expect(new URL(url).searchParams.get('topic')).toBe(
+        source === 'configured' ? 'top_configured' : 'top_model'
+      )
+    }
+  )
+
+  it.each(['configured', 'unchanged', 'model'] as const)(
+    'retains %s Gauge tracking intent without a stored operation',
+    async (source) => {
+      const tool = gaugeUpdatePromptTool
+      vi.spyOn(toolMetadata, 'getToolMetadata').mockReturnValue(tool)
+      const field = getSubBlocksForToolInput(
+        tool.id,
+        'gauge',
+        { operation: tool.id },
+        undefined,
+        GaugeBlock
+      )?.subBlocks.find((item) => item.id === 'promptTrackingType')
+      if (!field && source !== 'model') throw new Error('Gauge tracking control is unavailable')
+      const providerTool = await transformBlockTool(
+        {
+          type: 'gauge',
+          params: {
+            org: 'example',
+            category: 'example',
+            promptId: 'prompt_example',
+            ...(field && source !== 'model'
+              ? { [field.id]: source === 'unchanged' ? 'unchanged' : 'visibility' }
+              : {}),
+          },
+        },
+        { selectedOperation: tool.id, getAllBlocks: () => [GaugeBlock], getTool: () => tool }
+      )
+      if (!providerTool) throw new Error('Gauge agent tool was not created')
+      const { executionParams } = prepareToolExecution(
+        providerTool,
+        { trackingType: 'branded_own' },
+        {},
+        undefined
+      )
+      const params = { ...executionParams, accessToken: 'fixture-token' } as GaugeUpdatePromptParams
+      expect(tool.request.body?.(params)).toEqual({
+        topicId: undefined,
+        trackingType:
+          source === 'unchanged'
+            ? undefined
+            : source === 'configured'
+              ? 'visibility'
+              : 'branded_own',
+      })
+    }
+  )
+
+  it.each(['configured', 'all', 'model'] as const)(
+    'retains %s Gauge catalog intent without a stored operation',
+    async (source) => {
+      const tool = gaugeGetQueryMetadataTool
+      vi.spyOn(toolMetadata, 'getToolMetadata').mockReturnValue(tool)
+      const field = getSubBlocksForToolInput(
+        tool.id,
+        'gauge',
+        { operation: tool.id },
+        undefined,
+        GaugeBlock
+      )?.subBlocks.find((item) => item.id === 'metadataDataset')
+      if (!field && source !== 'model') throw new Error('Gauge catalog control is unavailable')
+      const providerTool = await transformBlockTool(
+        {
+          type: 'gauge',
+          params: {
+            org: 'example',
+            ...(field && source !== 'model'
+              ? { [field.id]: source === 'all' ? 'all' : 'citations' }
+              : {}),
+          },
+        },
+        { selectedOperation: tool.id, getAllBlocks: () => [GaugeBlock], getTool: () => tool }
+      )
+      if (!providerTool) throw new Error('Gauge agent tool was not created')
+      const { executionParams } = prepareToolExecution(
+        providerTool,
+        { dataset: 'aiTraffic' },
+        {},
+        undefined
+      )
+      const params = {
+        ...executionParams,
+        accessToken: 'fixture-token',
+      } as GaugeGetQueryMetadataParams
+      const url =
+        typeof tool.request.url === 'function' ? tool.request.url(params) : tool.request.url
+      expect(new URL(url).searchParams.get('dataset')).toBe(
+        source === 'all' ? null : source === 'configured' ? 'citations' : 'aiTraffic'
+      )
+    }
+  )
+
+  it.each([
+    {
+      operation: 'list_jobs',
+      field: 'status',
+      staleValue: 'active',
+      tool: greenhouseListJobsV2Tool,
+    },
+    {
+      operation: 'list_job_owners',
+      field: 'type',
+      staleValue: 'NOTE',
+      tool: greenhouseListJobOwnersV2Tool,
+    },
+    {
+      operation: 'list_notes',
+      field: 'visibility',
+      staleValue: 'private',
+      tool: greenhouseListNotesV2Tool,
+    },
+    {
+      operation: 'list_candidates',
+      field: 'created_at',
+      staleValue: '2026-01-01',
+      tool: greenhouseListCandidatesV2Tool,
+    },
+  ])(
+    'clears incompatible $field when switching to $operation',
+    async ({ operation, field, staleValue, tool }) => {
+      vi.spyOn(blockRegistry, 'getBlock').mockReturnValue(GreenhouseV2Block)
+      const previousParams = {
+        [field]: staleValue,
+        per_page: '25',
+        credential: 'fixture-credential',
+      }
+      const params = getParamsForToolOperation(
+        { type: 'greenhouse_v2', params: previousParams },
+        tool,
+        operation
+      )
+      const providerTool = await transformBlockTool(
+        { type: 'greenhouse_v2', params },
+        {
+          selectedOperation: operation,
+          getAllBlocks: () => [GreenhouseV2Block],
+          getTool: () => tool,
+        }
+      )
+      if (!providerTool) throw new Error('Greenhouse agent tool was not created')
+      const { executionParams } = prepareToolExecution(providerTool, {}, {}, undefined)
+      const url =
+        typeof tool.request.url === 'function'
+          ? tool.request.url({ ...executionParams, accessToken: 'fixture-token' })
+          : tool.request.url
+      expect(new URL(url).searchParams.has(field)).toBe(false)
+      expect(new URL(url).searchParams.get('per_page')).toBe('25')
+      expect(params.credential).toBe('fixture-credential')
+      expect(previousParams[field]).toBe(staleValue)
+    }
+  )
+
+  it('uses the newly supplied application target and fields after leaving candidate operations', async () => {
+    const tool = greenhouseUpdateApplicationV2Tool
+    vi.spyOn(blockRegistry, 'getBlock').mockReturnValue(GreenhouseV2Block)
+    const params = getParamsForToolOperation(
+      {
+        type: 'greenhouse_v2',
+        params: {
+          id: '42',
+          custom_fields: '[{"custom_field_id":7,"value":"candidate value"}]',
+          source_id: '81',
+        },
+      },
+      tool,
+      'update_application'
+    )
+    const providerTool = await transformBlockTool(
+      { type: 'greenhouse_v2', params },
+      {
+        selectedOperation: 'update_application',
+        getAllBlocks: () => [GreenhouseV2Block],
+        getTool: () => tool,
+      }
+    )
+    if (!providerTool) throw new Error('Greenhouse agent tool was not created')
+    const { executionParams } = prepareToolExecution(providerTool, { id: 99 }, {}, undefined)
+    const execution = {
+      ...executionParams,
+      accessToken: 'fixture-token',
+    } as GreenhouseUpdateApplicationV2Params
+    const url =
+      typeof tool.request.url === 'function' ? tool.request.url(execution) : tool.request.url
+    expect(new URL(url).pathname).toBe('/v3/applications/99')
+    expect(tool.request.body?.(execution)).toEqual({ source_id: 81 })
+  })
+
+  it('does not carry a list-filter job CSV into a prospect creation', async () => {
+    const tool = greenhouseCreateApplicationV2Tool
+    vi.spyOn(blockRegistry, 'getBlock').mockReturnValue(GreenhouseV2Block)
+    const params = getParamsForToolOperation(
+      {
+        type: 'greenhouse_v2',
+        params: {
+          job_ids: '11,12',
+          candidate_id: '42',
+        },
+      },
+      tool,
+      'create_application'
+    )
+    const providerTool = await transformBlockTool(
+      { type: 'greenhouse_v2', params },
+      {
+        selectedOperation: 'create_application',
+        getAllBlocks: () => [GreenhouseV2Block],
+        getTool: () => tool,
+      }
+    )
+    if (!providerTool) throw new Error('Greenhouse agent tool was not created')
+    const { executionParams } = prepareToolExecution(
+      providerTool,
+      { prospect: true, job_ids: [81] },
+      {},
+      undefined
+    )
+    expect(
+      tool.request.body?.({
+        ...executionParams,
+        accessToken: 'fixture-token',
+      } as GreenhouseCreateApplicationV2Params)
+    ).toEqual({ candidate_id: 42, prospect: true, job_ids: [81] })
+  })
+
+  it('uses a newly supplied internal opening ID after leaving opening list filters', async () => {
+    const tool = greenhouseHireApplicationV2Tool
+    vi.spyOn(blockRegistry, 'getBlock').mockReturnValue(GreenhouseV2Block)
+    const params = getParamsForToolOperation(
+      { type: 'greenhouse_v2', params: { opening_id: 'external-opening' } },
+      tool,
+      'hire_application'
+    )
+    const providerTool = await transformBlockTool(
+      { type: 'greenhouse_v2', params },
+      {
+        selectedOperation: 'hire_application',
+        getAllBlocks: () => [GreenhouseV2Block],
+        getTool: () => tool,
+      }
+    )
+    if (!providerTool) throw new Error('Greenhouse agent tool was not created')
+    const { executionParams } = prepareToolExecution(
+      providerTool,
+      { id: 99, opening_id: 81 },
+      {},
+      undefined
+    )
+    expect(
+      tool.request.body?.({
+        ...executionParams,
+        accessToken: 'fixture-token',
+      } as GreenhouseHireApplicationV2Params)
+    ).toEqual({ opening_id: 81 })
+  })
+
+  it.each(['credential', 'oauthCredential'])(
+    'preserves configured %s but not a resolved token across OAuth operations',
+    (credentialId) => {
+      vi.spyOn(blockRegistry, 'getBlock').mockReturnValue(GreenhouseV2Block)
+      const params = getParamsForToolOperation(
+        {
+          type: 'greenhouse_v2',
+          params: {
+            [credentialId]: 'fixture-credential',
+            accessToken: 'expired-resolved-token',
+          },
+        },
+        greenhouseListJobsV2Tool,
+        'list_jobs'
+      )
+      expect(params[credentialId]).toBe('fixture-credential')
+      expect(params).not.toHaveProperty('accessToken')
+    }
+  )
+
+  it.each([
+    { operation: 'list_jobs', field: 'status', tool: greenhouseListJobsV2Tool },
+    { operation: 'list_offers', field: 'status', tool: greenhouseListOffersV2Tool },
+    { operation: 'list_job_owners', field: 'type', tool: greenhouseListJobOwnersV2Tool },
+    { operation: 'list_notes', field: 'visibility', tool: greenhouseListNotesV2Tool },
+  ])(
+    'sends every offered $operation $field choice to the API',
+    async ({ operation, field, tool }) => {
+      vi.spyOn(toolMetadata, 'getToolMetadata').mockReturnValue(tool)
+      const control = getSubBlocksForToolInput(
+        tool.id,
+        'greenhouse_v2',
+        { operation },
+        undefined,
+        GreenhouseV2Block
+      )?.subBlocks.find((item) => item.id === field)
+      if (!control) throw new Error('Configured filter control is unavailable')
+      const choices =
+        typeof control.options === 'function' ? control.options({ values: {} }) : control.options
+      if (!choices?.some((choice) => choice.id)) throw new Error('Filter choices are unavailable')
+
+      for (const choice of choices.filter((item) => item.id)) {
+        const providerTool = await transformBlockTool(
+          { type: 'greenhouse_v2', params: { [control.id]: choice.id } },
+          {
+            selectedOperation: operation,
+            getAllBlocks: () => [GreenhouseV2Block],
+            getTool: () => tool,
+          }
+        )
+        if (!providerTool) throw new Error('Greenhouse agent tool was not created')
+        const { executionParams } = prepareToolExecution(providerTool, {}, {}, undefined)
+        const params = { ...executionParams, accessToken: 'fixture-token' }
+        const url =
+          typeof tool.request.url === 'function' ? tool.request.url(params) : tool.request.url
+        expect(new URL(url).searchParams.get(field)).toBe(choice.id)
+      }
+    }
+  )
+
+  it('sends configured Greenhouse conversion fields from the offered controls to the API', async () => {
+    const tool = greenhouseConvertProspectV2Tool
+    vi.spyOn(toolMetadata, 'getToolMetadata').mockReturnValue(tool)
+    const fields = getSubBlocksForToolInput(
+      tool.id,
+      'greenhouse_v2',
+      { operation: 'convert_prospect' },
+      undefined,
+      GreenhouseV2Block
+    )?.subBlocks
+    const idField = fields?.find((field) => field.id === 'id')
+    const jobField = fields?.find((field) => field.id === 'job_id')
+    if (!idField || !jobField) throw new Error('Conversion target controls are unavailable')
+    const providerTool = await transformBlockTool(
+      { type: 'greenhouse_v2', params: { [idField.id]: '42', [jobField.id]: '81' } },
+      {
+        selectedOperation: 'convert_prospect',
+        getAllBlocks: () => [GreenhouseV2Block],
+        getTool: () => tool,
+      }
+    )
+    if (!providerTool) throw new Error('Greenhouse agent tool was not created')
+    const { executionParams } = prepareToolExecution(
+      providerTool,
+      { id: 99, job_id: 98 },
+      {},
+      undefined
+    )
+    const params = {
+      ...executionParams,
+      accessToken: 'fixture-token',
+    } as GreenhouseConvertProspectV2Params
+    const url = typeof tool.request.url === 'function' ? tool.request.url(params) : tool.request.url
+    expect(new URL(url).pathname).toBe('/v3/applications/42/convert_to_candidate')
+    expect(tool.request.body?.(params)).toEqual({ job_id: 81 })
+  })
+
+  it.each(['configured', 'model'] as const)(
+    'sends a %s Greenhouse date range without a stored operation',
+    async (source) => {
+      const tool = greenhouseListCandidatesV2Tool
+      vi.spyOn(toolMetadata, 'getToolMetadata').mockReturnValue(tool)
+      const field = getSubBlocksForToolInput(
+        tool.id,
+        'greenhouse_v2',
+        { operation: 'list_candidates' },
+        undefined,
+        GreenhouseV2Block
+      )?.subBlocks.find((item) => item.id === 'created_at')
+      if (!field) throw new Error('Created-at filter control is unavailable')
+      const range = { gte: '2026-01-01T00:00:00Z' }
+      const providerTool = await transformBlockTool(
+        {
+          type: 'greenhouse_v2',
+          params: source === 'configured' ? { [field.id]: JSON.stringify(range) } : {},
+        },
+        {
+          selectedOperation: 'list_candidates',
+          getAllBlocks: () => [GreenhouseV2Block],
+          getTool: () => tool,
+        }
+      )
+      if (!providerTool) throw new Error('Greenhouse agent tool was not created')
+      const { executionParams } = prepareToolExecution(
+        providerTool,
+        { created_at: range },
+        {},
+        undefined
+      )
+      const params = {
+        ...executionParams,
+        accessToken: 'fixture-token',
+      } as GreenhouseListCandidatesV2Params
+      const url =
+        typeof tool.request.url === 'function' ? tool.request.url(params) : tool.request.url
+      expect(new URL(url).searchParams.get('created_at')).toBe('gte|2026-01-01T00:00:00Z')
+    }
+  )
+
   const rampCases = [
     {
       operation: 'list_transactions',
@@ -177,6 +756,434 @@ describe('integration filters through agent execution', () => {
         : intuneListDetectedAppsTool.request.url
 
     expect(new URL(url).searchParams.has('$filter')).toBe(false)
+  })
+})
+
+describe('tool-row values hidden by the selected operation', () => {
+  it.each([
+    {
+      name: 'Trello archive status left by Update Card',
+      block: TrelloBlock,
+      operation: 'trello_update_list',
+      tool: trelloUpdateListTool,
+      stored: { listId: 'list-1', closed: 'true' },
+      hiddenParam: 'closed',
+    },
+    {
+      name: 'CB Insights websites left by Look Up Organizations',
+      block: CbInsightsV2Block,
+      operation: 'search_firmographics',
+      tool: cbinsightsSearchFirmographicsTool,
+      stored: { keyword: 'payments', urls: 'stripe.com' },
+      hiddenParam: 'urls',
+    },
+    {
+      name: 'Checkr geo left by Get Geo',
+      block: CheckrV2Block,
+      operation: 'list_candidates',
+      tool: checkrListCandidatesTool,
+      stored: { geoId: 'geo-stale' },
+      hiddenParam: 'geoId',
+    },
+    {
+      name: 'Checkr tags left by Set Report Tags',
+      block: CheckrV2Block,
+      operation: 'create_report',
+      tool: checkrCreateReportTool,
+      stored: { candidateId: 'cand-1', package: 'basic', tags: 'stale-tag' },
+      hiddenParam: 'tags',
+    },
+  ])('neither runs nor hides from the model the $name', async (testCase) => {
+    const providerTool = await transformBlockTool(
+      { type: testCase.block.type, operation: testCase.operation, params: testCase.stored },
+      {
+        selectedOperation: testCase.operation,
+        getAllBlocks: () => [testCase.block],
+        getTool: () => testCase.tool,
+      }
+    )
+    if (!providerTool) throw new Error('Agent tool was not created')
+    expect(providerTool.parameters.properties).toHaveProperty(testCase.hiddenParam)
+    const { toolParams } = prepareToolExecution(providerTool, {}, {}, undefined)
+    expect(toolParams[testCase.hiddenParam]).toBeUndefined()
+  })
+
+  it.each([
+    { stored: { manualBoardId: 'board-advanced' }, member: 'advanced member' },
+    { stored: { boardSelector: 'board-basic' }, member: 'basic member' },
+    { stored: { boardId: 'board-canonical' }, member: 'canonical id' },
+  ])('keeps a board stored under the $member when the operation shows it', async ({ stored }) => {
+    const providerTool = await transformBlockTool(
+      { type: 'trello', operation: 'trello_list_lists', params: stored },
+      {
+        selectedOperation: 'trello_list_lists',
+        getAllBlocks: () => [TrelloBlock],
+        getTool: () => trelloListListsTool,
+      }
+    )
+    if (!providerTool) throw new Error('Trello agent tool was not created')
+    const { toolParams } = prepareToolExecution(providerTool, {}, {}, undefined)
+    expect(toolParams.boardId).toBe(Object.values(stored)[0])
+  })
+
+  it.each([
+    { includeColumns: 'true', kept: false },
+    { includeColumns: 'false', kept: true },
+  ])(
+    'applies the SharePoint item filters left on a Get List row only when Include Columns is $includeColumns',
+    async ({ includeColumns, kept }) => {
+      const stored = {
+        siteId: 'site-1',
+        listId: 'list-1',
+        includeColumns,
+        filter: "fields/Status eq 'Active'",
+        top: '10',
+        selectFields: 'Title',
+      }
+      const providerTool = await transformBlockTool(
+        { type: 'sharepoint_v2', operation: 'sharepoint_get_list', params: stored },
+        {
+          selectedOperation: 'sharepoint_get_list',
+          getAllBlocks: () => [SharepointV2Block],
+          getTool: () => sharepointGetListTool,
+        }
+      )
+      if (!providerTool) throw new Error('SharePoint agent tool was not created')
+      const { toolParams } = prepareToolExecution(providerTool, {}, {}, undefined)
+      expect(toolParams.includeColumns).toBe(includeColumns === 'true')
+      expect(toolParams.filter).toBe(kept ? stored.filter : undefined)
+      expect(toolParams.top).toBe(kept ? 10 : undefined)
+      expect(toolParams.selectFields).toBe(kept ? stored.selectFields : undefined)
+    }
+  )
+
+  it('keeps a stored tool param no sub-block writes', async () => {
+    const providerTool = await transformBlockTool(
+      { type: 'trello', operation: 'trello_update_list', params: { listId: 'l', idBoard: 'b' } },
+      {
+        selectedOperation: 'trello_update_list',
+        getAllBlocks: () => [TrelloBlock],
+        getTool: () => trelloUpdateListTool,
+      }
+    )
+    if (!providerTool) throw new Error('Trello agent tool was not created')
+    expect(providerTool.params).toEqual({ listId: 'l', idBoard: 'b' })
+    expect(providerTool.parameters.properties).not.toHaveProperty('idBoard')
+  })
+
+  it('keeps operation-gated values when the stored operation is not one the block lists', async () => {
+    const providerTool = await transformBlockTool(
+      { type: 'checkr_v2', params: { geoId: 'geo-1' } },
+      {
+        selectedOperation: undefined,
+        getAllBlocks: () => [CheckrV2Block],
+        getTool: () => checkrListCandidatesTool,
+      }
+    )
+    if (!providerTool) throw new Error('Checkr agent tool was not created')
+    expect(providerTool.params).toEqual({ geoId: 'geo-1' })
+  })
+
+  it('drops a value the new operation hides when the row switches operations', () => {
+    vi.spyOn(blockRegistry, 'getBlock').mockReturnValue(CheckrV2Block)
+    const params = getParamsForToolOperation(
+      {
+        type: 'checkr_v2',
+        params: { candidateId: 'cand-1', tags: 'stale-tag', credential: 'fixture-credential' },
+      },
+      checkrCreateReportTool,
+      'create_report'
+    )
+    expect(params).toEqual({ candidateId: 'cand-1', credential: 'fixture-credential' })
+  })
+})
+
+describe('Resend broadcast recipient on a tool row', () => {
+  const sender = { broadcastFrom: 'team@example.com', broadcastSubject: 'News' }
+
+  it.each([
+    {
+      name: 'a pinned audience over the model segment',
+      stored: { audienceId: 'aud_row' },
+      args: { segmentId: 'seg_model' },
+      recipient: { audience_id: 'aud_row' },
+    },
+    {
+      name: 'a pinned segment over the model audience',
+      stored: { segmentId: 'seg_row' },
+      args: { audienceId: 'aud_model' },
+      recipient: { segment_id: 'seg_row' },
+    },
+    {
+      name: 'the model segment when the row pins no recipient',
+      stored: {},
+      args: { segmentId: 'seg_model' },
+      recipient: { segment_id: 'seg_model' },
+    },
+  ])('sends to $name', async ({ stored, args, recipient }) => {
+    const providerTool = await transformBlockTool(
+      {
+        type: 'resend_v2',
+        operation: 'create_broadcast',
+        params: { ...sender, credential: 'fixture-credential', ...stored },
+      },
+      {
+        selectedOperation: 'create_broadcast',
+        getAllBlocks: () => [ResendV2Block],
+        getTool: () => resendCreateBroadcastTool,
+      }
+    )
+    if (!providerTool) throw new Error('Resend agent tool was not created')
+    const { toolParams } = prepareToolExecution(providerTool, args, {}, undefined)
+    const body = resendCreateBroadcastTool.request.body?.(toolParams as CreateBroadcastParams)
+    expect(body).toMatchObject(recipient)
+    expect(body).not.toHaveProperty('audience_id' in recipient ? 'segment_id' : 'audience_id')
+  })
+})
+
+describe('Table builder rules pinned on an agent tool row', () => {
+  const pinnedRules: FilterRule[] = [
+    { id: 'r1', logicalOperator: 'and', column: 'status', operator: 'eq', value: 'active' },
+  ]
+  const modelFilter: Predicate = { field: 'status', op: 'eq', value: 'archived' }
+
+  async function runTableTool(
+    block: typeof TableBlock,
+    operation: string,
+    tool: { toolEnrichment?: unknown },
+    stored: Record<string, string>,
+    modelArgs: Record<string, unknown>
+  ) {
+    const providerTool = await transformBlockTool(
+      { type: block.type, operation, params: { tableId: 'tbl_1', ...stored } },
+      {
+        selectedOperation: operation,
+        getAllBlocks: () => [block],
+        // Schema enrichment reads the live table; what reaches the tool does not depend on it.
+        getTool: () => omit(tool, ['toolEnrichment']),
+      }
+    )
+    if (!providerTool) throw new Error('Table agent tool was not created')
+    return prepareToolExecution(providerTool, modelArgs, {}, undefined).executionParams
+  }
+
+  it.each([
+    { operation: 'update_rows_by_filter', tool: tableUpdateRowsByFilterTool },
+    { operation: 'delete_rows_by_filter', tool: tableDeleteRowsByFilterTool },
+  ])(
+    'runs v2 $operation on the pinned filter, not the model filter',
+    async ({ operation, tool }) => {
+      const params = await runTableTool(
+        TableV2Block,
+        operation,
+        tool,
+        { filterBuilder: JSON.stringify(pinnedRules), data: '{"status":"done"}' },
+        { filter: modelFilter }
+      )
+      expect(params.filter).toEqual(filterRulesToPredicate(pinnedRules))
+    }
+  )
+
+  it('lets the model filter through an emptied v2 filter builder', async () => {
+    const params = await runTableTool(
+      TableV2Block,
+      'delete_rows_by_filter',
+      tableDeleteRowsByFilterTool,
+      { filterBuilder: '[]' },
+      { filter: modelFilter }
+    )
+    expect(params.filter).toEqual(normalizeTablePredicate(modelFilter))
+  })
+
+  it('fails the call instead of running a v2 bulk delete on the model filter', async () => {
+    await expect(
+      runTableTool(
+        TableV2Block,
+        'delete_rows_by_filter',
+        tableDeleteRowsByFilterTool,
+        { filterBuilder: '[{"column":' },
+        { filter: modelFilter }
+      )
+    ).rejects.toThrow(ToolCallParamsError)
+  })
+
+  it('never quotes a rejected argument back to the model', async () => {
+    const resolvedSecret = 'sk-live-fixture-value'
+    const rejection = runTableTool(
+      TableV2Block,
+      'query_rows',
+      tableQueryRowsV2Tool,
+      {},
+      { limit: resolvedSecret }
+    )
+    await expect(rejection).rejects.toThrow(ToolCallParamsError)
+    await expect(rejection).rejects.not.toThrow(resolvedSecret)
+  })
+
+  it('sends the pinned v2 sort builder as a sort spec', async () => {
+    const sortRules: SortRule[] = [{ id: 's1', column: 'wins', direction: 'desc' }]
+    const params = await runTableTool(
+      TableV2Block,
+      'query_rows',
+      tableQueryRowsV2Tool,
+      { sortBuilder: JSON.stringify(sortRules) },
+      {}
+    )
+    expect(params.order).toEqual([{ field: 'wins', direction: 'desc' }])
+  })
+
+  it('runs a v1 bulk update on the pinned filter, not the model filter', async () => {
+    const params = await runTableTool(
+      TableBlock,
+      'update_rows_by_filter',
+      tableUpdateRowsByFilterTool,
+      {
+        bulkFilterMode: 'builder',
+        bulkFilterBuilder: JSON.stringify(pinnedRules),
+        data: '{"status":"done"}',
+      },
+      { filter: { status: 'archived' } }
+    )
+    expect(params.filter).toEqual(filterRulesToFilter(pinnedRules))
+  })
+
+  it('fails the call instead of running a v1 bulk delete on the model filter', async () => {
+    await expect(
+      runTableTool(
+        TableBlock,
+        'delete_rows_by_filter',
+        tableDeleteRowsByFilterTool,
+        { bulkFilterMode: 'builder', bulkFilterBuilder: '[{"column":"status","value":"a"b"}]' },
+        { filter: { status: 'archived' } }
+      )
+    ).rejects.toThrow(ToolCallParamsError)
+  })
+
+  it('applies the pinned v1 query filter and sort builders', async () => {
+    const sortRules: SortRule[] = [{ id: 's1', column: 'wins', direction: 'desc' }]
+    const params = await runTableTool(
+      TableBlock,
+      'query_rows',
+      tableQueryRowsTool,
+      {
+        builderMode: 'builder',
+        filterBuilder: JSON.stringify(pinnedRules),
+        sortBuilder: JSON.stringify(sortRules),
+      },
+      { filter: { status: 'archived' }, sort: { name: 'asc' } }
+    )
+    expect(params.filter).toEqual(filterRulesToFilter(pinnedRules))
+    expect(params.sort).toEqual(sortRulesToSort(sortRules))
+  })
+})
+
+describe('Excel targets through agent execution', () => {
+  it.each(['model', 'configured'] as const)(
+    'clears the %s range after canonical argument mapping',
+    async (source) => {
+      const providerTool = await transformBlockTool(
+        {
+          type: 'microsoft_excel_v2',
+          params: {
+            manualSpreadsheetId: 'workbook1',
+            manualSheetName: 'Sheet1',
+            ...(source === 'configured' ? { cellRange: 'B2:D5' } : {}),
+          },
+        },
+        {
+          selectedOperation: 'clear_range',
+          canonicalModes: { '0:spreadsheetId': 'advanced', '0:sheetName': 'advanced' },
+          toolIndex: 0,
+          getAllBlocks: () => [MicrosoftExcelV2Block],
+          getTool: () => clearRangeTool,
+        }
+      )
+      if (!providerTool) throw new Error('Excel agent tool was not created')
+      const { executionParams } = prepareToolExecution(
+        providerTool,
+        { range: 'A1:C4' },
+        {},
+        undefined
+      )
+      const params = {
+        ...executionParams,
+        accessToken: 'fixture-token',
+        spreadsheetId: executionParams.spreadsheetId,
+        range: executionParams.range,
+      }
+      const url =
+        typeof clearRangeTool.request.url === 'function'
+          ? clearRangeTool.request.url(params)
+          : clearRangeTool.request.url
+      expect(decodeURIComponent(url)).toContain(
+        `range(address='${source === 'configured' ? 'B2:D5' : 'A1:C4'}')/clear`
+      )
+    }
+  )
+
+  it('sorts the model-supplied table instead of an unused range', async () => {
+    const providerTool = await transformBlockTool(
+      {
+        type: 'microsoft_excel_v2',
+        params: { manualSpreadsheetId: 'workbook1', manualSheetName: 'Sheet1', cellRange: 'A1:C4' },
+      },
+      {
+        selectedOperation: 'sort_range',
+        canonicalModes: { '0:spreadsheetId': 'advanced', '0:sheetName': 'advanced' },
+        toolIndex: 0,
+        getAllBlocks: () => [MicrosoftExcelV2Block],
+        getTool: () => sortRangeTool,
+      }
+    )
+    if (!providerTool) throw new Error('Excel agent tool was not created')
+    const { executionParams } = prepareToolExecution(
+      providerTool,
+      { tableName: 'Inventory', sortColumn: 0, matchCase: true },
+      {},
+      undefined
+    )
+    const params = {
+      ...executionParams,
+      accessToken: 'fixture-token',
+      spreadsheetId: executionParams.spreadsheetId,
+    }
+    const url =
+      typeof sortRangeTool.request.url === 'function'
+        ? sortRangeTool.request.url(params)
+        : sortRangeTool.request.url
+    expect(decodeURIComponent(url)).toContain("tables('Inventory')/sort/apply")
+    expect(sortRangeTool.request.body?.(params)).toMatchObject({ matchCase: true })
+  })
+
+  it('creates a table without converting an explicit false header flag to true', async () => {
+    const providerTool = await transformBlockTool(
+      {
+        type: 'microsoft_excel_v2',
+        params: { manualSpreadsheetId: 'workbook1', manualSheetName: 'Sheet1', cellRange: 'A1:C4' },
+      },
+      {
+        selectedOperation: 'create_table',
+        canonicalModes: { '0:spreadsheetId': 'advanced', '0:sheetName': 'advanced' },
+        toolIndex: 0,
+        getAllBlocks: () => [MicrosoftExcelV2Block],
+        getTool: () => createTableTool,
+      }
+    )
+    if (!providerTool) throw new Error('Excel agent tool was not created')
+    const { executionParams } = prepareToolExecution(
+      providerTool,
+      { hasHeaders: false },
+      {},
+      undefined
+    )
+    expect(
+      createTableTool.request.body?.({
+        ...executionParams,
+        accessToken: 'fixture-token',
+        spreadsheetId: executionParams.spreadsheetId,
+        address: executionParams.address,
+      })
+    ).toMatchObject({ hasHeaders: false })
   })
 })
 
@@ -379,7 +1386,6 @@ describe('Cost Calculation', () => {
     it.each([
       ['gemini-3.1-pro-preview', 2, 0.2, 12, 4, 0.4, 18],
       ['gemini-2.5-pro', 1.25, 0.125, 10, 2.5, 0.25, 15],
-      ['grok-4.6', 2, 0.5, 6, 4, 1, 12],
     ])(
       'applies %s long-context rates only above 200k prompt tokens, including cached input',
       (model, input, cached, output, longInput, longCached, longOutput) => {
@@ -394,6 +1400,27 @@ describe('Cost Calculation', () => {
         expect(longContext.output).toBeCloseTo(longOutput * 0.1, 10)
         expect(shortCached.input).toBeCloseTo(cached * 0.2, 10)
         expect(longCachedCost.input).toBeCloseTo((longCached * 200_001) / 1e6, 10)
+      }
+    )
+
+    /** xAI bills the whole request at the long-context rate once the prompt reaches 200k tokens. */
+    it.each([
+      ['grok-4.6', 2, 0.5, 6, 4, 1, 12],
+      ['grok-4.3', 1.25, 0.2, 2.5, 2.5, 0.4, 5],
+    ])(
+      'applies %s long-context rates from 200k prompt tokens, including cached input',
+      (model, input, cached, output, longInput, longCached, longOutput) => {
+        const shortContext = calculateCost(model, 199_999, 100_000)
+        const longContext = calculateCost(model, 200_000, 100_000)
+        const shortCached = calculateCost(model, 199_999, 100_000, true)
+        const longCachedCost = calculateCost(model, 200_000, 100_000, true)
+
+        expect(shortContext.input).toBeCloseTo((input * 199_999) / 1e6, 10)
+        expect(shortContext.output).toBeCloseTo(output * 0.1, 10)
+        expect(longContext.input).toBeCloseTo(longInput * 0.2, 10)
+        expect(longContext.output).toBeCloseTo(longOutput * 0.1, 10)
+        expect(shortCached.input).toBeCloseTo((cached * 199_999) / 1e6, 10)
+        expect(longCachedCost.input).toBeCloseTo(longCached * 0.2, 10)
       }
     )
 
@@ -1879,7 +2906,7 @@ describe('transformBlockTool configured selectors', () => {
     )
 
     expect(result?.id).toBe('video_falai')
-    expect(result?.parameters?.properties).not.toHaveProperty('visualReference')
+    expect(result?.parameters?.properties).toHaveProperty('visualReference')
     const prepared = prepareToolExecution(
       result!,
       { prompt: 'A paper boat', provider: 'runway', model: 'gen-4-turbo' },

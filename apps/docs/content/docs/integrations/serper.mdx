@@ -1,31 +1,29 @@
 ---
 title: Serper
 description: Search the web using Serper
+integration:
+  type: "serper"
+  color: "#2B3543"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="serper"
-  color="#2B3543"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 [Serper](https://serper.dev/) provides web search results for a query. Use the returned titles, snippets, and URLs as inputs to later workflow steps, and configure the search options listed below.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Serper into the workflow. Can search the web.
-
-
+Search the web.
 
 ## Actions
 
 ### Web Search
 
-A powerful web search tool that provides access to Google search results through Serper.dev API. Supports different types of searches including regular web search, news, places, images, videos, and shopping. Returns comprehensive results including organic results, knowledge graph, answer box, people also ask, related searches, and top stories.
+Search Google through the Serper.dev API for web, news, places, images, videos, shopping, scholar, or patent results. Returns the ranked results for the chosen search type.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -55,5 +53,7 @@ A powerful web search tool that provides access to Google search results through
 |   ↳ `address` | string | Address \(places\) |
 |   ↳ `price` | string | Price \(shopping\) |
 |   ↳ `duration` | string | Duration \(videos\) |
+
+</ReferenceDetails>
 
 

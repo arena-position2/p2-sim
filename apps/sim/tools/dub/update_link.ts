@@ -1,12 +1,14 @@
 import type { DubUpdateLinkParams, DubUpdateLinkResponse } from '@/tools/dub/types'
+import { DUB_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
 
 export const updateLinkTool: ToolConfig<DubUpdateLinkParams, DubUpdateLinkResponse> = {
   id: 'dub_update_link',
   name: 'Dub Update Link',
   description:
-    'Update an existing short link. You can modify the destination URL, slug, metadata, UTM parameters, and more.',
+    "Update an existing short link's destination URL, domain, slug, link-preview title and description, UTM parameters, and other supported settings.",
   version: '1.0.0',
+  oauth: DUB_CREDENTIAL_OAUTH,
 
   params: {
     apiKey: {

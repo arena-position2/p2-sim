@@ -13,9 +13,15 @@ import {
   type BaseServerTool,
   type ServerToolContext,
 } from '@/lib/mothership/tools/server/base-tool'
-import { assertOpaqueWorkspaceFileModelSafe } from '@/lib/mothership/tools/server/model-input'
-import { writeCopilotWorkspaceFileByPath } from '@/lib/mothership/vfs/resource-writer'
-import { createWorkspaceFileSecretProvenanceFromRegistry } from '@/lib/uploads/contexts/workspace/workspace-file-secret-provenance'
+import {
+  validateCopilotWorkspaceFileWriteTarget,
+  writeCopilotWorkspaceFileByPath,
+} from '@/lib/mothership/vfs/resource-writer'
+import {
+  MOTHERSHIP_FAL_AT_COST_MULTIPLIER,
+  scheduleFalAICostSettlement,
+} from '@/lib/tools/falai-settlement'
+import { createWorkspaceFileSecretProvenanceFromRegistry } from '@/lib/uploads/contexts/workspace/file-secret-provenance'
 import { fileOperations } from '@/lib/workspace-files/application/operations'
 import { readWorkspaceFileContent } from '@/lib/workspace-files/application/read-workspace-file-content'
 
@@ -43,7 +49,6 @@ interface GenerateVideoResult {
   fileName?: string
   vfsPath?: string
   downloadUrl?: string
-  _serviceCost?: { service: string; cost: number }
 }
 
 export const generateVideoServerTool: BaseServerTool<GenerateVideoArgs, GenerateVideoResult> = {
@@ -65,6 +70,14 @@ export const generateVideoServerTool: BaseServerTool<GenerateVideoArgs, Generate
     }
 
     try {
+      const outputFile = params.outputs?.files?.[0]
+      const outputPath = outputFile?.path || 'files/generated-video.mp4'
+      const mode = outputFile?.mode ?? 'create'
+      await validateCopilotWorkspaceFileWriteTarget(context, {
+        workspaceId,
+        target: { path: outputPath, mode },
+      })
+
       let imageDataUri: string | undefined
       const refPath = params.inputs?.files?.[0]?.path
       if (refPath) {
@@ -76,7 +89,7 @@ export const generateVideoServerTool: BaseServerTool<GenerateVideoArgs, Generate
             reference: refPath,
           }
         )
-        await assertOpaqueWorkspaceFileModelSafe({ workspaceId, file: fileRecord })
+
         const { content: buffer } = await executeCopilotFileUseCase(
           context,
           readWorkspaceFileContent,
@@ -84,6 +97,7 @@ export const generateVideoServerTool: BaseServerTool<GenerateVideoArgs, Generate
             fileId: fileRecord.id,
             assertedWorkspaceId: workspaceId,
             maxBytes: MAX_MEDIA_BYTES,
+            contentView: 'opaque',
           },
           { fileId: fileRecord.id }
         )
@@ -107,13 +121,18 @@ export const generateVideoServerTool: BaseServerTool<GenerateVideoArgs, Generate
         negativePrompt: params.negativePrompt,
         promptOptimizer: params.promptOptimizer,
         imageDataUri,
+        signal: context.abortSignal,
+        onCost: async (cost, { envVarName }) => {
+          await recordServiceCost('falai_video', cost.costDollars)
+          await scheduleFalAICostSettlement({
+            cost,
+            envVarName,
+            markupMultiplier: MOTHERSHIP_FAL_AT_COST_MULTIPLIER,
+            source: 'copilot',
+            billingAttribution: context.billingAttribution,
+          })
+        },
       })
-
-      await recordServiceCost('falai_video', result.cost.costDollars)
-
-      const outputFile = params.outputs?.files?.[0]
-      const outputPath = outputFile?.path || 'files/generated-video.mp4'
-      const mode = outputFile?.mode ?? 'create'
 
       assertServerToolNotAborted(context)
       // The prompt is the only secret-bearing input; recording its provenance
@@ -147,7 +166,6 @@ export const generateVideoServerTool: BaseServerTool<GenerateVideoArgs, Generate
         fileName: written.name,
         vfsPath: written.vfsPath,
         downloadUrl: written.downloadUrl,
-        _serviceCost: { service: 'falai_video', cost: result.cost.costDollars },
       }
     } catch (error) {
       const msg = getErrorMessage(error, 'Unknown error')

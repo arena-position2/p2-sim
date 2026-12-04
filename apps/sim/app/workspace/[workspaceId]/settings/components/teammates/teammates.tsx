@@ -93,7 +93,8 @@ export function Teammates() {
 
   const router = useRouter()
   const queryClient = useQueryClient()
-  const { inviteDisabledReason, isInvitationsDisabled } = useWorkspaceInvitePolicy(workspaceId)
+  const { inviteDisabledReason, isInvitationsDisabled, inviteUpgradeRequired } =
+    useWorkspaceInvitePolicy(workspaceId)
 
   const resendInvitation = useResendWorkspaceInvitation()
   const cancelInvitation = useCancelWorkspaceInvitation()
@@ -121,10 +122,11 @@ export function Teammates() {
   }, [router, queryClient, upgradeHref, workspaceId])
 
   const handleInvite = () => {
-    if (isInvitationsDisabled) {
+    if (inviteUpgradeRequired) {
       if (billingEnabled) router.push(upgradeHref)
       return
     }
+    if (isInvitationsDisabled) return
     setIsInviteModalOpen(true)
   }
 
@@ -196,8 +198,9 @@ export function Teammates() {
                   icon: Plus,
                   variant: 'primary',
                   onSelect: handleInvite,
+                  disabled: isInvitationsDisabled && !inviteUpgradeRequired,
                   tooltip: inviteDisabledReason ?? undefined,
-                  onPrefetch: isInvitationsDisabled ? prefetchUpgrade : undefined,
+                  onPrefetch: inviteUpgradeRequired ? prefetchUpgrade : undefined,
                 },
               ]
             : []

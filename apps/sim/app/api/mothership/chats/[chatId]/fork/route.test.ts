@@ -1,4 +1,4 @@
-import { copilotChats, member } from '@sim/db/schema'
+import { copilotChats, member, workspace } from '@sim/db/schema'
 import { createSessionPrincipal } from '@sim/testing/factories/principal.factory'
 import { createRouteContext } from '@sim/testing/helpers/http'
 import { authBanMock } from '@sim/testing/mocks/auth-ban.mock'
@@ -22,9 +22,9 @@ import {
   mothershipChatStatusMockFns,
 } from '@sim/testing/mocks/mothership-chat-status.mock'
 import {
-  mothershipGoFetchMock,
-  mothershipGoFetchMockFns,
-} from '@sim/testing/mocks/mothership-go-fetch.mock'
+  mothershipWorkerFetchMock,
+  mothershipWorkerFetchMockFns,
+} from '@sim/testing/mocks/mothership-worker-fetch.mock'
 import {
   permissionGroupsResolveMock,
   permissionGroupsResolveMockFns,
@@ -58,7 +58,7 @@ const {
 
 vi.mock('@/lib/mothership/request/http', () => copilotHttpMock)
 vi.mock('@/lib/auth/ban', () => authBanMock)
-vi.mock('@/lib/workspaces/application/workspace-context', () => workspaceContextMock)
+vi.mock('@/lib/workspaces/application/context', () => workspaceContextMock)
 vi.mock('@/lib/core/application/workspace-authorization', () => workspaceAuthorizationMock)
 vi.mock('@/lib/permission-groups/resolve.server', () => permissionGroupsResolveMock)
 
@@ -76,7 +76,7 @@ vi.mock('@/lib/mothership/chat/messages-store', () => mothershipChatMessagesMock
 
 vi.mock('@/lib/mothership/chat-status', () => mothershipChatStatusMock)
 
-vi.mock('@/lib/mothership/request/go/fetch', () => mothershipGoFetchMock)
+vi.mock('@/lib/mothership/request/worker/fetch', () => mothershipWorkerFetchMock)
 
 vi.mock('@/lib/mothership/server/agent-url', () => mothershipAgentUrlMock)
 
@@ -87,7 +87,7 @@ vi.mock('@/lib/workspaces/permissions/utils', () => permissionsMock)
 import { POST } from '@/app/api/mothership/chats/[chatId]/fork/route'
 
 mothershipAgentUrlMockFns.mockGetMothershipBaseURL.mockResolvedValue('http://mothership.test')
-const { mockFetchGo } = mothershipGoFetchMockFns
+const { mockFetchWorker } = mothershipWorkerFetchMockFns
 const { mockAppendCopilotChatMessages } = mothershipChatMessagesMockFns
 const { mockLoadCopilotChatMessages } = mothershipChatLifecycleMockFns
 const { mockPublishChatStatusChanged: mockPublishStatusChanged } = mothershipChatStatusMockFns
@@ -145,17 +145,26 @@ function createRequest(chatId: string, body?: unknown) {
   })
 }
 
+function mockWorkspaceForkRows(
+  chat: Omit<typeof parentRow, 'resources'> & { resources: unknown[] } = parentRow
+) {
+  resetDbChainMock()
+  queueTableRows(copilotChats, [chat])
+  queueTableRows(copilotChats, [chat])
+  queueTableRows(workspace, [{ organizationId: null, archivedAt: null }])
+  queueTableRows(copilotChats, [{ id: chat.id, memorySpaceId: null }])
+  dbChainMockFns.returning.mockResolvedValue([{ id: 'row-id', workspaceId: 'ws-1' }])
+}
+
 describe('POST /api/mothership/chats/[chatId]/fork', () => {
   beforeEach(() => {
-    resetDbChainMock()
+    mockWorkspaceForkRows()
     setEnv({ COPILOT_API_KEY: undefined })
     copilotHttpMockFns.mockAuthenticateCopilotRequestSessionOnly.mockResolvedValue({
       userId: 'user-1',
       isAuthenticated: true,
       principal: createSessionPrincipal(),
     })
-    dbChainMockFns.limit.mockResolvedValue([parentRow])
-    dbChainMockFns.returning.mockResolvedValue([{ id: 'row-id', workspaceId: 'ws-1' }])
     mockListForkableChatFiles.mockResolvedValue([])
     mockLoadCopilotChatMessages.mockResolvedValue(threeMessages)
     mockPlanChatFileCopies.mockReturnValue({
@@ -168,7 +177,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
     mockPersistChatFileCopies.mockResolvedValue(undefined)
     mockAssertActiveWorkspaceAccess.mockResolvedValue(undefined)
     mockPermissionConfig.mockResolvedValue(null)
-    mockFetchGo.mockImplementation(async (_url: string, options: { body: string }) => {
+    mockFetchWorker.mockImplementation(async (_url: string, options: { body: string }) => {
       const request = JSON.parse(options.body)
       return Response.json({ chatId: request.newChatId, sourceThroughSeq: 3 })
     })
@@ -180,12 +189,13 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
   })
 
   it('forks organization history under current membership without inventing workspace files', async () => {
-    dbChainMockFns.limit.mockReset()
+    resetDbChainMock()
     const chat = { ...parentRow, workspaceId: null, organizationId: 'org-1', resources: [] }
     queueTableRows(copilotChats, [chat])
     queueTableRows(copilotChats, [chat])
     queueTableRows(member, [{ role: 'member' }])
     queueTableRows(copilotChats, [{ id: chat.id }])
+    dbChainMockFns.returning.mockResolvedValue([{ id: 'row-id', workspaceId: null }])
     const attachments = [
       {
         id: 'upload-1',
@@ -201,7 +211,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
     ])
     const res = await POST(createRequest('chat-1'), createRouteContext({ chatId: 'chat-1' }))
     expect(res.status).toBe(200)
-    const request = JSON.parse(mockFetchGo.mock.calls[0][1].body)
+    const request = JSON.parse(mockFetchWorker.mock.calls[0][1].body)
     expect(request).toMatchObject({
       organizationId: 'org-1',
       userId: 'user-1',
@@ -220,7 +230,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
     // The fork shares its attachment keys with the source, and cleanup deletes an unreferenced
     // key only after deleting the source row: publishing without the source would leave the
     // fork pointing at bytes that cleanup is about to delete.
-    dbChainMockFns.limit.mockReset()
+    resetDbChainMock()
     const chat = { ...parentRow, workspaceId: null, organizationId: 'org-1', resources: [] }
     queueTableRows(copilotChats, [chat])
     queueTableRows(copilotChats, [chat])
@@ -230,7 +240,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
     expect(res.status).toBe(404)
     expect(mockAppendCopilotChatMessages).not.toHaveBeenCalled()
     expect(mockPublishStatusChanged).not.toHaveBeenCalled()
-    expect(mockFetchGo.mock.calls.map(([url]) => url)).toEqual([
+    expect(mockFetchWorker.mock.calls.map(([url]) => url)).toEqual([
       'http://mothership.test/api/chats/fork',
       'http://mothership.test/api/tasks/cleanup',
     ])
@@ -239,7 +249,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
   it.each(['membership', 'capability'] as const)(
     'denies organization forks after %s revocation before copying',
     async (revocation) => {
-      dbChainMockFns.limit.mockReset()
+      resetDbChainMock()
       const chat = { ...parentRow, workspaceId: null, organizationId: 'org-1' }
       queueTableRows(copilotChats, [chat])
       queueTableRows(copilotChats, [chat])
@@ -247,14 +257,14 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
       if (revocation === 'capability') mockPermissionConfig.mockResolvedValue({ hideCopilot: true })
       const res = await POST(createRequest('chat-1'), createRouteContext({ chatId: 'chat-1' }))
       expect(res.status).toBe(404)
-      expect(mockFetchGo).not.toHaveBeenCalled()
+      expect(mockFetchWorker).not.toHaveBeenCalled()
       expect(mockLoadCopilotChatMessages).not.toHaveBeenCalled()
       expect(dbChainMockFns.transaction).not.toHaveBeenCalled()
     }
   )
 
   it('404s when the chat belongs to another user', async () => {
-    dbChainMockFns.limit.mockResolvedValue([{ ...parentRow, userId: 'someone-else' }])
+    mockWorkspaceForkRows({ ...parentRow, userId: 'someone-else' })
     const res = await POST(createRequest('chat-1'), createRouteContext({ chatId: 'chat-1' }))
     expect(res.status).toBe(404)
     expect(dbChainMockFns.transaction).not.toHaveBeenCalled()
@@ -293,12 +303,12 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
 
     expect(mockExecuteChatFileBlobCopies).toHaveBeenCalledWith(blobTasks)
 
-    const goCall = mockFetchGo.mock.calls[0]
-    expect(goCall[0]).toBe('http://mothership.test/api/chats/fork')
-    const goBody = JSON.parse(goCall[1].body)
+    const workerCall = mockFetchWorker.mock.calls[0]
+    expect(workerCall[0]).toBe('http://mothership.test/api/chats/fork')
+    const workerBody = JSON.parse(workerCall[1].body)
     // The copilot service only knows USER message ids, so the clone cut is the
     // kept slice's last user message (msg-1), not the clicked assistant (msg-2).
-    expect(goBody).toEqual({
+    expect(workerBody).toEqual({
       sourceChatId: 'chat-1',
       newChatId: body.id,
       upToMessageId: 'msg-1',
@@ -330,7 +340,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
   })
 
   it('does not publish a chat when the worker copy fails', async () => {
-    mockFetchGo.mockRejectedValue(new Error('mothership unreachable'))
+    mockFetchWorker.mockRejectedValue(new Error('mothership unreachable'))
     const res = await POST(createRequest('chat-1'), createRouteContext({ chatId: 'chat-1' }))
     expect(res.status).toBe(500)
     expect(dbChainMockFns.transaction).not.toHaveBeenCalled()
@@ -338,14 +348,14 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
   })
 
   it.each([404, 409, 413])('passes a worker %i refusal through', async (status) => {
-    mockFetchGo.mockResolvedValue(Response.json({ error: 'refused' }, { status }))
+    mockFetchWorker.mockResolvedValue(Response.json({ error: 'refused' }, { status }))
     const res = await POST(createRequest('chat-1'), createRouteContext({ chatId: 'chat-1' }))
     expect(res.status).toBe(status)
   })
 
   it('publishes a Local copilot fork when the worker has no conversation', async () => {
     setEnv({ COPILOT_API_KEY: 'test-key' })
-    mockFetchGo.mockResolvedValue(Response.json({ error: 'Chat not found' }, { status: 404 }))
+    mockFetchWorker.mockResolvedValue(Response.json({ error: 'Chat not found' }, { status: 404 }))
     const res = await POST(
       createRequest('chat-1', { upToMessageId: 'msg-2', copilotBackend: 'local' }),
       createRouteContext({ chatId: 'chat-1' })
@@ -382,7 +392,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
     dbChainMockFns.transaction.mockRejectedValueOnce(new Error('connection lost'))
     const res = await POST(createRequest('chat-1'), createRouteContext({ chatId: 'chat-1' }))
     expect(res.status).toBe(500)
-    const [fork, discard] = mockFetchGo.mock.calls
+    const [fork, discard] = mockFetchWorker.mock.calls
     expect(fork[0]).toBe('http://mothership.test/api/chats/fork')
     expect(discard[0]).toBe('http://mothership.test/api/tasks/cleanup')
     expect(JSON.parse(discard[1].body)).toEqual({
@@ -421,7 +431,7 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
     expect(mockAppendCopilotChatMessages.mock.calls[0][1][0].content).toBe(
       `See ![cat](/api/files/view/${OLD_FILE_ID})`
     )
-    const forkRequest = JSON.parse(mockFetchGo.mock.calls[0][1].body)
+    const forkRequest = JSON.parse(mockFetchWorker.mock.calls[0][1].body)
     expect(forkRequest.fileIds).toEqual({})
     expect(forkRequest.fileKeys).toEqual({})
   })
@@ -462,19 +472,17 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
 
   it('drops a Sources tab whose response is past the cut', async () => {
     const kept = { type: 'sources', id: 'cited-sources', title: 'Sources' }
-    dbChainMockFns.limit.mockResolvedValue([
-      { ...parentRow, resources: [{ ...kept, sources: { messageId: 'msg-3' } }] },
-    ])
+    mockWorkspaceForkRows({
+      ...parentRow,
+      resources: [{ ...kept, sources: { messageId: 'msg-3' } }],
+    })
     await POST(createRequest('chat-1'), createRouteContext({ chatId: 'chat-1' }))
     expect(dbChainMockFns.values).toHaveBeenCalledWith(expect.objectContaining({ resources: [] }))
 
-    dbChainMockFns.values.mockClear()
-    dbChainMockFns.limit.mockResolvedValue([
-      {
-        ...parentRow,
-        resources: [{ ...kept, sources: { messageId: 'live-id', requestId: 'req-2' } }],
-      },
-    ])
+    mockWorkspaceForkRows({
+      ...parentRow,
+      resources: [{ ...kept, sources: { messageId: 'live-id', requestId: 'req-2' } }],
+    })
     mockLoadCopilotChatMessages.mockResolvedValue([
       threeMessages[0],
       { ...threeMessages[1], requestId: 'req-2' },
@@ -494,18 +502,16 @@ describe('POST /api/mothership/chats/[chatId]/fork', () => {
     // copies the kept upload AND the pre-cut apple; only the post-cut banana
     // stays behind, so only its resource is dropped — not left pointing at
     // the source chat.
-    dbChainMockFns.limit.mockResolvedValue([
-      {
-        ...parentRow,
-        resources: [
-          { type: 'file', id: OLD_FILE_ID, title: 'cat.png' },
-          { type: 'file', id: 'wf_apple', title: 'apple.png' },
-          { type: 'file', id: 'wf_banana', title: 'banana.png' },
-          { type: 'file', id: 'wf_shared', title: 'shared.pdf' },
-          { type: 'workflow', id: 'wflow-1', title: 'My flow' },
-        ],
-      },
-    ])
+    mockWorkspaceForkRows({
+      ...parentRow,
+      resources: [
+        { type: 'file', id: OLD_FILE_ID, title: 'cat.png' },
+        { type: 'file', id: 'wf_apple', title: 'apple.png' },
+        { type: 'file', id: 'wf_banana', title: 'banana.png' },
+        { type: 'file', id: 'wf_shared', title: 'shared.pdf' },
+        { type: 'workflow', id: 'wflow-1', title: 'My flow' },
+      ],
+    })
     // Every chat-owned file of the source chat in the single read; messageId
     // drives the in-memory cut.
     mockListForkableChatFiles.mockResolvedValue([

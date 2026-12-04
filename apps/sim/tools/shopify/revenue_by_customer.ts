@@ -1,3 +1,4 @@
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import type { ToolConfig } from '@/tools/types'
 import type { ShopifyBaseParams } from './types'
 
@@ -120,7 +121,7 @@ export const shopifyRevenueByCustomerTool: ToolConfig<
     },
   },
 
-  transformResponse: async (response, params) => {
+  transformResponse: async (_response, params) => {
     let allOrders: any[] = []
 
     function buildDateQuery(p: any) {
@@ -136,7 +137,7 @@ export const shopifyRevenueByCustomerTool: ToolConfig<
 
     const fetchAllOrders = async (currentCursor: string | null) => {
       if (!params) throw new Error('Missing parameters for Shopify API request')
-      const res = await fetch(
+      const res = await outboundFetch(
         `https://${params.shopDomain || params.idToken}/admin/api/2024-10/graphql.json`,
         {
           method: 'POST',

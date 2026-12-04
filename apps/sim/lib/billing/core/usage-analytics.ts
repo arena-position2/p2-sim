@@ -1,5 +1,6 @@
 import { usageLog } from '@sim/db/schema'
 import { compareStrings } from '@sim/utils/string'
+import { zonedWallClockToUtc } from '@sim/utils/timezone'
 import { eq, gte, lt, type SQL } from 'drizzle-orm'
 import { MAX_CUSTOM_RANGE_DAYS } from '@/lib/api/contracts/organization-usage'
 import {
@@ -7,7 +8,6 @@ import {
   resolveEnterpriseReportingPeriod,
 } from '@/lib/billing/core/reporting-period'
 import type { BillingEntity } from '@/lib/billing/core/usage-log'
-import { zonedWallClockToUtc } from '@/lib/core/utils/timezone'
 import { CHAT_RUN_DEADLINE_MS } from '@/lib/mothership/constants'
 
 /**
@@ -87,9 +87,10 @@ export function buildUsageAnalyticsScope(
    * entity predicates above are — so a workspace belonging to another organization
    * narrows to nothing rather than disclosing anything.
    *
-   * `workspace_id` is not in `usage_log_billing_entity_created_at_cost_idx`, so a
-   * narrowed read heap-fetches per row in the window. That is the cost the Workspaces
-   * tab already pays to rank its list, and it is only ever paid inside a drill-down.
+   * A narrowed read over a `created_at` window is index-only on
+   * `usage_log_workspace_created_at_cost_idx`, which carries the entity and every
+   * column the series and the member, source and workflow rankings read, so it scans
+   * the workspace's rows in the window rather than the organization's.
    */
   workspaceId?: string
 ): SQL[] {
@@ -429,6 +430,21 @@ function civilKey(date: Date): string {
   return date.toISOString().slice(0, 10)
 }
 
+/** A bounded year of calendar days, including today's partial day in the viewer's timezone. */
+export function resolveUsageCalendarWindow(
+  timezone: string,
+  now = new Date()
+): Extract<UsageAnalyticsWindow, { kind: 'range' }> {
+  const start = civilDate(localCalendarDate(now, timezone))
+  start.setUTCDate(start.getUTCDate() - 364)
+  return {
+    kind: 'range',
+    from: zonedWallClockToUtc(`${civilKey(start)}T00:00`, timezone),
+    // Include the current instant so today's empty cell survives a request exactly at midnight.
+    to: new Date(now.getTime() + 1),
+  }
+}
+
 /**
  * Mirrors Postgres `date_trunc(bucket, …)`: an ISO week starts Monday, a month on
  * the 1st. The series keys have to land on the same boundaries the SQL emitted or
@@ -538,6 +554,9 @@ export function usageHourKey(day: string, hour: number): string {
   return `${day}T${String(hour).padStart(2, '0')}`
 }
 
+/** The most of the viewer's days {@link usageWindowSegments} cuts a window into. */
+export const USAGE_WINDOW_MAX_DAYS = 1000
+
 /**
  * The window cut at the viewer's midnights, and the unsettled days at their hours.
  *
@@ -558,7 +577,7 @@ export function usageWindowSegments(
   const segments: UsageSegment[] = []
   const cursor = civilDate(localCalendarDate(start, timezone))
 
-  for (let days = 0; days < 1000; days++) {
+  for (let days = 0; days < USAGE_WINDOW_MAX_DAYS; days++) {
     const day = civilKey(cursor)
     cursor.setUTCDate(cursor.getUTCDate() + 1)
     const dayStart = zonedWallClockToUtc(`${day}T00:00`, timezone)
@@ -710,14 +729,12 @@ export function foldUsageBreakdown(
 /**
  * What a null grouping key means, per dimension.
  *
- * A single "Unattributed" label was wrong in both directions: on Workspaces it means
- * usage that belongs to no workspace, and on Workflows it means usage that never came
- * from a workflow — which is most of an organization's spend, and reading that as an
- * attribution failure is what made the workflow list useless.
+ * Workspace attribution is absent for organization-level usage and is cleared when
+ * a workspace is permanently deleted. The null bucket cannot distinguish the two.
  */
 export const USAGE_NULL_KEY_LABELS: Record<UsageBreakdownDimension, string> = {
   member: 'Unknown member',
-  workspace: 'No workspace',
+  workspace: 'Unassigned usage',
   // Unreachable: the workflow dimension filters null ids out entirely.
   workflow: 'Unknown workflow',
   model: 'Unknown model',

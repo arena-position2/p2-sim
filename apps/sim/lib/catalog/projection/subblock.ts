@@ -1,4 +1,4 @@
-import type { SubBlockConfig } from '@/blocks/types'
+import type { ParamType, SubBlockConfig } from '@/blocks/types'
 import { DYNAMIC_MODEL_PROVIDERS, getHostedModels, PROVIDER_DEFINITIONS } from '@/providers/models'
 import { useProvidersStore } from '@/stores/providers'
 
@@ -12,8 +12,18 @@ import { useProvidersStore } from '@/stores/providers'
  * never describe the same field differently.
  */
 
+/** Credential-kind gate authored by the block, preserved for non-editor clients. */
+export type CatalogCredentialCondition = NonNullable<SubBlockConfig['reactiveCondition']>
+
+export function copyCredentialCondition(
+  condition: CatalogCredentialCondition
+): CatalogCredentialCondition {
+  return { watchFields: [...condition.watchFields], requiredType: condition.requiredType }
+}
+
 /** One selectable option on a dropdown, combobox, or multi-select field. */
 export interface CatalogSubBlockOption {
+  reactiveCondition?: CatalogCredentialCondition
   id: string
   label?: string
   /** Whether the option renders with an icon. The icon component itself is never published. */
@@ -51,7 +61,13 @@ export type CatalogDependsOn = string[] | { all?: string[]; any?: string[] }
 /** A block configuration field, projected to serializable data. */
 export interface CatalogSubBlock {
   id: string
+  /** The editor control the field renders as, e.g. `short-input`. Not a value type. */
   type: string
+  /**
+   * The type of value the field holds, from the block's declared input for the
+   * field. Absent when the block declares none.
+   */
+  valueType?: ParamType
   title?: string
   /**
    * Whether the field must always be supplied. A field whose requirement
@@ -66,6 +82,7 @@ export interface CatalogSubBlock {
   hidden?: boolean
   /** The condition under which the field applies at all. */
   condition?: CatalogCondition
+  reactiveCondition?: CatalogCredentialCondition
   options?: CatalogSubBlockOption[]
   min?: number
   max?: number
@@ -316,6 +333,8 @@ export function resolveSubBlockOptions(
     const projected: CatalogSubBlockOption = { id: String(option.id) }
     if (typeof option.label === 'string') projected.label = option.label
     if (option.icon) projected.hasIcon = true
+    if (option.reactiveCondition)
+      projected.reactiveCondition = copyCredentialCondition(option.reactiveCondition)
     normalized.push(projected)
   }
 
@@ -352,6 +371,8 @@ export function projectSubBlock(subBlock: SubBlockConfig): CatalogSubBlock {
   assignDefined(projected, 'placeholder', subBlock.placeholder)
   assignDefined(projected, 'mode', subBlock.mode)
   assignDefined(projected, 'hidden', subBlock.hidden)
+  if (subBlock.reactiveCondition)
+    projected.reactiveCondition = copyCredentialCondition(subBlock.reactiveCondition)
   assignDefined(projected, 'canonicalParamId', subBlock.canonicalParamId)
   assignDefined(projected, 'defaultValue', subBlock.defaultValue)
   assignDefined(projected, 'min', subBlock.min)

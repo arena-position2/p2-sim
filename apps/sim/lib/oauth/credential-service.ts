@@ -1,15 +1,19 @@
-import { createHmac, createSign } from 'crypto'
+import { createHash, createHmac, createSign } from 'crypto'
 import { db } from '@sim/db'
 import { account, accountTokens, credential, workspace } from '@sim/db/schema'
+import { sealedTextEquals } from '@sim/db/sealed-text'
 import { createLogger } from '@sim/logger'
 import { getPostgresErrorCode, toError } from '@sim/utils/errors'
-import { sleep } from '@sim/utils/helpers'
+import { isRecordLike } from '@sim/utils/object'
 import { and, desc, eq, isNotNull, sql } from 'drizzle-orm'
 import { withLeaderLock } from '@/lib/concurrency/leader-lock'
 import { coalesceLocally } from '@/lib/concurrency/singleflight'
 import { env } from '@/lib/core/config/env'
+import { OutboundRoutingError } from '@/lib/core/network/routing'
+import { isUnavailableFailure } from '@/lib/core/orchestration/types'
 import { decryptSecret } from '@/lib/core/security/encryption'
 import { waitWithAbort } from '@/lib/core/utils/concurrency'
+import { mintAtlassianServiceAccountToken } from '@/lib/credentials/atlassian-client-credentials'
 import {
   isClientCredentialAccountProviderId,
   VANTA_SERVICE_ACCOUNT_PROVIDER_ID,
@@ -18,16 +22,34 @@ import {
   getClientCredentialAccountMinter,
   parseClientCredentialAccountSecretBlob,
 } from '@/lib/credentials/client-credential-accounts/server'
+import { DATABASE_CONNECTION_DESCRIPTORS } from '@/lib/credentials/database-connections/descriptors'
 import {
+  GOOGLE_SERVICE_ACCOUNT_EXCLUDED_SCOPES,
+  isGoogleWorkloadIdentitySecret,
+} from '@/lib/credentials/google-workload-identity'
+import {
+  assessTokenRequestFailure,
+  requestTokenWithRetry,
+  TOKEN_EXPIRY_MARGIN_MS,
+  TOKEN_FAILURE_STREAK_RETENTION_MS,
+  type TokenRequestFailureKind,
+} from '@/lib/credentials/token-request-resilience'
+import { getTokenClientCredentialMinter } from '@/lib/credentials/token-service-accounts/client-credentials'
+import {
+  type CLIENT_CREDENTIALS_AUTH_METHOD,
   getTokenServiceAccountDescriptor,
+  getTokenServiceAccountDomainDefault,
   isTokenServiceAccountProviderId,
+  SNOWFLAKE_SERVICE_ACCOUNT_PROVIDER_ID,
 } from '@/lib/credentials/token-service-accounts/descriptors'
+import { TokenServiceAccountValidationError } from '@/lib/credentials/token-service-accounts/errors'
 import {
-  parseTokenServiceAccountSecretBlob,
-  type TokenServiceAccountSecretBlob,
+  parseStoredSecretMode,
+  parseTokenServiceAccountSecret,
+  type TokenServiceAccountClientCredentialBlob,
 } from '@/lib/credentials/token-service-accounts/server'
+import { refreshHubSpotSharedPortalIfNeeded } from '@/lib/hubspot/shared-portal-tokens'
 import { CLEARED_REFRESH_REVOCATION, CredentialRevokedError } from '@/lib/oauth/credential-revoked'
-import { getOrganizationOAuthApp } from '@/lib/oauth/custom-apps'
 import {
   parseGitHubInstallationBinding,
   resolveGitHubInstallationAccessToken,
@@ -36,15 +58,19 @@ import {
   GITHUB_INSTALLATION_PROVIDER_ID,
   type GitHubInstallationRepositoryScope,
 } from '@/lib/oauth/github-installation-types'
-import { exchangeGoogleServiceAccountJwt } from '@/lib/oauth/google-service-account-transport'
+import {
+  exchangeGoogleServiceAccountJwt,
+  GOOGLE_TOKEN_DIAGNOSTIC_ERROR_CODES,
+} from '@/lib/oauth/google-service-account-transport'
 import { isInstagramProvider, shouldProactivelyRefreshInstagramToken } from '@/lib/oauth/instagram'
 import {
   getMicrosoftRefreshTokenExpiry,
   isMicrosoftProvider,
   PROACTIVE_REFRESH_THRESHOLD_DAYS,
 } from '@/lib/oauth/microsoft'
-import { refreshOAuthToken, TOKEN_REFRESH_TIMEOUT_MS } from '@/lib/oauth/oauth'
+import { TOKEN_REFRESH_TIMEOUT_MS } from '@/lib/oauth/oauth'
 import { decryptQuickBooksOAuthClientConfig } from '@/lib/oauth/quickbooks-client-config'
+import { refreshOAuthToken } from '@/lib/oauth/refresh.server'
 import {
   clearOAuthRefreshDeadFlag,
   getOAuthRefreshCoordinationIdentity,
@@ -69,7 +95,10 @@ import { getRecentTerminalError, markCredentialDead } from '@/lib/oauth/terminal
 import {
   ATLASSIAN_SERVICE_ACCOUNT_PROVIDER_ID,
   ATLASSIAN_SERVICE_ACCOUNT_SECRET_TYPE,
+  AWS_SERVICE_ACCOUNT_PROVIDER_ID,
+  DATABRICKS_SERVICE_ACCOUNT_PROVIDER_ID,
   GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID,
+  MICROSOFT_APP_SERVICE_ACCOUNT_PROVIDER_ID,
   OCI_API_KEY_SERVICE_ACCOUNT_PROVIDER_ID,
   ORACLE_DATABASE_SERVICE_ACCOUNT_PROVIDER_ID,
   SLACK_CUSTOM_BOT_PROVIDER_ID,
@@ -92,7 +121,17 @@ export interface CredentialTokenResolutionOptions {
   privacyMode?: 'selector'
   /** GitHub installation content tokens may only address one connector repository. */
   githubRepositoryScope?: GitHubInstallationRepositoryScope
-  /** Cancels supported service-account token exchanges and retry waits. */
+  /**
+   * The OAuth service the token is for, set only from server-side policy (a tool's validated
+   * policy, a selector's or connector's own definition), never from the caller. A Microsoft app
+   * credential mints for that service's resource and refuses any other; a keyless Google
+   * credential refuses any service that is not a Google Cloud API.
+   */
+  service?: string
+  /**
+   * Cancels supported service-account token exchanges and retry waits, and stops this caller
+   * waiting on an OAuth refresh without cancelling the refresh other callers share.
+   */
   signal?: AbortSignal
 }
 
@@ -132,7 +171,6 @@ interface AccountInsertData {
 export interface ResolvedCredential {
   accountId: string
   workspaceId?: string
-  /** Organization owning the credential, or the credential's workspace — used to resolve org-scoped custom OAuth apps. */
   organizationId?: string
   usedCredentialTable: boolean
   credentialType?: string
@@ -142,9 +180,7 @@ export interface ResolvedCredential {
 
 /**
  * Resolves a credential ID to its underlying account ID.
- * If `credentialId` matches a `credential` row, returns its `accountId`, `workspaceId`,
- * and `organizationId` (from the credential itself, or the workspace's owning org — needed
- * to resolve org-scoped custom OAuth apps during refresh).
+ * If `credentialId` matches a `credential` row, returns its `accountId` and `workspaceId`.
  * For service_account credentials, returns credentialId and type instead of accountId.
  * Otherwise assumes `credentialId` is already a raw `account.id` (legacy).
  */
@@ -159,24 +195,19 @@ export async function resolveOAuthAccountId(
       workspaceId: credential.workspaceId,
       organizationId: credential.organizationId,
       providerId: credential.providerId,
-      workspaceOrganizationId: workspace.organizationId,
     })
     .from(credential)
-    .leftJoin(workspace, eq(workspace.id, credential.workspaceId))
     .where(eq(credential.id, credentialId))
     .limit(1)
 
   if (credentialRow) {
-    const organizationId =
-      credentialRow.organizationId ?? credentialRow.workspaceOrganizationId ?? undefined
-    const workspaceId = credentialRow.workspaceId ?? undefined
     if (credentialRow.type === 'service_account') {
       return {
         accountId: '',
         credentialId: credentialRow.id,
         credentialType: 'service_account',
-        workspaceId,
-        organizationId,
+        workspaceId: credentialRow.workspaceId ?? undefined,
+        organizationId: credentialRow.organizationId ?? undefined,
         providerId: credentialRow.providerId ?? undefined,
         usedCredentialTable: true,
       }
@@ -187,8 +218,8 @@ export async function resolveOAuthAccountId(
         accountId: '',
         credentialId: credentialRow.id,
         credentialType: 'managed_oauth',
-        workspaceId,
-        organizationId,
+        workspaceId: credentialRow.workspaceId ?? undefined,
+        organizationId: credentialRow.organizationId ?? undefined,
         providerId: credentialRow.providerId ?? undefined,
         usedCredentialTable: true,
       }
@@ -199,8 +230,8 @@ export async function resolveOAuthAccountId(
     }
     return {
       accountId: credentialRow.accountId,
-      workspaceId,
-      organizationId,
+      workspaceId: credentialRow.workspaceId ?? undefined,
+      organizationId: credentialRow.organizationId ?? undefined,
       usedCredentialTable: true,
     }
   }
@@ -209,36 +240,61 @@ export async function resolveOAuthAccountId(
 }
 
 /**
- * Userinfo scopes are excluded because service accounts don't represent a user
- * and cannot request user identity information. Google rejects token requests
- * that include these scopes for service account credentials.
+ * The decrypted key of a live Google service-account credential. Reads running at once (one per
+ * delegated subject) share one query and decrypt; a later read queries again, so it sees a
+ * revocation recorded since. Sharing also bounds a hung read by the coalescing settle timeout.
  */
-const SA_EXCLUDED_SCOPES = new Set([
-  'https://www.googleapis.com/auth/userinfo.email',
-  'https://www.googleapis.com/auth/userinfo.profile',
-])
+interface GoogleServiceAccountSecret {
+  decrypted: string
+  /** Changes whenever the stored secret is re-encrypted. */
+  secretVersion: string
+  owner: { workspaceId?: string; organizationId?: string }
+}
 
-/** Google's documented JWT error codes are safe to retain without the provider description. */
-const SA_DIAGNOSTIC_ERROR_CODES = new Set([
-  'access_denied',
-  'admin_policy_enforced',
-  'deleted_client',
-  'disabled_client',
-  'invalid_client',
-  'invalid_grant',
-  'invalid_scope',
-  'org_internal',
-  'unauthorized_client',
-])
+function readGoogleServiceAccountKey(credentialId: string): Promise<GoogleServiceAccountSecret> {
+  return coalesceLocally(`sa-key:${credentialId}`, async () => {
+    const [credentialRow] = await db
+      .select({
+        workspaceId: credential.workspaceId,
+        organizationId: credential.organizationId,
+        type: credential.type,
+        providerId: credential.providerId,
+        revokedAt: credential.revokedAt,
+        encryptedServiceAccountKey: credential.encryptedServiceAccountKey,
+      })
+      .from(credential)
+      .where(eq(credential.id, credentialId))
+      .limit(1)
+
+    if (
+      credentialRow?.type !== 'service_account' ||
+      credentialRow.providerId !== GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID ||
+      credentialRow.revokedAt !== null ||
+      !credentialRow.encryptedServiceAccountKey
+    ) {
+      throw new Error('Google service account credential is unavailable')
+    }
+
+    const { decrypted } = await decryptSecret(credentialRow.encryptedServiceAccountKey)
+    return {
+      decrypted,
+      secretVersion: credentialRow.encryptedServiceAccountKey.slice(0, 32),
+      owner: credentialRow.workspaceId
+        ? { workspaceId: credentialRow.workspaceId }
+        : { organizationId: credentialRow.organizationId ?? undefined },
+    }
+  })
+}
 
 /**
  * Generates a short-lived access token for a Google service account credential
  * using the two-legged OAuth JWT flow (RFC 7523).
  *
- * @param impersonateEmail - Optional. Required for Google Workspace APIs (Gmail, Drive, Calendar, etc.)
- *   where the service account must impersonate a domain user via domain-wide delegation.
- *   Not needed for project-scoped APIs like BigQuery or Vertex AI where the service account
- *   authenticates directly with its own IAM permissions.
+ * @param impersonateEmail - Optional. For a JSON key, the Google Workspace user a Workspace API
+ *   call (Gmail, Drive, Calendar, etc.) acts as through domain-wide delegation. Not needed for
+ *   project-scoped APIs like BigQuery or Vertex AI, where the service account authenticates with
+ *   its own IAM permissions. A keyless credential with domain-wide delegation always acts as its
+ *   stored Workspace user and accepts only that user here.
  */
 export async function getServiceAccountToken(
   credentialId: string,
@@ -247,34 +303,35 @@ export async function getServiceAccountToken(
   options?: CredentialTokenResolutionOptions
 ): Promise<string> {
   options?.signal?.throwIfAborted()
-  const [credentialRow] = await db
-    .select({
-      type: credential.type,
-      providerId: credential.providerId,
-      revokedAt: credential.revokedAt,
-      encryptedServiceAccountKey: credential.encryptedServiceAccountKey,
-    })
-    .from(credential)
-    .where(eq(credential.id, credentialId))
-    .limit(1)
+  const { decrypted, secretVersion, owner } = await waitWithAbort(
+    readGoogleServiceAccountKey(credentialId),
+    options?.signal
+  )
+  const filteredScopes = scopes.filter((s) => !GOOGLE_SERVICE_ACCOUNT_EXCLUDED_SCOPES.has(s))
 
-  if (
-    credentialRow?.type !== 'service_account' ||
-    credentialRow.providerId !== GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID ||
-    credentialRow.revokedAt !== null ||
-    !credentialRow.encryptedServiceAccountKey
-  ) {
-    throw new Error('Google service account credential is unavailable')
+  if (isGoogleWorkloadIdentitySecret(decrypted)) {
+    const { resolveGoogleWorkloadIdentityToken } = await import(
+      '@/lib/credentials/google-workload-identity.server'
+    )
+    return waitWithAbort(
+      resolveGoogleWorkloadIdentityToken({
+        credentialId,
+        decrypted,
+        secretVersion,
+        owner,
+        scopes: filteredScopes,
+        impersonateEmail,
+        service: options?.service,
+      }),
+      options?.signal
+    )
   }
 
-  const { decrypted } = await decryptSecret(credentialRow.encryptedServiceAccountKey)
   const keyData = JSON.parse(decrypted) as {
     client_email: string
     private_key: string
     token_uri?: string
   }
-
-  const filteredScopes = scopes.filter((s) => !SA_EXCLUDED_SCOPES.has(s))
 
   const now = Math.floor(Date.now() / 1000)
   const ALLOWED_TOKEN_URIS = new Set(['https://oauth2.googleapis.com/token'])
@@ -361,7 +418,9 @@ export async function getServiceAccountToken(
         : {
             subject: impersonateEmail,
             scopes: filteredScopes,
-            ...(errorCode && SA_DIAGNOSTIC_ERROR_CODES.has(errorCode) ? { errorCode } : {}),
+            ...(errorCode && GOOGLE_TOKEN_DIAGNOSTIC_ERROR_CODES.has(errorCode)
+              ? { errorCode }
+              : {}),
           }),
     })
     throw new ServiceAccountTokenError(response.status, description, errorCode)
@@ -443,21 +502,78 @@ export async function getSlackBotCredential(
   }
 }
 
-interface AtlassianServiceAccountSecret {
+interface AtlassianServiceAccountSecretBase {
   type: typeof ATLASSIAN_SERVICE_ACCOUNT_SECRET_TYPE
-  apiToken: string
   domain: string
   cloudId: string
   atlassianAccountId?: string
 }
 
+/** A scoped API token, used as the bearer token as is. */
+interface AtlassianServiceAccountTokenSecret extends AtlassianServiceAccountSecretBase {
+  apiToken: string
+}
+
+/** An OAuth 2.0 credential, minted into a bearer token with the client-credentials grant. */
+interface AtlassianServiceAccountClientSecret extends AtlassianServiceAccountSecretBase {
+  authMethod: typeof CLIENT_CREDENTIALS_AUTH_METHOD
+  clientId: string
+  clientSecret: string
+}
+
+type AtlassianServiceAccountSecret =
+  | AtlassianServiceAccountTokenSecret
+  | AtlassianServiceAccountClientSecret
+
+function parseAtlassianServiceAccountSecret(decrypted: string): AtlassianServiceAccountSecret {
+  const malformed = new Error('Stored Atlassian service account secret is malformed')
+  const parsed: unknown = JSON.parse(decrypted)
+  if (
+    !isRecordLike(parsed) ||
+    parsed.type !== ATLASSIAN_SERVICE_ACCOUNT_SECRET_TYPE ||
+    typeof parsed.cloudId !== 'string' ||
+    !parsed.cloudId
+  ) {
+    throw malformed
+  }
+  const base: AtlassianServiceAccountSecretBase = {
+    type: ATLASSIAN_SERVICE_ACCOUNT_SECRET_TYPE,
+    domain: typeof parsed.domain === 'string' ? parsed.domain : '',
+    cloudId: parsed.cloudId,
+    ...(typeof parsed.atlassianAccountId === 'string'
+      ? { atlassianAccountId: parsed.atlassianAccountId }
+      : {}),
+  }
+  const mode = parseStoredSecretMode(parsed)
+  if (!mode) throw malformed
+  return { ...base, ...mode }
+}
+
 /**
- * Loads the decrypted Atlassian service account secret blob for a credential.
+ * Loads the decrypted Atlassian service account secret blob for a credential:
+ * a scoped API token, or an OAuth 2.0 credential's client ID and secret.
  * Throws if the credential is missing or not an Atlassian service account.
  */
 export async function getAtlassianServiceAccountSecret(
   credentialId: string
 ): Promise<AtlassianServiceAccountSecret> {
+  const { decrypted } = await readStoredServiceAccountSecret(
+    credentialId,
+    'Atlassian service account secret not found'
+  )
+  return parseAtlassianServiceAccountSecret(decrypted)
+}
+
+/** A credential's encrypted service-account secret, read once along with its plaintext. */
+interface StoredServiceAccountSecret {
+  encryptedServiceAccountKey: string
+  decrypted: string
+}
+
+async function readStoredServiceAccountSecret(
+  credentialId: string,
+  notFoundMessage: string
+): Promise<StoredServiceAccountSecret> {
   const [credentialRow] = await db
     .select({ encryptedServiceAccountKey: credential.encryptedServiceAccountKey })
     .from(credential)
@@ -465,19 +581,11 @@ export async function getAtlassianServiceAccountSecret(
     .limit(1)
 
   if (!credentialRow?.encryptedServiceAccountKey) {
-    throw new Error('Atlassian service account secret not found')
+    throw new Error(notFoundMessage)
   }
 
   const { decrypted } = await decryptSecret(credentialRow.encryptedServiceAccountKey)
-  const parsed = JSON.parse(decrypted) as AtlassianServiceAccountSecret
-  if (
-    parsed.type !== ATLASSIAN_SERVICE_ACCOUNT_SECRET_TYPE ||
-    !parsed.apiToken ||
-    !parsed.cloudId
-  ) {
-    throw new Error('Stored Atlassian service account secret is malformed')
-  }
-  return parsed
+  return { encryptedServiceAccountKey: credentialRow.encryptedServiceAccountKey, decrypted }
 }
 
 /**
@@ -492,6 +600,9 @@ export interface ServiceAccountTokenResult {
   cloudId?: string
   /** Atlassian and domain-scoped token providers (e.g. Shopify) — the site/store domain. */
   domain?: string
+  providerWorkspaceId?: string
+  /** Datadog only — the application key sent beside the API key (`accessToken`). */
+  applicationKey?: string
   /** Salesforce or NetSuite — the provider origin the token must be used against. */
   instanceUrl?: string
   /**
@@ -501,37 +612,27 @@ export interface ServiceAccountTokenResult {
   apiDomain?: string
   /**
    * Set when the token must be sent in an `x-api-token` header instead of
-   * `Authorization: Bearer` (e.g. Pipedrive personal API tokens). Absent means
-   * Bearer; OAuth credentials never carry it.
+   * `Authorization: Bearer` (e.g. Pipedrive personal API tokens), or is a
+   * Sim-signed OIDC token a keyless Snowflake credential presents through
+   * workload identity federation, or a JWT a key-pair Snowflake credential
+   * signs with its private key, or `basic` for an HTTP Basic credential (a
+   * Zendesk API token sign-in, or a Splunk username and password), or `bearer` for a token minted for a provider
+   * whose pasted mode is not a bearer token (ServiceNow client credentials).
+   * Absent means Bearer, except to tools whose pasted mode says otherwise;
+   * OAuth credentials never carry it.
    */
-  authStyle?: 'x-api-token'
-}
-
-/**
- * Loads and parses the decrypted secret blob for a token service-account
- * credential (pasted long-lived provider token). Throws if the credential is
- * missing or the blob doesn't belong to the expected provider.
- */
-async function getTokenServiceAccountSecret(
-  credentialId: string,
-  providerId: string
-): Promise<TokenServiceAccountSecretBlob> {
-  const [credentialRow] = await db
-    .select({ encryptedServiceAccountKey: credential.encryptedServiceAccountKey })
-    .from(credential)
-    .where(eq(credential.id, credentialId))
-    .limit(1)
-
-  if (!credentialRow?.encryptedServiceAccountKey) {
-    throw new Error('Token service account secret not found')
-  }
-
-  const { decrypted } = await decryptSecret(credentialRow.encryptedServiceAccountKey)
-  return parseTokenServiceAccountSecretBlob(decrypted, providerId)
+  authStyle?:
+    | 'x-api-token'
+    | 'snowflake-workload-identity'
+    | 'snowflake-key-pair'
+    | 'basic'
+    | 'bearer'
 }
 
 interface CachedClientCredentialToken {
-  accessToken: string
+  /** The minted token and the destination fields it is bound to, exactly as tools receive them. */
+  token: ServiceAccountTokenResult
+  mintedAtMs: number
   expiresAtMs: number
   /**
    * Fingerprint of the encrypted secret the token was minted from (see
@@ -540,16 +641,24 @@ interface CachedClientCredentialToken {
    * the cached token belongs to the old app and must be re-minted.
    */
   secretFingerprint: string
-  /** Salesforce or NetSuite — the provider origin returned alongside the minted token. */
-  instanceUrl?: string
-  /** Zoho Desk only — the Desk REST base derived from the token's api_domain. */
-  apiDomain?: string
+}
+
+/** A token minted from a stored secret, with how long it stays valid. */
+interface MintedServiceAccountToken {
+  token: ServiceAccountTokenResult
+  expiresInSeconds: number
 }
 
 interface FailedClientCredentialMint {
   /** The error the failed mint threw, re-thrown to callers while memoized. */
   error: unknown
+  kind: TokenRequestFailureKind
+  /** Failures of this kind in a row; the next one of the same kind backs off longer. */
+  consecutiveFailures: number
   secretFingerprint: string
+  /** Until when the failure is replayed instead of minting again. */
+  retryAtMs: number
+  /** When the entry is dropped: after its replay, once a later failure can no longer extend the streak. */
   expiresAtMs: number
 }
 
@@ -570,10 +679,19 @@ interface FailedClientCredentialMint {
  * multiple concurrently valid tokens, so each instance minting its own token
  * is correct.
  *
- * Failed mints are never cached as tokens; instead they are memoized for
- * {@link CLIENT_CREDENTIAL_MINT_FAILURE_TTL_MS} so a hot workflow on a
- * revoked/invalid secret doesn't hammer the provider's token endpoint once
- * per block execution.
+ * A token inside its last {@link CLIENT_CREDENTIAL_TOKEN_MIN_TTL_MS} is refreshed
+ * early, and a refresh that fails with an outage or throttling (not a refusal of
+ * the credentials) keeps the still-valid token in service until
+ * {@link TOKEN_EXPIRY_MARGIN_MS} before it expires, as MSAL, Azure.Core and
+ * botocore do with a failed proactive refresh.
+ *
+ * Failed mints are never cached as tokens; instead they are replayed (see
+ * {@link assessTokenRequestFailure}) so a hot workflow neither hammers the
+ * provider's token endpoint with a revoked secret nor floods a struggling one:
+ * a refusal for 30 s, a throttled answer as long as its `Retry-After` asks (at
+ * most five minutes) or for 1 min growing to 5 min without one, and an outage
+ * for 5 s growing to 30 s while it lasts. A quick outage is first retried once
+ * inside the mint.
  *
  * Both maps are pruned of expired entries on each resolution
  * ({@link pruneExpiredClientCredentialCaches}), so their size is bounded by the
@@ -583,7 +701,6 @@ interface FailedClientCredentialMint {
 const clientCredentialTokenCache = new Map<string, CachedClientCredentialToken>()
 const clientCredentialMintFailureCache = new Map<string, FailedClientCredentialMint>()
 const CLIENT_CREDENTIAL_TOKEN_MIN_TTL_MS = 5 * 60 * 1000
-const CLIENT_CREDENTIAL_MINT_FAILURE_TTL_MS = 30 * 1000
 
 /** Drops fully-expired token and failure entries so the maps stay bounded. */
 function pruneExpiredClientCredentialCaches(nowMs: number): void {
@@ -592,6 +709,27 @@ function pruneExpiredClientCredentialCaches(nowMs: number): void {
   }
   for (const [id, entry] of clientCredentialMintFailureCache) {
     if (entry.expiresAtMs <= nowMs) clientCredentialMintFailureCache.delete(id)
+  }
+}
+
+/**
+ * Drops this instance's cached client-credential token once a provider has
+ * refused it (a revoked API client, or a token minted before the client was
+ * granted a scope), so the next resolution mints a replacement instead of
+ * serving the refused token until it nears expiry. Matching on the token value
+ * leaves alone a replacement another call has already minted. With
+ * `minimumAgeMs`, a token minted more recently is kept: a refusal that may come
+ * from the endpoint rather than the token then re-mints at most once per that
+ * interval instead of once per call.
+ */
+export function forgetRejectedClientCredentialToken(
+  accessToken: string,
+  options: { minimumAgeMs?: number } = {}
+): void {
+  const mintedBeforeMs = Date.now() - (options.minimumAgeMs ?? 0)
+  for (const [identity, entry] of clientCredentialTokenCache) {
+    if (entry.token.accessToken === accessToken && entry.mintedAtMs <= mintedBeforeMs)
+      clientCredentialTokenCache.delete(identity)
   }
 }
 
@@ -605,17 +743,35 @@ function secretFingerprintOf(encryptedServiceAccountKey: string): string {
 }
 
 /**
- * Resolves a client-credential service-account credential to a short-lived
- * access token: decrypts the stored credential material (client id + secret,
- * or the private key and run-as username for key-based grants) and mints via
- * the provider's registered minter (skipping the connect-time identity
- * lookup), read-through the per-instance cache. Wrapped in `coalesceLocally`
- * so concurrent block executions on one instance share a single mint.
+ * Whether a `sharedToken` mint failed with a failure the coordinated layer remembers for every
+ * worker. Only those are replayed here, for exactly as long as that layer still replays them; a
+ * failure it does not remember (a lock timeout, a database error) may already be over for
+ * another worker, so the next resolution asks again.
  */
-async function resolveClientCredentialAccountToken(
+function isCoordinatedReplay(error: unknown): boolean {
+  return error instanceof TokenServiceAccountValidationError && error.replayForMs !== undefined
+}
+
+/**
+ * Resolves a stored secret that mints short-lived tokens, read-through the
+ * per-instance cache: re-reads the credential row, serves a cached token minted
+ * from the same ciphertext while enough of it remains, replays a recent mint
+ * failure, and otherwise decrypts and mints, falling back to the cached token
+ * while it is still valid when the refresh fails with an outage and dropping it
+ * when the refresh is refused, so no later outage serves it again. Wrapped in
+ * `coalesceLocally` so concurrent block executions on one instance share a
+ * single mint. `sharedToken` providers coordinate one token per application
+ * themselves (including the in-request retry and the fallback), so their tokens
+ * are never cached here and only a failure their own layer remembers is
+ * replayed, for as long as it reports; a caller that already read the secret to choose its mode
+ * passes it as `stored` rather than reading it twice.
+ */
+async function resolveMintedServiceAccountToken(
   credentialId: string,
-  providerId: string,
-  options?: CredentialTokenResolutionOptions
+  mint: (decrypted: string) => Promise<MintedServiceAccountToken>,
+  options: CredentialTokenResolutionOptions | undefined,
+  sharedToken: boolean,
+  stored?: StoredServiceAccountSecret
 ): Promise<ServiceAccountTokenResult> {
   const signal = options?.signal
   signal?.throwIfAborted()
@@ -625,50 +781,117 @@ async function resolveClientCredentialAccountToken(
       : credentialId
   const resolution = coalesceLocally(`ccsa:${cacheIdentity}`, async () => {
     pruneExpiredClientCredentialCaches(Date.now())
-    const [credentialRow] = await db
-      .select({ encryptedServiceAccountKey: credential.encryptedServiceAccountKey })
-      .from(credential)
-      .where(eq(credential.id, credentialId))
-      .limit(1)
-    if (!credentialRow?.encryptedServiceAccountKey) {
+    const encryptedServiceAccountKey =
+      stored?.encryptedServiceAccountKey ??
+      (
+        await db
+          .select({ encryptedServiceAccountKey: credential.encryptedServiceAccountKey })
+          .from(credential)
+          .where(eq(credential.id, credentialId))
+          .limit(1)
+      )[0]?.encryptedServiceAccountKey
+    if (!encryptedServiceAccountKey) {
       clientCredentialTokenCache.delete(cacheIdentity)
       clientCredentialMintFailureCache.delete(cacheIdentity)
       throw new Error('Client-credential service account secret not found')
     }
-    const secretFingerprint = secretFingerprintOf(credentialRow.encryptedServiceAccountKey)
+    const secretFingerprint = secretFingerprintOf(encryptedServiceAccountKey)
 
-    const usesSharedToken = providerId === VANTA_SERVICE_ACCOUNT_PROVIDER_ID
-    const cached = usesSharedToken ? undefined : clientCredentialTokenCache.get(cacheIdentity)
-    if (
-      cached &&
-      cached.secretFingerprint === secretFingerprint &&
-      cached.expiresAtMs - Date.now() > CLIENT_CREDENTIAL_TOKEN_MIN_TTL_MS
-    ) {
-      return {
-        accessToken: cached.accessToken,
-        instanceUrl: cached.instanceUrl,
-        apiDomain: cached.apiDomain,
-      }
+    const cachedEntry = sharedToken ? undefined : clientCredentialTokenCache.get(cacheIdentity)
+    const cached = cachedEntry?.secretFingerprint === secretFingerprint ? cachedEntry : undefined
+    if (cached && cached.expiresAtMs - Date.now() > CLIENT_CREDENTIAL_TOKEN_MIN_TTL_MS) {
+      return { ...cached.token }
     }
+    /**
+     * The cached token while it is still the one in the cache (a provider may refuse it while a
+     * refresh is in flight) and more than the expiry margin of it is left, checked at each use.
+     */
+    const stillValid = () =>
+      cached &&
+      clientCredentialTokenCache.get(cacheIdentity) === cached &&
+      cached.expiresAtMs - Date.now() > TOKEN_EXPIRY_MARGIN_MS
+        ? cached
+        : undefined
 
-    const failed = clientCredentialMintFailureCache.get(cacheIdentity)
-    if (
-      failed &&
-      failed.secretFingerprint === secretFingerprint &&
-      Date.now() < failed.expiresAtMs
-    ) {
+    const failedEntry = clientCredentialMintFailureCache.get(cacheIdentity)
+    const failed = failedEntry?.secretFingerprint === secretFingerprint ? failedEntry : undefined
+    if (failed && Date.now() < failed.retryAtMs) {
+      const fallback = failed.kind === 'permanent' ? undefined : stillValid()
+      if (fallback) return { ...fallback.token }
       throw failed.error
     }
-    clientCredentialMintFailureCache.delete(cacheIdentity)
 
     try {
-      const { decrypted } = await decryptSecret(credentialRow.encryptedServiceAccountKey)
+      const decrypted =
+        stored?.decrypted ?? (await decryptSecret(encryptedServiceAccountKey)).decrypted
+      const minted = sharedToken
+        ? await mint(decrypted)
+        : await requestTokenWithRetry(() => mint(decrypted))
+      clientCredentialMintFailureCache.delete(cacheIdentity)
+      if (!sharedToken)
+        clientCredentialTokenCache.set(cacheIdentity, {
+          token: minted.token,
+          mintedAtMs: Date.now(),
+          expiresAtMs: Date.now() + minted.expiresInSeconds * 1000,
+          secretFingerprint,
+        })
+      return { ...minted.token }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      // Sim's egress route is down: nothing is known about the credential, so nothing is recorded.
+      if (isUnavailableFailure(error)) throw error
+      if (sharedToken && !isCoordinatedReplay(error)) {
+        clientCredentialMintFailureCache.delete(cacheIdentity)
+        throw error
+      }
+      const failure = assessTokenRequestFailure(error, failed)
+      const retryAtMs = Date.now() + failure.replayMs
+      clientCredentialMintFailureCache.set(cacheIdentity, {
+        error: options?.privacyMode === 'selector' ? new Error('Credential mint failed') : error,
+        kind: failure.kind,
+        consecutiveFailures: failure.consecutiveFailures,
+        secretFingerprint,
+        retryAtMs,
+        expiresAtMs: retryAtMs + TOKEN_FAILURE_STREAK_RETENTION_MS,
+      })
+      if (failure.kind === 'permanent') {
+        clientCredentialTokenCache.delete(cacheIdentity)
+        throw error
+      }
+      const fallback = stillValid()
+      if (fallback) {
+        logger.warn('Serving a still-valid client-credential token after its refresh failed', {
+          ...(options?.privacyMode === 'selector' ? {} : { credentialId }),
+          failure: failure.kind,
+          retryInMs: failure.replayMs,
+        })
+        return { ...fallback.token }
+      }
+      throw error
+    }
+  })
+  return waitWithAbort(resolution, signal)
+}
+
+/**
+ * Resolves a client-credential service-account credential to a short-lived
+ * access token: decrypts the stored credential material (client id + secret,
+ * or the private key and run-as username for key-based grants) and mints via
+ * the provider's registered minter, skipping the connect-time identity lookup.
+ */
+function resolveClientCredentialAccountToken(
+  credentialId: string,
+  providerId: string,
+  options?: CredentialTokenResolutionOptions
+): Promise<ServiceAccountTokenResult> {
+  return resolveMintedServiceAccountToken(
+    credentialId,
+    async (decrypted) => {
       const blob = parseClientCredentialAccountSecretBlob(decrypted, providerId)
       const minter = getClientCredentialAccountMinter(providerId)
       if (!minter) {
         throw new Error(`No minter registered for service-account provider ${providerId}`)
       }
-
       const mint = await minter(
         {
           clientId: blob.clientId,
@@ -680,34 +903,65 @@ async function resolveClientCredentialAccountToken(
           authMethod: blob.authMethod,
           privateKey: blob.privateKey,
           username: blob.username,
+          apiToken: blob.apiToken,
         },
         { skipIdentity: true }
       )
-      if (!usesSharedToken)
-        clientCredentialTokenCache.set(cacheIdentity, {
+      return {
+        token: {
           accessToken: mint.accessToken,
-          expiresAtMs: Date.now() + mint.expiresInSeconds * 1000,
-          secretFingerprint,
           instanceUrl: mint.instanceUrl,
           apiDomain: mint.apiDomain,
-        })
+          ...(mint.domain ? { domain: mint.domain } : {}),
+          ...(mint.applicationKey ? { applicationKey: mint.applicationKey } : {}),
+          ...(mint.authStyle ? { authStyle: mint.authStyle } : {}),
+        },
+        expiresInSeconds: mint.expiresInSeconds,
+      }
+    },
+    options,
+    providerId === VANTA_SERVICE_ACCOUNT_PROVIDER_ID
+  )
+}
+
+/**
+ * Resolves a token provider credential saved in client-credentials mode
+ * (Shopify Dev Dashboard app, Linear OAuth app): mints with the stored client
+ * ID and secret instead of returning a pasted token. The stored store domain
+ * travels with the token exactly as it does for a pasted one. Every grant
+ * shares one coordinated token per application, so none is cached per instance.
+ */
+function resolveTokenClientCredentialToken(
+  credentialId: string,
+  secret: TokenServiceAccountClientCredentialBlob,
+  stored: StoredServiceAccountSecret,
+  options?: CredentialTokenResolutionOptions
+): Promise<ServiceAccountTokenResult> {
+  const mint = getTokenClientCredentialMinter(secret.providerId)
+  if (!mint) {
+    return Promise.reject(
+      new Error(
+        `No client-credentials grant registered for service-account provider ${secret.providerId}`
+      )
+    )
+  }
+  const { clientId, clientSecret, domain } = secret
+  const authStyle = getTokenServiceAccountDescriptor(secret.providerId)?.clientCredentials
+    ?.authStyle
+  return resolveMintedServiceAccountToken(
+    credentialId,
+    async () => {
+      // The mint is shared by every coalesced caller, so no one caller's signal may cancel it.
+      const minted = await mint({ clientId, clientSecret, domain })
       return {
-        accessToken: mint.accessToken,
-        instanceUrl: mint.instanceUrl,
-        apiDomain: mint.apiDomain,
+        token: { accessToken: minted.accessToken, domain, ...(authStyle ? { authStyle } : {}) },
+        expiresInSeconds: minted.expiresInSeconds,
       }
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) {
-        clientCredentialMintFailureCache.set(cacheIdentity, {
-          error: options?.privacyMode === 'selector' ? new Error('Credential mint failed') : error,
-          secretFingerprint,
-          expiresAtMs: Date.now() + CLIENT_CREDENTIAL_MINT_FAILURE_TTL_MS,
-        })
-      }
-      throw error
-    }
-  })
-  return waitWithAbort(resolution, signal)
+    },
+    options,
+    true,
+    stored
+  )
 }
 
 interface ServiceAccountTokenOptions extends CredentialTokenResolutionOptions {
@@ -726,12 +980,34 @@ type ServiceAccountTokenResolver = (
  * generically: the stored token IS the access token.
  */
 const SERVICE_ACCOUNT_TOKEN_RESOLVERS: Record<string, ServiceAccountTokenResolver> = {
+  [AWS_SERVICE_ACCOUNT_PROVIDER_ID]: async (credentialId) => ({
+    accessToken: credentialId,
+  }),
+  [MICROSOFT_APP_SERVICE_ACCOUNT_PROVIDER_ID]: async (credentialId, options) => {
+    const { resolveMicrosoftAppCredentialToken } = await import(
+      '@/lib/credentials/microsoft-app-service-account.server'
+    )
+    return resolveMicrosoftAppCredentialToken(credentialId, options.service, options.signal)
+  },
+  [DATABRICKS_SERVICE_ACCOUNT_PROVIDER_ID]: async (credentialId, options) => {
+    const { resolveDatabricksCredentialToken } = await import(
+      '@/lib/credentials/databricks-service-account.server'
+    )
+    return resolveDatabricksCredentialToken(credentialId, options.signal)
+  },
   [ORACLE_DATABASE_SERVICE_ACCOUNT_PROVIDER_ID]: async (credentialId) => ({
     accessToken: credentialId,
   }),
   [OCI_API_KEY_SERVICE_ACCOUNT_PROVIDER_ID]: async (credentialId) => ({
     accessToken: credentialId,
   }),
+  // A saved database connection is read inside the tool operation, bound to the run's owner.
+  ...Object.fromEntries(
+    Object.values(DATABASE_CONNECTION_DESCRIPTORS).map(({ providerId }) => [
+      providerId,
+      async (credentialId: string) => ({ accessToken: credentialId }),
+    ])
+  ),
   [GITHUB_INSTALLATION_PROVIDER_ID]: async (credentialId, { githubRepositoryScope }) => {
     if (!githubRepositoryScope)
       throw new Error('GitHub installation tokens require a source repository')
@@ -766,9 +1042,29 @@ const SERVICE_ACCOUNT_TOKEN_RESOLVERS: Record<string, ServiceAccountTokenResolve
     }
     return resolveGitHubInstallationAccessToken(binding, githubRepositoryScope)
   },
-  [ATLASSIAN_SERVICE_ACCOUNT_PROVIDER_ID]: async (credentialId) => {
-    const secret = await getAtlassianServiceAccountSecret(credentialId)
-    return { accessToken: secret.apiToken, cloudId: secret.cloudId, domain: secret.domain }
+  [ATLASSIAN_SERVICE_ACCOUNT_PROVIDER_ID]: async (credentialId, options) => {
+    const stored = await readStoredServiceAccountSecret(
+      credentialId,
+      'Atlassian service account secret not found'
+    )
+    const secret = parseAtlassianServiceAccountSecret(stored.decrypted)
+    if (!('authMethod' in secret)) {
+      return { accessToken: secret.apiToken, cloudId: secret.cloudId, domain: secret.domain }
+    }
+    const { clientId, clientSecret, cloudId, domain } = secret
+    return resolveMintedServiceAccountToken(
+      credentialId,
+      async () => {
+        const minted = await mintAtlassianServiceAccountToken(clientId, clientSecret)
+        return {
+          token: { accessToken: minted.accessToken, cloudId, domain },
+          expiresInSeconds: minted.expiresInSeconds,
+        }
+      },
+      options,
+      true,
+      stored
+    )
   },
   [SLACK_CUSTOM_BOT_PROVIDER_ID]: async (credentialId) => {
     const botCredential = await getSlackBotCredential(credentialId)
@@ -779,7 +1075,7 @@ const SERVICE_ACCOUNT_TOKEN_RESOLVERS: Record<string, ServiceAccountTokenResolve
   },
   [GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID]: async (
     credentialId,
-    { scopes, impersonateEmail, privacyMode, signal }
+    { scopes, impersonateEmail, privacyMode, service, signal }
   ) => {
     if (!scopes?.length) {
       throw new Error('Scopes are required for service account credentials')
@@ -787,6 +1083,7 @@ const SERVICE_ACCOUNT_TOKEN_RESOLVERS: Record<string, ServiceAccountTokenResolve
     return {
       accessToken: await getServiceAccountToken(credentialId, scopes, impersonateEmail, {
         privacyMode,
+        service,
         signal,
       }),
     }
@@ -795,8 +1092,8 @@ const SERVICE_ACCOUNT_TOKEN_RESOLVERS: Record<string, ServiceAccountTokenResolve
 
 /**
  * Single dispatch point for turning a `service_account` credential into an
- * access token, keyed on `providerId`. Both `refreshAccessTokenIfNeeded` and the
- * `POST /api/auth/oauth/token` route go through here, so a new service-account
+ * access token, keyed on `providerId`. Both `refreshAccessTokenIfNeeded` and
+ * `resolveCredentialAccessToken` go through here, so a new service-account
  * provider is one registry entry and an unknown provider fails loudly instead
  * of silently attempting a Google JWT.
  */
@@ -807,13 +1104,36 @@ export async function resolveServiceAccountToken(
   impersonateEmail?: string,
   options?: CredentialTokenResolutionOptions
 ): Promise<ServiceAccountTokenResult> {
+  if (providerId === SNOWFLAKE_SERVICE_ACCOUNT_PROVIDER_ID) {
+    const { resolveSnowflakeCredentialToken } = await import(
+      '@/lib/credentials/snowflake-service-account.server'
+    )
+    return resolveSnowflakeCredentialToken(credentialId)
+  }
   if (providerId && isTokenServiceAccountProviderId(providerId)) {
-    const secret = await getTokenServiceAccountSecret(credentialId, providerId)
-    const descriptorAuthStyle = getTokenServiceAccountDescriptor(providerId)?.authStyle
+    const stored = await readStoredServiceAccountSecret(
+      credentialId,
+      'Token service account secret not found'
+    )
+    const parsed = parseTokenServiceAccountSecret(stored.decrypted, providerId)
+    // A credential saved before its provider gained a defaulted region or host stores none, and
+    // resolves to that default: the host it has always used.
+    const domain = parsed.domain || getTokenServiceAccountDomainDefault(providerId)
+    const secret = domain === undefined ? parsed : { ...parsed, domain }
+    if ('authMethod' in secret) {
+      return resolveTokenClientCredentialToken(credentialId, secret, stored, options)
+    }
+    const descriptor = getTokenServiceAccountDescriptor(providerId)
+    const descriptorAuthStyle = descriptor?.authStyle
     return {
       accessToken: secret.apiToken,
       domain: secret.domain,
-      ...(descriptorAuthStyle === 'x-api-token' ? { authStyle: descriptorAuthStyle } : {}),
+      providerWorkspaceId: secret.providerWorkspaceId,
+      ...(descriptor?.passwordWithUsername && secret.providerWorkspaceId
+        ? { authStyle: 'basic' as const }
+        : descriptorAuthStyle === 'x-api-token'
+          ? { authStyle: descriptorAuthStyle }
+          : {}),
     }
   }
   if (providerId && isClientCredentialAccountProviderId(providerId)) {
@@ -838,12 +1158,6 @@ export async function safeAccountInsert(
   context: { provider: string; identifier?: string }
 ): Promise<void> {
   try {
-    logger.info(`Inserting new account for provider ${context.provider}`, {
-      userId: data.userId,
-      providerId: data.providerId,
-      expiresAt: data.accessTokenExpiresAt,
-      hasRefreshToken: !!data.refreshToken,
-    })
     await db.insert(account).values(data)
     logger.info(`Created new ${context.provider} account for user`, { userId: data.userId })
   } catch (error: any) {
@@ -869,7 +1183,7 @@ async function getCredentialByAccountId(requestId: string, accountId: string, us
     .limit(1)
 
   if (!credentials.length) {
-    logger.warn(`[${requestId}] Credential not found`)
+    logger.warn('Credential not found', { requestId })
     return undefined
   }
 
@@ -881,13 +1195,15 @@ async function getCredentialByAccountId(requestId: string, accountId: string, us
 
 /**
  * Get a credential by ID and verify it belongs to the user.
+ */
+/**
+ * Get a credential by ID and verify it belongs to the user.
  *
  * Resolution order:
  * 1. Legacy `account` row by id + userId (user-owned OAuth connection).
- * 2. HubSpot shared tenants (`accountTokens.alias` — e.g. `northstar_anesthesia`) — matches legacy branch behavior.
+ * 2. HubSpot shared tenants (`accountTokens.alias`) — matches legacy branch behavior.
  * 3. Workspace `credential` row → underlying `account.id` via {@link resolveOAuthAccountId}.
  */
-
 export async function getCredential(requestId: string, credentialId: string, userId: string) {
   const directAccount = await db
     .select()
@@ -914,29 +1230,10 @@ export async function getCredential(requestId: string, credentialId: string, use
 
   const resolved = await resolveOAuthAccountId(credentialId)
   if (!resolved) {
-    logger.warn(`[${requestId}] Credential is not an OAuth credential`)
+    logger.warn('Credential is not an OAuth credential', { requestId })
     return undefined
   }
   return getCredentialByAccountId(requestId, resolved.accountId, userId)
-}
-
-interface CoalescedRefreshOptions {
-  accountId: string
-  providerId: string
-  refreshToken: string
-  /** External provider account id (`account.accountId`), used to scope Slack refreshes per installation. */
-  providerAccountId?: string | null
-  oauthConfig?: string | null
-  /** The account row's refresh token and recorded revocation, read together. */
-  chain?: RevocableChain
-  requestId?: string
-  userId?: string
-  targetTable?: 'account' | 'account_tokens'
-  /** HubSpot shared-tenant alias for per-portal OAuth app credentials. */
-  alias?: string
-  /** Owning organization of the credential's workspace, for org-scoped custom OAuth apps (e.g. Zoom). */
-  organizationId?: string
-  privacyMode?: 'selector'
 }
 
 function resolveHubSpotRefreshAlias(credential: {
@@ -946,6 +1243,24 @@ function resolveHubSpotRefreshAlias(credential: {
   if (credential.providerId !== 'hubspot') return undefined
   const alias = typeof credential.alias === 'string' ? credential.alias.trim() : ''
   return alias || undefined
+}
+
+interface CoalescedRefreshOptions {
+  accountId: string
+  providerId: string
+  refreshToken: string
+  /** External provider account id (`account.accountId`), used to scope Slack refreshes per installation. */
+  providerAccountId?: string | null
+  oauthConfig?: string | null
+  /** The account row the caller read: its tokens, recorded revocation, and version, read together. */
+  chain?: StoredOAuthTokens
+  requestId?: string
+  userId?: string
+  /** HubSpot shared-tenant alias for per-portal OAuth app credentials. */
+  alias?: string
+  /** Workspace organization, used to resolve a custom OAuth app on refresh. */
+  organizationId?: string
+  privacyMode?: 'selector'
 }
 
 const refreshRevocationColumns = {
@@ -995,6 +1310,7 @@ function isRevocationReprobeDue(chain: RevocableChain | null | undefined): boole
 type RefreshOutcome =
   | { kind: 'token'; accessToken: string }
   | { kind: 'revoked'; errorCode: string }
+  | { kind: 'egress_unavailable'; error: OutboundRoutingError }
 
 function tokenOutcome(accessToken: string | null): RefreshOutcome | null {
   return accessToken ? { kind: 'token', accessToken } : null
@@ -1032,7 +1348,7 @@ async function recordRefreshRevocation(
     .where(
       and(
         chainRowsFilter(scope.accountId, scope.slackTeamId),
-        eq(account.refreshToken, rejectedRefreshToken),
+        sealedTextEquals(account.refreshToken, rejectedRefreshToken),
         // Raw sql params skip drizzle's column mapping, so the Date is serialized explicitly;
         // truncation keeps a version read back at millisecond precision comparable. A row that
         // vanished before it could be read has no version and matches nothing anyway.
@@ -1059,6 +1375,105 @@ function isOAuthAccessTokenExpiring(
 }
 
 /**
+ * Where a provider can refresh ahead of expiry, a caller is served the stored token with this much
+ * validity left or less while a background refresh replaces it. It starts above
+ * {@link OAUTH_ACCESS_TOKEN_REFRESH_WINDOW_MS}, so a served token keeps the same headroom a caller
+ * that waits for its refresh gets: callers that resolve once and reuse the token through a long
+ * batch (the pollers) depend on it.
+ */
+const OAUTH_REFRESH_AHEAD_WINDOW_MS = 10 * 60 * 1000
+/**
+ * Spreads when credentials that expire together start refreshing ahead. Kept below the gap between
+ * the two windows so every account still refreshes ahead before callers have to wait.
+ */
+const OAUTH_REFRESH_AHEAD_JITTER_MS = 60 * 1000
+
+/**
+ * A Google refresh does not rotate the refresh token, and Microsoft does not revoke the old one
+ * when issuing a new one (learn.microsoft.com, "Refresh tokens in the Microsoft identity
+ * platform"); serving the stored access token meanwhile relies on it staying valid until expiry.
+ */
+function refreshesAheadOfExpiry(providerId: string): boolean {
+  return (
+    providerId === 'google' || providerId.startsWith('google-') || isMicrosoftProvider(providerId)
+  )
+}
+
+function refreshAheadJitterMs(accountId: string): number {
+  return (
+    createHash('sha256').update(accountId).digest().readUInt32BE(0) % OAUTH_REFRESH_AHEAD_JITTER_MS
+  )
+}
+
+/** The stored token state of one OAuth account row that decides whether it refreshes. */
+interface StoredOAuthTokens extends RevocableChain {
+  accessToken: string | null
+  accessTokenExpiresAt: Date | null
+  refreshTokenExpiresAt?: Date | null
+  updatedAt: Date
+}
+
+/**
+ * How a caller gets a usable access token from what an account row stores:
+ * - `fresh`: use the stored token (or report that none is stored).
+ * - `unrefreshable`: the stored token expired and nothing can refresh it.
+ * - `refresh-ahead`: use the still-valid stored token and refresh in the background.
+ * - `refresh-or-reuse`: wait for a refresh the token's own validity does not need, keeping the
+ *   stored token if it fails (Instagram long-lived renewal; Microsoft refresh-token aging
+ *   refreshes ahead instead).
+ * - `must-refresh`: wait for the refresh; the stored token cannot serve the request.
+ */
+type AccessTokenRefreshPlan =
+  | { kind: 'fresh' }
+  | { kind: 'unrefreshable' }
+  | { kind: 'refresh-ahead' | 'refresh-or-reuse' | 'must-refresh'; refreshToken: string }
+
+function planAccessTokenRefresh(
+  accountId: string,
+  providerId: string,
+  stored: StoredOAuthTokens,
+  now: Date
+): AccessTokenRefreshPlan {
+  const { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt } = stored
+  if (!refreshToken) {
+    return accessTokenExpiresAt && accessTokenExpiresAt <= now
+      ? { kind: 'unrefreshable' }
+      : { kind: 'fresh' }
+  }
+  if (!accessToken) return { kind: 'must-refresh', refreshToken }
+  if (accessTokenExpiresAt && isOAuthAccessTokenExpiring(accessTokenExpiresAt, providerId, now)) {
+    return { kind: 'must-refresh', refreshToken }
+  }
+  const refreshesAhead = refreshesAheadOfExpiry(providerId)
+  if (
+    refreshesAhead &&
+    accessTokenExpiresAt &&
+    accessTokenExpiresAt.getTime() - now.getTime() <=
+      OAUTH_REFRESH_AHEAD_WINDOW_MS - refreshAheadJitterMs(accountId)
+  ) {
+    return { kind: 'refresh-ahead', refreshToken }
+  }
+  /** Microsoft refresh tokens expire after 90 days without use. */
+  const refreshTokenAging =
+    isMicrosoftProvider(providerId) &&
+    refreshTokenExpiresAt != null &&
+    refreshTokenExpiresAt.getTime() <=
+      now.getTime() + PROACTIVE_REFRESH_THRESHOLD_DAYS * 24 * 60 * 60 * 1000
+  /** Instagram long-lived tokens can only be refreshed while still valid. */
+  const instagramRenewal =
+    isInstagramProvider(providerId) &&
+    shouldProactivelyRefreshInstagramToken({
+      accessTokenExpiresAt,
+      updatedAt: stored.updatedAt,
+      now,
+    })
+  if (refreshTokenAging || instagramRenewal) {
+    return { kind: refreshesAhead ? 'refresh-ahead' : 'refresh-or-reuse', refreshToken }
+  }
+  return { kind: 'fresh' }
+}
+
+/**
  * Lock budgets sized past the provider call: the lease covers
  * {@link TOKEN_REFRESH_TIMEOUT_MS} plus headroom for the account read before it and
  * the rotated write after it, so a leader still talking to a slow provider keeps its
@@ -1072,6 +1487,14 @@ function isOAuthAccessTokenExpiring(
 const REFRESH_LOCK_HEADROOM_MS = 15_000
 const REFRESH_LOCK_TTL_SEC = Math.ceil((TOKEN_REFRESH_TIMEOUT_MS + REFRESH_LOCK_HEADROOM_MS) / 1000)
 const REFRESH_FOLLOWER_MAX_WAIT_MS = REFRESH_LOCK_TTL_SEC * 1000
+/**
+ * How long callers sharing one in-process refresh wait for it: a follower's full wait, then the
+ * leader run it may take over when that wait ends with a lapsed lease (budgeted like any lease),
+ * plus headroom for the lock round trips around them; so a follower concludes on its own, and a
+ * leader hung in this process still fails its callers instead of wedging them.
+ */
+const REFRESH_SETTLE_TIMEOUT_MS =
+  REFRESH_FOLLOWER_MAX_WAIT_MS + REFRESH_LOCK_TTL_SEC * 1000 + REFRESH_LOCK_HEADROOM_MS
 
 /**
  * The raw scope one refresh coordinates on: the account row, or the installation for a Slack
@@ -1206,10 +1629,7 @@ async function readStoredChain(accountId: string): Promise<StoredChain | undefin
  * chain another writer just rotated carries one, and a token that has already expired is no
  * answer at all.
  */
-function usableStoredToken(
-  stored: Pick<StoredChain, 'accessToken' | 'accessTokenExpiresAt'>,
-  providerId: string
-): string | null {
+function usableStoredToken(stored: StoredChain, providerId: string): string | null {
   return stored.accessToken && !isOAuthAccessTokenExpiring(stored.accessTokenExpiresAt, providerId)
     ? stored.accessToken
     : null
@@ -1224,7 +1644,6 @@ async function performCoalescedRefresh({
   chain,
   requestId,
   userId,
-  targetTable = 'account',
   alias,
   organizationId,
   privacyMode,
@@ -1245,8 +1664,7 @@ async function performCoalescedRefresh({
     ...(privacyMode === 'selector' || !userId ? {} : { userId }),
     ...(privacyMode === 'selector' || !slackTeamId ? {} : { slackTeamId }),
     providerId,
-    ...(privacyMode === 'selector' ? {} : { accountId, targetTable }),
-    ...(privacyMode === 'selector' || !alias ? {} : { alias }),
+    ...(privacyMode === 'selector' ? {} : { accountId }),
   }
 
   // A recorded revocation answers without the provider until the daily re-probe; the caller logs it.
@@ -1264,279 +1682,275 @@ async function performCoalescedRefresh({
 
   const lockKey = `oauth:refresh:${scopeKey}`
 
-  const refreshPromise = coalesceLocally(lockKey, () =>
-    withLeaderLock<RefreshOutcome>({
-      key: lockKey,
-      ttlSec: REFRESH_LOCK_TTL_SEC,
-      maxWaitMs: REFRESH_FOLLOWER_MAX_WAIT_MS,
-      onLeader: async () => {
-        try {
-          /**
-           * Reread under the lock: another process may have recorded a revocation after the
-           * caller read the row, and the version guards the record against a reconnect that
-           * lands while the provider call is in flight.
-           */
-          const current = await readStoredChain(accountId)
-          const recordedMeanwhile = recordedRevocationCode(current)
-          if (recordedMeanwhile && !isRevocationReprobeDue(current)) {
-            return revokedOutcome(recordedMeanwhile)
-          }
-          let chainVersion = current?.updatedAt
-          let refreshTokenToUse = refreshToken
-          let slackChainVersion: Date | null = null
-          if (slackTeamId) {
-            const freshest = await getFreshestSlackChain(slackTeamId)
-            if (!freshest) {
-              throw new Error(
-                `No refresh-capable account row found for Slack installation ${slackTeamId}`
-              )
+  const refreshPromise = coalesceLocally(
+    lockKey,
+    () =>
+      withLeaderLock<RefreshOutcome>({
+        key: lockKey,
+        ttlSec: REFRESH_LOCK_TTL_SEC,
+        maxWaitMs: REFRESH_FOLLOWER_MAX_WAIT_MS,
+        onLeader: async () => {
+          try {
+            /**
+             * Reread under the lock: another process may have recorded a revocation or flagged the
+             * credential dead after the caller read the row (a follower taking over the lock after
+             * a failed leader released it sees only these), and the version guards the record
+             * against a reconnect that lands while the provider call is in flight.
+             */
+            const current = await readStoredChain(accountId)
+            const recordedMeanwhile = recordedRevocationCode(current)
+            if (recordedMeanwhile && !isRevocationReprobeDue(current)) {
+              return revokedOutcome(recordedMeanwhile)
             }
-            slackChainVersion = freshest.chainVersion
-            chainVersion = freshest.chainVersion
-            if (
-              freshest.accessToken &&
-              freshest.accessTokenExpiresAt &&
-              !isOAuthAccessTokenExpiring(freshest.accessTokenExpiresAt, providerId)
-            ) {
+            if (await getRecentTerminalError(scopeKey)) return null
+            /**
+             * A writer that stored a new token after the caller's read (a refresh that finished just
+             * before this one took the lock, or a reconnect) already answers it, so this refresh
+             * would only spend a provider call. The token must still clear the headroom a waiting
+             * caller is promised, and sit outside the refresh-ahead window so the next caller does
+             * not start another refresh straight away.
+             */
+            const storedSinceRead =
+              !slackTeamId &&
+              !recordedMeanwhile &&
+              current &&
+              chain &&
+              current.updatedAt > chain.updatedAt &&
+              current.accessToken !== chain.accessToken &&
+              !(
+                refreshesAheadOfExpiry(providerId) &&
+                current.accessTokenExpiresAt &&
+                current.accessTokenExpiresAt.getTime() <= Date.now() + OAUTH_REFRESH_AHEAD_WINDOW_MS
+              )
+                ? usableStoredToken(current, providerId)
+                : null
+            if (storedSinceRead) {
+              logger.info('Using the token stored since this caller read the account', logContext)
+              return tokenOutcome(storedSinceRead)
+            }
+            let chainVersion = current?.updatedAt
+            let refreshTokenToUse = refreshToken
+            let slackChainVersion: Date | null = null
+            if (slackTeamId) {
+              const freshest = await getFreshestSlackChain(slackTeamId)
+              if (!freshest) {
+                throw new Error(
+                  `No refresh-capable account row found for Slack installation ${slackTeamId}`
+                )
+              }
+              slackChainVersion = freshest.chainVersion
+              chainVersion = freshest.chainVersion
+              if (
+                freshest.accessToken &&
+                freshest.accessTokenExpiresAt &&
+                !isOAuthAccessTokenExpiring(freshest.accessTokenExpiresAt, providerId)
+              ) {
+                await fanOutSlackTokenChain(
+                  slackTeamId,
+                  {
+                    accessToken: freshest.accessToken,
+                    refreshToken: freshest.refreshToken,
+                    accessTokenExpiresAt: freshest.accessTokenExpiresAt,
+                  },
+                  { ifChainUnchangedSince: freshest.chainVersion }
+                )
+                logger.info('Reused freshest Slack installation token', logContext)
+                return tokenOutcome(freshest.accessToken)
+              }
+              refreshTokenToUse = freshest.refreshToken
+            }
+
+            let quickBooksClientConfig
+            if (providerId === 'quickbooks') {
+              if (!oauthConfig) {
+                throw new Error('QuickBooks OAuth client configuration is missing')
+              }
+              quickBooksClientConfig = await decryptQuickBooksOAuthClientConfig(oauthConfig)
+            }
+            const result = quickBooksClientConfig
+              ? await refreshOAuthToken(providerId, refreshTokenToUse, quickBooksClientConfig)
+              : await refreshOAuthToken(providerId, refreshTokenToUse, alias, organizationId)
+
+            if (!result.ok) {
+              const { errorCode } = result
+              const revoked = isCredentialRevocationError(errorCode, providerId)
+              if (!revoked) {
+                logger.error('Failed to refresh token', {
+                  ...logContext,
+                  errorCode,
+                  message: result.message,
+                })
+              }
+              const chainScope = { accountId, slackTeamId }
+              if (errorCode && isTerminalRefreshError(errorCode, providerId)) {
+                // A refresh that lost a race with a concurrent connect or a newer
+                // rotation fails with a revoked/rotated-out token even though the
+                // account just got a live chain — recording it then would take
+                // down a healthy credential.
+                if (
+                  slackChainVersion &&
+                  (await hasSlackChainMoved(slackTeamId!, slackChainVersion))
+                ) {
+                  logger.info('Skipping dead flag: Slack chain moved during refresh', logContext)
+                  return null
+                }
+                if (!slackTeamId) {
+                  const stored = await readStoredChain(accountId)
+                  if (stored && stored.refreshToken !== refreshToken) {
+                    logger.info('Skipping dead flag: chain moved during refresh', logContext)
+                    return tokenOutcome(usableStoredToken(stored, providerId))
+                  }
+                }
+                if (!revoked) {
+                  await markCredentialDead(scopeKey, errorCode)
+                  return null
+                }
+                if (
+                  !(await recordRefreshRevocation(
+                    chainScope,
+                    refreshTokenToUse,
+                    errorCode,
+                    chainVersion
+                  ))
+                ) {
+                  logger.info('Skipping revocation record: chain moved during refresh', logContext)
+                  return null
+                }
+                // Logged once per rejection; later runs short-circuited by the record stay silent.
+                logger.warn('Provider revoked the refresh token; recorded until reconnect', {
+                  ...logContext,
+                  errorCode,
+                })
+                return revokedOutcome(errorCode)
+              }
+              // A re-probe that fails for a passing reason keeps the revocation, unless the chain moved.
+              const stillRevoked =
+                recordedCode !== null &&
+                (await recordRefreshRevocation(
+                  chainScope,
+                  refreshTokenToUse,
+                  recordedCode,
+                  chainVersion
+                ))
+              return stillRevoked ? revokedOutcome(recordedCode) : null
+            }
+
+            const accessTokenExpiresAt = new Date(Date.now() + result.expiresIn * 1000)
+
+            if (slackTeamId) {
               await fanOutSlackTokenChain(
                 slackTeamId,
                 {
-                  accessToken: freshest.accessToken,
-                  refreshToken: freshest.refreshToken,
-                  accessTokenExpiresAt: freshest.accessTokenExpiresAt,
+                  accessToken: result.accessToken,
+                  refreshToken: result.refreshToken || refreshTokenToUse,
+                  accessTokenExpiresAt,
                 },
-                { ifChainUnchangedSince: freshest.chainVersion }
+                { ifChainUnchangedSince: slackChainVersion ?? undefined, freshlyIssued: true }
               )
-              logger.info('Reused freshest Slack installation token', logContext)
-              return tokenOutcome(freshest.accessToken)
-            }
-            refreshTokenToUse = freshest.refreshToken
-          }
-
-          let quickBooksClientConfig
-          if (providerId === 'quickbooks') {
-            if (!oauthConfig) {
-              throw new Error('QuickBooks OAuth client configuration is missing')
-            }
-            quickBooksClientConfig = await decryptQuickBooksOAuthClientConfig(oauthConfig)
-          }
-          const result = await refreshOAuthToken(
-            providerId,
-            refreshTokenToUse,
-            quickBooksClientConfig ?? alias,
-            organizationId,
-            getOrganizationOAuthApp
-          )
-
-          if (!result.ok) {
-            const { errorCode } = result
-            const revoked = isCredentialRevocationError(errorCode, providerId)
-            if (!revoked) {
-              logger.error('Failed to refresh token', {
-                ...logContext,
-                errorCode,
-                message: result.message,
-              })
-            }
-            const chainScope = { accountId, slackTeamId }
-            if (errorCode && isTerminalRefreshError(errorCode, providerId)) {
-              // A refresh that lost a race with a concurrent connect or a newer
-              // rotation fails with a revoked/rotated-out token even though the
-              // account just got a live chain — recording it then would take
-              // down a healthy credential.
-              if (
-                slackChainVersion &&
-                (await hasSlackChainMoved(slackTeamId!, slackChainVersion))
-              ) {
-                logger.info('Skipping dead flag: Slack chain moved during refresh', logContext)
-                return null
-              }
-              if (!slackTeamId) {
-                const stored = await readStoredChain(accountId)
-                if (stored && stored.refreshToken !== refreshToken) {
-                  logger.info('Skipping dead flag: chain moved during refresh', logContext)
-                  return tokenOutcome(usableStoredToken(stored, providerId))
-                }
-              }
-              if (!revoked) {
-                await markCredentialDead(scopeKey, errorCode)
-                return null
-              }
-              if (
-                !(await recordRefreshRevocation(
-                  chainScope,
-                  refreshTokenToUse,
-                  errorCode,
-                  chainVersion
-                ))
-              ) {
-                logger.info('Skipping revocation record: chain moved during refresh', logContext)
-                return null
-              }
-              // Logged once per rejection; later runs short-circuited by the record stay silent.
-              logger.warn('Provider revoked the refresh token; recorded until reconnect', {
-                ...logContext,
-                errorCode,
-              })
-              return revokedOutcome(errorCode)
-            }
-            // A re-probe that fails for a passing reason keeps the revocation, unless the chain moved.
-            const stillRevoked =
-              recordedCode !== null &&
-              (await recordRefreshRevocation(
-                chainScope,
-                refreshTokenToUse,
-                recordedCode,
-                chainVersion
-              ))
-            return stillRevoked ? revokedOutcome(recordedCode) : null
-          }
-
-          const accessTokenExpiresAt = new Date(Date.now() + result.expiresIn * 1000)
-
-          if (slackTeamId) {
-            await fanOutSlackTokenChain(
-              slackTeamId,
-              {
+            } else {
+              const updateData: Record<string, unknown> = {
                 accessToken: result.accessToken,
-                refreshToken: result.refreshToken || refreshTokenToUse,
                 accessTokenExpiresAt,
-              },
-              { ifChainUnchangedSince: slackChainVersion ?? undefined, freshlyIssued: true }
-            )
-          } else {
-            const updateData: Record<string, unknown> = {
-              accessToken: result.accessToken,
-              accessTokenExpiresAt,
-              ...CLEARED_REFRESH_REVOCATION,
-              updatedAt: new Date(),
-            }
-            if (result.refreshToken && result.refreshToken !== refreshToken) {
-              updateData.refreshToken = result.refreshToken
-            }
-            if (isMicrosoftProvider(providerId)) {
-              updateData.refreshTokenExpiresAt = getMicrosoftRefreshTokenExpiry()
-            }
-            if (result.refreshTokenExpiresIn) {
-              updateData.refreshTokenExpiresAt = new Date(
-                Date.now() + result.refreshTokenExpiresIn * 1000
-              )
-            }
-
-            /**
-             * The chain is rotated only from the refresh token this refresh started from.
-             * A lease is not mutual exclusion: it can expire under a slow provider or a
-             * paused process while the leader is still running, and an unconditional
-             * write would then let this refresh overwrite a newer rotation with a chain
-             * the provider has already retired, which the next refresh pays for as
-             * `invalid_grant` and, under reuse detection, as a revoked grant. When no row
-             * matches, another writer rotated first: its chain is the live one, so this
-             * caller uses what is stored and never retries the provider. Shared HubSpot
-             * portal tokens live in `account_tokens` and follow the same rule.
-             */
-            const rotated =
-              targetTable === 'account_tokens'
-                ? await db
-                    .update(accountTokens)
-                    .set(updateData)
-                    .where(
-                      and(
-                        eq(accountTokens.id, accountId),
-                        eq(accountTokens.refreshToken, refreshToken)
-                      )
-                    )
-                    .returning({ id: accountTokens.id })
-                : await db
-                    .update(account)
-                    .set(updateData)
-                    .where(and(eq(account.id, accountId), eq(account.refreshToken, refreshToken)))
-                    .returning({ id: account.id })
-            if (rotated.length === 0) {
-              const stored =
-                targetTable === 'account_tokens'
-                  ? (
-                      await db
-                        .select({
-                          accessToken: accountTokens.accessToken,
-                          accessTokenExpiresAt: accountTokens.accessTokenExpiresAt,
-                          refreshToken: accountTokens.refreshToken,
-                        })
-                        .from(accountTokens)
-                        .where(eq(accountTokens.id, accountId))
-                        .limit(1)
-                    )[0]
-                  : await readStoredChain(accountId)
-              if (!stored) {
-                logger.warn('Rotation write found no account; the credential is gone', logContext)
-                return null
+                ...CLEARED_REFRESH_REVOCATION,
+                updatedAt: new Date(),
               }
-              logger.warn(
-                'Rotation write lost to a newer chain; using the stored token',
-                logContext
-              )
-              return tokenOutcome(usableStoredToken(stored, providerId))
-            }
-          }
+              if (result.refreshToken && result.refreshToken !== refreshToken) {
+                updateData.refreshToken = result.refreshToken
+              }
+              if (isMicrosoftProvider(providerId)) {
+                updateData.refreshTokenExpiresAt = getMicrosoftRefreshTokenExpiry()
+              }
+              if (result.refreshTokenExpiresIn) {
+                updateData.refreshTokenExpiresAt = new Date(
+                  Date.now() + result.refreshTokenExpiresIn * 1000
+                )
+              }
 
-          logger.info('Successfully refreshed access token', logContext)
-          return { kind: 'token', accessToken: result.accessToken }
-        } catch (error) {
-          logger.error('Refresh failed inside leader path', {
-            ...logContext,
-            ...(privacyMode === 'selector' ? {} : { error: toError(error).message }),
-          })
-          return revokedOutcome(recordedCode)
-        }
-      },
-      onFollower: async () => {
-        try {
-          const [row] =
-            targetTable === 'account_tokens'
-              ? await db
-                  .select({
-                    accessToken: accountTokens.accessToken,
-                    accessTokenExpiresAt: accountTokens.accessTokenExpiresAt,
-                    refreshToken: accountTokens.refreshToken,
-                    refreshRevokedAt: sql<Date | null>`NULL`.as('refresh_revoked_at'),
-                    refreshRevokedCode: sql<string | null>`NULL`.as('refresh_revoked_code'),
-                    refreshRevokedTokenHash: sql<string | null>`NULL`.as(
-                      'refresh_revoked_token_hash'
-                    ),
-                  })
-                  .from(accountTokens)
-                  .where(eq(accountTokens.id, accountId))
-                  .limit(1)
-              : await db
-                  .select({
-                    accessToken: account.accessToken,
-                    accessTokenExpiresAt: account.accessTokenExpiresAt,
-                    refreshToken: account.refreshToken,
-                    ...refreshRevocationColumns,
-                  })
-                  .from(account)
-                  .where(eq(account.id, accountId))
-                  .limit(1)
-          if (
-            row?.accessToken &&
-            row.accessTokenExpiresAt &&
-            !isOAuthAccessTokenExpiring(row.accessTokenExpiresAt, providerId)
-          ) {
-            logger.info('Got fresh access token from coalesced refresh', logContext)
-            return { kind: 'token', accessToken: row.accessToken }
+              /**
+               * The chain is rotated only from the refresh token this refresh started from.
+               * A lease is not mutual exclusion: it can expire under a slow provider or a
+               * paused process while the leader is still running, and an unconditional
+               * write would then let this refresh overwrite a newer rotation with a chain
+               * the provider has already retired, which the next refresh pays for as
+               * `invalid_grant` and, under reuse detection, as a revoked grant. When no row
+               * matches, another writer rotated first: its chain is the live one, so this
+               * caller uses what is stored and never retries the provider.
+               */
+              const rotated = await db
+                .update(account)
+                .set(updateData)
+                .where(
+                  and(
+                    eq(account.id, accountId),
+                    sealedTextEquals(account.refreshToken, refreshToken)
+                  )
+                )
+                .returning({ id: account.id })
+              if (rotated.length === 0) {
+                const stored = await readStoredChain(accountId)
+                if (!stored) {
+                  logger.warn('Rotation write found no account; the credential is gone', logContext)
+                  return null
+                }
+                logger.warn(
+                  'Rotation write lost to a newer chain; using the stored token',
+                  logContext
+                )
+                return tokenOutcome(usableStoredToken(stored, providerId))
+              }
+            }
+
+            logger.info('Successfully refreshed access token', logContext)
+            return { kind: 'token', accessToken: result.accessToken }
+          } catch (error) {
+            if (error instanceof OutboundRoutingError) {
+              logger.warn('Egress route unavailable for token refresh', {
+                ...logContext,
+                code: error.code,
+              })
+              return { kind: 'egress_unavailable', error }
+            }
+            logger.error('Refresh failed inside leader path', {
+              ...logContext,
+              ...(privacyMode === 'selector' ? {} : { error: toError(error).message }),
+            })
+            return revokedOutcome(recordedCode)
           }
-          const revokedByLeader = recordedRevocationCode(row)
-          return revokedByLeader && !isRevocationReprobeDue(row)
-            ? revokedOutcome(revokedByLeader)
-            : null
-        } catch (error) {
-          logger.warn('Follower DB read failed during refresh poll', {
-            ...logContext,
-            ...(privacyMode === 'selector' ? {} : { error: toError(error).message }),
-          })
-          return null
-        }
-      },
-    })
+        },
+        onFollower: async () => {
+          try {
+            const [row] = await db
+              .select({
+                accessToken: account.accessToken,
+                accessTokenExpiresAt: account.accessTokenExpiresAt,
+                refreshToken: account.refreshToken,
+                ...refreshRevocationColumns,
+              })
+              .from(account)
+              .where(eq(account.id, accountId))
+              .limit(1)
+            if (
+              row?.accessToken &&
+              row.accessTokenExpiresAt &&
+              !isOAuthAccessTokenExpiring(row.accessTokenExpiresAt, providerId)
+            ) {
+              logger.info('Got fresh access token from coalesced refresh', logContext)
+              return { kind: 'token', accessToken: row.accessToken }
+            }
+            const revokedByLeader = recordedRevocationCode(row)
+            return revokedByLeader && !isRevocationReprobeDue(row)
+              ? revokedOutcome(revokedByLeader)
+              : null
+          } catch (error) {
+            logger.warn('Follower DB read failed during refresh poll', {
+              ...logContext,
+              ...(privacyMode === 'selector' ? {} : { error: toError(error).message }),
+            })
+            return null
+          }
+        },
+      }),
+    REFRESH_SETTLE_TIMEOUT_MS
   )
 
   try {
@@ -1550,6 +1964,66 @@ async function performCoalescedRefresh({
   }
 }
 
+/** Starts a refresh ahead of expiry; callers in the window share it through the refresh's own single-flight. */
+function refreshInBackground(options: CoalescedRefreshOptions): void {
+  logger.debug('Refreshing ahead of expiry; using the still-valid access token', {
+    requestId: options.requestId,
+  })
+  // The refresh settles and logs its own failures; this catches only a setup error before it starts.
+  performCoalescedRefresh(options).catch((error: unknown) => {
+    logger.error('Background token refresh failed to start', {
+      providerId: options.providerId,
+      ...(options.privacyMode === 'selector' ? {} : { error: toError(error).message }),
+    })
+  })
+}
+
+type StoredAccessTokenResult =
+  | { kind: 'unrefreshable' }
+  | { kind: 'token'; accessToken: string | null; refreshed: boolean }
+  | { kind: 'failed'; outcome: RefreshOutcome | null }
+
+/**
+ * The access token a caller can use now from what an account row stores, refreshing as
+ * {@link planAccessTokenRefresh} decides. A refresh ahead of expiry runs detached on stored data
+ * alone, never the caller's signal, so it outlives the request; if the process exits first, the
+ * lock lease lapses and the next caller refreshes. `signal` stops only this caller's wait on a
+ * refresh, which keeps running for every caller sharing it.
+ */
+async function resolveStoredAccessToken(
+  stored: StoredOAuthTokens,
+  refresh: Omit<CoalescedRefreshOptions, 'refreshToken' | 'chain'>,
+  signal?: AbortSignal
+): Promise<StoredAccessTokenResult> {
+  const plan = planAccessTokenRefresh(refresh.accountId, refresh.providerId, stored, new Date())
+  if (plan.kind === 'unrefreshable') return { kind: 'unrefreshable' }
+  if (plan.kind === 'fresh') {
+    return { kind: 'token', accessToken: stored.accessToken, refreshed: false }
+  }
+  const options: CoalescedRefreshOptions = {
+    ...refresh,
+    refreshToken: plan.refreshToken,
+    chain: stored,
+  }
+  if (plan.kind === 'refresh-ahead') {
+    refreshInBackground(options)
+    return { kind: 'token', accessToken: stored.accessToken, refreshed: false }
+  }
+  const fresh = await waitWithAbort(performCoalescedRefresh(options), signal)
+  if (fresh?.kind === 'token') {
+    return { kind: 'token', accessToken: fresh.accessToken, refreshed: true }
+  }
+  if (plan.kind === 'refresh-or-reuse' && stored.accessToken) {
+    logger.info('Refresh unavailable; reusing still-valid access token', {
+      requestId: refresh.requestId,
+    })
+    return { kind: 'token', accessToken: stored.accessToken, refreshed: false }
+  }
+  // Sim's egress route is down: every caller surfaces it, never a missing or revoked token.
+  if (fresh?.kind === 'egress_unavailable') throw fresh.error
+  return { kind: 'failed', outcome: fresh }
+}
+
 export async function getOAuthToken(userId: string, providerId: string): Promise<string | null> {
   const connections = await db
     .select({
@@ -1558,6 +2032,7 @@ export async function getOAuthToken(userId: string, providerId: string): Promise
       accessToken: account.accessToken,
       refreshToken: account.refreshToken,
       accessTokenExpiresAt: account.accessTokenExpiresAt,
+      refreshTokenExpiresAt: account.refreshTokenExpiresAt,
       idToken: account.idToken,
       scope: account.scope,
       updatedAt: account.updatedAt,
@@ -1569,94 +2044,34 @@ export async function getOAuthToken(userId: string, providerId: string): Promise
     .orderBy(desc(account.updatedAt))
     .limit(1)
 
-  let credential
-  let sourceTable: 'account' | 'account_tokens' = 'account'
-
-  if (connections.length > 0) {
-    credential = connections[0]
-  } else if (providerId === 'hubspot') {
-    // For HubSpot, fallback to checking accountTokens if no user-specific connection found
-    const manualConnections = await db
-      .select({
-        id: accountTokens.id,
-        accessToken: accountTokens.accessToken,
-        refreshToken: accountTokens.refreshToken,
-        accessTokenExpiresAt: accountTokens.accessTokenExpiresAt,
-        idToken: sql<string | null>`NULL`.as('id_token'),
-        alias: accountTokens.alias,
-        updatedAt: accountTokens.updatedAt,
-        providerAccountId: sql<string | null>`NULL`.as('provider_account_id'),
-        oauthConfig: sql<string | null>`NULL`.as('oauth_config'),
-        refreshRevokedAt: sql<Date | null>`NULL`.as('refresh_revoked_at'),
-        refreshRevokedCode: sql<string | null>`NULL`.as('refresh_revoked_code'),
-        refreshRevokedTokenHash: sql<string | null>`NULL`.as('refresh_revoked_token_hash'),
-      })
-      .from(accountTokens)
-      .where(eq(accountTokens.providerId, providerId))
-      .orderBy(desc(accountTokens.updatedAt))
-      .limit(1)
-
-    if (manualConnections.length > 0) {
-      credential = manualConnections[0]
-      sourceTable = 'account_tokens'
-    }
-  }
-
-  if (!credential) {
+  if (connections.length === 0) {
     logger.warn(`No OAuth token found for user ${userId}, provider ${providerId}`)
     return null
   }
 
-  const now = new Date()
-  const tokenExpiry = credential.accessTokenExpiresAt
-  if (!credential.refreshToken && tokenExpiry && tokenExpiry <= now) {
+  const credential = connections[0]
+  const result = await resolveStoredAccessToken(credential, {
+    accountId: credential.id,
+    providerId,
+    providerAccountId: credential.providerAccountId,
+    oauthConfig: credential.oauthConfig,
+    userId,
+  })
+  if (result.kind === 'unrefreshable') {
     logger.warn('OAuth access token expired and cannot be refreshed; reconnect the account')
     return null
   }
-  const accessTokenNeedsRefresh =
-    !!credential.refreshToken &&
-    (!credential.accessToken || isOAuthAccessTokenExpiring(tokenExpiry, providerId, now))
-  const instagramNeedsProactiveRefresh =
-    !!credential.refreshToken &&
-    isInstagramProvider(providerId) &&
-    shouldProactivelyRefreshInstagramToken({
-      accessTokenExpiresAt: credential.accessTokenExpiresAt,
-      updatedAt: credential.updatedAt,
-      now,
-    })
-
-  if (accessTokenNeedsRefresh || instagramNeedsProactiveRefresh) {
-    logger.info(`Refreshing OAuth token for user ${userId}, provider ${providerId}`)
-    const fresh = await performCoalescedRefresh({
-      accountId: credential.id,
-      providerId,
-      refreshToken: credential.refreshToken!,
-      providerAccountId: credential.providerAccountId,
-      oauthConfig: credential.oauthConfig,
-      chain: credential,
-      userId,
-      targetTable: sourceTable,
-      alias: resolveHubSpotRefreshAlias({
-        providerId,
-        alias: 'alias' in credential ? credential.alias : null,
-      }),
-    })
-    if (fresh?.kind === 'token') return fresh.accessToken
-    if (!accessTokenNeedsRefresh && credential.accessToken) {
-      return credential.accessToken
-    }
-    return null
-  }
-
-  if (!credential.accessToken) {
+  if (result.kind === 'failed') return null
+  if (!result.accessToken) {
     logger.warn(
       `Access token is null and no refresh attempted or available for user ${userId}, provider ${providerId}`
     )
     return null
   }
-
-  logger.info(`Found valid OAuth token for user ${userId}, provider ${providerId}`)
-  return credential.accessToken
+  if (!result.refreshed) {
+    logger.info(`Found valid OAuth token for user ${userId}, provider ${providerId}`)
+  }
+  return result.accessToken
 }
 
 /**
@@ -1682,7 +2097,7 @@ export async function resolveCredentialTokenBundle(
   }
 
   if (resolved.credentialType === 'service_account' && resolved.credentialId) {
-    logger.info(`[${requestId}] Using service account token for credential`)
+    logger.info('Using service account token for credential', { requestId })
     return resolveServiceAccountToken(
       resolved.credentialId,
       resolved.providerId,
@@ -1699,81 +2114,31 @@ export async function resolveCredentialTokenBundle(
     return null
   }
 
-  const accessTokenExpiresAt = credential.accessTokenExpiresAt
-  const refreshTokenExpiresAt = credential.refreshTokenExpiresAt
-  const now = new Date()
-
-  if (!credential.refreshToken && accessTokenExpiresAt && accessTokenExpiresAt <= now) {
+  const result = await resolveStoredAccessToken(
+    credential,
+    {
+      accountId: credential.resolvedCredentialId,
+      providerId: credential.providerId,
+      providerAccountId: credential.accountId,
+      oauthConfig: credential.oauthConfig,
+      requestId,
+      userId: credential.userId,
+      privacyMode: options?.privacyMode,
+    },
+    options?.signal
+  )
+  if (result.kind === 'unrefreshable') {
     logger.warn('OAuth access token expired and cannot be refreshed; reconnect the account')
     return null
   }
-
-  const accessTokenNeedsRefresh =
-    !!credential.refreshToken &&
-    (!credential.accessToken ||
-      isOAuthAccessTokenExpiring(accessTokenExpiresAt, credential.providerId, now))
-
-  // Check if we should proactively refresh to prevent refresh token expiry
-  // This applies to Microsoft providers whose refresh tokens expire after 90 days of inactivity
-  const proactiveRefreshThreshold = new Date(
-    now.getTime() + PROACTIVE_REFRESH_THRESHOLD_DAYS * 24 * 60 * 60 * 1000
-  )
-  const refreshTokenNeedsProactiveRefresh =
-    !!credential.refreshToken &&
-    isMicrosoftProvider(credential.providerId) &&
-    refreshTokenExpiresAt &&
-    refreshTokenExpiresAt <= proactiveRefreshThreshold
-
-  // Instagram long-lived tokens can only be refreshed while still valid.
-  const instagramNeedsProactiveRefresh =
-    !!credential.refreshToken &&
-    isInstagramProvider(credential.providerId) &&
-    shouldProactivelyRefreshInstagramToken({
-      accessTokenExpiresAt,
-      updatedAt: credential.updatedAt,
-      now,
-    })
-
-  const shouldRefresh =
-    accessTokenNeedsRefresh || refreshTokenNeedsProactiveRefresh || instagramNeedsProactiveRefresh
-
-  const accessToken = credential.accessToken
-
-  if (shouldRefresh) {
-    const resolvedCredentialId =
-      (credential as { resolvedCredentialId?: string }).resolvedCredentialId ?? credentialId
-
-    const fresh = await performCoalescedRefresh({
-      accountId: resolvedCredentialId,
-      providerId: credential.providerId,
-      refreshToken: credential.refreshToken!,
-      providerAccountId: credential.accountId,
-      oauthConfig: credential.oauthConfig,
-      chain: credential,
-      requestId,
-      userId: credential.userId,
-      alias: resolveHubSpotRefreshAlias(credential),
-      organizationId: resolved.organizationId,
-      privacyMode: options?.privacyMode,
-    })
-    if (fresh?.kind === 'token') return { accessToken: fresh.accessToken }
-
-    // If refresh was only triggered proactively (Microsoft refresh-token aging /
-    // Instagram long-lived nearing expiry), the still-valid access token is fine.
-    if (!accessTokenNeedsRefresh && accessToken) {
-      logger.info(`[${requestId}] Refresh unavailable; reusing still-valid access token`)
-      return { accessToken }
-    }
-    return null
-  }
-  if (!accessToken) {
+  if (result.kind === 'failed') return null
+  if (!result.accessToken) {
     // We have no access token and either no refresh token or not eligible to refresh
-    logger.error(`[${requestId}] Missing access token for credential`)
+    logger.error('Missing access token for credential', { requestId })
     return null
   }
-
-  logger.info(`[${requestId}] Access token is valid for credential`)
-  return { accessToken }
+  if (!result.refreshed) logger.debug('Access token is valid for credential', { requestId })
+  return { accessToken: result.accessToken }
 }
 
 /**
@@ -1806,10 +2171,52 @@ export async function refreshAccessTokenIfNeeded(
 }
 
 /**
- * Resolves the organization that owns `workspaceId`, for threading into
- * org-scoped custom OAuth app lookups (see `apps/sim/lib/oauth/custom-apps.ts`)
- * during token refresh.
+ * Enhanced version that returns additional information about the refresh operation
  */
+export async function refreshTokenIfNeeded(
+  requestId: string,
+  credential: any,
+  credentialId: string,
+  organizationId?: string
+): Promise<{ accessToken: string; refreshed: boolean }> {
+  // Arena shared HubSpot portals live in account_tokens — handled outside the
+  // upstream account refresh path to keep sync conflicts small.
+  const sharedPortal = await refreshHubSpotSharedPortalIfNeeded(credential, {
+    requestId,
+    organizationId,
+  })
+  if (sharedPortal) return sharedPortal
+
+  const result = await resolveStoredAccessToken(credential, {
+    accountId: credential.resolvedCredentialId ?? credentialId,
+    providerId: credential.providerId,
+    providerAccountId: credential.accountId,
+    oauthConfig: credential.oauthConfig,
+    requestId,
+    userId: credential.userId,
+    alias: resolveHubSpotRefreshAlias(credential),
+    organizationId,
+  })
+  if (result.kind === 'unrefreshable') {
+    throw new Error('OAuth access token expired and cannot be refreshed; reconnect the account')
+  }
+  if (result.kind === 'token') {
+    if (!result.refreshed) logger.debug('Access token is valid', { requestId })
+    /** A row storing neither token returns its empty token as before; callers decide how to fail. */
+    return {
+      accessToken: result.accessToken ?? credential.accessToken,
+      refreshed: result.refreshed,
+    }
+  }
+  if (result.outcome?.kind === 'revoked') {
+    throw new CredentialRevokedError(
+      `The ${credential.providerId} credential was revoked by the provider (${result.outcome.errorCode}). Reconnect it to continue.`,
+      { providerId: credential.providerId, errorCode: result.outcome.errorCode }
+    )
+  }
+  throw new Error('Failed to refresh token')
+}
+
 export async function getOrganizationIdForWorkspace(
   workspaceId: string | null | undefined
 ): Promise<string | undefined> {
@@ -1820,150 +2227,4 @@ export async function getOrganizationIdForWorkspace(
     .where(eq(workspace.id, workspaceId))
     .limit(1)
   return ws?.organizationId ?? undefined
-}
-
-/**
- * Enhanced version that returns additional information about the refresh operation
- */
-export async function refreshTokenIfNeeded(
-  requestId: string,
-  credential: any,
-  credentialId: string,
-  organizationId?: string
-): Promise<{ accessToken: string; refreshed: boolean }> {
-  const accessTokenExpiresAt = credential.accessTokenExpiresAt
-  const refreshTokenExpiresAt = credential.refreshTokenExpiresAt
-  const now = new Date()
-
-  // Check if credential was just created (within last 5 seconds) - might indicate race condition
-  const createdAt = credential.createdAt
-  const isRecentlyCreated = createdAt && new Date(createdAt).getTime() > now.getTime() - 5000
-
-  // If accessToken is missing but credential was just created, retry fetching from DB before attempting refresh.
-  // This avoids immediately calling the provider refresh endpoint while the OAuth callback write is still committing.
-  if (!credential.accessToken && isRecentlyCreated) {
-    logger.info(
-      `[${requestId}] Access token missing for recently created credential, retrying fetch from DB`
-    )
-    await sleep(500)
-    const retryCredential = await getCredential(requestId, credentialId, credential.userId)
-    if (retryCredential?.accessToken) {
-      logger.info(`[${requestId}] Found access token on retry`)
-      return { accessToken: retryCredential.accessToken, refreshed: false }
-    }
-  }
-
-  // If refreshToken is missing but credential was just created, retry fetching from DB
-  // This handles race condition where OAuth callback hasn't fully persisted tokens yet
-  if (!credential.refreshToken && isRecentlyCreated) {
-    logger.info(
-      `[${requestId}] Refresh token missing for recently created credential, retrying fetch from DB`
-    )
-    await sleep(500)
-    const retryCredential = await getCredential(requestId, credentialId, credential.userId)
-    if (retryCredential?.refreshToken) {
-      logger.info(`[${requestId}] Found refresh token on retry`)
-      credential = retryCredential
-    } else {
-      logger.warn(
-        `[${requestId}] Refresh token still missing after retry, credential may not be fully initialized`
-      )
-      if (credential.accessToken) {
-        logger.info(`[${requestId}] Using existing access token without refresh capability`)
-        return { accessToken: credential.accessToken, refreshed: false }
-      }
-      throw new Error(
-        'Credential not fully initialized: missing both access token and refresh token'
-      )
-    }
-  }
-
-  if (!credential.refreshToken && accessTokenExpiresAt && accessTokenExpiresAt <= now) {
-    throw new Error('OAuth access token expired and cannot be refreshed; reconnect the account')
-  }
-
-  const accessTokenNeedsRefresh =
-    !!credential.refreshToken &&
-    (!credential.accessToken ||
-      isOAuthAccessTokenExpiring(accessTokenExpiresAt, credential.providerId, now))
-
-  // Check if we should proactively refresh to prevent refresh token expiry
-  // This applies to Microsoft providers whose refresh tokens expire after 90 days of inactivity
-  const proactiveRefreshThreshold = new Date(
-    now.getTime() + PROACTIVE_REFRESH_THRESHOLD_DAYS * 24 * 60 * 60 * 1000
-  )
-  const refreshTokenNeedsProactiveRefresh =
-    !!credential.refreshToken &&
-    isMicrosoftProvider(credential.providerId) &&
-    refreshTokenExpiresAt &&
-    refreshTokenExpiresAt <= proactiveRefreshThreshold
-
-  // Instagram long-lived tokens can only be refreshed while still valid.
-  const instagramNeedsProactiveRefresh =
-    !!credential.refreshToken &&
-    isInstagramProvider(credential.providerId) &&
-    shouldProactivelyRefreshInstagramToken({
-      accessTokenExpiresAt,
-      updatedAt: credential.updatedAt,
-      now,
-    })
-
-  const shouldRefresh =
-    accessTokenNeedsRefresh || refreshTokenNeedsProactiveRefresh || instagramNeedsProactiveRefresh
-
-  // If token appears valid and present, return it directly
-  if (!shouldRefresh) {
-    logger.info(`[${requestId}] Access token is valid`)
-    return { accessToken: credential.accessToken, refreshed: false }
-  }
-
-  if (!credential.refreshToken) {
-    logger.warn(`[${requestId}] Cannot refresh: refresh token is missing`)
-    if (credential.accessToken) {
-      logger.info(`[${requestId}] Using existing access token without refresh capability`)
-      return { accessToken: credential.accessToken, refreshed: false }
-    }
-    throw new Error(
-      'Cannot refresh token: refresh token is missing and access token is not available'
-    )
-  }
-
-  // `account_tokens` only ever holds shared HubSpot portal tokens, so no other
-  // provider can live outside `account` — skip the probe for them.
-  let targetTable: 'account' | 'account_tokens' = 'account'
-  if (credential.providerId === 'hubspot') {
-    const [inAccountTokens] = await db
-      .select({ id: accountTokens.id })
-      .from(accountTokens)
-      .where(eq(accountTokens.id, credential.id))
-      .limit(1)
-    if (inAccountTokens) targetTable = 'account_tokens'
-  }
-
-  const fresh = await performCoalescedRefresh({
-    accountId: credential.id,
-    providerId: credential.providerId,
-    refreshToken: credential.refreshToken!,
-    providerAccountId: credential.accountId,
-    oauthConfig: credential.oauthConfig,
-    chain: credential,
-    requestId,
-    userId: credential.userId,
-    targetTable,
-    alias: resolveHubSpotRefreshAlias(credential),
-    organizationId,
-  })
-  if (fresh?.kind === 'token') return { accessToken: fresh.accessToken, refreshed: true }
-
-  if (!accessTokenNeedsRefresh && credential.accessToken) {
-    logger.info(`[${requestId}] Proactive refresh failed but access token still valid`)
-    return { accessToken: credential.accessToken, refreshed: false }
-  }
-  if (fresh?.kind === 'revoked') {
-    throw new CredentialRevokedError(
-      `The ${credential.providerId} credential was revoked by the provider (${fresh.errorCode}). Reconnect it to continue.`,
-      { providerId: credential.providerId, errorCode: fresh.errorCode }
-    )
-  }
-  throw new Error('Failed to refresh token')
 }

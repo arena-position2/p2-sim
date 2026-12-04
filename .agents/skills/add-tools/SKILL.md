@@ -83,11 +83,16 @@ export const {serviceName}{Action}Tool: ToolConfig<
   description: 'Brief description',   // One sentence
   version: '1.0.0',
 
-  // OAuth config (if service uses OAuth)
+  // Required whenever the tool takes a saved credential — browser OAuth or service account
   oauth: {
     required: true,
-    provider: '{service}',            // Must match OAuth provider ID
+    provider: '{service}',            // Must match the service id in OAUTH_PROVIDERS
+    // credentialKind: 'service-account', // service-account-only integrations
   },
+  // A token credential (API key, PAT, token + host) instead uses the service's shared policy from
+  // tools/shared/saved-credentials.ts, built with tokenCredentialOAuth('{service}', { apiKey:
+  // 'accessToken' }). Its keys are the tool's own token/host/account params, which the executor
+  // fills after authorizing the credential.
 
   params: {
     // Hidden params (system-injected, e.g. the OAuth accessToken)
@@ -185,6 +190,8 @@ fallback, or caller-controlled `_context` authority.
 - `'user-only'` - User must provide (credentials, api keys, account-specific IDs)
 - `'user-or-llm'` - User provides OR LLM can compute (search queries, content, filters, most fall into this category)
 - `'llm-only'` - Computed by the LLM only; never shown as a user field
+
+A tool with a `credential` or `oauthCredential` param must declare `oauth: { required: true, provider }`, service-account-only integrations included: without it, token resolution rejects every credential at run time, and `bun run check:tool-param-reachability` fails.
 
 A required `'hidden'` param needs an `oauth` declaration or `hosting.apiKeyParam` to supply it (`bun run check:tool-param-reachability`).
 
@@ -613,7 +620,7 @@ If creating V2 tools (API-aligned outputs), use `_v2` suffix:
 - [ ] Index.ts exports all tools and re-exports types (`export * from './types'`)
 - [ ] Tools registered in `tools/registry.ts`
 - [ ] `bun run generate:tool-metadata` run and the regenerated artifacts committed
-- [ ] `bun run scripts/generate-docs.ts` run and the refreshed docs committed — the integration's
+- [ ] `bun run generate:docs` run and the refreshed docs committed — the integration's
       docs page is rendered from each tool's description, params, and outputs, and CI's
       `bun run check:docs` fails on stale pages
 - [ ] Block wired: `tools.access`, dropdown options, subBlocks, `tools.config`, outputs, inputs

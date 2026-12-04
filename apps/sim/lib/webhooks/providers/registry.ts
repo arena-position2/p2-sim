@@ -26,6 +26,7 @@ import { googleFormsHandler } from '@/lib/webhooks/providers/google-forms'
 import { grainHandler } from '@/lib/webhooks/providers/grain'
 import { granolaHandler } from '@/lib/webhooks/providers/granola'
 import { greenhouseHandler } from '@/lib/webhooks/providers/greenhouse'
+import { helpScoutHandler } from '@/lib/webhooks/providers/helpscout'
 import { imapHandler } from '@/lib/webhooks/providers/imap'
 import { incidentioHandler } from '@/lib/webhooks/providers/incidentio'
 import { instantlyHandler } from '@/lib/webhooks/providers/instantly'
@@ -99,6 +100,7 @@ const PROVIDER_HANDLERS: Record<string, WebhookProviderHandler> = {
   grain: grainHandler,
   granola: granolaHandler,
   greenhouse: greenhouseHandler,
+  helpscout: helpScoutHandler,
   imap: imapHandler,
   incidentio: incidentioHandler,
   intercom: intercomHandler,
@@ -154,7 +156,7 @@ const defaultHandler: WebhookProviderHandler = {
     const token = providerConfig.token
     if (typeof token === 'string') {
       if (!verifyTokenAuth(request, token)) {
-        logger.warn(`[${requestId}] Unauthorized webhook access attempt - invalid token`)
+        logger.warn('Unauthorized webhook access attempt - invalid token', { requestId })
         return new NextResponse('Unauthorized', { status: 401 })
       }
     }

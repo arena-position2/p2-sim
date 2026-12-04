@@ -1,8 +1,15 @@
 import { generateKeyPairSync, verify } from 'node:crypto'
 import { account, credential } from '@sim/db/schema'
-import { dbChainMockFns, queueTableRows, resetDbChainMock } from '@sim/testing'
+import {
+  createDeferred,
+  dbChainMockFns,
+  flushMicrotasks,
+  queueTableRows,
+  resetDbChainMock,
+} from '@sim/testing'
 import { encryptionMock, encryptionMockFns } from '@sim/testing/mocks/encryption.mock'
 import { getMockLogger } from '@sim/testing/mocks/logger.mock'
+import { redisConfigMockFns } from '@sim/testing/mocks/redis-config.mock'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const hoisted = vi.hoisted(() => ({
@@ -12,6 +19,7 @@ const hoisted = vi.hoisted(() => ({
   refreshOAuthToken: vi.fn(),
   decryptQuickBooksOAuthClientConfig: vi.fn(),
   withLeaderLock: vi.fn(),
+  mintServiceNowToken: vi.fn(),
 }))
 
 vi.mock('@/lib/concurrency/singleflight', () => ({
@@ -23,6 +31,21 @@ vi.mock('@/lib/concurrency/leader-lock', () => ({
 }))
 
 vi.mock('@/lib/core/security/encryption', () => encryptionMock)
+vi.mock('@/lib/credentials/coordinated-client-token', () => ({
+  resolveCoordinatedClientToken: async (input: {
+    exchange: () => Promise<{ accessToken: string; expiresAt: Date }>
+  }) => {
+    const exchanged = await input.exchange()
+    return { accessToken: exchanged.accessToken, expiresInSeconds: 86_000 }
+  },
+}))
+vi.mock('@/lib/credentials/token-service-accounts/grants/servicenow', () => ({
+  mintServiceNowClientCredentialsToken: hoisted.mintServiceNowToken,
+}))
+vi.mock('@/lib/credentials/workload-identity/issuer', () => ({
+  isWorkloadIdentityConfigured: async () => true,
+  mintWorkloadIdentityToken: async ({ subject }: { subject: string }) => `sim-oidc|${subject}`,
+}))
 
 vi.mock('@/lib/oauth/instagram', () => ({
   isInstagramProvider: vi.fn(() => false),
@@ -37,8 +60,11 @@ vi.mock('@/lib/oauth/microsoft', () => ({
 
 vi.mock('@/lib/oauth/oauth', () => ({
   OAUTH_PROVIDERS: {},
-  refreshOAuthToken: hoisted.refreshOAuthToken,
   TOKEN_REFRESH_TIMEOUT_MS: 15_000,
+}))
+
+vi.mock('@/lib/oauth/refresh.server', () => ({
+  refreshOAuthToken: hoisted.refreshOAuthToken,
 }))
 
 vi.mock('@/lib/oauth/quickbooks-client-config', () => ({
@@ -65,6 +91,8 @@ vi.mock('@/lib/oauth/refresh-error-codes', () => ({
   isTerminalRefreshError: vi.fn(() => false),
 }))
 
+import { OutboundRoutingError } from '@/lib/core/network/routing'
+import { CredentialRevokedError } from '@/lib/oauth/credential-revoked'
 import {
   getCredentialTerminalRefreshError,
   getOAuthToken,
@@ -77,7 +105,10 @@ import {
 import { isInstagramProvider, shouldProactivelyRefreshInstagramToken } from '@/lib/oauth/instagram'
 import { isMicrosoftProvider } from '@/lib/oauth/microsoft'
 import { getOAuthRefreshCoordinationIdentity } from '@/lib/oauth/refresh-coordination'
-import { isTerminalRefreshError } from '@/lib/oauth/refresh-error-codes'
+import {
+  isCredentialRevocationError,
+  isTerminalRefreshError,
+} from '@/lib/oauth/refresh-error-codes'
 import { fanOutSlackTokenChain } from '@/lib/oauth/slack'
 import { markCredentialDead } from '@/lib/oauth/terminal-errors'
 import { GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID } from '@/lib/oauth/types'
@@ -85,6 +116,11 @@ import { GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID } from '@/lib/oauth/types'
 const serviceLogger = getMockLogger('OAuthCredentialService')
 const transportLogger = getMockLogger('GoogleServiceAccountTransport')
 const mocks = { ...hoisted, decryptSecret: encryptionMockFns.mockDecryptSecret }
+
+beforeEach(() => {
+  // Schema mocks carry no table to seal against; credential-revocation.integration.ts covers sealing.
+  vi.stubEnv('ENCRYPTION_KEY', '')
+})
 
 /** Every call the credential service and its token transport logged at the given levels. */
 function loggedCalls(...levels: Array<'info' | 'warn' | 'error'>) {
@@ -429,6 +465,7 @@ describe('OAuth access-token refresh headroom', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.mocked(isTerminalRefreshError).mockReturnValue(false)
+    vi.mocked(isCredentialRevocationError).mockReturnValue(false)
     vi.mocked(isInstagramProvider).mockReturnValue(false)
     vi.mocked(shouldProactivelyRefreshInstagramToken).mockReturnValue(false)
     vi.mocked(isMicrosoftProvider).mockReturnValue(false)
@@ -436,14 +473,92 @@ describe('OAuth access-token refresh headroom', () => {
 
   describe.each(readers)('$name', ({ read, throwsOnFailure }) => {
     it.each([
-      { remainingMs: 300_000, refresh: true },
-      { remainingMs: 300_001, refresh: false },
-      { remainingMs: null, refresh: false },
-    ])('handles $remainingMs milliseconds remaining', async ({ remainingMs, refresh }) => {
-      await expect(read(createOAuthAccount(remainingMs))).resolves.toBe(
-        refresh ? 'refreshed-access-token' : 'original-access-token'
+      { providerId: 'google-drive', remainingMs: 120_000, refresh: 'wait' },
+      { providerId: 'google-drive', remainingMs: 240_000, refresh: 'wait' },
+      { providerId: 'google-drive', remainingMs: 300_000, refresh: 'wait' },
+      { providerId: 'google-drive', remainingMs: 300_001, refresh: 'ahead' },
+      /** Inside the refresh-ahead window for every account, whatever its jitter. */
+      { providerId: 'google-drive', remainingMs: 540_000, refresh: 'ahead' },
+      { providerId: 'google-drive', remainingMs: 600_001, refresh: 'none' },
+      { providerId: 'google-drive', remainingMs: null, refresh: 'none' },
+      { providerId: 'confluence', remainingMs: 300_000, refresh: 'wait' },
+      { providerId: 'confluence', remainingMs: 300_001, refresh: 'none' },
+      { providerId: 'confluence', remainingMs: 540_000, refresh: 'none' },
+    ])(
+      'handles $providerId with $remainingMs milliseconds remaining',
+      async ({ providerId, remainingMs, refresh }) => {
+        await expect(read({ ...createOAuthAccount(remainingMs), providerId })).resolves.toBe(
+          refresh === 'wait' ? 'refreshed-access-token' : 'original-access-token'
+        )
+        if (refresh === 'ahead') {
+          await vi.waitFor(() => expect(dbChainMockFns.set).toHaveBeenCalled())
+        }
+        expect(mocks.refreshOAuthToken).toHaveBeenCalledTimes(refresh === 'none' ? 0 : 1)
+      }
+    )
+
+    it('uses a still-valid Google token while its refresh is still with the provider', async () => {
+      const provider = createDeferred<unknown>()
+      mocks.refreshOAuthToken.mockReturnValue(provider.promise)
+      await expect(read(createOAuthAccount(360_000))).resolves.toBe('original-access-token')
+      await vi.waitFor(() => expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce())
+      expect(dbChainMockFns.set).not.toHaveBeenCalled()
+      provider.resolve({
+        ok: true,
+        accessToken: 'refreshed-access-token',
+        refreshToken: 'rotated-refresh-token',
+        expiresIn: 3600,
+      })
+      await vi.waitFor(() =>
+        expect(dbChainMockFns.set).toHaveBeenCalledWith(
+          expect.objectContaining({
+            accessToken: 'refreshed-access-token',
+            refreshToken: 'rotated-refresh-token',
+          })
+        )
       )
-      expect(mocks.refreshOAuthToken).toHaveBeenCalledTimes(refresh ? 1 : 0)
+      const guard = JSON.stringify(dbChainMockFns.where.mock.calls.at(-1))
+      expect(guard).toContain('original-refresh-token')
+    })
+
+    it.each([
+      {
+        label: 'a provider not verified for refresh-ahead',
+        providerId: 'confluence',
+        remainingMs: 240_000,
+      },
+      {
+        label: 'a Google token under the refresh floor',
+        providerId: 'google-drive',
+        remainingMs: 60_000,
+      },
+      {
+        label: 'a Google token with less than five minutes left',
+        providerId: 'google-drive',
+        remainingMs: 240_000,
+      },
+      {
+        label: 'a Google token with exactly five minutes left',
+        providerId: 'google-drive',
+        remainingMs: 300_000,
+      },
+    ])('waits for the provider with $label', async ({ providerId, remainingMs }) => {
+      const provider = createDeferred<unknown>()
+      mocks.refreshOAuthToken.mockReturnValue(provider.promise)
+      let settled = false
+      const pending = read({ ...createOAuthAccount(remainingMs), providerId }).finally(() => {
+        settled = true
+      })
+      await vi.waitFor(() => expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce())
+      await flushMicrotasks(20)
+      expect(settled).toBe(false)
+      provider.resolve({
+        ok: true,
+        accessToken: 'refreshed-access-token',
+        refreshToken: 'rotated-refresh-token',
+        expiresIn: 3600,
+      })
+      await expect(pending).resolves.toBe('refreshed-access-token')
     })
 
     it('still refreshes a missing access token without a known expiry', async () => {
@@ -512,8 +627,11 @@ describe('OAuth access-token refresh headroom', () => {
     expect(guard).toContain('original-refresh-token')
   })
 
+  /** A Google token with a minute left, so its caller waits for the refresh instead of using it. */
+  const WAITED_GOOGLE_REMAINING_MS = 60_000
+
   it('returns no token when the rotation write finds the account gone', async () => {
-    queueCredentialAccount(createOAuthAccount())
+    queueCredentialAccount(createOAuthAccount(WAITED_GOOGLE_REMAINING_MS))
     dbChainMockFns.returning.mockResolvedValueOnce([])
     queueTableRows(account, [createOAuthAccount()])
     queueTableRows(account, [])
@@ -540,8 +658,17 @@ describe('OAuth access-token refresh headroom', () => {
     expect(markCredentialDead).not.toHaveBeenCalled()
   })
 
+  it('returns no token for a credential flagged dead, however long its stored token lasts', async () => {
+    mocks.getRecentTerminalError.mockResolvedValue('invalid_client')
+    queueCredentialAccount(createOAuthAccount(WAITED_GOOGLE_REMAINING_MS))
+    await expect(
+      resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+    ).resolves.toBeNull()
+    expect(mocks.withLeaderLock).not.toHaveBeenCalled()
+  })
+
   it('flags a credential dead on a terminal failure when its chain did not move', async () => {
-    queueCredentialAccount(createOAuthAccount())
+    queueCredentialAccount(createOAuthAccount(WAITED_GOOGLE_REMAINING_MS))
     vi.mocked(isTerminalRefreshError).mockReturnValue(true)
     mocks.refreshOAuthToken.mockResolvedValue({ ok: false, errorCode: 'invalid_client' })
     queueTableRows(account, [createOAuthAccount()])
@@ -562,6 +689,56 @@ describe('OAuth access-token refresh headroom', () => {
       resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
     ).resolves.toEqual({ accessToken: 'winner-token' })
     expect(mocks.refreshOAuthToken).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares one background refresh across every caller served inside the refresh-ahead window', async () => {
+    const { coalesceLocally } = await vi.importActual<
+      typeof import('@/lib/concurrency/singleflight')
+    >('@/lib/concurrency/singleflight')
+    mocks.coalesceLocally.mockImplementation(coalesceLocally)
+    const provider = createDeferred<unknown>()
+    mocks.refreshOAuthToken.mockReturnValue(provider.promise)
+    const row = createOAuthAccount(360_000)
+    await expect(refreshTokenIfNeeded('test', row, RAW_ACCOUNT_ID)).resolves.toEqual({
+      accessToken: 'original-access-token',
+      refreshed: false,
+    })
+    await expect(refreshTokenIfNeeded('test', row, RAW_ACCOUNT_ID)).resolves.toEqual({
+      accessToken: 'original-access-token',
+      refreshed: false,
+    })
+    await vi.waitFor(() => expect(mocks.refreshOAuthToken).toHaveBeenCalled())
+    provider.resolve({
+      ok: true,
+      accessToken: 'refreshed-access-token',
+      refreshToken: 'rotated-refresh-token',
+      expiresIn: 3600,
+    })
+    await vi.waitFor(() => expect(dbChainMockFns.set).toHaveBeenCalled())
+    await flushMicrotasks()
+    expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce()
+  })
+
+  it('uses a token another writer stored after the caller read the account instead of refreshing again', async () => {
+    queueCredentialAccount(createOAuthAccount())
+    queueTableRows(account, [
+      { ...createOAuthAccount(3_600_000), accessToken: 'stored-meanwhile-token', updatedAt: now },
+    ])
+    await expect(
+      resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+    ).resolves.toEqual({ accessToken: 'stored-meanwhile-token' })
+    expect(mocks.refreshOAuthToken).not.toHaveBeenCalled()
+  })
+
+  it('refreshes when the token another writer stored is itself due to refresh ahead', async () => {
+    queueCredentialAccount(createOAuthAccount())
+    queueTableRows(account, [
+      { ...createOAuthAccount(420_000), accessToken: 'stored-meanwhile-token', updatedAt: now },
+    ])
+    await expect(
+      resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+    ).resolves.toEqual({ accessToken: 'refreshed-access-token' })
+    expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -615,7 +792,182 @@ describe('OAuth access-token refresh headroom', () => {
       accessToken: 'original-access-token',
       refreshed: false,
     })
-    expect(mocks.refreshOAuthToken).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(mocks.refreshOAuthToken).toHaveBeenCalledTimes(2))
+  })
+
+  it('stops a cancelled caller waiting while a concurrent caller still gets the refreshed token', async () => {
+    const { coalesceLocally } = await vi.importActual<
+      typeof import('@/lib/concurrency/singleflight')
+    >('@/lib/concurrency/singleflight')
+    mocks.coalesceLocally.mockImplementation(coalesceLocally)
+    const provider = createDeferred<unknown>()
+    mocks.refreshOAuthToken.mockReturnValue(provider.promise)
+    const controller = new AbortController()
+    const reason = new DOMException('Search deadline', 'TimeoutError')
+    queueCredentialAccount(createOAuthAccount())
+    queueCredentialAccount(createOAuthAccount())
+    const cancelled = resolveCredentialTokenBundle(
+      RAW_CREDENTIAL_ID,
+      RAW_USER_ID,
+      'test',
+      undefined,
+      undefined,
+      { signal: controller.signal }
+    )
+    const concurrent = resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+    await vi.waitFor(() => expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce())
+    controller.abort(reason)
+    await expect(cancelled).rejects.toBe(reason)
+    provider.resolve({
+      ok: true,
+      accessToken: 'refreshed-access-token',
+      refreshToken: 'rotated-refresh-token',
+      expiresIn: 3600,
+    })
+    await expect(concurrent).resolves.toEqual({ accessToken: 'refreshed-access-token' })
+    expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce()
+  })
+  describe('when a refresh lease is held by a refresh no process is running', () => {
+    beforeEach(async () => {
+      const { withLeaderLock } = await vi.importActual<
+        typeof import('@/lib/concurrency/leader-lock')
+      >('@/lib/concurrency/leader-lock')
+      mocks.withLeaderLock.mockImplementation(withLeaderLock)
+      redisConfigMockFns.mockAcquireLock.mockResolvedValueOnce(false)
+    })
+
+    it.each([
+      { label: 'a Google token under the refresh floor', providerId: 'google-drive' },
+      { label: 'a provider that cannot refresh ahead', providerId: 'confluence' },
+    ])('refreshes $label once the follower takes over the lapsed lease', async ({ providerId }) => {
+      queueCredentialAccount({ ...createOAuthAccount(240_000), providerId })
+      const pending = resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+      await vi.advanceTimersByTimeAsync(31_000)
+      await expect(pending).resolves.toEqual({ accessToken: 'refreshed-access-token' })
+      expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce()
+    })
+
+    it('never serves the stored token under the refresh floor when a live holder keeps the lease', async () => {
+      redisConfigMockFns.mockAcquireLock.mockResolvedValueOnce(false)
+      queueCredentialAccount(createOAuthAccount(240_000))
+      const pending = resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+      await vi.advanceTimersByTimeAsync(31_000)
+      await expect(pending).resolves.toBeNull()
+      expect(mocks.refreshOAuthToken).not.toHaveBeenCalled()
+    })
+
+    it('does not refresh again after taking over from a leader that flagged the credential dead', async () => {
+      mocks.getRecentTerminalError
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce('invalid_client')
+      queueCredentialAccount(createOAuthAccount(240_000))
+      const pending = resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+      await vi.advanceTimersByTimeAsync(31_000)
+      await expect(pending).resolves.toBeNull()
+      expect(mocks.refreshOAuthToken).not.toHaveBeenCalled()
+    })
+
+    it('lets the follower take over before the in-process refresh times out', async () => {
+      const { coalesceLocally } = await vi.importActual<
+        typeof import('@/lib/concurrency/singleflight')
+      >('@/lib/concurrency/singleflight')
+      mocks.coalesceLocally.mockImplementation(coalesceLocally)
+      queueCredentialAccount(createOAuthAccount(240_000))
+      const pending = resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test')
+      await vi.advanceTimersByTimeAsync(31_000)
+      await expect(pending).resolves.toEqual({ accessToken: 'refreshed-access-token' })
+    })
+  })
+
+  it('fails callers of a refresh hung in this process once it times out', async () => {
+    const { coalesceLocally } = await vi.importActual<
+      typeof import('@/lib/concurrency/singleflight')
+    >('@/lib/concurrency/singleflight')
+    mocks.coalesceLocally.mockImplementation(coalesceLocally)
+    mocks.refreshOAuthToken.mockReturnValue(new Promise(() => {}))
+    queueCredentialAccount(createOAuthAccount(100_000))
+    let settled = false
+    const pending = resolveCredentialTokenBundle(RAW_CREDENTIAL_ID, RAW_USER_ID, 'test').finally(
+      () => {
+        settled = true
+      }
+    )
+    await vi.advanceTimersByTimeAsync(74_000)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await expect(pending).resolves.toBeNull()
+  })
+
+  it('fails a Google chain the provider revokes even while its access token is valid', async () => {
+    vi.mocked(isTerminalRefreshError).mockReturnValue(true)
+    vi.mocked(isCredentialRevocationError).mockReturnValue(true)
+    mocks.refreshOAuthToken.mockResolvedValue({ ok: false, errorCode: 'invalid_grant' })
+    const row = createOAuthAccount(100_000)
+    queueTableRows(account, [row])
+    queueTableRows(account, [row])
+    await expect(refreshTokenIfNeeded('test', row, RAW_ACCOUNT_ID)).rejects.toBeInstanceOf(
+      CredentialRevokedError
+    )
+    expect(dbChainMockFns.set).toHaveBeenCalledWith(
+      expect.objectContaining({ refreshRevokedCode: 'invalid_grant' })
+    )
+  })
+
+  it.each(readers)(
+    '$name rethrows an unavailable egress route instead of a missing, revoked or failed token',
+    async ({ read }) => {
+      mocks.refreshOAuthToken.mockRejectedValue(new OutboundRoutingError('GATEWAY_UNAVAILABLE'))
+      const row = createOAuthAccount(WAITED_GOOGLE_REMAINING_MS)
+      queueTableRows(account, [row])
+      await expect(read(row)).rejects.toBeInstanceOf(OutboundRoutingError)
+      expect(dbChainMockFns.set).not.toHaveBeenCalledWith(
+        expect.objectContaining({ refreshRevokedCode: expect.anything() })
+      )
+    }
+  )
+
+  it('answers a Microsoft caller from its valid token while refresh-token aging refreshes', async () => {
+    vi.mocked(isMicrosoftProvider).mockReturnValue(true)
+    const provider = createDeferred<unknown>()
+    mocks.refreshOAuthToken.mockReturnValue(provider.promise)
+    const row = {
+      ...createOAuthAccount(3_600_000),
+      providerId: 'microsoft-teams',
+      refreshTokenExpiresAt: new Date(now.getTime() + 24 * 60 * 60_000),
+    }
+    await expect(refreshTokenIfNeeded('test', row, RAW_ACCOUNT_ID)).resolves.toEqual({
+      accessToken: 'original-access-token',
+      refreshed: false,
+    })
+    await vi.waitFor(() => expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce())
+    expect(dbChainMockFns.set).not.toHaveBeenCalled()
+    provider.resolve({
+      ok: true,
+      accessToken: 'refreshed-access-token',
+      refreshToken: 'rotated-refresh-token',
+      expiresIn: 3600,
+    })
+    await vi.waitFor(() =>
+      expect(dbChainMockFns.set).toHaveBeenCalledWith(
+        expect.objectContaining({ accessToken: 'refreshed-access-token' })
+      )
+    )
+  })
+
+  it('spreads refresh-ahead start across accounts expiring at the same moment', async () => {
+    const row = createOAuthAccount(570_000)
+    /** Chosen because their hashes fall on opposite sides of the 30s jitter cut, so a hash-rule change fails loudly. */
+    await expect(refreshTokenIfNeeded('test', row, 'account-2')).resolves.toEqual({
+      accessToken: 'original-access-token',
+      refreshed: false,
+    })
+    await vi.waitFor(() => expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce())
+    await expect(refreshTokenIfNeeded('test', row, 'account-c')).resolves.toEqual({
+      accessToken: 'original-access-token',
+      refreshed: false,
+    })
+    await flushMicrotasks(20)
+    expect(mocks.refreshOAuthToken).toHaveBeenCalledOnce()
   })
 })
 
@@ -630,20 +982,25 @@ describe('Google service-account token minting', () => {
   }
   const driveScope = 'https://www.googleapis.com/auth/drive.readonly'
   const now = new Date('2026-09-09T18:00:00.000Z')
+  const decryptedKey = {
+    decrypted: JSON.stringify({
+      client_email: 'crawler@qa-project.iam.gserviceaccount.com',
+      private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+      token_uri: 'https://oauth2.googleapis.com/token',
+    }),
+  }
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    const { coalesceLocally } = await vi.importActual<
+      typeof import('@/lib/concurrency/singleflight')
+    >('@/lib/concurrency/singleflight')
+    mocks.coalesceLocally.mockImplementation(coalesceLocally)
     resetDbChainMock()
     vi.useFakeTimers()
     vi.setSystemTime(now)
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockImplementation(async () => Response.json({ access_token: 'google-access-token' }))
-    mocks.decryptSecret.mockResolvedValue({
-      decrypted: JSON.stringify({
-        client_email: 'crawler@qa-project.iam.gserviceaccount.com',
-        private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-        token_uri: 'https://oauth2.googleapis.com/token',
-      }),
-    })
+    mocks.decryptSecret.mockResolvedValue(decryptedKey)
   })
 
   afterEach(() => {
@@ -728,6 +1085,37 @@ describe('Google service-account token minting', () => {
 
     expect(mocks.decryptSecret).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares one key read across concurrent mints', async () => {
+    queueTableRows(credential, [row])
+    await expect(
+      Promise.all(
+        Array.from({ length: 6 }, (_, index) =>
+          getServiceAccountToken('credential-1', [driveScope], `member-${index}@example.com`)
+        )
+      )
+    ).resolves.toEqual(Array(6).fill('google-access-token'))
+    expect(dbChainMockFns.select).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+  })
+
+  it('stops a cancelled mint waiting on a shared key read while the others finish', async () => {
+    queueTableRows(credential, [row])
+    const decrypted = createDeferred<{ decrypted: string }>()
+    mocks.decryptSecret.mockReturnValue(decrypted.promise)
+    const controller = new AbortController()
+    const reason = new DOMException('Caller cancelled', 'AbortError')
+    const concurrent = getServiceAccountToken('credential-1', [driveScope], 'a@example.com')
+    const cancelled = getServiceAccountToken('credential-1', [driveScope], 'b@example.com', {
+      signal: controller.signal,
+    })
+    await vi.waitFor(() => expect(mocks.decryptSecret).toHaveBeenCalledOnce())
+    controller.abort(reason)
+    await expect(cancelled).rejects.toBe(reason)
+    decrypted.resolve(decryptedKey)
+    await expect(concurrent).resolves.toBe('google-access-token')
+    expect(fetchMock).toHaveBeenCalledOnce()
   })
 
   it('preserves cancellation through the service-account resolver registry', async () => {
@@ -861,6 +1249,90 @@ describe('Google service-account token minting', () => {
     })
     expect(JSON.stringify(loggedCalls('error'))).not.toContain('xxxx')
   })
+
+  it('signs the same JSON-key request whether or not the caller names its service', async () => {
+    queueTableRows(credential, [row])
+    await getServiceAccountToken('credential-1', [driveScope], 'member@example.com')
+    queueTableRows(credential, [row])
+    await getServiceAccountToken('credential-1', [driveScope], 'member@example.com', {
+      service: 'google-drive',
+    })
+
+    const [withoutService, withService] = fetchMock.mock.calls.map(([url, init]) => [
+      String(url),
+      String(init?.body),
+    ])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(withService).toEqual(withoutService)
+  })
+
+  describe('a keyless credential', () => {
+    const keylessSecret = {
+      decrypted: JSON.stringify({
+        type: 'google_workload_identity_v1',
+        config: {
+          projectNumber: '123456789012',
+          poolId: 'sim-pool',
+          providerId: 'sim-oidc',
+          serviceAccountEmail: 'bq-runner@analytics-prod.iam.gserviceaccount.com',
+          subject: 'sim:workspace:ws-1:credential:abcdef0123456789',
+        },
+      }),
+    }
+
+    it('refuses an impersonated Workspace user instead of signing a delegation JWT', async () => {
+      queueTableRows(credential, [row])
+      mocks.decryptSecret.mockResolvedValue(keylessSecret)
+
+      await expect(
+        getServiceAccountToken('credential-1', [driveScope], 'member@example.com', {
+          service: 'google-bigquery',
+        })
+      ).rejects.toMatchObject({ code: 'unsupported_use' })
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('mints through federation, not a JWT, for the BigQuery tool the resolver dispatches', async () => {
+      queueTableRows(credential, [row])
+      mocks.decryptSecret.mockResolvedValue(keylessSecret)
+      fetchMock.mockImplementation(async (input) =>
+        String(input).startsWith('https://sts.googleapis.com/')
+          ? Response.json({ access_token: 'federated-token' })
+          : Response.json({ accessToken: 'bigquery-token', expireTime: '2026-09-09T19:00:00Z' })
+      )
+      const bigQueryScope = 'https://www.googleapis.com/auth/bigquery'
+
+      await expect(
+        resolveServiceAccountToken(
+          'credential-keyless',
+          GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID,
+          [bigQueryScope],
+          undefined,
+          { service: 'google-bigquery' }
+        )
+      ).resolves.toEqual({ accessToken: 'bigquery-token' })
+      expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+        'https://sts.googleapis.com/v1/token',
+        'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/bq-runner%40analytics-prod.iam.gserviceaccount.com:generateAccessToken',
+      ])
+    })
+
+    it('refuses a Workspace tool the resolver dispatches to it', async () => {
+      queueTableRows(credential, [row])
+      mocks.decryptSecret.mockResolvedValue(keylessSecret)
+
+      await expect(
+        resolveServiceAccountToken(
+          'credential-1',
+          GOOGLE_SERVICE_ACCOUNT_PROVIDER_ID,
+          [driveScope],
+          undefined,
+          { service: 'google-drive' }
+        )
+      ).rejects.toMatchObject({ code: 'unsupported_use' })
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+  })
 })
 
 describe('getCredentialTerminalRefreshError', () => {
@@ -914,5 +1386,314 @@ describe('OCI service-account resolver', () => {
         undefined
       )
     ).resolves.toEqual({ accessToken: 'credential-authoritative' })
+  })
+})
+
+describe('token provider credentials saved in client-credentials mode', () => {
+  const fetchMock = vi.fn<typeof fetch>()
+  const shopifyBlob = {
+    type: 'token_service_account',
+    providerId: 'shopify-service-account',
+    authMethod: 'client_credentials',
+    clientId: 'client-1',
+    clientSecret: 'secret-1',
+    domain: 'acme.myshopify.com',
+  }
+
+  beforeEach(() => {
+    resetDbChainMock()
+    vi.clearAllMocks()
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+    mocks.coalesceLocally.mockImplementation(
+      async (_key: string, producer: () => Promise<unknown>) => producer()
+    )
+  })
+
+  function storeBlob(credentialId: string, blob: Record<string, unknown>, reads = 1) {
+    for (let read = 0; read < reads; read++) {
+      queueTableRows(credential, [{ encryptedServiceAccountKey: `enc-${credentialId}` }])
+    }
+    mocks.decryptSecret.mockResolvedValue({ decrypted: JSON.stringify(blob) })
+  }
+
+  it('mints a Shopify token with the stored client credentials and returns the store domain', async () => {
+    storeBlob('shopify-cc-1', shopifyBlob)
+    fetchMock.mockResolvedValue(Response.json({ access_token: 'minted', expires_in: 86399 }))
+
+    await expect(
+      resolveServiceAccountToken('shopify-cc-1', 'shopify-service-account')
+    ).resolves.toEqual({ accessToken: 'minted', domain: 'acme.myshopify.com' })
+    const request = new Request(fetchMock.mock.calls[0][0], fetchMock.mock.calls[0][1])
+    expect(request.url).toBe('https://acme.myshopify.com/admin/oauth/access_token')
+    expect(mocks.decryptSecret).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a coordinated Shopify token to the coordinator instead of caching it per instance', async () => {
+    storeBlob('shopify-cc-2', shopifyBlob, 2)
+    fetchMock.mockImplementation(async () =>
+      Response.json({ access_token: `minted-${fetchMock.mock.calls.length}`, expires_in: 86399 })
+    )
+
+    await resolveServiceAccountToken('shopify-cc-2', 'shopify-service-account')
+    await expect(
+      resolveServiceAccountToken('shopify-cc-2', 'shopify-service-account')
+    ).resolves.toMatchObject({ accessToken: 'minted-2' })
+  })
+
+  it('leaves a Linear app token to the coordinator instead of caching it per instance', async () => {
+    const linearBlob = {
+      type: 'token_service_account',
+      providerId: 'linear-service-account',
+      authMethod: 'client_credentials',
+      clientId: 'linear-client',
+      clientSecret: 'linear-secret',
+    }
+    fetchMock.mockImplementation(async () =>
+      Response.json({
+        access_token: `lin_oauth_${fetchMock.mock.calls.length}`,
+        expires_in: 2_591_999,
+      })
+    )
+    storeBlob('linear-cc', linearBlob, 2)
+
+    await expect(
+      resolveServiceAccountToken('linear-cc', 'linear-service-account')
+    ).resolves.toEqual({ accessToken: 'lin_oauth_1', domain: undefined })
+    await expect(
+      resolveServiceAccountToken('linear-cc', 'linear-service-account')
+    ).resolves.toMatchObject({ accessToken: 'lin_oauth_2' })
+  })
+
+  it('marks a minted ServiceNow token as a bearer token, and a saved login as before', async () => {
+    hoisted.mintServiceNowToken.mockResolvedValue({
+      accessToken: 'sn-minted',
+      expiresInSeconds: 1799,
+    })
+    storeBlob('servicenow-cc', {
+      type: 'token_service_account',
+      providerId: 'servicenow-service-account',
+      authMethod: 'client_credentials',
+      clientId: 'sn-client',
+      clientSecret: 'sn-secret',
+      domain: 'https://acme.service-now.com',
+    })
+
+    await expect(
+      resolveServiceAccountToken('servicenow-cc', 'servicenow-service-account')
+    ).resolves.toEqual({
+      accessToken: 'sn-minted',
+      domain: 'https://acme.service-now.com',
+      authStyle: 'bearer',
+    })
+
+    storeBlob('servicenow-login', {
+      type: 'token_service_account',
+      providerId: 'servicenow-service-account',
+      apiToken: 'saved-password',
+      providerWorkspaceId: 'integration.user',
+      domain: 'https://acme.service-now.com',
+    })
+    await expect(
+      resolveServiceAccountToken('servicenow-login', 'servicenow-service-account')
+    ).resolves.toEqual({
+      accessToken: 'saved-password',
+      domain: 'https://acme.service-now.com',
+      providerWorkspaceId: 'integration.user',
+    })
+  })
+
+  it('marks a saved Splunk username and password as basic, and a saved token as before', async () => {
+    storeBlob('splunk-login', {
+      type: 'token_service_account',
+      providerId: 'splunk-service-account',
+      apiToken: 'saved-password',
+      providerWorkspaceId: 'svc-sim',
+      domain: 'https://splunk.example.com:8089',
+    })
+    await expect(
+      resolveServiceAccountToken('splunk-login', 'splunk-service-account')
+    ).resolves.toEqual({
+      accessToken: 'saved-password',
+      domain: 'https://splunk.example.com:8089',
+      providerWorkspaceId: 'svc-sim',
+      authStyle: 'basic',
+    })
+
+    storeBlob('splunk-token', {
+      type: 'token_service_account',
+      providerId: 'splunk-service-account',
+      apiToken: 'splunk-token',
+      domain: 'https://splunk.example.com:8089',
+    })
+    await expect(
+      resolveServiceAccountToken('splunk-token', 'splunk-service-account')
+    ).resolves.toEqual({
+      accessToken: 'splunk-token',
+      domain: 'https://splunk.example.com:8089',
+      providerWorkspaceId: undefined,
+    })
+  })
+
+  it('still returns a pasted Shopify token as is', async () => {
+    storeBlob(
+      'shopify-pasted',
+      {
+        type: 'token_service_account',
+        providerId: 'shopify-service-account',
+        apiToken: 'shpat_pasted',
+        domain: 'acme.myshopify.com',
+      },
+      1
+    )
+
+    await expect(
+      resolveServiceAccountToken('shopify-pasted', 'shopify-service-account')
+    ).resolves.toEqual({
+      accessToken: 'shpat_pasted',
+      domain: 'acme.myshopify.com',
+      providerWorkspaceId: undefined,
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a client-credentials blob stored under another provider', async () => {
+    storeBlob('shopify-wrong', { ...shopifyBlob, providerId: 'hubspot-service-account' }, 1)
+
+    await expect(
+      resolveServiceAccountToken('shopify-wrong', 'shopify-service-account')
+    ).rejects.toThrow('malformed')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('token credentials saved before their provider had a region or host to choose', () => {
+  function storeBlob(blob: Record<string, unknown>) {
+    queueTableRows(credential, [{ encryptedServiceAccountKey: 'enc-legacy' }])
+    mocks.decryptSecret.mockResolvedValue({ decrypted: JSON.stringify(blob) })
+  }
+
+  beforeEach(() => {
+    resetDbChainMock()
+  })
+
+  it.each([
+    ['launchdarkly-service-account', 'us'],
+    ['langsmith-service-account', 'us'],
+    ['square-service-account', 'production'],
+    ['sendgrid-service-account', 'global'],
+    ['hex-service-account', 'app.hex.tech'],
+    ['sentry-service-account', 'us'],
+  ])(
+    'resolves a %s token stored without one to the host it always used (%s)',
+    async (providerId, domain) => {
+      storeBlob({ type: 'token_service_account', providerId, apiToken: 'legacy-token' })
+
+      await expect(resolveServiceAccountToken('legacy-1', providerId)).resolves.toMatchObject({
+        accessToken: 'legacy-token',
+        domain,
+      })
+    }
+  )
+
+  it('keeps the region a newer credential was saved with', async () => {
+    storeBlob({
+      type: 'token_service_account',
+      providerId: 'launchdarkly-service-account',
+      apiToken: 'eu-token',
+      domain: 'eu',
+    })
+
+    await expect(
+      resolveServiceAccountToken('eu-1', 'launchdarkly-service-account')
+    ).resolves.toMatchObject({ accessToken: 'eu-token', domain: 'eu' })
+  })
+})
+
+describe('Atlassian service-account resolution', () => {
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(() => {
+    resetDbChainMock()
+    vi.clearAllMocks()
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+    mocks.coalesceLocally.mockImplementation(
+      async (_key: string, producer: () => Promise<unknown>) => producer()
+    )
+  })
+
+  function storeBlob(blob: Record<string, unknown>, reads: number) {
+    for (let read = 0; read < reads; read++) {
+      queueTableRows(credential, [{ encryptedServiceAccountKey: 'enc-atlassian' }])
+    }
+    mocks.decryptSecret.mockResolvedValue({ decrypted: JSON.stringify(blob) })
+  }
+
+  it('mints a token for an OAuth 2.0 credential and keeps its site binding', async () => {
+    storeBlob(
+      {
+        type: 'atlassian_service_account',
+        authMethod: 'client_credentials',
+        clientId: 'atl-client',
+        clientSecret: 'atl-secret',
+        domain: 'acme.atlassian.net',
+        cloudId: 'cloud-1',
+        atlassianProduct: 'jira',
+      },
+      1
+    )
+    fetchMock.mockResolvedValue(Response.json({ access_token: 'atl-minted', expires_in: 3600 }))
+
+    await expect(
+      resolveServiceAccountToken('atl-cc', 'atlassian-service-account')
+    ).resolves.toEqual({
+      accessToken: 'atl-minted',
+      cloudId: 'cloud-1',
+      domain: 'acme.atlassian.net',
+    })
+    expect(new Request(fetchMock.mock.calls[0][0], fetchMock.mock.calls[0][1]).url).toBe(
+      'https://auth.atlassian.com/oauth/token'
+    )
+    expect(mocks.decryptSecret).toHaveBeenCalledTimes(1)
+  })
+
+  it('still returns a scoped API token as is', async () => {
+    storeBlob(
+      {
+        type: 'atlassian_service_account',
+        apiToken: 'scoped-token',
+        domain: 'acme.atlassian.net',
+        cloudId: 'cloud-1',
+      },
+      1
+    )
+
+    await expect(
+      resolveServiceAccountToken('atl-token', 'atlassian-service-account')
+    ).resolves.toEqual({
+      accessToken: 'scoped-token',
+      cloudId: 'cloud-1',
+      domain: 'acme.atlassian.net',
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a blob with neither a token nor a complete OAuth 2.0 credential', async () => {
+    storeBlob(
+      {
+        type: 'atlassian_service_account',
+        authMethod: 'client_credentials',
+        clientId: 'atl-client',
+        domain: 'acme.atlassian.net',
+        cloudId: 'cloud-1',
+      },
+      1
+    )
+
+    await expect(
+      resolveServiceAccountToken('atl-broken', 'atlassian-service-account')
+    ).rejects.toThrow('malformed')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

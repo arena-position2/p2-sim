@@ -30,7 +30,7 @@ import {
   generateToolInputSchema,
   sanitizeToolName,
 } from '@/lib/mcp/workflow-tool-schema'
-import { loadActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/workspace-context'
+import { loadActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
 
 const MAX_LISTED_WORKFLOW_MCP_SERVERS = 100
 const MAX_LISTED_WORKFLOW_MCP_TOOLS = 2000
@@ -211,6 +211,8 @@ export const createWorkflowMcpDeploymentServer = defineAuthorizedWorkspaceUseCas
   async execute({ principal, input, context }) {
     const result = await performCreateWorkflowMcpServer({
       ...input,
+      // Safe only because the operation's `minimumRole` is `admin`.
+      allowVisibilityChange: true,
       workspaceId: context.workspaceId,
       userId: attribution(principal, context.billedAccountUserId),
       projectLegacyAudit: false,
@@ -237,7 +239,7 @@ export const createWorkflowMcpDeploymentServer = defineAuthorizedWorkspaceUseCas
   }),
   afterSuccess: ({ context, result }) =>
     result.addedTools.length > 0
-      ? mcpPubSub?.publishWorkflowToolsChanged({
+      ? mcpPubSub.publishWorkflowToolsChanged({
           serverId: result.server.id,
           workspaceId: context.workspaceId,
         })
@@ -259,6 +261,8 @@ export const updateWorkflowMcpDeploymentServer = defineAuthorizedWorkspaceUseCas
   async execute({ principal, input, context }) {
     const result = await performUpdateWorkflowMcpServer({
       ...input,
+      // Safe only because the operation's `minimumRole` is `admin`.
+      allowVisibilityChange: true,
       workspaceId: context.workspaceId,
       userId: attribution(principal, context.billedAccountUserId),
       projectLegacyAudit: false,
@@ -314,7 +318,7 @@ export const deleteWorkflowMcpDeploymentServer = defineAuthorizedWorkspaceUseCas
     metadata: { serverName: result.server.name },
   }),
   afterSuccess: ({ context, result }) =>
-    mcpPubSub?.publishWorkflowToolsChanged({
+    mcpPubSub.publishWorkflowToolsChanged({
       serverId: result.server.id,
       workspaceId: context.workspaceId,
     }),
@@ -413,7 +417,7 @@ export const deployWorkflowMcpTool = defineAuthorizedWorkspaceUseCase({
     },
   }),
   afterSuccess: ({ context, result }) =>
-    mcpPubSub?.publishWorkflowToolsChanged({
+    mcpPubSub.publishWorkflowToolsChanged({
       serverId: result.server.id,
       workspaceId: context.workspaceId,
     }),
@@ -460,7 +464,7 @@ export const undeployWorkflowMcpTool = defineAuthorizedWorkspaceUseCase({
     },
   }),
   afterSuccess: ({ context, result }) =>
-    mcpPubSub?.publishWorkflowToolsChanged({
+    mcpPubSub.publishWorkflowToolsChanged({
       serverId: result.server.id,
       workspaceId: context.workspaceId,
     }),

@@ -1,6 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import { isPayloadSizeLimitError, readResponseJsonWithLimit } from '@/lib/core/utils/stream-limits'
 import {
   createMediaContainer,
@@ -29,8 +30,8 @@ import {
   getExtensionFromMimeType,
   getFileExtension,
   getMimeTypeFromExtension,
-} from '@/lib/uploads/utils/file-utils'
-import { downloadFileFromUrl } from '@/lib/uploads/utils/file-utils.server'
+} from '@/lib/uploads/utils/file'
+import { downloadFileFromUrl } from '@/lib/uploads/utils/file.server'
 import { MAX_FILE_SIZE, sniffImageContentType } from '@/lib/uploads/utils/validation'
 import { sanitizeFileName } from '@/executor/constants'
 import type { UserFile } from '@/executor/types'
@@ -123,7 +124,7 @@ async function fetchMediaMetadata({
   fields: string
   signal?: AbortSignal
 }): Promise<InstagramMediaMetadataResult> {
-  const response = await fetch(graphUrl(`/${encodeURIComponent(mediaId)}`, { fields }), {
+  const response = await outboundFetch(graphUrl(`/${encodeURIComponent(mediaId)}`, { fields }), {
     headers: bearerHeaders(accessToken),
     signal,
   })

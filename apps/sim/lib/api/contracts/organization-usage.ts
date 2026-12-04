@@ -1,3 +1,4 @@
+import { isValidTimezone } from '@sim/utils/timezone'
 import { z } from 'zod'
 import { organizationParamsSchema } from '@/lib/api/contracts/organization'
 import { organizationIdSchema, workspaceIdSchema } from '@/lib/api/contracts/primitives'
@@ -9,7 +10,6 @@ import {
   workspaceUsagePeriodSchema,
 } from '@/lib/api/contracts/workspace-usage'
 import { BILLING_USAGE_LOG_SOURCES, INTERNAL_USAGE_LOG_SOURCES } from '@/lib/billing/usage-sources'
-import { isValidTimezone } from '@/lib/core/utils/timezone'
 
 export const organizationUsageAnalyticsQuerySchema = z.object({
   startTime: z.string().optional(),
@@ -588,6 +588,29 @@ export const organizationUsageEventsResponseSchema = z.object({
   hasMore: z.boolean(),
 })
 export type OrganizationUsageEventPage = z.output<typeof organizationUsageEventsResponseSchema>
+
+const organizationUsageCalendarResponseSchema = z.object({
+  days: z
+    .array(
+      z.object({
+        date: z.iso.date(),
+        credits: z.number().int().nonnegative(),
+        hasCost: z.boolean(),
+      })
+    )
+    .length(365),
+})
+export type OrganizationUsageCalendar = z.output<typeof organizationUsageCalendarResponseSchema>
+
+export const getOrganizationUsageCalendarContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/organizations/[id]/usage/calendar',
+  params: z.object({ id: organizationIdSchema }),
+  query: organizationUsageWindowQuerySchema
+    .pick({ timezone: true })
+    .extend(usageWorkspaceScopeShape),
+  response: { mode: 'json', schema: organizationUsageCalendarResponseSchema },
+})
 
 export const getOrganizationUsageOverviewContract = defineRouteContract({
   method: 'GET',

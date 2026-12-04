@@ -1,6 +1,6 @@
-// Sim OTel bootstrap. Filter by `mothership.origin` or span-name
-// prefix (`sim-mothership:` / `go-mothership:`) to separate the two
-// halves of a mothership trace in the OTLP backend.
+// Sim OTel bootstrap. Sim's half of a mothership trace carries
+// `mothership.origin=sim-mothership` and the `sim-mothership:` span-name
+// prefix; the worker's half is identified by service.name `mothership-worker`.
 
 import { hostname } from 'node:os'
 import type { Attributes, Context, Link, SpanKind } from '@opentelemetry/api'
@@ -11,11 +11,17 @@ import type {
   SamplingResult,
   Span,
   SpanProcessor,
-} from '@opentelemetry/sdk-trace-base'
+} from '@opentelemetry/sdk-trace'
 import { createLogger } from '@sim/logger'
-import { TraceAttr } from '@/lib/mothership/generated/trace-attributes-v1'
+import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
+import { TraceSpan } from '@/lib/mothership/observability/trace-spans'
 import { env } from './lib/core/config/env'
-import { parseOtlpHeaders } from './lib/monitoring/otlp'
+import {
+  ANONYMOUS_TELEMETRY_ENDPOINT,
+  isTelemetryDisabled,
+  normalizeOtlpTracesUrl,
+  resolveOtlpTarget,
+} from './lib/monitoring/otlp'
 
 diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ERROR)
 
@@ -27,7 +33,7 @@ const SPAN_NAME_PREFIX = `${MOTHERSHIP_ORIGIN}: `
 const SERVICE_INSTANCE_SLUG = 'sim' as const
 
 const DEFAULT_TELEMETRY_CONFIG = {
-  endpoint: env.TELEMETRY_ENDPOINT || 'https://telemetry.simstudio.ai/v1/traces',
+  endpoint: ANONYMOUS_TELEMETRY_ENDPOINT,
   serviceName: 'mothership',
   serviceVersion: '0.1.0',
   serverSide: { enabled: true },
@@ -43,25 +49,10 @@ const DEFAULT_TELEMETRY_CONFIG = {
 // Non-mothership code (workflow executor, block runtime, framework
 // noise) is dropped. Broaden carefully — `http.` etc. would reopen
 // the firehose.
-const ALLOWED_SPAN_PREFIXES = ['gen_ai.', 'copilot.', 'sim →', 'sim.', 'tool.execute']
+const ALLOWED_SPAN_PREFIXES = ['gen_ai.', 'copilot.', 'sim →', 'sim.', TraceSpan.ToolExecute]
 
 function isBusinessSpan(spanName: string): boolean {
   return ALLOWED_SPAN_PREFIXES.some((prefix) => spanName.startsWith(prefix))
-}
-
-// Append `/v1/traces` to the OTLP base URL unless already present.
-// The HTTP exporter doesn't auto-suffix the signal path even though
-// the spec says the env var is a base URL.
-function normalizeOtlpTracesUrl(url: string): string {
-  if (!url) return url
-  try {
-    const u = new URL(url)
-    if (u.pathname.endsWith('/v1/traces')) return url
-    const base = url.replace(/\/$/, '')
-    return `${base}/v1/traces`
-  } catch {
-    return url
-  }
 }
 
 // Metrics counterpart to `normalizeOtlpTracesUrl`. Operates on the parsed
@@ -100,18 +91,18 @@ function normalizeOtlpLogsUrl(url: string): string {
   }
 }
 
-// deployment.environment in the GO value space (dev | staging | prod) without
+// deployment.environment in the worker's value space (dev | staging | prod) without
 // any new infra env var. Every deployed Sim tier already gets
 // APPCONFIG_ENVIRONMENT = the infra env name (dev | staging | production), so we
-// reuse it and map production -> prod to match Go's `OTEL_DEPLOYMENT_ENVIRONMENT`
-// (and thus a single Grafana $env filter spans Sim + Go). Returns undefined when
+// reuse it and map production -> prod to match the worker's `OTEL_DEPLOYMENT_ENVIRONMENT`
+// (and thus a single Grafana $env filter spans Sim + worker). Returns undefined when
 // unset (local dev) so the OTEL_/NODE_ENV fallbacks still apply.
 function deploymentEnvFromAppConfig(v: string | undefined): string | undefined {
   if (!v) return undefined
   return v === 'production' ? 'prod' : v
 }
 
-// Sampling ratio from env (mirrors Go's `samplerFromEnv`); fallback
+// Sampling ratio from env; fallback
 // is 100% everywhere. Retention caps cost, not sampling.
 function resolveSamplingRatio(_isLocalEndpoint: boolean): number {
   const raw = process.env.TELEMETRY_SAMPLING_RATIO || process.env.OTEL_TRACES_SAMPLER_ARG || ''
@@ -151,7 +142,7 @@ class MothershipOriginSpanProcessor implements SpanProcessor {
 
 async function initializeOpenTelemetry() {
   try {
-    if (env.NEXT_TELEMETRY_DISABLED === '1' || process.env.NEXT_TELEMETRY_DISABLED === '1') {
+    if (isTelemetryDisabled()) {
       logger.info('OpenTelemetry disabled via NEXT_TELEMETRY_DISABLED=1')
       return
     }
@@ -163,15 +154,10 @@ async function initializeOpenTelemetry() {
       telemetryConfig = DEFAULT_TELEMETRY_CONFIG
     }
 
-    // Prefer the OTel spec env var, fall back to legacy TELEMETRY_ENDPOINT.
-    const resolvedEndpoint =
-      process.env.OTEL_EXPORTER_OTLP_ENDPOINT ||
-      process.env.TELEMETRY_ENDPOINT ||
-      env.TELEMETRY_ENDPOINT ||
-      telemetryConfig.endpoint
+    const target = resolveOtlpTarget(telemetryConfig.endpoint)
     telemetryConfig = {
       ...telemetryConfig,
-      endpoint: resolvedEndpoint,
+      endpoint: target.endpoint,
       serviceName: 'mothership',
     }
 
@@ -191,14 +177,15 @@ async function initializeOpenTelemetry() {
     const { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION, ATTR_DEPLOYMENT_ENVIRONMENT } = await import(
       '@opentelemetry/semantic-conventions/incubating'
     )
+    const { otlpExporterProxyOptions } = await import('@/lib/core/network/proxy-agent.server')
+    const exporterProxyOptions = otlpExporterProxyOptions()
     const { OTLPTraceExporter } = await import('@opentelemetry/exporter-trace-otlp-http')
     const { OTLPMetricExporter } = await import('@opentelemetry/exporter-metrics-otlp-http')
     const { PeriodicExportingMetricReader } = await import('@opentelemetry/sdk-metrics')
     const { OTLPLogExporter } = await import('@opentelemetry/exporter-logs-otlp-http')
     const { BatchLogRecordProcessor } = await import('@opentelemetry/sdk-logs')
-    const { BatchSpanProcessor } = await import('@opentelemetry/sdk-trace-node')
-    const { TraceIdRatioBasedSampler, SamplingDecision } = await import(
-      '@opentelemetry/sdk-trace-base'
+    const { BatchSpanProcessor, TraceIdRatioBasedSampler, SamplingDecision } = await import(
+      '@opentelemetry/sdk-trace'
     )
 
     // Drops Next framework spans, inherits SAMPLED from business
@@ -244,7 +231,7 @@ async function initializeOpenTelemetry() {
       },
     })
 
-    const otlpHeaders = parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS || '')
+    const otlpHeaders = target.headers
     const exporterUrl = normalizeOtlpTracesUrl(telemetryConfig.endpoint)
 
     const exporter = new OTLPTraceExporter({
@@ -252,6 +239,7 @@ async function initializeOpenTelemetry() {
       headers: otlpHeaders,
       timeoutMillis: Math.min(telemetryConfig.batchSettings.exportTimeoutMillis, 10000),
       keepAlive: false,
+      ...exporterProxyOptions,
     })
 
     // Surface export failures (BatchSpanProcessor swallows them otherwise).
@@ -270,7 +258,8 @@ async function initializeOpenTelemetry() {
       })
     }
 
-    const batchProcessor = new BatchSpanProcessor(exporter, {
+    const batchProcessor = new BatchSpanProcessor({
+      exporter,
       maxQueueSize: telemetryConfig.batchSettings.maxQueueSize,
       maxExportBatchSize: telemetryConfig.batchSettings.maxExportBatchSize,
       scheduledDelayMillis: telemetryConfig.batchSettings.scheduledDelayMillis,
@@ -279,33 +268,40 @@ async function initializeOpenTelemetry() {
 
     // Metrics (hosted-key counters/histograms) share the trace endpoint and
     // headers — only the signal path differs. Unlike spans these aren't sampled.
-    const metricReader = new PeriodicExportingMetricReader({
-      exporter: new OTLPMetricExporter({
-        url: normalizeOtlpMetricsUrl(telemetryConfig.endpoint),
-        headers: otlpHeaders,
-        timeoutMillis: Math.min(telemetryConfig.batchSettings.exportTimeoutMillis, 10000),
-        keepAlive: false,
-      }),
-      exportIntervalMillis: 60000,
-    })
+    // Neither metrics nor logs go to the anonymous collector, which takes traces only.
+    const metricReader = target.anonymous
+      ? undefined
+      : new PeriodicExportingMetricReader({
+          exporter: new OTLPMetricExporter({
+            url: normalizeOtlpMetricsUrl(telemetryConfig.endpoint),
+            headers: otlpHeaders,
+            timeoutMillis: Math.min(telemetryConfig.batchSettings.exportTimeoutMillis, 10000),
+            keepAlive: false,
+            ...exporterProxyOptions,
+          }),
+          exportIntervalMillis: 60000,
+        })
 
     // Logs share the trace endpoint and headers as well (signal path
     // /v1/logs). Every @sim/logger line fans out through the global Logs API
     // (see packages/logger), which the NodeSDK wires to this processor — the
     // stdout JSON lines continue to CloudWatch unchanged.
-    const logRecordProcessor = new BatchLogRecordProcessor({
-      exporter: new OTLPLogExporter({
-        url: normalizeOtlpLogsUrl(telemetryConfig.endpoint),
-        headers: otlpHeaders,
-        timeoutMillis: Math.min(telemetryConfig.batchSettings.exportTimeoutMillis, 10000),
-        keepAlive: false,
-      }),
-    })
+    const logRecordProcessor = target.anonymous
+      ? undefined
+      : new BatchLogRecordProcessor({
+          exporter: new OTLPLogExporter({
+            url: normalizeOtlpLogsUrl(telemetryConfig.endpoint),
+            headers: otlpHeaders,
+            timeoutMillis: Math.min(telemetryConfig.batchSettings.exportTimeoutMillis, 10000),
+            keepAlive: false,
+            ...exporterProxyOptions,
+          }),
+        })
 
     // Must be unique per process: replicas sharing one instance id collapse
     // into a single Prometheus series, so their independent cumulative
     // counters interleave and corrupt rate()/increase(). The slug keeps Sim
-    // distinct from Go for Jaeger's clock-skew grouping; the hostname (the
+    // distinct from the worker for Jaeger's clock-skew grouping; the hostname (the
     // container id under ECS) makes each replica its own series.
     const serviceInstanceId = `${telemetryConfig.serviceName}-${SERVICE_INSTANCE_SLUG}-${hostname()}`
     const resource = defaultResource().merge(
@@ -313,8 +309,7 @@ async function initializeOpenTelemetry() {
         [ATTR_SERVICE_NAME]: telemetryConfig.serviceName,
         [ATTR_SERVICE_VERSION]: telemetryConfig.serviceVersion,
         // OTEL_ → DEPLOYMENT_ENVIRONMENT → APPCONFIG_ENVIRONMENT (mapped to the
-        // Go value space) → NODE_ENV. Matches Go's `resourceEnvFromEnv()` so a
-        // single $env spans Sim + Go. APPCONFIG_ENVIRONMENT (already set on every
+        // worker's value space) → NODE_ENV, so a single $env spans Sim + worker. APPCONFIG_ENVIRONMENT (already set on every
         // deployed tier) is the fix that stops deployed Sim tagging everything
         // "production" via the NODE_ENV fallback — no new infra env var needed.
         [ATTR_DEPLOYMENT_ENVIRONMENT]:
@@ -323,12 +318,12 @@ async function initializeOpenTelemetry() {
           deploymentEnvFromAppConfig(process.env.APPCONFIG_ENVIRONMENT) ||
           env.NODE_ENV ||
           'development',
-        'service.namespace': 'mothership',
-        'service.instance.id': serviceInstanceId,
-        'mothership.origin': MOTHERSHIP_ORIGIN,
-        'telemetry.sdk.name': 'opentelemetry',
-        'telemetry.sdk.language': 'nodejs',
-        'telemetry.sdk.version': '1.0.0',
+        [TraceAttr.ServiceNamespace]: 'mothership',
+        [TraceAttr.ServiceInstanceId]: serviceInstanceId,
+        [TraceAttr.MothershipOrigin]: MOTHERSHIP_ORIGIN,
+        [TraceAttr.TelemetrySdkName]: 'opentelemetry',
+        [TraceAttr.TelemetrySdkLanguage]: 'nodejs',
+        [TraceAttr.TelemetrySdkVersion]: '1.0.0',
       })
     )
 
@@ -350,8 +345,9 @@ async function initializeOpenTelemetry() {
       resource,
       spanProcessors,
       sampler,
-      metricReader,
-      logRecordProcessors: [logRecordProcessor],
+      // Explicit empty lists: left undefined, NodeSDK builds default OTLP exporters from env.
+      metricReaders: metricReader ? [metricReader] : [],
+      logRecordProcessors: logRecordProcessor ? [logRecordProcessor] : [],
     })
 
     sdk.start()
@@ -471,6 +467,12 @@ export async function register() {
   const { resolveEgressPolicy } = await import('./lib/core/security/egress/profiles')
   resolveEgressPolicy('requestTarget')
 
+  // Redis is required. Validating REDIS_URL here stops a misconfigured server at boot, naming the
+  // setting, instead of failing whichever request first needs Redis. Next.js never runs
+  // `register` during `next build`, so the build still works without REDIS_URL.
+  const { getConfiguredRedisUrl } = await import('@/lib/core/config/redis')
+  getConfiguredRedisUrl()
+
   await initializeOpenTelemetry()
   await startLocalScheduler()
 
@@ -479,6 +481,9 @@ export async function register() {
   )
   const { setCreditsPerDollar } = await import('@/lib/billing/credits/conversion')
   setCreditsPerDollar(await getCreditsPerDollarFromMasterConfig())
+
+  const { reportAccountTokenSealing } = await import('@sim/db/sealed-text')
+  reportAccountTokenSealing()
 
   const shutdownPostHog = async () => {
     try {
@@ -496,6 +501,9 @@ export async function register() {
   const { startMemoryTelemetry } = await import('./lib/monitoring/memory-telemetry')
   startMemoryTelemetry()
 
+  const { startEventLoopTelemetry } = await import('@/lib/monitoring/event-loop-telemetry')
+  startEventLoopTelemetry()
+
   // Not awaited: the connection is warmed in the background so the first request
   // that needs Redis does not pay the handshake inside its own command deadline,
   // but boot never waits on Redis to serve requests that do not touch it.
@@ -507,4 +515,9 @@ export async function register() {
 
   const { startServiceUsageReplay } = await import('./lib/mothership/billing/service-delivery')
   startServiceUsageReplay()
+
+  const { startAbandonedRunTakeover } = await import(
+    '@/lib/mothership/request/application/abandoned-runs'
+  )
+  startAbandonedRunTakeover()
 }

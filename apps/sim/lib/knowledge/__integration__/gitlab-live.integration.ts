@@ -76,7 +76,7 @@ import type {
   UpdateConnectorBody,
 } from '@/lib/api/contracts/knowledge/connectors'
 import { decryptApiKey, encryptApiKey } from '@/lib/api-key/crypto'
-import { resolveBillingAttribution } from '@/lib/billing/core/billing-attribution'
+import { resolveBillingAttribution } from '@/lib/billing/core/attribution'
 import { seedKnowledgeAclFixture } from '@/lib/knowledge/__integration__/seed-source-access-fixture'
 import { listKnowledgeChunks } from '@/lib/knowledge/application/chunks'
 import { updateKnowledgeConnectorAccess } from '@/lib/knowledge/application/connector-access'
@@ -85,7 +85,7 @@ import { readKnowledgeDocument } from '@/lib/knowledge/application/documents'
 import { searchKnowledge } from '@/lib/knowledge/application/search'
 import { executeSync } from '@/lib/knowledge/connectors/sync-engine'
 import * as storage from '@/lib/uploads/core/storage-service'
-import { downloadFileFromUrl } from '@/lib/uploads/utils/file-utils.server'
+import { downloadFileFromUrl } from '@/lib/uploads/utils/file.server'
 import { PATCH as updateConnectorRoute } from '@/app/api/knowledge/[id]/connectors/[connectorId]/route'
 import { POST as createConnectorRoute } from '@/app/api/knowledge/[id]/connectors/route'
 import { gitlabConnector } from '@/connectors/gitlab/gitlab'
@@ -125,11 +125,13 @@ describe.skipIf(!fixtureFile)('live self-hosted GitLab ingestion and permission 
     kind: 'personal_api_key',
     userId: person.simId,
     keyId: 'gitlab-live-fixture',
+    access: 'write',
   })
   const workspaceKey = (): Principal => ({
     kind: 'workspace_api_key',
     workspaceId: ids.workspaceId,
     keyId: 'gitlab-live-fixture',
+    access: 'write',
   })
 
   async function waitForProjectAccess(person: GitLabPerson, expectedStatus: number) {

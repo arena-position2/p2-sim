@@ -1,12 +1,15 @@
 import { LumaIcon } from '@/components/icons'
 import { AuthMode, type BlockConfig, type BlockMeta, IntegrationType } from '@/blocks/types'
+import { withSavedCredential } from '@/blocks/utils'
 
 export const LumaBlock: BlockConfig = {
   type: 'luma',
+  hideFromToolbar: true,
+  sunset: { status: 'legacy', replacedBy: 'luma_v2' },
   name: 'Luma',
   description: 'Manage events and guests on Luma',
   longDescription:
-    'Integrate Luma into the workflow. Can create, update, look up, and cancel events, list calendar events, manage guest lists (get one or many, add guests, send invites, and update approval status).',
+    'Create, update, look up, and cancel events, list calendar events, manage guest lists (get one or many, add guests, send invites, and update approval status).',
   docsLink: 'https://docs.sim.ai/integrations/luma',
   category: 'tools',
   integrationType: IntegrationType.Productivity,
@@ -711,3 +714,17 @@ export const LumaBlockMeta = {
     },
   ],
 } as const satisfies BlockMeta
+
+export const LumaV2Block: BlockConfig = {
+  ...LumaBlock,
+  type: 'luma_v2',
+  authMode: AuthMode.OAuth,
+  hideFromToolbar: false,
+  sunset: undefined,
+  ...withSavedCredential(LumaBlock, {
+    id: 'credential',
+    type: 'oauth-input',
+    serviceId: 'luma',
+    title: 'Luma Credential',
+  }),
+}

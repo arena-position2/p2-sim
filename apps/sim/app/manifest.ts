@@ -1,5 +1,5 @@
+import { INTEGRATION_COUNT_LABEL } from '@sim/deployment-config/integration-claims'
 import type { MetadataRoute } from 'next'
-import { INTEGRATION_COUNT_LABEL } from '@/lib/landing/constants'
 import { WORKSPACES_PATH } from '@/lib/navigation/paths'
 import { getBrandConfig } from '@/ee/whitelabeling'
 
@@ -19,7 +19,7 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: '/',
     display: 'standalone',
     background_color: '#ffffff',
-    theme_color: brand.theme?.primaryColor || '#33C482',
+    theme_color: '#33C482',
     orientation: 'portrait-primary',
     icons: [
       {

@@ -1,8 +1,8 @@
 import { createLogger } from '@sim/logger'
-import { safeCompare } from '@sim/security/compare'
-import { hmacSha256Base64 } from '@sim/security/hmac'
 import { NextResponse } from 'next/server'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import { getNotificationUrl, getProviderConfig } from '@/lib/webhooks/provider-subscription-utils'
+import { WebhookDeploymentConfigurationError } from '@/lib/webhooks/providers/errors'
 import type {
   AuthContext,
   DeleteSubscriptionContext,
@@ -13,51 +13,11 @@ import type {
   SubscriptionResult,
   WebhookProviderHandler,
 } from '@/lib/webhooks/providers/types'
+import { verifyStandardWebhookRequest } from '@/lib/webhooks/providers/utils'
 import { LINQ_API_BASE, linqHeaders } from '@/tools/linq/utils'
 import { LINQ_ALL_WEBHOOK_EVENT_TYPES, LINQ_TRIGGER_TO_EVENT_TYPE } from '@/triggers/linq/utils'
 
 const logger = createLogger('WebhookProvider:Linq')
-
-/** Max clock skew tolerated between the webhook timestamp and now (seconds). */
-const MAX_TIMESTAMP_SKEW_SECONDS = 5 * 60
-
-/**
- * Verify a Linq webhook signature using the Standard Webhooks scheme.
- * Linq signs `${webhook-id}.${webhook-timestamp}.${rawBody}` with HMAC-SHA256 using
- * the base64-decoded `whsec_...` signing secret, and delivers the result as one or
- * more space-separated `v1,<base64>` signatures in the `webhook-signature` header.
- */
-function verifyLinqSignature(
-  secret: string,
-  msgId: string,
-  timestamp: string,
-  signatures: string,
-  rawBody: string
-): boolean {
-  try {
-    const ts = Number.parseInt(timestamp, 10)
-    const now = Math.floor(Date.now() / 1000)
-    if (Number.isNaN(ts) || Math.abs(now - ts) > MAX_TIMESTAMP_SKEW_SECONDS) {
-      return false
-    }
-
-    const secretBytes = Buffer.from(secret.replace(/^whsec_/, ''), 'base64')
-    const toSign = `${msgId}.${timestamp}.${rawBody}`
-    const expectedSignature = hmacSha256Base64(toSign, secretBytes)
-
-    for (const versionedSig of signatures.split(' ')) {
-      const parts = versionedSig.split(',')
-      if (parts.length !== 2) continue
-      if (safeCompare(parts[1], expectedSignature)) {
-        return true
-      }
-    }
-    return false
-  } catch (error) {
-    logger.error('Error verifying Linq webhook signature:', error)
-    return false
-  }
-}
 
 /** Parse a comma/whitespace-separated list of phone numbers into a clean array. */
 function parsePhoneNumbers(value: unknown): string[] {
@@ -77,25 +37,18 @@ export const linqHandler: WebhookProviderHandler = {
   }: AuthContext): Promise<NextResponse | null> {
     const signingSecret = providerConfig.signingSecret as string | undefined
     if (!signingSecret?.trim()) {
-      logger.warn(`[${requestId}] Linq webhook missing signing secret in provider configuration`)
+      logger.warn('Linq webhook missing signing secret in provider configuration', { requestId })
       return new NextResponse('Unauthorized - Linq signing secret is required', { status: 401 })
     }
 
-    const webhookId = request.headers.get('webhook-id')
-    const webhookTimestamp = request.headers.get('webhook-timestamp')
-    const webhookSignature = request.headers.get('webhook-signature')
-
-    if (!webhookId || !webhookTimestamp || !webhookSignature) {
-      logger.warn(`[${requestId}] Linq webhook missing Standard Webhooks signature headers`)
-      return new NextResponse('Unauthorized - Missing Linq signature headers', { status: 401 })
-    }
-
-    if (
-      !verifyLinqSignature(signingSecret, webhookId, webhookTimestamp, webhookSignature, rawBody)
-    ) {
-      logger.warn(`[${requestId}] Linq webhook signature verification failed`)
-      return new NextResponse('Unauthorized - Invalid Linq signature', { status: 401 })
-    }
+    const failure = verifyStandardWebhookRequest({
+      request,
+      rawBody,
+      requestId,
+      secret: signingSecret,
+      providerLabel: 'Linq',
+    })
+    if (failure) return failure
 
     return null
   },
@@ -108,14 +61,15 @@ export const linqHandler: WebhookProviderHandler = {
 
     const expectedType = LINQ_TRIGGER_TO_EVENT_TYPE[triggerId]
     if (!expectedType) {
-      logger.debug(`[${requestId}] Unknown Linq triggerId ${triggerId}, skipping.`)
+      logger.debug(`Unknown Linq triggerId ${triggerId}, skipping.`, { requestId })
       return false
     }
 
     const actualType = (body as Record<string, unknown>)?.event_type as string | undefined
     if (actualType !== expectedType) {
       logger.debug(
-        `[${requestId}] Linq event type mismatch: expected ${expectedType}, got ${actualType}. Skipping.`
+        `Linq event type mismatch: expected ${expectedType}, got ${actualType}. Skipping.`,
+        { requestId }
       )
       return false
     }
@@ -148,10 +102,8 @@ export const linqHandler: WebhookProviderHandler = {
     const triggerId = providerConfig.triggerId as string | undefined
 
     if (!apiKey) {
-      logger.warn(`[${requestId}] Missing apiKey for Linq webhook creation.`, {
-        webhookId: webhook.id,
-      })
-      throw new Error(
+      logger.warn('Missing apiKey for Linq webhook creation.', { requestId, webhookId: webhook.id })
+      throw new WebhookDeploymentConfigurationError(
         'Linq API Key is required. Please provide your Linq API Key in the trigger configuration.'
       )
     }
@@ -176,13 +128,14 @@ export const linqHandler: WebhookProviderHandler = {
       requestBody.phone_numbers = phoneNumbers
     }
 
-    logger.info(`[${requestId}] Creating Linq webhook subscription`, {
+    logger.info('Creating Linq webhook subscription', {
+      requestId,
       triggerId,
       events,
       webhookId: webhook.id,
     })
 
-    const response = await fetch(`${LINQ_API_BASE}/webhook-subscriptions`, {
+    const response = await outboundFetch(`${LINQ_API_BASE}/webhook-subscriptions`, {
       method: 'POST',
       headers: linqHeaders(apiKey),
       body: JSON.stringify(requestBody),
@@ -196,8 +149,8 @@ export const linqHandler: WebhookProviderHandler = {
         (responseBody.message as string) ||
         'Unknown Linq API error'
       logger.error(
-        `[${requestId}] Failed to create Linq webhook subscription for webhook ${webhook.id}. Status: ${response.status}`,
-        { message: errorMessage }
+        `Failed to create Linq webhook subscription for webhook ${webhook.id}. Status: ${response.status}`,
+        { requestId, message: errorMessage }
       )
 
       if (response.status === 401 || response.status === 403) {
@@ -218,7 +171,7 @@ export const linqHandler: WebhookProviderHandler = {
       )
     }
 
-    logger.info(`[${requestId}] Successfully created Linq webhook subscription ${externalId}.`)
+    logger.info(`Successfully created Linq webhook subscription ${externalId}.`, { requestId })
 
     return {
       providerConfigUpdates: {
@@ -237,29 +190,30 @@ export const linqHandler: WebhookProviderHandler = {
 
       if (!apiKey || !externalId) {
         logger.warn(
-          `[${requestId}] Missing apiKey or externalId for Linq webhook deletion ${webhook.id}, skipping cleanup`
+          `Missing apiKey or externalId for Linq webhook deletion ${webhook.id}, skipping cleanup`,
+          { requestId }
         )
         if (ctx.strict) throw new Error('Missing Linq webhook deletion credentials')
         return
       }
 
-      const response = await fetch(`${LINQ_API_BASE}/webhook-subscriptions/${externalId}`, {
+      const response = await outboundFetch(`${LINQ_API_BASE}/webhook-subscriptions/${externalId}`, {
         method: 'DELETE',
         headers: linqHeaders(apiKey),
       })
 
       if (!response.ok && response.status !== 404) {
-        logger.warn(
-          `[${requestId}] Failed to delete Linq webhook subscription (non-fatal): ${response.status}`
-        )
+        logger.warn(`Failed to delete Linq webhook subscription (non-fatal): ${response.status}`, {
+          requestId,
+        })
         if (ctx.strict) {
           throw new Error(`Failed to delete Linq webhook subscription: ${response.status}`)
         }
       } else {
-        logger.info(`[${requestId}] Successfully deleted Linq webhook subscription ${externalId}`)
+        logger.info(`Successfully deleted Linq webhook subscription ${externalId}`, { requestId })
       }
     } catch (error) {
-      logger.warn(`[${requestId}] Error deleting Linq webhook subscription (non-fatal)`, error)
+      logger.warn('Error deleting Linq webhook subscription (non-fatal)', error, { requestId })
       if (ctx.strict) throw error
     }
   },

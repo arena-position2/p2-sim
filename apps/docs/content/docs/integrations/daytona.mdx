@@ -1,25 +1,21 @@
 ---
 title: Daytona
 description: Run code and commands in secure cloud sandboxes
+integration:
+  type: "daytona_v2"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="daytona"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Daytona](https://www.daytona.io/) in Sim to create and manage sandboxes, execute shell commands or Python, JavaScript, and TypeScript code, transfer files, and clone repositories. Authenticate with a Daytona API key. Stop or delete sandboxes when work finishes, and configure auto-stop and auto-delete intervals to manage idle resources.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Daytona into your workflow to run AI-generated code in secure, isolated sandboxes. Create and manage sandboxes, execute shell commands, run Python, JavaScript, or TypeScript code, transfer files, and clone Git repositories.
-
-
+Run AI-generated code in isolated sandboxes. Create and manage sandboxes, execute shell commands, run Python, JavaScript, or TypeScript code, transfer files, and clone Git repositories.
 
 ## Actions
 
@@ -27,11 +23,12 @@ Integrate Daytona into your workflow to run AI-generated code in secure, isolate
 
 Create a new Daytona sandbox for running AI-generated code in isolation
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `snapshot` | string | No | ID or name of the snapshot to create the sandbox from \(uses default if empty\) |
 | `name` | string | No | Name for the sandbox \(defaults to the sandbox ID\) |
 | `target` | string | No | Region where the sandbox will be created \(e.g., us, eu\) |
@@ -52,15 +49,18 @@ Create a new Daytona sandbox for running AI-generated code in isolation
 | --------- | ---- | ----------- |
 | `sandbox` | json | The created sandbox |
 
+</ReferenceDetails>
+
 ### Daytona List Sandboxes
 
 List Daytona sandboxes in the organization
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `limit` | number | No | Maximum number of sandboxes to return \(1-200\) |
 | `name` | string | No | Filter sandboxes by name prefix \(case-insensitive\) |
 | `labels` | json | No | Filter sandboxes by labels as key-value pairs |
@@ -73,15 +73,18 @@ List Daytona sandboxes in the organization
 | `sandboxes` | array | Sandboxes in the organization |
 | `nextCursor` | string | Cursor for the next page of results |
 
+</ReferenceDetails>
+
 ### Daytona Get Sandbox
 
 Get details of a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID or name of the sandbox |
 
 #### Output
@@ -90,15 +93,18 @@ Get details of a Daytona sandbox
 | --------- | ---- | ----------- |
 | `sandbox` | json | The sandbox details |
 
+</ReferenceDetails>
+
 ### Daytona Start Sandbox
 
 Start a stopped Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID or name of the sandbox |
 
 #### Output
@@ -107,15 +113,18 @@ Start a stopped Daytona sandbox
 | --------- | ---- | ----------- |
 | `sandbox` | json | The started sandbox |
 
+</ReferenceDetails>
+
 ### Daytona Stop Sandbox
 
 Stop a running Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID or name of the sandbox |
 
 #### Output
@@ -124,15 +133,18 @@ Stop a running Daytona sandbox
 | --------- | ---- | ----------- |
 | `sandbox` | json | The stopped sandbox |
 
+</ReferenceDetails>
+
 ### Daytona Delete Sandbox
 
 Delete a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID or name of the sandbox |
 
 #### Output
@@ -141,15 +153,18 @@ Delete a Daytona sandbox
 | --------- | ---- | ----------- |
 | `sandbox` | json | The deleted sandbox |
 
+</ReferenceDetails>
+
 ### Daytona Execute Command
 
 Execute a shell command inside a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID of the sandbox to execute the command in |
 | `command` | string | Yes | Shell command to execute |
 | `cwd` | string | No | Working directory for the command \(defaults to the sandbox working directory\) |
@@ -163,15 +178,18 @@ Execute a shell command inside a Daytona sandbox
 | `exitCode` | number | Exit code of the command \(-1 if missing from the response\) |
 | `result` | string | Combined stdout/stderr output of the command |
 
+</ReferenceDetails>
+
 ### Daytona Run Code
 
 Run Python, JavaScript, or TypeScript code inside a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID of the sandbox to run the code in |
 | `code` | string | Yes | Code to run |
 | `language` | string | Yes | Language of the code: python, javascript, or typescript |
@@ -186,15 +204,18 @@ Run Python, JavaScript, or TypeScript code inside a Daytona sandbox
 | `result` | string | Combined stdout/stderr output of the code run |
 | `artifacts` | json | Artifacts produced by the run \(e.g., matplotlib charts\) |
 
+</ReferenceDetails>
+
 ### Daytona Upload File
 
 Upload a file to a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID of the sandbox to upload the file to |
 | `destinationPath` | string | Yes | Destination path in the sandbox \(a trailing slash uploads into that directory using the file name\) |
 | `file` | file | No | The file to upload |
@@ -208,15 +229,18 @@ Upload a file to a Daytona sandbox
 | `name` | string | Name of the uploaded file |
 | `size` | number | Size of the uploaded file in bytes |
 
+</ReferenceDetails>
+
 ### Daytona Download File
 
 Download a file from a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID of the sandbox to download the file from |
 | `filePath` | string | Yes | Path of the file in the sandbox |
 
@@ -229,15 +253,18 @@ Download a file from a Daytona sandbox
 | `mimeType` | string | MIME type of the downloaded file |
 | `size` | number | Size of the downloaded file in bytes |
 
+</ReferenceDetails>
+
 ### Daytona List Files
 
 List files in a directory of a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID of the sandbox to list files in |
 | `path` | string | No | Directory path to list \(defaults to the sandbox working directory\) |
 
@@ -255,15 +282,18 @@ List files in a directory of a Daytona sandbox
 |   ↳ `group` | string | Owning group |
 |   ↳ `modifiedAt` | string | Last modification timestamp |
 
+</ReferenceDetails>
+
 ### Daytona Git Clone
 
 Clone a Git repository into a Daytona sandbox
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Daytona API key |
 | `sandboxId` | string | Yes | ID of the sandbox to clone the repository into |
 | `url` | string | Yes | URL of the Git repository to clone |
 | `path` | string | Yes | Path in the sandbox to clone the repository into |
@@ -278,5 +308,7 @@ Clone a Git repository into a Daytona sandbox
 | --------- | ---- | ----------- |
 | `repoUrl` | string | URL of the cloned repository |
 | `clonePath` | string | Path the repository was cloned into |
+
+</ReferenceDetails>
 
 

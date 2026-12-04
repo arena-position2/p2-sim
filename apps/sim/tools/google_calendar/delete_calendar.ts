@@ -1,5 +1,6 @@
 import { CALENDAR_API_BASE } from '@/tools/google_calendar/types'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export interface GoogleCalendarDeleteCalendarParams {
   accessToken: string
@@ -18,7 +19,7 @@ interface GoogleCalendarDeleteCalendarResponse {
 }
 
 const buildDeleteCalendarUrl = (params: GoogleCalendarDeleteCalendarParams) =>
-  `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(params.calendarId.trim())}`
+  `${CALENDAR_API_BASE}/calendars/${safeUrlPathSegment(params.calendarId, 'calendarId')}`
 
 export const deleteCalendarTool: ToolConfig<
   GoogleCalendarDeleteCalendarParams,
@@ -100,7 +101,7 @@ export const deleteCalendarV2Tool: ToolConfig<
 > = {
   id: 'google_calendar_delete_calendar_v2',
   name: 'Google Calendar Delete Calendar',
-  description: 'Permanently delete a secondary calendar. Returns API-aligned fields only.',
+  description: 'Permanently delete a secondary calendar.',
   version: '2.0.0',
   oauth: deleteCalendarTool.oauth,
   params: deleteCalendarTool.params,

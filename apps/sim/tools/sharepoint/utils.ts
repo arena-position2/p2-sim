@@ -1,5 +1,7 @@
 import { createLogger } from '@sim/logger'
-import type { CanvasLayout } from '@/tools/sharepoint/types'
+import type { CanvasLayout, SharepointListItem } from '@/tools/sharepoint/types'
+import type { OutputProperty } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 const logger = createLogger('SharepointUtils')
 
@@ -7,6 +9,15 @@ export function optionalTrim(value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined
   const trimmed = String(value).trim()
   return trimmed || undefined
+}
+
+/**
+ * Encodes one Graph path id. Separators stay percent-encoded rather than rejected so every id
+ * that worked before (composite site ids `host,guid,guid`, drive ids `b!...`) is sent unchanged;
+ * empty and dot-segment values are rejected.
+ */
+export function graphPathSegment(value: string, paramName: string): string {
+  return safeUrlPathSegment(value, paramName, { allowSeparators: true })
 }
 
 export function escapeODataString(value: string): string {
@@ -32,6 +43,32 @@ export function assertGraphNextPageUrl(nextPageUrl: string): string {
   const url = new URL(trimmed)
   if (url.origin !== 'https://graph.microsoft.com') {
     throw new Error('nextPageUrl must be a Microsoft Graph @odata.nextLink URL')
+  }
+  return url.toString()
+}
+
+/**
+ * Validates an `@odata.nextLink` and asserts it continues the collection the caller is querying.
+ *
+ * Every paged operation reads the one shared Next Page field, and a subBlock keeps its value
+ * after the operation changes. Without this check, paging `/users` and then switching the block
+ * to `/devices` would short-circuit back to the user page, silently returning the previous
+ * collection. Comparing the final path segment also rejects a continuation URL pasted from an
+ * unrelated response.
+ */
+export function assertGraphNextPageUrlForCollection(
+  nextPageUrl: string,
+  expectedSegments: string[]
+): string {
+  const url = new URL(assertGraphNextPageUrl(nextPageUrl))
+  const segments = url.pathname.split('/').filter(Boolean)
+  const collection = segments[segments.length - 1]
+  // Graph matches path segments case-insensitively, so a nextLink may not echo the request's casing.
+  const expected = expectedSegments.map((segment) => segment.toLowerCase())
+  if (!collection || !expected.includes(collection.toLowerCase())) {
+    throw new Error(
+      `Next Page URL continues "${collection ?? 'an unknown collection'}", but this operation reads "${expectedSegments.join('" or "')}". Clear the Next Page field when switching operations.`
+    )
   }
   return url.toString()
 }
@@ -64,28 +101,14 @@ export function extractTextFromCanvasLayout(canvasLayout: CanvasLayout | null | 
   const textParts: string[] = []
 
   for (const section of canvasLayout.horizontalSections) {
-    logger.info('Processing section', {
-      sectionId: section.id,
-      hasColumns: !!section.columns,
-      hasWebparts: !!section.webparts,
-      columnsCount: section.columns?.length || 0,
-    })
-
     if (section.columns) {
       for (const column of section.columns) {
         if (column.webparts) {
           for (const webpart of column.webparts) {
-            logger.info('Processing webpart', {
-              webpartId: webpart.id,
-              hasInnerHtml: !!webpart.innerHtml,
-              innerHtml: webpart.innerHtml,
-            })
-
             if (webpart.innerHtml) {
               const text = stripHtmlTags(webpart.innerHtml)
               if (text) {
                 textParts.push(text)
-                logger.info('Extracted text', { text })
               }
             }
           }
@@ -105,7 +128,6 @@ export function extractTextFromCanvasLayout(canvasLayout: CanvasLayout | null | 
   logger.info('Final extracted content', {
     textPartsCount: textParts.length,
     finalContentLength: finalContent.length,
-    finalContent,
   })
 
   return finalContent
@@ -177,4 +199,39 @@ export function cleanODataMetadata<T>(obj: T): T {
   }
 
   return cleaned as T
+}
+
+/** Maps a Graph listItem to its id, column values, and baseItem metadata. */
+export function mapListItem(item: Record<string, unknown>): SharepointListItem {
+  return {
+    id: item.id as string,
+    fields: item.fields as Record<string, unknown> | undefined,
+    webUrl: (item.webUrl as string | undefined) ?? null,
+    createdDateTime: (item.createdDateTime as string | undefined) ?? null,
+    lastModifiedDateTime: (item.lastModifiedDateTime as string | undefined) ?? null,
+    createdBy: (item.createdBy as SharepointListItem['createdBy']) ?? null,
+    lastModifiedBy: (item.lastModifiedBy as SharepointListItem['lastModifiedBy']) ?? null,
+  }
+}
+
+export const LIST_ITEM_OUTPUT_PROPERTIES: Record<string, OutputProperty> = {
+  id: { type: 'string', description: 'Item ID' },
+  fields: { type: 'object', description: 'Field values for the item' },
+  webUrl: { type: 'string', description: 'URL that displays the item', optional: true },
+  createdDateTime: { type: 'string', description: 'When the item was created', optional: true },
+  lastModifiedDateTime: {
+    type: 'string',
+    description: 'When the item was last modified',
+    optional: true,
+  },
+  createdBy: {
+    type: 'object',
+    description: 'Identity set of the creator (e.g. user.displayName, user.email)',
+    optional: true,
+  },
+  lastModifiedBy: {
+    type: 'object',
+    description: 'Identity set of the last modifier (e.g. user.displayName, user.email)',
+    optional: true,
+  },
 }

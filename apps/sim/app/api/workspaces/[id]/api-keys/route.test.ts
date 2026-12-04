@@ -27,7 +27,7 @@ vi.mock('@/lib/api-key/orchestration', () => ({
 
 vi.mock('@/lib/workspaces/permissions/utils', () => permissionsMock)
 
-vi.mock('@/lib/workspaces/application/workspace-context', () => workspaceContextMock)
+vi.mock('@/lib/workspaces/application/context', () => workspaceContextMock)
 vi.mock('@sim/platform-authz/workspace', () => workspaceAuthzMock)
 
 import { GET } from '@/app/api/workspaces/[id]/api-keys/route'
@@ -57,6 +57,7 @@ describe('GET /api/workspaces/[id]/api-keys', () => {
       {
         id: 'key-1',
         name: 'Legacy key',
+        access: 'write',
         key: 'sim_plaintext_legacy_secret',
         createdAt: new Date('2026-07-01T00:00:00.000Z'),
         lastUsed: null,
@@ -79,6 +80,7 @@ describe('GET /api/workspaces/[id]/api-keys', () => {
       {
         id: 'key-1',
         name: 'Legacy key',
+        access: 'write',
         displayKey: 'sim_••••legacy',
         createdAt: '2026-07-01T00:00:00.000Z',
         lastUsed: null,

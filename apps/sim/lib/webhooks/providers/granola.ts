@@ -1,9 +1,9 @@
 import { createLogger } from '@sim/logger'
-import { safeCompare } from '@sim/security/compare'
-import { hmacSha256Base64 } from '@sim/security/hmac'
 import { toRecordOrNull } from '@sim/utils/object'
 import { NextResponse } from 'next/server'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import { getNotificationUrl, getProviderConfig } from '@/lib/webhooks/provider-subscription-utils'
+import { WebhookDeploymentConfigurationError } from '@/lib/webhooks/providers/errors'
 import type {
   AuthContext,
   DeleteSubscriptionContext,
@@ -14,56 +14,15 @@ import type {
   SubscriptionResult,
   WebhookProviderHandler,
 } from '@/lib/webhooks/providers/types'
+import { verifyStandardWebhookRequest } from '@/lib/webhooks/providers/utils'
 import { GRANOLA_TRIGGER_TO_EVENT_TYPES } from '@/triggers/granola/utils'
 
 const logger = createLogger('WebhookProvider:Granola')
 
 const GRANOLA_WEBHOOK_ENDPOINTS_URL = 'https://public-api.granola.ai/v1/webhook-endpoints'
 
-/** Granola advises rejecting deliveries whose timestamp is more than a few minutes old. */
-const GRANOLA_WEBHOOK_TIMESTAMP_SKEW_SECONDS = 5 * 60
-
 /** Scopes used when the trigger leaves the field blank. */
 const DEFAULT_GRANOLA_SCOPES = ['personal', 'public']
-
-/**
- * Verify a Granola webhook signature using the Standard Webhooks scheme:
- * HMAC-SHA256 of `${webhook-id}.${webhook-timestamp}.${body}` keyed with the
- * base64-decoded signing secret (after the `whsec_` prefix), compared against
- * the `webhook-signature` header which may carry one or more space-separated
- * `v1,<base64sig>` entries.
- * @see https://docs.granola.ai/webhooks
- */
-function verifyGranolaSignature(
-  secret: string,
-  msgId: string,
-  timestamp: string,
-  signatures: string,
-  rawBody: string
-): boolean {
-  try {
-    const ts = Number.parseInt(timestamp, 10)
-    const now = Math.floor(Date.now() / 1000)
-    if (Number.isNaN(ts) || Math.abs(now - ts) > GRANOLA_WEBHOOK_TIMESTAMP_SKEW_SECONDS) {
-      return false
-    }
-
-    const secretBytes = Buffer.from(secret.replace(/^whsec_/, ''), 'base64')
-    const expectedSignature = hmacSha256Base64(`${msgId}.${timestamp}.${rawBody}`, secretBytes)
-
-    for (const versionedSig of signatures.split(' ')) {
-      const parts = versionedSig.split(',')
-      if (parts.length !== 2) continue
-      if (parts[0] === 'v1' && safeCompare(parts[1], expectedSignature)) {
-        return true
-      }
-    }
-    return false
-  } catch (error) {
-    logger.error('Error verifying Granola webhook signature:', error)
-    return false
-  }
-}
 
 /**
  * Parse a comma-separated or JSON-array trigger field into a string list.
@@ -114,7 +73,7 @@ function granolaUserFacingError(status: number, body: string): string {
 
 /** Delete one Granola webhook endpoint. Treats an already-deleted endpoint as success. */
 async function deleteGranolaEndpoint(apiKey: string, endpointId: string): Promise<void> {
-  const response = await fetch(
+  const response = await outboundFetch(
     `${GRANOLA_WEBHOOK_ENDPOINTS_URL}/${encodeURIComponent(endpointId)}`,
     {
       method: 'DELETE',
@@ -160,11 +119,12 @@ async function cleanupOrphanedGranolaEndpoint(params: {
   const { apiKey, endpointId, requestId } = params
   try {
     await deleteGranolaEndpoint(apiKey, endpointId)
-    logger.info(`[${requestId}] Removed orphaned Granola webhook endpoint ${endpointId}`)
+    logger.info(`Removed orphaned Granola webhook endpoint ${endpointId}`, { requestId })
   } catch (error) {
     logger.error(
-      `[${requestId}] Failed to remove orphaned Granola webhook endpoint ${endpointId}; it may still be active`,
-      error
+      `Failed to remove orphaned Granola webhook endpoint ${endpointId}; it may still be active`,
+      error,
+      { requestId }
     )
   }
 }
@@ -183,25 +143,18 @@ export const granolaHandler: WebhookProviderHandler = {
   }: AuthContext): Promise<NextResponse | null> {
     const signingSecret = providerConfig.signingSecret as string | undefined
     if (!signingSecret?.trim()) {
-      logger.warn(`[${requestId}] Granola webhook missing signing secret in provider configuration`)
+      logger.warn('Granola webhook missing signing secret in provider configuration', { requestId })
       return new NextResponse('Unauthorized - Granola signing secret is required', { status: 401 })
     }
 
-    const webhookId = request.headers.get('webhook-id')
-    const webhookTimestamp = request.headers.get('webhook-timestamp')
-    const webhookSignature = request.headers.get('webhook-signature')
-
-    if (!webhookId || !webhookTimestamp || !webhookSignature) {
-      logger.warn(`[${requestId}] Granola webhook missing Standard Webhooks signature headers`)
-      return new NextResponse('Unauthorized - Missing Granola signature headers', { status: 401 })
-    }
-
-    if (
-      !verifyGranolaSignature(signingSecret, webhookId, webhookTimestamp, webhookSignature, rawBody)
-    ) {
-      logger.warn(`[${requestId}] Granola signature verification failed`)
-      return new NextResponse('Unauthorized - Invalid Granola signature', { status: 401 })
-    }
+    const failure = verifyStandardWebhookRequest({
+      request,
+      rawBody,
+      requestId,
+      secret: signingSecret,
+      providerLabel: 'Granola',
+    })
+    if (failure) return failure
 
     return null
   },
@@ -215,7 +168,8 @@ export const granolaHandler: WebhookProviderHandler = {
 
     if (!isGranolaEventMatch(triggerId, eventType)) {
       logger.debug(
-        `[${requestId}] Granola event mismatch for trigger ${triggerId}. event_type: ${eventType}. Skipping.`
+        `Granola event mismatch for trigger ${triggerId}. event_type: ${eventType}. Skipping.`,
+        { requestId }
       )
       return false
     }
@@ -262,10 +216,11 @@ export const granolaHandler: WebhookProviderHandler = {
     const triggerId = providerConfig.triggerId as string | undefined
 
     if (!apiKey) {
-      logger.warn(`[${requestId}] Missing apiKey for Granola webhook creation.`, {
+      logger.warn('Missing apiKey for Granola webhook creation.', {
+        requestId,
         webhookId: webhook.id,
       })
-      throw new Error(
+      throw new WebhookDeploymentConfigurationError(
         'Granola API Key is required. Please provide your Granola API key in the trigger configuration.'
       )
     }
@@ -281,7 +236,8 @@ export const granolaHandler: WebhookProviderHandler = {
     if (events.length > 0) requestBody.events = events
     if (folderIds.length > 0) requestBody.folder_ids = folderIds
 
-    logger.info(`[${requestId}] Creating Granola webhook endpoint`, {
+    logger.info('Creating Granola webhook endpoint', {
+      requestId,
       triggerId,
       events,
       scopes: requestBody.scopes,
@@ -289,7 +245,7 @@ export const granolaHandler: WebhookProviderHandler = {
       webhookId: webhook.id,
     })
 
-    const response = await fetch(GRANOLA_WEBHOOK_ENDPOINTS_URL, {
+    const response = await outboundFetch(GRANOLA_WEBHOOK_ENDPOINTS_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -302,8 +258,8 @@ export const granolaHandler: WebhookProviderHandler = {
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '')
       logger.error(
-        `[${requestId}] Failed to create Granola webhook endpoint for webhook ${webhook.id}. Status: ${response.status}`,
-        { response: errorBody }
+        `Failed to create Granola webhook endpoint for webhook ${webhook.id}. Status: ${response.status}`,
+        { requestId, response: errorBody }
       )
       throw new Error(granolaUserFacingError(response.status, errorBody))
     }
@@ -315,7 +271,8 @@ export const granolaHandler: WebhookProviderHandler = {
 
     if (!created.id || !created.signing_secret) {
       logger.error(
-        `[${requestId}] Granola webhook endpoint response missing id or signing secret for webhook ${webhook.id}.`
+        `Granola webhook endpoint response missing id or signing secret for webhook ${webhook.id}.`,
+        { requestId }
       )
       if (created.id) {
         await cleanupOrphanedGranolaEndpoint({ apiKey, endpointId: created.id, requestId })
@@ -325,10 +282,10 @@ export const granolaHandler: WebhookProviderHandler = {
       )
     }
 
-    logger.info(
-      `[${requestId}] Successfully created Granola webhook endpoint for webhook ${webhook.id}.`,
-      { externalId: created.id }
-    )
+    logger.info(`Successfully created Granola webhook endpoint for webhook ${webhook.id}.`, {
+      requestId,
+      externalId: created.id,
+    })
 
     return {
       providerConfigUpdates: {
@@ -353,7 +310,8 @@ export const granolaHandler: WebhookProviderHandler = {
 
       if (!apiKey || !externalId) {
         logger.warn(
-          `[${requestId}] Missing ${!apiKey ? 'apiKey' : 'externalId'} for Granola webhook deletion ${webhook.id}, skipping cleanup`
+          `Missing ${!apiKey ? 'apiKey' : 'externalId'} for Granola webhook deletion ${webhook.id}, skipping cleanup`,
+          { requestId }
         )
         if (ctx.strict) {
           throw new Error(
@@ -365,9 +323,9 @@ export const granolaHandler: WebhookProviderHandler = {
 
       await deleteGranolaEndpoint(apiKey, externalId)
 
-      logger.info(`[${requestId}] Successfully deleted Granola webhook endpoint ${externalId}`)
+      logger.info(`Successfully deleted Granola webhook endpoint ${externalId}`, { requestId })
     } catch (error) {
-      logger.warn(`[${requestId}] Error deleting Granola webhook endpoint (non-fatal)`, error)
+      logger.warn('Error deleting Granola webhook endpoint (non-fatal)', error, { requestId })
       if (ctx.strict) throw error
     }
   },

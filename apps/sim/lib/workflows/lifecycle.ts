@@ -11,6 +11,7 @@ import {
   workspace,
 } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { env } from '@/lib/core/config/env'
 import { PlatformEvents } from '@/lib/core/telemetry'
@@ -44,10 +45,11 @@ async function notifyWorkflowArchived(workflowId: string, requestId: string): Pr
     })
 
     if (!socketResponse.ok) {
-      logger.warn(`[${requestId}] Failed to notify Socket.IO about archived workflow ${workflowId}`)
+      logger.warn(`Failed to notify Socket.IO about archived workflow ${workflowId}`, { requestId })
     }
   } catch (error) {
-    logger.warn(`[${requestId}] Error notifying Socket.IO about archived workflow ${workflowId}`, {
+    logger.warn(`Error notifying Socket.IO about archived workflow ${workflowId}`, {
+      requestId,
       error,
     })
   }
@@ -81,14 +83,15 @@ async function cleanupExternalWebhooksForWorkflow(
       } catch (error) {
         if (strict) throw error
         logger.warn(
-          `[${requestId}] Failed to cleanup external webhook ${webhookData.webhook.id} for workflow ${workflowId}`,
-          { error }
+          `Failed to cleanup external webhook ${webhookData.webhook.id} for workflow ${workflowId}`,
+          { requestId, error }
         )
       }
     }
   } catch (error) {
     if (strict) throw error
-    logger.warn(`[${requestId}] Error during external webhook cleanup for workflow ${workflowId}`, {
+    logger.warn(`Error during external webhook cleanup for workflow ${workflowId}`, {
+      requestId,
       error,
     })
   }
@@ -223,7 +226,7 @@ export async function restoreWorkflow(
       )
   })
 
-  logger.info(`[${options.requestId}] Restored workflow ${workflowId}`)
+  logger.info(`Restored workflow ${workflowId}`, { requestId: options.requestId })
 
   return {
     restored: true,
@@ -291,29 +294,98 @@ export async function archiveWorkflowsByIdsInWorkspace(
 
 /**
  * Disables all resources owned by a banned user by archiving every workspace
- * they own (cascading to workflows, chats, KBs, tables, files, etc.)
- * and deleting their personal API keys.
+ * they own (cascading to workflows, chats, KBs, tables, files, etc.),
+ * deleting their personal API keys, and stopping the workflow runs in progress
+ * in every workspace they own once it is archived, including ones archived
+ * earlier. Each archive records Stop for its Chat runs, which they read on their
+ * next run-control call.
+ *
+ * Runs the user started in workspaces they do not own keep going. The log row
+ * has no actor column, and the user it records is the billed account for
+ * schedule and webhook runs, so it cannot tell whose run it is; revoking the
+ * keys and sessions stops the user starting more.
  */
 export async function disableUserResources(userId: string): Promise<void> {
   const requestId = generateRequestId()
-  logger.info(`[${requestId}] Disabling resources for banned user ${userId}`)
+  logger.info(`Disabling resources for banned user ${userId}`, { requestId })
 
   const { archiveWorkspace } = await import('@/lib/workspaces/lifecycle')
 
   /** Revoked first: the keys are the ban's access boundary, and an archive may fail. */
   await db.delete(apiKey).where(eq(apiKey.userId, userId))
 
-  const ownedWorkspaces = await db
-    .select({ id: workspace.id })
+  const owned = await db
+    .select({ id: workspace.id, archivedAt: workspace.archivedAt })
     .from(workspace)
-    .where(and(eq(workspace.ownerId, userId), isNull(workspace.archivedAt)))
+    .where(eq(workspace.ownerId, userId))
+  const ownedWorkspaces = owned.filter((row) => !row.archivedAt)
 
+  const { recordExecutionStops, signalExecutionStops } = await import(
+    '@/lib/execution/removal-stop-records'
+  )
+  /**
+   * Records the workspaces' stops and signals their in-flight runs; the recorded stop's queue
+   * sweep and retries run in the outbox worker, since this module sits in page graphs that must
+   * not load that delivery. Logged, not thrown: the ban and archives have committed, and banning
+   * the user again records the stops again, since every owned workspace is stopped, archived or
+   * not.
+   */
+  let stopFailed = false
+  const stopRuns = async (workspaceIds: string[]): Promise<void> => {
+    if (workspaceIds.length === 0) return
+    try {
+      const executions = await db.transaction((tx) =>
+        recordExecutionStops(tx, { workspaceIds, ownerId: userId })
+      )
+      await signalExecutionStops(executions)
+    } catch (error) {
+      stopFailed = true
+      logger.error(`Failed to stop runs for banned user ${userId}`, {
+        requestId,
+        workspaceIds,
+        error: getErrorMessage(error),
+      })
+    }
+  }
+
+  const failures: { workspaceId: string; error: unknown }[] = []
+  /** Workspaces archived before this ban still have the runs an archive leaves going. */
+  const stopping = [stopRuns(owned.filter((row) => row.archivedAt).map((row) => row.id))]
+  // Sequential: environments of one Project contend on its exclusive lock.
   for (const row of ownedWorkspaces) {
-    await archiveWorkspace(row.id, { requestId, expectedOwnerId: userId })
+    try {
+      await archiveWorkspace(row.id, {
+        requestId,
+        expectedOwnerId: userId,
+        /** Called once the archive commits, before its slower post-commit cleanup. */
+        deliverStops: () => {
+          stopping.push(stopRuns([row.id]))
+        },
+      })
+    } catch (error) {
+      failures.push({ workspaceId: row.id, error })
+    }
+  }
+
+  await Promise.all(stopping)
+
+  if (failures.length > 0) {
+    logger.error(`Failed to archive workspaces for banned user ${userId}`, {
+      requestId,
+      failures: failures.map(({ workspaceId, error }) => ({
+        workspaceId,
+        error: getErrorMessage(error),
+      })),
+    })
+    throw new AggregateError(
+      failures.map((failure) => failure.error),
+      `Failed to archive ${failures.length} of ${ownedWorkspaces.length} workspaces for banned user ${userId}`
+    )
   }
 
   logger.info(
-    `[${requestId}] Disabled resources for user ${userId}: archived ${ownedWorkspaces.length} workspaces, deleted API keys`
+    `Disabled resources for user ${userId}: archived ${ownedWorkspaces.length} workspaces, deleted API keys, ${stopFailed ? 'failed to stop some of their runs' : 'stopped their runs'}`,
+    { requestId }
   )
 }
 
@@ -418,15 +490,15 @@ export async function finishWorkflowArchive(
     options.strictExternalCleanup
   )
 
-  if (workspaceId && mcpPubSub) {
+  if (workspaceId) {
     for (const serverId of new Set(serverIds)) {
       try {
         mcpPubSub.publishWorkflowToolsChanged({ serverId, workspaceId })
       } catch (error) {
-        logger.warn(
-          `[${options.requestId}] MCP tools-changed publish failed for server ${serverId}`,
-          { error }
-        )
+        logger.warn(`MCP tools-changed publish failed for server ${serverId}`, {
+          requestId: options.requestId,
+          error,
+        })
       }
     }
   }

@@ -1,7 +1,16 @@
+import {
+  DATABASE_CONNECTION_DESCRIPTORS,
+  type DatabaseConnectionProviderId,
+} from '@/lib/credentials/database-connections/descriptors'
 import type {
   InternalToolOperationHandler,
   InternalToolOperationResult,
 } from '@/lib/internal/tool-operations/types'
+import {
+  MSSQL_SERVICE_ACCOUNT_PROVIDER_ID,
+  MYSQL_SERVICE_ACCOUNT_PROVIDER_ID,
+  POSTGRESQL_SERVICE_ACCOUNT_PROVIDER_ID,
+} from '@/lib/oauth/types'
 import { isMcpTool } from '@/executor/constants'
 
 type InternalToolOperationHandlerLoader = () => Promise<
@@ -15,6 +24,43 @@ const STS_TOOL_IDS = [
   'sts_get_caller_identity',
   'sts_get_session_token',
   'sts_get_access_key_info',
+] as const
+
+const EC2_TOOL_IDS = [
+  'ec2_describe_instances',
+  'ec2_describe_instance_status',
+  'ec2_start_instances',
+  'ec2_stop_instances',
+  'ec2_reboot_instances',
+  'ec2_terminate_instances',
+  'ec2_describe_addresses',
+  'ec2_allocate_address',
+  'ec2_associate_address',
+  'ec2_disassociate_address',
+  'ec2_release_address',
+  'ec2_describe_nat_gateways',
+  'ec2_describe_route_tables',
+  'ec2_describe_vpcs',
+  'ec2_describe_subnets',
+  'ec2_describe_security_groups',
+  'ec2_describe_internet_gateways',
+  'ec2_describe_network_interfaces',
+  'ec2_describe_volumes',
+  'ec2_describe_snapshots',
+  'ec2_create_snapshot',
+  'ec2_create_tags',
+  'ec2_delete_tags',
+  'ec2_describe_regions',
+  'ec2_describe_availability_zones',
+  'ec2_describe_network_acls',
+  'ec2_describe_vpc_endpoints',
+  'ec2_describe_vpc_peering_connections',
+  'ec2_describe_images',
+  'ec2_describe_key_pairs',
+  'ec2_authorize_security_group_ingress',
+  'ec2_revoke_security_group_ingress',
+  'ec2_delete_volume',
+  'ec2_delete_snapshot',
 ] as const
 
 const APPCONFIG_TOOL_IDS = [
@@ -481,6 +527,45 @@ const MSSQL_TOOL_IDS = [
   'mssql_update',
   'mssql_delete',
   'mssql_introspect',
+] as const
+
+const ORACLE_FUSION_FINANCIALS_TOOL_IDS = [
+  'oracle_fusion_financials_apply_receivables_receipt',
+  'oracle_fusion_financials_approve_receivables_invoice',
+  'oracle_fusion_financials_create_expense_line',
+  'oracle_fusion_financials_create_expense_report',
+  'oracle_fusion_financials_create_receivables_credit_memo',
+  'oracle_fusion_financials_create_receivables_invoice',
+  'oracle_fusion_financials_create_receivables_receipt',
+  'oracle_fusion_financials_get_expense_line',
+  'oracle_fusion_financials_get_expense_report',
+  'oracle_fusion_financials_get_gl_journal_batch',
+  'oracle_fusion_financials_get_gl_ledger',
+  'oracle_fusion_financials_get_payables_invoice',
+  'oracle_fusion_financials_get_payables_invoice_line',
+  'oracle_fusion_financials_get_payables_payment',
+  'oracle_fusion_financials_get_receivables_credit_memo',
+  'oracle_fusion_financials_get_receivables_invoice',
+  'oracle_fusion_financials_get_receivables_invoice_installment',
+  'oracle_fusion_financials_get_receivables_invoice_line',
+  'oracle_fusion_financials_get_receivables_receipt',
+  'oracle_fusion_financials_list_expense_lines',
+  'oracle_fusion_financials_list_expense_reports',
+  'oracle_fusion_financials_list_gl_balances',
+  'oracle_fusion_financials_list_gl_journal_batches',
+  'oracle_fusion_financials_list_gl_ledgers',
+  'oracle_fusion_financials_list_payables_invoice_lines',
+  'oracle_fusion_financials_list_payables_invoices',
+  'oracle_fusion_financials_list_payables_payments',
+  'oracle_fusion_financials_list_receivables_credit_memos',
+  'oracle_fusion_financials_list_receivables_invoice_installments',
+  'oracle_fusion_financials_list_receivables_invoice_lines',
+  'oracle_fusion_financials_list_receivables_invoices',
+  'oracle_fusion_financials_list_receivables_receipts',
+  'oracle_fusion_financials_submit_expense_report',
+  'oracle_fusion_financials_update_expense_line',
+  'oracle_fusion_financials_update_expense_report',
+  'oracle_fusion_financials_update_receivables_invoice',
 ] as const
 
 const ORACLEDB_TOOL_IDS = [
@@ -992,13 +1077,7 @@ const INSTAGRAM_TOOL_IDS = [
   'instagram_publish_video',
 ] as const
 
-const VIDEO_TOOL_IDS = [
-  'video_falai',
-  'video_luma',
-  'video_minimax',
-  'video_runway',
-  'video_veo',
-] as const
+const VIDEO_TOOL_IDS = ['video_falai'] as const
 
 const A2A_TOOL_IDS = [
   'a2a_cancel_task',
@@ -1047,7 +1126,12 @@ const ELEVENLABS_TOOL_IDS = [
   'elevenlabs_audio_isolation',
 ] as const
 
-const JIRA_TOOL_IDS = ['jira_write', 'jira_update', 'jira_add_attachment'] as const
+const JIRA_TOOL_IDS = [
+  'jira_write',
+  'jira_update',
+  'jira_add_attachment',
+  'jira_create_sprint',
+] as const
 
 const WHATSAPP_TOOL_IDS = [
   'whatsapp_get_media',
@@ -1416,72 +1500,153 @@ function registerFamily(
   }
 }
 
+/**
+ * AWS families also accept a saved AWS credential. The wrapper is a no-op for
+ * calls without an executor-authorized credential, so inline-key calls reach
+ * the family handler unchanged.
+ */
 const handlerLoaders = new Map<string, InternalToolOperationHandlerLoader>()
+
+/** Tool ids whose operation accepts a saved AWS credential (see `registerAwsFamily`). */
+export const AWS_CREDENTIAL_OPERATION_TOOL_IDS = new Set<string>()
+
+/**
+ * Registers an AWS family wrapped so it also accepts a saved AWS credential,
+ * and records its tool ids so the wiring can be checked.
+ */
+function registerAwsFamily(
+  toolIds: readonly string[],
+  load: () => Promise<InternalToolOperationHandler<InternalToolOperationResult>>
+): void {
+  registerFamily(handlerLoaders, toolIds, async () => {
+    const [{ withAwsCredential }, handler] = await Promise.all([
+      import('@/lib/internal/aws/credentials'),
+      load(),
+    ])
+    return withAwsCredential(handler)
+  })
+  for (const toolId of toolIds) AWS_CREDENTIAL_OPERATION_TOOL_IDS.add(toolId)
+}
+
+/**
+ * Tool id → saved-connection service for every SQL family registered through
+ * `registerSavedDatabaseFamily`, so the wiring can be checked.
+ */
+export const SAVED_DATABASE_CONNECTION_TOOL_SERVICES = new Map<string, string>()
+
+/**
+ * Registers a SQL family wrapped so it also runs on a saved database
+ * connection, and records its tool ids. The wrapper is a no-op for calls
+ * without an executor-authorized connection, so inline-connection calls reach
+ * the family handler unchanged.
+ */
+function registerSavedDatabaseFamily(
+  providerId: DatabaseConnectionProviderId,
+  toolIds: readonly string[],
+  load: () => Promise<InternalToolOperationHandler>
+): void {
+  registerFamily(handlerLoaders, toolIds, async () => {
+    const [{ withSavedDatabaseConnection }, handler] = await Promise.all([
+      import('@/lib/credentials/database-connections/server'),
+      load(),
+    ])
+    return withSavedDatabaseConnection(providerId, handler)
+  })
+  const { service } = DATABASE_CONNECTION_DESCRIPTORS[providerId]
+  for (const toolId of toolIds) SAVED_DATABASE_CONNECTION_TOOL_SERVICES.set(toolId, service)
+}
 
 registerFamily(handlerLoaders, ASHBY_TOOL_IDS, async () => {
   return (await import('@/lib/internal/ashby/execute-tool')).executeAshbyTool
 })
 
-registerFamily(handlerLoaders, STS_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/sts/execute-tool')).executeStsTool
-})
-registerFamily(handlerLoaders, APPCONFIG_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/appconfig/execute-tool')).executeAppConfigTool
-})
-registerFamily(handlerLoaders, IAM_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/iam/execute-tool')).executeIamTool
-})
-registerFamily(handlerLoaders, IDENTITY_CENTER_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/identity-center/execute-tool')).executeIdentityCenterTool
-})
-registerFamily(handlerLoaders, SECRETS_MANAGER_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/secrets-manager/execute-tool')).executeSecretsManagerTool
-})
-registerFamily(handlerLoaders, SSM_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/ssm/execute-tool')).executeSsmTool
-})
-registerFamily(handlerLoaders, DYNAMODB_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/dynamodb/execute-tool')).executeDynamodbTool
-})
-registerFamily(handlerLoaders, SES_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/ses/execute-tool')).executeSesTool
-})
-registerFamily(handlerLoaders, SQS_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/sqs/execute-tool')).executeSqsTool
-})
-registerFamily(handlerLoaders, RDS_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/rds/execute-tool')).executeRdsTool
-})
-registerFamily(handlerLoaders, TEXTRACT_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/textract/execute-tool')).executeTextractTool
-})
-registerFamily(handlerLoaders, CLOUDWATCH_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/cloudwatch/execute-tool')).executeCloudwatchTool
-})
-registerFamily(handlerLoaders, CLOUDTRAIL_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/cloudtrail/execute-tool')).executeCloudtrailTool
-})
-registerFamily(handlerLoaders, POSTGRESQL_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/postgresql/execute-tool')).executePostgresqlTool
-})
+registerAwsFamily(
+  STS_TOOL_IDS,
+  async () => (await import('@/lib/internal/sts/execute-tool')).executeStsTool
+)
+registerAwsFamily(
+  EC2_TOOL_IDS,
+  async () => (await import('@/lib/internal/ec2/execute-tool')).executeEc2Tool
+)
+registerAwsFamily(
+  APPCONFIG_TOOL_IDS,
+  async () => (await import('@/lib/internal/appconfig/execute-tool')).executeAppConfigTool
+)
+registerAwsFamily(
+  IAM_TOOL_IDS,
+  async () => (await import('@/lib/internal/iam/execute-tool')).executeIamTool
+)
+registerAwsFamily(
+  IDENTITY_CENTER_TOOL_IDS,
+  async () =>
+    (await import('@/lib/internal/identity-center/execute-tool')).executeIdentityCenterTool
+)
+registerAwsFamily(
+  SECRETS_MANAGER_TOOL_IDS,
+  async () =>
+    (await import('@/lib/internal/secrets-manager/execute-tool')).executeSecretsManagerTool
+)
+registerAwsFamily(
+  SSM_TOOL_IDS,
+  async () => (await import('@/lib/internal/ssm/execute-tool')).executeSsmTool
+)
+registerAwsFamily(
+  DYNAMODB_TOOL_IDS,
+  async () => (await import('@/lib/internal/dynamodb/execute-tool')).executeDynamodbTool
+)
+registerAwsFamily(
+  SES_TOOL_IDS,
+  async () => (await import('@/lib/internal/ses/execute-tool')).executeSesTool
+)
+registerAwsFamily(
+  SQS_TOOL_IDS,
+  async () => (await import('@/lib/internal/sqs/execute-tool')).executeSqsTool
+)
+registerAwsFamily(
+  RDS_TOOL_IDS,
+  async () => (await import('@/lib/internal/rds/execute-tool')).executeRdsTool
+)
+registerAwsFamily(
+  TEXTRACT_TOOL_IDS,
+  async () => (await import('@/lib/internal/textract/execute-tool')).executeTextractTool
+)
+registerAwsFamily(
+  CLOUDWATCH_TOOL_IDS,
+  async () => (await import('@/lib/internal/cloudwatch/execute-tool')).executeCloudwatchTool
+)
+registerAwsFamily(
+  CLOUDTRAIL_TOOL_IDS,
+  async () => (await import('@/lib/internal/cloudtrail/execute-tool')).executeCloudtrailTool
+)
+registerSavedDatabaseFamily(
+  POSTGRESQL_SERVICE_ACCOUNT_PROVIDER_ID,
+  POSTGRESQL_TOOL_IDS,
+  async () => (await import('@/lib/internal/postgresql/execute-tool')).executePostgresqlTool
+)
 registerFamily(handlerLoaders, REDIS_TOOL_IDS, async () => {
   return (await import('@/lib/internal/redis/execute-tool')).executeRedisTool
 })
-registerFamily(handlerLoaders, CLOUDFORMATION_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/cloudformation/execute-tool')).executeCloudformationTool
-})
-registerFamily(handlerLoaders, LAMBDA_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/lambda/execute-tool')).executeLambdaTool
-})
-registerFamily(handlerLoaders, CODEPIPELINE_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/codepipeline/execute-tool')).executeCodepipelineTool
-})
-registerFamily(handlerLoaders, MYSQL_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/mysql/execute-tool')).executeMysqlTool
-})
-registerFamily(handlerLoaders, ATHENA_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/athena/execute-tool')).executeAthenaTool
-})
+registerAwsFamily(
+  CLOUDFORMATION_TOOL_IDS,
+  async () => (await import('@/lib/internal/cloudformation/execute-tool')).executeCloudformationTool
+)
+registerAwsFamily(
+  LAMBDA_TOOL_IDS,
+  async () => (await import('@/lib/internal/lambda/execute-tool')).executeLambdaTool
+)
+registerAwsFamily(
+  CODEPIPELINE_TOOL_IDS,
+  async () => (await import('@/lib/internal/codepipeline/execute-tool')).executeCodepipelineTool
+)
+registerSavedDatabaseFamily(
+  MYSQL_SERVICE_ACCOUNT_PROVIDER_ID,
+  MYSQL_TOOL_IDS,
+  async () => (await import('@/lib/internal/mysql/execute-tool')).executeMysqlTool
+)
+registerAwsFamily(
+  ATHENA_TOOL_IDS,
+  async () => (await import('@/lib/internal/athena/execute-tool')).executeAthenaTool
+)
 registerFamily(handlerLoaders, CLICKHOUSE_TOOL_IDS, async () => {
   return (await import('@/lib/internal/clickhouse/execute-tool')).executeClickHouseTool
 })
@@ -1491,14 +1656,21 @@ registerFamily(handlerLoaders, MONGODB_TOOL_IDS, async () => {
 registerFamily(handlerLoaders, NEO4J_TOOL_IDS, async () => {
   return (await import('@/lib/internal/neo4j/execute-tool')).executeNeo4jTool
 })
-registerFamily(handlerLoaders, S3_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/s3/execute-tool')).executeS3Tool
-})
+registerAwsFamily(
+  S3_TOOL_IDS,
+  async () => (await import('@/lib/internal/s3/execute-tool')).executeS3Tool
+)
 registerFamily(handlerLoaders, JUPYTER_TOOL_IDS, async () => {
   return (await import('@/lib/internal/jupyter/execute-tool')).executeJupyterTool
 })
-registerFamily(handlerLoaders, MSSQL_TOOL_IDS, async () => {
-  return (await import('@/lib/internal/mssql/execute-tool')).executeMssqlTool
+registerSavedDatabaseFamily(
+  MSSQL_SERVICE_ACCOUNT_PROVIDER_ID,
+  MSSQL_TOOL_IDS,
+  async () => (await import('@/lib/internal/mssql/execute-tool')).executeMssqlTool
+)
+registerFamily(handlerLoaders, ORACLE_FUSION_FINANCIALS_TOOL_IDS, async () => {
+  return (await import('@/lib/internal/oracle-fusion-financials/execute-tool'))
+    .executeOracleFusionFinancialsTool
 })
 registerFamily(handlerLoaders, ORACLEDB_TOOL_IDS, async () => {
   return (await import('@/lib/internal/oracledb/execute-tool')).executeOracledbTool

@@ -1,4 +1,4 @@
-import type { RawFileInput } from '@/lib/uploads/utils/file-utils'
+import type { RawFileInput } from '@/lib/uploads/utils/file'
 import type { UserFile } from '@/executor/types'
 import type { ToolResponse } from '@/tools/types'
 
@@ -88,6 +88,9 @@ interface PulseParserOutputData {
 
   /** Unique job identifier */
   job_id: string
+
+  /** Persisted extraction ID */
+  extraction_id: string | null
 
   /** Plan usage information */
   'plan-info': PulsePlanInfo

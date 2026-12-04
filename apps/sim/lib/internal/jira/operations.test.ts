@@ -20,9 +20,9 @@ vi.mock('@/lib/internal/jira/client', () => ({
 
 vi.mock('@/app/api/files/authorization', () => filesAuthorizationMock)
 
-vi.mock('@/lib/uploads/utils/file-utils', () => fileUtilsMock)
+vi.mock('@/lib/uploads/utils/file', () => fileUtilsMock)
 
-vi.mock('@/lib/uploads/utils/file-utils.server', () => fileUtilsServerMock)
+vi.mock('@/lib/uploads/utils/file.server', () => fileUtilsServerMock)
 
 const { mockAssertToolFileAccess } = filesAuthorizationMockFns
 const { mockProcessFilesToUserFiles } = fileUtilsMockFns
@@ -102,6 +102,35 @@ describe('Jira operations', () => {
       url: 'https://example.atlassian.net/browse/PROJ-1',
     })
     expect(result.output).not.toHaveProperty('assigneeId')
+  })
+
+  it('keeps the explicit assignee ahead of a customFields assignee on create', async () => {
+    mocks.request
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        statusText: 'Created',
+        text: '{"id":"100","key":"PROJ-1","self":"jira-self","fields":{"summary":"Created"}}',
+      })
+      .mockResolvedValueOnce({ ok: true, status: 204, statusText: 'No Content', text: '' })
+
+    await executeJiraWrite(
+      {
+        accessToken: 'token',
+        domain: 'example.atlassian.net',
+        projectId: 'PROJ',
+        summary: 'Created',
+        assignee: 'account-explicit',
+        customFields: { assignee: { accountId: 'account-other' }, customfield_10020: 5 },
+      },
+      context
+    )
+
+    const createBody = JSON.parse(String((mocks.request.mock.calls[0]?.[1] as RequestInit).body))
+    expect(createBody.fields).not.toHaveProperty('assignee')
+    expect(createBody.fields.customfield_10020).toBe(5)
+    const assignBody = JSON.parse(String((mocks.request.mock.calls[1]?.[1] as RequestInit).body))
+    expect(assignBody).toEqual({ accountId: 'account-explicit' })
   })
 
   it('rejects unsafe attachment issue keys before file or provider work', async () => {

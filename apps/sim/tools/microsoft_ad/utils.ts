@@ -1,4 +1,5 @@
-import { assertGraphNextPageUrl } from '@/tools/sharepoint/utils'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 /**
  * Splits a comma or newline separated list of identifiers into a trimmed, de-duplicated array.
@@ -123,30 +124,6 @@ export function graphCollectionHeaders(params: {
 }
 
 /**
- * Validates an `@odata.nextLink` and asserts it continues the collection the caller is querying.
- *
- * Every paged operation reads the one shared Next Page field, and a subBlock keeps its value
- * after the operation changes. Without this check, paging `/users` and then switching the block
- * to `/devices` would short-circuit back to the user page, silently returning the previous
- * collection. Comparing the final path segment also rejects a continuation URL pasted from an
- * unrelated response.
- */
-export function assertGraphNextPageUrlForCollection(
-  nextPageUrl: string,
-  expectedSegments: string[]
-): string {
-  const url = new URL(assertGraphNextPageUrl(nextPageUrl))
-  const segments = url.pathname.split('/').filter(Boolean)
-  const collection = segments[segments.length - 1]
-  if (!collection || !expectedSegments.includes(collection)) {
-    throw new Error(
-      `Next Page URL continues "${collection ?? 'an unknown collection'}", but this operation reads "${expectedSegments.join('" or "')}". Clear the Next Page field when switching operations.`
-    )
-  }
-  return url.toString()
-}
-
-/**
  * Canonical 8-4-4-4-12 form of an `Edm.Guid`, which is what Microsoft Graph object IDs are.
  * Graph accepts either an object ID or a userPrincipalName in a `/users/{id}` path segment, but
  * body properties typed `Edm.Guid` — `appRoleAssignment.principalId` among them — accept only
@@ -189,8 +166,8 @@ export async function resolveGraphUserObjectId(
   const identifier = userId.trim()
   if (isGraphObjectId(identifier)) return identifier
 
-  const response = await fetch(
-    `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(identifier)}?$select=id`,
+  const response = await outboundFetch(
+    `https://graph.microsoft.com/v1.0/users/${safeUrlPathSegment(identifier, 'userId')}?$select=id`,
     { headers: { Authorization: `Bearer ${accessToken}` }, signal }
   )
   const body = await response.json().catch(() => ({}))
@@ -250,4 +227,52 @@ export function mapDevice(device: Record<string, unknown>): Record<string, unkno
     approximateLastSignInDateTime: device.approximateLastSignInDateTime ?? null,
     registrationDateTime: device.registrationDateTime ?? null,
   }
+}
+
+/** The `user` properties the Microsoft Entra ID read tools project into their outputs. */
+export const USER_SELECT =
+  'id,displayName,givenName,surname,userPrincipalName,mail,jobTitle,department,officeLocation,mobilePhone,accountEnabled,businessPhones,preferredLanguage,employeeId,employeeType,companyName,userType,usageLocation,city,country,createdDateTime,onPremisesSyncEnabled'
+
+/** Maps a Microsoft Graph `user` resource to the fields in {@link USER_SELECT}. */
+export function mapUser(user: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: user.id ?? null,
+    displayName: user.displayName ?? null,
+    givenName: user.givenName ?? null,
+    surname: user.surname ?? null,
+    userPrincipalName: user.userPrincipalName ?? null,
+    mail: user.mail ?? null,
+    jobTitle: user.jobTitle ?? null,
+    department: user.department ?? null,
+    officeLocation: user.officeLocation ?? null,
+    mobilePhone: user.mobilePhone ?? null,
+    accountEnabled: user.accountEnabled ?? null,
+    businessPhones: Array.isArray(user.businessPhones) ? user.businessPhones : [],
+    preferredLanguage: user.preferredLanguage ?? null,
+    employeeId: user.employeeId ?? null,
+    employeeType: user.employeeType ?? null,
+    companyName: user.companyName ?? null,
+    userType: user.userType ?? null,
+    usageLocation: user.usageLocation ?? null,
+    city: user.city ?? null,
+    country: user.country ?? null,
+    createdDateTime: user.createdDateTime ?? null,
+    onPremisesSyncEnabled: user.onPremisesSyncEnabled ?? null,
+  }
+}
+
+/** Maps a `directoryObject` member (user, group, device, service principal, or contact). */
+export function mapDirectoryObjectMember(member: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: member.id ?? null,
+    displayName: member.displayName ?? null,
+    mail: member.mail ?? null,
+    odataType: member['@odata.type'] ?? null,
+    userPrincipalName: member.userPrincipalName ?? null,
+  }
+}
+
+/** True only for a real `true` or the string `"true"`, so `"false"` from an agent or stored value stays off. */
+export function isTrueFlag(value: unknown): boolean {
+  return value === true || value === 'true'
 }
