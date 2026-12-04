@@ -7,6 +7,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import { generateAgentBuilderTestCasesContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
+import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import {
@@ -18,7 +19,6 @@ import {
   getWorkspaceFileByName,
   uploadWorkspaceFile,
 } from '@/lib/uploads/contexts/workspace/workspace-file-manager'
-import { performCreateWorkspaceApiKey } from '@/lib/workspaces/api-keys/lifecycle'
 import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderTestCasesAPI')
