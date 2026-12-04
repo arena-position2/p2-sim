@@ -1,0 +1,206 @@
+import { parseLoose } from "@/lib/app-builder/stream-json";
+import {
+  WORKFLOW_STREAM_REQUEST_HEADERS,
+  consumeWorkflowStream,
+  isAbortError,
+  type WorkflowBlock,
+  type WorkflowRunState,
+  type WorkflowRunStatus,
+} from "@/lib/app-builder/workflow-stream";
+import { asRecord, withInputs, type WorkflowEndpoint } from "./curl";
+
+const STREAM_THROTTLE_MS = 100;
+
+/** One workflow block as the spec sees it. `parsed` is the JSON value when the answer is JSON, otherwise the text. */
+export type RunBlock = {
+  blockId: string;
+  text: string;
+  parsed: unknown;
+  complete: boolean;
+};
+
+export type RunStreamError = { error: string; blockId?: string };
+
+export type RunStatus = "idle" | WorkflowRunStatus;
+
+/**
+ * Lives at `/run` in the state store. `output` is the endpoint's `output` as Sim returns it.
+ * `blockOutputs` is the per-block map keyed by `<blockId>.<key>`, kept apart because `output` can be a string, null, or array.
+ */
+export type RunState = {
+  status: RunStatus;
+  endpoint: string;
+  blocks: RunBlock[];
+  streamErrors: RunStreamError[];
+  output: unknown;
+  blockOutputs: unknown;
+  error: string;
+};
+
+export const RUN_IDLE: RunState = {
+  status: "idle",
+  endpoint: "",
+  blocks: [],
+  streamErrors: [],
+  output: null,
+  blockOutputs: null,
+  error: "",
+};
+
+/**
+ * Parallel fan-out blocks can emit several JSON arrays or objects back to back in one block
+ * (`[...][...]`). `parseLoose` rejects those as trailing text, so we split and merge them here.
+ */
+function parseConcatenatedJson(raw: string): unknown | null {
+  const text = raw.trim();
+  if (!text.startsWith("[") && !text.startsWith("{")) return null;
+  const items: unknown[] = [];
+  let i = 0;
+  while (i < text.length) {
+    while (i < text.length && /\s/.test(text[i])) i++;
+    if (i >= text.length) break;
+    const open = text[i];
+    if (open !== "[" && open !== "{") return null;
+    const close = open === "[" ? "]" : "}";
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+    for (let j = i; j < text.length; j++) {
+      const ch = text[j];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === open) {
+        depth++;
+      } else if (ch === close) {
+        depth--;
+        if (depth === 0) {
+          end = j + 1;
+          break;
+        }
+      }
+    }
+    if (end === -1) return null;
+    try {
+      items.push(JSON.parse(text.slice(i, end)) as unknown);
+    } catch {
+      return null;
+    }
+    i = end;
+  }
+  if (items.length === 0) return null;
+  if (items.every(Array.isArray)) return items.flat();
+  return items;
+}
+
+function projectBlock(block: WorkflowBlock): RunBlock {
+  const parsed = parseLoose(block.answer);
+  const value = parsed.ok ? parsed.value : (parseConcatenatedJson(block.answer) ?? block.answer);
+  return {
+    blockId: block.blockId,
+    text: block.answer,
+    parsed: value,
+    complete: block.complete,
+  };
+}
+
+/** Sim wraps results as `{ output, blockOutputs? }`. Merge `blockOutputs` so dotted keys resolve too. */
+function outputOf(value: unknown): unknown {
+  const record = asRecord(value);
+  if (record.output === undefined) return value ?? null;
+  if (
+    record.output !== null &&
+    typeof record.output === "object" &&
+    !Array.isArray(record.output) &&
+    record.blockOutputs !== null &&
+    typeof record.blockOutputs === "object" &&
+    !Array.isArray(record.blockOutputs)
+  ) {
+    return { ...(record.blockOutputs as Record<string, unknown>), ...(record.output as Record<string, unknown>) };
+  }
+  return record.output;
+}
+
+/** The `blockOutputs` map from a Sim result, or null when the result has none. */
+function blockOutputsOf(value: unknown): unknown {
+  return asRecord(value).blockOutputs ?? null;
+}
+
+export function fromStream(run: WorkflowRunState, endpoint: string): RunState {
+  return {
+    status: run.status,
+    endpoint,
+    blocks: run.blocks.map(projectBlock),
+    streamErrors: run.streamErrors,
+    output: outputOf(run.finalData),
+    blockOutputs: blockOutputsOf(run.finalData),
+    error: run.error,
+  };
+}
+
+async function readErrorMessage(res: Response): Promise<string> {
+  const text = await res.text().catch(() => "");
+  return text.trim() || `The request failed with status ${res.status}.`;
+}
+
+/**
+ * Calls one pasted endpoint from the browser, as written, with the form values overlaid onto its `input`.
+ * Streamed responses report progress through `onUpdate`. Sync JSON responses resolve in one step.
+ */
+export async function runEndpoint(
+  endpoint: WorkflowEndpoint,
+  inputs: Record<string, unknown>,
+  signal: AbortSignal,
+  onUpdate?: (run: RunState) => void,
+): Promise<RunState> {
+  const body = withInputs(endpoint, inputs);
+  const streamed = body.stream === true;
+  const headers = streamed ? { ...WORKFLOW_STREAM_REQUEST_HEADERS, ...endpoint.headers } : endpoint.headers;
+
+  try {
+    const res = await fetch(endpoint.url, {
+      method: endpoint.method,
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      return { ...RUN_IDLE, status: "error", endpoint: endpoint.name, error: await readErrorMessage(res) };
+    }
+
+    if ((res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+      const finalRun = await consumeWorkflowStream(res.body, signal, (run) => {
+        onUpdate?.(fromStream(run, endpoint.name));
+      }, { throttleMs: STREAM_THROTTLE_MS });
+      return fromStream(finalRun, endpoint.name);
+    }
+
+    const json: unknown = await res.json().catch(() => null);
+    const record = asRecord(json);
+    const failed = record.success === false || typeof record.error === "string";
+    return {
+      ...RUN_IDLE,
+      status: failed ? "error" : "done",
+      endpoint: endpoint.name,
+      output: outputOf(asRecord(json).data ?? json),
+      blockOutputs: blockOutputsOf(asRecord(json).data ?? json),
+      error: typeof record.error === "string" ? record.error : "",
+    };
+  } catch (error) {
+    if (signal.aborted || isAbortError(error)) {
+      return { ...RUN_IDLE, status: "cancelled", endpoint: endpoint.name };
+    }
+    return {
+      ...RUN_IDLE,
+      status: "error",
+      endpoint: endpoint.name,
+      error: error instanceof Error ? error.message : "The run failed.",
+    };
+  }
+}

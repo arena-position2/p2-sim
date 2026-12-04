@@ -1,0 +1,31 @@
+"use client";
+
+import { AtomIcon } from "../shared/icon";
+import { brandColorFor, text, type AtomProps } from "../shared";
+
+export default function CategoryTile({ props, emit }: AtomProps<"category_tile">) {
+  const label = text(props.label, "Category");
+  const count = text(props.count);
+  const countLabel = !count ? "" : /^\d/.test(count) && !/product/i.test(count) ? `${count} products` : count;
+  const icon = text(props.icon, "layout-grid");
+  const tone = brandColorFor(label);
+
+  return (
+    <button
+      type="button"
+      onClick={() => emit("press")}
+      className="aurora-g flex h-full w-full min-w-0 cursor-pointer flex-col items-start gap-3 p-4 text-left transition-colors hover:bg-[var(--aurora-glass3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-c1)]"
+    >
+      <span
+        className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--aurora-line)]"
+        style={{ color: tone, background: `color-mix(in srgb, ${tone} 18%, transparent)` }}
+      >
+        <AtomIcon name={icon} size={18} />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-[15px] font-semibold text-[var(--aurora-text)]">{label}</span>
+        {countLabel ? <span className="mt-0.5 block text-[12px] text-[var(--aurora-text3)]">{countLabel}</span> : null}
+      </span>
+    </button>
+  );
+}
