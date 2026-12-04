@@ -44,6 +44,18 @@
    }
   ]
  },
+ "agent_question": {
+  "question": "Which quarter should I compare against?",
+  "options": [
+   "Q2 2026",
+   "Q3 2025",
+   {
+    "label": "Last 12 months",
+    "value": "ttm"
+   }
+  ],
+  "allow_other": true
+ },
  "agent_sketchpad": {},
  "ai_build_trace": {},
  "airspace_command_deck": {},
@@ -238,6 +250,10 @@
   "value": "home"
  },
  "box_plot": {},
+ "branch_picker": {
+  "index": 2,
+  "count": 3
+ },
  "breadcrumb": {
   "items": true
  },
@@ -427,6 +443,16 @@
     "value": 25
    }
   ]
+ },
+ "chat_composer": {
+  "placeholder": "Message the assistant",
+  "model": "Claude Sonnet 5.5",
+  "attachments": [
+   {
+    "name": "brief.pdf"
+   }
+  ],
+  "status": "idle"
  },
  "chat_sequence": {},
  "checklist_interactive": {
@@ -803,6 +829,9 @@
   "select_count_state": [],
   "delete_action_id": "Delete action id"
  },
+ "date_divider": {
+  "label": "Today"
+ },
  "deadline_ticker": {
   "target_date": "Target date"
  },
@@ -919,6 +948,9 @@
  },
  "drop_cap": {
   "text": "A concise description of the content."
+ },
+ "edited_marker": {
+  "versions": 3
  },
  "effect_overlay": {
   "trigger": "click"
@@ -1272,6 +1304,11 @@
   "text": "A concise description of the content."
  },
  "halftone_wave": {},
+ "handoff_status": {
+  "state": "waiting",
+  "eta": "about 2 minutes",
+  "detail": "I could not find that in our help articles."
+ },
  "heading": {
   "text": "A concise description of the content."
  },
@@ -1710,6 +1747,16 @@
   "url": "https://example.com"
  },
  "mesh_gradient": {},
+ "message_actions": {
+  "text": "Revenue grew 12% quarter over quarter.",
+  "actions": [
+   "copy",
+   "retry",
+   "good",
+   "bad"
+  ],
+  "selected": "good"
+ },
  "message_bubble": {
   "text": "Are we still on for 7?",
   "direction": "in",
@@ -1717,6 +1764,11 @@
   "time": "18:42"
  },
  "message_lanes": {},
+ "message_status": {
+  "state": "read",
+  "time": "14:32",
+  "read_by": 4
+ },
  "metar_feed": {},
  "meteor_shower": {},
  "metric_comparison_card": {
@@ -2319,6 +2371,11 @@
  "reading_progress_bar": {
   "color": "#6366f1"
  },
+ "reasoning_block": {
+  "status": "done",
+  "seconds": 4,
+  "body": "The user wants the Q3 revenue summary, so I should check the table first and then compare it with the target."
+ },
  "receipt": {
   "claim": 1
  },
@@ -2353,6 +2410,11 @@
     "value": "3.5%"
    }
   ]
+ },
+ "reply_quote": {
+  "author": "Ana",
+  "text": "Can you check the Q3 numbers before we send this?",
+  "dismissable": true
  },
  "repo_links": {
   "links": [
@@ -2506,6 +2568,9 @@
   "function_name": "Function name"
  },
  "scroll_progress": {},
+ "scroll_to_latest": {
+  "count": 2
+ },
  "scroll_to_top": {
   "behavior": "smooth"
  },
@@ -3152,6 +3217,15 @@
   "used": 1,
   "total": 5
  },
+ "tool_approval": {
+  "tool": "send_email",
+  "summary": "Send the Q3 summary to ana@example.com",
+  "input": {
+   "to": "ana@example.com",
+   "subject": "Q3 summary"
+  },
+  "state": "waiting"
+ },
  "tool_call_card": {
   "tool_name": "Tool name"
  },
@@ -3214,6 +3288,9 @@
   "text": "A concise description of the content."
  },
  "typing_indicator": {},
+ "unread_divider": {
+  "count": 3
+ },
  "uptime_timeline": {
   "uptime": 1
  },

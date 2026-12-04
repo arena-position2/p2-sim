@@ -12,7 +12,7 @@ const strNumReq = () => z.union([z.string(), z.number()]);
 const any = () => z.unknown();
 const anyReq = () => z.unknown().refine((value) => value !== undefined && value !== null, "Required");
 
-/** The 600 A2UI atoms as json-render component definitions, keyed by their snake_case type. */
+/** The 613 A2UI atoms as json-render component definitions, keyed by their snake_case type. */
 export const A2UI_CATALOG = {
   abbr_tooltip: {
     props: z.object({ "text": str(), "title": str() }).passthrough(),
@@ -46,6 +46,10 @@ export const A2UI_CATALOG = {
   agenda_block: {
     props: z.object({ "title": str(), "date": str(), "accent": str(), "slots": anyReq() }).passthrough(),
     description: "Time-slotted schedule view for a day or event. Each slot has a time, title, optional speaker, location, type badge, and description. Fields: title: string (optional); date: string (optional); accent: string (optional, hex, default \"#4f46e5\"); slots (required): array (required). Array of {time, title, speaker?, location?, type? (\"break\"|\"k….",
+  },
+  agent_question: {
+    props: z.object({ "question": str(), "options": any(), "selected": str(), "allow_other": bool(), "placeholder": str() }).passthrough(),
+    description: "A question the agent asks before it can continue, with choice buttons. options are strings or {label, value} objects. Choosing one sets selected (bindable with {$bindState}) and emits select. allow_other adds a text field for a free answer.",
   },
   agent_sketchpad: {
     props: z.object({ "strokes": anyReq(), "viewBox": str(), "label": str() }).passthrough(),
@@ -222,6 +226,10 @@ export const A2UI_CATALOG = {
     props: z.object({ "title": str(), "groups": anyReq(), "x_label": str(), "unit": str(), "quartile_method": str(), "show_mean": bool(), "orientation": str(), "notches": bool(), "shape": str(), "bandwidth": num(), "show_points": bool(), "version": num() }).passthrough(),
     description: "Compares groups of numbers as box plots on one shared horizontal axis: per group a box from the lower to the upper quartile, a line at the median, whiskers to the furthest numbers within 1.5 times th… Fields: title: string (optional, max 80).; groups (required): array (required, 1 to 12) of {label (string, max 30, default \"Group n\"), values…; x_label: string (optional, max 40). Names the values on the axis.; unit: s…",
   },
+  branch_picker: {
+    props: z.object({ "index": num(), "count": num(), "label": str() }).passthrough(),
+    description: "Previous and next controls for alternative replies, showing position such as 2 of 3. index is 1-based and bindable with {$bindState}; the arrows change it and emit change. Use after a regenerated answer.",
+  },
   breadcrumb: {
     props: z.object({ "items": any() }).passthrough(),
     description: "A navigation aid indicating the user's current location within a hierarchical Fields: items: list of {label: string, url: string, is_current: boolean}.",
@@ -321,6 +329,10 @@ export const A2UI_CATALOG = {
   chartjs_pie: {
     props: z.object({ "title": str(), "variant": str(), "data": any(), "colors": any(), "show_legend": bool(), "show_labels": bool() }).passthrough(),
     description: "Multi-slice pie or donut chart rendered as inline SVG — category proportions with a colour-coded legend. Distinct from donut_stat which shows a single metric as a CSS ring. Fields: title: string (optional). Chart heading.; variant: string (optional). \"pie\" or \"donut\". Default \"donut\".; data: {'type': 'array', 'description': 'List of {label, value} slice objects.'}; colors: array of strings (optional). Hex colours pe…",
+  },
+  chat_composer: {
+    props: z.object({ "placeholder": str(), "value": str(), "model": str(), "attachments": any(), "status": str(), "disabled": bool() }).passthrough(),
+    description: "Chat message box: a growing text field, attachment chips, an optional model label, and a send button that becomes Stop while status is streaming. Enter sends; Shift+Enter adds a line. Bind value with {$bindState} to keep the draft in state. Emits send, stop, and attach. The send action should clear the bound draft.",
   },
   chat_sequence: {
     props: z.object({ "messages": any() }).passthrough(),
@@ -573,6 +585,10 @@ export const A2UI_CATALOG = {
     props: z.object({ "headers": any(), "rows": any(), "select_state": any(), "select_count_state": any(), "delete_action_id": any() }).passthrough(),
     description: "Renders a data table with client-side column sorting and optional pagination. Fields: headers: array of strings. Column headers.; rows: array of arrays. Table rows.; select_state: (wired dialect only) ValueStore id holding the array of selected row ids. Combi…; select_count_state: (wired dialect only) companion ValueStore id holding the selected array's lengt…; delete_action_id: (wired dialect only) action id to run…",
   },
+  date_divider: {
+    props: z.object({ "label": str() }).passthrough(),
+    description: "Centered date label between messages on different days, such as Today or Yesterday, with a hairline on each side. label is the text.",
+  },
   deadline_ticker: {
     props: z.object({ "target_date": str(), "label": str() }).passthrough(),
     description: "Countdown timer showing days/hours/minutes/seconds to a target date — alias for countdown_timer Fields: target_date: string (ISO date, alias: target); label: string (optional, alias: title).",
@@ -653,6 +669,10 @@ export const A2UI_CATALOG = {
   drop_cap: {
     props: z.object({ "text": strReq(), "style": any(), "lines": num(), "voice": any(), "theme": any(), "accent": any() }).passthrough(),
     description: "An editorial paragraph with an initial letter set four ways: dropped (the classic, sunk across 2-4 lines), raised (standing on the baseline), boxed (reversed out of an accent block), or ornament (ita… Fields: text (required): string (required). The paragraph, up to 2000 characters.; style: \"dropped\" | \"raised\" | \"boxed\" | \"ornament\" (optional, default \"dropped\"); lines: integer (optional). Lines the dropped cap span…",
+  },
+  edited_marker: {
+    props: z.object({ "label": str(), "versions": num() }).passthrough(),
+    description: "Small Edited label under a message that changed. With versions of 2 or more it becomes a button labelled with the version count that emits history, so the reader can open earlier versions. label changes the wording.",
   },
   effect_overlay: {
     props: z.object({ "trigger": strReq(), "status": str(), "message": str(), "color": str() }).passthrough(),
@@ -978,6 +998,10 @@ export const A2UI_CATALOG = {
     props: z.object({ "title": str(), "eyebrow": str(), "body": str(), "align": any(), "wave": any(), "focus": any(), "ink": any(), "paper": any(), "accent": any(), "spacing": any(), "speed": any(), "height": num(), "interactive": bool() }).passthrough(),
     description: "The canvas hero that works on a white page. A grid of dots whose size follows a travelling wave -- organic noise, a ripple spreading from a focus point, or a diagonal sweep -- like print halftone bro… Fields: title: string (optional). Headline overlaid on the grid.; eyebrow: string (optional). Small uppercase label above the title.; body: string (optional). Copy under the title (markdown inline supported).; align: \"…",
   },
+  handoff_status: {
+    props: z.object({ "state": str(), "agent": str(), "eta": str(), "detail": str() }).passthrough(),
+    description: "Banner for a support chat that moves between the AI and a person. state is ai (the assistant is answering), waiting (connecting to a teammate, with an optional eta), connected (agent names the teammate), or closed. While waiting, a Cancel button emits cancel.",
+  },
   heading: {
     props: z.object({ "text": str() }).passthrough(),
     description: "H2 section title Fields: text: string.",
@@ -1282,6 +1306,10 @@ export const A2UI_CATALOG = {
     slots: ["default"],
     description: "Dark card with radial mesh/blob gradient background — vivid multi-colour Fields: title: string (optional); text: string (optional, alias: content); bg: string (optional, base background colour); colors: array of hex strings (optional, gradient blob colours).",
   },
+  message_actions: {
+    props: z.object({ "actions": any(), "text": str(), "selected": str() }).passthrough(),
+    description: "Icon buttons under one message: copy, retry, edit, good, and bad. actions picks which appear (default all five). Copy writes text to the clipboard. Each button emits its name. good and bad show as pressed after a click. Use selected to pre-press one.",
+  },
   message_bubble: {
     props: z.object({ "text": str(), "sender": str(), "direction": str(), "time": str(), "status": str() }).passthrough(),
     description: "One chat message bubble. direction is in or out; out bubbles use the Aurora accent and align right. Shows sender for group chats, text, time, and delivery status: sent, delivered, or read. Not a thread: use chat_sequence for scripted conversations.",
@@ -1289,6 +1317,10 @@ export const A2UI_CATALOG = {
   message_lanes: {
     props: z.object({ "from_label": str(), "to_label": str(), "lanes": num(), "rate": any(), "title": str(), "eyebrow": str(), "body": str(), "align": any(), "colors": any(), "background": any(), "height": num() }).passthrough(),
     description: "The A2UI pitch, drawn: small packets stream from an agent node on the left down curved lanes into a surface node on the right, leaving light trails; every arrival makes the surface flash and unfolds … Fields: from_label: string (optional). Label under the left node. Default \"agent\".; to_label: string (optional). Label under the right node. Default \"surface\".; lanes: integer (optional). Number of lanes, clamped 1-6. …",
+  },
+  message_status: {
+    props: z.object({ "state": str(), "time": str(), "error": str(), "read_by": num() }).passthrough(),
+    description: "Delivery line under an outgoing message. state is sending, sent, delivered, read, or failed. time shows after it. read_by shows Read by N in groups. failed shows error and a Retry button that emits retry.",
   },
   metar_feed: {
     props: z.object({ "name": str(), "station": str(), "refresh": num(), "cache": num() }).passthrough(),
@@ -1761,6 +1793,10 @@ export const A2UI_CATALOG = {
     props: z.object({ "color": str() }).passthrough(),
     description: "Renders a horizontal visual bar tracking the reader's scroll completion depth within the article. Fields: color: string. Hexadecimal or design utility color token for the bar..",
   },
+  reasoning_block: {
+    props: z.object({ "title": str(), "body": str(), "status": str(), "seconds": num(), "open": bool() }).passthrough(),
+    description: "Collapsible model reasoning. While status is running it shows the title with a spinner; when done it shows Thought for N seconds from seconds. body is Markdown shown when expanded. open starts it expanded.",
+  },
   receipt: {
     props: z.object({ "claim": strNumReq(), "items": any(), "total": num(), "total_label": str(), "merchant": str(), "issued": str(), "footer": str(), "accent": any(), "print_last": bool() }).passthrough(),
     description: "Show your receipts: a claim printed at the top of a till receipt, then the evidence as numbered receipt lines with a source per line (linked when a URL is given), a dashed tear line, a CONFIDENCE tot… Fields: claim (required): string (required). Printed in display type at the top.; items: array of {text, source?, url?} (optional). Evidence lines in order; source is a…; total: number (optional). Confidence 0-1 shown …",
@@ -1784,6 +1820,10 @@ export const A2UI_CATALOG = {
   renderer_stats: {
     props: z.object({ "stats": any(), "sub": str(), "accent": str() }).passthrough(),
     description: "Simple stat grid showing custom key/value pairs — used to show renderer capabilities Fields: stats: array of {value, label}; sub: string (optional, footer note); accent: string (optional, hex).",
+  },
+  reply_quote: {
+    props: z.object({ "author": str(), "text": str(), "dismissable": bool() }).passthrough(),
+    description: "Quoted message preview: a thin accent rule, the author, and up to two lines of the quoted text. Use above the composer to show what a reply answers, or inside a bubble. dismissable adds an X that emits dismiss.",
   },
   repo_links: {
     props: z.object({ "links": any() }).passthrough(),
@@ -1878,6 +1918,10 @@ export const A2UI_CATALOG = {
   scroll_progress: {
     props: z.object({ "color": str(), "height": num() }).passthrough(),
     description: "Thin fixed progress bar at the top of the viewport showing scroll position Fields: color: string (optional, hex, default #4f46e5); height: number (optional, px, default 3).",
+  },
+  scroll_to_latest: {
+    props: z.object({ "label": str(), "count": num(), "visible": bool() }).passthrough(),
+    description: "Jump to latest button for a thread the reader scrolled away from. count shows messages that arrived meanwhile. visible false hides it. Emits press so the page can scroll the thread to the bottom.",
   },
   scroll_to_top: {
     props: z.object({ "behavior": str() }).passthrough(),
@@ -2289,6 +2333,10 @@ export const A2UI_CATALOG = {
     props: z.object({ "used": num(), "total": num(), "model": str(), "label": str(), "warn_at": num(), "critical_at": num(), "animate": bool(), "duration": num() }).passthrough(),
     description: "Visual context-window usage meter — shows tokens consumed versus the model's total context limit, with a colour-coded fill that shifts amber then red as capacity is approached. Fields: used: integer. Tokens consumed so far.; total: integer. Model context window size, e.g. 200000.; model: string (optional). Model name shown as subtitle, e.g. \"claude-sonnet-4-6\".; label: string (optional). Override the default \"Contex…",
   },
+  tool_approval: {
+    props: z.object({ "tool": str(), "summary": str(), "input": any(), "state": str(), "error": str() }).passthrough(),
+    description: "Approval card for a tool call the agent wants to run. Shows the tool name, a summary of what it will do, and the input as JSON. While state is waiting it shows Allow and Deny, which emit approve and deny. state can also be running, done, denied, or failed; error shows a failure message.",
+  },
   tool_call_card: {
     props: z.object({ "tool_name": strReq(), "status": str(), "args": str(), "result": str(), "latency_ms": num(), "error": str() }).passthrough(),
     description: "A structured card displaying an AI agent tool invocation — in-flight, completed, or failed. Shows the tool name, execution status badge (running, success, error, pending), elapsed latency, formatted … Fields: tool_name (required): string (required). The name of the invoked tool, e.g. \"search_database\" or \"exe…; status: string (optional, default \"running\"). Status of the tool execution (\"running\", …; args: string (op…",
@@ -2341,6 +2389,10 @@ export const A2UI_CATALOG = {
   typing_indicator: {
     props: z.object({ "name": str(), "variant": any() }).passthrough(),
     description: "Three bouncing dots inside a chat bubble that signals an agent or user is composing a response. Each dot animates with a staggered delay using CSS @keyframes translateY, creating a continuous wave ef… Fields: name: string (optional). Agent or user name shown above the bubble. Default \"Agent\".; variant: \"dark\" | \"light\" (optional, default \"dark\"). Bubble colour scheme..",
+  },
+  unread_divider: {
+    props: z.object({ "label": str(), "count": num() }).passthrough(),
+    description: "Line that marks where unread messages start, labelled New messages with an optional count. Place it once, above the first unread message.",
   },
   uptime_timeline: {
     props: z.object({ "uptime": num(), "days": any() }).passthrough(),
