@@ -9,12 +9,14 @@ import { verifyCronAuth } from '@/lib/auth/internal'
 import { isAdCreativeAgentUrl, withLoggedInEmailOnAdAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import { hasAgentEmailAccess } from '@/lib/chat/agent-email-access'
 import { getAgentDepartmentLabel } from '@/lib/chat/arena-departments'
+import { resolveGenericAgentAccess } from '@/lib/chat/generic-agent-access'
 import {
   isVideoBuilderAgentUrl,
   withLoggedInEmailOnVideoAgentUrl,
 } from '@/lib/chat/video-agent-redirect'
 import { getUniqueBlockNamesByWorkflowId } from '@/lib/chat/workflow-block-names'
 import { getBaseUrl } from '@/lib/core/utils/urls'
+import { isGenericAgentsWorkspace } from '@/lib/workspaces/is-generic-agents-workspace'
 
 const logger = createLogger('DeployedChatAgentDetailAPI')
 
@@ -25,8 +27,8 @@ const logger = createLogger('DeployedChatAgentDetailAPI')
  * `emailId` is required, except for the video builder app. When the saved redirect
  * host is video-builder-agent.vercel.app and emailId is missing, the agent is still
  * returned and the saved URL is unchanged so Arena can add the logged-in email.
- * When emailId is present, `disabled` matches list behavior:
- * `false` when emailId or the user's domain is in allowedEmails, otherwise `true`.
+ * When emailId is present, `disabled` matches list behavior. Generic-workspace
+ * agents use show_to_all_users / private / specific_users; others use allowedEmails.
  * Chat deployments remain fetchable even when the workflow also has an active
  * schedule or webhook.
  */
@@ -61,6 +63,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         department: chat.department,
         createdAt: chat.createdAt,
         allowedEmails: chat.allowedEmails,
+        specificUsers: chat.specificUsers,
+        showToAllUsers: chat.showToAllUsers,
+        private: chat.private,
         workflowName: workflow.name,
         workspaceId: workflow.workspaceId,
         authorEmail: user.email,
@@ -95,6 +100,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
     const blockNamesByWorkflowId = await getUniqueBlockNamesByWorkflowId([row.workflowId])
 
+    let disabled = !hasAgentEmailAccess(row.allowedEmails, emailId ?? '')
+    if (isGenericAgentsWorkspace(row.workspaceId) && emailId) {
+      const access = resolveGenericAgentAccess(row, emailId)
+      if (!access) {
+        return NextResponse.json({ success: false, error: 'Agent not found' }, { status: 404 })
+      }
+      disabled = access.disabled
+    }
+
     const agent = {
       id: row.chatId,
       title: row.title,
@@ -116,7 +130,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         : `${getBaseUrl()}/chat/${row.identifier || row.workflowId}?workspaceId=${row.workspaceId}`,
       arena_path: row.arenaPath?.trim() || null,
       block_names: blockNamesByWorkflowId.get(row.workflowId) ?? [],
-      disabled: !hasAgentEmailAccess(row.allowedEmails, emailId ?? ''),
+      disabled,
     }
 
     return NextResponse.json({ success: true, agent }, { status: 200 })

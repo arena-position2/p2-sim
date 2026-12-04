@@ -155,6 +155,7 @@ export const env = createEnv({
     ALLOWED_LOGIN_DOMAINS:                 z.string().optional(),                  // Comma-separated list of allowed email domains for login
     INTERNAL_USER_DOMAINS:                 z.string().optional(),                  // Comma-separated internal employee email domains (e.g. "thearena.ai"); used for isClientUser email fallback
     ADMIN_WORKSPACE_IDS:                   z.array(z.string()).optional(),         // Workspace IDs treated as admin workspaces (JSON array or comma-separated; used by isAdminWorkspace)
+    GENERIC_AGENTS_WORKSPACE_ID:           z.array(z.string()).optional(),         // Workspace IDs that use generic-agents deploy UI (JSON array or comma-separated)
     ZOOM_ADMIN_ORG_IDS:                    z.array(z.string()).optional(),         // Organization IDs allowed to configure/use Zoom Admin custom OAuth apps (JSON array or comma-separated)
     BLOCKED_SIGNUP_DOMAINS:                z.string().optional(),                  // Comma-separated list of email domains blocked from signing up (e.g., "gmail.com,yahoo.com")
     BLOCKED_EMAILS:                        z.string().optional(),                  // Comma-separated list of specific email addresses banned from the platform (signup, sign-in, executions)
@@ -892,6 +893,7 @@ export const env = createEnv({
     NEXT_PUBLIC_ARENA_FRONTEND_APP_URL:               z.string().url().optional(),            // Arena frontend app URL        z.string().url().optional(),            // Arena frontend app URL
     NEXT_PUBLIC_PLATFORM_ADMIN_EMAILS:                z.array(z.string().email()).optional(),          // Platform admin emails
     NEXT_PUBLIC_ADMIN_WORKSPACE_IDS:                  z.string().optional(),                  // Admin workspace IDs for client UI (JSON array or comma-separated; mirrors ADMIN_WORKSPACE_IDS)
+    NEXT_PUBLIC_GENERIC_AGENTS_WORKSPACE_ID:          z.string().optional(),                  // Generic-agents workspace IDs for client UI (JSON array or comma-separated; mirrors GENERIC_AGENTS_WORKSPACE_ID)
     NEXT_PUBLIC_TURNSTILE_SITE_KEY:        z.string().min(1).optional(),           // Cloudflare Turnstile site key for captcha widget
   },
 
@@ -932,6 +934,7 @@ export const env = createEnv({
     NEXT_PUBLIC_GOOGLE_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_API_KEY,
     NEXT_PUBLIC_PLATFORM_ADMIN_EMAILS: process.env.NEXT_PUBLIC_PLATFORM_ADMIN_EMAILS,
     NEXT_PUBLIC_ADMIN_WORKSPACE_IDS: process.env.NEXT_PUBLIC_ADMIN_WORKSPACE_IDS,
+    NEXT_PUBLIC_GENERIC_AGENTS_WORKSPACE_ID: process.env.NEXT_PUBLIC_GENERIC_AGENTS_WORKSPACE_ID,
     NEXT_PUBLIC_MIX_PANEL_TOKEN: process.env.NEXT_PUBLIC_MIX_PANEL_TOKEN,
   },
 })
