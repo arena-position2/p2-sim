@@ -4,6 +4,8 @@
  */
 export const LOCAL_USER_TABLE_OPERATIONS = [
   'create',
+  'create_from_file',
+  'import_file',
   'get',
   'get_schema',
   'rename',

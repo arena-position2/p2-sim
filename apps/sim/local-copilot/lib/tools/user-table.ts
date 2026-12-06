@@ -41,6 +41,11 @@ import type {
 import { resolveWorkflowOutputs } from '@/lib/workflows/application/resolve-workflow-outputs'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
+import {
+  executeUserTableCreateFromFile,
+  executeUserTableImportFile,
+} from '@/local-copilot/lib/tools/user-table-import'
+import { resolveLocalTableName } from '@/local-copilot/lib/tools/user-table-name'
 import { LOCAL_USER_TABLE_OPERATIONS } from '@/local-copilot/lib/tools/user-table-operations'
 
 const logger = createLogger('LocalCopilotUserTable')
@@ -60,9 +65,9 @@ export function sortSpecFromQueryOrder(order: unknown): SortSpec | undefined {
 /** Catalog id — Cloud implements this as a sim-route Go tool; Arena runs it locally. */
 export const USER_TABLE_TOOL_NAME = 'user_table' as const
 
-const SUPPORTED_OPERATIONS = new Set<string>(LOCAL_USER_TABLE_OPERATIONS)
+export { resolveLocalTableName }
 
-const FILE_IMPORT_OPERATIONS = new Set(['import_file', 'create_from_file'])
+const SUPPORTED_OPERATIONS = new Set<string>(LOCAL_USER_TABLE_OPERATIONS)
 
 type UserTableSuccess = {
   success: true
@@ -173,51 +178,7 @@ function requireTableId(args: Record<string, unknown>): string | UserTableFailur
 }
 
 function unsupportedUserTableOperationMessage(operation: string): string {
-  const supported = LOCAL_USER_TABLE_OPERATIONS.join(', ')
-  if (FILE_IMPORT_OPERATIONS.has(operation)) {
-    return (
-      `user_table operation "${operation}" is not available in Arena Local Copilot yet. ` +
-      'Create the table with operation=create (snake_case name), then load rows with ' +
-      `batch_insert_rows (or insert_row). Supported: ${supported}.`
-    )
-  }
-  return `user_table operation "${operation}" is not available in Arena Local Copilot yet. Supported: ${supported}.`
-}
-
-/**
- * Normalizes a Copilot-supplied table name to NAME_PATTERN. Display titles with
- * spaces become snake_case; already-valid names are unchanged.
- */
-export function resolveLocalTableName(
-  raw: string
-): { name: string; requestedName: string; sanitized: boolean } | { error: string } {
-  const requestedName = raw.trim()
-  if (!requestedName) {
-    return {
-      error:
-        'args.name is required. Use a snake_case identifier like casa_onboarding_questionnaire (put the human title in description).',
-    }
-  }
-
-  let name = NAME_PATTERN.test(requestedName) ? requestedName : sanitizeName(requestedName, 'table')
-
-  if (name.length > TABLE_LIMITS.MAX_TABLE_NAME_LENGTH) {
-    name = name.slice(0, TABLE_LIMITS.MAX_TABLE_NAME_LENGTH).replace(/_+$/g, '')
-  }
-
-  if (!NAME_PATTERN.test(name)) {
-    return {
-      error:
-        `Invalid table name: "${requestedName}". Use a snake_case identifier like ` +
-        'casa_onboarding_questionnaire (letters, digits, underscore; put the human title in description).',
-    }
-  }
-
-  return {
-    name,
-    requestedName,
-    sanitized: name !== requestedName,
-  }
+  return `user_table operation "${operation}" is not available in Arena Local Copilot yet. Supported: ${LOCAL_USER_TABLE_OPERATIONS.join(', ')}.`
 }
 
 function parseSchema(raw: unknown): TableSchema | UserTableFailure {
@@ -359,6 +320,12 @@ async function dispatchUserTableOperation(
   const workspaceId = ctx.workspaceId
 
   switch (operation) {
+    case 'create_from_file':
+      return executeUserTableCreateFromFile(args, ctx, toolContext)
+
+    case 'import_file':
+      return executeUserTableImportFile(args, ctx, toolContext)
+
     case 'create': {
       const rawName = stringArg(args, 'name')
       if (!rawName) return fail('args.name is required for create')

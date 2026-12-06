@@ -140,18 +140,19 @@ describe('Level B Arena adapter boundary', () => {
     expect(defs.some((def) => def.name === 'search_documentation')).toBe(false)
   })
 
-  it('narrows Local user_table ops and does not advertise import_file', () => {
+  it('narrows Local user_table ops and advertises CSV import', () => {
     const defs = buildMothershipDelegatedToolDefinitions()
     const userTable = defs.find((def) => def.name === 'user_table')
     expect(userTable).toBeDefined()
-    expect(userTable?.description).toMatch(/batch_insert_rows/)
-    expect(userTable?.description).toMatch(/No import_file/)
+    expect(userTable?.description).toMatch(/import_file/)
+    expect(userTable?.description).toMatch(/create_from_file/)
     const operation = (
       userTable?.parameters as { properties?: { operation?: { enum?: string[] } } }
     )?.properties?.operation
     expect(operation?.enum).toContain('create')
     expect(operation?.enum).toContain('batch_insert_rows')
-    expect(operation?.enum).not.toContain('import_file')
-    expect(operation?.enum).not.toContain('create_from_file')
+    expect(operation?.enum).toContain('import_file')
+    expect(operation?.enum).toContain('create_from_file')
+    expect(operation?.enum).not.toContain('add_enrichment')
   })
 })
