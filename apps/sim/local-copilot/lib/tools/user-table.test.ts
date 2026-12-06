@@ -4,7 +4,6 @@
  * Failure modes under test:
  * - missing operation → rejected without table use-case calls
  * - unsupported operation → clear Local message (not "Tool not found")
- * - import_file / create_from_file → hint to create + batch_insert_rows
  * - get_schema without tableId → rejected
  * - spaced display titles on create → sanitized before the use case
  */
@@ -71,21 +70,6 @@ describe('executeUserTable', () => {
     )
     expect(result.success).toBe(false)
     expect(result.error).toMatch(/not available in Arena Local Copilot/i)
-    expect(executeCopilotTableUseCase).not.toHaveBeenCalled()
-  })
-
-  it('rejects import_file with a create + batch_insert_rows hint', async () => {
-    const result = await executeUserTable(
-      {
-        operation: 'import_file',
-        args: { tableId: 'tbl_1', filePath: 'files/rows.csv', mode: 'replace' },
-      },
-      toolCtx()
-    )
-    expect(result.success).toBe(false)
-    expect(result.error).toMatch(/import_file/i)
-    expect(result.error).toMatch(/batch_insert_rows/i)
-    expect(result.error).not.toMatch(/import_file \/ create_from_file/)
     expect(executeCopilotTableUseCase).not.toHaveBeenCalled()
   })
 

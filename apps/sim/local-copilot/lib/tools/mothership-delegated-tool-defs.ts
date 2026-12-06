@@ -31,7 +31,7 @@ const DELEGATED_TOOL_DESCRIPTIONS: Record<string, string> = {
     'Declares an edit on an existing file. REQUIRED: operation, target={kind:"path", path:"files/..."}, title. Targeted HTML/text: operation=patch + search_replace (short live substring from read/grep). Does not write the body — call edit_content next round. When not: never operation=create / target.kind=new_file; never full update on large HTML (≥40KB).',
   download_to_workspace_file: 'Downloads a URL into a workspace file.',
   user_table:
-    'Creates, reads, and updates workspace tables. Local ops: create, get, get_schema, rename, insert_row, batch_insert_rows, get_row, query_rows, update_row, delete_row, add_column, rename_column, delete_column, update_column, add_workflow_group, list_workflow_outputs, delete. Table/column names must be snake_case identifiers (letters, digits, underscore). Put the human title in description. No import_file / create_from_file — create then batch_insert_rows.',
+    'Creates, reads, and updates workspace tables. Local ops include create, create_from_file, import_file, get, get_schema, rename, insert_row, batch_insert_rows, query_rows, update_row, add_column, delete. Table/column names must be snake_case identifiers (letters, digits, underscore) — put the human title in description. Prefer create_from_file / import_file with a files/…csv path for CSV loads (mode append|replace on import_file).',
   knowledge_base:
     'Manages knowledge bases (create/list/get/query/add_file/update/delete/connectors). add_file accepts files/ paths only — materialize uploads/ first; never a markdown transcript of a PDF. When not: do not VFS-read knowledgebases/connectors — use get_connector_schema.',
   open_resource:
@@ -333,7 +333,7 @@ export function patchUserTableToolParameters(
         ...operationProp,
         type: 'string',
         description:
-          'Local Copilot table operation. No import_file / create_from_file — use create then batch_insert_rows to load CSV rows.',
+          'Local Copilot table operation. Use create_from_file / import_file with args.filePath under files/… for CSV/TSV loads.',
         enum: [...LOCAL_USER_TABLE_OPERATIONS],
       },
       args: {
@@ -510,7 +510,7 @@ export function buildMothershipDelegatedToolDefinitions(): LocalCopilotToolDefin
       parameters = patchKnowledgeBaseToolParameters(baseParameters)
     }
 
-    // Cloud advertises import_file / create_from_file; Local does not implement them yet.
+    // Narrow Cloud's full operation enum to the Local-supported set (incl. CSV import).
     if (name === 'user_table' && baseParameters.type === 'object') {
       parameters = patchUserTableToolParameters(baseParameters)
     }
