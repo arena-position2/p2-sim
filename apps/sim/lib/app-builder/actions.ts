@@ -73,9 +73,52 @@ const targetRuns = new Map<string, AbortController>()
 
 type StateUpdater = (updater: (prev: Record<string, unknown>) => Record<string, unknown>) => void
 
+/** Targeted calls share this count so one finishing does not clear "running" while another is still out. */
+let targetedInflight = 0
+/** An error from an earlier call in the same burst, kept when a later targeted call succeeds. */
+let targetedError = ''
+
+function beginTargetedRun(setState: StateUpdater, endpoint: string) {
+  targetedInflight += 1
+  setState((prev) => {
+    const run = asRecord(prev.run)
+    if (run.status === 'error' && typeof run.error === 'string' && run.error) {
+      targetedError = run.error
+    }
+    return {
+      ...prev,
+      run: { ...RUN_IDLE, ...run, status: 'running', endpoint, error: '' },
+    }
+  })
+}
+
+/** Sets `/run/status` when the last targeted call settles. Earlier calls only drop the count. */
+function endTargetedRun(
+  setState: StateUpdater,
+  endpoint: string,
+  status: 'done' | 'error' | 'cancelled',
+  error = ''
+) {
+  if (status === 'error' && error) targetedError = error
+  targetedInflight = Math.max(0, targetedInflight - 1)
+  if (targetedInflight > 0) return
+  const sticky = targetedError
+  targetedError = ''
+  setState((prev) => ({
+    ...prev,
+    run: {
+      ...RUN_IDLE,
+      ...asRecord(prev.run),
+      status: sticky ? 'error' : status,
+      endpoint,
+      error: sticky || error,
+    },
+  }))
+}
+
 /**
- * Runs an endpoint independently of `/run` and writes its output to `target` on success.
- * Failures go to `/run` so the page can show them.
+ * Runs an endpoint and writes its output to `target` on success.
+ * `/run/status` stays "running" until every targeted call has settled. Failures set `/run/error`.
  */
 async function runIntoTarget(
   endpoint: WorkflowEndpoint,
@@ -94,15 +137,21 @@ async function runIntoTarget(
   targetRuns.get(target)?.abort()
   const controller = new AbortController()
   targetRuns.set(target, controller)
+  beginTargetedRun(setState, endpoint.name)
   const result = await runEndpoint(endpoint, inputs, controller.signal)
-  if (targetRuns.get(target) !== controller) return
+  if (targetRuns.get(target) !== controller) {
+    targetedInflight = Math.max(0, targetedInflight - 1)
+    return
+  }
   targetRuns.delete(target)
 
   if (result.status === 'done') {
     setState((prev) => writeStatePath(prev, target, result.output))
+    endTargetedRun(setState, endpoint.name, 'done')
     return
   }
-  if (result.status !== 'cancelled') setState((prev) => ({ ...prev, run: result }))
+  if (result.status === 'cancelled') endTargetedRun(setState, endpoint.name, 'cancelled')
+  else endTargetedRun(setState, endpoint.name, 'error', result.error)
 }
 
 export const auroraActions: Actions<typeof auroraCatalog> = {

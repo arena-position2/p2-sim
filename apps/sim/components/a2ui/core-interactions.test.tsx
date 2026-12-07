@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { createStateStore } from '@json-render/core'
 import { JSONUIProvider, Renderer } from '@json-render/react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 
@@ -54,6 +54,25 @@ describe('data_table_sortable', () => {
     )
     expect(await screen.findByText('2026-12-12')).toBeInTheDocument()
     expect(screen.getByText('Ship onboarding')).toBeInTheDocument()
+  })
+
+  it('hides the current rows while a run is in progress', async () => {
+    const { view } = await mount(
+      {
+        root: 't',
+        elements: {
+          t: {
+            type: 'data_table_sortable',
+            props: {
+              columns: [{ key: 'title', label: 'Title' }],
+              rows: { $state: '/data/todos' },
+            },
+          },
+        },
+      },
+      { data: { todos: TODOS }, run: { status: 'running' } }
+    )
+    expect(within(view.container).queryByText('Ship onboarding')).toBeNull()
   })
 
   it("row action writes the row to selection and runs the spec's handler for that action", async () => {

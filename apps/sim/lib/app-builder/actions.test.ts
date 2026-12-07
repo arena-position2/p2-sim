@@ -43,13 +43,12 @@ afterEach(() => {
 })
 
 describe('runEndpoint with target', () => {
-  it('writes the output to the target path and leaves /run alone', async () => {
+  it('writes the output to the target path and marks the run done', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => jsonResponse({ data: { deleted: true } }))
     )
     const { box, setState } = harness(baseState())
-    const before = box.state.run
 
     await auroraActions.runEndpoint?.(
       { endpoint: 'delete', target: '/rows/1/result' },
@@ -60,7 +59,7 @@ describe('runEndpoint with target', () => {
     const rows = box.state.rows as Array<{ id: number; result: unknown }>
     expect(rows[1].result).toEqual({ deleted: true })
     expect(rows[0].result).toBeNull()
-    expect(box.state.run).toBe(before)
+    expect(box.state.run).toMatchObject({ status: 'done', endpoint: 'delete', error: '' })
   })
 
   it('merges per-call input over the form values in the request body', async () => {
@@ -96,6 +95,66 @@ describe('runEndpoint with target', () => {
     const rows = box.state.rows as Array<{ result: unknown }>
     expect(rows[0].result).toBeNull()
     expect(box.state.run).toMatchObject({ status: 'error', error: 'boom' })
+  })
+
+  it('sets /run/status to running while a targeted call is in flight', async () => {
+    let release: (value: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            release = resolve
+          })
+      )
+    )
+    const { box, setState } = harness(baseState())
+
+    const pending = auroraActions.runEndpoint?.(
+      { endpoint: 'delete', target: '/rows/0/result' },
+      setState,
+      baseState()
+    )
+
+    expect(box.state.run).toMatchObject({ status: 'running', endpoint: 'delete', error: '' })
+    release(jsonResponse({ data: { ok: true } }))
+    await pending
+    expect(box.state.run).toMatchObject({ status: 'done', endpoint: 'delete', error: '' })
+    expect((box.state.rows as Array<{ result: unknown }>)[0]?.result).toEqual({ ok: true })
+  })
+
+  it('stays running until every targeted call has settled', async () => {
+    const release: Array<(value: Response) => void> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            release.push(resolve)
+          })
+      )
+    )
+    const { box, setState } = harness(baseState())
+    const state = baseState()
+
+    const first = auroraActions.runEndpoint?.(
+      { endpoint: 'delete', target: '/rows/0/result' },
+      setState,
+      state
+    )
+    const second = auroraActions.runEndpoint?.(
+      { endpoint: 'delete', target: '/rows/1/result' },
+      setState,
+      state
+    )
+
+    expect(box.state.run).toMatchObject({ status: 'running' })
+    release[0]?.(jsonResponse({ data: { first: true } }))
+    await first
+    expect(box.state.run).toMatchObject({ status: 'running' })
+    release[1]?.(jsonResponse({ data: { second: true } }))
+    await second
+    expect(box.state.run).toMatchObject({ status: 'done', endpoint: 'delete' })
   })
 
   it('rejects a target that would write into a prototype and never calls the endpoint', async () => {

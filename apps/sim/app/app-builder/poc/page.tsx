@@ -18,6 +18,7 @@ import {
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { cn } from '@sim/emcn'
 import { a2uiGallerySpec } from '@/components/a2ui/gallery'
+import { auroraActions } from '@/lib/app-builder/actions'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   asRecord,
@@ -33,6 +34,7 @@ import {
   FIELD_SHELL_CLASS,
   TEXTAREA_SHELL_CLASS,
 } from '@/lib/app-builder/fields'
+import { initialLoads, resolveLoadInput } from '@/lib/app-builder/initial-load'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
 import {
@@ -287,6 +289,31 @@ export default function AppBuilderPocPage() {
     }
     setHydrated(true)
   }, [store])
+
+  useEffect(() => {
+    if (!hydrated || generating || view !== 'app' || !usableSpec(spec)) return
+    const loads = initialLoads(spec)
+    if (loads.length === 0) return
+    let cancelled = false
+    void (async () => {
+      for (const load of loads) {
+        if (cancelled) return
+        const state = store.getSnapshot()
+        await auroraActions.runEndpoint?.(
+          {
+            endpoint: load.endpoint,
+            target: load.target,
+            input: resolveLoadInput(load.input, state),
+          },
+          setState,
+          state
+        )
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [hydrated, generating, view, spec, setState, store])
 
   useEffect(() => {
     if (!hydrated || source !== 'generated' || !usableSpec(spec) || generating) return

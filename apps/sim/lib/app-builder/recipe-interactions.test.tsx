@@ -235,6 +235,8 @@ describe('CRUD table recipe', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
     const popover = await screen.findByRole('dialog', { name: 'Filter' })
     expect(within(popover).getByLabelText('Status')).toBeInTheDocument()
+    expect(popover).not.toHaveClass('aurora-g')
+    expect(popover).toHaveStyle({ background: 'var(--aurora-panel)' })
   })
 })
 

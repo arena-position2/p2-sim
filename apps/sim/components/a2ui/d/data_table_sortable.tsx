@@ -1,7 +1,9 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useStateValue } from '@json-render/react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Trash2 } from 'lucide-react'
+import { readPath } from '@/lib/app-builder/computed'
 import {
   AtomCard,
   type AtomProps,
@@ -53,6 +55,7 @@ function keyForHeader(label: string, rowKeys: string[]): string {
 }
 
 function readSort(value: unknown): SortState {
+  if (typeof value === 'string' && value.trim()) return { key: value.trim(), dir: 'asc' }
   if (!isRec(value)) return null
   const key = text(value.key)
   if (!key) return null
@@ -82,6 +85,7 @@ export default function DataTableSortable({
   emit,
   on,
 }: AtomProps<'data_table_sortable'>) {
+  const runStatus = useStateValue('/run/status')
   const raw = props as Rec
   const title = text(raw.title)
   const striped = bool(raw.striped, true)
@@ -134,7 +138,7 @@ export default function DataTableSortable({
       .map((row, rowIndex) => {
         const id = isRec(row) ? pick(row, 'id', 'key') || String(rowIndex) : String(rowIndex)
         const cells = columns.map((col) => {
-          if (isRec(row)) return row[col.key]
+          if (isRec(row)) return readPath(row, col.key)
           if (Array.isArray(row)) return row[col.index]
           return col.index === 0 ? row : ''
         })
@@ -166,6 +170,8 @@ export default function DataTableSortable({
       return sort.dir === 'asc' ? cmp : -cmp
     })
   }, [rows, sort, columns])
+
+  if (runStatus === 'running') return null
 
   if (!columns.length) {
     return (

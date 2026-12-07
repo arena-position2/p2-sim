@@ -81,6 +81,97 @@ describe('aggregates', () => {
     ])
   })
 
+  it('sorts by a field, ranks priority words, and leaves the order alone when by is empty', () => {
+    const tasks = [
+      { title: 'B', priority: 'Low', due_date: '2026-12-20' },
+      { title: 'A', priority: 'Urgent', due_date: '' },
+      { title: 'C', priority: 'High', due_date: '2026-12-01' },
+    ]
+    expect(
+      auroraComputedFunctions
+        .sortRows({ rows: tasks, by: 'due_date' })
+        .map((row) => (row as { title: string }).title)
+    ).toEqual(['C', 'B', 'A'])
+    expect(
+      auroraComputedFunctions
+        .sortRows({ rows: tasks, by: 'priority' })
+        .map((row) => (row as { title: string }).title)
+    ).toEqual(['B', 'C', 'A'])
+    expect(auroraComputedFunctions.sortRows({ rows: tasks, by: '' })).toEqual(tasks)
+  })
+
+  it('projects whichever array path and nested field object the spec names', () => {
+    const tasks = {
+      rows: [
+        {
+          id: 'row_1',
+          data: {
+            title: 'Write CRUD docs',
+            status: 'In Progress',
+            priority: 'High',
+            assignee: 'mayur.c@position2.com',
+            tags: 'docs,internal',
+          },
+          executions: {},
+        },
+        {
+          id: 'row_2',
+          data: { title: '123', status: 'Open', priority: 'Medium', assignee: 'mayur', tags: '' },
+        },
+      ],
+      success: true,
+    }
+    expect(
+      auroraComputedFunctions.filterRows({
+        rows: tasks,
+        path: 'rows',
+        lift: 'data',
+        where: { status: '' },
+        search: 'docs',
+        searchFields: ['title', 'assignee', 'tags'],
+      })
+    ).toEqual([
+      {
+        title: 'Write CRUD docs',
+        status: 'In Progress',
+        priority: 'High',
+        assignee: 'mayur.c@position2.com',
+        tags: 'docs,internal',
+        id: 'row_1',
+      },
+    ])
+    expect(auroraComputedFunctions.count({ value: tasks, path: 'rows' })).toBe(2)
+    expect(auroraComputedFunctions.count({ value: tasks })).toBe(2)
+    expect(
+      auroraComputedFunctions.filterRows({
+        rows: tasks,
+        where: { status: '', priority: '' },
+        searchFields: ['title', 'assignee', 'tags', 'description'],
+      })
+    ).toHaveLength(2)
+    expect(auroraComputedFunctions.filterRows({ rows: { rows: tasks.rows, extra: [] } })).toEqual(
+      []
+    )
+
+    const catalog = {
+      items: [
+        { sku: 'A1', product: { name: 'Bolt', price: 3 } },
+        { sku: 'B2', product: { name: 'Nut', price: 1 } },
+      ],
+    }
+    expect(
+      auroraComputedFunctions.filterRows({
+        rows: catalog,
+        path: 'items',
+        lift: 'product',
+        where: { name: 'Bolt' },
+      })
+    ).toEqual([{ name: 'Bolt', price: 3, sku: 'A1' }])
+    expect(auroraComputedFunctions.filterRows({ rows: catalog, where: { name: 'Bolt' } })).toEqual([
+      { name: 'Bolt', price: 3, sku: 'A1' },
+    ])
+  })
+
   it('filters ISO dates by a month prefix, and an empty prefix keeps every row', () => {
     const december = auroraComputedFunctions.filterRows({
       rows,

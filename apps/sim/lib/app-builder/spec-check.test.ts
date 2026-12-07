@@ -1,5 +1,6 @@
 import type { Spec } from '@json-render/core'
 import { describe, expect, it } from 'vitest'
+import { initialLoads } from './initial-load'
 import {
   dedupeSharedChildren,
   fixActionRows,
@@ -192,6 +193,29 @@ describe('dead controls and local CRUD', () => {
     props: { label: 'Month', options: ['2026-12'], value: { $bindState: '/ui/month' } },
   }
 
+  it('accepts a sort select the table binds', () => {
+    const issues = issuesOf(
+      spec(
+        {
+          sort: {
+            type: 'form_select',
+            props: { label: 'Sort', options: ['due_date'], value: { $bindState: '/filters/sort' } },
+          },
+          table: {
+            type: 'data_table_sortable',
+            props: {
+              columns: [{ key: 'title', label: 'Title' }],
+              rows: { $state: '/data/tasks' },
+              sort: { $bindState: '/filters/sort' },
+            },
+          },
+        },
+        { data: { tasks: [] } }
+      )
+    )
+    expect(issues).toEqual([])
+  })
+
   it('flags a month picker nothing reads', () => {
     const issues = issuesOf(
       spec(
@@ -357,6 +381,89 @@ describe('page layout', () => {
       )
     )
     expect(issues).toEqual([expect.stringContaining('shown by hiding the others')])
+  })
+})
+
+describe('ensureRunFeedback', () => {
+  it('adds a skeleton and an error message for a watch load the spec never mentioned', () => {
+    const { spec: fixed, fixes } = fixChrome(
+      spec({
+        table: {
+          type: 'data_table_sortable',
+          props: { columns: [{ key: 'title', label: 'Title' }], rows: { $state: '/data/tasks' } },
+          watch: {
+            '/filters/status': {
+              action: 'runEndpoint',
+              params: { endpoint: 'read', target: '/data/tasks' },
+            },
+          },
+        },
+      })
+    )
+    expect(fixes.some((fix) => fix.includes('run-loading'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('run-error'))).toBe(true)
+    expect(fixed.elements['run-loading']).toMatchObject({
+      type: 'loading_skeleton',
+      props: { lines: 4 },
+      visible: { $state: '/run/status', eq: 'running' },
+    })
+    expect(fixed.elements['run-error']).toMatchObject({
+      type: 'inline_feedback_message',
+      props: { type: 'error', message: { $state: '/run/error' } },
+      visible: { $state: '/run/status', eq: 'error' },
+    })
+    expect(fixed.elements.page?.children?.slice(0, 2)).toEqual(['run-loading', 'run-error'])
+  })
+
+  it('does not add a second skeleton when the spec already binds run status', () => {
+    const { spec: fixed, fixes } = fixChrome(
+      spec(
+        {
+          'run-loading': {
+            type: 'loading_skeleton',
+            props: { lines: 3 },
+            visible: { $state: '/run/status', eq: 'running' },
+          },
+          'run-error': {
+            type: 'inline_feedback_message',
+            props: { type: 'error', message: { $state: '/run/error' } },
+            visible: { $state: '/run/status', eq: 'error' },
+          },
+          load: {
+            type: 'ripple_button',
+            props: { label: 'Load' },
+            on: { press: { action: 'runEndpoint', params: { endpoint: 'read' } } },
+          },
+        },
+        undefined,
+        ['run-loading', 'run-error', 'load']
+      )
+    )
+    expect(fixes.filter((fix) => fix.startsWith('Added elements.run-'))).toEqual([])
+    expect(fixed.elements.page?.children).toEqual(['run-loading', 'run-error', 'load'])
+  })
+})
+
+describe('ensureInitialRead', () => {
+  it('loads a read that the spec only attached to Refresh', () => {
+    const { spec: fixed, fixes } = fixChrome(
+      spec({
+        refresh: {
+          type: 'ripple_button',
+          props: { label: 'Refresh' },
+          on: {
+            press: {
+              action: 'runEndpoint',
+              params: { endpoint: 'read', target: '/data/tasks-raw' },
+            },
+          },
+        },
+      })
+    )
+    expect(fixes.some((fix) => fix.includes('watch read'))).toBe(true)
+    expect(initialLoads(fixed)).toEqual([
+      { endpoint: 'read', target: '/data/tasks-raw', input: undefined },
+    ])
   })
 })
 

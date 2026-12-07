@@ -32,6 +32,14 @@ const POPOVER_MARGIN = 12
 
 type PopoverBox = { top: number; left: number; maxHeight: number }
 
+/** Aurora tokens live on the listing. A body portal cannot see them, so fields paint as the browser default. */
+function popoverHost(from: HTMLElement | null): HTMLElement {
+  const listing = from?.closest('[data-aurora-listing]')
+  if (listing instanceof HTMLElement) return listing
+  const found = document.querySelector('[data-aurora-listing]')
+  return found instanceof HTMLElement ? found : document.body
+}
+
 function measurePopover(trigger: DOMRect, panel: HTMLElement): PopoverBox {
   const width = panel.offsetWidth
   const height = panel.offsetHeight
@@ -262,24 +270,30 @@ export default function Modal({ props, bindings, emit, children }: AtomProps<'mo
 
       {open && isPopover && typeof document !== 'undefined'
         ? createPortal(
-            <div
-              ref={panelRef}
-              role='dialog'
-              aria-labelledby={title ? headingId : undefined}
-              aria-label={title ? undefined : triggerLabel}
-              className={`aurora-g fixed z-50 flex ${POPOVER_SIZE[sizeKey] ?? POPOVER_SIZE.md} !rounded-2xl max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden border border-[var(--aurora-line)] bg-[var(--aurora-panel)] shadow-2xl`}
-              style={{
-                top: popoverBox?.top ?? 0,
-                left: popoverBox?.left ?? 0,
-                maxHeight: popoverBox?.maxHeight,
-                visibility: popoverBox ? 'visible' : 'hidden',
-              }}
-            >
-              {header}
-              {body}
-              {footer}
+            <div className='aurora-overlay pointer-events-none'>
+              <div
+                ref={panelRef}
+                role='dialog'
+                aria-labelledby={title ? headingId : undefined}
+                aria-label={title ? undefined : triggerLabel}
+                className={`pointer-events-auto fixed z-50 flex ${POPOVER_SIZE[sizeKey] ?? POPOVER_SIZE.md} max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] text-[var(--aurora-text)] shadow-2xl`}
+                style={{
+                  top: popoverBox?.top ?? 0,
+                  left: popoverBox?.left ?? 0,
+                  maxHeight: popoverBox?.maxHeight,
+                  visibility: popoverBox ? 'visible' : 'hidden',
+                  background: 'var(--aurora-panel)',
+                  color: 'var(--aurora-text)',
+                  backdropFilter: 'none',
+                  WebkitBackdropFilter: 'none',
+                }}
+              >
+                {header}
+                {body}
+                {footer}
+              </div>
             </div>,
-            document.body
+            popoverHost(containerRef.current)
           )
         : null}
 

@@ -1,4 +1,5 @@
 import type { ComputedFunction } from '@json-render/core'
+import { compareStrings } from '@sim/utils/string'
 
 /** Reads a dot path such as `blockId.primary.0.keyword`, or a literal dotted key such as `block.content`. */
 export function readPath(source: unknown, path: string): unknown {
@@ -140,18 +141,101 @@ function matchesCriterion(cell: unknown, expected: unknown): boolean {
   return cell === expected
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** One array inside a payload, or the value itself when it is already an array. Two arrays are left unresolved. */
+function listOf(value: unknown, path: unknown): unknown[] {
+  if (typeof path === 'string' && path.trim() !== '') {
+    const found = readPath(value, path.trim())
+    return Array.isArray(found) ? found : []
+  }
+  if (Array.isArray(value)) return value
+  if (!isPlainObject(value)) return []
+  const arrays = Object.values(value).filter((item) => Array.isArray(item))
+  return arrays.length === 1 ? (arrays[0] as unknown[]) : []
+}
+
+/**
+ * Which nested object holds `hints` when the spec did not pass `lift`. A field already on the row, or two
+ * nested objects that both contain the fields, stays unlifted.
+ */
+function inferredLift(rows: unknown[], hints: string[]): string {
+  const wanted = [...new Set(hints.map((hint) => hint.trim()).filter(Boolean))]
+  if (wanted.length === 0) return ''
+  const records = rows.filter(isPlainObject)
+  if (records.length === 0) return ''
+  const present = (source: Record<string, unknown>, hint: string) =>
+    hint.includes('.')
+      ? readPath(source, hint) !== undefined
+      : source[hint] !== undefined && !isPlainObject(source[hint])
+  if (wanted.every((hint) => records.some((row) => present(row, hint)))) return ''
+
+  const scores = new Map<string, number>()
+  for (const row of records) {
+    for (const [key, nested] of Object.entries(row)) {
+      if (!isPlainObject(nested)) continue
+      const hits = wanted.filter(
+        (hint) => (hint.includes('.') ? readPath(nested, hint) : nested[hint]) !== undefined
+      ).length
+      if (hits > 0) scores.set(key, (scores.get(key) ?? 0) + hits)
+    }
+  }
+  const ranked = [...scores.entries()].sort((left, right) => right[1] - left[1])
+  if (ranked.length === 0) return ''
+  if (ranked.length > 1 && ranked[0]?.[1] === ranked[1]?.[1]) return ''
+  return ranked[0]?.[0] ?? ''
+}
+
+function projectRow(row: unknown, key: string): unknown {
+  if (!isPlainObject(row)) return row
+  const nested = row[key]
+  if (!isPlainObject(nested)) return row
+  const scalars: Record<string, unknown> = {}
+  for (const [field, fieldValue] of Object.entries(row)) {
+    if (field === key) continue
+    if (
+      fieldValue === null ||
+      typeof fieldValue === 'string' ||
+      typeof fieldValue === 'number' ||
+      typeof fieldValue === 'boolean'
+    ) {
+      scalars[field] = fieldValue
+    }
+  }
+  return { ...nested, ...scalars }
+}
+
+/**
+ * The row array a helper should read. `path` and `lift` win when the spec sets them. When they are omitted,
+ * a payload with a single array is that list, and the nested object that holds `hints` (the fields the table
+ * or filter names) is spread onto the row. Scalar parent keys such as `id` are kept.
+ */
+function rowsOf(value: unknown, path: unknown, lift: unknown, hints: string[] = []): unknown[] {
+  const source = listOf(value, path)
+  const key =
+    typeof lift === 'string' && lift.trim() !== '' ? lift.trim() : inferredLift(source, hints)
+  if (!key) return source
+  return source.map((row) => projectRow(row, key))
+}
+
 /**
  * Finds the first row matching `where` and returns `field` from it (or the whole row when `field` is omitted).
  * Falls back to `fallback` when no row matches or the field is undefined.
  */
-function findRow({ rows, where, field, fallback }: Record<string, unknown>): unknown {
-  if (!Array.isArray(rows)) return fallback
+function findRow({ rows, where, field, fallback, path, lift }: Record<string, unknown>): unknown {
   const criteria =
     where !== null && typeof where === 'object' && !Array.isArray(where)
       ? Object.entries(where as Record<string, unknown>)
       : []
+  const list = rowsOf(rows, path, lift, [
+    ...criteria.map(([key]) => key),
+    typeof field === 'string' ? field : '',
+  ])
+  if (list.length === 0) return fallback
   if (criteria.length === 0) return fallback
-  const match = rows.find((row) => {
+  const match = list.find((row) => {
     if (row === null || typeof row !== 'object' || Array.isArray(row)) return false
     const record = row as Record<string, unknown>
     return criteria.every(([key, expected]) => matchesCriterion(readPath(record, key), expected))
@@ -168,8 +252,14 @@ function findRow({ rows, where, field, fallback }: Record<string, unknown>): unk
  * Filters an array of row objects by exact/case-insensitive field matches (`where`) and/or substring `search`.
  * Empty string, null, or undefined filter values are ignored so "All" dropdown options pass every row through.
  */
-function filterRows({ rows, where, search, searchFields }: Record<string, unknown>): unknown[] {
-  if (!Array.isArray(rows)) return []
+function filterRows({
+  rows,
+  where,
+  search,
+  searchFields,
+  path,
+  lift,
+}: Record<string, unknown>): unknown[] {
   const criteria =
     where !== null && typeof where === 'object' && !Array.isArray(where)
       ? Object.entries(where as Record<string, unknown>)
@@ -178,8 +268,10 @@ function filterRows({ rows, where, search, searchFields }: Record<string, unknow
   const fields = Array.isArray(searchFields)
     ? searchFields.filter((f): f is string => typeof f === 'string' && f.length > 0)
     : []
+  const list = rowsOf(rows, path, lift, [...criteria.map(([key]) => key), ...fields])
+  if (list.length === 0) return []
 
-  return rows.filter((row) => {
+  return list.filter((row) => {
     const record =
       row !== null && typeof row === 'object' && !Array.isArray(row)
         ? (row as Record<string, unknown>)
@@ -208,19 +300,22 @@ function filterRows({ rows, where, search, searchFields }: Record<string, unknow
   })
 }
 
-function recordsOf(rows: unknown): Record<string, unknown>[] {
-  return Array.isArray(rows)
-    ? rows.filter(
-        (row): row is Record<string, unknown> =>
-          row !== null && typeof row === 'object' && !Array.isArray(row)
-      )
-    : []
+function recordsOf(
+  rows: unknown,
+  path: unknown,
+  lift: unknown,
+  hints: string[]
+): Record<string, unknown>[] {
+  return rowsOf(rows, path, lift, hints).filter(
+    (row): row is Record<string, unknown> =>
+      row !== null && typeof row === 'object' && !Array.isArray(row)
+  )
 }
 
 /** Totals a numeric `field` over `rows`. Non-numeric cells count as 0. */
-function sumRows({ rows, field }: Record<string, unknown>): number {
+function sumRows({ rows, field, path, lift }: Record<string, unknown>): number {
   if (typeof field !== 'string') return 0
-  return recordsOf(rows).reduce(
+  return recordsOf(rows, path, lift, [field]).reduce(
     (total, row) => total + (toFiniteNumber(readPath(row, field)) ?? 0),
     0
   )
@@ -231,10 +326,18 @@ function sumRows({ rows, field }: Record<string, unknown>): number {
  * omitted. `order` "desc" or "asc" sorts by total; otherwise groups keep first-seen order. `part` "labels" or
  * "values" returns one array for a chart's labels or dataset data; otherwise `[{label, value}]`.
  */
-function groupRows({ rows, by, field, order, part }: Record<string, unknown>): unknown[] {
+function groupRows({
+  rows,
+  by,
+  field,
+  order,
+  part,
+  path,
+  lift,
+}: Record<string, unknown>): unknown[] {
   if (typeof by !== 'string') return []
   const totals = new Map<string, number>()
-  for (const row of recordsOf(rows)) {
+  for (const row of recordsOf(rows, path, lift, [by, typeof field === 'string' ? field : ''])) {
     const label = String(readPath(row, by) ?? '')
     const amount = typeof field === 'string' ? (toFiniteNumber(readPath(row, field)) ?? 0) : 1
     totals.set(label, (totals.get(label) ?? 0) + amount)
@@ -247,14 +350,38 @@ function groupRows({ rows, by, field, order, part }: Record<string, unknown>): u
   return groups
 }
 
+const PRIORITY_RANK = ['low', 'medium', 'high', 'urgent']
+
+function sortKey(value: unknown): { rank: number; text: string; empty: boolean } {
+  const text = value === null || value === undefined ? '' : String(value)
+  const rank = PRIORITY_RANK.indexOf(text.trim().toLowerCase())
+  return { rank, text, empty: text.trim() === '' }
+}
+
+/** Orders rows by a field name. An empty `by` keeps the current order. Priority words use Low→Urgent, not alphabetical order. */
+function sortRows({ rows, by, dir, path, lift }: Record<string, unknown>): unknown[] {
+  const list = rowsOf(rows, path, lift, typeof by === 'string' ? [by] : [])
+  if (list.length === 0) return []
+  if (typeof by !== 'string' || by.trim() === '') return list
+  const direction = dir === 'desc' ? -1 : 1
+  return [...list].sort((left, right) => {
+    const a = sortKey(readPath(left, by))
+    const b = sortKey(readPath(right, by))
+    if (a.empty !== b.empty) return a.empty ? 1 : -1
+    if (a.rank !== -1 && b.rank !== -1 && a.rank !== b.rank) return (a.rank - b.rank) * direction
+    return compareStrings(a.text, b.text) * direction
+  })
+}
+
 /** Functions available to `$computed` in generated specs. */
 export const auroraComputedFunctions: Record<string, ComputedFunction> = {
   pick: ({ source, path }) => (typeof path === 'string' ? readPath(source, path) : undefined),
-  count: ({ value }) => (Array.isArray(value) ? value.length : 0),
+  count: ({ value, path, lift }) => rowsOf(value, path, lift).length,
   filterRows,
   findRow,
   sumRows,
   groupRows,
+  sortRows,
   formatNumber,
   formatCurrency,
   formatDate,

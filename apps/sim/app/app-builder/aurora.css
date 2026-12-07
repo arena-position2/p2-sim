@@ -484,6 +484,14 @@ html.dark [data-aurora-listing] .aurora-shell-backdrop,
   z-index: 80;
 }
 
+/* Native fields ignore a missing token and paint white. These sit in the themed overlay. */
+[data-aurora-listing] > .aurora-overlay input:not([type="search"]),
+[data-aurora-listing] > .aurora-overlay select,
+[data-aurora-listing] > .aurora-overlay textarea {
+  background-color: var(--aurora-inset);
+  color: var(--aurora-text);
+}
+
 /* ---- Page shell ---- */
 .abm-signal-mark,
 .abm-signal-type {

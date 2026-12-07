@@ -2,6 +2,7 @@ import { type Spec, validateSpec } from '@json-render/core'
 import type { ZodType } from 'zod'
 import { INPUT_BINDINGS } from '@/components/a2ui/input-bindings'
 import { auroraCatalog } from './catalog'
+import { initialLoads } from './initial-load'
 
 /**
  * Keys the catalog's Zod schema marks required, though the prompt documents them as optional and the
@@ -495,6 +496,7 @@ function readsOf(element: Element): string[] {
   )
   const reads = [
     ...collect(element.props, '$state'),
+    ...collect(element.props, '$bindState'),
     ...collect(visible, '$state'),
     ...collect(on, '$state'),
     ...collect(watch, '$state'),
@@ -629,9 +631,12 @@ function isFormControl(element: Element | undefined): boolean {
 function withoutPageVisible(element: Element): Element {
   const paths = collect((element as { visible?: unknown }).visible, '$state')
   if (!paths.length || paths.some((path) => path !== '/ui/page')) return element
-  const copy = { ...element } as Element & { visible?: unknown }
-  copy.visible = undefined
-  return copy
+  const copy: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(element)) {
+    if (key === 'visible') continue
+    copy[key] = value
+  }
+  return copy as Element
 }
 
 /**
@@ -675,9 +680,13 @@ function liftPageTabs(spec: Spec): { spec: Spec; fixes: string[] } {
         children: [lead],
       }
     }
-    const props: Record<string, unknown> = isRecord(element.props) ? { ...element.props } : {}
-    props.layout = undefined
-    props.height = undefined
+    const props: Record<string, unknown> = {}
+    if (isRecord(element.props)) {
+      for (const [prop, value] of Object.entries(element.props)) {
+        if (prop === 'layout' || prop === 'height') continue
+        props[prop] = value
+      }
+    }
     elements[key] = { ...element, props, children: lead ? [barKey, switcher] : [switcher] }
     const pages = elements[switcher]
     for (const page of childKeys(pages)) {
@@ -810,7 +819,114 @@ export function fixChrome(spec: Spec): { spec: Spec; fixes: string[] } {
       fixes.push(`Aligned elements.${key} to the field: a button sits beside a labeled input`)
     }
   }
-  return fixes.length ? { spec: { ...lifted.spec, elements }, fixes } : lifted
+  const next = fixes.length ? { ...lifted.spec, elements } : lifted.spec
+  const feedback = ensureRunFeedback(next)
+  const loaded = ensureInitialRead(feedback.spec)
+  return { spec: loaded.spec, fixes: [...fixes, ...feedback.fixes, ...loaded.fixes] }
+}
+
+const RUN_VISIBLE = { $state: '/run/status', eq: 'running' } as const
+const RUN_ERROR_VISIBLE = { $state: '/run/status', eq: 'error' } as const
+
+function callsEndpoint(spec: Spec): boolean {
+  return Object.values(spec.elements ?? {}).some((element) =>
+    actionsOf(element).some((action) => action.action === 'runEndpoint')
+  )
+}
+
+function freshKey(elements: Spec['elements'], base: string): string {
+  if (!elements[base]) return base
+  let n = 2
+  while (elements[`${base}-${n}`]) n += 1
+  return `${base}-${n}`
+}
+
+/**
+ * Every app that calls an endpoint shows a skeleton while `/run/status` is "running" and the run error when it
+ * fails. The PRD does not have to mention loading; the model is told to emit these, and this fills them in when it does not.
+ */
+export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
+  if (!callsEndpoint(spec)) return { spec, fixes: [] }
+  const elements: Spec['elements'] = { ...(spec.elements ?? {}) }
+  const root = elements[spec.root]
+  if (!root) return { spec, fixes: [] }
+
+  const fixes: string[] = []
+  const prepend: string[] = []
+  const hasSkeleton = Object.values(elements).some((element) => element.type === 'loading_skeleton')
+  if (!hasSkeleton) {
+    const key = freshKey(elements, 'run-loading')
+    elements[key] = {
+      type: 'loading_skeleton',
+      props: { lines: 4 },
+      visible: RUN_VISIBLE,
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: a skeleton while /run/status is running`)
+  }
+  const hasError = Object.values(elements).some((element) => {
+    if (element.type !== 'inline_feedback_message') return false
+    return isRecord(element.props) && element.props.type === 'error'
+  })
+  if (!hasError) {
+    const key = freshKey(elements, 'run-error')
+    elements[key] = {
+      type: 'inline_feedback_message',
+      props: { type: 'error', message: { $state: '/run/error' } },
+      visible: RUN_ERROR_VISIBLE,
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: the /run/error message while /run/status is error`)
+  }
+  if (!prepend.length) return { spec, fixes: [] }
+  elements[spec.root] = { ...root, children: [...prepend, ...childKeys(root)] }
+  return { spec: { ...spec, elements }, fixes }
+}
+
+/**
+ * Opening the app only runs watch `runEndpoint`s. A Read that lives only on Refresh (or after save) never fires
+ * until that button is pressed. Copy each targeted call onto the root watch so the preview loads it once.
+ */
+export function ensureInitialRead(spec: Spec): { spec: Spec; fixes: string[] } {
+  if (initialLoads(spec).length > 0) return { spec, fixes: [] }
+  const elements: Spec['elements'] = { ...(spec.elements ?? {}) }
+  const root = elements[spec.root]
+  if (!root) return { spec, fixes: [] }
+
+  const seen = new Set<string>()
+  const loads: Array<{ endpoint?: string; target: string; input?: unknown }> = []
+  for (const element of Object.values(elements)) {
+    for (const action of actionsOf(element)) {
+      if (action.action !== 'runEndpoint' || !isRecord(action.params)) continue
+      const target = action.params.target
+      if (typeof target !== 'string' || !target.startsWith('/')) continue
+      const endpoint =
+        typeof action.params.endpoint === 'string' ? action.params.endpoint : undefined
+      const key = `${endpoint ?? ''}|${target}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      loads.push({ endpoint, target, input: action.params.input })
+    }
+  }
+  if (!loads.length) return { spec, fixes: [] }
+
+  const watch = { ...((root as { watch?: Record<string, unknown> }).watch ?? {}) }
+  loads.forEach((load, index) => {
+    watch[`/ui/load/${index}`] = {
+      action: 'runEndpoint',
+      params: {
+        ...(load.endpoint ? { endpoint: load.endpoint } : {}),
+        target: load.target,
+        ...(isRecord(load.input) ? { input: load.input } : {}),
+      },
+    }
+  })
+  elements[spec.root] = { ...root, watch } as Element
+  const names = loads.map((load) => load.endpoint ?? load.target).join(', ')
+  return {
+    spec: { ...spec, elements },
+    fixes: [`Added a watch read for ${names}: the list loads when the app opens`],
+  }
 }
 
 /** Renames an `on` key a component never emits to the event it does emit, when the name is a known synonym. */
