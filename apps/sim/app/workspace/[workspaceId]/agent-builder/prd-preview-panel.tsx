@@ -6,7 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  DocumentAttachment,
+  FileText,
   Download,
   Pencil,
   Sparkles,
@@ -177,7 +177,7 @@ export function PrdPreviewPanel({
     <aside className='flex h-full flex-col border-[var(--border)] border-l bg-[var(--bg)]'>
       <div className='flex items-center justify-between gap-3 border-[var(--border)] border-b px-5 py-3'>
         <div className='flex min-w-0 items-center gap-2'>
-          <DocumentAttachment className='size-[14px] shrink-0 text-[var(--text-icon)]' />
+          <FileText className='size-[14px] shrink-0 text-[var(--text-icon)]' />
           <div className='flex min-w-0 flex-col'>
             <span className='truncate font-medium text-[var(--text-primary)] text-small'>
               {fileName ?? 'Agent PRD (.md)'}
