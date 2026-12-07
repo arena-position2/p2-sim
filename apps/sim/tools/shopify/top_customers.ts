@@ -34,6 +34,7 @@ interface TopCustomersResponse {
 
 export const shopifyTopCustomersTool: ToolConfig<TopCustomersParams, TopCustomersResponse> = {
   id: 'shopify_top_customers',
+  effect: 'write',
   name: 'Shopify Top Customers',
   description: 'Get top customers by revenue within a date range',
   version: '1.0.0',

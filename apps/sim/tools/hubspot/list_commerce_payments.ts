@@ -12,6 +12,7 @@ export const hubspotListCommercePaymentsTool: ToolConfig<
   HubSpotListCommercePaymentsResponse
 > = {
   id: 'hubspot_list_commerce_payments',
+  effect: 'write',
   name: 'List Commerce Payments from HubSpot',
   description: 'Retrieve commerce payments from HubSpot CRM with pagination support',
   version: '1.0.0',

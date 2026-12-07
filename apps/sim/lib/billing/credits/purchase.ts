@@ -4,40 +4,47 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { eq } from 'drizzle-orm'
 import { getFlatOrgPriceDollars } from '@/lib/billing/arena/org-pricing'
-import { getPlanPricing } from '@/lib/billing/core/billing'
+import { PRO_TRIAL_USAGE_LIMIT_DOLLARS } from '@/lib/billing/constants'
 import { isOrganizationOwnerOrAdmin } from '@/lib/billing/core/organization'
 import { getHighestPrioritySubscription } from '@/lib/billing/core/subscription'
 import { canPurchaseCredits } from '@/lib/billing/credits/balance'
 import { isEnterprise } from '@/lib/billing/plan-helpers'
 import { requireStripeClient } from '@/lib/billing/stripe-client'
 import { getCustomerId, resolveDefaultPaymentMethod } from '@/lib/billing/stripe-payment-method'
-import { isOrgScopedSubscription } from '@/lib/billing/subscriptions/utils'
+import {
+  getOrgIncludedUsageDollars,
+  getPlanPricing,
+  isOrgScopedSubscription,
+  isTrialingSubscription,
+  type OrgAllowanceInput,
+} from '@/lib/billing/subscriptions/utils'
 import { toDecimal, toNumber } from '@/lib/billing/utils/decimal'
 
 const logger = createLogger('CreditPurchase')
 
 /**
  * Sets usage limit to planBase + creditBalance.
- * This ensures users can use their plan's included amount plus any prepaid credits.
+ * This ensures users can use their plan's included amount plus any prepaid credits. A personal
+ * trial's base is its fixed allowance, not the plan's.
  */
 export async function setUsageLimitForCredits(
   entityType: 'user' | 'organization',
   entityId: string,
-  plan: string,
+  subscription: OrgAllowanceInput & { plan: string; status: string | null },
   seats: number | null,
   creditBalance: number
 ): Promise<void> {
   try {
-    const { basePrice } = getPlanPricing(plan)
-
-    const seatCount = seats || 1
-    const flatPrice = entityType === 'organization' ? getFlatOrgPriceDollars(plan) : null
+    const flatPrice =
+      entityType === 'organization' ? getFlatOrgPriceDollars(subscription.plan) : null
     const planBase =
       entityType === 'organization'
         ? flatPrice != null
           ? Number(flatPrice)
-          : Number(basePrice) * seatCount
-        : Number(basePrice)
+          : getOrgIncludedUsageDollars({ ...subscription, seats })
+        : isTrialingSubscription(subscription)
+          ? PRO_TRIAL_USAGE_LIMIT_DOLLARS
+          : getPlanPricing(subscription).basePrice
     const creditBalanceNum = Number(creditBalance)
     const newLimit = planBase + creditBalanceNum
 
@@ -58,7 +65,7 @@ export async function setUsageLimitForCredits(
 
         logger.info('Set org usage limit to planBase + credits', {
           organizationId: entityId,
-          plan,
+          plan: subscription.plan,
           seats,
           planBase,
           creditBalance,
@@ -84,7 +91,7 @@ export async function setUsageLimitForCredits(
 
         logger.info('Set user usage limit to planBase + credits', {
           userId: entityId,
-          plan,
+          plan: subscription.plan,
           planBase,
           creditBalance,
           previousLimit: currentLimit,

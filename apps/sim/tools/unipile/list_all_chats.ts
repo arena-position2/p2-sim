@@ -10,6 +10,7 @@ export const unipileListAllChatsTool: ToolConfig<
   UnipileListAllChatsToolResponse
 > = {
   id: 'unipile_list_all_chats',
+  effect: 'write',
   name: 'Unipile List all chats',
   description:
     'Lists chats (`GET /api/v1/chats`) with optional filters: unread, cursor, before/after ISO UTC datetimes, limit (1–250), account_type, account_id. Uses server UNIPILE_API_KEY.',

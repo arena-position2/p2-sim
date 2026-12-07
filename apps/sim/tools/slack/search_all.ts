@@ -3,6 +3,7 @@ import type { SlackSearchAllParams, SlackSearchAllResponse } from './types'
 
 export const slackSearchAllTool: ToolConfig<SlackSearchAllParams, SlackSearchAllResponse> = {
   id: 'slack_search_all',
+  effect: 'write',
   name: 'Slack Search All',
   description: 'Search all content in Slack (messages and files) that the user has access to.',
   version: '1.0.0',

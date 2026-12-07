@@ -165,6 +165,7 @@ export const zoomListAccountRecordingsTool: ToolConfig<
   ZoomListAccountRecordingsResponse
 > = {
   id: 'zoom_list_account_recordings',
+  effect: 'write',
   name: 'Zoom List Account Recordings',
   description: 'List all cloud recordings for a Zoom account',
   version: '1.0.0',

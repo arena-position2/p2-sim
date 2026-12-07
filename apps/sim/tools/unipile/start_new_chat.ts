@@ -9,6 +9,7 @@ export const unipileStartNewChatTool: ToolConfig<
   UnipileStartNewChatToolResponse
 > = {
   id: 'unipile_start_new_chat',
+  effect: 'write',
   name: 'Unipile Start New Chat',
   description:
     'Starts a new chat via Unipile (`POST /api/v1/chats` as multipart form). Requires `attendees_ids` (array of attendee provider ids). Uses `UNIPILE_API_KEY` from the server environment.',

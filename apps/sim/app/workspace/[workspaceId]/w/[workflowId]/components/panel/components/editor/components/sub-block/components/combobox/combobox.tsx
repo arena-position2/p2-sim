@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Combobox, type ComboboxOption, cn } from '@sim/emcn'
+import { Combobox, type ComboboxOption, cn, OptionDetail } from '@sim/emcn'
 import { Plus } from '@sim/emcn/icons'
 import { useReactFlow } from '@xyflow/react'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
@@ -9,6 +9,7 @@ import { getDependsOnFields } from '@/lib/workflows/subblocks/dependencies'
 import { SandboxCreateModal } from '@/app/workspace/[workspaceId]/settings/components/sandboxes/components/sandbox-create-modal'
 import type { SandboxLanguage } from '@/app/workspace/[workspaceId]/settings/components/sandboxes/utils'
 import { shouldClearMissingOption } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/combobox/missing-option'
+import { resolveTypedOptionValue } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/combobox/typed-value'
 import { formatDisplayText } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/formatted-text'
 import { SubBlockInputController } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/sub-block-input-controller'
 import { getWorkflowSearchLabelHighlight } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/workflow-search-highlight'
@@ -19,6 +20,8 @@ import { useAccessibleReferencePrefixes } from '@/app/workspace/[workspaceId]/w/
 import type { SubBlockConfig } from '@/blocks/types'
 import { useDebounce } from '@/hooks/use-debounce'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
+import { DEFAULT_BLOCK_MODEL } from '@/providers/default-model'
+import { clusterOpenModelHosts } from '@/providers/open-models'
 import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
 import { useSubBlockStore } from '@/stores/workflows/subblock/store'
 import { useWorkflowStore } from '@/stores/workflows/workflow/store'
@@ -26,7 +29,6 @@ import { useWorkflowStore } from '@/stores/workflows/workflow/store'
 /**
  * Constants for ComboBox component behavior
  */
-const DEFAULT_MODEL = 'gpt-5'
 const ZOOM_FACTOR_BASE = 0.96
 const MIN_ZOOM = 0.1
 const MAX_ZOOM = 1
@@ -57,6 +59,12 @@ type ComboBoxOption =
       icon?: React.ComponentType<{ className?: string }>
       /** Left out of the list but still resolves a stored value to its label. */
       hidden?: boolean
+      /** Shown in place of `label`, which stays the option's published name. */
+      displayLabel?: string
+      /** Muted secondary text after the label, such as the host serving a model. */
+      detail?: string
+      /** Extra terms the search matches. */
+      searchTerms?: readonly string[]
     }
 
 /**
@@ -149,7 +157,9 @@ export const ComboBox = memo(function ComboBox({
         : (options ?? EMPTY_OPTIONS)
 
     if (subBlockId === 'model' && !config.mediaModelOptions) {
-      return opts.filter((opt) => isModelUsable(typeof opt === 'string' ? opt : opt.id))
+      return clusterOpenModelHosts(
+        opts.filter((opt) => isModelUsable(typeof opt === 'string' ? opt : opt.id))
+      )
     }
 
     return opts
@@ -293,7 +303,14 @@ export const ComboBox = memo(function ComboBox({
       if (typeof option === 'string') {
         return { label: option, value: option }
       }
-      return { label: option.label, value: option.id, icon: option.icon, hidden: option.hidden }
+      return {
+        label: option.displayLabel ?? option.label,
+        value: option.id,
+        icon: option.icon,
+        hidden: option.hidden,
+        detail: option.detail,
+        searchTerms: option.searchTerms,
+      }
     })
     return createOption ? [createOption, ...mapped] : mapped
   }, [evaluatedOptions, createOption])
@@ -309,7 +326,8 @@ export const ComboBox = memo(function ComboBox({
 
   /**
    * Determines the default option value to use.
-   * Priority: explicit defaultValue > DEFAULT_MODEL for model field > first option
+   * Priority: explicit defaultValue > DEFAULT_BLOCK_MODEL for model field > first option.
+   * Names the model an empty field runs on; a new block's Auto start is seeded at creation.
    */
   const defaultOptionValue = useMemo(() => {
     if (defaultValue !== undefined && defaultValue !== '') {
@@ -322,9 +340,11 @@ export const ComboBox = memo(function ComboBox({
     }
 
     if (subBlockId === 'model') {
-      const gpt5 = evaluatedOptions.find((opt) => getOptionValue(opt) === DEFAULT_MODEL)
-      if (gpt5) {
-        return getOptionValue(gpt5)
+      const defaultModelOption = evaluatedOptions.find(
+        (opt) => getOptionValue(opt) === DEFAULT_BLOCK_MODEL
+      )
+      if (defaultModelOption) {
+        return getOptionValue(defaultModelOption)
       }
     }
 
@@ -367,7 +387,7 @@ export const ComboBox = memo(function ComboBox({
     )
 
     if (!match) return raw
-    return typeof match === 'string' ? match : match.label
+    return typeof match === 'string' ? match : (match.displayLabel ?? match.label)
   }, [value, evaluatedOptions])
 
   const [inputValue, setInputValue] = useState(displayValue)
@@ -471,6 +491,7 @@ export const ComboBox = memo(function ComboBox({
   }, [comboboxOptions, value])
 
   const selectedOptionIcon = selectedOption?.icon
+  const selectedOptionDetail = selectedOption?.detail
 
   /**
    * Overlay content for the editable combobox
@@ -495,9 +516,21 @@ export const ComboBox = memo(function ComboBox({
             workflowSearchHighlight,
           })}
         </div>
+        {selectedOptionDetail && displayLabel === selectedOption?.label && (
+          <OptionDetail detail={selectedOptionDetail} className='ml-2' aria-hidden />
+        )}
       </div>
     )
-  }, [activeSearchTarget, blockId, inputValue, accessiblePrefixes, selectedOptionIcon, subBlockId])
+  }, [
+    activeSearchTarget,
+    blockId,
+    inputValue,
+    accessiblePrefixes,
+    selectedOptionIcon,
+    selectedOptionDetail,
+    selectedOption?.label,
+    subBlockId,
+  ])
 
   const ctrlOnChangeRef = useRef<
     ((e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => void) | null
@@ -551,24 +584,11 @@ export const ComboBox = memo(function ComboBox({
         return
       }
 
-      const matchedOption = evaluatedOptions.find((option) => {
-        if (typeof option === 'string') {
-          return option === newValue
-        }
-        return option.id === newValue
-      })
-
-      // If a matching option is found, store its ID; otherwise store the raw value
-      // (allows expressions like <block.output> to be entered directly)
-      const nextValue = matchedOption
-        ? typeof matchedOption === 'string'
-          ? matchedOption
-          : matchedOption.id
-        : newValue
+      const nextValue = resolveTypedOptionValue(newValue, evaluatedOptions, value)
       userClearedDefaultRef.current = nextValue === '' ? (defaultOptionValue ?? null) : null
       setStoreValue(nextValue)
     },
-    [isPreview, evaluatedOptions, setStoreValue, defaultOptionValue]
+    [isPreview, evaluatedOptions, value, setStoreValue, defaultOptionValue]
   )
 
   return (

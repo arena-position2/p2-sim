@@ -24,9 +24,9 @@ vi.mock('@/main/browser-import', () => ({
     pending: { site: 'example.com', browserLabel: 'Chrome' },
   })),
   bringSignInBack: vi.fn(async () => ({
-    result: { cookiesImported: 2, cookiesSkipped: 0 },
+    result: { cookiesImported: 2, cookiesSkipped: 0, retired: false },
     handoff: { tabId: 'tab-1', url: 'https://signin.example.com/login' },
-    current: true,
+    scopeId: 'chat-signin',
   })),
   cancelSignIn: vi.fn(),
   getPendingSignIn: vi.fn(() => null),
@@ -597,6 +597,7 @@ describe('registerIpcHandlers', () => {
           method === 'list_apps' ? { kind: 'apps', apps: [] } : status
       ),
       stop: vi.fn(),
+      restartIfIdle: vi.fn(() => true),
     }
     const approveApp = vi.fn(
       async (_app: ComputerUseAppPermission, _signal: AbortSignal): Promise<'once' | 'deny'> =>
@@ -1289,6 +1290,7 @@ describe('registerIpcHandlers', () => {
         cookiesImported: 0,
         cookiesSkipped: 0,
         error: 'unknown',
+        retired: false,
       })
       expect(await bringBack(evilEvent, 'chat-signin')).toMatchObject({ error: 'unknown' })
       expect(bringSignInBack).not.toHaveBeenCalled()
@@ -1298,6 +1300,7 @@ describe('registerIpcHandlers', () => {
       await expect(bringBack(activeAppEvent, 'chat-signin')).resolves.toEqual({
         cookiesImported: 2,
         cookiesSkipped: 0,
+        retired: false,
       })
       expect(bringSignInBack).toHaveBeenCalledWith('chat-signin')
       expect(panelAction.mock.calls).toEqual([
@@ -1323,11 +1326,10 @@ describe('registerIpcHandlers', () => {
       focus.mockRestore()
     })
 
-    it('leaves the tabs alone when a newer continue retired the handoff mid-import', async () => {
+    it('leaves the tabs alone when the handoff was retired after its cookies were written', async () => {
       vi.mocked(bringSignInBack).mockResolvedValueOnce({
-        result: { cookiesImported: 2, cookiesSkipped: 0 },
+        result: { cookiesImported: 2, cookiesSkipped: 0, retired: false },
         handoff: { tabId: 'tab-1', url: 'https://signin.example.com/login' },
-        current: false,
       })
 
       await bringBack(activeAppEvent, 'chat-signin')
@@ -1335,11 +1337,26 @@ describe('registerIpcHandlers', () => {
       expect(panelAction).not.toHaveBeenCalled()
     })
 
+    it('reopens the page in the chat the handoff migrated to mid-import', async () => {
+      vi.mocked(bringSignInBack).mockResolvedValueOnce({
+        result: { cookiesImported: 2, cookiesSkipped: 0, retired: false },
+        handoff: { tabId: 'tab-1', url: 'https://signin.example.com/login' },
+        scopeId: 'chat-saved',
+      })
+
+      await bringBack(activeAppEvent, 'chat-signin')
+
+      expect(panelAction.mock.calls).toEqual([
+        ['chat-saved', { action: 'switch-tab', tabId: 'tab-1' }],
+        ['chat-saved', { action: 'navigate', url: 'https://signin.example.com/login' }],
+      ])
+    })
+
     it('leaves the tabs alone when nothing came back', async () => {
       vi.mocked(bringSignInBack).mockResolvedValueOnce({
-        result: { cookiesImported: 0, cookiesSkipped: 0 },
+        result: { cookiesImported: 0, cookiesSkipped: 0, retired: false },
         handoff: { tabId: 'tab-1', url: 'https://signin.example.com/login' },
-        current: true,
+        scopeId: 'chat-signin',
       })
 
       await bringBack(activeAppEvent, 'chat-signin')

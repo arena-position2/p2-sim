@@ -403,6 +403,7 @@ export const createFromTemplateTool: ToolConfig<
   CreateFromTemplateResponse
 > = {
   id: 'google_slides_create_from_template',
+  effect: 'write',
   name: 'Create Presentation from Template',
   description:
     'Create a new presentation from a template: duplicate the template by id, duplicate slides as needed, then replace text, images, and lists from the provided schema JSON.',

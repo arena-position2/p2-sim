@@ -10,6 +10,7 @@ export const unipileListUserCommentsTool: ToolConfig<
   UnipileListUserCommentsToolResponse
 > = {
   id: 'unipile_list_user_comments',
+  effect: 'write',
   name: 'Unipile List User Comments',
   description:
     'Lists comments for a user (`GET /api/v1/users/{identifier}/comments`). Requires `account_id` and `user_identifier`. Optional `cursor`. Uses server `UNIPILE_API_KEY`.',

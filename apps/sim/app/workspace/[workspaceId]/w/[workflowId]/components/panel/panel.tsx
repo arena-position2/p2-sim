@@ -30,10 +30,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { VariableIcon } from '@/components/icons'
 import { ThinkingLoader } from '@/components/ui'
 import { requestJson } from '@/lib/api/client/request'
-import {
-  createWorkflowCopilotChatContract,
-  deleteCopilotChatContract,
-} from '@/lib/api/contracts/copilot'
+import { createWorkflowCopilotChatContract } from '@/lib/api/contracts/copilot'
 import { getWorkflowNormalizedStateContract } from '@/lib/api/contracts/workflows'
 import { useSession } from '@/lib/auth/client'
 import { getWorkspaceUsageLimitAction } from '@/lib/billing/workspace-permissions'
@@ -49,7 +46,6 @@ import { useResourceRouter } from '@/app/workspace/[workspaceId]/components/reso
 import { MothershipChat } from '@/app/workspace/[workspaceId]/home/components/mothership-chat'
 import { getWorkflowCopilotUseChatOptions, useChat } from '@/app/workspace/[workspaceId]/home/hooks'
 import type { FileAttachmentForApi } from '@/app/workspace/[workspaceId]/home/types'
-import { useFeatureFlag } from '@/app/workspace/[workspaceId]/providers/feature-flags-provider'
 import { useRegisterGlobalCommands } from '@/app/workspace/[workspaceId]/providers/global-commands-provider'
 import { useWorkflowScope } from '@/app/workspace/[workspaceId]/providers/workflow-scope-provider'
 import { useWorkspaceHostContext } from '@/app/workspace/[workspaceId]/providers/workspace-host-provider'
@@ -80,6 +76,7 @@ import {
   type CopilotChatListItem,
   copilotChatsKeys,
   useCopilotChats,
+  useDeleteCopilotChat,
 } from '@/hooks/queries/copilot-chats'
 import { useFolderMap } from '@/hooks/queries/folders'
 import { isWorkflowEffectivelyLocked } from '@/hooks/queries/utils/folder-tree'
@@ -91,7 +88,6 @@ import { useSettingsNavigation } from '@/hooks/use-settings-navigation'
 import { useLocalCopilotCatalogSelection } from '@/local-copilot/hooks/use-copilot-backend-preference'
 import { useChatStore } from '@/stores/chat/store'
 import { useVariablesModalStore } from '@/stores/modals/variables/store'
-import { useMothershipDraftsStore } from '@/stores/mothership-drafts/store'
 import type { ChatContext, PanelTab } from '@/stores/panel'
 import { usePanelStore } from '@/stores/panel'
 import { useVariablesStore } from '@/stores/variables/store'
@@ -144,8 +140,8 @@ function tabButtonClass(isActive: boolean): string {
  *
  * This ensures server and client render identical HTML, preventing hydration errors and visual flash.
  *
- * Note: All tabs are kept mounted but hidden to preserve component state during tab switches.
- * This prevents unnecessary remounting which would trigger data reloads and reset state.
+ * Tabs stay mounted once shown, hidden while inactive. Code mounts on first open (hasOpenedCode);
+ * Copilot only when isCopilotTabAvailable.
  *
  * @returns Panel on the right side of the workflow
  */
@@ -197,17 +193,18 @@ export const Panel = memo(function Panel() {
   /**
    * The Chat tab is hidden when the deployment has Chat off, or when the user's
    * permission group hides it. Tab bodies stay mounted and are toggled with
-   * `hidden`, so a persisted `activeTab: 'copilot'` would hide all three and
+   * `hidden`, so a persisted `activeTab: 'copilot'` would hide all of them and
    * paint an empty panel — resolve it to the toolbar instead.
    */
   const isCopilotTabAvailable = chatEnabled && !permissionConfig.hideCopilot
-  /** A persisted `activeTab: 'code'` resolves to the toolbar while workflows as code is off. */
-  const isCodeTabAvailable = useFeatureFlag('workflow-code')
   const activeTab: PanelTab =
-    (storedActiveTab === 'copilot' && !isCopilotTabAvailable) ||
-    (storedActiveTab === 'code' && !isCodeTabAvailable)
-      ? 'toolbar'
-      : storedActiveTab
+    storedActiveTab === 'copilot' && !isCopilotTabAvailable ? 'toolbar' : storedActiveTab
+  /**
+   * The Code tab mounts the first time it opens and stays mounted: its draft subscriptions then
+   * keep the source fresh while hidden, and a session that never opens it pays for none of them.
+   */
+  const [hasOpenedCode, setHasOpenedCode] = useState(false)
+  if (activeTab === 'code' && !hasOpenedCode) setHasOpenedCode(true)
   const duplicateWorkflowMutation = useDuplicateWorkflowMutation()
   const { data: workflows = {} } = useWorkflowMap(workspaceId)
   const { data: folders = {} } = useFolderMap(workspaceId)
@@ -336,9 +333,13 @@ export const Panel = memo(function Panel() {
   const canMutateWorkflow = userPermissions.canEdit && !workflowLocked
   const { isSnapshotView } = useCurrentWorkflow()
 
-  const { chatId: copilotChatId, setChatId: setCopilotChatId } = useCopilotChatSelection(
-    activeWorkflowId ?? undefined
-  )
+  const {
+    chatId: copilotChatId,
+    setChatId: setCopilotChatId,
+    peekChatId: peekCopilotChatId,
+  } = useCopilotChatSelection(activeWorkflowId ?? undefined)
+  /** No transcript and no send in flight, read by callbacks that outlive the render that made them. */
+  const copilotPanelIdleRef = useRef(true)
 
   const copilotDraftWorkflowId = activeWorkflowId ?? scopedWorkflowId ?? undefined
   const copilotDraftScopeKey = copilotDraftKey(workspaceId, copilotDraftWorkflowId, copilotChatId)
@@ -395,23 +396,42 @@ export const Panel = memo(function Panel() {
     [setCopilotChatId]
   )
 
+  const { mutate: deleteCopilotChat, isPending: isDeletingCopilotChat } = useDeleteCopilotChat()
   const handleCopilotDeleteChat = useCallback(
     (chatId: string) => {
-      requestJson(deleteCopilotChatContract, { body: { chatId } })
-        .then(() => {
-          if (copilotChatId === chatId) {
-            setCopilotChatId(undefined)
-          }
-          // The draft store is persisted, so an unpruned key survives forever.
-          const draftKey = copilotDraftKey(workspaceId, copilotDraftWorkflowId, chatId)
-          if (draftKey) useMothershipDraftsStore.getState().clearDraft(draftKey)
-          loadCopilotChats()
-        })
-        .catch((err) => {
-          logger.error('Failed to delete copilot chat', { error: toError(err).message, chatId })
-        })
+      // Leave the chat first: its deleted event drops the open transcript, which would refetch.
+      // Auto-select must not reopen it from the list while the delete is in flight.
+      const wasOpen = copilotChatId === chatId
+      if (wasOpen) {
+        if (activeWorkflowId) autoSelectAttemptedFor.add(activeWorkflowId)
+        setCopilotChatId(undefined)
+      }
+      deleteCopilotChat(
+        {
+          chatId,
+          workflowId: activeWorkflowId ?? undefined,
+          draftKey: copilotDraftKey(workspaceId, copilotDraftWorkflowId, chatId),
+        },
+        {
+          onError: (err) => {
+            logger.error('Failed to delete copilot chat', { error: toError(err).message, chatId })
+            // The chat still exists: reopen it only while the panel shows no other chat or conversation.
+            if (wasOpen && !peekCopilotChatId() && copilotPanelIdleRef.current)
+              setCopilotChatId(chatId)
+          },
+        }
+      )
     },
-    [copilotChatId, loadCopilotChats, setCopilotChatId, workspaceId, copilotDraftWorkflowId]
+    [
+      activeWorkflowId,
+      autoSelectAttemptedFor,
+      copilotChatId,
+      copilotDraftWorkflowId,
+      deleteCopilotChat,
+      peekCopilotChatId,
+      setCopilotChatId,
+      workspaceId,
+    ]
   )
 
   const handleCopilotToolResult = useCallback(
@@ -526,6 +546,10 @@ export const Panel = memo(function Panel() {
       prevResolvedRef.current = copilotResolvedChatId
     }
   }, [copilotResolvedChatId, copilotChatId, loadCopilotChats, setCopilotChatId])
+
+  useEffect(() => {
+    copilotPanelIdleRef.current = !copilotIsSending && copilotMessages.length === 0
+  }, [copilotIsSending, copilotMessages.length])
 
   const wasCopilotSendingRef = useRef(false)
   useEffect(() => {
@@ -916,15 +940,13 @@ export const Panel = memo(function Panel() {
                     <Download />
                     Export workflow
                   </DropdownMenuItem>
-                  {isCodeTabAvailable && (
-                    <DropdownMenuItem
-                      onSelect={handleDownloadSource}
-                      disabled={isExporting || !currentWorkflow}
-                    >
-                      <CodeIcon />
-                      Download as code
-                    </DropdownMenuItem>
-                  )}
+                  <DropdownMenuItem
+                    onSelect={handleDownloadSource}
+                    disabled={isExporting || !currentWorkflow}
+                  >
+                    <CodeIcon />
+                    Download as code
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={handleDuplicateWorkflow}
                     disabled={!userPermissions.canEdit || isDuplicating}
@@ -1038,20 +1060,21 @@ export const Panel = memo(function Panel() {
               >
                 Editor
               </Button>
-              {isCodeTabAvailable && (
-                <Button
-                  className={tabButtonClass(_hasHydrated && activeTab === 'code')}
-                  variant={_hasHydrated && activeTab === 'code' ? 'active' : 'ghost'}
-                  onClick={() => handleTabClick('code')}
-                  data-tab-button='code'
-                >
-                  Code
-                </Button>
-              )}
+              <Button
+                className={tabButtonClass(_hasHydrated && activeTab === 'code')}
+                variant={_hasHydrated && activeTab === 'code' ? 'active' : 'ghost'}
+                onClick={() => handleTabClick('code')}
+                data-tab-button='code'
+              >
+                Code
+              </Button>
             </div>
           </div>
 
-          {/* Tab Content - Keep all tabs mounted but hidden to preserve state */}
+          {/*
+            Tabs stay mounted once shown, hidden while inactive. Code mounts on first open
+            (hasOpenedCode); Copilot only when isCopilotTabAvailable.
+          */}
           <div
             className={cn(
               'min-w-0 flex-1 overflow-hidden pt-3',
@@ -1115,6 +1138,7 @@ export const Panel = memo(function Panel() {
                                 action={
                                   <DropdownMenuItemAction
                                     aria-label='Delete chat'
+                                    disabled={isDeletingCopilotChat}
                                     onClick={() => handleCopilotDeleteChat(chat.id)}
                                   >
                                     <Trash />
@@ -1186,7 +1210,7 @@ export const Panel = memo(function Panel() {
             >
               <Toolbar ref={toolbarRef} isActive={activeTab === 'toolbar'} />
             </div>
-            {isCodeTabAvailable && (
+            {hasOpenedCode && (
               <div
                 className={_hasHydrated && activeTab === 'code' ? 'h-full' : 'hidden'}
                 data-tab-content='code'

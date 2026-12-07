@@ -38,6 +38,7 @@ export const shopifyPredictedSpendTiersTool: ToolConfig<
   ShopifyPredictedSpendTiersResponse
 > = {
   id: 'shopify_predicted_spend_tiers',
+  effect: 'write',
   name: 'Shopify Predicted Spend Tiers',
   description:
     'Segment customers into spend tiers (high/medium/low) based on their purchase history',

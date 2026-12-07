@@ -58,7 +58,9 @@ import {
   type AutomaticResumeWaitingMetadata,
   normalizeAutomaticResumeWaitingReason,
   resolveAutomaticResumeAdmissionFailure,
+  resumerOf,
 } from '@/lib/workflows/executor/resume-policy'
+import { pausedRunIdOf } from '@/lib/workflows/executor/run-pause'
 import {
   forwardAgentStreamToExecutionEvents,
   shouldForwardAnswerTextFromSink,
@@ -74,6 +76,7 @@ import type {
 import type {
   BlockLog,
   ExecutionResult,
+  ExecutionResumer,
   PauseKind,
   PausePoint,
   SerializedSnapshot,
@@ -84,6 +87,7 @@ import { filterOutputForLog } from '@/executor/utils/output-filter'
 import { projectResolvedSecretDiagnosticError } from '@/executor/utils/resolved-secret-content-projection'
 import { stripLoopDigest } from '@/executor/utils/subflow-node-id-codec'
 import type { SerializedConnection } from '@/serializer/types'
+import { TEST_TRIGGER } from '@/stores/logs/filters/types'
 
 /**
  * All paused-execution / resume-queue / execution-log persistence in this
@@ -291,6 +295,22 @@ function isResumablePausedStatus(status: string): boolean {
 function updatePausePointResumeStateSql(
   contextId: string,
   resumeStatus: PausePoint['resumeStatus'],
+  automaticResumeWaitingReason?: string,
+  /** Recorded on the point when a caller resumes it, so a queued or background attempt reads it back. */
+  resumedBy?: ExecutionResumer
+): SQL {
+  const state = pausePointResumeStateSql(contextId, resumeStatus, automaticResumeWaitingReason)
+  if (resumedBy)
+    return sql`jsonb_set(${state}, ARRAY[${contextId}, 'resumedBy'], ${JSON.stringify(resumedBy)}::jsonb, true)`
+  // A point back to paused or failed is resumed afresh, so it keeps no earlier resumer.
+  return resumeStatus === 'paused' || resumeStatus === 'failed'
+    ? sql`${state} #- ARRAY[${contextId}, 'resumedBy']`
+    : state
+}
+
+function pausePointResumeStateSql(
+  contextId: string,
+  resumeStatus: PausePoint['resumeStatus'],
   automaticResumeWaitingReason?: string
 ): SQL {
   if (automaticResumeWaitingReason) {
@@ -468,6 +488,8 @@ interface EnqueueResumeArgs {
   contextId: string
   resumeInput: unknown
   userId: string
+  /** The caller resuming the run; omitted by an automatic resume, which continues the run as is. */
+  resumedBy?: ExecutionResumer
   /** Restrict which `pauseKind`s are eligible to resume. Defaults to allowing any. */
   allowedPauseKinds?: PauseKind[]
 }
@@ -797,21 +819,37 @@ export class PauseResumeManager {
   }
 
   static async enqueueOrStartResume(args: EnqueueResumeArgs): Promise<EnqueueResumeResult> {
-    const { executionId, workflowId, contextId, resumeInput, userId, allowedPauseKinds } = args
+    const {
+      executionId,
+      workflowId,
+      contextId,
+      resumeInput,
+      userId,
+      allowedPauseKinds,
+      resumedBy,
+    } = args
 
     return await execDb.transaction(async (tx) => {
-      const pausedExecution = await tx
-        .select()
+      const paused = await tx
+        .select({ execution: pausedExecutions, trigger: workflowExecutionLogs.trigger })
         .from(pausedExecutions)
+        .leftJoin(
+          workflowExecutionLogs,
+          and(
+            eq(workflowExecutionLogs.executionId, pausedExecutions.executionId),
+            eq(workflowExecutionLogs.workflowId, pausedExecutions.workflowId)
+          )
+        )
         .where(
           and(
             eq(pausedExecutions.executionId, executionId),
             eq(pausedExecutions.workflowId, workflowId)
           )
         )
-        .for('update')
+        .for('update', { of: pausedExecutions })
         .limit(1)
         .then((rows) => rows[0])
+      const pausedExecution = paused?.execution
 
       if (!pausedExecution) {
         throw new ResumeAdmissionError('Paused execution not found or already resumed', 404, false)
@@ -819,6 +857,18 @@ export class PauseResumeManager {
 
       if (!isResumablePausedStatus(pausedExecution.status)) {
         throw new ResumeAdmissionError('Paused execution is not resumable', 409, false)
+      }
+
+      /**
+       * A test run (a dry run or a workflow test) answered its writes with placeholders, and a
+       * resumed run carries no side-effect policy, so resuming it would send writes built on them.
+       */
+      if (paused.trigger === TEST_TRIGGER) {
+        throw new ResumeAdmissionError(
+          'A test run (a dry run or a workflow test) is never resumed: its outputs hold placeholders for the writes it did not send',
+          409,
+          false
+        )
       }
 
       const pausePoints = pausedExecution.pausePoints as Record<string, any>
@@ -879,7 +929,7 @@ export class PauseResumeManager {
         await tx
           .update(pausedExecutions)
           .set({
-            pausePoints: updatePausePointResumeStateSql(contextId, 'queued'),
+            pausePoints: updatePausePointResumeStateSql(contextId, 'queued', undefined, resumedBy),
             metadata: clearAutomaticResumeWaitingMetadataSql(contextId),
           })
           .where(eq(pausedExecutions.id, pausedExecution.id))
@@ -921,12 +971,13 @@ export class PauseResumeManager {
       await tx
         .update(pausedExecutions)
         .set({
-          pausePoints: updatePausePointResumeStateSql(contextId, 'resuming'),
+          pausePoints: updatePausePointResumeStateSql(contextId, 'resuming', undefined, resumedBy),
           metadata: clearAutomaticResumeWaitingMetadataSql(contextId),
         })
         .where(eq(pausedExecutions.id, pausedExecution.id))
 
       pausePoint.resumeStatus = 'resuming'
+      if (resumedBy) pausePoint.resumedBy = resumedBy
       pausePoint.automaticResumeWaitingReason = undefined
 
       return {
@@ -997,7 +1048,7 @@ export class PauseResumeManager {
          * reason, then throw so the attempt settles as failed below. The thrown
          * message stays stable; the underlying error rides on `cause`.
          */
-        const effectiveExecutionId = result.metadata?.executionId ?? resumeExecutionId
+        const effectiveExecutionId = pausedRunIdOf(result, resumeExecutionId)
         const failPause = async (reason: string, cause?: unknown): Promise<never> => {
           logger.error(
             reason,
@@ -1563,6 +1614,13 @@ export class PauseResumeManager {
       resumeTerminalNoop: stateCopy?.resumeTerminalNoop === true,
       resumeHasPendingPauses: Object.entries(pausePoints).some(
         ([id, point]) => id !== contextId && point.resumeStatus !== 'resumed'
+      ),
+      ...resumerOf(
+        baseSnapshot.metadata,
+        pausePoint.resumedBy,
+        Object.entries(pausePoints)
+          .filter(([id, point]) => id !== contextId && point.resumeStatus === 'resumed')
+          .map(([, point]) => point)
       ),
     }
 

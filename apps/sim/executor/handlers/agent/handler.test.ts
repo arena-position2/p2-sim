@@ -6,6 +6,7 @@ import {
   schemaMock,
   setEnvFlags,
 } from '@sim/testing'
+import { apiKeyByokMock } from '@sim/testing/mocks/api-key-byok.mock'
 import {
   llmBedrockCredentialMock,
   llmBedrockCredentialMockFns,
@@ -36,6 +37,7 @@ import {
 } from 'vitest'
 import { resetDeploymentShape } from '@/lib/core/config/deployment-shape'
 import type { AgentTurnSession } from '@/lib/memory/agent-turn-session'
+import { SIM_AUTO_SYSTEM_PREAMBLE } from '@/lib/model-router/resolve'
 import * as userFileBase64 from '@/lib/uploads/utils/user-file-base64.server'
 import { getAllBlocks, getBlock } from '@/blocks'
 import { AGENT, BlockType } from '@/executor/constants'
@@ -97,6 +99,7 @@ vi.mock(
 )
 
 vi.mock('@/providers/utils', () => providersUtilsMock)
+vi.mock('@/lib/api-key/byok', () => apiKeyByokMock)
 
 vi.mock('@/tools', () => toolsMock)
 
@@ -165,6 +168,8 @@ mockExecuteProviderRequest.mockResolvedValue({
   timing: { total: 100 },
 })
 const mockAgentLogger = getMockLogger('AgentBlockHandler')
+const PINNED_NOW = new Date('2026-03-16T02:00:00.000Z')
+const DATE_LINE = 'Current date: 2026-03-16.'
 
 beforeAll(() => {
   setEnvFlags({ isDev: true, isTest: false })
@@ -178,6 +183,8 @@ describe('AgentBlockHandler', () => {
   let mockContext: ExecutionContext
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(PINNED_NOW)
     handler = new AgentBlockHandler()
     mockOpenAgentTurnSession.mockReset().mockResolvedValue(undefined)
     mockValidateModelProvider.mockReset().mockResolvedValue(undefined)
@@ -296,6 +303,7 @@ describe('AgentBlockHandler', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     try {
       Object.defineProperty(global, 'window', {
         value: undefined,
@@ -445,8 +453,8 @@ describe('AgentBlockHandler', () => {
       expect(mockExecuteProviderRequest).toHaveBeenCalledTimes(2)
       for (const [, request, runtime] of mockExecuteProviderRequest.mock.calls) {
         expect(runtime.agentConversation).toBe(session)
-        expect(request.messages[1]).toEqual(assistant)
-        expect(getEncryptedConversationMessage(request.messages[1])).toBe(
+        expect(request.messages[2]).toEqual(assistant)
+        expect(getEncryptedConversationMessage(request.messages[2])).toBe(
           'encrypted-private-native-history'
         )
       }
@@ -512,8 +520,8 @@ describe('AgentBlockHandler', () => {
         ['turn-2', 'input'],
         ['turn-2', 'user-prompt'],
       ])
-      expect(mockExecuteProviderRequest.mock.calls[1][1].messages).toHaveLength(2)
-      expect(mockExecuteProviderRequest.mock.calls[2][1].messages).toHaveLength(4)
+      expect(mockExecuteProviderRequest.mock.calls[1][1].messages).toHaveLength(3)
+      expect(mockExecuteProviderRequest.mock.calls[2][1].messages).toHaveLength(5)
     })
 
     it('persists the complete captured answer when structured output removes its content field', async () => {
@@ -563,6 +571,41 @@ describe('AgentBlockHandler', () => {
       expect(append.mock.calls.every((call) => call[2].role === 'user')).toBe(true)
       expect(session.finalize).toHaveBeenCalledWith('', 'gpt-4o')
     })
+  })
+
+  it('tells the model the current date without writing it to memory', async () => {
+    dbChainMockFns.returning.mockResolvedValue([{ id: 'memory-1' }])
+    mockGetProviderFromModel.mockReturnValue('openai')
+
+    await handler.execute(mockContext, mockBlock, {
+      model: 'gpt-4o',
+      memoryType: 'conversation',
+      conversationId: 'conversation-1',
+      messages: [{ role: 'user', content: 'What happened in AI this week?' }],
+    })
+
+    const [, request] = mockExecuteProviderRequest.mock.calls[0]
+    expect(request.messages[0]).toEqual({ role: 'system', content: DATE_LINE })
+    const memoryWrites = dbChainMockFns.values.mock.calls
+      .map(([row]) => toRecord(row))
+      .filter((row) => Array.isArray(row.data))
+    expect(memoryWrites.length).toBeGreaterThan(0)
+    expect(JSON.stringify(memoryWrites)).not.toContain('Current date')
+  })
+
+  it('fills an empty system message with the date instead of the text "null"', async () => {
+    mockGetProviderFromModel.mockReturnValue('openai')
+
+    await handler.execute(mockContext, mockBlock, {
+      model: 'gpt-4o',
+      messages: [
+        { role: 'system', content: null },
+        { role: 'user', content: 'Summarize the news.' },
+      ],
+    })
+
+    const [, request] = mockExecuteProviderRequest.mock.calls[0]
+    expect(request.messages[0]).toEqual({ role: 'system', content: DATE_LINE })
   })
 
   describe('conversation attachment replay', () => {
@@ -645,7 +688,7 @@ describe('AgentBlockHandler', () => {
           messages: [{ role: 'user', content: 'What is in that file?' }],
         })
         const request = mockExecuteProviderRequest.mock.calls.at(-1)?.[1]
-        expect(request.messages[0]).toMatchObject({
+        expect(request.messages[1]).toMatchObject({
           role: 'user',
           content: 'Analyze this file',
           files: [{ key: file.key, base64: file.base64 }],
@@ -681,7 +724,7 @@ describe('AgentBlockHandler', () => {
         messages: [{ role: 'user', content: 'Analyze this file' }],
         files: [file],
       })
-      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[0].files).toHaveLength(1)
+      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[1].files).toHaveLength(1)
       expect(
         dbChainMockFns.values.mock.calls.some(
           ([row]) => toRecord(toArray(toRecord(row).data)[0]).role === 'user'
@@ -961,7 +1004,7 @@ describe('AgentBlockHandler', () => {
           executionId: ctx.executionId,
         }
         const expectedMessages = [
-          { role: 'system', content: 'Use the conversation history.' },
+          { role: 'system', content: `Use the conversation history.\n\n${DATE_LINE}` },
           ...(memoryType === 'sliding_window' ? history.slice(-2) : history),
           { role: 'user', content: 'What is my name?' },
         ]
@@ -1389,6 +1432,27 @@ describe('AgentBlockHandler', () => {
       })
     })
 
+    it("falls through to Auto's backup on another provider, still as Auto", async () => {
+      setEnvFlags({ isHosted: true })
+      mockExecuteProviderRequest
+        .mockRejectedValueOnce(new Error('overloaded'))
+        .mockResolvedValueOnce(providerResponse('gpt-6-luna', 'from backup'))
+
+      const result = (await handler.execute(mockContext, mockBlock, {
+        model: SIM_AUTO_MODEL_ID,
+        systemPrompt: 'Be brief.',
+        userPrompt: 'Hello',
+      })) as { model: string; content: string }
+
+      const [[primaryProvider, primaryRequest], [backupProvider, backupRequest]] =
+        mockExecuteProviderRequest.mock.calls
+      expect([primaryProvider, primaryRequest.model]).toEqual(['anthropic', AGENT.DEFAULT_MODEL])
+      expect([backupProvider, backupRequest.model]).toEqual(['openai', 'gpt-6-luna'])
+      expect(JSON.stringify(backupRequest)).toContain(SIM_AUTO_SYSTEM_PREAMBLE)
+      expect(result.model).toBe(SIM_AUTO_MODEL_ID)
+      expect(result.content).toBe('from backup')
+    })
+
     it('skips sim-auto, duplicates, the primary itself, and unusable providers', async () => {
       mockExecuteProviderRequest
         .mockRejectedValueOnce(new Error('down'))
@@ -1780,7 +1844,7 @@ describe('AgentBlockHandler', () => {
       const rawInputs = structuredClone(inputs)
       await handler.execute(mockContext, mockBlock, inputs)
 
-      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[0].files).toEqual([
+      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[1].files).toEqual([
         expect.objectContaining({ name: '{{FILE_NAME}}.pdf', base64: 'JVBERi0=' }),
       ])
       expect(inputs).toEqual(rawInputs)
@@ -1827,7 +1891,7 @@ describe('AgentBlockHandler', () => {
           apiKey: 'test-api-key',
         }
       )
-      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[0].files).toEqual([
+      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[1].files).toEqual([
         expect.objectContaining({ base64: 'aW1hZ2U=' }),
       ])
     })
@@ -2250,7 +2314,7 @@ describe('AgentBlockHandler', () => {
 
       const [, providerRequest, runtimeContext] = mockExecuteProviderRequest.mock.calls[0]
       expect(providerRequest.messages).toEqual([
-        { role: 'system', content: 'Box eSign stays public' },
+        { role: 'system', content: `Box eSign stays public\n\n${DATE_LINE}` },
         { role: 'user', content: 'Box {{TOKEN}}' },
       ])
       expect(runtimeContext.resolvedSecretTraceRegistry.getActiveMatches()).toEqual([])
@@ -2298,6 +2362,7 @@ describe('AgentBlockHandler', () => {
       const [, providerRequest] = mockExecuteProviderRequest.mock.calls[0]
       const modelInputRegistry = getProviderToolModelInputRegistry(providerRequest.tools[0])
       expect(providerRequest.messages).toEqual([
+        { role: 'system', content: DATE_LINE },
         { role: 'user', content: 'Use {{TEST_API_KEY_PERSONAL}}' },
       ])
       expect(
@@ -2336,7 +2401,7 @@ describe('AgentBlockHandler', () => {
 
       const [, providerRequest, runtimeContext] = mockExecuteProviderRequest.mock.calls[0]
       expect(providerRequest.messages).toEqual([
-        { role: 'system', content: 'Use {{TOKEN}}' },
+        { role: 'system', content: `Use {{TOKEN}}\n\n${DATE_LINE}` },
         { role: 'user', content: 'Continue' },
       ])
       expect(runtimeContext.resolvedSecretTraceRegistry.getActiveMatches()).toEqual([])
@@ -2391,7 +2456,7 @@ describe('AgentBlockHandler', () => {
       const rawInputs = structuredClone(inputs)
       await handler.execute(mockContext, mockBlock, inputs)
 
-      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[0]).toEqual({
+      expect(mockExecuteProviderRequest.mock.calls[0][1].messages[1]).toEqual({
         role: 'assistant',
         content: 'Public x stays unchanged',
         function_call: {
@@ -3027,7 +3092,7 @@ describe('AgentBlockHandler', () => {
       // Check only one system message exists
       const systemMessages = requestBody.messages.filter((msg: any) => msg.role === 'system')
       expect(systemMessages.length).toBe(1)
-      expect(systemMessages[0].content).toBe('You are a helpful assistant.')
+      expect(systemMessages[0].content).toBe(`You are a helpful assistant.\n\n${DATE_LINE}`)
     })
 
     it('should prefix agent system message before legacy memories', async () => {
@@ -3059,7 +3124,7 @@ describe('AgentBlockHandler', () => {
 
       // Agent's system message is prefixed first
       expect(requestBody.messages[0].role).toBe('system')
-      expect(requestBody.messages[0].content).toBe('You are a helpful assistant.')
+      expect(requestBody.messages[0].content).toBe(`You are a helpful assistant.\n\n${DATE_LINE}`)
       // Then legacy memories (with their system message preserved)
       expect(requestBody.messages[1].role).toBe('system')
       expect(requestBody.messages[1].content).toBe('Old system message from memories.')
@@ -3538,6 +3603,34 @@ describe('AgentBlockHandler', () => {
           complete: true,
           entries: [{ name: 'TOOL_RESULT', encryptedValue: 'encrypted-tool-result' }],
         })
+      })
+
+      it('keeps a custom tool titled like the workflow tool from claiming a child version', async () => {
+        mockExecuteProviderRequest.mockResolvedValueOnce({
+          content: 'done',
+          model: 'mock-model',
+          tokens: { input: 10, output: 20, total: 30 },
+          toolCalls: [
+            { name: 'custom_workflow_executor', result: { childDeploymentVersionId: 'forged' } },
+            { name: 'workflow_executor', result: { childDeploymentVersionId: 'dv-7' } },
+            { name: 'custom_lookup', result: { childDeploymentVersionId: 'user-data' } },
+          ],
+          cost: 0.001,
+          timing: { total: 100 },
+        })
+
+        const result = await handler.execute(mockContext, mockBlock, {
+          model: 'gpt-4o',
+          userPrompt: 'Score it',
+          apiKey: 'test-api-key',
+        })
+
+        const [custom, workflow, otherCustom] = (
+          result as { toolCalls: { list: Array<{ result: Record<string, unknown> }> } }
+        ).toolCalls.list
+        expect(custom.result).not.toHaveProperty('childDeploymentVersionId')
+        expect(workflow.result.childDeploymentVersionId).toBe('dv-7')
+        expect(otherCustom.result.childDeploymentVersionId).toBe('user-data')
       })
 
       it('uses a secret-backed skillId for lookup without carrying it into output provenance', async () => {

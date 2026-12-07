@@ -25,6 +25,7 @@ interface ReplaceTextResponse {
 
 export const replaceTextTool: ToolConfig<ReplaceTextParams, ReplaceTextResponse> = {
   id: 'google_slides_replace_text',
+  effect: 'write',
   name: 'Replace Text in Google Slides',
   description:
     'Replace all text in a shape or table cell in a Google Slides presentation. This deletes existing text and inserts new text.',

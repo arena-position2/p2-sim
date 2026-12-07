@@ -16,6 +16,7 @@ interface GoogleSlidesDuplicateParams extends GoogleSlidesToolParams {
 
 export const duplicateTool: ToolConfig<GoogleSlidesDuplicateParams, GoogleSlidesCreateResponse> = {
   id: 'google_slides_duplicate',
+  effect: 'write',
   name: 'Duplicate Google Slides Presentation',
   description: 'Create a duplicate of an existing Google Slides presentation',
   version: '1.0',

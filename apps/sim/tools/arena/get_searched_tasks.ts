@@ -9,6 +9,7 @@ export const getSearchedTasks: ToolConfig<
   ArenaGetSearchedTasksResponse
 > = {
   id: 'arena_fetch_searched_tasks',
+  effect: 'write',
   name: 'Arena Fetch Searched Tasks',
   description:
     'Search Arena tasks by client name, project name, assignee name, and state (free-text filters).',

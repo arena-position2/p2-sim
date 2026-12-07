@@ -12,6 +12,7 @@ export const hubspotGetPipelineTool: ToolConfig<
   HubSpotGetPipelineResponse
 > = {
   id: 'hubspot_get_pipeline',
+  effect: 'read',
   name: 'Get Pipeline from HubSpot',
   description: 'Retrieve a single pipeline by ID for a CRM object type (e.g. deals, tickets)',
   version: '1.0.0',

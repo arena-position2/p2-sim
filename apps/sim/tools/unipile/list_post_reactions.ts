@@ -10,6 +10,7 @@ export const unipileListPostReactionsTool: ToolConfig<
   UnipileListPostReactionsToolResponse
 > = {
   id: 'unipile_list_post_reactions',
+  effect: 'write',
   name: 'Unipile List All Post Reactions',
   description:
     'Lists every reaction on a post (`GET /api/v1/posts/{post_id}/reactions`), following Unipile paging until complete. LinkedIn: use the post social_id from GET post or list posts; see https://developer.unipile.com/docs/posts-and-comments Uses server UNIPILE_API_KEY.',

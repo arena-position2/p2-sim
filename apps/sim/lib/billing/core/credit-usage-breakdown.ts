@@ -6,10 +6,7 @@ import { and, eq, inArray, isNotNull, type SQL, sql } from 'drizzle-orm'
 import { ON_DEMAND_UNLIMITED } from '@/lib/billing/constants'
 import { getOrganizationSubscription } from '@/lib/billing/core/billing'
 import { defaultBillingPeriod } from '@/lib/billing/core/billing-period'
-import {
-  getHighestPrioritySubscription,
-  resolveBillingInterval,
-} from '@/lib/billing/core/subscription'
+import { getHighestPrioritySubscription } from '@/lib/billing/core/subscription'
 import { getOrgUsageLimit, getUserUsageData } from '@/lib/billing/core/usage'
 import {
   COPILOT_USAGE_SOURCES,
@@ -23,7 +20,7 @@ import {
   orgMemberUsagePersonCondition,
 } from '@/lib/billing/organizations/member-limits'
 import { getPlanWeeklyRefreshDollars, isPaid } from '@/lib/billing/plan-helpers'
-import { isOrgScopedSubscription } from '@/lib/billing/subscriptions/utils'
+import { isOrgScopedSubscription, resolveBillingInterval } from '@/lib/billing/subscriptions/utils'
 import type { DbClient } from '@/lib/db/types'
 import { ledgerOccurredAt } from '@/lib/workspaces/usage/ledger-helpers'
 
@@ -309,11 +306,9 @@ async function getOrganizationPoolSnapshot(
   executor: DbClient
 ): Promise<CreditUsageSummaryResult['orgPool']> {
   const subscription = await getOrganizationSubscription(organizationId, { executor })
-  const plan = subscription?.plan ?? 'free'
   const { limit: orgLimitDollars } = await getOrgUsageLimit(
     organizationId,
-    plan,
-    subscription?.seats ?? null,
+    subscription ?? { plan: 'free' },
     executor
   )
   const isUnlimited = orgLimitDollars >= ON_DEMAND_UNLIMITED
@@ -520,12 +515,7 @@ async function getOrganizationCreditUsageSummary(
 
   const summary = applyRefreshAndConvertToCredits(orgDollarBreakdown, refreshDeduction)
 
-  const { limit: orgLimitDollars } = await getOrgUsageLimit(
-    organizationId,
-    subscription.plan,
-    subscription.seats ?? null,
-    executor
-  )
+  const { limit: orgLimitDollars } = await getOrgUsageLimit(organizationId, subscription, executor)
   const isUnlimited = orgLimitDollars >= ON_DEMAND_UNLIMITED
 
   return {

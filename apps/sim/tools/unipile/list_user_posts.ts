@@ -10,6 +10,7 @@ export const unipileListUserPostsTool: ToolConfig<
   UnipileListUserPostsToolResponse
 > = {
   id: 'unipile_list_user_posts',
+  effect: 'write',
   name: 'Unipile List all posts',
   description:
     'Returns posts written by a user or company (`GET /api/v1/users/{identifier}/posts`). Requires `account_id` and `user_identifier` (path). Optional `cursor`, `limit` (1–100), and LinkedIn `is_company`. Uses server `UNIPILE_API_KEY`.',

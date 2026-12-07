@@ -9,6 +9,7 @@ export const conversationSummary: ToolConfig<
   ArenaConversationSummaryResponse
 > = {
   id: 'arena_conversation_summary',
+  effect: 'read',
   name: 'Arena Conversation Summary',
   description: 'Get the conversation summary for an Arena task.',
   version: '1.0.0',

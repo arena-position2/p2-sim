@@ -2,7 +2,8 @@ import type { ToolConfig } from '@/tools/types'
 import type { GetFileImagesParams, GetFileImagesResponse } from './types'
 
 export const getFileImagesTool: ToolConfig<GetFileImagesParams, GetFileImagesResponse> = {
-  id: 'get_file_images',
+  id: 'figma_get_file_images',
+  effect: 'read',
   name: 'Get Figma File Images',
   description: 'Export nodes from a Figma file as images',
   version: '1.0.0',

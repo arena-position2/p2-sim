@@ -12,6 +12,7 @@ export const hubspotGetPropertyTool: ToolConfig<
   HubSpotGetPropertyResponse
 > = {
   id: 'hubspot_get_property',
+  effect: 'write',
   name: 'Get Property from HubSpot',
   description: 'Read a single property definition for a CRM object type',
   version: '1.0.0',

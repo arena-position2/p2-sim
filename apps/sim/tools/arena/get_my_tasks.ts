@@ -3,6 +3,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const getMyTasks: ToolConfig<ArenaGetMyTasksParams, ArenaGetMyTasksResponse> = {
   id: 'arena_get_my_tasks',
+  effect: 'read',
   name: 'Arena Get My Tasks',
   description: 'Get the current user’s tasks from Arena.',
   version: '1.0.0',

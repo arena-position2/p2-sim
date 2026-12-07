@@ -9,6 +9,7 @@ export const zoomDownloadTranscriptTool: ToolConfig<
   ZoomDownloadTranscriptResponse
 > = {
   id: 'zoom_download_transcript',
+  effect: 'read',
   name: 'Zoom Download Transcript',
   description: 'Download a Zoom recording transcript or file using a download URL',
   version: '1.0.0',

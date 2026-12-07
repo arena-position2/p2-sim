@@ -10,6 +10,7 @@ export const unipileListUserReactionsTool: ToolConfig<
   UnipileListUserReactionsToolResponse
 > = {
   id: 'unipile_list_user_reactions',
+  effect: 'write',
   name: 'Unipile List User Reactions',
   description:
     'Lists reactions for a user (`GET /api/v1/users/{identifier}/reactions`). Requires `account_id` and `user_identifier`. Optional `cursor`. Uses server `UNIPILE_API_KEY`.',

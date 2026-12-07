@@ -90,6 +90,7 @@ export const hubspotListCampaignsTool: ToolConfig<
   HubSpotListCampaignsResponse
 > = {
   id: 'hubspot_list_campaigns',
+  effect: 'write',
   name: 'List HubSpot Campaigns',
   description: 'Retrieve marketing campaigns with pagination support',
   version: '1.0.0',
@@ -185,6 +186,7 @@ export const hubspotGetCampaignTool: ToolConfig<
   HubSpotGetCampaignResponse
 > = {
   id: 'hubspot_get_campaign',
+  effect: 'read',
   name: 'Get HubSpot Campaign',
   description: 'Retrieve details for a specific marketing campaign',
   version: '1.0.0',
@@ -255,6 +257,7 @@ export const hubspotGetCampaignSpendTool: ToolConfig<
   HubSpotGetCampaignSpendResponse
 > = {
   id: 'hubspot_get_campaign_spend',
+  effect: 'read',
   name: 'Get HubSpot Campaign Spend Item',
   description: 'Retrieve a specific spend item for a campaign or multiple campaigns',
   version: '1.0.0',
@@ -422,6 +425,7 @@ export const hubspotGetCampaignMetricsTool: ToolConfig<
   HubSpotGetCampaignMetricsResponse
 > = {
   id: 'hubspot_get_campaign_metrics',
+  effect: 'read',
   name: 'Get HubSpot Campaign Metrics',
   description: 'Retrieve performance metrics for a campaign or multiple campaigns',
   version: '1.0.0',
@@ -579,6 +583,7 @@ export const hubspotGetCampaignRevenueTool: ToolConfig<
   HubSpotGetCampaignRevenueResponse
 > = {
   id: 'hubspot_get_campaign_revenue',
+  effect: 'read',
   name: 'Get HubSpot Campaign Revenue',
   description: 'Retrieve revenue reports for a campaign or multiple campaigns',
   version: '1.0.0',
@@ -759,6 +764,7 @@ export const hubspotGetCampaignContactsTool: ToolConfig<
   HubSpotGetCampaignContactsResponse
 > = {
   id: 'hubspot_get_campaign_contacts',
+  effect: 'write',
   name: 'Get HubSpot Campaign Contacts',
   description: 'Retrieve contacts tied to a campaign report',
   version: '1.0.0',
@@ -863,6 +869,7 @@ export const hubspotGetCampaignBudgetTotalsTool: ToolConfig<
   HubSpotGetCampaignBudgetTotalsResponse
 > = {
   id: 'hubspot_get_campaign_budget_totals',
+  effect: 'read',
   name: 'Get HubSpot Campaign Budget Totals',
   description: 'Retrieve budget and spend totals for a campaign',
   version: '1.0.0',
@@ -946,6 +953,7 @@ export const hubspotGetCampaignBudgetItemTool: ToolConfig<
   HubSpotGetCampaignBudgetItemResponse
 > = {
   id: 'hubspot_get_campaign_budget_item',
+  effect: 'read',
   name: 'Get HubSpot Campaign Budget Item',
   description: 'Retrieve a specific budget item for a campaign',
   version: '1.0.0',
@@ -1026,6 +1034,7 @@ export const hubspotGetCampaignAssetsTool: ToolConfig<
   HubSpotGetCampaignAssetsResponse
 > = {
   id: 'hubspot_get_campaign_assets',
+  effect: 'write',
   name: 'Get HubSpot Campaign Assets',
   description: 'Retrieve assets associated with a campaign',
   version: '1.0.0',
@@ -1131,6 +1140,7 @@ export const hubspotGetEmailStatisticsHistogramTool: ToolConfig<
   HubSpotGetEmailStatisticsHistogramResponse
 > = {
   id: 'hubspot_get_email_statistics_histogram',
+  effect: 'write',
   name: 'Get HubSpot Email Statistics Histogram',
   description: 'Retrieve aggregated email statistics histogram with specified interval',
   version: '1.0.0',

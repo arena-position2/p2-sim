@@ -9,6 +9,7 @@ export const unipileListChatMessagesTool: ToolConfig<
   UnipileListChatMessagesToolResponse
 > = {
   id: 'unipile_list_chat_messages',
+  effect: 'write',
   name: 'Unipile List Chat Messages',
   description:
     'Lists messages in a chat (`GET /api/v1/chats/{chat_id}/messages`). Uses server `UNIPILE_API_KEY`.',

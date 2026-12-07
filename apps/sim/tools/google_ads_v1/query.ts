@@ -17,6 +17,7 @@ interface GoogleAdsV1QueryParams {
 
 export const googleAdsV1QueryTool: InternalToolConfig<GoogleAdsV1QueryParams, unknown> = {
   id: 'google_ads_v1_query',
+  effect: 'read',
   name: 'Google Ads V1 Query',
   description:
     'Simplified Google Ads query tool that generates GAQL queries using AI (Grok with GPT-5 fallback). Just provide a natural language prompt and let AI handle the rest.',

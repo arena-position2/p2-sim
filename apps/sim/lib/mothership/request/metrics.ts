@@ -11,6 +11,7 @@ import { TOOL_CATALOG } from '@/lib/mothership/generated/tool-catalog-v1'
 import { Metric } from '@/lib/mothership/observability/metric-names'
 import {
   type CopilotDegradedReasonValue,
+  type CopilotStreamContractDirectionValue,
   ToolExecutor,
 } from '@/lib/mothership/observability/trace-attribute-values'
 import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
@@ -30,6 +31,7 @@ interface CopilotMeterInstruments {
   degradedCount: Counter
   fileReadDuration: Histogram
   fileReadBytes: Histogram
+  streamContractDisagreements: Counter
 }
 
 let cached: CopilotMeterInstruments | undefined
@@ -55,6 +57,7 @@ function instruments(): CopilotMeterInstruments {
       unit: 'By',
       advice: { explicitBucketBoundaries: BYTE_BUCKETS },
     }),
+    streamContractDisagreements: meter.createCounter(Metric.CopilotStreamContractDisagreements),
   }
   return cached
 }
@@ -106,10 +109,27 @@ export function recordDegraded(reason: CopilotDegradedReasonValue): void {
   })
 }
 
-// recordFileRead records server-side file-read duration + size by outcome.
+/** Records server-side file-read duration and size by outcome. */
 export function recordFileRead(outcome: string, durationMs: number, bytes: number): void {
   const { fileReadDuration, fileReadBytes } = instruments()
   const attrs = { [TraceAttr.CopilotVfsReadOutcome]: outcome }
   if (durationMs >= 0) fileReadDuration.record(durationMs, attrs)
   if (bytes >= 0) fileReadBytes.record(bytes, attrs)
+}
+
+/**
+ * Counts one worker frame on which the ingest validator and the generated contract schema
+ * disagree. `eventType` and `variant` must already be capped to the contract's own
+ * vocabularies (else "other").
+ */
+export function recordStreamContractDisagreement(
+  direction: CopilotStreamContractDirectionValue,
+  eventType: string,
+  variant: string
+): void {
+  instruments().streamContractDisagreements.add(1, {
+    [TraceAttr.CopilotStreamContractDirection]: direction,
+    [TraceAttr.CopilotStreamContractEventType]: eventType,
+    [TraceAttr.CopilotStreamContractVariant]: variant,
+  })
 }

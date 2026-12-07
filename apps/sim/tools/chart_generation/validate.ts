@@ -35,6 +35,7 @@ export async function executeChartValidateDirect(
  */
 export const chartValidateTool: ToolConfig<ChartValidateParams, ChartValidateResponse> = {
   id: 'chart_validate',
+  effect: 'write',
   name: 'Validate Chart JSON',
   description:
     'Parse and validate ECharts JSON into a normalized { charts, count } payload for chat rendering.',

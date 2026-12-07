@@ -10,6 +10,7 @@ export const unipileListPostCommentsTool: ToolConfig<
   UnipileListPostCommentsToolResponse
 > = {
   id: 'unipile_list_post_comments',
+  effect: 'write',
   name: 'Unipile List Post Comments',
   description:
     'Lists comments on a post (`GET /api/v1/posts/{post_id}/comments`). Requires `account_id` query (Unipile). Optional `cursor`, `limit` (1–100), `sort_by`, `comment_id` (replies). Uses server `UNIPILE_API_KEY`.',

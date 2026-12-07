@@ -45,10 +45,10 @@ import {
   isOrganizationGovernanceActive,
   isOrganizationOnEnterprisePlan,
   isWorkspaceOnEnterprisePlan,
-  resolveBillingInterval,
   resolveOrganizationPlan,
   syncSubscriptionPlan,
 } from '@/lib/billing/core/subscription'
+import { resolveBillingInterval } from '@/lib/billing/subscriptions/utils'
 
 const { mockGetWorkspaceWithOwner } = permissionsMockFns
 const { mockGetEffectiveBillingStatus, mockIsOrganizationBillingBlocked } = billingAccessMockFns

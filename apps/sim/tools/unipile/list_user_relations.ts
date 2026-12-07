@@ -10,6 +10,7 @@ export const unipileListUserRelationsTool: ToolConfig<
   UnipileListUserRelationsToolResponse
 > = {
   id: 'unipile_list_user_relations',
+  effect: 'write',
   name: 'Unipile List User Relations',
   description:
     'Lists all LinkedIn relations for an account (`GET /api/v1/users/relations`), following cursor pagination internally until complete (with safety caps). Uses server `UNIPILE_API_KEY`.',

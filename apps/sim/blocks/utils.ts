@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import { toError } from '@sim/utils/errors'
 import { SimAutoIcon } from '@/components/icons'
 import { getDeploymentShape } from '@/lib/core/config/deployment-shape'
@@ -8,7 +9,13 @@ import type { SelectorKey } from '@/lib/selectors/manifest'
 import { containsReference } from '@/lib/workflows/sanitization/references'
 import { getDependsOnFields } from '@/lib/workflows/subblocks/dependencies'
 import { isTriggerModeSubBlock } from '@/lib/workflows/subblocks/visibility'
-import type { BlockConfig, BlockToolParamsContext, SubBlockConfig } from '@/blocks/types'
+import type {
+  BlockConfig,
+  BlockToolParamsContext,
+  OutputFieldDefinition,
+  SubBlockConfig,
+} from '@/blocks/types'
+import { DEFAULT_BLOCK_MODEL } from '@/providers/default-model'
 import {
   findProviderFromModel,
   getBaseModelProviders,
@@ -22,6 +29,7 @@ import {
   orderModelIdsByReleaseDate,
   SIM_AUTO_MODEL_ID,
 } from '@/providers/models'
+import { getOpenModelPresentation } from '@/providers/open-models'
 import { isPiSupportedModel } from '@/providers/pi-providers'
 import { ToolCallParamsError } from '@/providers/tool-params-error'
 import type { ProviderId } from '@/providers/types'
@@ -31,6 +39,7 @@ import {
   SAVED_CREDENTIAL_OAUTH,
   type SavedCredentialService,
 } from '@/tools/shared/saved-credentials'
+import { IGNORED_COLUMNS_OUTPUT } from '@/tools/table/types'
 
 export const AZURE_MODELS = [
   ...getProviderModels('azure-openai'),
@@ -232,10 +241,12 @@ function dependOnCredential(
 }
 
 /**
- * Returns model options for combobox subblocks, combining all provider sources.
+ * Model options for a combobox whose block sends the chosen model straight to its provider:
+ * every provider source, without the sim-auto pseudo-model, which only a block that runs
+ * the model router can resolve.
  */
 export function getModelOptions() {
-  return buildModelOptions(false)
+  return buildModelOptions({ includeEvaluation: false, includeAuto: false })
 }
 
 const OPENROUTER_MODEL_PREFIX = 'openrouter/' as const
@@ -258,14 +269,82 @@ function isFreeOpenRouterModel(modelId: string): boolean {
 }
 
 /**
- * Model options for the Agent block: same as {@link getModelOptions}, including evaluation
- * models, but OpenRouter entries are limited to models OpenRouter reports as free.
+ * {@link getModelOptions} plus Auto (hosted only), for a block whose handler resolves
+ * sim-auto through the model router before any provider lookup (router, evaluator).
  */
-export function getAgentModelOptions() {
-  return buildModelOptions(true).filter((opt) => isFreeOpenRouterModel(opt.id))
+export function getModelOptionsWithAuto() {
+  return buildModelOptions({ includeEvaluation: false, includeAuto: true })
 }
 
-function buildModelOptions(includeEvaluation: boolean) {
+/**
+ * Agent supports Auto and both conversational and native evaluation models.
+ * OpenRouter entries are limited to models OpenRouter reports as free.
+ */
+export function getAgentModelOptions() {
+  return buildModelOptions({ includeEvaluation: true, includeAuto: true }).filter((opt) =>
+    isFreeOpenRouterModel(opt.id)
+  )
+}
+
+/**
+ * The model-option sources whose values editing validation checks against Sim's model
+ * catalog, and whether each offers Auto (so accepts sim-auto on hosted Sim).
+ *
+ * {@link getAgentModelOptions} is deliberately absent: the agent's model field also takes
+ * free-typed ids (Bedrock inference profiles, fine-tunes) and retired ids, so validation
+ * passes its values through unchanged.
+ */
+export const MODEL_OPTION_SOURCES: ReadonlyMap<unknown, { auto: boolean }> = new Map([
+  [getModelOptions, { auto: false }],
+  [getModelOptionsWithAuto, { auto: true }],
+])
+
+/**
+ * A model picker option. `label` stays the exact model id, which is what the block catalog
+ * publishes; an open model that several providers serve adds a readable `displayLabel`, a
+ * `detail` naming the host, and `searchTerms` for the lab and host, which only pickers read.
+ * The option order is the published order too, so pickers cluster an open model's hosts
+ * themselves (`clusterOpenModelHosts`).
+ */
+interface ModelOption {
+  label: string
+  id: string
+  icon?: ComponentType<{ className?: string }>
+  displayLabel?: string
+  detail?: string
+  searchTerms?: readonly string[]
+}
+
+/** Whether a sub-block is a model field whose options offer Auto (Agent, Router, Evaluator). */
+export function offersAutoModel(subBlock: Pick<SubBlockConfig, 'id' | 'options'>): boolean {
+  return (
+    subBlock.id === 'model' &&
+    (subBlock.options === getAgentModelOptions || subBlock.options === getModelOptionsWithAuto)
+  )
+}
+
+/**
+ * The models a new block's model field starts on, most preferred first: Auto on hosted Sim
+ * where the field offers it, then the field's declared default. A caller takes the first one
+ * the workspace's permission group allows, so a group that denies Auto still gets a model.
+ * Self-hosted deployments have no Auto, so they keep the declared default.
+ */
+export function getModelFieldDefaults(
+  subBlock: Pick<SubBlockConfig, 'id' | 'options' | 'defaultValue'>
+): string[] {
+  const declared = typeof subBlock.defaultValue === 'string' ? [subBlock.defaultValue] : []
+  return getDeploymentShape().hosted && offersAutoModel(subBlock)
+    ? [SIM_AUTO_MODEL_ID, ...declared]
+    : declared
+}
+
+function buildModelOptions({
+  includeEvaluation,
+  includeAuto,
+}: {
+  includeEvaluation: boolean
+  includeAuto: boolean
+}) {
   const providersState = useProvidersStore.getState()
   const baseModels = orderModelIdsByReleaseDate(providersState.providers.base.models)
   const ollamaModels = providersState.providers.ollama.models
@@ -290,7 +369,7 @@ function buildModelOptions(includeEvaluation: boolean) {
     ])
   )
 
-  const options = allModels
+  const options: ModelOption[] = allModels
     .filter(
       (model) =>
         getModelSunsetStatus(model) !== 'deprecated' &&
@@ -298,14 +377,23 @@ function buildModelOptions(includeEvaluation: boolean) {
     )
     .map((model) => {
       const icon = getProviderIcon(model)
-      return { label: model, id: model, ...(icon && { icon }) }
+      const openModel = getOpenModelPresentation(model)
+      return {
+        label: model,
+        id: model,
+        ...(icon && { icon }),
+        ...(openModel && {
+          displayLabel: openModel.name,
+          detail: openModel.host,
+          searchTerms: openModel.searchTerms,
+        }),
+      }
     })
 
-  // Hosted-only automatic model. Deliberately LAST in the list (limited
-  // visibility for the initial release): available to anyone who scrolls or
-  // searches for it, but never the first thing the dropdown offers.
-  if (getDeploymentShape().hosted) {
-    options.push({ label: 'Auto', id: SIM_AUTO_MODEL_ID, icon: SimAutoIcon })
+  // Hosted-only automatic model, and the default for new blocks there, so it
+  // leads the list.
+  if (includeAuto && getDeploymentShape().hosted) {
+    options.unshift({ label: 'Auto', id: SIM_AUTO_MODEL_ID, icon: SimAutoIcon })
   }
 
   return options
@@ -338,12 +426,12 @@ function getProviderFromStore(model: string): string | null {
 }
 
 /**
- * Whether an Ollama instance is available. `isOllamaConfigured` reads the
+ * Whether this browser knows of an Ollama instance. `isOllamaConfigured` reads the
  * server-only `OLLAMA_URL` env var, which is always undefined in the browser —
  * there the providers store (populated from the server's model list, which is
  * non-empty only when Ollama is configured) is the signal.
  */
-function isOllamaAvailable(): boolean {
+function hasOllamaInstance(): boolean {
   if (isOllamaConfigured) return true
   return useProvidersStore.getState().providers.ollama.models.length > 0
 }
@@ -403,7 +491,7 @@ export function shouldRequireApiKeyForModel(model: string): boolean {
     return false
   if (storeProvider) return true
 
-  if (isOllamaAvailable()) {
+  if (hasOllamaInstance()) {
     if (normalizedModel.includes('/')) return true
     if (normalizedModel in getBaseModelProviders()) return true
     return false
@@ -412,42 +500,56 @@ export function shouldRequireApiKeyForModel(model: string): boolean {
   return true
 }
 
-/** Model whose provider is recorded when a block's own `model` cannot be resolved. */
-const SERIALIZATION_FALLBACK_MODEL = 'gpt-4o'
-
-/** Last-resort provider for when even {@link SERIALIZATION_FALLBACK_MODEL} cannot be resolved. */
+/** Provider recorded when the model's own lookup throws (a blacklisted provider or model). */
 const SERIALIZATION_FALLBACK_PROVIDER: ProviderId = 'openai'
 
 /**
- * Provider id a model-driven block records for `model` during serialization.
+ * Best-effort provider id for a model a block has not executed yet, for serialization and
+ * the editor's tool-usage control. Editor decisions about the provider the user configured
+ * use {@link findConfiguredModelProvider} instead.
  *
  * Serialization runs before variable resolution, and every model block's handler
  * re-derives the provider from the *resolved* model without ever reading this
- * value — so it only has to be shape-correct, and it must never throw. Two cases
- * reach here that {@link getBaseModelProviders} cannot answer: `model` may still
- * hold a `<variable.x>` reference, and gateway providers (OpenRouter, vLLM,
- * LiteLLM, Ollama, …) are deliberately absent from that map even when the model
- * id is perfectly valid. A reference resolves to {@link SERIALIZATION_FALLBACK_MODEL}'s
- * provider; anything else is left to `getProviderFromModel`, which defaults an
- * unrecognised id to `ollama` rather than failing serialization with an error the
- * user cannot act on.
+ * value — so it only has to be shape-correct, and it must never throw. Three cases
+ * reach here that {@link getBaseModelProviders} cannot answer: `model` may be unset or
+ * still hold a `<variable.x>` reference, it may be sim-auto, which has no provider until
+ * the model router resolves it, and gateway providers (OpenRouter, vLLM, LiteLLM, Ollama, …)
+ * are deliberately absent from that map even when the model id is perfectly valid. The
+ * first two answer as {@link DEFAULT_BLOCK_MODEL}; anything else is left to
+ * `getProviderFromModel`, which defaults an unrecognised id to `ollama` rather than
+ * failing with an error the user cannot act on.
  *
  * The remaining throw is a blacklisted provider or model, which is env-driven and
- * can name the fallback itself — so recovery returns
+ * can name the default itself — so recovery returns
  * {@link SERIALIZATION_FALLBACK_PROVIDER} outright rather than resolving a second
  * time through the function that just threw.
  */
-export function getSerializedModelProviderId(
-  model: unknown,
-  fallbackModel: string = SERIALIZATION_FALLBACK_MODEL
-): ProviderId {
+export function resolveModelProviderId(model: unknown): ProviderId {
   const candidate =
-    typeof model === 'string' && model && !containsReference(model) ? model : fallbackModel
+    typeof model === 'string' && model && !containsReference(model) && !isAutoModel(model)
+      ? model
+      : DEFAULT_BLOCK_MODEL
 
   try {
     return getProviderFromModel(candidate)
   } catch {
     return SERIALIZATION_FALLBACK_PROVIDER
+  }
+}
+
+/**
+ * The provider a model value names as written, or `null` when it names none yet: sim-auto,
+ * which the model router resolves at execution and may route to any pool provider, or a
+ * blacklisted model. Unlike {@link resolveModelProviderId} it never substitutes the default
+ * model, so a reference keeps its explicit namespace (`openrouter/<variable.x>`). The editor
+ * uses it for decisions that follow the configured provider: clearing the API key when the
+ * provider changes, and how large an attachment the model is known to accept.
+ */
+export function findConfiguredModelProvider(model: string): ProviderId | null {
+  try {
+    return getProviderFromModel(model)
+  } catch {
+    return null
   }
 }
 
@@ -901,6 +1003,55 @@ export const TABLE_OUTPUT_COLUMNS_SUBBLOCK: SubBlockConfig = {
   dependsOn: { any: ['tableSelector', 'manualTableId'] },
   condition: { field: 'operation', value: 'query_rows' },
 }
+
+/**
+ * The `ignoredColumns` output of the Table blocks: present on every operation that writes row
+ * data, which drops a key naming no column instead of failing.
+ */
+export const TABLE_IGNORED_COLUMNS_OUTPUT = {
+  type: 'array',
+  description: IGNORED_COLUMNS_OUTPUT.description,
+  condition: {
+    field: 'operation',
+    value: ['insert_row', 'batch_insert_rows', 'upsert_row', 'update_row', 'update_rows_by_filter'],
+  },
+} satisfies OutputFieldDefinition
+
+/**
+ * One row as the Table blocks output it (`presentNamedTableRow` and `presentNamedTableQueryRow`
+ * in `lib/internal/table/presentation.ts`): its cells sit under `data`, keyed by column name.
+ */
+const TABLE_ROW_PROPERTIES = {
+  id: { type: 'string', description: 'Row ID' },
+  data: { type: 'json', description: 'The row’s cells, keyed by column name' },
+  position: { type: 'number', description: 'Row position in the table' },
+  orderKey: { type: 'string', description: 'Sort key (query and insert results only)' },
+  executions: {
+    type: 'json',
+    description: 'Workflow run state per column group (query and insert results only)',
+  },
+  createdAt: { type: 'string', description: 'ISO timestamp when the row was created' },
+  updatedAt: { type: 'string', description: 'ISO timestamp when the row was last updated' },
+} satisfies Record<string, OutputFieldDefinition>
+
+/** The `row` output of the Table blocks: a cell reads as `row.data.<column>`. */
+export const TABLE_ROW_OUTPUT = {
+  type: 'json',
+  description: 'The row: its cells are row.data.<column name>',
+  condition: {
+    field: 'operation',
+    value: ['get_row', 'insert_row', 'upsert_row', 'update_row'],
+  },
+  properties: TABLE_ROW_PROPERTIES,
+} satisfies OutputFieldDefinition
+
+/** The `rows` output of the Table blocks: a cell reads as `rows[i].data.<column>`. */
+export const TABLE_ROWS_OUTPUT = {
+  type: 'array',
+  description: 'The rows: a cell is rows[i].data.<column name>',
+  condition: { field: 'operation', value: ['query_rows', 'batch_insert_rows'] },
+  items: { type: 'json', properties: TABLE_ROW_PROPERTIES },
+} satisfies OutputFieldDefinition
 
 /** Block input entry for {@link TABLE_OUTPUT_COLUMNS_SUBBLOCK}. */
 export const TABLE_OUTPUT_COLUMNS_INPUT = {

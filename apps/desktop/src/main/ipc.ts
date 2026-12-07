@@ -10,6 +10,7 @@ import {
   isCurrentBrowserToolName,
 } from '@sim/browser-protocol'
 import {
+  type BrowserBringBackResult,
   ComputerUseError,
   type ComputerUseToolFailure,
   type DesktopExecutorDevice,
@@ -64,6 +65,7 @@ import {
   findInActiveTab,
   focusPageForUser,
   getBrowserDownloadsState,
+  noteFindKeyFromPage,
   peekTabsState,
   reorderTab,
   setBrowserAppTheme,
@@ -100,7 +102,7 @@ import type { DesktopSettingsService } from '@/main/desktop-settings'
 import { isDesktopPreferenceKey } from '@/main/desktop-settings'
 import { hasRecentDeliberateInput, hasRecentDiscreteInput } from '@/main/input-activity'
 import type { LocalFilePermissions } from '@/main/local-file-permissions'
-import { executeLocalFileRequest } from '@/main/local-files'
+import { executeLocalFileRequest, localFileErrorMessage } from '@/main/local-files'
 import type { LocalFileAccess, LocalFilesystemService } from '@/main/local-filesystem'
 import { isAppOrigin, openExternalSafe } from '@/main/navigation'
 import type { ScopedEventRouter } from '@/main/scoped-event-router'
@@ -112,6 +114,12 @@ const logger = createLogger('DesktopIpc')
 /** Workspace/chat ids are opaque tokens; anything else never reaches a URL. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const TERMINAL_WRITE_CHUNK_CHARACTERS = 64 * 1024
+const BRING_BACK_DENIED: BrowserBringBackResult = {
+  cookiesImported: 0,
+  cookiesSkipped: 0,
+  error: 'unknown',
+  retired: false,
+}
 
 function writeTerminalText(
   terminal: TerminalRegistry,
@@ -1567,18 +1575,26 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     },
     // Imports the chat's pending sign-in, then reopens the handed-off page
     // through the omnibox's navigation path, or in a new tab if it was closed.
+    // The handoff stays pending, so a later bring-back reopens it again.
     'browser-import:bring-sign-in-back': {
       kind: 'invoke',
       gate: 'app-origin',
       requires: 'browser',
       passSender: true,
       needsUserActivation: true,
-      denied: { cookiesImported: 0, cookiesSkipped: 0, error: 'unknown' },
+      denied: BRING_BACK_DENIED,
       handler: async (sender, rawScope) => {
-        const scopeId = activeRendererScope(browserScopeBySender, sender as WebContents, rawScope)
-        if (!scopeId) return { cookiesImported: 0, cookiesSkipped: 0, error: 'unknown' }
-        const { result, handoff, current } = await bringSignInBack(scopeId)
-        if (!handoff || !current || result.cookiesImported === 0) return result
+        const requestScopeId = activeRendererScope(
+          browserScopeBySender,
+          sender as WebContents,
+          rawScope
+        )
+        if (!requestScopeId) {
+          return BRING_BACK_DENIED
+        }
+        // The chat's id may have migrated while the import ran; reopen in the one it has now.
+        const { result, handoff, scopeId } = await bringSignInBack(requestScopeId)
+        if (!handoff || !scopeId || result.cookiesImported === 0) return result
         const tabOpen = withBrowserScope(scopeId, () =>
           peekTabsState().tabs.some(({ tabId }) => tabId === handoff.tabId)
         )
@@ -1669,6 +1685,19 @@ export function registerIpcHandlers(deps: IpcDeps): void {
               }
             : null,
         })
+      },
+    },
+    // The browser preload's word on whether the page kept the user's find key. Main acts on it
+    // only while that keypress is pending, so a page can at most decline Sim's find bar.
+    'browser-agent:find-key': {
+      kind: 'send',
+      gate: 'browser-page',
+      deviationReason:
+        'the isolated browser preload reports whether its page handled the find key; app renderers have no page to report on',
+      requires: 'browser',
+      passSender: true,
+      handler: (sender, handled) => {
+        if (typeof handled === 'boolean') noteFindKeyFromPage(sender as WebContents, handled)
       },
     },
     'browser-credentials:fill-result': {
@@ -2465,7 +2494,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
             })
             return await spec.handler(event.sender, request, authorization, access)
           } catch (error) {
-            return { ok: false, error: getErrorMessage(error) }
+            return { ok: false, error: localFileErrorMessage(error) }
           } finally {
             controllers.delete(controller)
             if (controllers.size === 0) activeLocalFiles.delete(key)

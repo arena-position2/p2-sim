@@ -6,6 +6,7 @@ const logger = createLogger('GoogleDriveUploadFileTool')
 
 export const uploadFileTool: ToolConfig<GoogleDriveToolParams, GoogleDriveUploadResponse> = {
   id: 'google_drive_upload_file',
+  effect: 'write',
   name: 'Upload File',
   description: 'Upload a binary file (UserFile or raw) to Google Drive',
   version: '1.0',

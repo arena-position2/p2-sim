@@ -22,6 +22,7 @@ export const getPresentationIconsTool: ToolConfig<
   GetPresentationIconsResponse
 > = {
   id: 'p2_docs_get_presentation_icons',
+  effect: 'read',
   name: 'Get Icons Library',
   description:
     'Return the presentation icon catalog (ids, labels, categories, tags, and image URLs) for template slides',

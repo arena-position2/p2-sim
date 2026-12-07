@@ -3,6 +3,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const saveSummary: ToolConfig<ArenaSaveSummaryParams, ArenaSaveSummaryResponse> = {
   id: 'arena_save_summary',
+  effect: 'write',
   name: 'Arena Save Summary',
   description: 'Save a summary for a client in Arena.',
   version: '1.0.0',

@@ -2,7 +2,8 @@ import type { ToolConfig } from '@/tools/types'
 import type { GetCommentsParams, GetCommentsResponse } from './types'
 
 export const getCommentsTool: ToolConfig<GetCommentsParams, GetCommentsResponse> = {
-  id: 'get_comments',
+  id: 'figma_get_comments',
+  effect: 'read',
   name: 'Get Figma Comments',
   description: 'Retrieve comments from a Figma file',
   version: '1.0.0',

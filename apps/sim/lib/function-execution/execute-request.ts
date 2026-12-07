@@ -86,6 +86,8 @@ import {
   executeShellInSandbox,
   SIM_RESULT_PREFIX,
 } from '@/lib/execution/remote-sandbox'
+import { findSandboxCapacityError } from '@/lib/execution/remote-sandbox/capacity-error'
+import { SELF_HOSTED_SANDBOX_DOCS_URL } from '@/lib/execution/remote-sandbox/docs'
 import { isBinarySandboxPath } from '@/lib/execution/remote-sandbox/encoding'
 import { sandboxSessionInputProvenance } from '@/lib/execution/remote-sandbox/observer'
 import {
@@ -156,6 +158,7 @@ import {
   type ResolvedSecretTraceProvenanceV1,
   ResolvedSecretTraceRegistry,
 } from '@/executor/utils/resolved-secret-trace-registry'
+import type { CodeNetwork } from '@/tools/side-effects'
 
 const TEXT_OUTPUT_MIME_TYPES = new Set(Object.values(FORMAT_TO_CONTENT_TYPE))
 
@@ -573,8 +576,27 @@ function extractEnhancedError(
 }
 
 /**
+ * The path of the code file a remote sandbox runs (`.sim-function-<id>.mjs`, under its working
+ * directory), which a JavaScript error puts before its message
+ * (`/home/user/.sim-function-abc.mjs: Unexpected token`). Matched by that name alone, so a thrown
+ * message that starts with any other path (`/static/app.js: not found`) stays intact.
+ */
+const SANDBOX_FILE_PATH_PREFIX =
+  /^(?:file:\/\/)?(?:\S*\/)?\.sim-function-[\w-]+\.(?:mjs|cjs|py):\s*/
+
+/**
+ * The type label a sandbox error leads with, when a message follows: `ValueError: invalid phone`,
+ * or Node's bracketed form `Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'x'`.
+ */
+const SANDBOX_ERROR_LABEL = /^[A-Za-z_$][\w$.]*(?: \[[\w.$-]+\])?:\s+(?=\S)/
+
+/**
  * Parse and format E2B error message
- * Removes E2B-specific line references and adds correct user line numbers
+ * Removes E2B-specific line references and adds correct user line numbers.
+ *
+ * `errorMessage` is the thrown message alone: `formattedError` without its
+ * `Line N: \`code\` -` location and its error-type label, or the labelled form
+ * when the error has no message of its own.
  */
 function formatE2BError(
   errorMessage: string,
@@ -582,7 +604,7 @@ function formatE2BError(
   language: CodeLanguage,
   userCode: string,
   prologueLineCount: number
-): { formattedError: string; cleanedOutput: string } {
+): { formattedError: string; cleanedOutput: string; errorMessage: string } {
   const wrapperLines =
     language === CodeLanguage.Python ? E2B_PYTHON_WRAPPER_LINES : E2B_JS_WRAPPER_LINES
   const totalOffset = prologueLineCount + wrapperLines
@@ -590,6 +612,7 @@ function formatE2BError(
   let userLine: number | undefined
   let cleanErrorType = ''
   let cleanErrorMsg = ''
+  let thrownMessage = ''
 
   if (language === CodeLanguage.Python) {
     const moduleMatch = errorOutput.match(/<sim-function-module>[^\n]*line (\d+)/)
@@ -608,6 +631,7 @@ function formatE2BError(
       .replace(/\s*\(detected at line \d+\)/g, '')
       .replace(/\s*\([^)]+\.py, line \d+\)/g, '')
       .trim()
+    thrownMessage = cleanErrorMsg.replace(SANDBOX_ERROR_LABEL, '')
   } else if (language === CodeLanguage.JavaScript) {
     const firstLineEnd = errorMessage.indexOf('\n')
     const firstLine = firstLineEnd > 0 ? errorMessage.substring(0, firstLineEnd) : errorMessage
@@ -616,6 +640,7 @@ function formatE2BError(
     if (jsErrorMatch) {
       cleanErrorType = jsErrorMatch[1]
       cleanErrorMsg = jsErrorMatch[2].trim()
+      thrownMessage = cleanErrorMsg
       const originalLine = Number.parseInt(jsErrorMatch[3], 10)
       userLine = originalLine - totalOffset
     } else {
@@ -631,8 +656,15 @@ function formatE2BError(
           .replace(/^[^:]+:\s*/, '') // Remove file path
           .replace(/\s*\(\d+:\d+\)\s*$/, '') // Remove line:col at end
           .trim()
+        // `cleanErrorMsg` also cuts a message's own text before its first colon
+        // (`invalid phone: 555`); the thrown message drops only a real path.
+        thrownMessage = errorMatch[2]
+          .replace(SANDBOX_FILE_PATH_PREFIX, '')
+          .replace(/\s*\(\d+:\d+\)\s*$/, '')
+          .trim()
       } else {
         cleanErrorMsg = firstLine
+        thrownMessage = firstLine.replace(SANDBOX_ERROR_LABEL, '')
       }
     }
   }
@@ -659,7 +691,7 @@ function formatE2BError(
 
   const cleanedOutput = finalErrorMsg
 
-  return { formattedError, cleanedOutput }
+  return { formattedError, cleanedOutput, errorMessage: thrownMessage || finalErrorMsg }
 }
 
 /**
@@ -981,6 +1013,11 @@ function cleanStdout(stdout: string): string {
  * representation instead of `[object Object]`. `null`/`undefined` become an empty
  * string to match POSIX env semantics.
  */
+/** Where a self-hosted operator sets up the sandbox a refused run needs; nothing on Sim Cloud. */
+function sandboxSetupHint(): string {
+  return isHosted ? '' : ` See ${SELF_HOSTED_SANDBOX_DOCS_URL}`
+}
+
 function serializeForShellEnv(value: unknown, nullValue = ''): string {
   if (value === null || value === undefined) return nullValue
   if (typeof value === 'string') return value
@@ -2237,6 +2274,8 @@ export interface TrustedFunctionExecutionAuth {
   principal: DelegatedPrincipal | OrganizationDelegatedPrincipal
   sandboxProfile?: 'mothership'
   resolvedSecretTraceRegistry?: ResolvedSecretTraceRegistry
+  /** The run's side-effect policy for this code: told of a remote sandbox, deciding each isolate `fetch`. */
+  codeNetwork?: CodeNetwork
 }
 
 /** Executes the Function protocol after the application operation authorizes its principal. */
@@ -2635,19 +2674,19 @@ export async function executeFunctionRequest(
 
     if (lang === CodeLanguage.Shell && !remoteSandboxEnabled) {
       throw new Error(
-        'Shell execution requires a remote code sandbox to be enabled. Please contact your administrator to enable it.'
+        `Shell execution requires a remote code sandbox to be enabled. Please contact your administrator to enable it.${sandboxSetupHint()}`
       )
     }
 
     if (lang === CodeLanguage.Python && !remoteSandboxEnabled) {
       throw new Error(
-        'Python execution requires a remote code sandbox to be enabled. Please contact your administrator to enable it, or use JavaScript instead.'
+        `Python execution requires a remote code sandbox to be enabled. Please contact your administrator to enable it, or use JavaScript instead.${sandboxSetupHint()}`
       )
     }
 
     if (lang === CodeLanguage.JavaScript && hasImports && !remoteSandboxEnabled) {
       throw new Error(
-        'JavaScript code with import statements requires a remote code sandbox to be enabled. Please remove the import statements, or contact your administrator to enable it.'
+        `JavaScript code with import statements requires a remote code sandbox to be enabled. Please remove the import statements, or contact your administrator to enable it.${sandboxSetupHint()}`
       )
     }
 
@@ -2744,6 +2783,7 @@ export async function executeFunctionRequest(
       )
     }
     const { sandboxFiles: userFileMounts, manifest: mountManifest } = resolvedMounts
+    if (useRemoteSandbox || lang === CodeLanguage.Shell) auth.codeNetwork?.ranInRemoteSandbox()
     const activeRouteContext = routeContext
     const mothershipSession = admittedSession
       ? {
@@ -3025,7 +3065,7 @@ export async function executeFunctionRequest(
 
         if (e2bError) {
           const errorDisplayCode = getErrorDisplayCode(sourceCodeForErrors, resolvedCode)
-          const { formattedError, cleanedOutput } = formatE2BError(
+          const { formattedError, cleanedOutput, errorMessage } = formatE2BError(
             scrubInternalIdentifiers(
               getErrorDisplayMessage(e2bError, sourceCodeForErrors, resolvedCode),
               compilerInternalIdentifiers
@@ -3039,6 +3079,7 @@ export async function executeFunctionRequest(
             {
               success: false,
               error: formattedError,
+              errorMessage,
               output: {
                 result: null,
                 stdout: cleanedOutput,
@@ -3156,7 +3197,7 @@ export async function executeFunctionRequest(
 
       if (e2bError) {
         const errorDisplayCode = getErrorDisplayCode(sourceCodeForErrors, resolvedCode)
-        const { formattedError, cleanedOutput } = formatE2BError(
+        const { formattedError, cleanedOutput, errorMessage } = formatE2BError(
           scrubInternalIdentifiers(
             getErrorDisplayMessage(e2bError, sourceCodeForErrors, resolvedCode),
             compilerInternalIdentifiers
@@ -3170,6 +3211,7 @@ export async function executeFunctionRequest(
           {
             success: false,
             error: formattedError,
+            errorMessage,
             output: {
               result: null,
               stdout: cleanedOutput,
@@ -3270,7 +3312,11 @@ export async function executeFunctionRequest(
         ownerKey: `user:${auth.attributedUserId}`,
         ownerWeight: 1,
       },
-      { brokers: createFunctionRuntimeBrokers(routeContext), signal: executionSignal }
+      {
+        brokers: createFunctionRuntimeBrokers(routeContext),
+        signal: executionSignal,
+        fetchPolicy: auth.codeNetwork?.fetchPolicy,
+      }
     )
 
     const executionTime = Date.now() - startTime
@@ -3331,6 +3377,7 @@ export async function executeFunctionRequest(
         {
           success: false,
           error: userFriendlyErrorMessage,
+          errorMessage: enhancedError.message,
           output: {
             result: null,
             stdout: cleanStdout(isolatedResult.stdout),
@@ -3503,6 +3550,23 @@ export async function executeFunctionRequest(
           )
     }
 
+    // Reported as is: the crash heuristic below would read its "deadline" as an OOM or time-limit kill.
+    const capacityError = findSandboxCapacityError(error)
+    if (capacityError) {
+      const capacityResponse = {
+        success: false,
+        error: capacityError.message,
+        output: { result: null, stdout: cleanStdout(stdout), executionTime },
+      }
+      return routeContext
+        ? functionJsonResponse(capacityResponse, routeContext, { status: 503 })
+        : appendPrivateResolvedSecretNames(
+            NextResponse.json(capacityResponse, { status: 503 }),
+            includePrivateResolvedSecretNames ? [] : null,
+            privateResolvedSecretNamesMetadataType
+          )
+    }
+
     if (isLikelySandboxKill(error)) {
       const underlying = scrubInternalIdentifiers(
         (error?.message || String(error)).slice(0, 300),
@@ -3547,6 +3611,7 @@ export async function executeFunctionRequest(
     const errorResponse = {
       success: false,
       error: userFriendlyErrorMessage,
+      errorMessage: scrubInternalIdentifiers(enhancedError.message, compilerInternalIdentifiers),
       output: {
         result: null,
         stdout: cleanStdout(stdout),

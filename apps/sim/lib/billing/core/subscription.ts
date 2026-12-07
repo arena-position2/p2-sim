@@ -7,11 +7,13 @@ import type Stripe from 'stripe'
 import { isArenaStarterProductAccess } from '@/lib/billing/arena/access'
 import { isBlockingOrgSubscription } from '@/lib/billing/arena/checkout-policy'
 import { applyArenaOrganizationSubscriptionPolicy } from '@/lib/billing/arena/subscription-resolution'
+import { PRO_TRIAL_USAGE_LIMIT_DOLLARS } from '@/lib/billing/constants'
 import { getEffectiveBillingStatus, isOrganizationBillingBlocked } from '@/lib/billing/core/access'
 import {
   getHighestPriorityPersonalSubscription,
   getHighestPrioritySubscription,
 } from '@/lib/billing/core/plan'
+import { formatCredits } from '@/lib/billing/credits/conversion'
 import {
   isMaxTier,
   isOrgPlan,
@@ -27,6 +29,7 @@ import {
   checkProPlan,
   checkTeamPlan,
   ENTITLED_SUBSCRIPTION_STATUSES,
+  formatTrialEndDate,
   hasUsableSubscriptionAccess,
   USABLE_SUBSCRIPTION_STATUSES,
 } from '@/lib/billing/subscriptions/utils'
@@ -46,40 +49,8 @@ const logger = createLogger('SubscriptionCore')
 
 export { getHighestPriorityPersonalSubscription, getHighestPrioritySubscription }
 
-export interface SubscriptionMetadata {
-  billingInterval?: 'month' | 'year'
-  [key: string]: unknown
-}
-
 export interface HasPaidSubscriptionOptions {
   onError?: 'assume-active' | 'throw'
-}
-
-/**
- * Extract the billing interval from subscription metadata, defaulting to 'month'.
- */
-export function getBillingInterval(
-  metadata: SubscriptionMetadata | null | undefined
-): 'month' | 'year' {
-  return metadata?.billingInterval === 'year' ? 'year' : 'month'
-}
-
-/**
- * Resolves a subscription's effective billing interval. Prefers the Stripe-synced
- * `billingInterval` column — the only source populated on enterprise/manual
- * subscriptions, which skip the checkout flow that writes the metadata value — and
- * falls back to `metadata.billingInterval` (the column is often null on
- * checkout-created subs), defaulting to monthly.
- *
- * {@link writeBillingInterval} keeps both sources in sync for self-serve switches;
- * prefer that helper over writing only one of them.
- */
-export function resolveBillingInterval(
-  sub: { billingInterval?: string | null; metadata?: unknown } | null | undefined
-): 'month' | 'year' {
-  const column = sub?.billingInterval
-  if (column === 'year' || column === 'month') return column
-  return getBillingInterval((sub?.metadata ?? null) as SubscriptionMetadata | null)
 }
 
 /**
@@ -88,14 +59,16 @@ export function resolveBillingInterval(
  * `resolveBillingInterval` prefers the column when set, so metadata-only writes
  * are ignored for rows that already have `billing_interval` populated (common on
  * Dev after enterprise/manual syncs). Writing both keeps switch-plan, checkout,
- * and webhook paths consistent.
+ * and webhook paths consistent. The optional executor lets a plan switch write the
+ * interval in the same transaction.
  */
 export async function writeBillingInterval(
   subscriptionId: string,
-  interval: 'month' | 'year'
+  interval: 'month' | 'year',
+  executor: DbOrTx = db
 ): Promise<void> {
   const patch = JSON.stringify({ billingInterval: interval })
-  await db
+  await executor
     .update(subscription)
     .set({
       billingInterval: interval,
@@ -1024,9 +997,13 @@ export async function hasWorkspaceSandboxRetentionAccess(
 }
 
 /**
- * Send welcome email for Pro and Team plan subscriptions
+ * Send welcome email for Pro and Team plan subscriptions. `trialEnd` is passed when the plan
+ * starts with a free trial, so the email states when the card is first charged.
  */
-export async function sendPlanWelcomeEmail(subscription: any): Promise<void> {
+export async function sendPlanWelcomeEmail(
+  subscription: any,
+  options: { trialEnd?: Date | null } = {}
+): Promise<void> {
   try {
     const subPlan = subscription.plan
     if (isPlanPro(subPlan) || isPlanTeam(subPlan)) {
@@ -1047,15 +1024,23 @@ export async function sendPlanWelcomeEmail(subscription: any): Promise<void> {
         const { getDisplayPlanName } = await import('@/lib/billing/plan-helpers')
         const displayName = getDisplayPlanName(subPlan)
 
+        const trial = options.trialEnd
+          ? {
+              endsOn: formatTrialEndDate(options.trialEnd),
+              credits: formatCredits(PRO_TRIAL_USAGE_LIMIT_DOLLARS),
+            }
+          : undefined
+
         const html = await renderPlanWelcomeEmail({
           planName: displayName,
           userName: users[0].name || undefined,
           loginLink: `${baseUrl}/login`,
+          trial,
         })
 
         await sendEmail({
           to: users[0].email,
-          subject: getPlanWelcomeSubject(displayName),
+          subject: getPlanWelcomeSubject(displayName, Boolean(trial)),
           html,
           emailType: 'updates',
         })

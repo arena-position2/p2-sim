@@ -10,6 +10,7 @@ export const developmentGenerateAppTool: ToolConfig<
   DevelopmentGenerateAppResponse
 > = {
   id: 'development_generate_app',
+  effect: 'write',
   name: 'Generate Next.js App',
   description:
     'Generate a production-ready Next.js application, push to GitHub, and deploy to Vercel (credentials from .env)',

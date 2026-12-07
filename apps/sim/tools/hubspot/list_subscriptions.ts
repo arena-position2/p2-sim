@@ -12,6 +12,7 @@ export const hubspotListSubscriptionsTool: ToolConfig<
   HubSpotListSubscriptionsResponse
 > = {
   id: 'hubspot_list_subscriptions',
+  effect: 'write',
   name: 'List Subscriptions from HubSpot',
   description: 'Retrieve commerce subscriptions from HubSpot CRM with pagination support',
   version: '1.0.0',

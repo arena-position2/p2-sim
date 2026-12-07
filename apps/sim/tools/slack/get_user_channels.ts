@@ -23,6 +23,7 @@ export const slackGetUserChannelsTool: ToolConfig<
   SlackGetUserChannelsResponse
 > = {
   id: 'slack_get_user_channels',
+  effect: 'write',
   name: 'Slack Get My Channels & DMs',
   description:
     'List only the conversations the token owner belongs to via Slack users.conversations. Default behavior is channels (public/private) only; DMs are opt-in. If the user asked for 1:1 DMs set includeDMs=true (im:read). If the user asked for group DMs set includeGroupDMs=true (mpim:read).',

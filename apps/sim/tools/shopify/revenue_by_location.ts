@@ -35,6 +35,7 @@ export const shopifyRevenueByLocationTool: ToolConfig<
   RevenueByLocationResponse
 > = {
   id: 'shopify_revenue_by_location',
+  effect: 'write',
   name: 'Shopify Revenue by Location',
   description: 'Get revenue breakdown by shipping location within a date range',
   version: '1.0.0',

@@ -15,6 +15,7 @@ interface GetTemplateSchemaResponse {
 export const getTemplateSchemaTool: ToolConfig<GetTemplateSchemaParams, GetTemplateSchemaResponse> =
   {
     id: 'p2_docs_get_template_schema',
+    effect: 'read',
     name: 'Get Template Schema',
     description: 'Return the JSON schema for a presentation template (e.g. position2_2026)',
     version: '1.0',

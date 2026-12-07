@@ -26,6 +26,7 @@ interface ReplaceListsResponse {
 
 export const replaceListsTool: ToolConfig<ReplaceListsParams, ReplaceListsResponse> = {
   id: 'google_slides_replace_lists',
+  effect: 'read',
   name: 'Replace Lists in Google Slides',
   description:
     'Replace all list content in a shape in a Google Slides presentation. This preserves bullet/numbering style and formatting.',

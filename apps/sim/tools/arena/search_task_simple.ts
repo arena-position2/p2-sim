@@ -7,6 +7,7 @@ import type { ToolConfig } from '@/tools/types'
  */
 export const searchTaskSimple: ToolConfig<SearchTaskSimpleQueryParams, SearchTaskResponse> = {
   id: 'arena_search_task_simple',
+  effect: 'read',
   name: 'Arena Search Task (name only)',
   description:
     'Search Arena tasks by name or number. Use the full “Search Task” operation when you need client, project, state, or other filters.',

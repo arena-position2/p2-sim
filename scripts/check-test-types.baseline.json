@@ -51,11 +51,7 @@
     "TS2554": 4
   },
   "apps/sim/app/api/billing/route.test.ts": {
-    "TS2345": 1,
     "TS2554": 4
-  },
-  "apps/sim/app/api/billing/switch-plan/route.test.ts": {
-    "TS2554": 1
   },
   "apps/sim/app/api/billing/update-cost/route.test.ts": {
     "TS2554": 50
@@ -197,9 +193,6 @@
   "apps/sim/app/api/mcp/servers/route.test.ts": {
     "TS2554": 2
   },
-  "apps/sim/app/api/mcp/servers/test-connection/route.test.ts": {
-    "TS2554": 5
-  },
   "apps/sim/app/api/mothership/chat/stop/route.test.ts": {
     "TS18046": 2,
     "TS2345": 1,
@@ -227,16 +220,10 @@
     "TS2352": 1,
     "TS2554": 2
   },
-  "apps/sim/app/api/providers/baseten/models/route.test.ts": {
-    "TS2554": 2
-  },
   "apps/sim/app/api/providers/ollama-cloud/models/route.test.ts": {
     "TS2554": 2
   },
   "apps/sim/app/api/providers/ollama/models/route.test.ts": {
-    "TS2554": 2
-  },
-  "apps/sim/app/api/providers/together/models/route.test.ts": {
     "TS2554": 2
   },
   "apps/sim/app/api/providers/vllm/models/route.test.ts": {
@@ -1079,9 +1066,6 @@
     "TS2352": 1,
     "TS2353": 1
   },
-  "apps/sim/lib/core/network/gateway.server.test.ts": {
-    "TS2740": 2
-  },
   "apps/sim/lib/core/network/resource-scope.server.test.ts": {
     "TS18048": 1,
     "TS2322": 1,
@@ -1138,7 +1122,7 @@
     "TS2739": 1
   },
   "apps/sim/lib/credential-groups/oauth.test.ts": {
-    "TS2345": 9
+    "TS2345": 8
   },
   "apps/sim/lib/credential-groups/organization-account-options.test.ts": {
     "TS18048": 1
@@ -1255,7 +1239,7 @@
     "TS2740": 1
   },
   "apps/sim/lib/execution/remote-sandbox/conformance.test.ts": {
-    "TS2741": 8
+    "TS2741": 2
   },
   "apps/sim/lib/execution/remote-sandbox/fellows-digest.test.ts": {
     "TS2550": 1,

@@ -11,6 +11,7 @@ const logger = createLogger('ArenaAddComment')
  */
 export const addComment: ToolConfig<ArenaCommentsParams, ArenaCommentsResponse> = {
   id: 'arena_comments',
+  effect: 'write',
   name: 'Arena Add Comment',
   description:
     'Add a comment to an Arena task using client, project, group, and task selectors. Set those on the block; you supply the comment text and optional client note.',

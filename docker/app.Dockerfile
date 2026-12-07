@@ -18,7 +18,7 @@ FROM oven/bun:1.4.4-slim AS base
 # Provides `nodejs` at the same version numbers. build-base and deps inherit
 # this stage, so isolated-vm's node-gyp build targets the same Node (and ABI)
 # the runner executes it with.
-ARG NODE_VERSION=24.22.1
+ARG NODE_VERSION=24.22.3
 #
 # Only what the running container needs belongs here. ffmpeg backs the media
 # subprocess adapter; python3 is the node-gyp interpreter and is kept because
@@ -258,9 +258,6 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/sim/.next/static ./apps/sim/
 COPY --from=builder --chown=nextjs:nodejs /app/apps/sim/bootstrap.js ./apps/sim/bootstrap.js
 COPY --from=builder --chown=nextjs:nodejs /app/packages/sim-cli/dist/runtime.js ./packages/sim-cli/dist/runtime.js
 
-# Copy blog/author content for runtime filesystem reads (not part of the JS bundle)
-COPY --from=builder --chown=nextjs:nodejs /app/apps/sim/content ./apps/sim/content
-
 # Copy isolated-vm native module (compiled for Node.js in deps stage)
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules/isolated-vm ./node_modules/isolated-vm
 
@@ -350,6 +347,10 @@ ENTRYPOINT ["/entrypoint.sh"]
 # ========================================
 # Run app as non-root
 # ========================================
+# Owned by the app user so a named volume mounted here starts writable.
+RUN mkdir -p apps/sim/uploads && chown nextjs:nodejs apps/sim/uploads
+
+# Switch to non-root user
 USER nextjs
 
 EXPOSE 3000

@@ -326,6 +326,8 @@ import {
   ashbyDeleteApplicationTool,
   ashbyGetApplicationTool,
   ashbyGetCandidateTool,
+  ashbyGetFileTool,
+  ashbyGetInterviewBriefingTool,
   ashbyGetJobPostingTool,
   ashbyGetJobTool,
   ashbyGetOfferTool,
@@ -4112,6 +4114,15 @@ import {
   oracleFusionFinancialsUpdateReceivablesInvoiceTool,
 } from '@/tools/oracle_fusion_financials'
 import {
+  oracleP6CreateObjectsTool,
+  oracleP6DeleteObjectTool,
+  oracleP6ListActivitiesTool,
+  oracleP6ListProjectsTool,
+  oracleP6QueryObjectsTool,
+  oracleP6ScheduleProjectTool,
+  oracleP6UpdateObjectsTool,
+} from '@/tools/oracle_p6'
+import {
   oracleDeleteTool,
   oracleExecuteTool,
   oracleInsertTool,
@@ -4119,6 +4130,7 @@ import {
   oracleQueryTool,
   oracleUpdateTool,
 } from '@/tools/oracledb'
+import { ORGANIZATION_BLOCK_TOOLS } from '@/tools/organization'
 import {
   otterCreateConversationTool,
   otterGetConversationAudioTool,
@@ -7150,6 +7162,8 @@ export const tools: Record<string, ExecutableToolConfig> = {
   ashby_delete_application: ashbyDeleteApplicationTool,
   ashby_get_application: ashbyGetApplicationTool,
   ashby_get_candidate: ashbyGetCandidateTool,
+  ashby_get_file: ashbyGetFileTool,
+  ashby_get_interview_briefing: ashbyGetInterviewBriefingTool,
   ashby_get_job: ashbyGetJobTool,
   ashby_get_job_posting: ashbyGetJobPostingTool,
   ashby_get_offer: ashbyGetOfferTool,
@@ -9924,6 +9938,13 @@ export const tools: Record<string, ExecutableToolConfig> = {
   oracle_fusion_financials_update_expense_report: oracleFusionFinancialsUpdateExpenseReportTool,
   oracle_fusion_financials_update_receivables_invoice:
     oracleFusionFinancialsUpdateReceivablesInvoiceTool,
+  oracle_p6_create_objects: oracleP6CreateObjectsTool,
+  oracle_p6_delete_object: oracleP6DeleteObjectTool,
+  oracle_p6_list_activities: oracleP6ListActivitiesTool,
+  oracle_p6_list_projects: oracleP6ListProjectsTool,
+  oracle_p6_query_objects: oracleP6QueryObjectsTool,
+  oracle_p6_schedule_project: oracleP6ScheduleProjectTool,
+  oracle_p6_update_objects: oracleP6UpdateObjectsTool,
   oracledb_query: oracleQueryTool,
   oracledb_insert: oracleInsertTool,
   oracledb_update: oracleUpdateTool,
@@ -11438,6 +11459,7 @@ export const tools: Record<string, ExecutableToolConfig> = {
   memory_get_all: memoryGetAllTool,
   memory_delete: memoryDeleteTool,
   knowledge_search: knowledgeSearchTool,
+  ...ORGANIZATION_BLOCK_TOOLS,
   knowledge_upload_chunk: knowledgeUploadChunkTool,
   knowledge_create_document: knowledgeCreateDocumentTool,
   knowledge_list_tags: knowledgeListTagsTool,

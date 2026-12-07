@@ -10,6 +10,7 @@ export const unipileListChatAttendeesTool: ToolConfig<
   UnipileListChatAttendeesToolResponse
 > = {
   id: 'unipile_list_chat_attendees',
+  effect: 'write',
   name: 'Unipile List Chat Attendees',
   description:
     'Lists attendees for a chat (`GET /api/v1/chats/{chat_id}/attendees`). Uses server `UNIPILE_API_KEY`.',

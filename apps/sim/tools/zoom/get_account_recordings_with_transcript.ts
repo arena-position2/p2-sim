@@ -169,6 +169,7 @@ export const zoomGetAccountRecordingsWithTranscriptTool: ToolConfig<
   ZoomGetAccountRecordingsWithTranscriptResponse
 > = {
   id: 'zoom_get_account_recordings_with_transcript',
+  effect: 'read',
   name: 'Zoom Get Account Recordings with Transcript',
   description: 'Get all account recordings with transcripts, optionally filtered by meeting title',
   version: '1.0.0',

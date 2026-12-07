@@ -34,6 +34,7 @@ export const shopifyNetSalesOverTimeTool: ToolConfig<
   ShopifyNetSalesOverTimeResponse
 > = {
   id: 'shopify_net_sales_over_time',
+  effect: 'write',
   name: 'Shopify Net Sales Over Time',
   description: 'Get aggregated net sales data over time periods (day/week/month)',
   version: '1.0.0',

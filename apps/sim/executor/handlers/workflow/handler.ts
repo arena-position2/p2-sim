@@ -1,7 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { findCause, getErrorMessage, toError } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
-import { isRecordLike } from '@sim/utils/object'
+import { filterUndefined, isRecordLike } from '@sim/utils/object'
 import type { Variable, WorkflowState } from '@sim/workflow-types/workflow'
 import { resolveBillingAttribution } from '@/lib/billing/core/attribution'
 import { DelegatedWorkspaceAuthorizationError } from '@/lib/core/application'
@@ -351,6 +351,8 @@ export class WorkflowBlockHandler implements BlockHandler {
     }
 
     let childWorkflowSnapshotId: string | undefined
+    /** Unset for draft children, and for custom blocks so the consumer learns nothing of the source. */
+    let childDeploymentVersionId: string | undefined
     /** Set for custom blocks only: the child's own execution id / log row. */
     let childExecutionId: string | undefined
     let childSession: LoggingSession | undefined
@@ -445,6 +447,9 @@ export class WorkflowBlockHandler implements BlockHandler {
       // skipped or every custom-block invocation from another workspace throws.
       if (!isCustomBlock) {
         this.assertChildWorkflowInWorkspace(workflowId, childWorkflow.workspaceId, ctx.workspaceId)
+        // Recorded only once the child is known to be this workspace's, so a refusal never names
+        // another workspace's version.
+        childDeploymentVersionId = childWorkflow.deploymentVersionId
       }
 
       childWorkflowName = childWorkflow.name || 'Unknown Workflow'
@@ -928,6 +933,9 @@ export class WorkflowBlockHandler implements BlockHandler {
           // A workflow test's mocks and spies reach every child it runs, except a custom
           // block's: that workflow is the publisher's, so the test mocks the block whole.
           testHooks: isCustomBlock ? undefined : ctx.testHooks,
+          // Every child inherits the run's side-effect policy, a custom block's included: the
+          // policy answers a custom block whole, so its child never runs under it.
+          sideEffects: ctx.sideEffects,
           callChain: childCallChain,
           // A custom block's own session markers and the parent's live stream, fanned
           // out together — see `childCallbacks` above for why this is not two spreads.
@@ -1001,7 +1009,7 @@ export class WorkflowBlockHandler implements BlockHandler {
         childWorkflowName,
         instanceId,
         childTraceSpans,
-        childWorkflowSnapshotId,
+        { childWorkflowSnapshotId, childDeploymentVersionId },
         { executionId: ctx.executionId, blockId: block.id }
       )
 
@@ -1099,6 +1107,7 @@ export class WorkflowBlockHandler implements BlockHandler {
         childTraceSpans,
         executionResult,
         childWorkflowSnapshotId,
+        childDeploymentVersionId,
         childWorkflowInstanceId: instanceId,
         cause: error instanceof Error ? error : undefined,
       })
@@ -1591,7 +1600,7 @@ export class WorkflowBlockHandler implements BlockHandler {
     childWorkflowName: string,
     instanceId: string,
     childTraceSpans?: WorkflowTraceSpan[],
-    childWorkflowSnapshotId?: string,
+    childRun: { childWorkflowSnapshotId?: string; childDeploymentVersionId?: string } = {},
     parent?: { executionId?: string; blockId: string }
   ): BlockOutput {
     const success = childResult.success !== false
@@ -1610,7 +1619,7 @@ export class WorkflowBlockHandler implements BlockHandler {
         workflowChain: chain,
         rootErrorMessage,
         childTraceSpans: childTraceSpans || [],
-        childWorkflowSnapshotId,
+        ...childRun,
         childWorkflowInstanceId: instanceId,
       })
       /** The warning above is this failure's log line. */
@@ -1622,7 +1631,7 @@ export class WorkflowBlockHandler implements BlockHandler {
       success: true,
       childWorkflowName,
       childWorkflowId,
-      ...(childWorkflowSnapshotId ? { childWorkflowSnapshotId } : {}),
+      ...filterUndefined(childRun),
       result,
       childTraceSpans: childTraceSpans || [],
       _childWorkflowInstanceId: instanceId,

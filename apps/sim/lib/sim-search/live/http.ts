@@ -1,3 +1,4 @@
+import { OutboundAdmissionError } from '@/lib/core/network/admission'
 import {
   type PinnedConnectionPool,
   secureFetchWithValidation,
@@ -125,6 +126,16 @@ export function createNativeClient(input: {
             : {}),
           acceptCompressed: true,
           connectionPool: input.pool,
+        }).catch((error: unknown) => {
+          if (error instanceof OutboundAdmissionError)
+            throw new NativeSearchError(
+              error.status === 429 ? 'rate_limited' : 'unavailable',
+              error.message,
+              Math.ceil(error.retryAfterMs / 1000),
+              undefined,
+              'outbound_admission'
+            )
+          throw error
         })
         record({ httpStatus: response.status })
         if (!response.ok) {
@@ -287,3 +298,6 @@ export function textContent(value: unknown): string {
   return string(node.text) || textContent(node.content)
 }
 export const segment = (value: string) => encodeURIComponent(value)
+
+/** Whether a reference names a git commit by its full or abbreviated SHA. */
+export const isCommitSha = (value: string) => /^[\da-f]{7,40}$/i.test(value)

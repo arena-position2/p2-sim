@@ -10,6 +10,7 @@ export const arenaDevelopmentGenerateAppTool: ToolConfig<
   DevelopmentGenerateAppResponse
 > = {
   id: 'arena_development_generate_app',
+  effect: 'write',
   name: 'Generate Arena Next.js App',
   description:
     'Generate an iframe-ready Next.js app with emailId gate, push to GitHub, and deploy to Vercel',

@@ -53,6 +53,7 @@ const logger = createLogger('FigmaToHTMLAI')
 
 export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIResponse> = {
   id: 'figma_to_html_ai',
+  effect: 'write',
   name: 'Convert Figma to HTML with AI',
   description:
     'Convert Figma designs to HTML and CSS using advanced AI processing. Extracts data from Figma API using file key and node ID, then generates responsive code with design system extraction.',

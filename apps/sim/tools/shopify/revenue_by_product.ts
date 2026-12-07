@@ -36,6 +36,7 @@ export const shopifyRevenueByProductTool: ToolConfig<
   RevenueByProductResponse
 > = {
   id: 'shopify_revenue_by_product',
+  effect: 'write',
   name: 'Shopify Revenue by Product',
   description: 'Get revenue breakdown by product within a date range',
   version: '1.0.0',

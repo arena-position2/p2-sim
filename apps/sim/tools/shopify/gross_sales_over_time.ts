@@ -34,6 +34,7 @@ export const shopifyGrossSalesOverTimeTool: ToolConfig<
   ShopifyGrossSalesOverTimeResponse
 > = {
   id: 'shopify_gross_sales_over_time',
+  effect: 'write',
   name: 'Shopify Gross Sales Over Time',
   description: 'Get aggregated gross sales data over time periods (day/week/month)',
   version: '1.0.0',

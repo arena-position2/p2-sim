@@ -9,6 +9,7 @@ export const clientUpdatedTasks: ToolConfig<
   ArenaClientUpdatedTasksResponse
 > = {
   id: 'arena_client_updated_tasks',
+  effect: 'write',
   name: 'Arena Client Updated Tasks',
   description: 'Get updated tasks for a client in Arena.',
   version: '1.0.0',

@@ -9,6 +9,7 @@ export const unipileSendChatMessageTool: ToolConfig<
   UnipileSendChatMessageToolResponse
 > = {
   id: 'unipile_send_chat_message',
+  effect: 'write',
   name: 'Unipile Send Chat Message',
   description:
     'Sends a message in a chat (`POST /api/v1/chats/{chat_id}/messages` as multipart form). Uses server `UNIPILE_API_KEY`.',

@@ -332,7 +332,9 @@ import {
   OracleFusionFinancialsBlock,
   OracleFusionFinancialsBlockMeta,
 } from '@/blocks/blocks/oracle_fusion_financials'
+import { OracleP6Block, OracleP6BlockMeta } from '@/blocks/blocks/oracle_p6'
 import { OracleDatabaseBlock, OracleDatabaseBlockMeta } from '@/blocks/blocks/oracledb'
+import { OrganizationBlock } from '@/blocks/blocks/organization'
 import { OtterBlock, OtterBlockMeta, OtterV2Block } from '@/blocks/blocks/otter'
 import { OutlookBlock, OutlookBlockMeta } from '@/blocks/blocks/outlook'
 import { P2DocsBlock, P2DocsBlockMeta } from '@/blocks/blocks/p2_docs'
@@ -504,21 +506,6 @@ import { ZoomBlock, ZoomBlockMeta } from '@/blocks/blocks/zoom'
 import { ZoomInfoBlock, ZoomInfoBlockMeta, ZoomInfoV2Block } from '@/blocks/blocks/zoominfo'
 import type { BlockConfig, BlockMeta } from '@/blocks/types'
 
-const ARENA_CUSTOM_BLOCK_REGISTRY: Record<string, BlockConfig> = {
-  airweave: AirweaveBlock,
-  arena: ArenaBlock,
-  bing_ads: BingAdsBlock,
-  facebook_ads: FacebookAdsBlock,
-  figma: FigmaBlock,
-  google_ads_v1: GoogleAdsV1Block,
-  image_fusion: ImageFusionBlock,
-  p2_docs: P2DocsBlock,
-  semrush: SemrushBlock,
-  spyfu: SpyfuBlock,
-  unipile: UnipileBlock,
-  // presentation: PresentationBlock,
-}
-
 /** All block configs keyed by block type. The execution source of truth. */
 export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   a2a: A2ABlock,
@@ -533,6 +520,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   ahrefs: AhrefsBlock,
   ahrefs_v2: AhrefsV2Block,
   airtable: AirtableBlock,
+  airweave: AirweaveBlock,
   algolia: AlgoliaBlock,
   algolia_v2: AlgoliaV2Block,
   amplitude: AmplitudeBlock,
@@ -541,10 +529,11 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   api_trigger: ApiTriggerBlock,
   apify: ApifyBlock,
   apify_v2: ApifyV2Block,
-  appconfig: AppConfigBlock,
-  appconfig_v2: AppConfigV2Block,
   apollo: ApolloBlock,
   apollo_v2: ApolloV2Block,
+  appconfig: AppConfigBlock,
+  appconfig_v2: AppConfigV2Block,
+  arena: ArenaBlock,
   arena_development: ArenaDevelopmentBlock,
   arxiv: ArxivBlock,
   asana: AsanaBlock,
@@ -557,6 +546,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   azure_data_explorer_v2: AzureDataExplorerV2Block,
   azure_devops: AzureDevOpsBlock,
   azure_devops_v2: AzureDevOpsV2Block,
+  bing_ads: BingAdsBlock,
   bitbucket: BitbucketBlock,
   box: BoxBlock,
   box_v2: BoxV2Block,
@@ -572,9 +562,9 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   calcom: CalComBlock,
   calendly: CalendlyBlock,
   calendly_v2: CalendlyV2Block,
-  chart_generator: ChartGeneratorBlock,
   cbinsights: CbInsightsBlock,
   cbinsights_v2: CbInsightsV2Block,
+  chart_generator: ChartGeneratorBlock,
   chat_trigger: ChatTriggerBlock,
   checkr: CheckrBlock,
   checkr_v2: CheckrV2Block,
@@ -657,17 +647,16 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   extend: ExtendBlock,
   extend_v2: ExtendV2Block,
   extend_v3: ExtendV3Block,
+  facebook_ads: FacebookAdsBlock,
   fathom: FathomBlock,
   fathom_v2: FathomV2Block,
+  figma: FigmaBlock,
   file: FileBlock,
   file_v2: FileV2Block,
   file_v3: FileV3Block,
   file_v4: FileV4Block,
   file_v5: FileV5Block,
   findymail: FindymailBlock,
-  zerobounce: ZeroBounceBlock,
-  neverbounce: NeverBounceBlock,
-  millionverifier: MillionVerifierBlock,
   firecrawl: FirecrawlBlock,
   fireflies: FirefliesBlock,
   fireflies_v2: FirefliesV2Block,
@@ -691,6 +680,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   gong: GongBlock,
   gong_v2: GongV2Block,
   google_ads: GoogleAdsBlock,
+  google_ads_v1: GoogleAdsV1Block,
   google_appsheet: GoogleAppsheetBlock,
   google_bigquery: GoogleBigQueryBlock,
   google_books: GoogleBooksBlock,
@@ -739,6 +729,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   icypeas: IcypeasBlock,
   identity_center: IdentityCenterBlock,
   identity_center_v2: IdentityCenterV2Block,
+  image_fusion: ImageFusionBlock,
   image_generator: ImageGeneratorBlock,
   image_generator_v2: ImageGeneratorV2Block,
   imap: ImapBlock,
@@ -813,6 +804,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   microsoft_planner: MicrosoftPlannerBlock,
   microsoft_teams: MicrosoftTeamsBlock,
   microsoft_word: MicrosoftWordBlock,
+  millionverifier: MillionVerifierBlock,
   mintlify: MintlifyBlock,
   mistral_parse: MistralParseBlock,
   mistral_parse_v2: MistralParseV2Block,
@@ -828,6 +820,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   mysql_v2: MySQLV2Block,
   neo4j: Neo4jBlock,
   netsuite: NetSuiteBlock,
+  neverbounce: NeverBounceBlock,
   new_relic: NewRelicBlock,
   new_relic_v2: NewRelicV2Block,
   note: NoteBlock,
@@ -840,10 +833,13 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   onepassword: OnePasswordBlock,
   openai: OpenAIBlock,
   oracle_fusion_financials: OracleFusionFinancialsBlock,
+  oracle_p6: OracleP6Block,
   oracledb: OracleDatabaseBlock,
+  organization: OrganizationBlock,
   otter: OtterBlock,
   otter_v2: OtterV2Block,
   outlook: OutlookBlock,
+  p2_docs: P2DocsBlock,
   pagerduty: PagerDutyBlock,
   pagerduty_v2: PagerDutyV2Block,
   parallel_ai: ParallelBlock,
@@ -949,6 +945,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   sportmonks: SportmonksBlock,
   sportmonks_v2: SportmonksV2Block,
   spotify: SpotifyBlock,
+  spyfu: SpyfuBlock,
   sqs: SQSBlock,
   sqs_v2: SQSV2Block,
   square: SquareBlock,
@@ -998,6 +995,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   twilio_voice_v2: TwilioVoiceV2Block,
   typeform: TypeformBlock,
   typeform_v2: TypeformV2Block,
+  unipile: UnipileBlock,
   upstash: UpstashBlock,
   upstash_v2: UpstashV2Block,
   uptimerobot: UptimeRobotBlock,
@@ -1033,11 +1031,11 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   zendesk_v2: ZendeskV2Block,
   zep: ZepBlock,
   zep_v2: ZepV2Block,
+  zerobounce: ZeroBounceBlock,
   zoho_desk: ZohoDeskBlock,
   zoom: ZoomBlock,
   zoominfo: ZoomInfoBlock,
   zoominfo_v2: ZoomInfoV2Block,
-  ...ARENA_CUSTOM_BLOCK_REGISTRY,
 }
 
 /**
@@ -1049,22 +1047,10 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
  * has a corresponding entry in `packages/deployment-config/src/integrations.json`. Blocks
  * absent from the catalog (core blocks like `agent`/`api`, superseded base
  * versions, and hidden tools) carry no meta because the only consumers are
- * integration surfaces: `getTemplatesForBlock` (the two integration detail
- * pages) and `getAllBlockMeta()` → `POPULAR_WORKFLOWS` (landing integrations
- * index). The toolbar and search modal read block *configs*, not metas.
+ * integration surfaces: `getTemplatesForBlock` (the integration detail pages)
+ * and `getAllBlockMeta()` (suggested actions). The toolbar and search modal
+ * read block *configs*, not metas.
  */
-
-const ARENA_CUSTOM_BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
-  airweave: AirweaveBlockMeta,
-  arena: ArenaBlockMeta,
-  bing_ads: BingAdsBlockMeta,
-  facebook_ads: FacebookAdsBlockMeta,
-  figma: FigmaBlockMeta,
-  image_fusion: ImageFusionBlockMeta,
-  p2_docs: P2DocsBlockMeta,
-  spyfu: SpyfuBlockMeta,
-  unipile: UnipileBlockMeta,
-}
 
 export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   affinity: AffinityBlockMeta,
@@ -1073,11 +1059,13 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   agiloft: AgiloftBlockMeta,
   ahrefs: AhrefsBlockMeta,
   airtable: AirtableBlockMeta,
+  airweave: AirweaveBlockMeta,
   algolia: AlgoliaBlockMeta,
   amplitude: AmplitudeBlockMeta,
   apify: ApifyBlockMeta,
-  appconfig: AppConfigBlockMeta,
   apollo: ApolloBlockMeta,
+  appconfig: AppConfigBlockMeta,
+  arena: ArenaBlockMeta,
   arxiv: ArxivBlockMeta,
   asana: AsanaBlockMeta,
   ashby: AshbyBlockMeta,
@@ -1085,6 +1073,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   attio: AttioBlockMeta,
   azure_data_explorer: AzureDataExplorerBlockMeta,
   azure_devops: AzureDevOpsBlockMeta,
+  bing_ads: BingAdsBlockMeta,
   bitbucket: BitbucketBlockMeta,
   box: BoxBlockMeta,
   brandfetch: BrandfetchBlockMeta,
@@ -1094,8 +1083,8 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   buffer: BufferBlockMeta,
   calcom: CalComBlockMeta,
   calendly: CalendlyBlockMeta,
-  chart_generator: ChartGeneratorBlockMeta,
   cbinsights: CbInsightsBlockMeta,
+  chart_generator: ChartGeneratorBlockMeta,
   checkr: CheckrBlockMeta,
   circleback: CirclebackBlockMeta,
   clay: ClayBlockMeta,
@@ -1140,7 +1129,9 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   enrow: EnrowBlockMeta,
   exa: ExaBlockMeta,
   extend: ExtendBlockMeta,
+  facebook_ads: FacebookAdsBlockMeta,
   fathom: FathomBlockMeta,
+  figma: FigmaBlockMeta,
   findymail: FindymailBlockMeta,
   firecrawl: FirecrawlBlockMeta,
   fireflies: FirefliesBlockMeta,
@@ -1196,6 +1187,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   iam: IAMBlockMeta,
   icypeas: IcypeasBlockMeta,
   identity_center: IdentityCenterBlockMeta,
+  image_fusion: ImageFusionBlockMeta,
   imap: ImapBlockMeta,
   incidentio: IncidentioBlockMeta,
   infisical: InfisicalBlockMeta,
@@ -1262,9 +1254,11 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   onepassword: OnePasswordBlockMeta,
   openai: OpenAIBlockMeta,
   oracle_fusion_financials: OracleFusionFinancialsBlockMeta,
+  oracle_p6: OracleP6BlockMeta,
   oracledb: OracleDatabaseBlockMeta,
   otter: OtterBlockMeta,
   outlook: OutlookBlockMeta,
+  p2_docs: P2DocsBlockMeta,
   pagerduty: PagerDutyBlockMeta,
   parallel_ai: ParallelBlockMeta,
   peopledatalabs: PeopleDataLabsBlockMeta,
@@ -1328,6 +1322,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   splunk: SplunkBlockMeta,
   sportmonks: SportmonksBlockMeta,
   spotify: SpotifyBlockMeta,
+  spyfu: SpyfuBlockMeta,
   sqs: SQSBlockMeta,
   square: SquareBlockMeta,
   ssh: SSHBlockMeta,
@@ -1351,6 +1346,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   twilio_sms: TwilioSMSBlockMeta,
   twilio_voice: TwilioVoiceBlockMeta,
   typeform: TypeformBlockMeta,
+  unipile: UnipileBlockMeta,
   upstash: UpstashBlockMeta,
   uptimerobot: UptimeRobotBlockMeta,
   vanta: VantaBlockMeta,
@@ -1372,5 +1368,4 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   zoho_desk: ZohoDeskBlockMeta,
   zoom: ZoomBlockMeta,
   zoominfo: ZoomInfoBlockMeta,
-  ...ARENA_CUSTOM_BLOCK_META_REGISTRY,
 }

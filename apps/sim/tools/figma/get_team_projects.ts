@@ -2,7 +2,8 @@ import type { ToolConfig } from '@/tools/types'
 import type { GetTeamProjectsParams, GetTeamProjectsResponse } from './types'
 
 export const getTeamProjectsTool: ToolConfig<GetTeamProjectsParams, GetTeamProjectsResponse> = {
-  id: 'get_team_projects',
+  id: 'figma_get_team_projects',
+  effect: 'read',
   name: 'Get Team Projects',
   description: 'Retrieve projects from a Figma team',
   version: '1.0.0',

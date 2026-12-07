@@ -122,8 +122,9 @@ interface CodeFileBudget {
   /** Bytes of the entry plus the distinct code files read so far. */
   bytes: number
   /**
-   * The `$ref` chains and `$env` names of each distinct JavaScript file read, checked against the declared blocks
-   * once every block is known (`checkCodeFileRefs`).
+   * The references of each distinct code file read: `$ref` chains and `$env` names (JavaScript)
+   * plus `<key.path>` tags (every language), checked once every block is known
+   * (`checkCodeFileRefs`).
    */
   chains: Array<{ path: string; blockKey: BlockKey; refs: CodeFileRef[] }>
   /**
@@ -171,8 +172,11 @@ export interface CompileContext {
   envNames: ReadonlySet<string> | undefined
   /** `CompileInput.envDeclaredIn`: the file the env names are declared in, when there is one. */
   envDeclaredIn: string | undefined
-  /** Every env name the source reads, whether or not `envNames` holds it. */
-  envReferences: Set<string>
+  /**
+   * Every env name the source reads, whether or not `envNames` holds it, with where it is first
+   * read.
+   */
+  envReferences: Map<string, SourceSpan>
   /**
    * JSON code fields written as literals. Their text depends on the output types of the blocks
    * they reference (`json-fields.ts`), so it is written once every block is compiled.
@@ -186,8 +190,11 @@ export interface CompileContext {
   dynamicOutputRefs: DynamicOutputRef[]
   /** Literal tags whose head names no block, checked once renames are known (`checkUnresolvedTags`). */
   unresolvedTags: LiteralTag[]
-  /** `x.error` references, checked once the edges are known (`checkErrorOutputRefs`). */
-  errorOutputRefs: Array<Omit<DynamicOutputRef, 'segments'>>
+  /**
+   * References to an output a block writes only on failure (`x.error`, a Function's
+   * `x.errorMessage`), checked once the edges are known (`checkErrorOutputRefs`).
+   */
+  errorOutputRefs: Array<Omit<DynamicOutputRef, 'segments'> & { output: string }>
   /**
    * Branch keys already refused with an error, by block key. Wiring and branch meta that name one
    * stay quiet instead of adding `E_UNKNOWN_BRANCH` for the same mistake.
@@ -231,6 +238,16 @@ interface Located {
   end?: number | null
 }
 
+/** Whether the lock of an unread stored workflow (`storedUnread`) binds `decl`, by key or ident. */
+export function lockBinds(ctx: CompileContext, decl: BlockDecl): boolean {
+  const lock = ctx.storedUnread
+  return (
+    lock !== undefined &&
+    (Object.hasOwn(lock.blocks, decl.key) ||
+      (decl.ident !== null && ctx.storedUnreadIdents.has(decl.ident)))
+  )
+}
+
 /** The range a node covers in the entry file. */
 export function rangeOf(ctx: CompileContext, node: Located): Range {
   const start = node.start ?? 0
@@ -266,6 +283,13 @@ export function lookup(scope: Scope, name: string): Binding | null {
     if (binding) return binding
   }
   return null
+}
+
+/** Whether `node` is the SDK's `stored()` as `scope` binds it, called with no arguments. */
+export function isStoredCall(scope: Scope, node: Node): boolean {
+  if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier') return false
+  const binding = lookup(scope, node.callee.name)
+  return binding?.kind === 'sdk' && binding.name === 'stored' && node.arguments.length === 0
 }
 
 /** Every identifier visible from `scope`, innermost first, for did-you-mean. */

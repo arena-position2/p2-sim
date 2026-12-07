@@ -137,6 +137,7 @@ function buildQueryFromParams(params: GoogleAdsQueryParams): string {
 
 export const googleAdsQueryTool: ToolConfig<GoogleAdsQueryParams, any> = {
   id: 'google_ads_query',
+  effect: 'write',
   name: 'Google Ads Query',
   description: 'Query Google Ads campaign data and analytics',
   version: '1.0.0',

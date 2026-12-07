@@ -3,6 +3,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const projectSummary: ToolConfig<ArenaProjectSummaryParams, ArenaProjectSummaryResponse> = {
   id: 'arena_project_summary',
+  effect: 'read',
   name: 'Arena Project Summary',
   description: 'Get the project summary for a client in Arena.',
   version: '1.0.0',

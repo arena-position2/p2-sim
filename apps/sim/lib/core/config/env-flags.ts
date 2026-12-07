@@ -8,23 +8,15 @@ import {
   type EnterpriseFeatureState,
   resolveEnterpriseFeatures,
 } from '@sim/deployment-config/enterprise-features'
-import {
-  hasEnvCapabilityValue,
-  inspectCapability,
-  SANDBOX_CAPABILITY,
-} from '@sim/deployment-config/env-capabilities'
+import { isSandboxKindAvailable } from '@sim/deployment-config/env-capabilities'
 import {
   getRegistrationPolicy,
   type RegistrationMode,
   resolveRegistrationMode,
 } from '@sim/deployment-config/registration'
-import {
-  isImmutableDaytonaSnapshotRef,
-  isImmutableE2BTemplateRef,
-  isValidSandboxReleaseGeneration,
-} from '@sim/utils/sandbox-references'
 import { resolveCostMultiplier } from './cost-multiplier'
 import {
+  readProjectedBoolean,
   readProjectedEnterpriseFeatures,
   readProjectedRegistrationMode,
 } from './deployment-projection'
@@ -145,18 +137,32 @@ export const isCopilotToolPermissionsEnabled = isTruthy(env.COPILOT_TOOL_PERMISS
 export const isMothershipBenchmarkEnabled = isTruthy(env.MOTHERSHIP_BENCHMARK_ENABLED)
 
 /**
- * Is billing enforcement enabled.
- *
- * Server code reads `BILLING_ENABLED`. Server-only vars never reach browser
- * bundles, so client evaluation reads the `NEXT_PUBLIC_BILLING_ENABLED` twin
- * (via `window.__ENV`, populated by `<PublicEnvScript>`) — reading
- * `env.BILLING_ENABLED` in client code is always `undefined`. Deployments must
- * set both vars together.
+ * Present Sim's Client ID Metadata Document URL as its `client_id` to MCP authorization servers
+ * that support it, instead of registering dynamically. A server that cannot fetch the document
+ * fails sign-in outright, with no fallback to registration, so this defaults on only for Sim Cloud;
+ * self-hosted operators opt in once the app URL is publicly reachable.
  */
-export const isBillingEnabled =
-  typeof window === 'undefined'
-    ? isTruthy(env.BILLING_ENABLED)
-    : isTruthy(getEnv('NEXT_PUBLIC_BILLING_ENABLED'))
+export const isMcpOauthClientMetadataDocumentEnabled =
+  envBoolean(env.MCP_OAUTH_CLIENT_METADATA_DOCUMENT_ENABLED) ?? isHosted
+
+/**
+ * A server-only switch: `serverValue` on the server; in the browser, which never
+ * sees server variables, the server's answer from the deployment-shape projection
+ * on `<html>` (`./deployment-projection`), off on a document without one.
+ */
+function resolveServerSwitch(
+  serverValue: Parameters<typeof isTruthy>[0],
+  projectedKey: string
+): boolean {
+  return typeof window === 'undefined'
+    ? isTruthy(serverValue)
+    : (readProjectedBoolean(projectedKey) ?? false)
+}
+
+/**
+ * Is billing enforcement enabled (`BILLING_ENABLED`).
+ */
+export const isBillingEnabled = resolveServerSwitch(env.BILLING_ENABLED, 'billingEnabled')
 
 /**
  * Is email verification enabled
@@ -322,16 +328,14 @@ export const isAppConfigEnabled =
  * off there until review lands; a self-hosted deployment pointing at its own
  * (unlisted) Slack app can opt in.
  *
- * Server code reads `SLACK_EXTENDED_SCOPES`. Server-only vars never reach browser
- * bundles, so client evaluation reads the `NEXT_PUBLIC_SLACK_EXTENDED_SCOPES`
- * twin (see {@link isBillingEnabled}) — deployments must set both together. The
- * server value decides the grant; the client value only decides what the credential
- * pickers advertise and treat as missing.
+ * Read from `SLACK_EXTENDED_SCOPES`. The server value decides the grant; the
+ * browser value only decides what the credential pickers advertise and treat as
+ * missing.
  */
-export const isSlackExtendedScopesEnabled =
-  typeof window === 'undefined'
-    ? isTruthy(env.SLACK_EXTENDED_SCOPES)
-    : isTruthy(getEnv('NEXT_PUBLIC_SLACK_EXTENDED_SCOPES'))
+export const isSlackExtendedScopesEnabled = resolveServerSwitch(
+  env.SLACK_EXTENDED_SCOPES,
+  'slackExtendedScopes'
+)
 
 /**
  * Is Trigger.dev enabled for async job processing
@@ -474,40 +478,22 @@ export const isForkingEnabled = enterpriseFeatures.forking
 export const isWhitelabelingEnabled = enterpriseFeatures.whitelabeling
 
 /**
- * The selected remote sandbox provider (`SANDBOX_PROVIDER`), defaulting to E2B.
- * Availability below is derived from THIS provider's credentials, so a
- * Daytona-only deployment (E2B unset) still enables remote execution.
- */
-const sandboxProvider = inspectCapability(SANDBOX_CAPABILITY, env).providerId
-
-/**
- * Whether remote code/shell execution is available with the selected provider.
- * Server-only: the browser cannot inspect provider credentials, and reads the
- * combined Sandbox availability from the deployment-shape projection instead.
+ * Whether remote code/shell execution is available with the selected provider
+ * (`SANDBOX_PROVIDER`, defaulting to E2B). Availability comes from THAT
+ * provider's declared requirements, so a Daytona-only deployment (E2B unset)
+ * still enables remote execution.
+ * The browser cannot inspect provider credentials, so it reads this answer from
+ * the deployment-shape projection (`remoteCodeEnabled`).
  *
- * Both providers require their credential and dedicated Function base. The old
+ * Every provider requires its credential and dedicated Function base. The old
  * Mothership shell template/snapshot names are intentionally not fallbacks: a
  * deployment must build and configure the Function-owned image before exposing
  * the runtime.
  */
-export const isRemoteSandboxEnabled =
-  sandboxProvider === 'daytona'
-    ? hasEnvCapabilityValue(env, 'DAYTONA_API_KEY') &&
-      Boolean(
-        env.DAYTONA_FUNCTION_SNAPSHOT_ID &&
-          isImmutableDaytonaSnapshotRef(env.DAYTONA_FUNCTION_SNAPSHOT_ID)
-      )
-    : sandboxProvider === 'e2b'
-      ? isTruthy(env.E2B_ENABLED) &&
-        hasEnvCapabilityValue(env, 'E2B_API_KEY') &&
-        Boolean(
-          env.E2B_FUNCTION_TEMPLATE_ID && isImmutableE2BTemplateRef(env.E2B_FUNCTION_TEMPLATE_ID)
-        ) &&
-        Boolean(
-          env.E2B_FUNCTION_TEMPLATE_GENERATION &&
-            isValidSandboxReleaseGeneration(env.E2B_FUNCTION_TEMPLATE_GENERATION)
-        )
-      : false
+export const isRemoteSandboxEnabled = resolveServerSwitch(
+  isSandboxKindAvailable(env, 'function'),
+  'remoteCodeEnabled'
+)
 
 /**
  * Whether the complete custom-Sandbox feature is available on this deployment.
@@ -528,15 +514,7 @@ export const isSandboxesEnabled =
  * This is intentionally independent of {@link isRemoteSandboxEnabled}: the
  * Function and Mothership images have separate release and rollout lifecycles.
  */
-export const isMothershipSandboxEnabled =
-  sandboxProvider === 'daytona'
-    ? hasEnvCapabilityValue(env, 'DAYTONA_API_KEY') &&
-      hasEnvCapabilityValue(env, 'DAYTONA_SHELL_SNAPSHOT_ID')
-    : sandboxProvider === 'e2b'
-      ? isTruthy(env.E2B_ENABLED) &&
-        hasEnvCapabilityValue(env, 'E2B_API_KEY') &&
-        hasEnvCapabilityValue(env, 'MOTHERSHIP_E2B_TEMPLATE_ID')
-      : false
+export const isMothershipSandboxEnabled = isSandboxKindAvailable(env, 'mothership')
 
 /**
  * Whether the document-generation sandbox is available with the selected
@@ -550,15 +528,7 @@ export const isMothershipSandboxEnabled =
  * unavailable). Drives both the Sim compile backend and the `docCompiler` flag
  * sent to the copilot file subagent so the agent's output and compiler agree.
  */
-export const isDocSandboxEnabled =
-  sandboxProvider === 'daytona'
-    ? hasEnvCapabilityValue(env, 'DAYTONA_API_KEY') &&
-      hasEnvCapabilityValue(env, 'DAYTONA_DOC_SNAPSHOT_ID')
-    : sandboxProvider === 'e2b'
-      ? isTruthy(env.E2B_ENABLED) &&
-        hasEnvCapabilityValue(env, 'E2B_API_KEY') &&
-        hasEnvCapabilityValue(env, 'MOTHERSHIP_E2B_DOC_TEMPLATE_ID')
-      : false
+export const isDocSandboxEnabled = isSandboxKindAvailable(env, 'doc')
 
 /**
  * Whether Ollama is configured (OLLAMA_URL is set).
@@ -585,16 +555,24 @@ export const isAzureConfigured = isTruthy(getEnv('NEXT_PUBLIC_AZURE_CONFIGURED')
 export const isCohereConfigured = isTruthy(getEnv('NEXT_PUBLIC_COHERE_CONFIGURED'))
 
 /**
- * Are invitations disabled globally
- * When true, workspace invitations are disabled for all users
+ * Are workspace invitations disabled for every user (`DISABLE_INVITATIONS`).
  */
-export const isInvitationsDisabled = isTruthy(env.DISABLE_INVITATIONS)
+export const isInvitationsDisabled = resolveServerSwitch(
+  env.DISABLE_INVITATIONS,
+  'invitationsDisabled'
+)
 
 /**
- * Is public API access disabled globally
- * When true, the public API toggle is hidden and public API access is blocked
+ * Is public API access disabled for every workspace (`DISABLE_PUBLIC_API`): the
+ * public API toggle is hidden and public API access is blocked.
  */
-export const isPublicApiDisabled = isTruthy(env.DISABLE_PUBLIC_API)
+export const isPublicApiDisabled = resolveServerSwitch(env.DISABLE_PUBLIC_API, 'publicApiDisabled')
+
+/**
+ * Can the selected sandbox provider run Pi's cloud modes (Plan, Create PR, Update PR, Review
+ * Code); they stay hidden without it. Projected to the browser as `e2bEnabled`.
+ */
+export const isPiCloudEnabled = resolveServerSwitch(isSandboxKindAvailable(env, 'pi'), 'e2bEnabled')
 
 /**
  * Is Google OAuth login disabled

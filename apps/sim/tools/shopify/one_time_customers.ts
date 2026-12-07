@@ -38,6 +38,7 @@ export const shopifyOneTimeCustomersTool: ToolConfig<
   ShopifyOneTimeCustomersResponse
 > = {
   id: 'shopify_one_time_customers',
+  effect: 'write',
   name: 'Shopify One-Time Customers',
   description: 'Get customers who have only placed a single order',
   version: '1.0.0',

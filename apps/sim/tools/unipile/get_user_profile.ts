@@ -9,6 +9,7 @@ export const unipileGetUserProfileTool: ToolConfig<
   UnipileGetUserProfileToolResponse
 > = {
   id: 'unipile_get_user_profile',
+  effect: 'write',
   name: 'Unipile Retrieve a profile',
   description:
     'Retrieves a user profile (`GET /api/v1/users/{identifier}`). Required: `account_id`, `user_identifier` (path). Optional LinkedIn queries: `linkedin_sections` (JSON array string—avoid `*` for high volume; see throttling), `linkedin_api` (recruiter | sales_navigator), `notify` (boolean; profile visit notification). Consult provider limits: https://developer.unipile.com/docs/provider-limits-and-restrictions Uses server `UNIPILE_API_KEY`.',

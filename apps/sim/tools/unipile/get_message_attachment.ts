@@ -9,6 +9,7 @@ export const unipileGetMessageAttachmentTool: ToolConfig<
   UnipileGetMessageAttachmentToolResponse
 > = {
   id: 'unipile_get_message_attachment',
+  effect: 'write',
   name: 'Unipile Get Message Attachment',
   description:
     'Downloads an attachment from a message (`GET /api/v1/messages/{message_id}/attachments/{attachment_id}`). Text-like bodies return `content`; binary returns `content_base64` plus `mime_type`.',

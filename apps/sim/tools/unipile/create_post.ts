@@ -6,6 +6,7 @@ export const unipileCreatePostTool: ToolConfig<
   UnipileCreatePostToolResponse
 > = {
   id: 'unipile_create_post',
+  effect: 'write',
   name: 'Unipile Create Post',
   description:
     'Creates a LinkedIn post (`POST /api/v1/posts` multipart). Uses server `UNIPILE_API_KEY`.',

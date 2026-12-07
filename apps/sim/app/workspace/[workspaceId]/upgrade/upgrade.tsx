@@ -29,6 +29,7 @@ import {
   type UpgradeCardId,
 } from '@/lib/billing/client'
 import { ANNUAL_DISCOUNT_RATE } from '@/lib/billing/constants'
+import { formatMonthlyPlanPrice } from '@/lib/billing/plan-helpers'
 import { DEFAULT_UPGRADE_HEADER, UPGRADE_REASON_COPY } from '@/lib/billing/upgrade-reasons'
 import { canManageWorkspaceBilling } from '@/lib/billing/workspace-permissions'
 import { useWorkspaceHostContext } from '@/app/workspace/[workspaceId]/providers/workspace-host-provider'
@@ -50,6 +51,7 @@ import {
   upgradeReasonParam,
   upgradeUrlKeys,
 } from '@/app/workspace/[workspaceId]/upgrade/search-params'
+import { useSubscriptionData } from '@/hooks/queries/subscription'
 import { useFullscreenOriginStore } from '@/stores/fullscreen-origin/store'
 
 /** Enterprise "Talk to sales" contact form. */
@@ -79,9 +81,14 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
     ...upgradeUrlKeys,
   })
   const [showAllFeatures, setShowAllFeatures] = useState(false)
-
   const header = reason ? UPGRADE_REASON_COPY[reason].header : DEFAULT_UPGRADE_HEADER
   const canManageBilling = canManageWorkspaceBilling(hostContext, session?.user?.id)
+  // The trial is a personal checkout, so only a payer viewing their own workspace can start one.
+  const isPersonalWorkspace = !hostContext.hostOrganizationId
+  const { data: viewerBilling } = useSubscriptionData({
+    enabled: canManageBilling && isPersonalWorkspace,
+  })
+  const proTrialEligible = isPersonalWorkspace && viewerBilling?.data?.proTrialEligible === true
 
   const handleBack = useCallback(() => {
     router.replace(origin ?? `/workspace/${workspaceId}`)
@@ -198,10 +205,14 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
       }
     }
 
+    const startsTrial =
+      card === 'pro' && cta.intent === 'upgrade' && checkoutTarget === 'pro' && proTrialEligible
     const label =
       state.isStartingCheckout && (cta.intent === 'upgrade' || cta.intent === 'downgrade')
         ? 'Redirecting to checkout…'
-        : cta.label
+        : startsTrial
+          ? 'Start free trial'
+          : cta.label
 
     return { ...cta, label, onClick, disabled: isPending }
   }
@@ -226,12 +237,8 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
   const maxBanner = state.isOnMax ? 'Your plan' : undefined
 
   const discountPct = Math.round(ANNUAL_DISCOUNT_RATE * 100)
-  const proPrice = state.isAnnual
-    ? Math.round(state.proTier.dollars * (1 - ANNUAL_DISCOUNT_RATE))
-    : state.proTier.dollars
-  const maxPrice = state.isAnnual
-    ? Math.round(state.maxTier.dollars * (1 - ANNUAL_DISCOUNT_RATE))
-    : state.maxTier.dollars
+  const proPrice = formatMonthlyPlanPrice(state.proTier.dollars, state.isAnnual)
+  const maxPrice = formatMonthlyPlanPrice(state.maxTier.dollars, state.isAnnual)
   const priceSubtext = state.isArena
     ? getArenaPriceSubtext(state.isAnnual)
     : state.isAnnual
@@ -291,7 +298,7 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
                 {!state.isArena && (
                   <UpgradePlanCard
                     name='Pro'
-                    price={`$${proPrice}`}
+                    price={proPrice}
                     discountLabel={state.isAnnual ? `${discountPct}% off` : undefined}
                     priceSubtext={priceSubtext}
                     segmentLabel='For growing teams'
@@ -308,7 +315,7 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
 
                 <UpgradePlanCard
                   name='Max'
-                  price={`$${maxPrice}`}
+                  price={maxPrice}
                   discountLabel={state.isAnnual ? `${discountPct}% off` : undefined}
                   priceSubtext={priceSubtext}
                   segmentLabel='For scaling businesses'
@@ -347,8 +354,8 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
 
                 {showAllFeatures && (
                   <ComparisonTable
-                    proPrice={`$${proPrice}`}
-                    maxPrice={`$${maxPrice}`}
+                    proPrice={proPrice}
+                    maxPrice={maxPrice}
                     isAnnual={state.isAnnual}
                     onIsAnnualChange={state.setIsAnnual}
                     billingPeriodDisabled={isPending}

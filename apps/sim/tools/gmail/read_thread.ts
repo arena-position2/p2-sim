@@ -7,6 +7,7 @@ const logger = createLogger('GmailReadThreadTool')
 
 export const gmailReadThreadTool: ToolConfig<GmailReadThreadParams, GmailToolResponse> = {
   id: 'gmail_read_thread',
+  effect: 'read',
   name: 'Gmail Read Thread',
   description: 'Read all emails in a Gmail thread by thread ID',
   version: '1.0.0',
@@ -114,6 +115,7 @@ export const gmailReadThreadTool: ToolConfig<GmailReadThreadParams, GmailToolRes
 
 export const gmailReadThreadV2Tool: ToolConfig<GmailReadThreadParams, GmailToolResponse> = {
   id: 'gmail_read_thread_v2',
+  effect: 'write',
   name: 'Gmail Read Thread',
   description: 'Read all emails in a Gmail thread by thread ID',
   version: '2.0.0',

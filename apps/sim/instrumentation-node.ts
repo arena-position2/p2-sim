@@ -473,6 +473,9 @@ export async function register() {
   const { getConfiguredRedisUrl } = await import('@/lib/core/config/redis')
   getConfiguredRedisUrl()
 
+  const { reportSandboxConfiguration } = await import('@/lib/core/config/env-capabilities.server')
+  reportSandboxConfiguration()
+
   await initializeOpenTelemetry()
   await startLocalScheduler()
 
@@ -520,4 +523,7 @@ export async function register() {
     '@/lib/mothership/request/application/abandoned-runs'
   )
   startAbandonedRunTakeover()
+
+  const { startMemberActivityRecorder } = await import('@/lib/organizations/member-activity/record')
+  startMemberActivityRecorder()
 }

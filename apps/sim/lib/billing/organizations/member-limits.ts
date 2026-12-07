@@ -101,11 +101,9 @@ export async function validateOrgMemberAllocationWithinPool(
   newLimitDollars: number
 ): Promise<OrgMemberAllocationValidation> {
   const subscription = await getOrganizationSubscription(organizationId)
-  const plan = subscription?.plan ?? 'free'
   const { limit: orgLimitDollars } = await getOrgUsageLimit(
     organizationId,
-    plan,
-    subscription?.seats ?? null
+    subscription ?? { plan: 'free' }
   )
 
   if (orgLimitDollars >= ON_DEMAND_UNLIMITED) {

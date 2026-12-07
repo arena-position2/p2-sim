@@ -5,7 +5,10 @@ import type {
   OAuthTokens,
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { generateId } from '@sim/utils/id'
-import { getBaseUrl } from '@/lib/core/utils/urls'
+import {
+  getMcpOauthClientMetadataUrl,
+  getMcpOauthRedirectUrl,
+} from '@/lib/mcp/oauth/client-metadata'
 import {
   McpOauthRedirectRequired,
   type PreregisteredClient,
@@ -22,6 +25,8 @@ type ClientInformationWithIssuer = OAuthClientInformationMixed & { issuer?: stri
 
 interface ManagedMcpOauthProviderInit {
   clientRow: McpOauthRow
+  /** The MCP server being authorized; decides whether Sim offers its metadata document. */
+  serverUrl: string
   preregistered?: PreregisteredClient
   tokens?: StoredOAuthTokens
   codeVerifier?: string
@@ -31,6 +36,7 @@ interface ManagedMcpOauthProviderInit {
 /** Shares server client registration while keeping grant tokens scoped to one enrollment. */
 export class ManagedMcpOauthProvider implements OAuthClientProvider {
   private readonly clientRow: McpOauthRow
+  private readonly serverUrl: string
   private readonly preregistered?: PreregisteredClient
   private readonly onSaveTokens: (tokens: StoredOAuthTokens | null) => Promise<void>
   private currentTokens?: StoredOAuthTokens
@@ -39,12 +45,14 @@ export class ManagedMcpOauthProvider implements OAuthClientProvider {
 
   constructor({
     clientRow,
+    serverUrl,
     preregistered,
     tokens,
     codeVerifier,
     onSaveTokens,
   }: ManagedMcpOauthProviderInit) {
     this.clientRow = clientRow
+    this.serverUrl = serverUrl
     this.preregistered = preregistered
     this.currentTokens = tokens
     this.currentCodeVerifier = codeVerifier
@@ -57,7 +65,15 @@ export class ManagedMcpOauthProvider implements OAuthClientProvider {
   }
 
   get redirectUrl(): string {
-    return `${getBaseUrl().replace(/\/$/, '')}/api/mcp/oauth/callback`
+    return getMcpOauthRedirectUrl()
+  }
+
+  /**
+   * Offered as the `client_id` when the authorization server accepts Client ID Metadata
+   * Documents; the SDK then stores that URL as the shared client registration.
+   */
+  get clientMetadataUrl(): string | undefined {
+    return getMcpOauthClientMetadataUrl(this.serverUrl)
   }
 
   get clientMetadata(): OAuthClientMetadata {

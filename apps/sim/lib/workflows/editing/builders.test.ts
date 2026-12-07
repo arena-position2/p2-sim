@@ -1,10 +1,11 @@
+import { resetEnvFlagsMock, setEnvFlags } from '@sim/testing/mocks/env-flags.mock'
 import {
   integrationsAvailabilityMock,
   integrationsAvailabilityMockFns,
 } from '@sim/testing/mocks/integrations-availability.mock'
 import { generateId } from '@sim/utils/id'
-import type { Mock } from 'vitest'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest'
+import { resetDeploymentShape } from '@/lib/core/config/deployment-shape'
 import {
   IMAGE_GENERATOR_DEFAULT_MODEL,
   IMAGE_GENERATOR_DEFAULT_PROVIDER,
@@ -23,6 +24,7 @@ import type { SkippedItem } from '@/lib/workflows/editing/types'
 import { ScheduleBlock } from '@/blocks/blocks/schedule'
 import { TailscaleBlock } from '@/blocks/blocks/tailscale'
 import { getAllBlocks, getBlock } from '@/blocks/registry'
+import { getAgentModelOptions } from '@/blocks/utils'
 import { prepareBlockState } from '@/stores/workflows/prepare-block-state'
 import type { BlockState } from '@/stores/workflows/workflow/types'
 import { tailscaleAuthorizeDeviceTool, tailscaleCreateAuthKeyTool } from '@/tools/tailscale'
@@ -57,7 +59,12 @@ const agentBlockConfig = {
     },
   },
   subBlocks: [
-    { id: 'model', type: 'combobox', defaultValue: 'gpt-5' },
+    {
+      id: 'model',
+      type: 'combobox',
+      defaultValue: 'claude-sonnet-5-5',
+      options: getAgentModelOptions,
+    },
     { id: 'responseFormat', type: 'response-format' },
     { id: 'tools', type: 'tool-input' },
   ],
@@ -363,7 +370,6 @@ describe('createBlockFromParams', () => {
       'claude-sonnet-5-5'
     )
   })
-
   it('creates a schedule block in trigger mode so its fields are visible', () => {
     const block = createBlockFromParams('sched-1', {
       type: 'schedule',
@@ -389,6 +395,81 @@ describe('createBlockFromParams', () => {
     })
 
     expect(block.type).toBe('gmail_v2')
+  })
+
+  describe('on hosted Sim', () => {
+    const onHosted = () => {
+      setEnvFlags({ isHosted: true })
+      resetDeploymentShape()
+    }
+    afterEach(() => {
+      resetEnvFlagsMock()
+      resetDeploymentShape()
+    })
+
+    it('starts a new Agent on Auto, from the canvas and from an edit alike', () => {
+      onHosted()
+      const block = createBlockFromParams('agent-auto', { type: 'agent', name: 'Agent' })
+      expect(block.subBlocks.model.value).toBe('sim-auto')
+      expect(
+        prepareBlockState({ id: 'a', type: 'agent', name: 'Agent', position: { x: 0, y: 0 } })
+          .subBlocks.model.value
+      ).toBe('sim-auto')
+    })
+
+    it('lets the group Agent default and an explicit model win over Auto', () => {
+      onHosted()
+      const config = { ...DEFAULT_PERMISSION_GROUP_CONFIG, defaultAgentModel: 'gpt-4o' }
+      expect(
+        createBlockFromParams(
+          'agent-group',
+          { type: 'agent', name: 'Agent' },
+          undefined,
+          undefined,
+          config
+        ).subBlocks.model.value
+      ).toBe('gpt-4o')
+      expect(
+        createBlockFromParams('agent-explicit', {
+          type: 'agent',
+          name: 'Agent',
+          inputs: { model: 'claude-sonnet-5-5' },
+        }).subBlocks.model.value
+      ).toBe('claude-sonnet-5-5')
+    })
+
+    it('leaves the edit unseeded and the canvas on the declared default when the group denies Auto', () => {
+      onHosted()
+      const config = { ...DEFAULT_PERMISSION_GROUP_CONFIG, deniedModels: ['sim-auto'] }
+      expect(
+        createBlockFromParams(
+          'agent-no-auto',
+          { type: 'agent', name: 'Agent' },
+          undefined,
+          undefined,
+          config
+        ).subBlocks.model.value
+      ).toBeNull()
+      expect(
+        prepareBlockState({
+          id: 'a',
+          type: 'agent',
+          name: 'Agent',
+          position: { x: 0, y: 0 },
+          isSeededValueAllowed: (key, value) => !(key === 'model' && value === 'sim-auto'),
+        }).subBlocks.model.value
+      ).toBe('claude-sonnet-5-5')
+    })
+  })
+
+  it('keeps the declared Agent default on self-hosted Sim', () => {
+    expect(
+      createBlockFromParams('agent-self', { type: 'agent', name: 'Agent' }).subBlocks.model.value
+    ).toBeNull()
+    expect(
+      prepareBlockState({ id: 'a', type: 'agent', name: 'Agent', position: { x: 0, y: 0 } })
+        .subBlocks.model.value
+    ).toBe('claude-sonnet-5-5')
   })
 
   it('derives agent outputs from responseFormat when outputs are not provided', () => {

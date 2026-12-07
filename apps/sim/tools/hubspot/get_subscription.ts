@@ -12,6 +12,7 @@ export const hubspotGetSubscriptionTool: ToolConfig<
   HubSpotGetSubscriptionResponse
 > = {
   id: 'hubspot_get_subscription',
+  effect: 'write',
   name: 'Get Subscription from HubSpot',
   description: 'Retrieve a single subscription by ID from HubSpot CRM',
   version: '1.0.0',

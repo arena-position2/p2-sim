@@ -9,6 +9,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const skyvernGetRunTool: ToolConfig<SkyvernGetRunParams, SkyvernGetRunResponse> = {
   id: 'skyvern_get_run',
+  effect: 'read',
   name: 'Skyvern Get Run',
   description: 'Get the status and output of a Skyvern workflow run',
   version: '1.0.0',

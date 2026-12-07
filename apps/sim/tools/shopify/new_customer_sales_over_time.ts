@@ -34,6 +34,7 @@ export const shopifyNewCustomerSalesOverTimeTool: ToolConfig<
   ShopifyNewCustomerSalesOverTimeResponse
 > = {
   id: 'shopify_new_customer_sales_over_time',
+  effect: 'write',
   name: 'Shopify New Customer Sales Over Time',
   description: 'Get sales data from first-time customers over time periods (day/week/month)',
   version: '1.0.0',

@@ -38,7 +38,7 @@ export const FunctionBlock: BlockConfig = {
       options: () => [
         { label: getLanguageDisplayName(CodeLanguage.JavaScript), id: CodeLanguage.JavaScript },
         { label: getLanguageDisplayName(CodeLanguage.Python), id: CodeLanguage.Python },
-        ...(getDeploymentShape().features.sandboxes
+        ...(getDeploymentShape().remoteCodeEnabled
           ? [{ label: getLanguageDisplayName(CodeLanguage.Shell), id: CodeLanguage.Shell }]
           : []),
       ],
@@ -175,7 +175,11 @@ try {
     },
   },
   outputs: {
-    result: { type: 'json', description: 'Structured result emitted by the executed code' },
+    result: {
+      type: 'json',
+      description: 'Structured result emitted by the executed code',
+      mayBeText: true,
+    },
     stdout: {
       type: 'string',
       description: 'Console log output and debug messages from function execution',
@@ -183,6 +187,13 @@ try {
     files: {
       type: 'file[]',
       description: `Files the code wrote to ${SANDBOX_OUTPUT_DIR}, ready to attach or upload downstream`,
+    },
+  },
+  errorOutputs: {
+    errorMessage: {
+      type: 'string',
+      description:
+        'The thrown message alone, without the line and code that error leads with. Use it in a reply to a caller.',
     },
   },
 }

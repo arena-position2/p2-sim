@@ -3,6 +3,7 @@ import type { UnipileGetPostParams, UnipileGetPostToolResponse } from '@/tools/u
 
 export const unipileGetPostTool: ToolConfig<UnipileGetPostParams, UnipileGetPostToolResponse> = {
   id: 'unipile_get_post',
+  effect: 'write',
   name: 'Unipile Get Post',
   description:
     'Retrieves a single post (`GET /api/v1/posts/{post_id}`). Requires `account_id` query (Unipile). Uses server `UNIPILE_API_KEY`.',

@@ -37,6 +37,7 @@ export const shopifyTopSellingProductsTool: ToolConfig<
   TopSellingProductsResponse
 > = {
   id: 'shopify_top_selling_products',
+  effect: 'write',
   name: 'Shopify Top Selling Products',
   description: 'Get top selling products by quantity within a date range',
   version: '1.0.0',

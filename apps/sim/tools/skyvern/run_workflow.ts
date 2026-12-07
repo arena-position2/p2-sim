@@ -12,6 +12,7 @@ export const skyvernRunWorkflowTool: ToolConfig<
   SkyvernRunWorkflowResponse
 > = {
   id: 'skyvern_run_workflow',
+  effect: 'write',
   name: 'Skyvern Run Workflow',
   description: 'Run a Skyvern workflow by permanent workflow ID (agent_id)',
   version: '1.0.0',

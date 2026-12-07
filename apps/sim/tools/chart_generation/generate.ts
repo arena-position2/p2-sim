@@ -48,6 +48,7 @@ export interface ChartGenerateResponse extends ToolResponse {
  */
 export const chartGenerateTool: ToolConfig<ChartGenerateParams, ChartGenerateResponse> = {
   id: 'chart_generate',
+  effect: 'write',
   name: 'Generate Chart',
   description:
     'Answer a data question in text and, when a visualization is requested, generate valid ECharts JSON from the provided data. Returns { charts, content } for chat rendering.',

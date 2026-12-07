@@ -12,6 +12,7 @@ interface BingAdsQueryParams {
 
 export const bingAdsQueryTool: InternalToolConfig<BingAdsQueryParams, unknown> = {
   id: 'bing_ads_query',
+  effect: 'read',
   version: '1.0.0',
   name: 'Bing Ads Query',
   description:

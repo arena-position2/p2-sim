@@ -634,7 +634,7 @@ describe('BlockResolver', () => {
       expect(resolver.formatValueForBlock("' + evil() + '", 'condition')).toBe(
         '"\\\' + evil() + \\\'"'
       )
-      expect(resolver.formatValueForBlock(`\${evil()}`, 'condition')).toBe(`"\\\${evil()}"`)
+      expect(resolver.formatValueForBlock(`\${evil()}`, 'condition')).toBe(`"\\\$\\{evil()}"`)
       expect(resolver.formatValueForBlock('`evil()`', 'condition')).toBe('"\\`evil()\\`"')
     })
 

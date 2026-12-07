@@ -2,7 +2,8 @@ import type { ToolConfig } from '@/tools/types'
 import type { GetFileNodesParams, GetFileNodesResponse } from './types'
 
 export const getFileNodesTool: ToolConfig<GetFileNodesParams, GetFileNodesResponse> = {
-  id: 'get_file_nodes',
+  id: 'figma_get_file_nodes',
+  effect: 'read',
   name: 'Get Figma File Nodes',
   description: 'Retrieve specific nodes from a Figma file',
   version: '1.0.0',

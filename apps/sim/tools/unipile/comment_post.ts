@@ -9,6 +9,7 @@ export const unipileCommentPostTool: ToolConfig<
   UnipileCommentPostToolResponse
 > = {
   id: 'unipile_comment_post',
+  effect: 'write',
   name: 'Unipile Comment a post',
   description:
     'Comments on a post or replies to a comment (`POST /api/v1/posts/{post_id}/comments`, multipart). LinkedIn: `post_id` is the post social_id; optional `mentions` is a JSON array of { name, profile_id, is_company? } for `{{n}}` placeholders in text (the Unipile block uses a mention table to build this). See https://developer.unipile.com/docs/posts-and-comments Uses server UNIPILE_API_KEY.',

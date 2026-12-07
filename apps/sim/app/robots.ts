@@ -8,6 +8,10 @@ import { isSearchIndexableAppUrl, SITE_URL } from '@/lib/core/utils/urls'
  * sends on them (a disallowed URL can still be indexed from external links),
  * and `/_next/` stays crawlable so pages render with their scripts, styles,
  * and images.
+ *
+ * On Sim Cloud the load balancer answers `/robots.txt` from the public website,
+ * which lists its sitemap; this serves self-hosted deployments and hosts the
+ * website does not answer for, which have no sitemap to list.
  */
 export default function robots(): MetadataRoute.Robots {
   // Dev / test / sandbox share the same image; only prod agent may be crawled.
@@ -19,10 +23,5 @@ export default function robots(): MetadataRoute.Robots {
 
   return {
     rules: { userAgent: '*', allow: '/', disallow: ['/api/'] },
-    sitemap: [
-      `${SITE_URL}/sitemap.xml`,
-      `${SITE_URL}/blog/sitemap-images.xml`,
-      `${SITE_URL}/library/sitemap-images.xml`,
-    ],
   }
 }

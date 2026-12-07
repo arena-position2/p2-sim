@@ -6,6 +6,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const createTool: ToolConfig<PresentationCreateParams, PresentationCreateResponse> = {
   id: 'presentation_create',
+  effect: 'write',
   name: 'Create Presentation',
   description: 'Create a presentation with specified number of slides, tone, and verbosity',
   version: '1.0.0',

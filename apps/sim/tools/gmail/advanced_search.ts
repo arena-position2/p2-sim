@@ -491,6 +491,7 @@ export const gmailAdvancedSearchTool: ToolConfig<
   GmailAdvancedSearchResponse
 > = {
   id: 'gmail_advanced_search',
+  effect: 'write',
   name: 'Gmail Advanced Search',
   description:
     'Search emails in Gmail with full content and attachment parsing, returning threaded conversations',
@@ -554,6 +555,7 @@ export const gmailAdvancedSearchV2Tool: ToolConfig<
   GmailAdvancedSearchResponse
 > = {
   id: 'gmail_advanced_search_v2',
+  effect: 'write',
   name: 'Gmail Advanced Search',
   description:
     'Search emails in Gmail with full content and attachment parsing, returning threaded conversations',

@@ -3,9 +3,9 @@
  */
 
 /**
- * Updates the theme by writing the account-synced `sim-theme` key and
- * dispatching a storage event so the document ThemeProvider applies it. User
- * settings load and save go through this path from the database.
+ * Updates the account-synced `sim-theme` key and dispatches a storage event so the
+ * active provider applies it, including forced themes. User settings load and
+ * save go through this path from the database.
  * @param theme - The desired theme ('system', 'light', or 'dark')
  */
 export function syncThemeToNextThemes(theme: 'light' | 'dark' | 'system') {

@@ -4,6 +4,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const airweaveSearchTool: ToolConfig<AirweaveSearchParams, AirweaveSearchResponse> = {
   id: 'airweave_search',
+  effect: 'write',
   name: 'Airweave Search',
   description:
     'Search your synced data collections using Airweave. Supports semantic search with hybrid, neural, or keyword retrieval strategies. Optionally generate AI-powered answers from search results.',

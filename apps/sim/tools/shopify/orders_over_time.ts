@@ -34,6 +34,7 @@ export const shopifyOrdersOverTimeTool: ToolConfig<
   ShopifyOrdersOverTimeResponse
 > = {
   id: 'shopify_orders_over_time',
+  effect: 'write',
   name: 'Shopify Orders Over Time',
   description: 'Get aggregated order counts and values over time periods (day/week/month)',
   version: '1.0.0',

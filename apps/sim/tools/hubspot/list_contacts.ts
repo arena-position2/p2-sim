@@ -14,6 +14,7 @@ export const hubspotListContactsTool: ToolConfig<
   description:
     'List contacts with pagination, or fetch a single contact when Contact ID or Email is set (matches HubSpot block “Get Contacts”).',
   version: '1.0.0',
+  effect: 'read',
 
   oauth: {
     required: true,

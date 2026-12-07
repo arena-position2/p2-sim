@@ -2,7 +2,8 @@ import type { ToolConfig } from '@/tools/types'
 import type { GetProjectFilesParams, GetProjectFilesResponse } from './types'
 
 export const getProjectFilesTool: ToolConfig<GetProjectFilesParams, GetProjectFilesResponse> = {
-  id: 'get_project_files',
+  id: 'figma_get_project_files',
+  effect: 'read',
   name: 'Get Project Files',
   description: 'Retrieve files from a Figma project',
   version: '1.0.0',

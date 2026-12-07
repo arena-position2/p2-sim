@@ -3,6 +3,7 @@ import type { CreateFigmaParams, CreateFigmaResponse } from './types'
 
 export const createFigmaTool: ToolConfig<CreateFigmaParams, CreateFigmaResponse> = {
   id: 'figma_create',
+  effect: 'write',
   name: 'Generate Figma Design with AI',
   description:
     'Generate AI-powered Figma designs automatically using Claude AI and browser automation',

@@ -5,7 +5,8 @@ import type { PostCommentParams, PostCommentResponse } from './types'
 const logger = createLogger('PostCommentTool')
 
 export const postCommentTool: ToolConfig<PostCommentParams, PostCommentResponse> = {
-  id: 'post_comment',
+  id: 'figma_post_comment',
+  effect: 'write',
   name: 'Post Figma Comment',
   description: 'Post a comment to a Figma file',
   version: '1.0.0',

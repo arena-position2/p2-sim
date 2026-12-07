@@ -126,6 +126,7 @@ function resolveSemrushApiType(params: SemrushParams): string {
 
 export const semrushQueryTool: ToolConfig<SemrushParams, SemrushQueryResponse> = {
   id: 'semrush_query',
+  effect: 'write',
   name: 'Semrush Query',
   description:
     'Query Semrush SEO data API for keywords, backlinks, domain rank, and more. Requires a Semrush API key configured on the block.',

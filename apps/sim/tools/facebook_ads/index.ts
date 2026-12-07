@@ -16,6 +16,7 @@ interface FacebookAdsQueryParams {
 
 export const facebookAdsQueryTool: InternalToolConfig<FacebookAdsQueryParams, unknown> = {
   id: 'facebook_ads_query',
+  effect: 'read',
   version: '1.0.0',
   name: 'Facebook Ads Query',
   description:

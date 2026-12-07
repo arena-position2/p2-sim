@@ -15,6 +15,7 @@ export const hubspotListPropertiesTool: ToolConfig<
   HubSpotListPropertiesResponse
 > = {
   id: 'hubspot_list_properties',
+  effect: 'read',
   name: 'List Properties from HubSpot',
   description: 'Read all property definitions for a CRM object type',
   version: '1.0.0',

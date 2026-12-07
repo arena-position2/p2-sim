@@ -15,6 +15,7 @@ interface GetP2UsersResponse {
 
 export const getP2UsersTool: ToolConfig<GetP2UsersParams, GetP2UsersResponse> = {
   id: 'p2_docs_get_p2_users',
+  effect: 'read',
   name: 'Get P2 Team Members',
   description:
     'Returns the list of Position2 (P2) team members — name, designation, and profile image URL — for use when populating team or speaker slides. Optionally filter by name or designation keyword.',

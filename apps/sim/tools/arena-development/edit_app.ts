@@ -10,6 +10,7 @@ export const arenaDevelopmentEditAppTool: ToolConfig<
   DevelopmentEditAppResponse
 > = {
   id: 'arena_development_edit_app',
+  effect: 'write',
   name: 'Edit Arena Next.js App',
   description:
     'Edit an existing Arena Next.js app (preserves iframe emailId gate), then push to GitHub and deploy to Vercel',

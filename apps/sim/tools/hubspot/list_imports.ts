@@ -12,6 +12,7 @@ export const hubspotListImportsTool: ToolConfig<
   HubSpotListImportsResponse
 > = {
   id: 'hubspot_list_imports',
+  effect: 'read',
   name: 'List Imports from HubSpot',
   description: 'Get active CRM imports with pagination support',
   version: '1.0.0',

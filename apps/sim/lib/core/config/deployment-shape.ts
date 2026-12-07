@@ -22,10 +22,15 @@ import {
   isForkingEnabled,
   isHosted,
   isInboxEnabled,
+  isInvitationsDisabled,
   isOrganizationsEnabled,
+  isPiCloudEnabled,
+  isPublicApiDisabled,
+  isRemoteSandboxEnabled,
   isSandboxesEnabled,
   isScimEnabled,
   isSessionPoliciesEnabled,
+  isSlackExtendedScopesEnabled,
   isSsoEnabled,
   isUsageMonitoringEnabled,
   isWhitelabelingEnabled,
@@ -99,7 +104,8 @@ function browserFallbackShape(): DeploymentShape {
  * this is the `env-flags` fallback, used only when no projection exists.
  *
  * `features.sandboxes` is Sandbox *availability* (entitlement and a ready remote
- * provider), not the entitlement alone.
+ * provider), not the entitlement alone. `remoteCodeEnabled` is provider readiness
+ * alone: the Function runtimes (Python, Shell) need a provider, not the entitlement.
  */
 export function resolveDeploymentShape(): DeploymentShape {
   return {
@@ -109,6 +115,11 @@ export function resolveDeploymentShape(): DeploymentShape {
     azureConfigured: isAzureConfigured,
     cohereConfigured: isCohereConfigured,
     registrationMode: getRegistrationMode(),
+    e2bEnabled: isPiCloudEnabled,
+    remoteCodeEnabled: isRemoteSandboxEnabled,
+    slackExtendedScopes: isSlackExtendedScopesEnabled,
+    invitationsDisabled: isInvitationsDisabled,
+    publicApiDisabled: isPublicApiDisabled,
     features: {
       accessControl: isAccessControlEnabled,
       auditLogs: isAuditLogsEnabled,
@@ -131,15 +142,9 @@ export function resolveDeploymentShape(): DeploymentShape {
 
 function isSameDeploymentShape(seeded: DeploymentShape | null, next: DeploymentShape): boolean {
   if (seeded === null) return false
-  if (
-    seeded.hosted !== next.hosted ||
-    seeded.billingEnabled !== next.billingEnabled ||
-    seeded.chatEnabled !== next.chatEnabled ||
-    seeded.azureConfigured !== next.azureConfigured ||
-    seeded.cohereConfigured !== next.cohereConfigured ||
-    seeded.registrationMode !== next.registrationMode
-  ) {
-    return false
+  const keys = new Set([...Object.keys(seeded), ...Object.keys(next)]) as Set<keyof DeploymentShape>
+  for (const key of keys) {
+    if (key !== 'features' && seeded[key] !== next[key]) return false
   }
   const featureKeys = Object.keys(next.features) as (keyof DeploymentFeatures)[]
   return featureKeys.every((key) => seeded.features[key] === next.features[key])

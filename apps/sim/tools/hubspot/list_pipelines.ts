@@ -15,6 +15,7 @@ export const hubspotListPipelinesTool: ToolConfig<
   HubSpotListPipelinesResponse
 > = {
   id: 'hubspot_list_pipelines',
+  effect: 'read',
   name: 'List Pipelines from HubSpot',
   description: 'List pipelines for a CRM object type (e.g. deals, tickets)',
   version: '1.0.0',

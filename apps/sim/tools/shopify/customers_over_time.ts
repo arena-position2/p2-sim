@@ -29,6 +29,7 @@ export const shopifyCustomersOverTimeTool: ToolConfig<
   ShopifyCustomersOverTimeResponse
 > = {
   id: 'shopify_customers_over_time',
+  effect: 'write',
   name: 'Shopify Customers Over Time',
   description: 'Get new customer counts over time periods (day/week/month)',
   version: '1.0.0',

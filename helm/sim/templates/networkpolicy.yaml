@@ -46,6 +46,27 @@ spec:
     - protocol: TCP
       port: {{ .Values.app.service.targetPort }}
   {{- end }}
+  # Allow ingress from the Mothership, which calls the app back at SIM_ENDPOINT
+  {{- if .Values.copilot.enabled }}
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- include "sim.copilot.selectorLabels" . | nindent 10 }}
+    ports:
+    - protocol: TCP
+      port: {{ .Values.app.service.targetPort }}
+  {{- end }}
+  # Allow ingress from the helm test pods (connectivity probe and self-check)
+  {{- if .Values.tests.enabled }}
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- include "sim.selectorLabels" . | nindent 10 }}
+          simstudio.ai/component-group: helm-test
+    ports:
+    - protocol: TCP
+      port: {{ .Values.app.service.targetPort }}
+  {{- end }}
   # Allow custom ingress rules
   {{- with .Values.networkPolicy.ingress }}
   {{- toYaml . | nindent 2 }}
@@ -101,6 +122,16 @@ spec:
     - protocol: TCP
       port: {{ .Values.pii.service.targetPort }}
   {{- end }}
+  # Allow egress to the Mothership (Chat)
+  {{- if .Values.copilot.enabled }}
+  - to:
+    - podSelector:
+        matchLabels:
+          {{- include "sim.copilot.selectorLabels" . | nindent 10 }}
+    ports:
+    - protocol: TCP
+      port: {{ .Values.copilot.server.service.targetPort }}
+  {{- end }}
   # Allow egress to OpenTelemetry collector (OTLP gRPC + HTTP)
   {{- if .Values.telemetry.enabled }}
   - to:
@@ -114,6 +145,36 @@ spec:
       port: 4317
     - protocol: TCP
       port: 4318
+  {{- end }}
+  {{- if .Values.sandbox.kubernetes.enabled }}
+  # Allow egress to sandbox pods' agent port (Kubernetes sandbox provider)
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ .Values.sandbox.kubernetes.namespace.name | quote }}
+    ports:
+    - protocol: TCP
+      port: {{ include "sim.sandbox.agentPort" . }}
+  # Allow egress to the Kubernetes API, which the sandbox provider manages pods through
+  - to:
+    {{- with .Values.sandbox.kubernetes.apiServerEgress.cidrs }}
+    {{- range . }}
+    - ipBlock:
+        cidr: {{ . | quote }}
+    {{- end }}
+    {{- else }}
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+          {{- range (default (list "169.254.169.254/32" "169.254.170.2/32") .Values.networkPolicy.egressExceptCidrs) }}
+          - {{ . | quote }}
+          {{- end }}
+    {{- end }}
+    ports:
+    {{- range .Values.sandbox.kubernetes.apiServerEgress.ports }}
+    - protocol: TCP
+      port: {{ . }}
+    {{- end }}
   {{- end }}
   # Allow DNS resolution
   - to: []
@@ -180,6 +241,17 @@ spec:
   {{- if .Values.ingress.enabled }}
   - from:
       {{- toYaml (default (list (dict)) .Values.networkPolicy.ingressFrom) | nindent 6 }}
+    ports:
+    - protocol: TCP
+      port: {{ .Values.realtime.service.targetPort }}
+  {{- end }}
+  # Allow ingress from the helm test pods (connectivity probe)
+  {{- if .Values.tests.enabled }}
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- include "sim.selectorLabels" . | nindent 10 }}
+          simstudio.ai/component-group: helm-test
     ports:
     - protocol: TCP
       port: {{ .Values.realtime.service.targetPort }}

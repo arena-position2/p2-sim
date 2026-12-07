@@ -10,6 +10,7 @@ export const developmentEditAppTool: ToolConfig<
   DevelopmentEditAppResponse
 > = {
   id: 'development_edit_app',
+  effect: 'write',
   name: 'Edit Next.js App',
   description:
     'Edit an existing generated Next.js application using its repository context, then push to GitHub and deploy to Vercel. Reuses the existing Neon database when present; otherwise provisions one. Prisma schema changes are additive.',

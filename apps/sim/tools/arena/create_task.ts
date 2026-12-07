@@ -128,6 +128,7 @@ export const arenaCreateTaskMainTool: ToolConfig<
   ArenaCreateTaskResponse
 > = {
   id: 'arena_create_task',
+  effect: 'write',
   name: 'Arena Create Task',
   description:
     'Create a milestone task in Arena using workspace selectors (client, project, group, assignee).',
@@ -192,6 +193,7 @@ export const arenaCreateTaskFieldsTool: ToolConfig<
   ArenaCreateTaskResponse
 > = {
   id: 'arena_create_task_fields',
+  effect: 'write',
   name: 'Arena Create Task (names & emails)',
   description:
     'Create a milestone task in Arena using client/project/group names and assignee email.',
@@ -259,6 +261,7 @@ export const arenaCreateSubTaskTool: ToolConfig<
   ArenaCreateTaskResponse
 > = {
   id: 'arena_create_sub_task',
+  effect: 'write',
   name: 'Arena Create Sub Task',
   description: 'Create a subtask in Arena using workspace selectors.',
   version: '1.0.0',
@@ -322,6 +325,7 @@ export const arenaCreateSubTaskFieldsTool: ToolConfig<
   ArenaCreateTaskResponse
 > = {
   id: 'arena_create_sub_task_fields',
+  effect: 'write',
   name: 'Arena Create Sub Task (names & emails)',
   description: 'Create a subtask in Arena using names, emails, and parent task number.',
   version: '1.0.0',

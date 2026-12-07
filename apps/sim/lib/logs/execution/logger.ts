@@ -35,6 +35,7 @@ import {
 } from '@/lib/billing/core/usage-log'
 import { logUsageSkip, type UsageSkipReason } from '@/lib/billing/core/usage-skip-metrics'
 import { resolveEffectivePiiRedaction } from '@/lib/billing/retention'
+import { isTrialingSubscription } from '@/lib/billing/subscriptions/utils'
 import { checkAndBillPayerOverageThreshold } from '@/lib/billing/threshold-billing'
 import { isBillingEnabled } from '@/lib/core/config/env-flags'
 import { FOREIGN_KEY_VIOLATION } from '@/lib/core/errors/database-query-error'
@@ -142,6 +143,8 @@ type UsageThresholdEmailContext =
       planName: string
       periodStart: Date
       before: Awaited<ReturnType<typeof checkResolvedUsageStatus>>
+      /** Set during a free trial, whose allowance is fixed until it ends. */
+      trialEnd: Date | null
     }
   | {
       scope: 'organization'
@@ -1355,7 +1358,12 @@ export class ExecutionLogger {
           const payerSubscription = billingAttribution.payerSubscription
           const [{ getDisplayPlanName }, { limit: orgLimit }, orgUsageBefore] = await Promise.all([
             import('@/lib/billing/plan-helpers'),
-            getOrgUsageLimit(organizationId, payerSubscription.plan, payerSubscription.seats),
+            getOrgUsageLimit(organizationId, {
+              id: payerSubscription.id,
+              plan: payerSubscription.plan,
+              seats: payerSubscription.seats,
+              billingInterval: payerSubscription.billingInterval,
+            }),
             readSoftGateUsageCost(
               billingAttribution.billingEntity,
               exactBillingContext.billingPeriod
@@ -1384,6 +1392,7 @@ export class ExecutionLogger {
             planName: getDisplayPlanName(sub?.plan),
             periodStart: exactBillingContext.billingPeriod.start,
             before: await checkResolvedUsageStatus(usr.id, sub, exactBillingContext),
+            trialEnd: isTrialingSubscription(sub) ? (sub?.trialEnd ?? null) : null,
           }
         }
       } catch (e) {
@@ -1511,6 +1520,7 @@ export class ExecutionLogger {
             usageBefore: emailContext.before.currentUsage,
             costDelta,
             limit: emailContext.before.limit,
+            trialEnd: emailContext.trialEnd,
           })
         } else {
           await maybeSendUsageThresholdEmail({

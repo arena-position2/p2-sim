@@ -15,6 +15,7 @@ export const hubspotListAssociationTypesTool: ToolConfig<
   HubSpotListAssociationTypesResponse
 > = {
   id: 'hubspot_list_association_types',
+  effect: 'read',
   name: 'List Association Types from HubSpot',
   description: 'List association types between two CRM object types (e.g. contacts and companies)',
   version: '1.0.0',

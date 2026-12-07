@@ -523,7 +523,6 @@ export const Sidebar = memo(function Sidebar({
     handleCreateWorkspace,
     isCreatingWorkspace,
     isDeletingWorkspace,
-    isLeavingWorkspace,
     updateWorkspace,
     confirmDeleteWorkspace,
     handleLeaveWorkspace,
@@ -1465,7 +1464,6 @@ export const Sidebar = memo(function Sidebar({
                 isDeletingWorkspace={isDeletingWorkspace}
                 onUploadLogo={handleUploadLogo}
                 onLeaveWorkspace={handleLeaveWorkspaceWrapper}
-                isLeavingWorkspace={isLeavingWorkspace}
                 sessionUserId={sessionData?.user?.id}
                 isCollapsed={isCollapsed}
                 onExpandSidebar={toggleCollapsed}

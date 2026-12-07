@@ -16,6 +16,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const searchTask: ToolConfig<SearchTaskQueryParams, SearchTaskResponse> = {
   id: 'arena_search_task',
+  effect: 'write',
   name: 'Arena Search Task',
   description:
     'Search Arena tasks using client, project, state, visibility, due date, assignee, and page size. For search by task name or number only, use the Search Task (name only) operation.',

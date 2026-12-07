@@ -10,6 +10,7 @@ export const unipileGetLinkedinSearchParametersTool: ToolConfig<
   UnipileGetLinkedinSearchParametersToolResponse
 > = {
   id: 'unipile_get_linkedin_search_parameters',
+  effect: 'write',
   name: 'Unipile Retrieve LinkedIn search parameters',
   description:
     'Returns LinkedIn search parameter IDs for building a search body (`GET /api/v1/linkedin/search/parameters`). LinkedIn expects IDs, not raw labels. Guide: https://developer.unipile.com/docs/linkedin-search Uses server UNIPILE_API_KEY.',

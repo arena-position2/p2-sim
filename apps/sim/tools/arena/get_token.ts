@@ -3,6 +3,7 @@ import type { ToolConfig } from '@/tools/types'
 
 export const getToken: ToolConfig<ArenaGetTokenParams, ArenaGetTokenResponse> = {
   id: 'arena_get_token',
+  effect: 'read',
   name: 'Arena Get Token',
   description:
     'Get Arena token for the logged-in user or workflow owner. Both must have @position2.com email.',

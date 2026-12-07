@@ -122,8 +122,29 @@ Retrieve comments from a Figma file
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | Comments data and summary |
+| `metadata` | object | Comments metadata |
+|   ↳ `comments` | array | Array of comment objects |
+|     ↳ `id` | string | Comment ID |
+|     ↳ `file_key` | string | File key |
+|     ↳ `parent_id` | string | Parent comment ID |
+|     ↳ `user` | object |  |
+|       ↳ `id` | string | User ID |
+|       ↳ `handle` | string | User handle |
+|       ↳ `img_url` | string | User avatar URL |
+|     ↳ `created_at` | string | Creation timestamp |
+|     ↳ `resolved_at` | string | Resolution timestamp |
+|     ↳ `message` | string | Comment message |
+|     ↳ `client_meta` | object |  |
+|       ↳ `x` | number | X coordinate |
+|       ↳ `y` | number | Y coordinate |
+|       ↳ `node_id` | string | Node ID |
+|       ↳ `node_offset` | object |  |
+|         ↳ `x` | number | X offset |
+|         ↳ `y` | number | Y offset |
+|     ↳ `order_id` | string | Order ID |
+|   ↳ `fileKey` | string | File key |
+|   ↳ `nodeId` | string | Node ID |
 
 </ReferenceDetails>
 
@@ -144,8 +165,26 @@ Post a comment to a Figma file
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | Comment creation result |
+| `metadata` | object | Created comment metadata |
+|   ↳ `id` | string | Comment ID |
+|   ↳ `file_key` | string | File key |
+|   ↳ `parent_id` | string | Parent comment ID |
+|   ↳ `user` | object |  |
+|     ↳ `id` | string | User ID |
+|     ↳ `handle` | string | User handle |
+|     ↳ `img_url` | string | User avatar URL |
+|   ↳ `created_at` | string | Creation timestamp |
+|   ↳ `resolved_at` | string | Resolution timestamp |
+|   ↳ `message` | string | Comment message |
+|   ↳ `client_meta` | object |  |
+|     ↳ `x` | number | X coordinate |
+|     ↳ `y` | number | Y coordinate |
+|     ↳ `node_id` | string | Node ID |
+|     ↳ `node_offset` | object |  |
+|       ↳ `x` | number | X offset |
+|       ↳ `y` | number | Y offset |
+|   ↳ `order_id` | string | Order ID |
 
 </ReferenceDetails>
 
@@ -166,8 +205,10 @@ Delete a comment from a Figma file
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | Comment deletion result |
+| `metadata` | object | Deletion metadata |
+|   ↳ `success` | boolean | Whether deletion was successful |
+|   ↳ `commentId` | string | Deleted comment ID |
 
 </ReferenceDetails>
 
@@ -187,8 +228,15 @@ Retrieve projects from a Figma team
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | Projects data and summary |
+| `metadata` | object | Projects metadata |
+|   ↳ `projects` | array | Array of project objects |
+|     ↳ `id` | string | Project ID |
+|     ↳ `name` | string | Project name |
+|     ↳ `created_at` | string | Creation timestamp |
+|     ↳ `modified_at` | string | Last modified timestamp |
+|     ↳ `thumbnail_url` | string | Thumbnail URL |
+|   ↳ `teamId` | string | Team ID |
 
 </ReferenceDetails>
 
@@ -214,8 +262,18 @@ Retrieve a Figma file and its contents
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | File data and summary |
+| `metadata` | object | File metadata |
+|   ↳ `file` | object |  |
+|     ↳ `key` | string | File key |
+|     ↳ `name` | string | File name |
+|     ↳ `lastModified` | string | Last modified timestamp |
+|     ↳ `thumbnailUrl` | string | Thumbnail URL |
+|     ↳ `version` | string | File version |
+|     ↳ `role` | string | User role |
+|     ↳ `editorType` | string | Editor type |
+|     ↳ `linkAccess` | string | Link access level |
+|   ↳ `document` | object | Document structure |
 
 </ReferenceDetails>
 
@@ -240,8 +298,10 @@ Retrieve specific nodes from a Figma file
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | Nodes data and summary |
+| `metadata` | object | Nodes metadata |
+|   ↳ `nodes` | object | Object containing node data keyed by node ID |
+|   ↳ `fileKey` | string | File key |
 
 </ReferenceDetails>
 
@@ -268,8 +328,10 @@ Export nodes from a Figma file as images
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | Images data and summary |
+| `metadata` | object | Images metadata |
+|   ↳ `images` | object | Object containing image data keyed by node ID |
+|   ↳ `fileKey` | string | File key |
 
 </ReferenceDetails>
 
@@ -290,8 +352,18 @@ Retrieve files from a Figma project
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `content` | string | Response content |
-| `metadata` | json | Response metadata |
+| `content` | string | Files data and summary |
+| `metadata` | object | Files metadata |
+|   ↳ `files` | array | Array of file objects |
+|     ↳ `key` | string | File key |
+|     ↳ `name` | string | File name |
+|     ↳ `lastModified` | string | Last modified timestamp |
+|     ↳ `thumbnailUrl` | string | Thumbnail URL |
+|     ↳ `version` | string | File version |
+|     ↳ `role` | string | User role |
+|     ↳ `editorType` | string | Editor type |
+|     ↳ `linkAccess` | string | Link access level |
+|   ↳ `projectId` | string | Project ID |
 
 </ReferenceDetails>
 

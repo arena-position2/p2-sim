@@ -9,6 +9,7 @@ export const unipileRetrieveCompanyDetailsTool: ToolConfig<
   UnipileRetrieveCompanyDetailsToolResponse
 > = {
   id: 'unipile_retrieve_company_details',
+  effect: 'write',
   name: 'Unipile Retrieve LinkedIn Company Profile',
   description:
     'Fetches a LinkedIn company profile via Unipile (`GET /api/v1/linkedin/company/{identifier}?account_id=…`). Uses `UNIPILE_API_KEY` from the server environment.',

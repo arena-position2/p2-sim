@@ -37,6 +37,7 @@ export const shopifyNewVsReturningCustomersTool: ToolConfig<
   ShopifyNewVsReturningCustomersResponse
 > = {
   id: 'shopify_new_vs_returning_customers',
+  effect: 'write',
   name: 'Shopify New vs Returning Customers',
   description: 'Compare new vs returning customer orders and revenue over time',
   version: '1.0.0',

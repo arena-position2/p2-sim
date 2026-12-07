@@ -16,6 +16,7 @@ export const skyvernCreateWorkflowTool: ToolConfig<
   SkyvernCreateWorkflowResponse
 > = {
   id: 'skyvern_create_workflow',
+  effect: 'write',
   name: 'Skyvern Create Workflow',
   description: 'Create a new Skyvern browser automation workflow',
   version: '1.0.0',

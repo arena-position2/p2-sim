@@ -12,6 +12,7 @@ function clientIdFromMergedField(value: ArenaGetMeetingsParams['get-meetings-cli
 
 export const getMeetings: ToolConfig<ArenaGetMeetingsParams, ArenaGetMeetingsResponse> = {
   id: 'arena_get_meetings',
+  effect: 'read',
   name: 'Arena Get Meetings',
   description:
     'Get meetings for a client in Arena. Use basic mode to pick a client, or advanced mode to enter a client ID.',

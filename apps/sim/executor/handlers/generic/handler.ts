@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createLogger } from '@sim/logger'
+import { toStringOrNull } from '@sim/utils/coerce'
 import { toError } from '@sim/utils/errors'
 import { isPlainRecord } from '@sim/utils/object'
 import { adoptToolFailure } from '@/lib/core/errors/failure-log'
@@ -7,6 +8,7 @@ import { WORKSPACE_ID_CONDITION_KEY } from '@/lib/workspaces/is-admin-workspace'
 import { getBlock } from '@/blocks/index'
 import { isMcpTool } from '@/executor/constants'
 import type { BlockHandler, BlockNodeMetadata, ExecutionContext } from '@/executor/types'
+import { noticeDeprecatedModel } from '@/executor/utils/deprecated-model-notice'
 import { readStatusCode } from '@/executor/utils/errors'
 import { mayBeJsonText } from '@/executor/utils/json'
 import { prepareResolvedSecretProjectedInputs } from '@/executor/utils/resolved-secret-input-projection'
@@ -334,6 +336,8 @@ export class GenericBlockHandler implements BlockHandler {
       }
     }
 
+    noticeDeprecatedModel(ctx, simRunModel(block.config.tool, finalInputs))
+
     try {
       logger.info('GenericHandler: calling executeTool', {
         blockName,
@@ -433,4 +437,17 @@ export class GenericBlockHandler implements BlockHandler {
       throw error
     }
   }
+}
+
+/**
+ * The model a tool runs through Sim's own providers, or null. Other tools with a
+ * `model` input pass a vendor's model id to that vendor, so a matching catalog id
+ * there says nothing about a model Sim calls.
+ */
+function simRunModel(toolId: string | undefined, inputs: Record<string, unknown>): string | null {
+  if (toolId === 'llm_chat') return toStringOrNull(inputs.model)
+  if (toolId === 'guardrails_validate' && inputs.validationType === 'hallucination') {
+    return toStringOrNull(inputs.model)
+  }
+  return null
 }

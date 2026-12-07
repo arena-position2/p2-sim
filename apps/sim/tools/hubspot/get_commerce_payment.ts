@@ -12,6 +12,7 @@ export const hubspotGetCommercePaymentTool: ToolConfig<
   HubSpotGetCommercePaymentResponse
 > = {
   id: 'hubspot_get_commerce_payment',
+  effect: 'write',
   name: 'Get Commerce Payment from HubSpot',
   description: 'Retrieve a single commerce payment by ID from HubSpot CRM',
   version: '1.0.0',

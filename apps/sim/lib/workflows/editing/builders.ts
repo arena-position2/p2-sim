@@ -11,6 +11,7 @@ import {
   type WorkflowState,
   wouldCreateCycle,
 } from '@sim/workflow-types/workflow'
+import { isHosted } from '@/lib/core/config/env-flags'
 import { applyImageGeneratorDefaultPairing } from '@/lib/image-generation/block-model-config'
 import type { PermissionGroupConfig } from '@/lib/permission-groups/fields'
 import { resolveAvailableAgentDefaultModel } from '@/lib/permission-groups/model-access.server'
@@ -29,6 +30,8 @@ import { applyAgentToolUsageControlModes } from '@/lib/workflows/tool-input/usag
 import { hasTriggerCapability } from '@/lib/workflows/triggers/utils'
 import { getBlock } from '@/blocks/registry'
 import type { BlockConfig, SubBlockConfig, SubBlockType } from '@/blocks/types'
+import { offersAutoModel } from '@/blocks/utils'
+import { SIM_AUTO_MODEL_ID } from '@/providers/models'
 import { TRIGGER_RUNTIME_SUBBLOCK_IDS } from '@/triggers/constants'
 import type { EditWorkflowOperation, SkippedItem, ValidationError } from './types'
 import { logSkippedItem } from './types'
@@ -257,20 +260,9 @@ export function createBlockFromParams(
     })
   }
 
-  // Set up subBlocks from block configuration. Seed declared defaults the same
-  // way the canvas does (`prepareBlockState`) so Copilot-created Agent blocks
-  // get Model=`gpt-5` (and other defaultValue / value() fields) without the
-  // model having to pass them. Permission-denied model/operation defaults are
-  // left empty — same veto as the editor's isSeededValueAllowed path.
+  // Set up subBlocks from block configuration
   if (blockConfig) {
     const isSeededValueAllowed = createSeededValueGate(params.type, permissionConfig)
-    const isDeclaredDefaultAllowed = createSubBlockInputGate({
-      blockType: params.type,
-      permissionConfig,
-      blockId,
-      operationType: 'add',
-      skippedItems: skippedItems ?? [],
-    })
     const writtenValues: Record<string, unknown> = Object.fromEntries(
       Object.entries(blockState.subBlocks).map(([key, subBlock]: [string, any]) => [
         key,
@@ -283,23 +275,20 @@ export function createBlockFromParams(
           params.type === 'agent' && subBlock.id === 'model'
             ? resolveAvailableAgentDefaultModel(permissionConfig)
             : null
-        let value =
-          agentDefault ?? resolveSeededSubBlockValue(subBlock, writtenValues, isSeededValueAllowed)
-        if (value == null && subBlock.defaultValue !== undefined && !subBlock.hidden) {
-          let seedValue: unknown = structuredClone(subBlock.defaultValue)
-          if (
-            typeof seedValue === 'string' &&
-            seedValue !== '' &&
-            !isDeclaredDefaultAllowed(subBlock.id, seedValue)
-          ) {
-            seedValue = null
-          }
-          value = seedValue
-        }
+        // Only Auto is seeded: the executor already runs an empty model field on the declared default.
+        const autoDefault =
+          isHosted &&
+          offersAutoModel(subBlock) &&
+          isSeededValueAllowed(subBlock.id, SIM_AUTO_MODEL_ID)
+            ? SIM_AUTO_MODEL_ID
+            : null
         blockState.subBlocks[subBlock.id] = {
           id: subBlock.id,
           type: subBlock.type,
-          value,
+          value:
+            agentDefault ??
+            autoDefault ??
+            resolveSeededSubBlockValue(subBlock, writtenValues, isSeededValueAllowed),
         }
       } else {
         blockState.subBlocks[subBlock.id].type = subBlock.type

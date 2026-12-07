@@ -8,17 +8,15 @@ import {
   skill,
   userTableDefinitions,
   workflow,
-  workspaceFiles,
   workspaceResourceKey,
 } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { generateId } from '@sim/utils/id'
-import { compareStrings, slugify } from '@sim/utils/string'
+import { compareStrings, escapeLikePattern } from '@sim/utils/string'
 import type { ResourceKind } from '@sim/workflow-code'
 import { and, asc, eq, inArray, isNull, like, or } from 'drizzle-orm'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import type { DbOrTx, DbTransaction } from '@/lib/db/types'
-import { fileOwnerCondition } from '@/lib/workspace-files/ownership-query'
 
 /**
  * Persisted resource keys (`workspace_resource_key`): the only mapping between a workflow
@@ -71,7 +69,8 @@ type LiveResourceLoader = (
 /**
  * Reads the live resources among `ids` in one workspace: archived, deleted and foreign rows are
  * left out. Every kind is listed, so a new one fails to compile until it has a loader; `null`
- * marks a kind with no workspace table to check, whose keys never resolve.
+ * marks a kind with no workspace table to check, or one source names by something else (a file,
+ * by its path), whose keys never resolve.
  */
 const LIVE_RESOURCE_LOADERS: Record<ResourceKind, LiveResourceLoader | null> = {
   'knowledge-document': null,
@@ -144,21 +143,7 @@ const LIVE_RESOURCE_LOADERS: Record<ResourceKind, LiveResourceLoader | null> = {
       .select({ id: credential.id, name: credential.displayName, createdAt: credential.createdAt })
       .from(credential)
       .where(and(eq(credential.workspaceId, workspaceId), inArray(credential.id, ids))),
-  file: (executor, workspaceId, ids) =>
-    executor
-      .select({
-        id: workspaceFiles.id,
-        name: workspaceFiles.originalName,
-        createdAt: workspaceFiles.uploadedAt,
-      })
-      .from(workspaceFiles)
-      .where(
-        and(
-          fileOwnerCondition({ entityType: 'workspace', entityId: workspaceId }),
-          inArray(workspaceFiles.id, ids),
-          isNull(workspaceFiles.deletedAt)
-        )
-      ),
+  file: null,
   'file-folder': (executor, workspaceId, ids) =>
     executor
       .select({ id: folder.id, name: folder.name, createdAt: folder.createdAt })
@@ -203,12 +188,24 @@ function trimKey(value: string, maxLength: number): string {
 }
 
 /**
- * The key a resource is first offered: its name's slug, or the kind when the name has no slug
- * characters; prefixed with the kind when the slug starts with a digit, and cut to the key
- * length. Always matches the stored key format `^[a-z][a-z0-9_-]{0,63}$`.
+ * A name's key characters: lowercased, with every run of other characters one hyphen and no
+ * leading or trailing separator. Underscores stay, so a table named `daily_totals` is keyed
+ * `daily_totals`, the spelling its author will type.
+ */
+function keySlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+}
+
+/**
+ * The key a resource is first offered: its name's slug (underscores kept), or the kind when the
+ * name has no slug characters; prefixed with the kind when the slug starts with a digit, and cut
+ * to the key length. Always matches the stored key format `^[a-z][a-z0-9_-]{0,63}$`.
  */
 export function resourceKeyBase(kind: ResourceKind, name: string): string {
-  const slug = slugify(name)
+  const slug = keySlug(name)
   const base = slug === '' ? kind : /^[a-z]/.test(slug) ? slug : `${kind}-${slug}`
   return trimKey(base, MAX_KEY_LENGTH)
 }
@@ -309,7 +306,11 @@ async function readTakenKeys(
       and(
         eq(workspaceResourceKey.workspaceId, workspaceId),
         eq(workspaceResourceKey.kind, kind),
-        or(...prefixes.map((prefix) => like(workspaceResourceKey.key, `${prefix}%`)))
+        or(
+          ...prefixes.map((prefix) =>
+            like(workspaceResourceKey.key, `${escapeLikePattern(prefix)}%`)
+          )
+        )
       )
     )
   return new Set(rows.map((row) => row.key))

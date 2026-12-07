@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Modal, ModalClose, ModalContent, ModalTitle } from '@sim/emcn'
+import { Modal, ModalClose, ModalContent } from '@sim/emcn'
 import { ExternalLink, X } from 'lucide-react'
 import type { KnowledgeResultChunk } from '@/app/(interfaces)/chat/components/message/message'
 
@@ -36,11 +36,14 @@ export function KnowledgeResultsModal({
 
   return (
     <Modal open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <ModalContent className='deployed-chat max-h-[85vh] max-w-2xl bg-[var(--color-ds-surface-raised)] text-[var(--color-ds-text-primary)]'>
+      <ModalContent
+        srTitle={documentName}
+        className='deployed-chat max-h-[85vh] max-w-2xl bg-[var(--color-ds-surface-raised)] text-[var(--color-ds-text-primary)]'
+      >
         <div className='flex min-w-0 shrink-0 items-center justify-between gap-2 border-[var(--color-ds-border-default)] border-b px-4 pt-4 pb-3'>
-          <ModalTitle className='min-w-0 font-semibold text-[var(--color-ds-text-primary)] text-lg'>
+          <h2 className='min-w-0 font-semibold text-[var(--color-ds-text-primary)] text-lg'>
             {documentName}
-          </ModalTitle>
+          </h2>
           <div className='flex shrink-0 items-center gap-2'>
             {viewInKbUrl && (
               <a

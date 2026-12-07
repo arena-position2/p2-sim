@@ -2,7 +2,8 @@ import type { ToolConfig } from '@/tools/types'
 import type { GetFileParams, GetFileResponse } from './types'
 
 export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
-  id: 'get_file',
+  id: 'figma_get_file',
+  effect: 'read',
   name: 'Get Figma File',
   description: 'Retrieve a Figma file and its contents',
   version: '1.0.0',

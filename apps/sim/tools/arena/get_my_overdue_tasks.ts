@@ -9,6 +9,7 @@ export const getMyOverdueTasks: ToolConfig<
   ArenaGetMyOverdueTasksResponse
 > = {
   id: 'arena_get_my_overdue_tasks',
+  effect: 'read',
   name: 'Arena Get My Overdue Tasks',
   description: 'Get the current user’s overdue tasks from Arena.',
   version: '1.0.0',

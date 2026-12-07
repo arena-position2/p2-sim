@@ -13,6 +13,7 @@ export const hubspotListObjectsTool: ToolConfig<
   HubSpotListObjectsResponse
 > = {
   id: 'hubspot_list_objects',
+  effect: 'write',
   name: 'List CRM Objects from HubSpot',
   description:
     'Retrieve a page of CRM objects by type (e.g. appointments, tickets). Control fields via properties param.',

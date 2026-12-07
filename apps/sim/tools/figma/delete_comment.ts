@@ -2,7 +2,8 @@ import type { ToolConfig } from '@/tools/types'
 import type { DeleteCommentParams, DeleteCommentResponse } from './types'
 
 export const deleteCommentTool: ToolConfig<DeleteCommentParams, DeleteCommentResponse> = {
-  id: 'delete_comment',
+  id: 'figma_delete_comment',
+  effect: 'write',
   name: 'Delete Figma Comment',
   description: 'Delete a comment from a Figma file',
   version: '1.0.0',

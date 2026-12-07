@@ -3,6 +3,7 @@ import type { UnipileGetChatParams, UnipileGetChatToolResponse } from '@/tools/u
 
 export const unipileGetChatTool: ToolConfig<UnipileGetChatParams, UnipileGetChatToolResponse> = {
   id: 'unipile_get_chat',
+  effect: 'write',
   name: 'Unipile Get Chat',
   description:
     'Retrieves a chat by id (`GET /api/v1/chats/{chat_id}`). Uses server `UNIPILE_API_KEY`.',

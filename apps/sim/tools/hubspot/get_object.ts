@@ -10,6 +10,7 @@ const logger = createLogger('HubSpotGetObject')
  */
 export const hubspotGetObjectTool: ToolConfig<HubSpotGetObjectParams, HubSpotGetObjectResponse> = {
   id: 'hubspot_get_object',
+  effect: 'write',
   name: 'Get CRM Object from HubSpot',
   description:
     'Retrieve a single CRM object by type and ID (e.g. appointment, course 0-410, deal 0-3, discount, custom object)',

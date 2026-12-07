@@ -8,6 +8,10 @@ export type EmailSubjectType =
   | 'forget-password'
   | 'reset-password'
   | 'existing-account'
+  | 'two-factor-enabled'
+  | 'two-factor-changed'
+  | 'two-factor-disabled'
+  | 'two-factor-reset'
   | 'invitation'
   | 'enterprise-owner-invitation'
   | 'batch-invitation'
@@ -16,12 +20,16 @@ export type EmailSubjectType =
   | 'permission-access-request-decided'
   | 'enterprise-subscription'
   | 'usage-threshold'
+  | 'trial-usage-threshold'
+  | 'trial-credits-exhausted'
   | 'free-tier-upgrade'
   | 'payment-failed'
   | 'credit-purchase'
   | 'abandoned-checkout'
   | 'free-tier-exhausted'
   | 'schedule-disabled'
+  | 'trigger-disabled'
+  | 'deprecated-model'
   | 'subprocessor-change'
   | 'onboarding-followup'
   | 'welcome'
@@ -45,6 +53,14 @@ export function getEmailSubject(type: EmailSubjectType): string {
       return `Reset your Sim password`
     case 'existing-account':
       return `Sign-up attempt with your Sim email`
+    case 'two-factor-enabled':
+      return `Two-factor authentication turned on for your Sim account`
+    case 'two-factor-changed':
+      return `Your Sim authenticator app was changed`
+    case 'two-factor-disabled':
+      return `Two-factor authentication turned off for your Sim account`
+    case 'two-factor-reset':
+      return `Two-factor authentication reset on your Sim account`
     case 'invitation':
       return `You've been invited to join a team on Sim`
     case 'enterprise-owner-invitation':
@@ -61,6 +77,10 @@ export function getEmailSubject(type: EmailSubjectType): string {
       return `Your Enterprise Plan is now active on Sim`
     case 'usage-threshold':
       return `You're nearing your monthly budget on Sim`
+    case 'trial-usage-threshold':
+      return `You're at 80% of your trial credits on Sim`
+    case 'trial-credits-exhausted':
+      return `You've used your trial credits on Sim`
     case 'free-tier-upgrade':
       return `You're at 80% of your free credits on Sim`
     case 'payment-failed':
@@ -73,6 +93,10 @@ export function getEmailSubject(type: EmailSubjectType): string {
       return `You've run out of free credits on Sim`
     case 'schedule-disabled':
       return `A schedule was turned off on Sim`
+    case 'trigger-disabled':
+      return `A trigger was turned off on Sim`
+    case 'deprecated-model':
+      return `A workflow uses a retired model on Sim`
     case 'subprocessor-change':
       return `Upcoming change to Sim sub-processors`
     case 'onboarding-followup':
@@ -96,8 +120,19 @@ export function getLimitEmailSubject(reason: UpgradeReason, kind: 'warning' | 'r
 }
 
 /** The plan's display name is resolved at send time; it carries tier qualifiers. */
-export function getPlanWelcomeSubject(planDisplayName: string): string {
-  return `Your ${planDisplayName} plan is now active on Sim`
+export function getPlanWelcomeSubject(planDisplayName: string, isTrial = false): string {
+  return isTrial
+    ? `Your ${planDisplayName} free trial has started on Sim`
+    : `Your ${planDisplayName} plan is now active on Sim`
+}
+
+/** Names the date so the reminder reads as a deadline in the inbox. */
+export function getTrialEndingSubject(planDisplayName: string, endsOn: string): string {
+  return `Your ${planDisplayName} free trial ends ${endsOn}`
+}
+
+export function getPlanEndedSubject(planDisplayName: string): string {
+  return `Your ${planDisplayName} plan has ended on Sim`
 }
 
 /** Echoes the sender's own subject line so the reply threads correctly. */
@@ -110,6 +145,21 @@ export function getRequestConfirmationSubject(userSubject: string, requestType?:
 /** Names the resource being unlocked rather than the brand — that is what the recipient opened. */
 export function getOtpSubject(resourceLabel: string): string {
   return `Verification code for ${resourceLabel}`
+}
+
+/**
+ * Names only the organization and the integration. The requesting workflow's name is chosen by
+ * whoever built the workflow, so it never appears in a subject line, where it could pose as a
+ * message from someone else; the body shows it, cleaned and shortened.
+ */
+export function getCredentialGroupConnectionRequestSubject(input: {
+  organizationName: string
+  providerName: string
+  /** A repeat request for a connection the person was already asked for. */
+  reminder?: boolean
+}): string {
+  const subject = `${input.organizationName} asked you to connect ${input.providerName}`
+  return input.reminder ? `Reminder: ${subject}` : subject
 }
 
 /**

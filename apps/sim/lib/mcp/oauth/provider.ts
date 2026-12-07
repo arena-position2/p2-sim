@@ -15,8 +15,11 @@ import { generateId } from '@sim/utils/id'
 import { eq } from 'drizzle-orm'
 import { resourceScopeFromOwner } from '@/lib/core/resource-scope'
 import { decryptSecret } from '@/lib/core/security/encryption'
-import { getBaseUrl } from '@/lib/core/utils/urls'
 import { MANAGED_MCP_CONNECTORS } from '@/lib/credential-groups/managed-mcp-connectors'
+import {
+  getMcpOauthClientMetadataUrl,
+  getMcpOauthRedirectUrl,
+} from '@/lib/mcp/oauth/client-metadata'
 import { getSharedHubSpotMcpClient, getSharedZoomMcpClient } from '@/lib/mcp/oauth/shared-clients'
 import {
   clearClient,
@@ -72,6 +75,8 @@ export function withPinnedIssuer(
 
 interface SimMcpOauthProviderInit {
   row: McpOauthRow
+  /** The MCP server being authorized; decides whether Sim offers its metadata document. */
+  serverUrl: string
   scope?: string
   /**
    * Optional user-supplied client credentials. When provided, the SDK skips
@@ -96,12 +101,20 @@ class McpOauthGrantPreservedError extends Error {
 
 export class SimMcpOauthProvider implements OAuthClientProvider {
   private row: McpOauthRow
+  private readonly serverUrl: string
   private readonly scope?: string
   private readonly preregistered?: PreregisteredClient
   private readonly preserveGrant: boolean
 
-  constructor({ row, scope, preregistered, preserveGrant = false }: SimMcpOauthProviderInit) {
+  constructor({
+    row,
+    serverUrl,
+    scope,
+    preregistered,
+    preserveGrant = false,
+  }: SimMcpOauthProviderInit) {
     this.row = row
+    this.serverUrl = serverUrl
     this.scope = preregistered?.scope ?? scope
     this.preregistered = preregistered
     this.preserveGrant = preserveGrant
@@ -117,7 +130,16 @@ export class SimMcpOauthProvider implements OAuthClientProvider {
   }
 
   get redirectUrl(): string {
-    return `${getBaseUrl().replace(/\/$/, '')}/api/mcp/oauth/callback`
+    return getMcpOauthRedirectUrl()
+  }
+
+  /**
+   * Offered as the `client_id` when the authorization server accepts Client ID Metadata
+   * Documents. The SDK prefers it to dynamic registration and never reaches it while a
+   * pre-registered client or a stored registration is present.
+   */
+  get clientMetadataUrl(): string | undefined {
+    return getMcpOauthClientMetadataUrl(this.serverUrl)
   }
 
   get clientMetadata(): OAuthClientMetadata {

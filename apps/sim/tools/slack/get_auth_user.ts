@@ -12,6 +12,7 @@ import type { ToolConfig } from '@/tools/types'
  */
 export const slackGetAuthUserTool: ToolConfig<SlackGetAuthUserParams, SlackGetAuthUserResponse> = {
   id: 'slack_get_auth_user',
+  effect: 'write',
   name: 'Slack Get Auth User',
   description:
     'Identify the token owner via Slack auth.test. Returns the user ID, username, team, team ID, and workspace URL of whoever the token belongs to. No user ID input required.',

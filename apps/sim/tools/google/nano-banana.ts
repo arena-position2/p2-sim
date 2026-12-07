@@ -32,6 +32,7 @@ function isToolResponse(value: unknown): value is ToolResponse {
 
 const nanoBananaTool: ToolConfig<NanoBananaParams> = {
   id: 'google_nano_banana',
+  effect: 'write',
   name: 'Google Nano Banana',
   description: "Generate images using Google's Gemini Native Image (Nano Banana) model",
   version: '1.0.0',

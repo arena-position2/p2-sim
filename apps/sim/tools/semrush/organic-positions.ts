@@ -14,6 +14,7 @@ export const semrushOrganicPositionsTool: ToolConfig<
   SemrushOrganicPositionsResponse
 > = {
   id: 'semrush_organic_positions',
+  effect: 'write',
   name: 'Semrush Organic Positions Report',
   description:
     'Get Position Tracking organic positions report for a campaign: keywords, rankings per URL, position changes over time. Requires a Semrush API key configured on the block.',

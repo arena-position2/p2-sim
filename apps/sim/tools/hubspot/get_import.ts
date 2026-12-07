@@ -9,6 +9,7 @@ const logger = createLogger('HubSpotGetImport')
  */
 export const hubspotGetImportTool: ToolConfig<HubSpotGetImportParams, HubSpotGetImportResponse> = {
   id: 'hubspot_get_import',
+  effect: 'read',
   name: 'Get Import from HubSpot',
   description: 'Get information on a single CRM import by ID',
   version: '1.0.0',

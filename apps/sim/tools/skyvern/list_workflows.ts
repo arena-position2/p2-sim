@@ -15,6 +15,7 @@ export const skyvernListWorkflowsTool: ToolConfig<
   SkyvernListWorkflowsResponse
 > = {
   id: 'skyvern_list_workflows',
+  effect: 'write',
   name: 'Skyvern List Workflows',
   description: 'List Skyvern workflows for the organization',
   version: '1.0.0',

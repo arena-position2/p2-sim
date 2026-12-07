@@ -101,6 +101,7 @@ export interface ImagenResponse {
 
 export const imagenTool: ToolConfig = {
   id: 'google_imagen',
+  effect: 'write',
   name: 'Google Imagen',
   description: "Generate images using Google's Imagen models",
   version: '1.0.0',

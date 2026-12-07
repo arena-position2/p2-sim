@@ -1,8 +1,9 @@
-import { stripVersionSuffix } from '@sim/utils/string'
 import type { StoredTool } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/components/sub-block/components/tool-input/types'
+import { isCoreAgentToolBlock } from '@/blocks/agent-tools'
 import type { BlockConfig } from '@/blocks/types'
-import { AGENT_TOOL_BLOCK_TYPES } from '@/blocks/utils'
+import { AGENT_TOOL_BLOCK_TYPES, resolveModelProviderId } from '@/blocks/utils'
 import { START_FILES_REF } from '@/executor/constants'
+import { supportsToolUsageControl } from '@/providers/models'
 
 interface AgentToolParamSeed {
   id: string
@@ -14,24 +15,6 @@ interface AgentToolParamSeed {
 
 /** Agent tools whose LLM-facing params should not be locked by block UI defaults on add. */
 const AGENT_TOOLS_SKIP_LLM_DEFAULT_SEEDING = new Set(['image_generator_v2'])
-
-/**
- * Core blocks the agent tool picker offers even though they are not
- * `category: 'tools'`. Stored as BASE types and matched after stripping the
- * `_vN` suffix, so a new version never has to be re-listed here.
- */
-const CORE_AGENT_TOOL_TYPES = new Set([
-  'api',
-  'webhook_request',
-  'workflow',
-  'workflow_input',
-  'knowledge',
-  'function',
-  'table',
-  'file',
-  'image_generator',
-  'chart_generator',
-])
 
 /**
  * Builds initial StoredTool.params when a block is added to the Agent tool picker.
@@ -97,14 +80,6 @@ export function isAgentToolBlock(
 }
 
 /**
- * Checks whether a block is one of the platform's core agent tools, which the
- * picker lists under "Built-in Tools" rather than "Integrations".
- */
-export function isCoreAgentToolBlock(block: Pick<BlockConfig, 'type'>): boolean {
-  return CORE_AGENT_TOOL_TYPES.has(stripVersionSuffix(block.type))
-}
-
-/**
  * Checks if an MCP tool is already selected.
  */
 export function isMcpToolAlreadySelected(selectedTools: StoredTool[], mcpToolId: string): boolean {
@@ -133,4 +108,14 @@ export function isWorkflowAlreadySelected(
   return selectedTools.some(
     (tool) => tool.type === 'workflow_input' && tool.params?.workflowId === workflowId
   )
+}
+
+/**
+ * Whether the tool picker offers the per-tool usage control (auto, force, none) for the
+ * block's model. Sim Chat always does; any other block asks its model's provider.
+ */
+export function supportsToolUsageControlForModel(blockType: string, model: string): boolean {
+  if (blockType === 'mothership') return true
+  if (!model) return false
+  return supportsToolUsageControl(resolveModelProviderId(model))
 }

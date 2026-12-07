@@ -93,6 +93,7 @@ describe('deployment-owned workbench tooling', () => {
       SIM_API_KEY: expect.stringMatching(/^mothership-sandbox:[0-9a-f-]{36}$/),
       SIM_WORKSPACE: 'workspace',
       SIM_ENDPOINT: 'https://sim.test/api/mothership/sandbox/owned-token',
+      SIM_CLI_HOST: 'mothership',
     })
   })
 
@@ -107,11 +108,11 @@ describe('deployment-owned workbench tooling', () => {
   it('exposes the owner entitlements computed for this execution to the workbench CLI', async () => {
     read.mockResolvedValue('bundle')
     entitlements
-      .mockResolvedValueOnce(['dashboards', 'workflow-code'])
+      .mockResolvedValueOnce(['dashboards', 'tests'])
       .mockResolvedValueOnce(['dashboards'])
     const first = await buildMothershipSandboxSession(request)
     const second = await buildMothershipSandboxSession(request)
-    expect(first.envs).toMatchObject({ SIM_ENTITLEMENTS: 'dashboards,workflow-code' })
+    expect(first.envs).toMatchObject({ SIM_ENTITLEMENTS: 'dashboards,tests' })
     expect(second.envs).toMatchObject({ SIM_ENTITLEMENTS: 'dashboards' })
     expect(entitlements).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -128,7 +129,7 @@ describe('deployment-owned workbench tooling', () => {
 
   it('scopes organization chat entitlements to the organization', async () => {
     read.mockResolvedValue('bundle')
-    entitlements.mockResolvedValue(['workflow-code'])
+    entitlements.mockResolvedValue(['dashboards'])
     const session = await buildMothershipSandboxSession({
       sessionKey: 'chat',
       organizationId: 'org',
@@ -140,7 +141,7 @@ describe('deployment-owned workbench tooling', () => {
     })
     expect(session.envs).toMatchObject({
       SIM_ORGANIZATION_ID: 'org',
-      SIM_ENTITLEMENTS: 'workflow-code',
+      SIM_ENTITLEMENTS: 'dashboards',
     })
     expect(entitlements.mock.calls[0][0]).toMatchObject({
       principal: { organizationId: 'org', delegationId: 'run', audience: 'sim:workspaces' },

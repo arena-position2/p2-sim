@@ -9,6 +9,7 @@ export const addCommentTaskNumber: ToolConfig<
   ArenaCommentsByTaskNumberResponse
 > = {
   id: 'arena_comments_task_number',
+  effect: 'write',
   name: 'Arena Add Comment (by task number)',
   description:
     'Add a comment to an Arena task using its task number and the updated comment API. Task number is usually set on the block; you supply comment text and optional To/CC.',

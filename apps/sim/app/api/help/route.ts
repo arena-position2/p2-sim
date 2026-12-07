@@ -1,7 +1,7 @@
-import { createLogger } from '@sim/logger'
+import { createLogger, getRequestContext } from '@sim/logger'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getRequestConfirmationSubject, renderHelpConfirmationEmail } from '@/components/emails'
-import { helpFormBodySchema } from '@/lib/api/contracts/common'
+import { helpFormBodySchema, helpReportPageSchema } from '@/lib/api/contracts/common'
 import { validationErrorResponse } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import {
@@ -47,6 +47,7 @@ export const POST = withRouteHandler(async (req: NextRequest) => {
     const workflowId = formData.get('workflowId') as string | null
     const workspaceId = formData.get('workspaceId') as string
     const userAgent = formData.get('userAgent') as string | null
+    const page = helpReportPageSchema.safeParse(formData.get('page')).data
 
     logger.info('Processing help request', {
       type,
@@ -84,12 +85,16 @@ export const POST = withRouteHandler(async (req: NextRequest) => {
     }
 
     const userId = session.user.id
+    const client = getRequestContext()?.client
+    const app = client ? [client.surface, client.version].filter(Boolean).join(' ') : 'N/A'
     let emailText = `
 Type: ${type}
 From: ${email}
 User ID: ${userId}
 Workspace ID: ${workspaceId ?? 'N/A'}
 Workflow ID: ${workflowId ?? 'N/A'}
+Page: ${page ?? 'N/A'}
+App: ${app}
 Browser: ${userAgent ?? 'N/A'}
 
 ${message}

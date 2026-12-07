@@ -4,6 +4,7 @@ import { AgentIcon } from '@/components/icons'
 import { normalizeReferenceFileParams } from '@/lib/image-generation/reference-files'
 import { normalizeFallbackModels } from '@/lib/workflows/blocks/fallback-models'
 import { getModelFallbackSubBlock, MODEL_FALLBACK_INPUTS } from '@/blocks/model-fallbacks'
+import { MODEL_PROVIDER_ACCESS_IDS } from '@/blocks/model-provider-access'
 import type { BlockConfig } from '@/blocks/types'
 import { AuthMode, IntegrationType } from '@/blocks/types'
 import {
@@ -11,10 +12,11 @@ import {
   getAgentModelOptions,
   getModelCapabilityCondition,
   getProviderCredentialSubBlocks,
-  getSerializedModelProviderId,
   RESPONSE_FORMAT_WAND_CONFIG,
+  resolveModelProviderId,
 } from '@/blocks/utils'
 import { START_FILES_REF } from '@/executor/constants'
+import { DEFAULT_BLOCK_MODEL } from '@/providers/default-model'
 import {
   getBaseModelProviders,
   getEvaluationModels,
@@ -27,15 +29,12 @@ import {
   getReasoningEffortValuesForModel,
   getThinkingLevelsForModel,
   getVerbosityValuesForModel,
-  isAutoModel,
   supportsTemperature,
 } from '@/providers/models'
 
 const logger = createLogger('AgentBlock')
 const MODELS_WITHOUT_AGENT_TOOLS = ['gpt-4o-search-preview'] as const
 
-/** Model the agent block falls back to when `model` is unset or the auto pseudo-model. */
-const AGENT_FALLBACK_MODEL = 'gpt-5'
 const MODELS_WITH_REASONING_EFFORT = getModelsWithReasoningEffort()
 const MODELS_WITH_VERBOSITY = getModelsWithVerbosity()
 const MODELS_WITH_THINKING = getModelsWithThinking()
@@ -133,8 +132,7 @@ Return ONLY the JSON array.`,
       type: 'combobox',
       placeholder: 'Type or select a model...',
       required: true,
-      defaultValue: 'gpt-5',
-      searchable: true,
+      defaultValue: DEFAULT_BLOCK_MODEL,
       options: getAgentModelOptions,
       commandSearchable: true,
     },
@@ -425,21 +423,9 @@ Return ONLY the JSON array.`,
     },
   ],
   tools: {
-    access: [
-      'openai_chat',
-      'anthropic_chat',
-      'google_chat',
-      'xai_chat',
-      'deepseek_chat',
-      'deepseek_reasoner',
-    ],
+    access: [...MODEL_PROVIDER_ACCESS_IDS],
     config: {
-      tool: (params: Record<string, any>) => {
-        const model = params.model || AGENT_FALLBACK_MODEL
-        // sim-auto has no provider of its own until the pool resolves it at execution time.
-        const lookupModel = isAutoModel(model) ? AGENT_FALLBACK_MODEL : model
-        return getSerializedModelProviderId(lookupModel, AGENT_FALLBACK_MODEL)
-      },
+      tool: (params: Record<string, any>) => resolveModelProviderId(params.model),
       params: (params: Record<string, any>) => {
         const normalizedFiles = normalizeReferenceFileParams(params.files)
         const withFiles = normalizedFiles ? { ...params, files: normalizedFiles } : params

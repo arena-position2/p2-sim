@@ -143,6 +143,7 @@ function prepareRequest(params: SpyfuRequestParams): PreparedSpyfuRequest {
 
 export const spyfuRequestTool: ToolConfig<SpyfuRequestParams, SpyfuResponse> = {
   id: 'spyfu_request',
+  effect: 'write',
   name: 'SpyFu API',
   description: 'Call any SpyFu REST endpoint for domain, keyword, ranking, or account insights.',
   version: '1.0.0',

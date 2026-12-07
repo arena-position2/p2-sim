@@ -271,7 +271,6 @@ export const FigmaBlock: BlockConfig = {
   tools: {
     access: [
       'figma_create',
-      'figma_convert',
       'figma_to_html_ai',
       'figma_get_comments',
       'figma_post_comment',

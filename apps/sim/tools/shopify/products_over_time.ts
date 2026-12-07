@@ -29,6 +29,7 @@ export const shopifyProductsOverTimeTool: ToolConfig<
   ShopifyProductsOverTimeResponse
 > = {
   id: 'shopify_products_over_time',
+  effect: 'write',
   name: 'Shopify Products Over Time',
   description: 'Get product creation counts over time periods (day/week/month)',
   version: '1.0.0',
