@@ -16,29 +16,6 @@ export function readArenaThemeQuery(): ThemeSetting | null {
 }
 
 /**
- * Runs before the chat bundle hydrates, including the route `loading.tsx` shell.
- * Reads `?theme=` and paints `html` so the loader matches Arena on first paint.
- */
-export const ARENA_QUERY_THEME_BOOT_SCRIPT = `(function(){try{var theme=new URLSearchParams(location.search).get('theme');if(theme!=='light'&&theme!=='dark'&&theme!=='system')return;var resolved=theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):theme;var root=document.documentElement;root.classList.remove('light','dark');root.classList.add(resolved);root.style.colorScheme=resolved;if(localStorage.getItem('sim-theme')!==theme)localStorage.setItem('sim-theme',theme);}catch(e){}})();`
-
-/** Apply `?theme=` to the document immediately. No-op when the param is absent. */
-export function applyArenaQueryTheme(): void {
-  const theme = readArenaThemeQuery()
-  if (!theme) return
-  const resolved =
-    theme === 'system'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light'
-      : theme
-  const root = document.documentElement
-  root.classList.remove('light', 'dark')
-  root.classList.add(resolved)
-  root.style.colorScheme = resolved
-  syncThemeToNextThemes(theme)
-}
-
-/**
  * Updates the theme by writing the account-synced `sim-theme` key and
  * dispatching a storage event so the document ThemeProvider applies it. User
  * settings load and save go through this path from the database.

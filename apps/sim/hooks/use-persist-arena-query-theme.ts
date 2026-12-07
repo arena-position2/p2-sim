@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useSession } from '@/lib/auth/client'
-import { applyArenaQueryTheme, readArenaThemeQuery } from '@/lib/core/utils/theme'
+import { readArenaThemeQuery, syncThemeToNextThemes } from '@/lib/core/utils/theme'
 import { useGeneralSettings, useUpdateGeneralSetting } from '@/hooks/queries/general-settings'
 
 /**
@@ -16,8 +16,9 @@ export function usePersistArenaQueryTheme() {
   const updateSetting = useUpdateGeneralSetting()
   const started = useRef(false)
 
-  useLayoutEffect(() => {
-    applyArenaQueryTheme()
+  useEffect(() => {
+    if (!queryTheme) return
+    syncThemeToNextThemes(queryTheme)
   }, [queryTheme])
 
   useEffect(() => {

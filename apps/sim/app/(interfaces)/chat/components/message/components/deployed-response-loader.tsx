@@ -1,36 +1,40 @@
 'use client'
 
+import { useSyncExternalStore } from 'react'
 import { cn } from '@sim/emcn'
 import circlePatternLoader from '@/app/(interfaces)/chat/components/message/components/circle-pattern-loader.gif'
 import circlePatternLoaderWhite from '@/app/(interfaces)/chat/components/message/components/circle-pattern-loader-white.gif'
 import { DEPLOYED_CHAT_TEXT_MUTED } from '@/app/(interfaces)/chat/constants'
 
 /**
- * `html.dark` selects the GIF. Tailwind `dark:` loses to `hidden` under the
- * `:where()` variant, so the swap is a plain stylesheet keyed off that class.
- * The route loading shell sets the class from `?theme=` before this paints.
+ * Dark chat styles come from `html.dark`. Tailwind `dark:` does not swap this
+ * GIF reliably here — the custom variant uses `:where()`, so `hidden` wins over
+ * `dark:block` and the colored file stays the one that is shown. Read the same
+ * class next-themes writes, and point `src` at the white GIF.
  */
-const LOADER_THEME_CSS = `.deployed-loader-dark{display:none}html.dark .deployed-loader-light{display:none}html.dark .deployed-loader-dark{display:block}`
+function subscribeToThemeClass(onStoreChange: () => void) {
+  const root = document.documentElement
+  const observer = new MutationObserver(onStoreChange)
+  observer.observe(root, { attributes: true, attributeFilter: ['class'] })
+  return () => observer.disconnect()
+}
+
+function isDarkTheme() {
+  return document.documentElement.classList.contains('dark')
+}
 
 function LoaderGif({ size, alt }: { size: number; alt: string }) {
+  const isDark = useSyncExternalStore(subscribeToThemeClass, isDarkTheme, () => false)
+  const source = isDark ? circlePatternLoaderWhite : circlePatternLoader
+
   return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: LOADER_THEME_CSS }} />
-      <img
-        src={circlePatternLoader.src}
-        alt={alt}
-        width={size}
-        height={size}
-        className='deployed-loader-light mix-blend-multiply'
-      />
-      <img
-        src={circlePatternLoaderWhite.src}
-        alt=''
-        width={size}
-        height={size}
-        className='deployed-loader-dark'
-      />
-    </>
+    <img
+      src={source.src}
+      alt={alt}
+      width={size}
+      height={size}
+      className={isDark ? undefined : 'mix-blend-multiply'}
+    />
   )
 }
 
