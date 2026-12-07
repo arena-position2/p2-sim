@@ -16,7 +16,7 @@ import { NextResponse } from 'next/server'
 import {
   resolveBillingAttributionForPayerUser,
   toBillingContext,
-} from '@/lib/billing/core/billing-attribution'
+} from '@/lib/billing/core/attribution'
 import { recordUsage, stableEventKey } from '@/lib/billing/core/usage-log'
 import { checkAndBillPayerOverageThreshold } from '@/lib/billing/threshold-billing'
 import { isAdCreativeAgentUrl } from '@/lib/chat/ad-agent-redirect'
@@ -27,6 +27,12 @@ import { acquireAdvisoryXactLock } from '@/lib/db/advisory-locks'
 import { getFalApiKey } from '@/lib/media/falai'
 import { checkInternalApiKey, createUnauthorizedResponse } from '@/lib/mothership/request/http'
 import { FALAI_HOSTED_KEY_MARKUP_MULTIPLIER, getFalAICostMetadata } from '@/lib/tools/falai-pricing'
+import {
+  claimExecutionId,
+  type ExecutionIdClaim,
+  hasDurableExecutionOwner,
+  releaseExecutionIdClaim,
+} from '@/lib/workflows/executor/execution-id-claim'
 
 const logger = createLogger('AdAgentUsageAPI')
 
@@ -67,12 +73,12 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
  * so Arena Usage rolls Ad Gen under By Agent (Ad Gen only; other agents unchanged).
  * Auth is `x-api-key: INTERNAL_API_SECRET`.
  *
- * Follows the workflow completion path: one execution row and its ledger row are
- * written together, `cost_total` is set to the ledger sum for that execution, and
- * the payer's overage threshold is checked afterwards. Each image is a new
- * execution, so a user's total grows by one row per image. A repeated request id
- * adds no second charge, and fills in the ledger row when only the execution row
- * exists.
+ * Follows the workflow run path: the execution id is reserved in `idempotency_key`
+ * first, one execution row and its ledger row are written together, `cost_total` is
+ * set to the ledger sum for that execution, and the payer's overage threshold is
+ * checked afterwards. Each image is a new execution, so a user's total grows by one
+ * row per image. A repeated request id adds no second charge, and fills in the
+ * reservation and the ledger row when only the execution row exists.
  */
 export const POST = withRouteHandler(async (request: NextRequest) => {
   const auth = checkInternalApiKey(request)
@@ -120,11 +126,14 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     return NextResponse.json({ error: 'Fal pricing is not configured.' }, { status: 500 })
   }
 
+  const executionId = `ad-agent:${requestId}`
+  let executionIdClaim: ExecutionIdClaim | null = null
+  let executionRecorded = false
+
   try {
     const pricing = await getFalAICostMetadata({ apiKey, endpointId, requestId })
     const rawCost = pricing.costDollars
     const cost = rawCost * FALAI_HOSTED_KEY_MARKUP_MULTIPLIER
-    const executionId = `ad-agent:${requestId}`
     const now = new Date()
 
     // Workspace usage needs an explicit payer: bill the person's own organization
@@ -138,6 +147,12 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       })
     )
     const executionActor = { actorUserId: person.id, actorType: 'user' as const }
+
+    // The first write of the run, as in workflow execution: reserve the execution id
+    // in idempotency_key, where it stays as a tombstone once the run row is saved. A
+    // null claim means this Fal request was reported before. That repeat carries on,
+    // because the writes below add no second charge and fill in a missing ledger row.
+    executionIdClaim = await claimExecutionId(executionId)
 
     const stateSnapshotId = await ensureAdAgentSnapshot(attribution.workflowId)
 
@@ -233,6 +248,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
         .set({ costTotal: ledger?.total ?? cost.toString() })
         .where(eq(workflowExecutionLogs.executionId, executionId))
     })
+    executionRecorded = true
 
     // The organization step every other usage writer runs after its ledger write.
     // The charge is already committed, so a settlement failure is logged and the
@@ -265,8 +281,32 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       { error: getErrorMessage(error, 'Failed to record usage') },
       { status: 500 }
     )
+  } finally {
+    if (executionIdClaim && !executionRecorded) {
+      await releaseUnrecordedExecutionIdClaim(executionIdClaim, executionId)
+    }
   }
 })
+
+/**
+ * Drops a reservation whose run row was never saved, so idempotency_key only lists
+ * execution ids that were used and a retry can reserve the id again. The reservation
+ * is kept when the run row exists, or when that cannot be checked.
+ */
+async function releaseUnrecordedExecutionIdClaim(
+  claim: ExecutionIdClaim,
+  executionId: string
+): Promise<void> {
+  try {
+    if (await hasDurableExecutionOwner(executionId)) return
+    await releaseExecutionIdClaim(claim)
+  } catch (error) {
+    logger.warn('Failed to release unused ad-agent execution ID claim', {
+      executionId,
+      error: getErrorMessage(error),
+    })
+  }
+}
 
 async function resolveAdAgentAttribution(
   bodyWorkspaceId: string,
