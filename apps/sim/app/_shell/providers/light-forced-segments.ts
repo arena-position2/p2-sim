@@ -42,10 +42,14 @@ export const SIM_THEME_STORAGE_KEY = 'sim-theme'
 
 /**
  * Blocking script that applies the stored (or forced-light) theme class before
- * paint. Lives in the root layout so the client ThemeProvider never has to
- * emit a `<script>` into the React tree.
+ * paint. A `?theme=` on a workspace or chat URL is written to `sim-theme`
+ * before next-themes reads it, so the saved light theme cannot flash over
+ * Arena's dark (or the reverse) while settings catch up. Lives in the root
+ * layout so the client ThemeProvider never has to emit a `<script>` into the
+ * React tree.
  */
 export function themeFoucScriptSource(): string {
   const forceLight = ['', ...LANDING_ROUTES, ...NON_LANDING_LIGHT_SEGMENTS]
-  return `(function(){try{var forceLight=${JSON.stringify(forceLight)};var first=(location.pathname.split("/")[1]||"");var theme="light";if(forceLight.indexOf(first)===-1){var q=new URLSearchParams(location.search).get("theme");if(q==="dark"||q==="light")theme=q;else if(q==="system")theme=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";else{var stored=localStorage.getItem(${JSON.stringify(SIM_THEME_STORAGE_KEY)});if(stored==="dark"||stored==="light")theme=stored;else if(stored==="system")theme=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}}var el=document.documentElement;el.classList.remove("light","dark");el.classList.add(theme);el.style.colorScheme=theme}catch(e){}})();`
+  const storageKey = JSON.stringify(SIM_THEME_STORAGE_KEY)
+  return `(function(){try{var forceLight=${JSON.stringify(forceLight)};var first=(location.pathname.split("/")[1]||"");var theme="light";if(forceLight.indexOf(first)===-1){var q=new URLSearchParams(location.search).get("theme");if(q==="dark"||q==="light"||q==="system"){localStorage.setItem(${storageKey},q);theme=q==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):q}else{var stored=localStorage.getItem(${storageKey});if(stored==="dark"||stored==="light")theme=stored;else if(stored==="system")theme=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}}var el=document.documentElement;el.classList.remove("light","dark");el.classList.add(theme);el.style.colorScheme=theme}catch(e){}})();`
 }
