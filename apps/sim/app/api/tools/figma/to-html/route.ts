@@ -15,7 +15,7 @@ import { getMaxOutputTokensForModel } from '@/providers/models'
 const logger = createLogger('FigmaToHTMLAPI')
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+export const maxDuration = 900
 
 const FIGMA_AI_MODEL = 'claude-opus-5-5'
 const FIGMA_AI_MAX_OUTPUT_TOKENS = getMaxOutputTokensForModel(FIGMA_AI_MODEL)
@@ -387,7 +387,7 @@ async function callAIService(prompt: string): Promise<{
       )
     }
 
-    const anthropic = new Anthropic({ apiKey })
+    const anthropic = new Anthropic({ apiKey, timeout: maxDuration * 1000 })
 
     const message = await createAnthropicMessage(anthropic, {
       model: FIGMA_AI_MODEL,

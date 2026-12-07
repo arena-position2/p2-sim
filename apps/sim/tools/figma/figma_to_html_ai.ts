@@ -111,6 +111,7 @@ export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIRes
     headers: () => ({
       'Content-Type': 'application/json',
     }),
+    timeout: 900_000,
     body: (params) => {
       const target = resolveFigmaTarget({
         figmaUrl: params.figmaUrl,
