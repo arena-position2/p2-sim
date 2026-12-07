@@ -10,7 +10,7 @@ const BILLING_INTEGRATION = [
 ]
 const SYNC_GATES = [
   'bun run apps/sim/scripts/diff-block-output-contracts.ts diff /tmp/output-contracts-before.json',
-  'bun run apps/sim/scripts/check-block-registry.ts origin/version-6.2-main',
+  'bun run apps/sim/scripts/check-block-registry.ts origin/version-6.3-main',
 ]
 
 function docsFiles(count: number): string[] {

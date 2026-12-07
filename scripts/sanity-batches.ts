@@ -18,7 +18,7 @@ import path from 'node:path'
 import { compareStrings } from '@sim/utils/string'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const DEFAULT_BASE = 'origin/version-6.2-main'
+const DEFAULT_BASE = 'origin/version-6.3-main'
 /** A diff larger than this is treated as a sync even when no seam path changed. */
 const SYNC_FILE_THRESHOLD = 40
 
@@ -151,7 +151,7 @@ const SYNC_GATE_PREFIXES = [
 
 const SYNC_GATE_COMMANDS = [
   'bun run apps/sim/scripts/diff-block-output-contracts.ts diff /tmp/output-contracts-before.json',
-  'bun run apps/sim/scripts/check-block-registry.ts origin/version-6.2-main',
+  'bun run apps/sim/scripts/check-block-registry.ts origin/version-6.3-main',
 ]
 
 const BILLING_INTEGRATION_DIR = 'apps/sim/lib/billing/arena'

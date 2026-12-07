@@ -14,10 +14,10 @@ bun run test:sanity:arena
 
 `suggest` prints the batches and the command. It does not run tests. `affected` runs the Vitest files for the batches the diff selected. `arena` runs both Arena batches with no diff.
 
-The default range is `origin/version-6.2-main...HEAD`. Pass another base with `--base`:
+The default range is `origin/version-6.3-main...HEAD`. Pass another base with `--base`:
 
 ```bash
-bun run test:sanity:suggest -- --base origin/version-6.2-main
+bun run test:sanity:suggest -- --base origin/version-6.3-main
 ```
 
 An empty range falls back to uncommitted files. If that is empty too, the command says there is nothing to classify.
@@ -39,7 +39,7 @@ Sync gates, when the diff touches them:
 
 ```bash
 bun run apps/sim/scripts/diff-block-output-contracts.ts diff /tmp/output-contracts-before.json
-bun run apps/sim/scripts/check-block-registry.ts origin/version-6.2-main
+bun run apps/sim/scripts/check-block-registry.ts origin/version-6.3-main
 ```
 
 The output-contract diff needs the dump from [sync-strategy.md](./sync-strategy.md) first.

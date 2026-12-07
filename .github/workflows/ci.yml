@@ -35,7 +35,7 @@ jobs:
   resolve-ghcr-tag:
     name: Resolve GHCR Tag
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/version-6.1-main' || github.ref == 'refs/heads/version-6.2-main' || startsWith(github.ref, 'refs/heads/upstream-sync/'))
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/version-6.1-main' || github.ref == 'refs/heads/version-6.2-main' || github.ref == 'refs/heads/version-6.3-main' || startsWith(github.ref, 'refs/heads/upstream-sync/'))
     permissions:
       contents: read
       packages: read
@@ -59,7 +59,7 @@ jobs:
   build-ghcr-branch:
     name: Build GHCR Branch Images
     needs: [resolve-ghcr-tag]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/version-6.1-main' || github.ref == 'refs/heads/version-6.2-main' || startsWith(github.ref, 'refs/heads/upstream-sync/'))
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/version-6.1-main' || github.ref == 'refs/heads/version-6.2-main' || github.ref == 'refs/heads/version-6.3-main' || startsWith(github.ref, 'refs/heads/upstream-sync/'))
     # App next build needs the 64 GB runner. Migrations and realtime fit in 16 GB.
     runs-on: ${{ matrix.runner }}
     permissions:

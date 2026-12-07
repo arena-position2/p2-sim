@@ -1,6 +1,6 @@
 # version-6.1-main vs p2-sim main
 
-Historical seam inventory for the sync merged into `version-6.2-main` (`upstream-sync/2026-10-14`). Fork `main` is `simstudioai/sim` `main` plus branding. Everything below is the gap between that tree and `version-6.1-main` at the time of the report. The next sync compares `version-6.2-main` with `origin/main`.
+Historical seam inventory for the sync merged into `version-6.2-main` (`upstream-sync/2026-10-14`). Fork `main` is `simstudioai/sim` `main` plus branding. Everything below is the gap between that tree and `version-6.1-main` at the time of the report. The product branch is now `version-6.3-main`, and the next sync compares that branch with `origin/main`.
 
 This report names behavior and seams. It does not perform the merge, the split, or the wrap.
 
