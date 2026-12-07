@@ -321,7 +321,9 @@ import {
   OracleFusionFinancialsBlock,
   OracleFusionFinancialsBlockMeta,
 } from '@/blocks/blocks/oracle_fusion_financials'
+import { OracleP6Block, OracleP6BlockMeta } from '@/blocks/blocks/oracle_p6'
 import { OracleDatabaseBlock, OracleDatabaseBlockMeta } from '@/blocks/blocks/oracledb'
+import { OrganizationBlock } from '@/blocks/blocks/organization'
 import { OtterBlock, OtterBlockMeta, OtterV2Block } from '@/blocks/blocks/otter'
 import { OutlookBlock, OutlookBlockMeta } from '@/blocks/blocks/outlook'
 import { PagerDutyBlock, PagerDutyBlockMeta, PagerDutyV2Block } from '@/blocks/blocks/pagerduty'
@@ -511,10 +513,10 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   api_trigger: ApiTriggerBlock,
   apify: ApifyBlock,
   apify_v2: ApifyV2Block,
-  appconfig: AppConfigBlock,
-  appconfig_v2: AppConfigV2Block,
   apollo: ApolloBlock,
   apollo_v2: ApolloV2Block,
+  appconfig: AppConfigBlock,
+  appconfig_v2: AppConfigV2Block,
   arxiv: ArxivBlock,
   asana: AsanaBlock,
   ashby: AshbyBlock,
@@ -631,9 +633,6 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   file_v4: FileV4Block,
   file_v5: FileV5Block,
   findymail: FindymailBlock,
-  zerobounce: ZeroBounceBlock,
-  neverbounce: NeverBounceBlock,
-  millionverifier: MillionVerifierBlock,
   firecrawl: FirecrawlBlock,
   fireflies: FirefliesBlock,
   fireflies_v2: FirefliesV2Block,
@@ -779,6 +778,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   microsoft_planner: MicrosoftPlannerBlock,
   microsoft_teams: MicrosoftTeamsBlock,
   microsoft_word: MicrosoftWordBlock,
+  millionverifier: MillionVerifierBlock,
   mintlify: MintlifyBlock,
   mistral_parse: MistralParseBlock,
   mistral_parse_v2: MistralParseV2Block,
@@ -794,6 +794,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   mysql_v2: MySQLV2Block,
   neo4j: Neo4jBlock,
   netsuite: NetSuiteBlock,
+  neverbounce: NeverBounceBlock,
   new_relic: NewRelicBlock,
   new_relic_v2: NewRelicV2Block,
   note: NoteBlock,
@@ -806,7 +807,9 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   onepassword: OnePasswordBlock,
   openai: OpenAIBlock,
   oracle_fusion_financials: OracleFusionFinancialsBlock,
+  oracle_p6: OracleP6Block,
   oracledb: OracleDatabaseBlock,
+  organization: OrganizationBlock,
   otter: OtterBlock,
   otter_v2: OtterV2Block,
   outlook: OutlookBlock,
@@ -998,6 +1001,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   zendesk_v2: ZendeskV2Block,
   zep: ZepBlock,
   zep_v2: ZepV2Block,
+  zerobounce: ZeroBounceBlock,
   zoho_desk: ZohoDeskBlock,
   zoom: ZoomBlock,
   zoominfo: ZoomInfoBlock,
@@ -1013,9 +1017,9 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
  * has a corresponding entry in `packages/deployment-config/src/integrations.json`. Blocks
  * absent from the catalog (core blocks like `agent`/`api`, superseded base
  * versions, and hidden tools) carry no meta because the only consumers are
- * integration surfaces: `getTemplatesForBlock` (the two integration detail
- * pages) and `getAllBlockMeta()` → `POPULAR_WORKFLOWS` (landing integrations
- * index). The toolbar and search modal read block *configs*, not metas.
+ * integration surfaces: `getTemplatesForBlock` (the integration detail pages)
+ * and `getAllBlockMeta()` (suggested actions). The toolbar and search modal
+ * read block *configs*, not metas.
  */
 export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   affinity: AffinityBlockMeta,
@@ -1027,8 +1031,8 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   algolia: AlgoliaBlockMeta,
   amplitude: AmplitudeBlockMeta,
   apify: ApifyBlockMeta,
-  appconfig: AppConfigBlockMeta,
   apollo: ApolloBlockMeta,
+  appconfig: AppConfigBlockMeta,
   arxiv: ArxivBlockMeta,
   asana: AsanaBlockMeta,
   ashby: AshbyBlockMeta,
@@ -1212,6 +1216,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   onepassword: OnePasswordBlockMeta,
   openai: OpenAIBlockMeta,
   oracle_fusion_financials: OracleFusionFinancialsBlockMeta,
+  oracle_p6: OracleP6BlockMeta,
   oracledb: OracleDatabaseBlockMeta,
   otter: OtterBlockMeta,
   outlook: OutlookBlockMeta,

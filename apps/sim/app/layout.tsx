@@ -42,13 +42,13 @@ export const viewport: Viewport = {
   ],
 }
 
-const SUMMARY_FULL = `Sim is the open-source AI workspace where teams build, deploy, and manage AI agents. Connect ${INTEGRATION_COUNT_LABEL} integrations and every major LLM to create agents that automate real work — visually, conversationally, or with code. Trusted by over 100,000 builders — from startups to Fortune 500 companies. SOC2 compliant.`
+const SUMMARY_FULL = `Sim is the open-source AI workspace where teams build, deploy, and manage AI agents. Connect ${INTEGRATION_COUNT_LABEL} integrations and every major LLM to create agents that automate real work — visually, conversationally, or with code. Trusted by over 100,000 builders — from startups to Fortune 500 companies. SOC 2 Type II audited.`
 const SUMMARY_SHORT = `Sim is the open-source AI workspace where teams build, deploy, and manage AI agents. Connect ${INTEGRATION_COUNT_LABEL} integrations and every major LLM to create agents that automate real work.`
 
 /**
  * Root metadata every route inherits. Deliberately sets no `alternates.canonical`
  * or `openGraph.url`: a fixed value would make each page claim the home page as
- * its canonical. Landing pages emit their own canonical URLs.
+ * its canonical.
  */
 export const metadata: Metadata = {
   title: {
@@ -306,11 +306,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     // has 'copilot' persisted; without this the CSS hides every tab
                     // body and the panel paints empty.
                     if (activeTab === 'copilot' && !${isChatEnabled}) {
-                      activeTab = 'toolbar';
-                    }
-                    // The Code tab is flag-gated per workspace, which this script cannot
-                    // know; the toolbar paints first and React switches to Code if enabled.
-                    if (activeTab === 'code') {
                       activeTab = 'toolbar';
                     }
                     if (activeTab) {

@@ -187,6 +187,33 @@ export const organizationSsoPolicyResponseSchema = z.object({
   data: organizationSsoPolicyDataSchema,
 })
 
+const updateOrganizationTwoFactorPolicyBodySchema = z.object({
+  requireTwoFactor: z.boolean(),
+})
+
+const organizationTwoFactorPolicyDataSchema = z.object({
+  /** The stored setting. */
+  requireTwoFactor: z.boolean(),
+  /** Whether the organization's plan includes the requirement (always true when self-hosted). */
+  isEntitled: z.boolean(),
+  /** Whether sign-in actually enforces it — false once the organization leaves Enterprise. */
+  isEnforced: z.boolean(),
+  /**
+   * Members who have not set up two-factor and would be asked to on their next sign-in. Shown to
+   * owners and admins only; null for everyone else.
+   */
+  membersWithoutTwoFactor: z.number().int().nonnegative().nullable(),
+  /** Whether the caller has two-factor set up, which turning the requirement on needs. */
+  viewerHasTwoFactor: z.boolean(),
+})
+
+export type OrganizationTwoFactorPolicy = z.output<typeof organizationTwoFactorPolicyDataSchema>
+
+const organizationTwoFactorPolicyResponseSchema = z.object({
+  success: z.boolean(),
+  data: organizationTwoFactorPolicyDataSchema,
+})
+
 export { MAX_ORGANIZATION_DOMAINS } from '@/lib/organizations/domain-validation'
 
 export const organizationDomainParamsSchema = z.object({
@@ -566,6 +593,27 @@ export const updateOrganizationSsoPolicyContract = defineRouteContract({
   },
 })
 
+export const getOrganizationTwoFactorPolicyContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/organizations/[id]/two-factor-policy',
+  params: organizationParamsSchema,
+  response: {
+    mode: 'json',
+    schema: organizationTwoFactorPolicyResponseSchema,
+  },
+})
+
+export const updateOrganizationTwoFactorPolicyContract = defineRouteContract({
+  method: 'PUT',
+  path: '/api/organizations/[id]/two-factor-policy',
+  params: organizationParamsSchema,
+  body: updateOrganizationTwoFactorPolicyBodySchema,
+  response: {
+    mode: 'json',
+    schema: organizationTwoFactorPolicyResponseSchema,
+  },
+})
+
 export const revokeOrganizationSessionsContract = defineRouteContract({
   method: 'POST',
   path: '/api/organizations/[id]/sessions/revoke',
@@ -641,6 +689,7 @@ const organizationPlanSeatsResponseSchema = z.object({
     usedSeats: z.number().int().nonnegative(),
     membersTotal: z.number().int().nonnegative(),
     hasEnterprisePlan: z.boolean(),
+    seatCapKind: z.enum(['fixed', 'baseline', 'on-demand']).nullable(),
   }),
 })
 
@@ -676,9 +725,59 @@ export const organizationBillingSummarySchema = z.object({
   blockedByOrgOwner: z.boolean(),
   upgradeWorkspaceId: workspaceIdSchema.nullable(),
   userRole: z.enum(['admin', 'owner']),
+  enterpriseSelfServe: z
+    .object({
+      contractSeats: z.number().int().min(0),
+      seatPriceCents: z.number().int().positive(),
+      includedUsage: z.number().min(0),
+      peakExtraSeats: z.number().int().min(0),
+    })
+    .nullable(),
 })
 
 export type OrganizationBillingSummary = z.output<typeof organizationBillingSummarySchema>
+
+/**
+ * Marks the billing page Stripe returns to after the customer saves a payment method, so the page
+ * keeps checking until the webhook has switched the contract to automatic payment.
+ */
+export const AUTO_PAY_RETURN_PARAM = 'autopay'
+
+const enterprisePaymentMethodSchema = z.object({
+  collectionMethod: z.enum(['charge_automatically', 'send_invoice']),
+  paymentMethod: z
+    .object({
+      type: z.enum(['card', 'us_bank_account', 'other']),
+      label: z.string(),
+    })
+    .nullable(),
+})
+
+/** How a self-serve Enterprise contract pays; organization admins and owners only. */
+export const getOrganizationPaymentMethodContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/organizations/[id]/payment-method',
+  params: organizationParamsSchema,
+  response: {
+    mode: 'json',
+    schema: z.object({
+      success: z.literal(true),
+      data: enterprisePaymentMethodSchema,
+    }),
+  },
+})
+
+/** Opens Stripe's page that saves a payment method and turns on auto-pay for the contract. */
+export const startOrganizationAutoPayContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/organizations/[id]/payment-method',
+  params: organizationParamsSchema,
+  body: z.object({ returnUrl: z.string().url() }),
+  response: {
+    mode: 'json',
+    schema: z.object({ url: z.string().url() }),
+  },
+})
 
 export const getOrganizationBillingSummaryContract = defineRouteContract({
   method: 'GET',

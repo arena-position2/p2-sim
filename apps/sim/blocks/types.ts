@@ -39,8 +39,8 @@ export enum IntegrationType {
 
 /**
  * Human-readable label for each canonical integration category. Used by every
- * UI surface that renders a category name — landing /integrations grid,
- * workspace integrations page, dropdowns, etc.
+ * UI surface that renders a category name — the workspace integrations page,
+ * dropdowns, etc.
  */
 export const INTEGRATION_TYPE_LABELS: Record<IntegrationType, string> = {
   [IntegrationType.AI]: 'AI',
@@ -370,6 +370,15 @@ export interface SubBlockConfig {
         reactiveCondition?: SubBlockConfig['reactiveCondition']
         defaultChecked?: boolean
         description?: string
+        /**
+         * Picker-only text shown in place of `label`. `label` stays the option's published
+         * name (block catalog, Copilot); a model option keeps its exact id there.
+         */
+        displayLabel?: string
+        /** Muted secondary text after the label in a picker, such as the host serving a model. */
+        detail?: string
+        /** Extra terms a picker's search matches. Never rendered. */
+        searchTerms?: readonly string[]
       }[]
     /**
      * Options DERIVED from the block's own values — no I/O. Receives the block's current
@@ -389,10 +398,21 @@ export interface SubBlockConfig {
         reactiveCondition?: SubBlockConfig['reactiveCondition']
         defaultChecked?: boolean
         description?: string
+        /**
+         * Picker-only text shown in place of `label`. `label` stays the option's published
+         * name (block catalog, Copilot); a model option keeps its exact id there.
+         */
+        displayLabel?: string
+        /** Muted secondary text after the label in a picker, such as the host serving a model. */
+        detail?: string
+        /** Extra terms a picker's search matches. Never rendered. */
+        searchTerms?: readonly string[]
       }[])
   min?: number
   max?: number
   columns?: string[]
+  /** Limits a `workflow-output-selector` to blocks of one type, each selecting `path`. */
+  outputFilter?: { blockType: string; path: string }
   placeholder?: string
   /**
    * Conceals the stored value in the editor until the field is focused.
@@ -724,6 +744,13 @@ export interface BlockConfig {
       url: string
     }
   }
+  /**
+   * Text outputs the block writes only when it fails into an error edge, beside the `error`
+   * every failed block writes (`BlockExecutor.handleBlockError`). A reference to one is valid
+   * exactly where `<block.error>` is: a successful run resolves it empty, and workflow source
+   * checks it against the block's `onError` edge as it does `error`.
+   */
+  errorOutputs?: Record<string, { type: 'string'; description: string }>
   hideFromToolbar?: boolean
   /**
    * For published custom blocks only: the bound source workflow's id. Discovery

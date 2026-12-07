@@ -273,6 +273,19 @@ export const deploymentShapeSchema = z.object({
    * with app versions that predate projecting it; readers treat absent as `open`.
    */
   registrationMode: z.enum(REGISTRATION_MODES).optional(),
+  /**
+   * Server-only switches, resolved on the server and projected for the browser. Optional
+   * for rolling compatibility with app versions that predate projecting them; readers
+   * treat absent as `false`. `e2bEnabled` means the selected sandbox provider runs Pi's
+   * cloud modes; it keeps the name it had before providers were selectable.
+   * `remoteCodeEnabled` means the selected provider runs Function code (Python, Shell,
+   * JavaScript with imports), independent of the custom-Sandbox entitlement.
+   */
+  e2bEnabled: z.boolean().optional(),
+  remoteCodeEnabled: z.boolean().optional(),
+  slackExtendedScopes: z.boolean().optional(),
+  invitationsDisabled: z.boolean().optional(),
+  publicApiDisabled: z.boolean().optional(),
 })
 
 export type DeploymentShape = z.output<typeof deploymentShapeSchema>

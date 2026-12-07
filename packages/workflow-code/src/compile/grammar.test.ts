@@ -607,6 +607,18 @@ describe('warnings that never block a compile', () => {
     )
     expect(result.diagnostics.map((d) => d.code)).not.toContain('W_UNKNOWN_OUTPUT_PATH')
   })
+
+  it('lists only the outputs readable from outside a container when an unknown one has no near name', () => {
+    const text = source(
+      "const l = loop.forEach('L', { collection: [] }, (p) => {})\nconst b = api('B', { url: l.value })"
+    )
+    expectDiagnostic(
+      run(text),
+      'W_UNKNOWN_OUTPUT_PATH',
+      locate(text, 'l.value'),
+      'A loop has: results, result.'
+    )
+  })
 })
 
 describe('errors, each with its code, location and hint', () => {
@@ -724,6 +736,13 @@ describe('errors, each with its code, location and hint', () => {
       'E_UNKNOWN_SUBFLOW_PROPERTY',
       'p.curentItem',
       'Did you mean p.currentItem?',
+    ],
+    [
+      'an unknown loop property with no near name',
+      "const l = loop.forEach('L', { collection: [] }, (p) => {\n  const a = api('A', { url: p.value })\n  p.to(a)\n})",
+      'E_UNKNOWN_SUBFLOW_PROPERTY',
+      'p.value',
+      'A loop has: p.index, p.currentItem, p.items, p.iteration, p.item.',
     ],
     [
       'subflow data on a block that is not a container',
@@ -1200,6 +1219,7 @@ describe('errors, each with its code, location and hint', () => {
     })
     const syntax = result.diagnostics.find((d) => d.code === 'E_SYNTAX')
     expect(syntax?.span).toMatchObject({ file: 'workflows/functions/bad.js', line: 1 })
+    expect(syntax?.message).not.toMatch(/\(\d+:\d+\)$/)
     expect(result.workflow).toBeNull()
   })
 
@@ -1236,7 +1256,7 @@ describe('rejected constructs', () => {
   const HELPERS =
     "Helpers aren't supported in workflow files; put logic in a function block with code: codeFile('./functions/x.js')."
   const CONTROL =
-    "Control flow can't create blocks. Use condition()/router() for branching and loop()/parallel() for iteration."
+    "Control flow can't create blocks. Use condition()/router() for branching and loop.forEach()/loop.for() or parallel() for iteration."
   const SPREAD = 'Write each field explicitly.'
   const COMPUTED = 'Use a literal key.'
   const EXPRESSIONS =
@@ -1889,6 +1909,59 @@ describe('reference tags written in a code file', () => {
         line: 2,
       },
     ])
+  })
+})
+
+describe('a quoted tag in a Python code file', () => {
+  const quoted = (result: CompileResult) =>
+    result.diagnostics
+      .filter((d) => d.code === 'W_CODE_FILE_REF_QUOTED')
+      .map((d) => ({ hint: d.hint, file: d.span.file, line: d.span.line, column: d.span.column }))
+  const withFile = (language: 'python' | 'shell', file: string, text: string) =>
+    run(
+      source(
+        [
+          START,
+          `const f = fn('F', { language: '${language}', code: codeFile('./functions/${file}') })`,
+          'start.to(f)',
+        ].join('\n')
+      ),
+      { [`workflows/functions/${file}`]: text }
+    )
+
+  it('reports a tag between quotes of its own, which the run substitutes already quoted', () => {
+    const result = withFile(
+      'python',
+      'f.py',
+      'country = "<start.country>"\ncity = \'<start.city>\'\nreturn [country, city]'
+    )
+    expect(quoted(result)).toEqual([
+      {
+        hint: 'References are substituted as language literals: remove the quotes and write <start.country>.',
+        file: 'workflows/functions/f.py',
+        line: 1,
+        column: 11,
+      },
+      {
+        hint: 'References are substituted as language literals: remove the quotes and write <start.city>.',
+        file: 'workflows/functions/f.py',
+        line: 2,
+        column: 8,
+      },
+    ])
+  })
+
+  it("leaves an unquoted tag, a tag inside a longer string, a quoted file's path and a shell file alone", () => {
+    expect(
+      quoted(
+        withFile(
+          'python',
+          'f.py',
+          "country = <start.country>\nbody = '{\"country\": <start.country>}'\nwith open('<start.attachment.path>') as f:\n  return [country, body, f.read()]"
+        )
+      )
+    ).toEqual([])
+    expect(quoted(withFile('shell', 'f.sh', 'echo "<start.country>"'))).toEqual([])
   })
 })
 

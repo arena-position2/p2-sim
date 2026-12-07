@@ -1,6 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { toError } from '@sim/utils/errors'
 import { getApiKeyWithBYOK } from '@/lib/api-key/byok'
+import { HostedKeyRequiresPaidPlanError } from '@/lib/billing/core/hosted-key-access'
 import { env, envNumber } from '@/lib/core/config/env'
 import type { ConversationUsageTotal } from '@/lib/memory/conversation-types'
 import { filterModelSafeWorkspaceFileAttachments } from '@/lib/uploads/contexts/workspace/file-secret-provenance'
@@ -33,6 +34,7 @@ import {
 } from '@/providers/cost-policy'
 import {
   attachLargeFileRemoteUrls,
+  type ProviderFileRemoval,
   uploadLargeFilesToProvider,
 } from '@/providers/file-attachments.server'
 import { isEvaluationModel, isKnownModelId, supportsTemperature } from '@/providers/models'
@@ -273,11 +275,13 @@ export async function executeProviderRequest(
         isBYOK,
       })
     } catch (error) {
-      logger.error('Failed to resolve API key:', {
-        provider: providerId,
-        model: request.model,
-        error: toError(error).message,
-      })
+      const details = { provider: providerId, model: request.model, error: toError(error).message }
+      // A free payer refused Sim's hosted key is an expected outcome, not a fault.
+      if (error instanceof HostedKeyRequiresPaidPlanError) {
+        logger.info('Hosted key refused for a free payer', details)
+      } else {
+        logger.error('Failed to resolve API key:', details)
+      }
       throw error
     }
   }
@@ -393,8 +397,6 @@ export async function executeProviderRequest(
         modelSafeRequest
       )
     }
-    await attachLargeFileRemoteUrls(modelSafeRequest, providerId, runtimeContext?.executionContext)
-    await uploadLargeFilesToProvider(modelSafeRequest, providerId, runtimeContext?.executionContext)
     if (final && session) {
       modelSafeRequest.abortSignal?.throwIfAborted()
       const usage = session.getUsage()
@@ -419,7 +421,27 @@ export async function executeProviderRequest(
       }
       return cachedFinalResponse
     }
-    return provider.executeRequest(modelSafeRequest)
+    await attachLargeFileRemoteUrls(modelSafeRequest, providerId, runtimeContext?.executionContext)
+    /**
+     * A run under a side-effect policy (a dry run, or a workflow test) leaves nothing on the
+     * provider account: every file it uploaded is deleted once the call settles, or once an
+     * upload fails. Such a run waits for its result and never streams, so the call has settled
+     * when it returns here.
+     */
+    const uploadRemovals: ProviderFileRemoval[] = []
+    try {
+      await uploadLargeFilesToProvider(
+        modelSafeRequest,
+        providerId,
+        runtimeContext?.executionContext,
+        uploadRemovals
+      )
+      return await provider.executeRequest(modelSafeRequest)
+    } finally {
+      if (runtimeContext?.executionContext?.sideEffects) {
+        await Promise.all(uploadRemovals.map((remove) => remove()))
+      }
+    }
   })
 
   if (cachedFinalResponse) return cachedFinalResponse

@@ -12,6 +12,19 @@ import { ReferenceDetails } from "@/components/ui/reference-details"
 {/* MANUAL-CONTENT-START:intro */}
 Use [Slack](https://www.slack.com/) to send and manage messages, work with canvases, and inspect channels and users. Custom bots also support Agent Sessions and streamed trigger responses.
 
+## Add Sim to your Slack workspace [#install]
+
+Sim connects to Slack through Slack’s official OAuth flow. The **Add to Slack** button lives inside your Sim account, after sign-in. Connect from there and the Sim bot is installed in your Slack workspace:
+
+1. **Create your free Sim account.** Sign up at [sim.ai](https://www.sim.ai/signup). No credit card required.
+2. **Add a Slack block.** Open a workflow, drag in a Slack block, and open its credential dropdown.
+3. **Connect Slack.** Click **Connect Slack**, choose your workspace, and approve the requested permissions. This installs the Sim bot in your Slack workspace.
+4. **Invite the bot and build.** Invite the Sim bot to the channels it should act in, pick a Slack action, wire it into your agent, and run.
+
+## Privacy [#privacy]
+
+Sim requests only the Slack permissions its actions and triggers need, and never shows private channel names or messages to people who are not members of those channels in Slack. See the [Privacy Policy](https://www.sim.ai/privacy).
+
 ## Credentials and workflow actions
 
 Select an operation in the **Slack** block. Custom bots support the expanded channel, file, bookmark, pin, user-group, profile, workspace, List, and Canvas actions. The custom-app manifest selects all available capabilities by default. Existing apps need the updated manifest and a reinstall to grant newly added scopes.
@@ -31,6 +44,9 @@ Custom-bot Slack triggers can stream workflow outputs directly back into the con
 - Loop and parallel invocations each create their own Slack response.
 - The response status label defaults to `Running` and can be customized in the trigger's advanced settings.
 - Optional thinking and tool-call updates appear as Slack tasks in a timeline or plan.
+- **Show progress from** (`streamTimelineSources`) shows an Agent's tool steps, and its thinking when enabled, without posting its text. Use it when an Agent's output is reviewed or reformatted by a later block: the steps and the first streamed answer share one Slack reply. Agents in child workflows can be selected. A block cannot be both an output to stream and a progress source.
+- **Tool step labels** (`streamToolLabels`) renames tool steps by tool name, for example `lc_cur` → `Reading AWS cost data`. Unlisted tools use a generated name. Steps never show tool arguments.
+- With PII block-output redaction on, Agent output is not streamed live, so no progress steps appear; selected outputs are still sent when their block completes.
 - Slack Agent Sessions remain in processing state for the run, return to active when it finishes, and the native Slack stop button cancels active workflow executions.
 
 Automatic trigger responses require a custom bot created by the Slack setup wizard. They are not available with the shared Sim Slack app. Where the deployment enables shared-app triggers, the Sim app can receive its subscribed event subset without automatic streaming.
@@ -41,7 +57,7 @@ Testing a block with sample input verifies its logic. To verify a Slack integrat
 
 ## Review generated content [#ai-generated-content]
 
-Review model-generated Slack messages where your communication process requires approval; model output can contain errors.
+A paid Slack plan is required to use Sim's AI agent in Slack's app container. Other Sim features continue to work on free Slack plans. Sim agents use AI models to generate messages and responses sent to Slack. AI-generated content can be inaccurate or incomplete, so review automated outputs before relying on them, especially for important communications.
 
 For help with the Slack integration, contact [help@sim.ai](mailto:help@sim.ai).
 {/* MANUAL-CONTENT-END */}
@@ -75,7 +91,7 @@ Sim requests these scopes when someone connects a Slack account. For a self-host
 | `reactions:write` | Add emoji reactions to messages |
 | `reactions:read` | View emoji reactions on messages |
 
-Requested only when `SLACK_EXTENDED_SCOPES` and `NEXT_PUBLIC_SLACK_EXTENDED_SCOPES` are enabled. Enable them only after Slack approves the app for these scopes:
+Requested only when `SLACK_EXTENDED_SCOPES` is enabled. Enable it only after Slack approves the app for these scopes:
 
 | Scope | Description |
 | ----- | ----------- |
@@ -3867,6 +3883,8 @@ Trigger from Slack events, interactions, and slash commands
 | `threads` | string | No | Include thread replies, exclude them \(top-level only\), or fire only on thread replies. |
 | `streamResponse` | boolean | No | Create a Slack agent session and stream selected workflow outputs into the conversation that started this run. Custom bots only. |
 | `streamOutputs` | workflow-output-selector | No | Use `&lt;blockName&gt;.&lt;outputPath&gt;` for this workflow or `&lt;childWorkflowId&gt;.&lt;blockName&gt;.&lt;outputPath&gt;` for a child workflow. Selecting a child workflow applies to every invocation of it. Agent outputs stream live; other outputs are sent when the block completes. |
+| `streamTimelineSources` | workflow-output-selector | No | Agent blocks, including ones in child workflows, whose tool steps appear in the reply while they run. Their text is never posted. No steps appear when PII block-output redaction is on. |
+| `streamToolLabels` | table | No | Optional names for tool steps, keyed by tool name \(an MCP tool by its own name, like lc_cur\). Unlisted tools use a generated name. |
 | `streamTaskTitle` | string | No | Optional status Slack shows while each selected response is being produced. Leave empty to use Running. |
 | `streamTaskDisplayMode` | string | No | Choose how Slack displays thinking and tool progress. |
 | `streamIncludeThinking` | boolean | No | Show agent thinking as Slack task updates while the response is generated. |

@@ -14,7 +14,7 @@ import {
   assertNoUnresolvedEnterpriseIssuance,
   EnterpriseIssuanceInProgressError,
 } from '@/lib/billing/enterprise-outbox'
-import { isOrgPlan } from '@/lib/billing/plan-helpers'
+import { isEnterprise, isOrgPlan, isPro } from '@/lib/billing/plan-helpers'
 import { isOrgScopedSubscription } from '@/lib/billing/subscriptions/utils'
 
 const logger = createLogger('BillingAuthorization')
@@ -74,6 +74,71 @@ async function assertNotBilledThroughMarketplace(referenceId: string): Promise<v
   })
 }
 
+/** A checkout's plan name as the Stripe plugin matches it: trimmed and case-insensitive. */
+function normalizeCheckoutPlan(plan: unknown): string | undefined {
+  return typeof plan === 'string' ? plan.trim().toLowerCase() : undefined
+}
+
+/** The most seats one self-serve checkout may request. */
+const MAX_CHECKOUT_SEATS = 1000
+
+/**
+ * Refuse what a self-serve checkout may not carry. Enterprise is issued by the Sim team with its
+ * own Stripe price and terms, so it is never a checkout plan. Subscription metadata is Sim's own:
+ * the Stripe plugin copies a request's `metadata` onto the Stripe subscription, where billing
+ * reads plan terms, and Sim's client never sends any. Seats must be a whole number in range.
+ */
+export function assertSelfServeCheckoutRequest(body: {
+  plan?: unknown
+  metadata?: unknown
+  seats?: unknown
+}): void {
+  if (isEnterprise(normalizeCheckoutPlan(body.plan))) {
+    logger.warn('Blocking checkout - Enterprise is not a self-serve plan')
+    throw new APIError('BAD_REQUEST', {
+      message: 'Enterprise plans are set up by our team. Contact sales to get started.',
+    })
+  }
+  if (body.metadata !== undefined) {
+    logger.warn('Blocking checkout - request carries subscription metadata')
+    throw new APIError('BAD_REQUEST', { message: 'Checkout does not accept metadata.' })
+  }
+  if (
+    body.seats !== undefined &&
+    !(
+      typeof body.seats === 'number' &&
+      Number.isInteger(body.seats) &&
+      body.seats >= 1 &&
+      body.seats <= MAX_CHECKOUT_SEATS
+    )
+  ) {
+    throw new APIError('BAD_REQUEST', {
+      message: `Seats must be a whole number from 1 to ${MAX_CHECKOUT_SEATS}.`,
+    })
+  }
+}
+
+/**
+ * Refuse any plan change while the account's own Pro plan is in its free trial. A trial's allowance
+ * is a fixed cap counted per billing period, and a price change restarts Stripe's period, so a
+ * change during the trial would start the cap over. A Team upgrade would also keep the trial,
+ * running the team free without the trial's cap.
+ */
+async function assertNoPersonalTrial(userId: string): Promise<void> {
+  const trialing = await db
+    .select({ plan: subscription.plan })
+    .from(subscription)
+    .where(and(eq(subscription.referenceId, userId), eq(subscription.status, 'trialing')))
+  if (!trialing.some((row) => isPro(row.plan))) return
+
+  logger.warn('Blocking plan change - personal plan is in its free trial', { userId })
+  throw new APIError('CONFLICT', { message: TRIAL_PLAN_CHANGE_MESSAGE })
+}
+
+/** Why a plan change is refused during a free trial, and how to get past it. */
+export const TRIAL_PLAN_CHANGE_MESSAGE =
+  'Your plan can change once your Pro free trial ends. End the trial from Settings > Billing (restore it first if you canceled it), or wait for it to end, then change your plan.'
+
 /**
  * Classify a `/subscription/upgrade` request as a personal checkout using
  * the same reference resolution as the Better Auth Stripe plugin
@@ -101,8 +166,9 @@ export function isPersonalCheckoutRequest(
  * Guard for personal (user-referenced) checkouts on `/subscription/upgrade`.
  *
  * Blocks an account AWS Marketplace bills, a bound, incomplete Stripe
- * subscription, and a member already covered by an entitled organization
- * subscription. Throws {@link APIError} with a user-facing message; the
+ * subscription, a member already covered by an entitled organization
+ * subscription, and any plan change during a Pro free trial
+ * ({@link assertNoPersonalTrial}). Throws {@link APIError} with a user-facing message; the
  * checkout UI surfaces it as-is.
  *
  * Called from the Better Auth `hooks.before` middleware, NOT from
@@ -116,6 +182,7 @@ export function isPersonalCheckoutRequest(
 export async function assertPersonalCheckoutAllowed(userId: string): Promise<void> {
   await assertNotBilledThroughMarketplace(userId)
   await assertNoBoundIncompleteSubscription(userId)
+  await assertNoPersonalTrial(userId)
 
   const coverage = await getOrganizationCoverageForMember(userId)
 
@@ -170,11 +237,16 @@ export async function authorizeSubscriptionReference(
     return true
   }
 
+  // Membership first, so the organization's billing state is never revealed to an outsider.
+  if (!(await isOrganizationOwnerOrAdmin(userId, referenceId))) {
+    return false
+  }
+
   if (action === 'upgrade-subscription') {
     await assertNotBilledThroughMarketplace(referenceId)
   }
 
-  if (action === 'upgrade-subscription' && !isOrgPlan(plan)) {
+  if (action === 'upgrade-subscription' && !isOrgPlan(normalizeCheckoutPlan(plan))) {
     logger.warn('Blocking checkout - organizations can only subscribe to Team or Enterprise', {
       userId,
       referenceId,
@@ -219,5 +291,5 @@ export async function authorizeSubscriptionReference(
     }
   }
 
-  return isOrganizationOwnerOrAdmin(userId, referenceId)
+  return true
 }

@@ -5,12 +5,12 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
 import { createLogger } from '@sim/logger'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { usePostHog } from 'posthog-js/react'
+import { buildTwoFactorPagePath, readTwoFactorChallenge } from '@/components/two-factor'
 import { trackGoogleEvent } from '@/lib/analytics/google'
 import { client, useSession } from '@/lib/auth/client'
 import { DISPOSABLE_EMAIL_ERROR_CODE, DISPOSABLE_EMAIL_MESSAGE } from '@/lib/auth/constants'
 import { useTrackingConsent } from '@/lib/consent/tracking-consent'
 import { getEnv } from '@/lib/core/config/env'
-import { isSsoEnabled } from '@/lib/core/config/env-flags'
 import { validateCallbackUrl } from '@/lib/core/security/input-validation'
 import { quickValidateEmail } from '@/lib/messaging/email/validation'
 import { captureEvent } from '@/lib/posthog/client'
@@ -99,6 +99,8 @@ interface SignupFormProps {
   emailSignupEnabled: boolean
   /** Server-derived: verification is enabled AND a mail provider is configured. */
   emailVerificationEnabled: boolean
+  /** Whether SAML/OIDC single sign-on is enabled for this deployment. */
+  ssoEnabled: boolean
 }
 
 function SignupFormContent({
@@ -107,6 +109,7 @@ function SignupFormContent({
   microsoftAvailable,
   emailSignupEnabled,
   emailVerificationEnabled,
+  ssoEnabled,
 }: SignupFormProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -351,6 +354,15 @@ function SignupFormContent({
         return
       }
 
+      const twoFactorChallenge = readTwoFactorChallenge(response.data)
+      if (twoFactorChallenge) {
+        window.location.href = buildTwoFactorPagePath(
+          redirectUrl || DEFAULT_POST_AUTH_ROUTE,
+          twoFactorChallenge
+        )
+        return
+      }
+
       if (measurement) trackGoogleEvent('sign_up', { method: 'email' })
 
       try {
@@ -387,7 +399,6 @@ function SignupFormContent({
     }
   }
 
-  const ssoEnabled = isSsoEnabled
   const hasSocial = githubAvailable || googleAvailable || microsoftAvailable
   const hasOnlySSO = ssoEnabled && !emailSignupEnabled && !hasSocial
   const showBottomSection = hasSocial || (ssoEnabled && !hasOnlySSO)
@@ -516,6 +527,7 @@ export default function SignupPage({
   microsoftAvailable,
   emailSignupEnabled,
   emailVerificationEnabled,
+  ssoEnabled,
 }: SignupFormProps) {
   return (
     <Suspense fallback={<SignupLoading />}>
@@ -525,6 +537,7 @@ export default function SignupPage({
         microsoftAvailable={microsoftAvailable}
         emailSignupEnabled={emailSignupEnabled}
         emailVerificationEnabled={emailVerificationEnabled}
+        ssoEnabled={ssoEnabled}
       />
     </Suspense>
   )

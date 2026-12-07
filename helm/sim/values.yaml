@@ -29,6 +29,12 @@ app:
   # Number of replicas
   replicaCount: 1
 
+  # More than one replica (or autoscaling) needs object storage (STORAGE_PROVIDER) or a shared
+  # volume at /app/apps/sim/uploads, or the render fails. allowLocalWithReplicas=true accepts
+  # per-pod uploads that are lost on restart.
+  storage:
+    allowLocalWithReplicas: false
+
   # Resource limits and requests
   resources:
     limits:
@@ -69,10 +75,9 @@ app:
 
   # Environment variables
   env:
-    # Application URLs — set NEXT_PUBLIC_APP_URL / BETTER_AUTH_URL to your public origin
-    # (e.g. https://sim.example.com). Defaults to http://localhost:3000 via app.envDefaults
-    # for local installs; override here (or via --set) for production. Set values here go
-    # into the chart-managed Secret and take precedence over envDefaults at runtime.
+    # Public origin, e.g. https://sim.example.com (defaults to http://localhost:3000 via
+    # envDefaults). BETTER_AUTH_URL follows NEXT_PUBLIC_APP_URL when empty, except in
+    # app.secrets.existingSecret mode, where your Secret must hold it.
     NEXT_PUBLIC_APP_URL: ""
     BETTER_AUTH_URL: ""
     INTERNAL_API_BASE_URL: ""  # Optional server-side internal base URL for /api self-calls (include http:// or https://); falls back to NEXT_PUBLIC_APP_URL when empty
@@ -188,6 +193,10 @@ app:
     ANTHROPIC_API_KEY_2: ""                               # Additional Anthropic API key for load balancing
     ANTHROPIC_API_KEY_3: ""                               # Additional Anthropic API key for load balancing
     OLLAMA_URL: ""                                        # Ollama local LLM server URL
+    VLLM_BASE_URL: ""                                     # vLLM or LM Studio OpenAI-compatible URL (a trailing /v1 is optional)
+    VLLM_API_KEY: ""                                      # Optional bearer token for the vLLM endpoint
+    LITELLM_BASE_URL: ""                                  # LiteLLM proxy base URL (OpenAI-compatible)
+    LITELLM_API_KEY: ""                                   # Optional bearer token for the LiteLLM proxy
     PII_URL: ""                                           # Presidio PII service URL; auto-computed when pii.enabled, override here otherwise
     ELEVENLABS_API_KEY: ""                                # ElevenLabs API key for text-to-speech in deployed chat
 
@@ -224,17 +233,16 @@ app:
     BLACKLISTED_PROVIDERS: ""                            # Comma-separated provider IDs to hide from UI (e.g., "openai,anthropic,google")
     BLACKLISTED_MODELS: ""                               # Comma-separated model names/prefixes to hide (e.g., "gpt-4,claude-*")
     ALLOWED_MCP_DOMAINS: ""                              # Comma-separated domains for MCP servers (e.g., "internal.company.com,mcp.example.org"). Empty = all allowed.
+    MCP_OAUTH_CLIENT_METADATA_DOCUMENT_ENABLED: ""       # Set to "true" to identify Sim to MCP OAuth servers with a client ID metadata document instead of dynamic registration. Needs an HTTPS app URL reachable from the internet
 
     # Integration/Block Restrictions (leave empty if not restricting)
     ALLOWED_INTEGRATIONS: ""                             # Comma-separated block types to allow (e.g., "slack,github,agent"). Empty = all allowed.
 
     # Invitation Control
     DISABLE_INVITATIONS: ""                              # Set to "true" to disable workspace invitations globally
-    NEXT_PUBLIC_DISABLE_INVITATIONS: ""                  # Set to "true" to hide invitation UI elements
 
     # Public API Access Control
     DISABLE_PUBLIC_API: ""                               # Set to "true" to disable public API toggle globally
-    NEXT_PUBLIC_DISABLE_PUBLIC_API: ""                   # Set to "true" to hide public API toggle in UI
 
     # SSO Configuration (Enterprise Single Sign-On)
     # Set to "true" AFTER running the SSO registration script
@@ -266,6 +274,7 @@ app:
     # profiles, ECS task roles, IRSA, etc.) instead of explicit access key/secret per workflow.
     # When enabled, the AWS Access Key ID and Secret fields are hidden in the Agent block UI.
     NEXT_PUBLIC_BEDROCK_DEFAULT_CREDENTIALS: ""           # Set to "true" to hide Bedrock credential fields
+    AWS_BEDROCK_REGION: ""                                # Region for Agent blocks on Bedrock that name none (default "us-east-1"; e.g. "us-gov-west-1")
 
     # Azure Provider Credential Mode
     # Set to "true" when AZURE_OPENAI_ENDPOINT/API_KEY (and/or AZURE_ANTHROPIC_*) are configured
@@ -281,6 +290,7 @@ app:
 
     # Optional file storage override. One of: local, s3, azure, gcs.
     # Empty preserves legacy Azure → S3 → GCS → local precedence.
+    # Without an object store, more than one app replica fails to render (see app.storage).
     STORAGE_PROVIDER: ""
 
     # AWS S3 Cloud Storage Configuration (optional - for file storage)
@@ -333,9 +343,9 @@ app:
   # does NOT remove it: every key under `app.env` ships as a "" placeholder, so the templates
   # must read "" as "unspecified". See "Removing an inherited env key" in README.md.
   envDefaults:
-    # Application URLs (override in app.env or app.envDefaults for production)
+    # Application URL (override in app.env for production). BETTER_AUTH_URL is derived from it;
+    # see app.env.
     NEXT_PUBLIC_APP_URL: "http://localhost:3000"
-    BETTER_AUTH_URL: "http://localhost:3000"
 
     # Node environment
     NODE_ENV: "production"
@@ -494,7 +504,8 @@ realtime:
   # Environment variables — Secret-bound. See `envDefaults` below for chart-shipped defaults.
   env:
     # Application URLs — must mirror the public origin used by the main app.
-    # Defaults to http://localhost:3000 via envDefaults; override here for production.
+    # NEXT_PUBLIC_APP_URL defaults to http://localhost:3000 via envDefaults (override here or in
+    # app.env for production); BETTER_AUTH_URL follows NEXT_PUBLIC_APP_URL when left empty.
     NEXT_PUBLIC_APP_URL: ""
     BETTER_AUTH_URL: ""
 
@@ -513,7 +524,6 @@ realtime:
   # User-set values in `realtime.env` above take precedence.
   envDefaults:
     NEXT_PUBLIC_APP_URL: "http://localhost:3000"
-    BETTER_AUTH_URL: "http://localhost:3000"
     ALLOWED_ORIGINS: "http://localhost:3000"
     NODE_ENV: "production"
 
@@ -1030,11 +1040,14 @@ ingress:
       - path: /
         pathType: Prefix
 
-  # Realtime service (use /socket.io when sharing host with app)
+  # Realtime. An empty host serves it on ingress.app.host under /socket.io (a "/" path there fails
+  # the render). With a separate host the chart sets NEXT_PUBLIC_SOCKET_URL=http(s)://<host> unless
+  # you set it; set it yourself in existingSecret mode, or when TLS terminates before the ingress and
+  # NEXT_PUBLIC_APP_URL comes only from External Secrets.
   realtime:
-    host: sim-ws.local
+    host: ""
     paths:
-      - path: /
+      - path: /socket.io
         pathType: Prefix
 
   # Copilot service (optional, use /copilot when sharing host)
@@ -1198,6 +1211,231 @@ networkPolicy:
   # selector and do not need it.
   allowExternalEgress: false
 
+# Code sandboxes on this cluster: the app runs Python, Shell, imported JavaScript,
+# Pi, and chat code tools in short-lived pods it creates in a dedicated namespace,
+# instead of calling E2B or Daytona. See
+# https://docs.sim.ai/platform/self-hosting/sandboxes#kubernetes-no-third-party
+sandbox:
+  kubernetes:
+    # Off by default. The happy path is two values: enabled=true and
+    # runtimeClass.preset for your platform; everything else has a safe default.
+    # Enabling sets SANDBOX_PROVIDER=kubernetes on the app, so do not also set it
+    # in app.env.
+    # Leave TRIGGER_DEV_ENABLED unset (Trigger.dev workers cannot reach sandbox
+    # pods; the chart refuses it), and keep cronjobs.jobs.cleanupSessionSandboxes
+    # on: it deletes idle session pods.
+    enabled: false
+
+    # Namespace that holds sandbox pods. It must differ from the release namespace:
+    # its Pod Security level, quota, and NetworkPolicies apply to every pod in it.
+    namespace:
+      name: sim-sandboxes
+      # Create it with the Pod Security labels the chart sets. With create=false,
+      # create it yourself and label it pod-security.kubernetes.io/enforce=baseline;
+      # the chart then refuses to render with admissionPolicy.enabled=false, since
+      # nothing it renders would hold the namespace to the sandbox pod shape.
+      create: true
+      labels: {}
+      annotations: {}
+
+    # Isolation runtime for sandbox pods. User code runs as root inside the
+    # sandbox, so it needs a VM or gVisor boundary; the app refuses a RuntimeClass
+    # whose handler is runc, crun, or empty.
+    #   isolated-sandbox  EKS Nitro Sandboxes (Kubernetes 1.36+, provided by EKS)
+    #   gvisor            GKE Sandbox, or a self-managed gVisor install (handler runsc)
+    #   kata              AKS Pod Sandboxing (RuntimeClass kata-vm-isolation, provided by AKS)
+    #   custom            any other VM or gVisor RuntimeClass; set name
+    runtimeClass:
+      preset: ""
+      # Overrides the preset's RuntimeClass name. Required for `custom`.
+      name: ""
+      # Create the RuntimeClass object. Only for self-managed runtimes: EKS, GKE,
+      # and AKS create theirs. The chart never creates a runc or crun RuntimeClass.
+      create: false
+      # Handler for a created RuntimeClass (gvisor defaults to runsc). For an
+      # existing class whose isolating handler Sim does not recognise, name it here
+      # and the app accepts it (it still reads the class's real handler).
+      handler: ""
+      # Scheduling and overhead for a created RuntimeClass.
+      scheduling: {}
+      overhead: {}
+
+    # Run sandboxes without a RuntimeClass, or on a runc/crun one. User code then
+    # shares the node kernel with your other workloads, so a kernel or runtime
+    # escape reaches the node. Only for trusted authors or a throwaway cluster.
+    allowUnisolated: false
+
+    # Sandbox images. With tag and digest empty the app uses the public GHCR images
+    # its version names (apps/sim/lib/execution/remote-sandbox/kubernetes/
+    # images.generated.json at the release tag), so leave them empty unless you
+    # mirror or pin them. mothership (chat code tools) and doc (document
+    # generation) are private images with no default: set them to enable those
+    # kinds, along with imagePullSecret. global.imageRegistry applies to these as
+    # it does to the app images, to the defaults as well (mirror them under the
+    # same paths, e.g. <registry>/simstudioai/sandbox-agent:<tag>). An image's own
+    # registry and repository apply once it sets a tag or digest.
+    images:
+      agent:
+        repository: simstudioai/sandbox-agent
+        tag: ""
+        digest: ""
+      function:
+        repository: simstudioai/sandbox-function
+        tag: ""
+        digest: ""
+      pi:
+        repository: simstudioai/sandbox-pi
+        tag: ""
+        digest: ""
+      mothership:
+        repository: simstudioai/copilot-sandbox-shell
+        tag: ""
+        digest: ""
+      doc:
+        repository: simstudioai/copilot-sandbox-doc
+        tag: ""
+        digest: ""
+
+    # Name of a docker-registry Secret in the sandbox namespace, attached to every
+    # sandbox pod. Create it yourself: the chart does not copy Secrets across namespaces.
+    imagePullSecret: ""
+
+    # Per-sandbox limits; requests are half. They are also the namespace
+    # LimitRange maximum, so no container there can ask for more.
+    resources:
+      cpu: "1"
+      memory: 2Gi
+      ephemeralStorage: 4Gi
+
+    # Scheduling for sandbox pods and the pre-pull DaemonSet, e.g. a dedicated
+    # node pool. A RuntimeClass's own scheduling rules apply on top.
+    nodeSelector: {}
+    tolerations: []
+
+    # Namespace-wide ceiling on concurrent sandboxes; past it, new sandboxes fail
+    # with a quota error. Empty cpu/memory/ephemeralStorage derive
+    # pods x (resources + RuntimeClass overhead); a lower explicit value fails
+    # the render. With a RuntimeClass the chart does not create, add its
+    # overhead.podFixed to these when you set them.
+    quota:
+      enabled: true
+      pods: 20
+      cpu: ""
+      memory: ""
+      ephemeralStorage: ""
+
+    limitRange:
+      enabled: true
+
+    # A ValidatingAdmissionPolicy on the sandbox namespace that admits only pods
+    # shaped like the app's own: under the sandbox RuntimeClass (unless
+    # allowUnisolated with no RuntimeClass), automountServiceAccountToken: false,
+    # emptyDir volumes only, no host network, PID, or IPC, no sysctls, and in every
+    # container no privilege or privilege escalation, no capabilities beyond the
+    # six the agent adds, no hostPort, the Default procMount, and the
+    # RuntimeDefault seccomp profile (an unset profile is Unconfined on most
+    # clusters). It holds whether or not Pod Security covers the namespace.
+    # Needs Kubernetes 1.30+ (admissionregistration.k8s.io/v1); disable it on
+    # older clusters, which then need namespace.create=true.
+    admissionPolicy:
+      enabled: true
+
+    # Sandbox network access. These NetworkPolicies render whenever the provider is
+    # enabled, independent of networkPolicy.enabled. Ingress is always limited to
+    # the Sim app pods on the agent port (49983).
+    egress:
+      # internet: any public address on any port, as E2B sandboxes get.
+      # restricted: DNS plus allowedCidrs only.
+      profile: internet
+      # NetworkPolicy peers sandbox pods may reach on port 53 (TCP and UDP), in
+      # either profile. When empty:
+      #   internet    port 53 to any address, which works on every cluster (on EKS
+      #               Auto Mode and with NodeLocal DNSCache the resolver is a
+      #               node-local address no pod selector matches) and adds only
+      #               port 53 on private and cluster addresses.
+      #   restricted  port 53 to the kube-system pods labeled k8s-app=kube-dns
+      #               and to the well-known node-local caches: 169.254.20.10
+      #               (GKE NodeLocal DNSCache, on by default on Autopilot) and
+      #               169.254.10.10 and 169.254.10.11 (AKS LocalDNS). It cannot
+      #               reach an outside server. Where the resolver is elsewhere
+      #               (EKS Auto Mode uses the Service CIDR's .10), DNS fails: set
+      #               this to an ipBlock for the nameserver in a sandbox pod's
+      #               /etc/resolv.conf, which replaces the defaults:
+      #   - ipBlock:
+      #       cidr: 172.20.0.10/32
+      dns: []
+      # Excluded from the internet profile: RFC 1918, CGNAT, link-local, Azure's
+      # WireServer (168.63.129.16), IPv6 unique-local and link-local, and the
+      # NAT64 prefixes, which would otherwise translate to any IPv4 address above.
+      # Those cover the cloud metadata endpoints (169.254.169.254, and
+      # fd00:ec2::254 on AWS).
+      blockedCidrs:
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+        - "100.64.0.0/10"
+        - "169.254.0.0/16"
+        - "168.63.129.16/32"
+        - "fc00::/7"
+        - "fe80::/10"
+        - "64:ff9b::/96"
+        - "64:ff9b:1::/48"
+      # Pod, Service, and node CIDRs outside the ranges above, also excluded. On an
+      # IPv6 or dual-stack cluster, pod and node addresses are usually global
+      # unicast, which internet otherwise allows: list them here.
+      clusterCidrs: []
+      # Destinations the restricted profile allows (CIDRs, any port).
+      allowedCidrs: []
+      # Extra NetworkPolicy egress rules appended in either profile.
+      extraRules: []
+
+    # Egress the app NetworkPolicy (networkPolicy.enabled=true) gains so the app
+    # can reach the Kubernetes API. Narrow cidrs to your API server endpoints;
+    # empty means any address except networkPolicy.egressExceptCidrs. ports needs
+    # at least one entry: NetworkPolicy reads an empty list as every port.
+    apiServerEgress:
+      cidrs: []
+      ports:
+        - 443
+        - 6443
+
+    # Spare room for this many sandboxes, kept free on sandbox nodes by placeholder
+    # pods the scheduler evicts as soon as a real sandbox needs the space. A
+    # sandbox then starts on a running node instead of waiting for the node
+    # autoscaler, which adds the next node in the background. Each placeholder is
+    # one sandbox pod's size (resources, plus the RuntimeClass overhead), so you
+    # pay for this much idle capacity. 0 renders nothing.
+    warmCapacity:
+      sandboxes: 0
+      image:
+        registry: registry.k8s.io
+        repository: pause
+        tag: "3.10"
+        digest: ""
+
+    # Keeps the function image on every sandbox node so a sandbox does not pull it
+    # on first use. A published chart defaults to the image its appVersion runs;
+    # from a git checkout, or with app.image.tag/digest overridden, set
+    # images.function.tag or digest. Runs in the release namespace (pulls with
+    # global.imagePullSecrets) under the sandbox RuntimeClass, so it schedules and
+    # pulls where sandboxes do.
+    # Pre-pull: a DaemonSet holding the Function image on every node the sandbox RuntimeClass
+    # schedules onto (its chart-created scheduling, or the platform's label for a preset; a custom
+    # or renamed class needs nodeSelector, which may add keys but not contradict the class's).
+    # On a VM runtime each holder pod is a small VM that occupies one
+    # sandbox slot on its node (EKS Nitro Sandboxes cap sandboxes per node).
+    prePull:
+      enabled: false
+      priorityClassName: ""
+      # VM runtimes size the pod VM from these, so keep room for a guest kernel.
+      resources:
+        limits:
+          cpu: 100m
+          memory: 256Mi
+        requests:
+          cpu: 10m
+          memory: 64Mi
+
 # Additional volumes for custom configurations (advanced users)
 extraVolumes: []
 extraVolumeMounts: []
@@ -1227,6 +1465,7 @@ cronjobs:
     scheduleExecution:
       enabled: true
       name: schedule-execution
+      description: "Runs scheduled workflows"
       schedule: "*/1 * * * *"
       path: "/api/schedules/execute"
       concurrencyPolicy: Forbid
@@ -1236,6 +1475,7 @@ cronjobs:
     gmailWebhookPoll:
       enabled: true
       name: gmail-webhook-poll
+      description: "Polls Gmail for the Gmail trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/gmail"
       concurrencyPolicy: Forbid
@@ -1245,6 +1485,7 @@ cronjobs:
     outlookWebhookPoll:
       enabled: true
       name: outlook-webhook-poll
+      description: "Polls Outlook for the Outlook trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/outlook"
       concurrencyPolicy: Forbid
@@ -1254,6 +1495,7 @@ cronjobs:
     rssWebhookPoll:
       enabled: true
       name: rss-webhook-poll
+      description: "Polls feeds for the RSS trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/rss"
       concurrencyPolicy: Forbid
@@ -1263,6 +1505,7 @@ cronjobs:
     imapWebhookPoll:
       enabled: true
       name: imap-webhook-poll
+      description: "Polls mailboxes for the IMAP trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/imap"
       concurrencyPolicy: Forbid
@@ -1272,6 +1515,7 @@ cronjobs:
     googleSheetsWebhookPoll:
       enabled: true
       name: google-sheets-webhook-poll
+      description: "Polls Google Sheets for the Sheets trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/google-sheets"
       concurrencyPolicy: Forbid
@@ -1281,6 +1525,7 @@ cronjobs:
     googleDriveWebhookPoll:
       enabled: true
       name: google-drive-webhook-poll
+      description: "Polls Google Drive for the Drive trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/google-drive"
       concurrencyPolicy: Forbid
@@ -1290,6 +1535,7 @@ cronjobs:
     googleCalendarWebhookPoll:
       enabled: true
       name: google-calendar-webhook-poll
+      description: "Polls Google Calendar for the Calendar trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/google-calendar"
       concurrencyPolicy: Forbid
@@ -1299,6 +1545,7 @@ cronjobs:
     hubspotWebhookPoll:
       enabled: true
       name: hubspot-webhook-poll
+      description: "Polls HubSpot for the HubSpot trigger"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/poll/hubspot"
       concurrencyPolicy: Forbid
@@ -1308,6 +1555,7 @@ cronjobs:
     renewSubscriptions:
       enabled: true
       name: renew-subscriptions
+      description: "Renews Microsoft Teams chat subscriptions, which Microsoft Graph expires after about three days"
       schedule: "0 */12 * * *"
       path: "/api/cron/renew-subscriptions"
       concurrencyPolicy: Forbid
@@ -1317,6 +1565,7 @@ cronjobs:
     billingCycleClose:
       enabled: true
       name: billing-cycle-close
+      description: "Billing only: collects final overage and resets per-period usage trackers"
       schedule: "0 */6 * * *"
       path: "/api/cron/billing-cycle-close"
       concurrencyPolicy: Forbid
@@ -1326,6 +1575,7 @@ cronjobs:
     reconcileBillingSeats:
       enabled: true
       name: reconcile-billing-seats
+      description: "Billing only: reconciles subscription seats; safe to disable without billing"
       schedule: "0 * * * *"
       path: "/api/cron/reconcile-billing-seats"
       concurrencyPolicy: Forbid
@@ -1338,6 +1588,7 @@ cronjobs:
     reconcileInboxEntitlement:
       enabled: true
       name: reconcile-inbox-entitlement
+      description: "Releases Sim Mailer inboxes for workspaces whose plan lapsed"
       schedule: "0 3 * * *"
       path: "/api/cron/reconcile-inbox-entitlement"
       concurrencyPolicy: Forbid
@@ -1347,6 +1598,7 @@ cronjobs:
     workspaceEventsPoll:
       enabled: true
       name: workspace-events-poll
+      description: "Fires workspace event triggers"
       schedule: "*/15 * * * *"
       path: "/api/workspace-events/poll"
       concurrencyPolicy: Forbid
@@ -1356,6 +1608,7 @@ cronjobs:
     timePauseResumePoll:
       enabled: true
       name: time-pause-resume-poll
+      description: "Resumes workflows paused on a timer"
       schedule: "*/1 * * * *"
       path: "/api/resume/poll"
       concurrencyPolicy: Forbid
@@ -1365,6 +1618,7 @@ cronjobs:
     connectorSync:
       enabled: true
       name: connector-sync
+      description: "Syncs knowledge base connectors"
       schedule: "*/5 * * * *"
       path: "/api/knowledge/connectors/sync"
       concurrencyPolicy: Forbid
@@ -1374,6 +1628,7 @@ cronjobs:
     connectorMemberSync:
       enabled: true
       name: connector-member-sync
+      description: "Syncs per-member content and access for indexed connectors"
       schedule: "*/5 * * * *"
       path: "/api/knowledge/connectors/member-sync"
       concurrencyPolicy: Forbid
@@ -1383,6 +1638,7 @@ cronjobs:
     connectorDirectorySync:
       enabled: true
       name: connector-directory-sync
+      description: "Refreshes stored groups for indexed administrator-mode connectors"
       schedule: "*/5 * * * *"
       path: "/api/knowledge/connectors/directory-sync"
       concurrencyPolicy: Forbid
@@ -1392,7 +1648,10 @@ cronjobs:
     runDataDrains:
       enabled: true
       name: run-data-drains
-      schedule: "0 * * * *"
+      description: "Runs the enterprise data drains that are due"
+      # Must tick at least every 15 minutes for the "Every 15 minutes" drain cadence;
+      # a slower schedule makes those drains run at the slower rate.
+      schedule: "*/15 * * * *"
       path: "/api/cron/run-data-drains"
       concurrencyPolicy: Forbid
       successfulJobsHistoryLimit: 3
@@ -1401,6 +1660,7 @@ cronjobs:
     peopleDirectorySync:
       enabled: true
       name: people-directory-sync
+      description: "Refreshes connected People directories and delivers pending SCIM changes"
       schedule: "*/5 * * * *"
       path: "/api/cron/people-directory-sync"
       requestTimeoutSeconds: 300
@@ -1415,6 +1675,7 @@ cronjobs:
     scimReconcile:
       enabled: true
       name: scim-reconcile
+      description: "Re-applies SCIM directory group mappings"
       schedule: "17 * * * *"
       path: "/api/cron/scim-reconcile"
       concurrencyPolicy: Forbid
@@ -1425,6 +1686,7 @@ cronjobs:
     cleanupTableRowTtl:
       enabled: true
       name: cleanup-table-row-ttl
+      description: "Deletes table rows whose TTL column has expired"
       schedule: "*/15 * * * *"
       path: "/api/cron/cleanup-table-row-ttl"
       concurrencyPolicy: Forbid
@@ -1436,8 +1698,33 @@ cronjobs:
     cleanupOAuthTokens:
       enabled: true
       name: cleanup-oauth-tokens
+      description: "Deletes OAuth access and refresh tokens after their retention tail"
       schedule: "0 * * * *"
       path: "/api/cron/cleanup-oauth-tokens"
+      concurrencyPolicy: Forbid
+      successfulJobsHistoryLimit: 3
+      failedJobsHistoryLimit: 1
+
+    # Deletes the Credential Group connect flow's short-lived rows: the workflow connection
+    # request log past the daily cap's window, and session links a day past expiry.
+    cleanupCredentialGroupLinks:
+      enabled: true
+      name: cleanup-credential-group-links
+      description: "Deletes Credential Group connection-request logs and expired connect links"
+      schedule: "20 * * * *"
+      path: "/api/cron/cleanup-credential-group-links"
+      concurrencyPolicy: Forbid
+      successfulJobsHistoryLimit: 3
+      failedJobsHistoryLimit: 1
+
+    # Deletes organization adoption history past its retention (daily member activity and
+    # Search MCP call metadata after 400 days).
+    cleanupActivityHistory:
+      enabled: true
+      name: cleanup-activity-history
+      description: "Deletes organization activity history past its 400-day retention"
+      schedule: "45 4 * * *"
+      path: "/api/cron/cleanup-activity-history"
       concurrencyPolicy: Forbid
       successfulJobsHistoryLimit: 3
       failedJobsHistoryLimit: 1
@@ -1446,6 +1733,7 @@ cronjobs:
     cleanupSourceStaging:
       enabled: true
       name: cleanup-source-staging
+      description: "Deletes files staged for a workspace source apply a day after last use"
       schedule: "30 * * * *"
       path: "/api/cron/cleanup-source-staging"
       concurrencyPolicy: Forbid
@@ -1458,6 +1746,7 @@ cronjobs:
     cleanupSandboxImages:
       enabled: true
       name: cleanup-sandbox-images
+      description: "Deletes unused prebuilt sandbox images past their retention window"
       schedule: "30 4 * * *"
       path: "/api/cron/cleanup-sandbox-images"
       concurrencyPolicy: Forbid
@@ -1466,10 +1755,13 @@ cronjobs:
 
     # Kills chat workbenches the sandbox provider paused once they went idle. The
     # provider keeps paused sandboxes indefinitely, so this bounds how long a
-    # workbench outlives its last use. A no-op without a session-capable provider.
+    # workbench outlives its last use. With the Kubernetes sandbox provider it also
+    # deletes sandbox pods that finished, passed their lifetime, or lost the run
+    # that owned them. A no-op without a session-capable provider.
     cleanupSessionSandboxes:
       enabled: true
       name: cleanup-session-sandboxes
+      description: "Stops idle chat workbenches and removes finished Kubernetes sandbox pods"
       schedule: "*/5 * * * *"
       path: "/api/cron/cleanup-session-sandboxes"
       concurrencyPolicy: Forbid
@@ -1482,6 +1774,7 @@ cronjobs:
     outboxProcess:
       enabled: true
       name: outbox-process
+      description: "Retries transactional-outbox side effects for billing, membership, and deployments"
       schedule: "*/1 * * * *"
       path: "/api/webhooks/outbox/process"
       requestTimeoutSeconds: 810
@@ -1493,6 +1786,7 @@ cronjobs:
     workspaceFileSearchDispatch:
       enabled: true
       name: workspace-file-search-dispatch
+      description: "Dispatches indexing work for workspace file search"
       schedule: "*/1 * * * *"
       path: "/api/cron/workspace-file-search-dispatch"
       concurrencyPolicy: Forbid
@@ -1504,6 +1798,7 @@ cronjobs:
     knowledgeProjection:
       enabled: true
       name: knowledge-projection
+      description: "Brings knowledge base search up to date with document, permission, and chunk changes"
       schedule: "*/1 * * * *"
       path: "/api/cron/knowledge-projection"
       concurrencyPolicy: Forbid
@@ -1515,6 +1810,7 @@ cronjobs:
     activityRollup:
       enabled: true
       name: activity-rollup
+      description: "Maintains the hourly workflow activity rollup; idle unless ACTIVITY_ROLLUP_MAINTENANCE is on"
       schedule: "*/2 * * * *"
       path: "/api/cron/activity-rollup"
       concurrencyPolicy: Forbid
@@ -1525,6 +1821,7 @@ cronjobs:
     foldTableRowChanges:
       enabled: true
       name: fold-table-row-changes
+      description: "Folds the table row-change log into each table's row count and version"
       schedule: "*/1 * * * *"
       path: "/api/cron/fold-table-row-changes"
       concurrencyPolicy: Forbid
@@ -1537,6 +1834,7 @@ cronjobs:
     cleanupStaleExecutions:
       enabled: true
       name: cleanup-stale-executions
+      description: "Fails runs whose worker died without finishing, and prunes old run bookkeeping"
       schedule: "*/30 * * * *"
       path: "/api/cron/cleanup-stale-executions"
       concurrencyPolicy: Forbid
@@ -1548,6 +1846,7 @@ cronjobs:
     idempotencyCleanup:
       enabled: true
       name: idempotency-cleanup
+      description: "Deletes deduplication records older than seven days"
       schedule: "0 5 * * *"
       path: "/api/webhooks/cleanup/idempotency"
       requestTimeoutSeconds: 300
@@ -1658,15 +1957,32 @@ copilot:
   # Server deployment configuration
   server:
     # Image configuration
+    # REQUIRED when copilot.enabled=true: the copilot (Mothership) image is versioned
+    # separately from this chart. Pin the `main-<commit>` tag from the Mothership release
+    # notes, or its digest. The Docker Hub repository is private: log in with the
+    # Sim-issued registry token (username `simstudioai`) via global.imagePullSecrets.
+    # `registry` overrides global.imageRegistry for this image only. To pull from your own
+    # mirror, set it to that registry, or set global.useRegistryForAllImages=true (which
+    # wins over every per-image registry).
     image:
+      registry: docker.io
       repository: simstudioai/copilot
-      # tag defaults to Chart.AppVersion. Override with a release tag or pin via image.digest.
       tag: ""
       digest: ""
       pullPolicy: IfNotPresent
 
     # Number of replicas
     replicaCount: 1
+
+    # On SIGTERM a replica hands its in-flight chats to the others within
+    # COPILOT_SHUTDOWN_HANDOFF_MS (worker default 75000). Keep the grace period about
+    # 30s above that value, or Kubernetes kills the pod mid-handoff.
+    terminationGracePeriodSeconds: 120
+
+    # Pull Secrets for the copilot server and migrations pods only, added to
+    # global.imagePullSecrets. Put the Sim-issued Docker Hub registry token here so it
+    # reaches no other workload and no global list has to be repeated.
+    imagePullSecrets: []
 
     # Resource limits and requests
     resources:
@@ -1696,16 +2012,25 @@ copilot:
     # externalSecrets.remoteRefs.copilot entry under ESO — reserve this block for values
     # that are genuinely sensitive or user-provided; static operational config belongs in
     # envDefaults below instead.
+    #
+    # Required: INTERNAL_API_SECRET (same value as app.env.INTERNAL_API_SECRET), LICENSE_KEY
+    # (the `lic-...` runtime license from Sim), COPILOT_INBOUND_API_KEY (the app reads it as
+    # COPILOT_API_KEY automatically), SIM_ENDPOINT (the Sim origin as reached from the
+    # copilot pod, no trailing slash) and REDIS_URL (Redis 7+, required even for one replica).
+    # Provider credentials are optional here: models routed to Bedrock sign with the pod's
+    # AWS identity (IRSA / EKS Pod Identity). The worker refuses to start when a configured
+    # model's host has no credential, and names the setting. Model routing (COPILOT_MODEL,
+    # COPILOT_ANTHROPIC_PROVIDER, AWS_REGION, ...) is non-secret: set it in envDefaults.
     env:
-      AGENT_API_DB_ENCRYPTION_KEY: ""
       INTERNAL_API_SECRET: ""
       LICENSE_KEY: ""
-      OPENAI_API_KEY_1: ""
-      ANTHROPIC_API_KEY_1: ""
-      SIM_BASE_URL: ""
-      SIM_AGENT_API_KEY: ""
+      COPILOT_INBOUND_API_KEY: ""
+      SIM_ENDPOINT: ""
       REDIS_URL: ""
-      CORS_ALLOWED_ORIGINS: ""
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY_1: ""
+      # Optional: only for stored customer API keys; keep it stable with database backups.
+      AGENT_API_DB_ENCRYPTION_KEY: ""
       OTEL_EXPORTER_OTLP_ENDPOINT: ""
 
     # Operational tunables shipped with the chart. Rendered as inline `env:` on the
@@ -1715,9 +2040,7 @@ copilot:
     # copilot.server.env above only if it must be treated as secret.
     envDefaults:
       PORT: "8080"
-      SERVICE_NAME: "copilot"
-      ENVIRONMENT: "production"
-      LOG_LEVEL: "info"
+      NODE_ENV: "production"
 
     # Optional: additional static environment variables
     extraEnv: []
@@ -1870,15 +2193,17 @@ copilot:
     url: ""
 
   # Migration job configuration (Copilot migrations run as a Helm-hook Job,
-  # unlike the app migrations which run as an init container)
+  # unlike the app migrations which run as an init container). The job runs the image's
+  # `--migrate` entrypoint; the server also applies pending migrations at startup.
   migrations:
     # Enable/disable the Copilot migrations Job
     enabled: true
 
-    # Image configuration (same as server)
+    # Image configuration. Leave tag and digest empty to use copilot.server.image, so one
+    # pinned tag drives both.
     image:
+      registry: docker.io
       repository: simstudioai/copilot
-      # tag defaults to Chart.AppVersion. Override with a release tag or pin via image.digest.
       tag: ""
       digest: ""
       pullPolicy: IfNotPresent
@@ -1965,22 +2290,21 @@ externalSecrets:
     # Every non-empty copilot.server.env key must have a matching entry here, or template
     # rendering fails with a clear "map it or remove it" error — same rule as remoteRefs.app.
     copilot:
-      # Path to AGENT_API_DB_ENCRYPTION_KEY in external store
-      AGENT_API_DB_ENCRYPTION_KEY: ""
       # Path to INTERNAL_API_SECRET in external store (shared with app/realtime)
       INTERNAL_API_SECRET: ""
       # Path to LICENSE_KEY in external store
       LICENSE_KEY: ""
-      # Path to SIM_BASE_URL in external store
-      SIM_BASE_URL: ""
-      # Path to SIM_AGENT_API_KEY in external store
-      SIM_AGENT_API_KEY: ""
+      # Path to COPILOT_INBOUND_API_KEY in external store (the app reads it as COPILOT_API_KEY)
+      COPILOT_INBOUND_API_KEY: ""
+      # Path to SIM_ENDPOINT in external store
+      SIM_ENDPOINT: ""
       # Path to REDIS_URL in external store
       REDIS_URL: ""
-      # Path to OPENAI_API_KEY_1 in external store (one of OPENAI_API_KEY_1/ANTHROPIC_API_KEY_1 required)
-      OPENAI_API_KEY_1: ""
-      # Path to ANTHROPIC_API_KEY_1 in external store (one of OPENAI_API_KEY_1/ANTHROPIC_API_KEY_1 required)
+      # Optional provider credentials (Bedrock needs none: it uses the pod's AWS identity)
+      OPENAI_API_KEY: ""
       ANTHROPIC_API_KEY_1: ""
+      # Optional: only for stored customer API keys
+      AGENT_API_DB_ENCRYPTION_KEY: ""
 
 # cert-manager configuration
 # Prerequisites: Install cert-manager in your cluster first
@@ -2030,17 +2354,22 @@ certManager:
   # This is the issuer that applications should reference for obtaining certificates
   caIssuer:
     name: "sim-ca-issuer"
-# Helm test hook (helm test) connectivity probes.
-# Renders a Pod with helm.sh/hook=test that checks the app and realtime
-# Services are reachable from inside the cluster. Run with: helm test <release>
+# helm test hooks: a connectivity probe and the authenticated self-check. Run: helm test <release> --logs
 tests:
   enabled: true
   image:
-    repository: busybox
-    tag: "1.36"
+    repository: curlimages/curl
+    tag: "8.5.0"
     pullPolicy: IfNotPresent
     pullSecrets: []
   timeoutSeconds: 5
+  # Calls /api/cron/self-check with CRON_SECRET (see "Test the install" in README.md). Skips, passing, without CRON_SECRET or on an app image without the endpoint.
+  selfCheck:
+    enabled: true
+    # Above the app's 270s sandbox budget: the check starts two sandbox pods, and a cold start on a
+    # microVM runtime (a new node, the image pull, the VM load) takes about two minutes. Run helm
+    # test with --timeout 10m, which covers this plus the 60s connection retry.
+    timeoutSeconds: 330
   resources:
     limits:
       cpu: 100m

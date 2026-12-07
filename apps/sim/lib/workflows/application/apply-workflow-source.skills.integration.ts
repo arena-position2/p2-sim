@@ -11,7 +11,7 @@ import { db } from '@sim/db'
 import { customTools, permissions, skill, user, workflow, workspace } from '@sim/db/schema'
 import { deleteWorkspaceFixture, insertWorkspaceFixture } from '@sim/db/testing/workspace-fixtures'
 import { createSessionPrincipal } from '@sim/testing/factories/principal.factory'
-import { featureFlagsMock, featureFlagsMockFns } from '@sim/testing/mocks/feature-flags.mock'
+import { featureFlagsMock } from '@sim/testing/mocks/feature-flags.mock'
 import { realtimeNotifyMock } from '@sim/testing/mocks/realtime-notify.mock'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
@@ -155,9 +155,6 @@ async function storedTools(workflowId: string, blockId: string) {
 }
 
 beforeAll(async () => {
-  featureFlagsMockFns.mockIsFeatureEnabled.mockImplementation(
-    async (flag: string) => flag === 'workflow-code'
-  )
   const now = new Date()
   await db.insert(user).values({
     id: ownerId,
@@ -297,7 +294,7 @@ check(
     const written = edit(
       edit(source.files, 'skills: []', "skills: [skill('listed-only')]"),
       'tools: []',
-      "tools: [customTool('listed-lookup')]"
+      "tools: [customTool('listed_lookup')]"
     )
     written['workflow.ts'] = written['workflow.ts'].replace(
       /^import \{ /m,
@@ -313,7 +310,7 @@ check(
     ])
     expect(manifest.skills).toContainEqual({ key: 'listed-only', id: skillId, name: 'Listed only' })
     expect(manifest.customTools).toContainEqual({
-      key: 'listed-lookup',
+      key: 'listed_lookup',
       id: toolId,
       name: 'listed_lookup',
     })

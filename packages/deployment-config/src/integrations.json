@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-18",
+  "updatedAt": "2026-12-02",
   "integrations": [
     {
       "type": "onepassword",
@@ -1776,6 +1776,14 @@
           "description": "Lists interview schedules in Ashby, optionally filtered by application or interview stage."
         },
         {
+          "name": "Get File",
+          "description": "Download a resume or attachment from an Ashby file handle as a managed file."
+        },
+        {
+          "name": "Get Interview Briefing",
+          "description": "Read the feedback requirements and submission status of each interviewer."
+        },
+        {
           "name": "List Interview Plans",
           "description": "Lists Ashby interview plans, including optional archived plans and incremental changes."
         },
@@ -1820,7 +1828,7 @@
           "description": "Securely uploads a file and attaches it to an Ashby candidate."
         }
       ],
-      "operationCount": 44,
+      "operationCount": 46,
       "triggers": [
         {
           "id": "ashby_application_submit",
@@ -1914,7 +1922,7 @@
       "category": "tools",
       "integrationType": "hr",
       "tags": ["hiring"],
-      "updatedAt": "2026-11-10"
+      "updatedAt": "2026-12-02"
     },
     {
       "type": "athena_v2",
@@ -19806,6 +19814,55 @@
       "updatedAt": "2026-08-18"
     },
     {
+      "type": "oracle_p6",
+      "slug": "oracle-primavera-p6",
+      "name": "Oracle Primavera P6",
+      "description": "Read and update P6 EPPM projects, activities, and schedules",
+      "longDescription": "Connect a Primavera P6 EPPM database through a saved P6 user. List projects and activities with their dates, progress, and float; read any P6 object type such as WBS, resources, assignments, relationships, codes, and UDFs; create, update, and delete objects; and run the scheduler on a project. P6 security for the connected user still applies.",
+      "bgColor": "#FFFFFF",
+      "iconName": "OracleIcon",
+      "docsUrl": "https://docs.sim.ai/integrations/oracle_p6",
+      "operations": [
+        {
+          "name": "List Projects",
+          "description": "List projects in the P6 database with their status, data date, and key dates. Filter with a P6 filter expression."
+        },
+        {
+          "name": "List Activities",
+          "description": "List activities with their status, dates, progress, and float, optionally for one project. Filter with a P6 filter expression."
+        },
+        {
+          "name": "Query Objects",
+          "description": "Read any P6 object type (WBS, resources, assignments, relationships, codes, UDFs, and more), returning the P6 fields you name."
+        },
+        {
+          "name": "Create Objects",
+          "description": "Create one or more P6 objects of one type, such as activities, relationships, or resource assignments."
+        },
+        {
+          "name": "Update Objects",
+          "description": "Update one or more P6 objects of one type by ObjectId, such as recording activity progress with actual dates and percent complete."
+        },
+        {
+          "name": "Delete Object",
+          "description": "Delete one P6 object by ObjectId."
+        },
+        {
+          "name": "Schedule Project",
+          "description": "Run the P6 scheduler on a project, optionally moving its data date, and return the scheduling job status."
+        }
+      ],
+      "operationCount": 7,
+      "triggers": [],
+      "triggerCount": 0,
+      "authType": "oauth",
+      "oauthServiceId": "oracle-p6",
+      "category": "tools",
+      "integrationType": "productivity",
+      "tags": ["project-management", "scheduling"],
+      "updatedAt": "2026-12-02"
+    },
+    {
       "type": "otter_v2",
       "slug": "otter-ai",
       "name": "Otter.ai",
@@ -26691,35 +26748,6 @@
       "category": "tools",
       "integrationType": "communication",
       "tags": ["messaging", "webhooks", "automation"],
-      "landingContent": {
-        "install": {
-          "heading": "Add Sim to your Slack workspace",
-          "intro": "Sim connects to Slack through Slack’s official OAuth flow. The “Add to Slack” button lives inside your Sim account (after sign-in). Connect from there and the Sim bot is installed in your Slack workspace. The steps below show exactly how to reach it.",
-          "steps": [
-            {
-              "title": "Create your free Sim account",
-              "body": "Sign up at sim.ai. No credit card required."
-            },
-            {
-              "title": "Add a Slack block",
-              "body": "Open a workflow, drag in a Slack block, and open its credential dropdown."
-            },
-            {
-              "title": "Connect Slack",
-              "body": "Click Connect Slack, choose your workspace, and approve the requested permissions. This installs the Sim bot in your Slack workspace."
-            },
-            {
-              "title": "Invite the bot and build",
-              "body": "Invite the Sim bot to the channels it should act in, pick a Slack action, wire it into your agent, and run."
-            }
-          ]
-        },
-        "privacy": {
-          "body": "Sim requests only the Slack permissions its actions and triggers need, and never shows private channel names or messages to people who are not members of those channels in Slack.",
-          "href": "/privacy"
-        },
-        "aiDisclaimer": "A paid Slack plan is required to use Sim's AI agent in Slack's app container. Other Sim features continue to work on free Slack plans. Sim agents use AI models to generate messages and responses sent to Slack. AI-generated content can be inaccurate or incomplete, so review automated outputs before relying on them, especially for important communications."
-      },
       "updatedAt": "2026-11-16"
     },
     {

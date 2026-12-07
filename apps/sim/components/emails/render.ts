@@ -5,6 +5,8 @@ import {
   OnboardingFollowupEmail,
   OTPVerificationEmail,
   ResetPasswordEmail,
+  type TwoFactorChange,
+  TwoFactorChangedEmail,
   WelcomeEmail,
 } from '@/components/emails/auth'
 import {
@@ -15,7 +17,9 @@ import {
   FreeTierUpgradeEmail,
   LimitThresholdEmail,
   PaymentFailedEmail,
+  PlanEndedEmail,
   PlanWelcomeEmail,
+  TrialEndingEmail,
   UsageLimitReachedEmail,
   UsageThresholdEmail,
 } from '@/components/emails/billing'
@@ -27,14 +31,17 @@ import {
   WorkspaceInvitationEmail,
 } from '@/components/emails/invitations'
 import {
+  DeprecatedModelEmail,
   PermissionAccessRequestEmail,
   ScheduleDisabledEmail,
   type SubprocessorChange,
   SubprocessorChangeEmail,
+  TriggerDisabledEmail,
 } from '@/components/emails/notifications'
 import { HelpConfirmationEmail } from '@/components/emails/support'
 import type { UpgradeReason } from '@/lib/billing/upgrade-reasons'
 import { getBaseUrl } from '@/lib/core/utils/urls'
+import type { WebhookDisableReason } from '@/lib/webhooks/polling/disable-reasons'
 import type { ScheduleDisableReason } from '@/lib/workflows/schedules/disable-reasons'
 
 interface WorkspaceInvitation {
@@ -57,6 +64,13 @@ export async function renderOTPEmail(
 
 export async function renderExistingAccountEmail(username: string): Promise<string> {
   return await render(ExistingAccountEmail({ username }))
+}
+
+export async function renderTwoFactorChangedEmail(
+  username: string,
+  change: TwoFactorChange
+): Promise<string> {
+  return await render(TwoFactorChangedEmail({ username, change }))
 }
 
 export async function renderPasswordResetEmail(
@@ -140,17 +154,9 @@ export async function renderUsageThresholdEmail(params: {
   currentUsage: number
   limit: number
   ctaLink: string
+  trialEndsOn?: string
 }): Promise<string> {
-  return await render(
-    UsageThresholdEmail({
-      userName: params.userName,
-      planName: params.planName,
-      percentUsed: params.percentUsed,
-      currentUsage: params.currentUsage,
-      limit: params.limit,
-      ctaLink: params.ctaLink,
-    })
-  )
+  return await render(UsageThresholdEmail(params))
 }
 
 export async function renderUsageLimitReachedEmail(params: {
@@ -160,6 +166,7 @@ export async function renderUsageLimitReachedEmail(params: {
   currentUsage: number
   limit: number
   ctaLink: string
+  trialEndsOn?: string
 }): Promise<string> {
   return await render(UsageLimitReachedEmail(params))
 }
@@ -179,6 +186,25 @@ export async function renderScheduleDisabledEmail(params: {
   manageLink?: string
 }): Promise<string> {
   return await render(ScheduleDisabledEmail(params))
+}
+
+export async function renderTriggerDisabledEmail(params: {
+  recipientName?: string
+  workflowName?: string
+  reason: WebhookDisableReason
+  failedCount?: number
+  manageLink?: string
+}): Promise<string> {
+  return await render(TriggerDisabledEmail(params))
+}
+
+export async function renderDeprecatedModelEmail(params: {
+  recipientName?: string
+  workflowName: string
+  model: string
+  workflowLink?: string
+}): Promise<string> {
+  return await render(DeprecatedModelEmail(params))
 }
 
 export async function renderSubprocessorChangeEmail(params: {
@@ -227,14 +253,27 @@ export async function renderPlanWelcomeEmail(params: {
   planName: string
   userName?: string
   loginLink?: string
+  trial?: { endsOn: string; credits: string }
 }): Promise<string> {
-  return await render(
-    PlanWelcomeEmail({
-      planName: params.planName,
-      userName: params.userName,
-      loginLink: params.loginLink,
-    })
-  )
+  return await render(PlanWelcomeEmail(params))
+}
+
+export async function renderTrialEndingEmail(params: {
+  planName: string
+  userName?: string
+  endsOn: string
+  price: string
+  billingLink: string
+}): Promise<string> {
+  return await render(TrialEndingEmail(params))
+}
+
+export async function renderPlanEndedEmail(params: {
+  planName: string
+  userName?: string
+  upgradeLink: string
+}): Promise<string> {
+  return await render(PlanEndedEmail(params))
 }
 
 export async function renderWelcomeEmail(userName?: string): Promise<string> {

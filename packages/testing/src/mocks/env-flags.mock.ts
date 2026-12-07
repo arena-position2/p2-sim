@@ -19,6 +19,7 @@ interface EnvFlagsMockState {
   isStatusNoticePreviewEnabled: boolean
   isCopilotToolPermissionsEnabled: boolean
   isMothershipBenchmarkEnabled: boolean
+  isMcpOauthClientMetadataDocumentEnabled: boolean
   isBillingEnabled: boolean
   isEmailVerificationEnabled: boolean
   isAuthDisabled: boolean
@@ -50,6 +51,7 @@ interface EnvFlagsMockState {
   isOllamaConfigured: boolean
   isAzureConfigured: boolean
   isCohereConfigured: boolean
+  isPiCloudEnabled: boolean
   isInvitationsDisabled: boolean
   isPublicApiDisabled: boolean
   isGoogleAuthDisabled: boolean
@@ -68,6 +70,7 @@ const defaultEnvFlagsState: EnvFlagsMockState = {
   isStatusNoticePreviewEnabled: false,
   isCopilotToolPermissionsEnabled: false,
   isMothershipBenchmarkEnabled: false,
+  isMcpOauthClientMetadataDocumentEnabled: false,
   isBillingEnabled: false,
   isEmailVerificationEnabled: false,
   isAuthDisabled: false,
@@ -101,6 +104,7 @@ const defaultEnvFlagsState: EnvFlagsMockState = {
   isOllamaConfigured: false,
   isAzureConfigured: false,
   isCohereConfigured: false,
+  isPiCloudEnabled: false,
   isInvitationsDisabled: false,
   isPublicApiDisabled: false,
   isGoogleAuthDisabled: false,
