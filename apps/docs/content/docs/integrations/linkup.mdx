@@ -1,34 +1,23 @@
 ---
 title: Linkup
 description: Search the web with Linkup
+integration:
+  type: "linkup"
+  color: "#D6D3C7"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="linkup"
-  color="#D6D3C7"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[Linkup](https://linkup.so) is a powerful web search tool that integrates seamlessly with Sim, allowing your AI agents to access up-to-date information from the web with proper source attribution.
+Use [Linkup](https://linkup.so) to search the web from a workflow or an agent's tool set. Choose the supported search depth and output type for your query; results can include source URLs for downstream citation.
 
-Linkup enhances your AI agents by providing them with the ability to search the web for current information. When integrated into your agent's toolkit:
-
-- **Real-time Information Access**: Agents can retrieve the latest information from the web, keeping responses current and relevant.
-- **Source Attribution**: All information comes with proper citations, ensuring transparency and credibility.
-- **Simple Implementation**: Add Linkup to your agents toolset with minimal configuration.
-- **Contextual Awareness**: Agents can use web information while maintaining their personality and conversational style.
-
-To implement Linkup in your agent, simply add the tool to your agent's configuration. Your agent will then be able to search the web whenever they need to answer questions requiring current information.
+Supply your Linkup API key and query in the block. When using it as an agent tool, the agent decides when to call it based on its instructions.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Linkup into the workflow. Can search the web.
-
-
+Search the web with a Linkup API key, query, supported search depth, and output type.
 
 ## Actions
 
@@ -36,12 +25,14 @@ Integrate Linkup into the workflow. Can search the web.
 
 Search the web for information using Linkup
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `q` | string | Yes | The search query \(e.g., "latest AI research papers 2024"\) |
-| `depth` | string | Yes | Search depth: "standard" for quick results, "deep" for comprehensive search |
+| `depth` | string | Yes | Search depth: "flash" \(lowest latency\), "fast" \(one-shot retrieval\), "standard" \(single agentic pass\), or "deep" \(multi-step, most thorough\) |
 | `outputType` | string | Yes | Output format: "sourcedAnswer" for AI-generated answer with citations, "searchResults" for raw results |
 | `apiKey` | string | Yes | Enter your Linkup API key |
 | `includeImages` | boolean | No | Whether to include images in search results |
@@ -51,12 +42,27 @@ Search the web for information using Linkup
 | `includeDomains` | string | No | Comma-separated list of domain names to restrict search results to |
 | `includeInlineCitations` | boolean | No | Add inline citations to answers \(only applies when outputType is "sourcedAnswer"\) |
 | `includeSources` | boolean | No | Include sources in response |
+| `maxResults` | number | No | Maximum number of results to return \(at least 1\) |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `answer` | string | The sourced answer to the search query |
-| `sources` | array | Array of sources used to compile the answer, each containing name, url, and snippet |
+| `answer` | string | The sourced answer to the search query \(Answer output type\) |
+| `sources` | array | Sources used to compile the answer \(Answer output type\) |
+|   ↳ `name` | string | Title of the source |
+|   ↳ `url` | string | URL of the source |
+|   ↳ `snippet` | string | Text extracted from the source |
+|   ↳ `favicon` | string | Favicon URL |
+|   ↳ `publishedAt` | string | Publication date |
+| `results` | array | Ranked text and image results \(Search output type\) |
+|   ↳ `type` | string | Result type: text or image |
+|   ↳ `name` | string | Title of the result |
+|   ↳ `url` | string | URL of the result |
+|   ↳ `content` | string | Extracted text content \(text results\) |
+|   ↳ `favicon` | string | Favicon URL |
+|   ↳ `publishedAt` | string | Publication date |
+
+</ReferenceDetails>
 
 

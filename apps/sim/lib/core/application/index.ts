@@ -8,7 +8,9 @@ export {
   defineAuthorizedWorkspaceUseCase,
   recordProjectedUseCaseAuditEntries,
   type WorkspaceUseCaseAuditEntry,
+  type WorkspaceUseCaseAuditRollup,
 } from '@/lib/core/application/authorized-workspace-use-case'
+export { isOperationFeatureEnabled } from '@/lib/core/application/feature-availability'
 export {
   FORBIDDEN_DETAIL_CODES,
   type ForbiddenDetailCode,
@@ -16,8 +18,10 @@ export {
   forbiddenErrorDetails,
 } from '@/lib/core/application/forbidden'
 export {
+  credentialApiScopes,
   InsufficientScopeError,
   OAuthAccessTokenExpiredError,
+  ReadOnlyApiKeyError,
   requireOAuthOperationScope,
 } from '@/lib/core/application/oauth-authorization'
 export {
@@ -61,3 +65,31 @@ export {
   type WorkspaceOperation,
 } from '@/lib/core/application/workspace-operation'
 export { PermissionGroupCapabilityError } from '@/lib/permission-groups/capability-error'
+export {
+  admitContent,
+  admitEach,
+  admitWrittenContent,
+  type ContentDeliveryDeclaration,
+  type ContentDeliveryGate,
+  ContentDeliveryUnobservedError,
+  ContentGateFailure,
+  type ContentProvenance,
+  type ContentRefusalReason,
+  ContentRefusedError,
+  type ContentSource,
+  type ContentSourceKind,
+  type ContentVerdict,
+  type ContentView,
+  countWithheldContent,
+  isCopilotPrincipal,
+  mustClassifyContent,
+  noteContentDeliveryOperation,
+  observeContentDelivery,
+  observeContentOutsideModel,
+  redactBeforeCutting,
+  requireAdmittedContent,
+  runDeclaredContentOperation,
+  runWorkflowOutsideContentDelivery,
+  trackContentDelivery,
+  type WithheldContent,
+} from './content-delivery'

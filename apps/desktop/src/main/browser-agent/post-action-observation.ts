@@ -3,15 +3,28 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
 import { ToolError } from '@/main/browser-agent/errors'
 
+/** Actions that accept observe; models carry it over from click and type to these. */
 const OBSERVABLE_ACTIONS: ReadonlySet<BrowserToolName> = new Set([
   'browser_click',
+  'browser_click_at',
   'browser_type',
+  'browser_insert_text',
   'browser_press_key',
   'browser_fill_form',
+  'browser_select_option',
+  'browser_set_checked',
   'browser_scroll',
   'browser_hover',
+  'browser_drag',
   'browser_batch',
+  'browser_wait_for',
 ])
+
+/** The call's post-action observation request; a wait observes by default, to show what the page became. */
+export function observeRequest(tool: BrowserToolName, params: Record<string, unknown>): unknown {
+  if (params.observe !== undefined) return params.observe
+  return tool === 'browser_wait_for' ? {} : undefined
+}
 
 /** Preserves a dispatched action when its acknowledgement or observation is interrupted. */
 export function withFailedPostActionObservation(result: unknown, error: unknown): unknown {
@@ -32,7 +45,7 @@ export async function withPostActionObservation(
   observe: (query: string | undefined) => Promise<unknown>,
   assertCurrent: () => void
 ): Promise<unknown> {
-  const request = params.observe
+  const request = observeRequest(tool, params)
   if (request === undefined) return action(params)
   if (
     !OBSERVABLE_ACTIONS.has(tool) ||

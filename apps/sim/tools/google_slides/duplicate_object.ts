@@ -1,4 +1,6 @@
 import { createLogger } from '@sim/logger'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
+import { batchUpdateUrl } from '@/tools/google_slides/utils'
 import type { ToolConfig } from '@/tools/types'
 
 const logger = createLogger('GoogleSlidesDuplicateObjectTool')
@@ -68,7 +70,7 @@ export const duplicateObjectTool: ToolConfig<DuplicateObjectParams, DuplicateObj
       if (!presentationId) {
         throw new Error('Presentation ID is required')
       }
-      return `https://slides.googleapis.com/v1/presentations/${presentationId}:batchUpdate`
+      return batchUpdateUrl(presentationId)
     },
     method: 'POST',
     headers: (params) => {
@@ -125,13 +127,12 @@ export const duplicateObjectTool: ToolConfig<DuplicateObjectParams, DuplicateObj
 
     const presentationId = params?.presentationId?.trim() || ''
     const objectId = params?.objectId?.trim() || ''
-    let reordered = false
 
     // Check if the duplicated object is a slide and reorder it to the end
     if (duplicatedObjectId) {
       try {
         // Fetch presentation details to check if it's a slide
-        const getPresentationResponse = await fetch(
+        const getPresentationResponse = await outboundFetch(
           `https://slides.googleapis.com/v1/presentations/${presentationId}`,
           {
             headers: {
@@ -152,7 +153,7 @@ export const duplicateObjectTool: ToolConfig<DuplicateObjectParams, DuplicateObj
             const totalSlides = slides.length
 
             // Reorder the duplicated slide to the end
-            const reorderResponse = await fetch(
+            const reorderResponse = await outboundFetch(
               `https://slides.googleapis.com/v1/presentations/${presentationId}:batchUpdate`,
               {
                 method: 'POST',
@@ -174,7 +175,6 @@ export const duplicateObjectTool: ToolConfig<DuplicateObjectParams, DuplicateObj
             )
 
             if (reorderResponse.ok) {
-              reordered = true
               logger.info('Successfully reordered duplicated slide to end')
             } else {
               const reorderError = await reorderResponse.json()

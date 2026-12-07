@@ -2,6 +2,11 @@
  * @vitest-environment jsdom
  */
 import { act } from 'react'
+import {
+  createMockDeploymentShape,
+  deploymentShapeMock,
+  deploymentShapeMockFns,
+} from '@sim/testing/mocks/deployment-shape.mock'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,7 +34,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => '/workspace/ws-emir/home',
 }))
-vi.mock('@/lib/auth/auth-client', () => ({ useActiveOrganization: () => ({ data: null }) }))
+vi.mock('@/lib/auth/client', () => ({ useActiveOrganization: () => ({ data: null }) }))
 vi.mock('@/hooks/use-settings-navigation', () => ({
   useSettingsNavigation: () => ({
     navigateToSettings: mockNavigateToSettings,
@@ -38,6 +43,7 @@ vi.mock('@/hooks/use-settings-navigation', () => ({
 vi.mock('@/hooks/use-permission-config', () => ({
   usePermissionConfig: () => ({ isInvitationsDisabled: false }),
 }))
+vi.mock('@/lib/core/config/deployment-shape', () => deploymentShapeMock)
 vi.mock('@/app/workspace/[workspaceId]/providers/workspace-permissions-provider', () => ({
   useWorkspacePermissionsContext: () => ({
     userPermissions: mockWorkspacePermissions,
@@ -71,6 +77,10 @@ vi.mock(
   () => ({ ViewInvitationsModal: () => null })
 )
 
+import {
+  CONTACT_OWNER_TO_UPGRADE_REASON,
+  UPGRADE_TO_INVITE_REASON,
+} from '@/lib/workspaces/policy-constants'
 import { WorkspaceHeader } from '@/app/workspace/[workspaceId]/w/components/sidebar/components/workspace-header/workspace-header'
 
 /**
@@ -170,6 +180,9 @@ function typeInto(input: HTMLInputElement, value: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  deploymentShapeMockFns.mockUseDeploymentShape.mockReturnValue(
+    createMockDeploymentShape({ billingEnabled: true })
+  )
   hostContext.hostOrganizationId = null
   hostContext.viewer.isHostOrganizationMember = false
   hostContext.viewer.isHostOrganizationAdmin = false
@@ -185,17 +198,6 @@ afterEach(() => {
 })
 
 describe('WorkspaceHeader workspace switcher highlight', () => {
-  it.each([null, 'organization'])(
-    'only offers request history for an organization workspace (%s)',
-    (organizationId) => {
-      hostContext.hostOrganizationId = organizationId
-      render()
-      expect(document.body.textContent?.includes('My access requests')).toBe(
-        Boolean(organizationId)
-      )
-    }
-  )
-
   it.each([false, true])(
     'renders prefetched workspace identity before hydration (collapsed: %s)',
     (isCollapsed) => {
@@ -254,6 +256,55 @@ describe('WorkspaceHeader workspace switcher highlight', () => {
       'aria-hidden',
       'false'
     )
+  })
+
+  function inviteMenuItem(): HTMLElement {
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (candidate) => candidate.textContent?.trim() === 'Invite teammates'
+    )
+    if (!item) throw new Error('Invite teammates was not rendered')
+    return item
+  }
+
+  function workspacesWithInvitePolicy(policy: {
+    inviteDisabledReason: string | null
+    inviteUpgradeRequired: boolean
+  }) {
+    return WORKSPACES.map((workspace) =>
+      workspace.id === 'ws-emir' ? { ...workspace, ...policy } : workspace
+    )
+  }
+
+  it('does not open billing when the viewer must contact the workspace owner', () => {
+    const setIsWorkspaceMenuOpen = vi.fn()
+    render({
+      setIsWorkspaceMenuOpen,
+      workspaces: workspacesWithInvitePolicy({
+        inviteDisabledReason: CONTACT_OWNER_TO_UPGRADE_REASON,
+        inviteUpgradeRequired: false,
+      }),
+    })
+    const invite = inviteMenuItem()
+    expect(invite).toHaveAttribute('aria-disabled', 'true')
+    act(() => invite.click())
+    expect(mockNavigateToSettings).not.toHaveBeenCalled()
+    expect(setIsWorkspaceMenuOpen).not.toHaveBeenCalled()
+  })
+
+  it('opens billing when the billed user must upgrade to invite', () => {
+    const setIsWorkspaceMenuOpen = vi.fn()
+    render({
+      setIsWorkspaceMenuOpen,
+      workspaces: workspacesWithInvitePolicy({
+        inviteDisabledReason: UPGRADE_TO_INVITE_REASON,
+        inviteUpgradeRequired: true,
+      }),
+    })
+    const invite = inviteMenuItem()
+    expect(invite).not.toHaveAttribute('aria-disabled', 'true')
+    act(() => invite.click())
+    expect(setIsWorkspaceMenuOpen).toHaveBeenCalledWith(false)
+    expect(mockNavigateToSettings).toHaveBeenCalledWith({ section: 'billing' })
   })
 
   it('does not open creation when workspace policy disallows it', () => {
@@ -421,7 +472,7 @@ describe('WorkspaceHeader context navigation', () => {
     hostContext.viewer.isHostOrganizationMember = true
     hostContext.viewer.isHostOrganizationAdmin = true
     hostContext.features.organizationSearch = true
-    render()
+    render({ organizationHref: '/o/host-org' })
     expect(document.querySelector('a[href="/o/host-org"]')).toHaveTextContent(
       'Back to organization'
     )

@@ -4,6 +4,7 @@ export type Principal =
   | OAuthAccessTokenPrincipal
   | WorkspaceApiKeyPrincipal
   | DelegatedPrincipal
+  | ResourceDelegatedPrincipal
   | OrganizationDelegatedPrincipal
   | SystemPrincipal
   | CredentialGroupEnrollmentPrincipal
@@ -36,10 +37,18 @@ export interface SessionPrincipal {
   sessionId: string
 }
 
+/**
+ * What an API key may do. A `read` key is held to the operations the `api:read`
+ * OAuth scope reaches and refused everything else, including any operation
+ * that declares no scope at all.
+ */
+export type ApiKeyAccess = 'read' | 'write'
+
 export interface PersonalApiKeyPrincipal {
   kind: 'personal_api_key'
   userId: string
   keyId: string
+  access: ApiKeyAccess
 }
 
 /**
@@ -64,6 +73,7 @@ export interface WorkspaceApiKeyPrincipal {
   kind: 'workspace_api_key'
   workspaceId: string
   keyId: string
+  access: ApiKeyAccess
 }
 
 /** Operations a SCIM bearer credential may perform. Mirrors `ScimScope` in the schema. */
@@ -184,6 +194,67 @@ export type BoundWorkflowExecutionDelegatedPrincipal = WorkflowExecutionDelegate
 
 export type DelegatedPrincipal = SubjectDelegatedPrincipal | WorkflowExecutionDelegatedPrincipal
 
+export type ResourceEntityType = 'workspace' | 'project' | 'organization' | 'user'
+
+/** An owner grant may be narrowed to a single file, but never widened to another owner. */
+interface ResourceEntityScope {
+  kind: 'entity'
+  entityType: ResourceEntityType
+  entityId: string
+  fileId?: string
+}
+
+/** Observing a Project collection grants no authority to address or mutate an individual file. */
+interface ResourceFileCollectionObservationScope {
+  kind: 'file_collection_observation'
+  entityType: 'project'
+  entityId: string
+}
+
+/** One compound copy grant binds the exact requested source selection and destination. */
+export interface ResourceFileCopyScope {
+  kind: 'file_copy'
+  source: {
+    owner: { entityType: 'workspace' | 'project'; entityId: string }
+    fileIds: readonly string[]
+    folderIds: readonly string[]
+  }
+  destination: {
+    owner: { entityType: 'workspace' | 'project'; entityId: string }
+    folderId: string | null
+  }
+}
+
+export type ResourceDelegationScope =
+  | { kind: 'project_discovery' }
+  | ResourceEntityScope
+  | ResourceFileCopyScope
+  | ResourceFileCollectionObservationScope
+
+interface ResourceDelegatedPrincipalBase {
+  kind: 'resource_delegated'
+  subjectUserId: string
+  delegationId: string
+  audience: string
+  issuedAt: Date
+  expiresAt: Date
+}
+
+/** Human authority for entity-owned resources; never a workflow execution principal. */
+export type ResourceDelegatedPrincipal = ResourceDelegatedPrincipalBase &
+  (
+    | {
+        serviceId: 'copilot'
+        scope: ResourceDelegationScope
+        invocation: { kind: 'chat'; chatId: string } | { kind: 'workspace'; workspaceId: string }
+      }
+    | {
+        serviceId: 'realtime'
+        scope: (ResourceEntityScope & { fileId: string }) | ResourceFileCollectionObservationScope
+        invocation: { kind: 'realtime'; connectionId: string }
+      }
+  )
+
 /** Search-only authority delegated by a current organization member. */
 interface OrganizationDelegatedPrincipalBase {
   kind: 'organization_delegated'
@@ -221,6 +292,16 @@ export type CredentialGroupEnrollmentPrincipal = CredentialGroupEnrollmentIdenti
   )
 
 export type DelegatedServiceId = DelegatedPrincipal['serviceId']
+
+/** An API key created read-only, which every surface must hold to reads. */
+export function isReadOnlyApiKeyPrincipal(
+  principal: Principal
+): principal is (PersonalApiKeyPrincipal | WorkspaceApiKeyPrincipal) & { access: 'read' } {
+  return (
+    (principal.kind === 'personal_api_key' || principal.kind === 'workspace_api_key') &&
+    principal.access === 'read'
+  )
+}
 
 /**
  * A person reaching the API through a bearer credential of their own — a
@@ -287,11 +368,20 @@ export type WorkflowExecutionPrincipal =
   | SubjectDelegatedPrincipal
   | SystemPrincipal
 
+/**
+ * A write key serializes without `access`, the shape every deployed parser
+ * accepts; only a read key carries it.
+ */
+type SerializedApiKeyPrincipal<P extends PersonalApiKeyPrincipal | WorkspaceApiKeyPrincipal> = Omit<
+  P,
+  'access'
+> & { access?: 'read' }
+
 type SerializedWorkflowExecutionPrincipal =
   | SessionPrincipal
-  | PersonalApiKeyPrincipal
+  | SerializedApiKeyPrincipal<PersonalApiKeyPrincipal>
   | (Omit<OAuthAccessTokenPrincipal, 'expiresAt' | 'clientName'> & { expiresAt: string })
-  | WorkspaceApiKeyPrincipal
+  | SerializedApiKeyPrincipal<WorkspaceApiKeyPrincipal>
   | SystemPrincipal
   | (Omit<SubjectDelegatedPrincipal, 'issuedAt' | 'expiresAt'> & {
       issuedAt: string
@@ -386,13 +476,23 @@ function parseAuthenticatedEmailSubject(value: unknown): AuthenticatedEmailSubje
   }
 }
 
+/** A principal persisted before keys had an access level was a write key. */
+function parseApiKeyAccess(value: unknown): ApiKeyAccess {
+  if (value === undefined || value === 'write') return 'write'
+  if (value === 'read') return 'read'
+  throw new Error('Serialized principal access must be read or write')
+}
+
 /** Encodes a workflow caller without persisting bearer credentials or invitation proofs. */
 export function serializePrincipal(principal: WorkflowExecutionPrincipal): SerializedPrincipalV1 {
   switch (principal.kind) {
     case 'session':
-    case 'personal_api_key':
-    case 'workspace_api_key':
       return { version: 1, principal: { ...principal } }
+    case 'personal_api_key':
+    case 'workspace_api_key': {
+      const { access, ...rest } = principal
+      return { version: 1, principal: access === 'read' ? { ...rest, access } : rest }
+    }
     case 'oauth_access_token':
       return {
         version: 1,
@@ -421,6 +521,8 @@ export function serializePrincipal(principal: WorkflowExecutionPrincipal): Seria
           expiresAt: principal.expiresAt.toISOString(),
         },
       }
+    default:
+      throw new Error('Principal cannot be persisted for workflow execution')
   }
 }
 
@@ -441,18 +543,20 @@ export function parsePrincipal(value: unknown): WorkflowExecutionPrincipal {
         sessionId: requireString(principal.sessionId, 'sessionId'),
       }
     case 'personal_api_key':
-      requireExactKeys(principal, ['kind', 'userId', 'keyId'])
+      requireExactKeys(principal, ['kind', 'userId', 'keyId'], ['access'])
       return {
         kind,
         userId: requireString(principal.userId, 'userId'),
         keyId: requireString(principal.keyId, 'keyId'),
+        access: parseApiKeyAccess(principal.access),
       }
     case 'workspace_api_key':
-      requireExactKeys(principal, ['kind', 'workspaceId', 'keyId'])
+      requireExactKeys(principal, ['kind', 'workspaceId', 'keyId'], ['access'])
       return {
         kind,
         workspaceId: requireString(principal.workspaceId, 'workspaceId'),
         keyId: requireString(principal.keyId, 'keyId'),
+        access: parseApiKeyAccess(principal.access),
       }
     case 'oauth_access_token': {
       requireExactKeys(principal, ['kind', 'userId', 'clientId', 'tokenId', 'scopes', 'expiresAt'])
@@ -564,6 +668,8 @@ export function parsePrincipal(value: unknown): WorkflowExecutionPrincipal {
           : { resourceScope: parseResourceScope(principal.resourceScope) }),
       }
     }
+    case 'resource_delegated':
+      throw new Error('Resource delegation cannot be persisted for workflow execution')
     case 'credential_group_enrollment':
       throw new Error('Credential Group enrollment principals cannot be persisted for execution')
     default:
@@ -573,6 +679,12 @@ export function parsePrincipal(value: unknown): WorkflowExecutionPrincipal {
 
 export type PrincipalActor =
   | Omit<SlackAppPrincipal, 'receivedAt'>
+  | {
+      kind: 'resource_delegated'
+      serviceId: ResourceDelegatedPrincipal['serviceId']
+      subjectUserId: string
+      delegationId: string
+    }
   | {
       kind: 'organization_delegated'
       serviceId: OrganizationDelegatedPrincipal['serviceId']
@@ -599,6 +711,9 @@ export type PrincipalActor =
       serviceId: DelegatedPrincipal['serviceId']
       subjectUserId?: string
       delegationId: string
+      /** The workflow, and the run of it, an executor delegation acted for. */
+      workflowId?: string
+      executionId?: string
     }
   | {
       kind: 'credential_group_enrollment'
@@ -650,6 +765,7 @@ export function resolvePrincipalSubject(principal: Principal): PrincipalSubject 
     case 'personal_api_key':
     case 'oauth_access_token':
       return { kind: 'sim_user', userId: principal.userId }
+    case 'resource_delegated':
     case 'organization_delegated':
       return { kind: 'sim_user', userId: principal.subjectUserId }
     case 'delegated':
@@ -718,11 +834,22 @@ export function toPrincipalActor(principal: Principal): PrincipalActor {
             ? { subject: principal.subject }
             : {}),
       }
-    case 'delegated':
+    case 'delegated': {
+      const execution = principal.serviceId === 'executor' ? principal.delegationContext : undefined
       return {
         kind: principal.kind,
         serviceId: principal.serviceId,
         ...(principal.subjectUserId ? { subjectUserId: principal.subjectUserId } : {}),
+        delegationId: principal.delegationId,
+        ...(execution ? { workflowId: execution.workflowId } : {}),
+        ...(execution?.executionId ? { executionId: execution.executionId } : {}),
+      }
+    }
+    case 'resource_delegated':
+      return {
+        kind: principal.kind,
+        serviceId: principal.serviceId,
+        subjectUserId: principal.subjectUserId,
         delegationId: principal.delegationId,
       }
     case 'organization_delegated':
@@ -782,6 +909,7 @@ export function resolvePrincipalAuditAttribution(principal: Principal): Principa
     case 'personal_api_key':
     case 'oauth_access_token':
       return { actor, actorId: actor.userId }
+    case 'resource_delegated':
     case 'organization_delegated':
       return { actor, actorId: actor.subjectUserId }
     case 'delegated':
@@ -828,6 +956,7 @@ export function resolvePrincipalAttribution(
     }
     case 'system':
       throw new Error('System principals do not support user attribution')
+    case 'resource_delegated':
     case 'organization_delegated':
       return { actor, attributedUserId: actor.subjectUserId }
     case 'delegated': {

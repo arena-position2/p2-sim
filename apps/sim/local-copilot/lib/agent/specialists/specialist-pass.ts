@@ -1,6 +1,8 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { truncate } from '@sim/utils/string'
+import { extractResourcesFromToolResult } from '@/lib/mothership/resources/extraction'
+import type { MothershipResource } from '@/lib/mothership/resources/types'
 import { runToolWithStatus } from '@/local-copilot/lib/agent/run-tool-with-status'
 import type { SpecialistBudget } from '@/local-copilot/lib/agent/specialists/budget'
 import { resolveSpecialistTimeoutMs } from '@/local-copilot/lib/agent/specialists/budget'
@@ -128,6 +130,8 @@ export interface SpecialistPassResult {
   verifications?: VerificationRecord[]
   mutationOutcomes?: MutationOutcome[]
   pendingFollowUps?: MandatoryFollowUp[]
+  /** Generated images. The parent turn opens them and appends chat markdown. */
+  resources?: MothershipResource[]
 }
 
 function mergeAbortSignals(signals: AbortSignal[]): AbortSignal {
@@ -275,6 +279,7 @@ export async function executeSpecialistLoop(
     const verifications: VerificationRecord[] = []
     const errors: string[] = []
     const debugToolRecords: ToolTurnRecord[] = []
+    const generatedFileResources: MothershipResource[] = []
     let toolRoundCount = 0
     let pendingFollowUps: MandatoryFollowUp[] = []
     let forcedFollowUpRounds = 0
@@ -647,6 +652,22 @@ export async function executeSpecialistLoop(
             ...(toolResult.error ? { error: toolResult.error } : {}),
           })
         }
+        if (call.name === 'generate_image' && toolResult.success) {
+          for (const resource of extractResourcesFromToolResult(
+            call.name,
+            undefined,
+            toolResult.result
+          )) {
+            if (resource.type !== 'file') continue
+            if (generatedFileResources.some((item) => item.id === resource.id)) continue
+            generatedFileResources.push({
+              type: 'file',
+              id: resource.id,
+              title: resource.title,
+              ...(resource.path ? { path: resource.path } : {}),
+            })
+          }
+        }
         if (!toolResult.success && toolResult.error) {
           errors.push(toolResult.error)
         }
@@ -707,6 +728,9 @@ export async function executeSpecialistLoop(
       }
     }
 
+    const generatedResources =
+      generatedFileResources.length > 0 ? { resources: generatedFileResources } : {}
+
     const findingsText = truncate(
       findings.filter(Boolean).join('\n\n'),
       SPECIALIST_FINDINGS_MAX_CHARS
@@ -730,6 +754,7 @@ export async function executeSpecialistLoop(
         error: 'Specialist aborted',
         depth: entered.depth,
         ...(pendingFollowUps.length > 0 ? { pendingFollowUps } : {}),
+        ...generatedResources,
       }
     }
 
@@ -755,6 +780,7 @@ export async function executeSpecialistLoop(
       verifications,
       mutationOutcomes,
       ...(pendingFollowUps.length > 0 ? { pendingFollowUps } : {}),
+      ...generatedResources,
     }
   } catch (error) {
     const message = getErrorMessage(error, 'specialist failed')

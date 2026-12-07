@@ -60,7 +60,7 @@ import {
   parseConnectionString,
   uploadToBlob,
 } from '@/lib/uploads/providers/blob/client'
-import { sanitizeFilenameForMetadata } from '@/lib/uploads/utils/file-utils'
+import { sanitizeFilenameForMetadata } from '@/lib/uploads/utils/file'
 
 setUploadsConfig({
   BLOB_CONFIG: {
@@ -191,6 +191,16 @@ describe('Azure Blob Storage Client', () => {
         'storage download exceeds maximum size'
       )
       expect(mockDestroy).toHaveBeenCalledWith(expect.any(Error))
+    })
+  })
+
+  describe('dot-segment keys', () => {
+    it('refuses a key the SDK would collapse into another blob or container', async () => {
+      for (const key of ['og-images/../workspace/ws/secret.txt', 'og-images/../../kb/doc.pdf']) {
+        await expect(downloadFromBlob(key)).rejects.toThrow('Path traversal detected')
+        await expect(headBlobObject(key)).rejects.toThrow('Path traversal detected')
+      }
+      expect(mockGetBlockBlobClient).not.toHaveBeenCalled()
     })
   })
 

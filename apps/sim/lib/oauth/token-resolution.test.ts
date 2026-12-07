@@ -1,7 +1,6 @@
 import { auditMock, auditMockFns } from '@sim/testing/mocks/audit.mock'
 import { authOAuthUtilsMock, authOAuthUtilsMockFns } from '@sim/testing/mocks/auth-oauth-utils.mock'
 import { credentialsManagedOauthMock } from '@sim/testing/mocks/credentials-managed-oauth.mock'
-import { oauthUtilsMock } from '@sim/testing/mocks/oauth-utils.mock'
 import { posthogServerMock } from '@sim/testing/mocks/posthog-server.mock'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,7 +26,6 @@ vi.mock('@/lib/credentials/application/managed-oauth-delegation', () => ({
       this.name = 'InvalidManagedOAuthDelegationError'
     }
   },
-  authenticateManagedOAuthDelegation: vi.fn(),
 }))
 
 vi.mock('@/lib/credentials/application/resolve-managed-oauth-token', () => ({
@@ -36,11 +34,14 @@ vi.mock('@/lib/credentials/application/resolve-managed-oauth-token', () => ({
 
 vi.mock('@/lib/credentials/managed-oauth', () => credentialsManagedOauthMock)
 
-vi.mock('@/lib/oauth/utils', () => oauthUtilsMock)
+vi.unmock('@/lib/oauth/utils')
 
+import { OutboundRoutingError } from '@/lib/core/network/routing'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { InvalidManagedOAuthDelegationError } from '@/lib/credentials/application/managed-oauth-delegation'
-import { resolveCredentialAccessToken, resolveCredentialToken } from '@/lib/oauth/token-resolution'
+import { TokenServiceAccountValidationError } from '@/lib/credentials/token-service-accounts/errors'
+import { resolveCredentialAccessToken } from '@/lib/oauth/token-resolution'
+import type { OAuthService } from '@/lib/oauth/types'
 import { getToolMetadata } from '@/tools/metadata'
 
 const mockGetToolMetadata = vi.mocked(getToolMetadata)
@@ -53,18 +54,20 @@ const {
   mockResolveServiceAccountToken,
 } = authOAuthUtilsMockFns
 
-const INTERNAL_AUTH = { success: true, userId: 'user-1', authType: 'internal_jwt' } as const
+describe('resolveCredentialAccessToken for plain credentials', () => {
+  beforeEach(() => {
+    mockResolveOAuthAccountId.mockResolvedValue(null)
+  })
 
-describe('resolveCredentialToken', () => {
   it('fails closed when the credential is not authorized', async () => {
     mockAuthorizeCredentialUseForAuth.mockResolvedValue({
       ok: false,
       error: 'You do not have access to this credential.',
     })
 
-    const result = await resolveCredentialToken(INTERNAL_AUTH, {
+    const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
-      resolvedCredential: null,
+      userId: 'user-1',
       credentialId: 'cred-1',
     })
 
@@ -76,6 +79,7 @@ describe('resolveCredentialToken', () => {
     expect(mockGetCredential).not.toHaveBeenCalled()
     expect(mockRefreshTokenIfNeeded).not.toHaveBeenCalled()
     expect(mockRecordAudit).not.toHaveBeenCalled()
+    expect(auditMockFns.mockRecordAuditRollup).not.toHaveBeenCalled()
   })
 
   it('refreshes the token, records the access trail, and returns the payload', async () => {
@@ -93,9 +97,9 @@ describe('resolveCredentialToken', () => {
     })
     mockRefreshTokenIfNeeded.mockResolvedValue({ accessToken: 'fresh', refreshed: true })
 
-    const result = await resolveCredentialToken(INTERNAL_AUTH, {
+    const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
-      resolvedCredential: null,
+      userId: 'user-1',
       credentialId: 'cred-1',
       workflowId: 'wf-1',
     })
@@ -104,13 +108,19 @@ describe('resolveCredentialToken', () => {
       ok: true,
       token: { accessToken: 'fresh', credentialType: 'oauth', idToken: 'id-token' },
     })
+    expect(mockAuthorizeCredentialUseForAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1' }),
+      expect.objectContaining({ credentialId: 'cred-1', workflowId: 'wf-1' })
+    )
     expect(mockGetCredential).toHaveBeenCalledWith('req-1', 'account-1', 'owner-1')
-    expect(mockRecordAudit).toHaveBeenCalledWith(
+    expect(auditMockFns.mockRecordAuditRollup).toHaveBeenCalledWith(
       expect.objectContaining({
-        actorId: 'user-1',
-        workspaceId: 'ws-1',
-        resourceId: 'account-1',
-        action: 'credential.accessed',
+        params: expect.objectContaining({
+          actorId: 'user-1',
+          workspaceId: 'ws-1',
+          resourceId: 'account-1',
+          action: 'credential.accessed',
+        }),
       })
     )
   })
@@ -131,9 +141,9 @@ describe('resolveCredentialToken', () => {
     mockRefreshTokenIfNeeded.mockResolvedValue({ accessToken: 'fresh', refreshed: false })
 
     await expect(
-      resolveCredentialToken(INTERNAL_AUTH, {
+      resolveCredentialAccessToken({
         requestId: 'req-1',
-        resolvedCredential: null,
+        userId: 'user-1',
         credentialId: 'cred-1',
       })
     ).resolves.toEqual({
@@ -157,30 +167,55 @@ describe('resolveCredentialToken', () => {
     mockGetCredential.mockResolvedValue({ providerId: 'google' })
     mockRefreshTokenIfNeeded.mockRejectedValue(new Error('refresh token revoked'))
 
-    const result = await resolveCredentialToken(INTERNAL_AUTH, {
+    const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
-      resolvedCredential: null,
+      userId: 'user-1',
       credentialId: 'cred-1',
     })
 
     expect(result).toEqual({ ok: false, status: 401, error: 'Failed to refresh access token' })
     expect(mockRecordAudit).not.toHaveBeenCalled()
+    expect(auditMockFns.mockRecordAuditRollup).not.toHaveBeenCalled()
+  })
+
+  it('reports an unavailable egress route as 503, not a failed credential', async () => {
+    mockAuthorizeCredentialUseForAuth.mockResolvedValue({
+      ok: true,
+      requesterUserId: 'user-1',
+      credentialOwnerUserId: 'owner-1',
+    })
+    mockGetCredential.mockResolvedValue({ providerId: 'google' })
+    mockRefreshTokenIfNeeded.mockRejectedValue(new OutboundRoutingError('GATEWAY_UNAVAILABLE'))
+
+    const result = await resolveCredentialAccessToken({
+      requestId: 'req-1',
+      userId: 'user-1',
+      credentialId: 'cred-1',
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      status: 503,
+      error: "The organization's egress route is unavailable",
+    })
   })
 
   it('authorizes service-account credentials before minting a token', async () => {
     mockAuthorizeCredentialUseForAuth.mockResolvedValue({ ok: false, error: 'Unauthorized' })
 
-    const result = await resolveCredentialToken(INTERNAL_AUTH, {
+    mockResolveOAuthAccountId.mockResolvedValue({
+      credentialType: 'service_account',
+      credentialId: 'sa-1',
+      providerId: 'google',
+      workspaceId: 'ws-1',
+      accountId: '',
+      usedCredentialTable: true,
+    })
+
+    const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
+      userId: 'user-1',
       credentialId: 'cred-1',
-      resolvedCredential: {
-        credentialType: 'service_account',
-        credentialId: 'sa-1',
-        providerId: 'google',
-        workspaceId: 'ws-1',
-        accountId: '',
-        usedCredentialTable: true,
-      },
     })
 
     expect(result).toEqual({ ok: false, status: 403, error: 'Unauthorized' })
@@ -188,9 +223,9 @@ describe('resolveCredentialToken', () => {
   })
 
   it('rejects a malformed impersonation subject before touching the credential', async () => {
-    const result = await resolveCredentialToken(INTERNAL_AUTH, {
+    const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
-      resolvedCredential: null,
+      userId: 'user-1',
       credentialId: 'cred-1',
       impersonateEmail: 'not-an-email',
     })
@@ -217,14 +252,15 @@ const EXECUTOR_PRINCIPAL = {
 } as never
 
 describe('resolveCredentialAccessToken', () => {
-  const authenticate = vi.fn()
   const resolveManagedPrincipal = vi.fn()
 
   beforeEach(() => {
+    mockExecuteManagedToken.mockReset()
     mockResolveOAuthAccountId.mockResolvedValue(null)
-    authenticate.mockResolvedValue(INTERNAL_AUTH)
     resolveManagedPrincipal.mockResolvedValue(EXECUTOR_PRINCIPAL)
     mockGetToolMetadata.mockReturnValue({
+      id: 'gmail_send',
+      params: {},
       oauth: { required: true, provider: 'google', requiredScopes: ['scope-a'] },
     })
   })
@@ -236,7 +272,7 @@ describe('resolveCredentialAccessToken', () => {
       requestId: 'req-1',
       credentialId: 'cred-1',
       toolId: 'gmail_send',
-      authenticate,
+      userId: 'user-1',
     })
 
     expect(result).toEqual({
@@ -245,7 +281,7 @@ describe('resolveCredentialAccessToken', () => {
       code: 'MANAGED_CREDENTIAL_DELEGATION_REQUIRED',
       error: 'Managed credentials can only be used by an authenticated workflow execution',
     })
-    expect(authenticate).not.toHaveBeenCalled()
+    expect(mockAuthorizeCredentialUseForAuth).not.toHaveBeenCalled()
   })
 
   it('maps an invalid delegation to 401 with its message', async () => {
@@ -256,7 +292,7 @@ describe('resolveCredentialAccessToken', () => {
       requestId: 'req-1',
       credentialId: 'cred-1',
       toolId: 'gmail_send',
-      authenticate,
+      userId: 'user-1',
       resolveManagedPrincipal,
     })
 
@@ -275,7 +311,7 @@ describe('resolveCredentialAccessToken', () => {
     const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
       credentialId: 'cred-1',
-      authenticate,
+      userId: 'user-1',
       resolveManagedPrincipal,
     })
 
@@ -289,13 +325,13 @@ describe('resolveCredentialAccessToken', () => {
 
   it('rejects tools without managed OAuth support', async () => {
     mockResolveOAuthAccountId.mockResolvedValue(MANAGED_RESOLVED)
-    mockGetToolMetadata.mockReturnValue({ oauth: undefined })
+    mockGetToolMetadata.mockReturnValue({ id: 'http_request', params: {}, oauth: undefined })
 
     const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
       credentialId: 'cred-1',
       toolId: 'http_request',
-      authenticate,
+      userId: 'user-1',
       resolveManagedPrincipal,
     })
 
@@ -308,15 +344,53 @@ describe('resolveCredentialAccessToken', () => {
     expect(mockExecuteManagedToken).not.toHaveBeenCalled()
   })
 
+  it('rejects a managed OAuth credential for a service-account-only tool before token resolution', async () => {
+    mockResolveOAuthAccountId.mockResolvedValueOnce({
+      ...MANAGED_RESOLVED,
+      providerId: 'slack',
+    })
+    mockGetToolMetadata.mockReturnValueOnce({
+      id: 'slack_add_bookmark',
+      params: {},
+      oauth: {
+        required: true,
+        provider: 'slack',
+        requiredScopes: ['bookmarks:write'],
+        credentialKind: 'service-account',
+      },
+    })
+    mockExecuteManagedToken.mockResolvedValueOnce({ accessToken: 'managed-token' })
+
+    const result = await resolveCredentialAccessToken({
+      requestId: 'req-1',
+      credentialId: 'cred-1',
+      toolId: 'slack_add_bookmark',
+      userId: 'user-1',
+      resolveManagedPrincipal,
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      status: 400,
+      code: 'CREDENTIAL_TYPE_MISMATCH',
+      error: 'The selected credential type is not supported by this tool',
+    })
+    expect(mockExecuteManagedToken).not.toHaveBeenCalled()
+  })
+
   it('rejects tools whose scope policy is empty', async () => {
     mockResolveOAuthAccountId.mockResolvedValue(MANAGED_RESOLVED)
-    mockGetToolMetadata.mockReturnValue({ oauth: { required: true, provider: 'google' } })
+    mockGetToolMetadata.mockReturnValue({
+      id: 'fixture-tool',
+      params: {},
+      oauth: { required: true, provider: 'oracle-fusion' },
+    })
 
     const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
       credentialId: 'cred-1',
       toolId: 'gmail_send',
-      authenticate,
+      userId: 'user-1',
       resolveManagedPrincipal,
     })
 
@@ -331,14 +405,11 @@ describe('resolveCredentialAccessToken', () => {
   it("scopes a managed credential to the tool's required scopes", async () => {
     mockResolveOAuthAccountId.mockResolvedValue(MANAGED_RESOLVED)
     mockExecuteManagedToken.mockResolvedValue({ accessToken: 'managed-token', idToken: 'id-1' })
-    const auditRequest = { headers: { get: () => null } }
-
     const result = await resolveCredentialAccessToken({
       requestId: 'req-1',
       credentialId: 'cred-1',
       toolId: 'gmail_send',
-      auditRequest,
-      authenticate,
+      userId: 'user-1',
       resolveManagedPrincipal,
     })
 
@@ -358,9 +429,8 @@ describe('resolveCredentialAccessToken', () => {
         requiredScopes: ['scope-a'],
         toolId: 'gmail_send',
       },
-      request: auditRequest,
     })
-    expect(authenticate).not.toHaveBeenCalled()
+    expect(mockAuthorizeCredentialUseForAuth).not.toHaveBeenCalled()
   })
 
   it('projects orchestration failures as managed unauthorized', async () => {
@@ -373,7 +443,7 @@ describe('resolveCredentialAccessToken', () => {
       requestId: 'req-1',
       credentialId: 'cred-1',
       toolId: 'gmail_send',
-      authenticate,
+      userId: 'user-1',
       resolveManagedPrincipal,
     })
 
@@ -383,5 +453,428 @@ describe('resolveCredentialAccessToken', () => {
       code: 'MANAGED_CREDENTIAL_UNAUTHORIZED',
       error: 'Managed credential not found',
     })
+  })
+
+  it('reports a managed refresh blocked by the egress route as a retryable 503, not unauthorized', async () => {
+    mockResolveOAuthAccountId.mockResolvedValue(MANAGED_RESOLVED)
+    mockExecuteManagedToken.mockRejectedValue(new OutboundRoutingError('GATEWAY_UNAVAILABLE'))
+
+    const result = await resolveCredentialAccessToken({
+      requestId: 'req-1',
+      credentialId: 'cred-1',
+      toolId: 'gmail_send',
+      userId: 'user-1',
+      resolveManagedPrincipal,
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      status: 503,
+      error: "The organization's egress route is unavailable",
+    })
+  })
+})
+
+describe('ordinary tool credential binding', () => {
+  const serviceAccount = {
+    credentialType: 'service_account',
+    credentialId: 'service-account-1',
+    providerId: 'oracle-fusion-service-account',
+    accountId: '',
+    workspaceId: 'workspace-1',
+    usedCredentialTable: true,
+  } as const
+
+  beforeEach(() => {
+    mockAuthorizeCredentialUseForAuth.mockResolvedValue({
+      ok: true,
+      requesterUserId: 'user-1',
+      credentialOwnerUserId: 'owner-1',
+    })
+    mockResolveOAuthAccountId.mockResolvedValue(serviceAccount)
+    mockResolveServiceAccountToken.mockResolvedValue({ accessToken: 'service-token' })
+    mockRefreshTokenIfNeeded.mockResolvedValue({ accessToken: 'oauth-token' })
+    mockGetToolMetadata.mockReturnValue({
+      id: 'fixture-tool',
+      params: {},
+      oauth: { required: true, provider: 'oracle-fusion', credentialKind: 'service-account' },
+    })
+  })
+
+  it('refuses to release a service-account secret without a tool to bind it to', async () => {
+    const result = await resolveCredentialAccessToken({
+      requestId: 'binding-test',
+      credentialId: 'credential-1',
+      userId: 'user-1',
+    })
+
+    expect(result).toMatchObject({ ok: false, status: 400, code: 'SERVICE_ACCOUNT_TOOL_REQUIRED' })
+    expect(mockResolveServiceAccountToken).not.toHaveBeenCalled()
+  })
+
+  it.each(['vanta', 'oracle-epm-service-account', 'unknown-provider'])(
+    'rejects an authorized %s credential before minting a Fusion token',
+    async (providerId) => {
+      mockResolveOAuthAccountId.mockResolvedValue({ ...serviceAccount, providerId })
+      const result = await resolveCredentialAccessToken({
+        requestId: 'binding-test',
+        credentialId: 'credential-1',
+        toolId: 'oracle_fusion_financials_list_payables_invoices',
+        userId: 'user-1',
+      })
+      expect(result).toMatchObject({ ok: false, status: 400, code: 'CREDENTIAL_PROVIDER_MISMATCH' })
+      expect(mockResolveServiceAccountToken).not.toHaveBeenCalled()
+      expect(mockRefreshTokenIfNeeded).not.toHaveBeenCalled()
+      expect(mockRecordAudit).not.toHaveBeenCalled()
+      expect(auditMockFns.mockRecordAuditRollup).not.toHaveBeenCalled()
+    }
+  )
+
+  describe('hybrid tools (inline secrets or an optional saved credential)', () => {
+    beforeEach(() => {
+      mockGetToolMetadata.mockReturnValue({
+        id: 'dynamodb_get',
+        params: {},
+        oauth: { required: false, provider: 'aws', credentialKind: 'service-account' },
+      })
+    })
+
+    it('resolves a saved credential of the tool provider', async () => {
+      mockResolveOAuthAccountId.mockResolvedValue({
+        ...serviceAccount,
+        providerId: 'aws-service-account',
+      })
+      const result = await resolveCredentialAccessToken({
+        requestId: 'binding-test',
+        credentialId: 'credential-1',
+        toolId: 'dynamodb_get',
+        userId: 'user-1',
+      })
+      expect(result).toMatchObject({ ok: true })
+      expect(mockResolveServiceAccountToken).toHaveBeenCalled()
+    })
+
+    it.each(['oracle-fusion-service-account', 'databricks-service-account', 'unknown-provider'])(
+      'still rejects an authorized %s credential',
+      async (providerId) => {
+        mockResolveOAuthAccountId.mockResolvedValue({ ...serviceAccount, providerId })
+        const result = await resolveCredentialAccessToken({
+          requestId: 'binding-test',
+          credentialId: 'credential-1',
+          toolId: 'dynamodb_get',
+          userId: 'user-1',
+        })
+        expect(result).toMatchObject({
+          ok: false,
+          status: 400,
+          code: 'CREDENTIAL_PROVIDER_MISMATCH',
+        })
+        expect(mockResolveServiceAccountToken).not.toHaveBeenCalled()
+      }
+    )
+  })
+
+  it('does not reveal provider mismatch to an unauthorized caller', async () => {
+    mockResolveOAuthAccountId.mockResolvedValue({ ...serviceAccount, providerId: 'vanta' })
+    mockAuthorizeCredentialUseForAuth.mockResolvedValue({ ok: false, error: 'Unauthorized' })
+    expect(
+      await resolveCredentialAccessToken({
+        requestId: 'binding-test',
+        credentialId: 'credential-1',
+        toolId: 'oracle_fusion_financials_list_payables_invoices',
+        userId: 'user-1',
+      })
+    ).toEqual({ ok: false, status: 403, error: 'Unauthorized' })
+    expect(mockResolveServiceAccountToken).not.toHaveBeenCalled()
+  })
+
+  it('rejects a plain OAuth credential for a service-account-only tool before refreshing', async () => {
+    mockResolveOAuthAccountId.mockResolvedValue(null)
+    mockGetCredential.mockResolvedValue({ providerId: 'oracle-fusion' })
+    expect(
+      await resolveCredentialAccessToken({
+        requestId: 'binding-test',
+        credentialId: 'credential-1',
+        toolId: 'oracle_fusion_financials_list_payables_invoices',
+        userId: 'user-1',
+      })
+    ).toMatchObject({ ok: false, status: 400, code: 'CREDENTIAL_TYPE_MISMATCH' })
+    expect(mockRefreshTokenIfNeeded).not.toHaveBeenCalled()
+  })
+
+  it('releases the application key a Datadog key pair resolves beside its API key', async () => {
+    mockGetToolMetadata.mockReturnValue({
+      id: 'fixture-tool',
+      params: {},
+      oauth: { required: false, provider: 'datadog', credentialKind: 'service-account' },
+    })
+    mockResolveOAuthAccountId.mockResolvedValue({
+      ...serviceAccount,
+      providerId: 'datadog-service-account',
+    })
+    mockResolveServiceAccountToken.mockResolvedValue({
+      accessToken: 'dd-api-key',
+      applicationKey: 'dd-application-key',
+      domain: 'datadoghq.eu',
+    })
+
+    expect(
+      await resolveCredentialAccessToken({
+        requestId: 'binding-test',
+        credentialId: 'credential-1',
+        toolId: 'fixture-tool',
+        userId: 'user-1',
+      })
+    ).toMatchObject({
+      ok: true,
+      token: {
+        accessToken: 'dd-api-key',
+        applicationKey: 'dd-application-key',
+        domain: 'datadoghq.eu',
+      },
+    })
+  })
+
+  it.each([
+    ['oracle-fusion', 'oracle-fusion-service-account'],
+    ['vanta', 'vanta-service-account'],
+    ['ramp', 'ramp-service-account'],
+    ['greenhouse', 'greenhouse-service-account'],
+    ['crowdstrike', 'crowdstrike-service-account'],
+    ['datadog', 'datadog-service-account'],
+    ['sailpoint', 'sailpoint-service-account'],
+    ['zoominfo', 'zoominfo-service-account'],
+    ['google-email', 'google-service-account'],
+    ['jira', 'atlassian-service-account'],
+    ['confluence', 'atlassian-service-account'],
+  ] as const)(
+    'accepts the canonical %s service-account provider %s',
+    async (provider, providerId) => {
+      mockGetToolMetadata.mockReturnValue({
+        id: 'fixture-tool',
+        params: {},
+        oauth: { required: true, provider },
+      })
+      mockResolveOAuthAccountId.mockResolvedValue({ ...serviceAccount, providerId })
+      expect(
+        await resolveCredentialAccessToken({
+          requestId: 'binding-test',
+          credentialId: 'credential-1',
+          toolId: 'fixture-tool',
+          userId: 'user-1',
+        })
+      ).toMatchObject({
+        ok: true,
+        token: { accessToken: 'service-token', credentialType: 'service_account' },
+      })
+    }
+  )
+
+  it.each([
+    ['google-email', 'google-email', true],
+    ['salesforce', 'salesforce-sandbox', true],
+    ['salesforce', 'google', false],
+  ] as const)(
+    'binds ordinary OAuth %s tokens to the provider (%s)',
+    async (provider, providerId, allowed) => {
+      mockGetToolMetadata.mockReturnValue({
+        id: 'fixture-tool',
+        params: {},
+        oauth: { required: true, provider },
+      })
+      mockResolveOAuthAccountId.mockResolvedValue(null)
+      mockGetCredential.mockResolvedValue({ providerId })
+      const result = await resolveCredentialAccessToken({
+        requestId: 'binding-test',
+        credentialId: 'credential-1',
+        toolId: 'fixture-tool',
+        userId: 'user-1',
+      })
+      expect(result.ok).toBe(allowed)
+      if (!allowed) {
+        expect(result).toMatchObject({ status: 400, code: 'CREDENTIAL_PROVIDER_MISMATCH' })
+        expect(mockRefreshTokenIfNeeded).not.toHaveBeenCalled()
+      }
+    }
+  )
+})
+
+describe('Microsoft app credential binding', () => {
+  const appCredential = {
+    credentialType: 'service_account',
+    credentialId: 'microsoft-app-1',
+    providerId: 'microsoft-app-service-account',
+    accountId: '',
+    workspaceId: 'workspace-1',
+    usedCredentialTable: true,
+  } as const
+
+  beforeEach(() => {
+    mockAuthorizeCredentialUseForAuth.mockResolvedValue({
+      ok: true,
+      requesterUserId: 'user-1',
+      credentialOwnerUserId: 'owner-1',
+    })
+    mockResolveOAuthAccountId.mockResolvedValue(appCredential)
+    mockResolveServiceAccountToken.mockReset()
+    mockResolveServiceAccountToken.mockResolvedValue({ accessToken: 'app-token' })
+  })
+
+  function toolFor(provider: OAuthService) {
+    mockGetToolMetadata.mockReturnValue({
+      id: `${provider}-tool`,
+      params: {},
+      oauth: { required: true, provider },
+    })
+  }
+
+  it.each([
+    'outlook',
+    'onedrive',
+    'microsoft-excel',
+    'microsoft-word',
+    'microsoft-planner',
+    'microsoft-teams',
+  ] as const)(
+    'refuses an app credential for %s, which acts as a signed-in person',
+    async (provider) => {
+      toolFor(provider)
+      const result = await resolveCredentialAccessToken({
+        requestId: 'microsoft-app',
+        credentialId: 'microsoft-app-1',
+        toolId: `${provider}-tool`,
+        userId: 'user-1',
+      })
+      expect(result).toMatchObject({ ok: false, status: 400, code: 'CREDENTIAL_PROVIDER_MISMATCH' })
+      expect(mockResolveServiceAccountToken).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['microsoft-ad', 'sharepoint', 'microsoft-dataverse', 'microsoft-intune'] as const)(
+    'mints an app-only token for %s and tells the resolver which service it is for',
+    async (provider) => {
+      toolFor(provider)
+      const result = await resolveCredentialAccessToken({
+        requestId: 'microsoft-app',
+        credentialId: 'microsoft-app-1',
+        toolId: `${provider}-tool`,
+        userId: 'user-1',
+      })
+      expect(result).toMatchObject({ ok: true, token: { credentialType: 'service_account' } })
+      expect(mockResolveServiceAccountToken).toHaveBeenCalledWith(
+        'microsoft-app-1',
+        'microsoft-app-service-account',
+        expect.any(Array),
+        undefined,
+        { service: provider }
+      )
+    }
+  )
+
+  it('refuses an app credential for Reset password, which Graph allows only for a signed-in admin', async () => {
+    const { resetPasswordTool } = await import('@/tools/microsoft_ad/reset_password')
+    mockGetToolMetadata.mockReturnValue(resetPasswordTool)
+    const result = await resolveCredentialAccessToken({
+      requestId: 'microsoft-app',
+      credentialId: 'microsoft-app-1',
+      toolId: resetPasswordTool.id,
+      userId: 'user-1',
+    })
+    expect(result).toMatchObject({ ok: false, status: 400, code: 'CREDENTIAL_TYPE_MISMATCH' })
+    expect(mockResolveServiceAccountToken).not.toHaveBeenCalled()
+  })
+})
+
+describe('keyless Google Cloud credential refusals', () => {
+  beforeEach(() => {
+    mockAuthorizeCredentialUseForAuth.mockResolvedValue({
+      ok: true,
+      requesterUserId: 'user-1',
+      credentialOwnerUserId: 'owner-1',
+    })
+    mockResolveOAuthAccountId.mockResolvedValue({
+      credentialType: 'service_account',
+      credentialId: 'google-keyless-1',
+      providerId: 'google-service-account',
+      accountId: '',
+      workspaceId: 'workspace-1',
+      usedCredentialTable: true,
+    })
+    mockGetToolMetadata.mockReturnValue({
+      id: 'google-drive-tool',
+      params: {},
+      oauth: { required: true, provider: 'google-drive' },
+    })
+    mockResolveServiceAccountToken.mockReset()
+  })
+
+  it('falls back to a provider-neutral message when the refusal carries none', async () => {
+    mockResolveServiceAccountToken.mockRejectedValue(
+      new TokenServiceAccountValidationError('unsupported_use', 400)
+    )
+    const result = await resolveCredentialAccessToken({
+      requestId: 'google-keyless',
+      credentialId: 'google-keyless-1',
+      toolId: 'google-drive-tool',
+      userId: 'user-1',
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      status: 400,
+      code: 'unsupported_use',
+      error: 'This credential cannot be used here',
+    })
+  })
+
+  it('tells the caller to fix the host when egress refuses it, instead of a generic 401', async () => {
+    mockResolveServiceAccountToken.mockRejectedValue(
+      new TokenServiceAccountValidationError('host_not_allowed', 400)
+    )
+    const result = await resolveCredentialAccessToken({
+      requestId: 'servicenow-host',
+      credentialId: 'google-keyless-1',
+      toolId: 'google-drive-tool',
+      userId: 'user-1',
+    })
+    expect(result).toMatchObject({ ok: false, status: 400, code: 'host_not_allowed' })
+  })
+})
+
+describe('Microsoft app credential cloud refusals', () => {
+  beforeEach(() => {
+    mockAuthorizeCredentialUseForAuth.mockResolvedValue({
+      ok: true,
+      requesterUserId: 'user-1',
+      credentialOwnerUserId: 'owner-1',
+    })
+    mockResolveOAuthAccountId.mockResolvedValue({
+      credentialType: 'service_account',
+      credentialId: 'microsoft-app-gov',
+      providerId: 'microsoft-app-service-account',
+      accountId: '',
+      workspaceId: 'workspace-1',
+      usedCredentialTable: true,
+    })
+    mockGetToolMetadata.mockReturnValue({
+      id: 'powerbi-tool',
+      params: {},
+      oauth: { required: true, provider: 'microsoft-powerbi' },
+    })
+    mockResolveServiceAccountToken.mockReset()
+    mockResolveServiceAccountToken.mockRejectedValue(
+      new TokenServiceAccountValidationError('cloud_mismatch', 400)
+    )
+  })
+
+  it('names the cloud mismatch instead of asking to reconnect the credential', async () => {
+    const result = await resolveCredentialAccessToken({
+      requestId: 'microsoft-cloud',
+      credentialId: 'microsoft-app-gov',
+      toolId: 'powerbi-tool',
+      userId: 'user-1',
+    })
+    expect(result).toMatchObject({ ok: false, status: 400, code: 'cloud_mismatch' })
+    expect(result.ok ? '' : result.error).toMatch(/Microsoft cloud/)
+    expect(result.ok ? '' : result.error).not.toMatch(/reconnect/)
   })
 })

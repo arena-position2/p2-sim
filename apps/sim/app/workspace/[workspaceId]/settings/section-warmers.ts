@@ -63,11 +63,11 @@ export const SECTION_MODULES = {
   'data-drains': () => import('@/ee/data-drains/components/data-drains-settings'),
   security: () => import('@/components/settings/organization-security'),
   usage: () => import('@/ee/organization-usage/components/usage-monitoring'),
+  whitelabeling: () => import('@/ee/whitelabeling/components/whitelabeling-settings'),
   'arena-usage': () => import('@/app/workspace/[workspaceId]/settings/components/usage/usage'),
   desktop: () => import('@/app/workspace/[workspaceId]/settings/components/desktop/desktop'),
   browser: () => import('@/app/workspace/[workspaceId]/settings/components/browser/browser'),
   terminal: () => import('@/app/workspace/[workspaceId]/settings/components/terminal/terminal'),
-  whitelabeling: () => import('@/ee/whitelabeling/components/whitelabeling-settings'),
 } satisfies Partial<Record<SettingsSection, () => Promise<unknown>>>
 
 /** Each section's first-content queries. */

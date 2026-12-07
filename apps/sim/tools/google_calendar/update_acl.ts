@@ -4,6 +4,7 @@ import {
   type GoogleCalendarApiAclRule,
 } from '@/tools/google_calendar/types'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export interface GoogleCalendarUpdateAclParams {
   accessToken: string
@@ -32,7 +33,7 @@ const buildUpdateAclUrl = (params: GoogleCalendarUpdateAclParams) => {
     queryParams.append('sendNotifications', String(params.sendNotifications))
   }
   const queryString = queryParams.toString()
-  return `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(calendarId)}/acl/${encodeURIComponent(params.ruleId.trim())}${queryString ? `?${queryString}` : ''}`
+  return `${CALENDAR_API_BASE}/calendars/${safeUrlPathSegment(calendarId, 'calendarId')}/acl/${safeUrlPathSegment(params.ruleId, 'ruleId')}${queryString ? `?${queryString}` : ''}`
 }
 
 export const updateAclTool: ToolConfig<
@@ -132,8 +133,7 @@ export const updateAclV2Tool: ToolConfig<
 > = {
   id: 'google_calendar_update_acl_v2',
   name: 'Google Calendar Update Sharing',
-  description:
-    'Change the access role granted by an existing calendar sharing (ACL) rule. Returns API-aligned fields only.',
+  description: 'Change the access role granted by an existing calendar sharing (ACL) rule.',
   version: '2.0.0',
   oauth: updateAclTool.oauth,
   params: updateAclTool.params,

@@ -1,15 +1,16 @@
 import { db } from '@sim/db'
 import { pausedExecutions } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
+import { mapWithConcurrency } from '@sim/utils/concurrency'
 import { toError } from '@sim/utils/errors'
-import { generateShortId } from '@sim/utils/id'
 import { isRecordLike } from '@sim/utils/object'
 import { and, asc, inArray, isNotNull, lte, sql } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/internal'
 import { acquireLock, releaseLock } from '@/lib/core/config/redis'
+import { logFailureOnce } from '@/lib/core/errors/failure-log'
 import { isRetryableInfrastructureError } from '@/lib/core/errors/retryable-infrastructure'
-import { mapWithConcurrency } from '@/lib/core/utils/concurrency'
+import { generateRequestId } from '@/lib/core/utils/request'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { preprocessExecution } from '@/lib/execution/preprocessing'
 import {
@@ -57,7 +58,7 @@ interface RowResult {
 }
 
 export const GET = withRouteHandler(async (request: NextRequest) => {
-  const requestId = generateShortId()
+  const requestId = generateRequestId()
 
   const authError = verifyCronAuth(request, 'Time-pause resume poll')
   if (authError) return authError
@@ -518,10 +519,13 @@ async function dispatchRow(row: PreparedDueRow, now: Date): Promise<RowResult> {
           workflowId: row.workflowId,
           parentExecutionId: row.executionId,
         }).catch((error) => {
-          logger.error('Background time-pause resume failed', {
+          logFailureOnce(logger, 'Background time-pause resume failed', error, {
             executionId: row.executionId,
-            contextId: point.contextId,
-            error: toError(error).message,
+            metadata: {
+              resumeExecutionId: enqueueResult.resumeExecutionId,
+              contextId: point.contextId,
+              error: toError(error).message,
+            },
           })
         })
       }

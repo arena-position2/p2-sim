@@ -6,6 +6,7 @@ import {
 } from '@/lib/api/contracts/primitives'
 import {
   addWorkflowGroupBodySchema,
+  archivedTableIdParamsSchema,
   cancelTableRunsBodyBaseSchema,
   columnNameSchema,
   columnTypeSchema,
@@ -896,13 +897,13 @@ export const v2TableRowsQuerySchema = tableRowsQueryBaseSchema
       .min(1, 'cursor must be a non-empty token')
       .optional()
       .describe(
-        'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.'
+        'Opaque cursor from the previous page. Send it back with the same sort, filters and table reference (its id or its name, as the first page used); only `limit` may change. Change anything else and pagination must restart without a cursor.'
       ),
     includeRunState: booleanQueryFlagSchema
       .optional()
       .default(false)
       .describe(
-        `Include per-workflow-group run state on every returned row. Off by default: run state is a separate sidecar read and its \`blockErrors\` are unbounded, so a full page carries it only when asked. Caps \`limit\` at ${V2_MAX_RUN_STATE_ROW_LIMIT}.`
+        `Include per-workflow-group run outcomes on every row. Off by default. Caps \`limit\` at ${V2_MAX_RUN_STATE_ROW_LIMIT}. Run state above 2 MiB returns \`413\`; request fewer rows or omit run state.`
       ),
   })
   .strict()
@@ -964,18 +965,22 @@ export const v2QueryRowsBodySchema = z
         `Limit cannot exceed ${V2_MAX_ROW_LIMIT}; use limit=0 for a full result or create an export resource for large datasets`
       )
       .optional()
-      .describe('Maximum rows to return; zero requests an unbounded result.'),
+      .describe(
+        'Maximum rows per page. `0` requests all matches, subject to a 5 MiB row-data ceiling; larger results return `400` with `TABLE_QUERY_RESULT_TOO_LARGE`. Use paged queries or an export for larger results.'
+      ),
     cursor: z
       .string()
       .min(1, 'cursor must be a non-empty token')
       .optional()
-      .describe('Opaque cursor returned by the previous query page.'),
+      .describe(
+        'Opaque cursor returned by the previous query page. Send it back under the same table reference (its id or its name, as the first page used).'
+      ),
     includeRunState: z
       .boolean()
       .optional()
       .default(false)
       .describe(
-        `Include per-workflow-group run state on every returned row. Off by default: run state is a separate sidecar read and its \`blockErrors\` are unbounded, so a full page carries it only when asked. Incompatible with \`limit: 0\`, and caps \`limit\` at ${V2_MAX_RUN_STATE_ROW_LIMIT}.`
+        `Include per-workflow-group run outcomes on every row. Off by default. Incompatible with \`limit: 0\`; caps \`limit\` at ${V2_MAX_RUN_STATE_ROW_LIMIT}. Run state above 2 MiB returns \`413\`; request fewer rows or omit run state.`
       ),
   })
   .strict()
@@ -1244,7 +1249,9 @@ export const v2GetTableRowQuerySchema = v2TableWorkspaceQuerySchema
     includeRunState: booleanQueryFlagSchema
       .optional()
       .default(false)
-      .describe('Include per-workflow-group run state on the returned row. Off by default.'),
+      .describe(
+        'Include per-workflow-group run outcomes on the row. Off by default. Run state above 2 MiB returns `413`; omit this option to read the row without run state.'
+      ),
   })
   .strict()
 export type V2GetTableRowQuery = z.output<typeof v2GetTableRowQuerySchema>
@@ -1402,7 +1409,7 @@ export type V2WorkspaceScopedBody = z.input<typeof v2WorkspaceScopedBodySchema>
 export const v2RestoreTableContract = defineRouteContract({
   method: 'POST',
   path: '/api/v2/tables/[tableId]/restore',
-  params: tableIdParamsSchema,
+  params: archivedTableIdParamsSchema,
   query: noInputSchema,
   body: v2WorkspaceScopedBodySchema,
   response: {

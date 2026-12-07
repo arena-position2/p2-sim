@@ -3,6 +3,7 @@ import type {
   DatabricksGetClusterResponse,
 } from '@/tools/databricks/types'
 import { databricksUrl } from '@/tools/databricks/utils'
+import { DATABRICKS_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
 
 export const getClusterTool: ToolConfig<DatabricksGetClusterParams, DatabricksGetClusterResponse> =
@@ -12,6 +13,7 @@ export const getClusterTool: ToolConfig<DatabricksGetClusterParams, DatabricksGe
     description:
       'Get the state, configuration, and resource details of a single Databricks cluster by its cluster ID.',
     version: '1.0.0',
+    oauth: DATABRICKS_CREDENTIAL_OAUTH,
 
     params: {
       host: {
@@ -36,7 +38,7 @@ export const getClusterTool: ToolConfig<DatabricksGetClusterParams, DatabricksGe
 
     request: {
       url: (params) => {
-        const url = new URL(databricksUrl(params.host, '/api/2.0/clusters/get'))
+        const url = new URL(databricksUrl(params.host, '/api/2.1/clusters/get'))
         url.searchParams.set('cluster_id', params.clusterId.trim())
         return url.toString()
       },
@@ -58,6 +60,11 @@ export const getClusterTool: ToolConfig<DatabricksGetClusterParams, DatabricksGe
         success: true,
         output: {
           cluster: {
+            policyId: data.policy_id ?? null,
+            dataSecurityMode: data.data_security_mode ?? null,
+            terminatedTime: data.terminated_time ?? null,
+            customTags: data.custom_tags ?? null,
+            terminationReason: data.termination_reason ?? null,
             clusterId: data.cluster_id ?? '',
             clusterName: data.cluster_name ?? '',
             state: data.state ?? 'UNKNOWN',
@@ -86,6 +93,27 @@ export const getClusterTool: ToolConfig<DatabricksGetClusterParams, DatabricksGe
         type: 'object',
         description: 'Cluster detail',
         properties: {
+          policyId: { type: 'string', nullable: true, description: 'Compute policy identifier' },
+          dataSecurityMode: { type: 'string', nullable: true, description: 'Cluster access mode' },
+          terminatedTime: {
+            type: 'number',
+            nullable: true,
+            description: 'Cluster termination time in epoch milliseconds',
+          },
+          customTags: { type: 'object', nullable: true, description: 'Custom cluster tags' },
+          terminationReason: {
+            type: 'object',
+            nullable: true,
+            description: 'Reason for termination (code, type, parameters)',
+            properties: {
+              code: { type: 'string' },
+              type: { type: 'string' },
+              parameters: {
+                type: 'object',
+                description: 'Provider-specific termination parameters',
+              },
+            },
+          },
           clusterId: { type: 'string', description: 'Unique cluster identifier' },
           clusterName: { type: 'string', description: 'Cluster display name' },
           state: {
@@ -104,12 +132,12 @@ export const getClusterTool: ToolConfig<DatabricksGetClusterParams, DatabricksGe
           numWorkers: {
             type: 'number',
             description: 'Number of worker nodes (for fixed-size clusters)',
-            optional: true,
+            nullable: true,
           },
           autoscale: {
             type: 'object',
             description: 'Autoscaling configuration (null for fixed-size clusters)',
-            optional: true,
+            nullable: true,
             properties: {
               minWorkers: { type: 'number', description: 'Minimum number of workers' },
               maxWorkers: { type: 'number', description: 'Maximum number of workers' },
@@ -126,7 +154,7 @@ export const getClusterTool: ToolConfig<DatabricksGetClusterParams, DatabricksGe
           startTime: {
             type: 'number',
             description: 'Cluster start timestamp (epoch ms)',
-            optional: true,
+            nullable: true,
           },
         },
       },

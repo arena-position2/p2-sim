@@ -24,7 +24,7 @@ export const powerAutomateProfile: CompetitorProfile = {
       source: {
         url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate',
         label: 'Power Automate product page',
-        asOf: '2026-07-02',
+        asOf: '2026-11-02',
       },
     },
     {
@@ -119,7 +119,7 @@ export const powerAutomateProfile: CompetitorProfile = {
       source: {
         url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing',
         label: 'Power Automate pricing page',
-        asOf: '2026-07-02',
+        asOf: '2026-11-02',
       },
     },
   ],
@@ -230,7 +230,7 @@ export const powerAutomateProfile: CompetitorProfile = {
           {
             url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing',
             label: 'Power Automate pricing page',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -439,7 +439,7 @@ export const powerAutomateProfile: CompetitorProfile = {
           {
             url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate',
             label: 'Power Automate product page',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -684,17 +684,17 @@ export const powerAutomateProfile: CompetitorProfile = {
           {
             url: 'https://www.microsoft.com/en-us/power-platform/blog/2023/05/11/microsoft-power-platform-celebrates-1000-certified-connectors/',
             label: 'Power Platform celebrates 1000 certified connectors',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
           {
             url: 'https://learn.microsoft.com/en-us/connectors/connector-reference/connector-reference-powerautomate-connectors',
             label: 'List of all Power Automate connectors - Microsoft Learn',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
           {
             url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate',
             label: 'Microsoft Power Automate product page',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -861,7 +861,7 @@ export const powerAutomateProfile: CompetitorProfile = {
           {
             url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing',
             label: 'Power Automate pricing page',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -875,7 +875,7 @@ export const powerAutomateProfile: CompetitorProfile = {
           {
             url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing',
             label: 'Power Automate pricing page',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -890,7 +890,7 @@ export const powerAutomateProfile: CompetitorProfile = {
           {
             url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing',
             label: 'Power Automate pricing page',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -1010,27 +1010,6 @@ export const powerAutomateProfile: CompetitorProfile = {
             url: 'https://learn.microsoft.com/en-us/power-platform/admin/dlp-connector-classification',
             label: 'Connector classification - Power Platform | Microsoft Learn',
             asOf: '2026-07-02',
-          },
-        ],
-      },
-      whiteLabeling: {
-        value:
-          'No: Power Platform offers only partial branding options, such as custom domains for Power Pages/portals, and lacks native white-labeling for the core app/flow UI. There is no native way to rebrand or remove Microsoft branding from canvas apps or the Power Apps/Power Automate product UI itself.',
-        detail:
-          'Custom domains exist only for Power Pages (portals), not for canvas apps, model-driven apps, or the Power Automate flow designer itself.',
-        shortValue: 'No native full white-labeling of core product UI',
-        confidence: 'estimated',
-        sources: [
-          {
-            url: 'https://d365update.com/power-apps-portal-custom-domains/',
-            label: 'Power Apps Portal Custom Domains - d365update.com',
-            asOf: '2026-07-02',
-          },
-          {
-            url: 'https://community.powerplatform.com/forums/thread/details/?threadid=76b575a4-f741-46fc-84e0-8de11a6f7b78',
-            label:
-              'Can we Rebrand Power APP mobile app for our own company - Power Platform Community',
-            asOf: '2026-07-08',
           },
         ],
       },
@@ -1288,7 +1267,7 @@ export const powerAutomateProfile: CompetitorProfile = {
           {
             url: 'https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing',
             label: 'Power Automate pricing page',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
           {
             url: 'https://learn.microsoft.com/en-us/power-automate/desktop-flows/run-unattended-desktop-flows',

@@ -15,13 +15,14 @@ import {
   updateWorkspaceFileContent as updateStoredWorkspaceFileContent,
   type VersionedWorkspaceFileRecord,
 } from '@/lib/uploads/contexts/workspace'
-import type { WorkspaceFileSecretProvenance } from '@/lib/uploads/contexts/workspace/workspace-file-secret-provenance'
+import type { WorkspaceFileSecretProvenance } from '@/lib/uploads/contexts/workspace/file-secret-provenance'
+import { requireAdmittedWorkspaceFile } from '@/lib/workspace-files/application/admit-file-content'
 import { defineAuthorizedWorkspaceFileUseCase } from '@/lib/workspace-files/application/authorized-workspace-file-use-case'
+import { resolveActiveWorkspaceFileContext } from '@/lib/workspace-files/application/file-context'
 import { parseWorkspaceFileRevision } from '@/lib/workspace-files/application/file-revision'
 import { resolveWorkspaceFileVersionWrite } from '@/lib/workspace-files/application/file-version-write'
 import { fileOperations } from '@/lib/workspace-files/application/operations'
 import { prepareOwnedFileContentWrite } from '@/lib/workspace-files/application/owned-file-content'
-import { resolveActiveWorkspaceFileContext } from '@/lib/workspace-files/application/workspace-file-context'
 import {
   applyWorkspaceFileContentEdit,
   countLines,
@@ -66,8 +67,8 @@ export interface EditWorkspaceFileContentResult {
  *
  * Two guards, because they cover different failures. The advisory lock
  * serializes concurrent edits to one file so two agents do not both read the
- * same text and each write a version missing the other's change; it is
- * best-effort and no-ops without Redis. `expectedUpdatedAt` is the guard that
+ * same text and each write a version missing the other's change; it is a TTL
+ * lease, so it can lapse under a slow edit. `expectedUpdatedAt` is the guard that
  * actually holds: the manager compares it under `select ... for update` and
  * refuses a stale write outright. It is deliberately `contentUpdatedAt` and not
  * `updatedAt`, because a rename or a move bumps the latter and would fail an
@@ -116,6 +117,11 @@ export const editWorkspaceFileContent = defineAuthorizedWorkspaceFileUseCase({
        * that is merely too big. The post-edit check below covers the other
        * direction, where an edit grows a file past the same ceiling.
        */
+      /**
+       * An edit's answers — not found, ambiguous, how many matches — are read off the stored text,
+       * so it is admitted as text before a byte is read.
+       */
+      await requireAdmittedWorkspaceFile(principal, context.workspaceId, file, 'complete')
       let buffer: Buffer
       try {
         buffer = await fetchWorkspaceFileBuffer(file, {

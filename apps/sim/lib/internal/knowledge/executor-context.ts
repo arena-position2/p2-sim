@@ -2,14 +2,18 @@ import { resolvePrincipalSubject } from '@sim/auth/principal'
 import type { InternalToolOperationContext } from '@/lib/internal/tool-operations/types'
 
 /**
- * Knowledge tools on version-6-main delegated as the execution user, including
- * deployed chat, which runs under a system principal with no Sim subject.
- * That token also carried no deployment-version claim, so a chat log opened
- * before the snapshot version is known still binds.
+ * A deployed run searches as the workspace, not as its billing account.
+ * Deployed chat is a system principal, and a schedule or webhook is likewise
+ * actorless once it carries a deployment claim: that claim is what authorizes
+ * the read. Rewriting the origin onto the execution user dropped the claim and
+ * then required the payer to be a current member, so a workspace upload the
+ * tester could read came back empty in deployed chat.
  *
- * A principal that already is a Sim user keeps its origin, deployment claim
- * included. Actorless runs with an execution user are rewritten to that user
- * and nothing else.
+ * A principal that already is a Sim user keeps its origin. An actorless run
+ * with no deployment claim and an execution user is still rewritten to that
+ * user, because without a claim there is no workspace authority to bind.
+ * Deployed chat is the exception: it stays actorless even before the snapshot
+ * version is known, rather than inheriting the payer's documents.
  */
 export function knowledgeExecutorContext(
   context: InternalToolOperationContext
@@ -17,7 +21,14 @@ export function knowledgeExecutorContext(
   const origin = context.executorDelegationOrigin
   if (!origin) return context
   const principalSubject = origin.principal ? resolvePrincipalSubject(origin.principal) : null
-  if (principalSubject?.kind === 'sim_user' || origin.subjectUserId || !context.userId) {
+  const deployedChat = origin.principal?.kind === 'system' && origin.principal.serviceId === 'chat'
+  if (
+    principalSubject?.kind === 'sim_user' ||
+    origin.subjectUserId ||
+    !context.userId ||
+    deployedChat ||
+    origin.currentWorkflow?.mode === 'deployment'
+  ) {
     return context
   }
   return {

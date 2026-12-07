@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events'
 import {
+  createMockRedis,
   getMockLogger,
   inputValidationMock,
   inputValidationMockFns,
   redisConfigMockFns,
   setEnv,
 } from '@sim/testing'
+import { featureFlagsMock, featureFlagsMockFns } from '@sim/testing/mocks/feature-flags.mock'
 import { networkConfigMock, networkConfigMockFns } from '@sim/testing/mocks/network-config.mock'
 import { sleep } from '@sim/utils/helpers'
 import { describe, expect, it, vi } from 'vitest'
@@ -86,6 +88,8 @@ type ControllableReadyProc = {
   spawn: SpawnFactory
   dispatched: Promise<void>
   release: (result?: unknown) => void
+  /** Every message the pool sent the worker, in order. */
+  sent: Array<{ type?: string; executionId?: number }>
 }
 
 /**
@@ -103,11 +107,13 @@ function createControllableReadyProc(): ControllableReadyProc {
   })
   let proc: MockProc | undefined
   let lastExecutionId = 0
+  const sent: ControllableReadyProc['sent'] = []
 
   const spawn: SpawnFactory = () => {
     const current = createBaseProc()
     current.send = (message: unknown) => {
       const msg = message as { type?: string; executionId?: number }
+      sent.push(msg)
       if (msg.type === 'execute') {
         lastExecutionId = msg.executionId ?? 0
         markDispatched()
@@ -127,7 +133,7 @@ function createControllableReadyProc(): ControllableReadyProc {
     })
   }
 
-  return { spawn, dispatched, release }
+  return { spawn, dispatched, release, sent }
 }
 
 function createReadyFetchProxyProc(fetchMessage: { url: string; optionsJson?: string }): MockProc {
@@ -183,6 +189,7 @@ networkConfigMockFns.mockIsOutboundRoutingEnabled.mockReturnValue(true)
 
 vi.mock('@/lib/core/security/input-validation.server', () => inputValidationMock)
 vi.mock('@/lib/core/network/config.server', () => networkConfigMock)
+vi.mock('@/lib/core/config/feature-flags', () => featureFlagsMock)
 vi.mock('node:child_process', () => ({
   execSync: mockExecSync,
   spawn: mockSpawn,
@@ -234,23 +241,79 @@ async function loadExecutionModule(options: {
     IVM_MAX_FETCH_RESPONSE_CHARS: '',
     IVM_MAX_FETCH_URL_LENGTH: '',
     IVM_MAX_FETCH_OPTIONS_JSON_CHARS: '',
-    REDIS_URL: '',
+    IVM_REMOTE_WORKER_URL: '',
+    IVM_REMOTE_WORKER_TOKEN: '',
     ...(options.envOverrides ?? {}),
   })
 
-  const redisEval = options.redisEvalImpl ? vi.fn(options.redisEvalImpl) : undefined
-  mockGetRedisClient.mockImplementation(() =>
-    redisEval
-      ? ({
-          eval: redisEval,
-        } as unknown)
-      : null
-  )
+  const redis = createMockRedis()
+  if (options.redisEvalImpl) redis.eval.mockImplementation(options.redisEvalImpl)
+  else redis.eval.mockResolvedValue(1)
+  mockGetRedisClient.mockReturnValue(redis)
 
   vi.resetModules()
 
   const mod = await import('@/lib/execution/isolated-vm')
   return { ...mod, spawnMock: mockSpawn, secureFetchMock: mockSecureFetch }
+}
+
+/** A worker host that never accepts the connection, as when it is down or unroutable. */
+class UnreachableWebSocket extends EventTarget {
+  static readonly OPEN = 1
+  readyState = 0
+
+  constructor() {
+    super()
+    setImmediate(() => {
+      this.readyState = 3
+      this.dispatchEvent(new Event('error'))
+      this.dispatchEvent(Object.assign(new Event('close'), { code: 1006, reason: '' }))
+    })
+  }
+
+  send() {}
+  close() {}
+}
+
+/**
+ * A worker host that accepts every connection and answers each execution. A test closes one by
+ * setting `readyState` to CLOSING, the state a connection is in before its close event arrives.
+ */
+class ReachableWebSocket extends EventTarget {
+  static readonly OPEN = 1
+  static readonly instances: ReachableWebSocket[] = []
+  readyState = 0
+  readonly executionIds: number[] = []
+
+  constructor() {
+    super()
+    ReachableWebSocket.instances.push(this)
+    setImmediate(() => {
+      this.readyState = 1
+      this.dispatchEvent(new Event('open'))
+    })
+  }
+
+  send(data: string) {
+    const message = JSON.parse(data) as { type: string; executionId?: number }
+    if (message.type === 'auth') this.reply({ type: 'ready' })
+    if (message.type === 'execute' && message.executionId !== undefined) {
+      this.executionIds.push(message.executionId)
+      this.reply({
+        type: 'result',
+        executionId: message.executionId,
+        result: { result: 'ran remotely', stdout: '' },
+      })
+    }
+  }
+
+  close() {}
+
+  private reply(message: unknown) {
+    setImmediate(() =>
+      this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }))
+    )
+  }
 }
 
 describe('isolated-vm scheduler', () => {
@@ -271,6 +334,25 @@ describe('isolated-vm scheduler', () => {
     expect(result.error).toBeUndefined()
     expect(result.result).toBe('ok')
     expect(spawnMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('disposes the worker execution when the host timeout fires', async () => {
+    const { spawn, sent } = createControllableReadyProc()
+    const { executeInIsolatedVM } = await loadExecutionModule({ spawns: [spawn] })
+
+    const result = await executeInIsolatedVM({
+      code: 'await new Promise(() => {})',
+      params: {},
+      envVars: {},
+      contextVariables: {},
+      timeoutMs: 10,
+      requestId: 'req-hung',
+    })
+
+    expect(result.termination).toBe('timeout')
+    const executed = sent.find((message) => message.type === 'execute')
+    expect(executed?.executionId).toBeDefined()
+    expect(sent).toContainEqual({ type: 'cancel', executionId: executed?.executionId })
   })
 
   it('spawns workers with an allowlisted env, never the parent process.env', async () => {
@@ -333,6 +415,128 @@ describe('isolated-vm scheduler', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+
+  it('never falls back to a local worker while a worker host is configured', async () => {
+    vi.stubGlobal('WebSocket', UnreachableWebSocket)
+    try {
+      const { executeInIsolatedVM, spawnMock } = await loadExecutionModule({
+        envOverrides: {
+          IVM_REMOTE_WORKER_URL: 'ws://worker-host.internal:3100/v1/worker',
+          IVM_REMOTE_WORKER_TOKEN: 'remote-worker-token-of-at-least-32-chars',
+        },
+        spawns: [() => createReadyProc('ran locally')],
+      })
+
+      const result = await executeInIsolatedVM({
+        code: 'return "ran locally"',
+        params: {},
+        envVars: {},
+        contextVariables: {},
+        timeoutMs: 100,
+        requestId: 'req-remote-down',
+      })
+
+      expect(result.result).toBeNull()
+      expect(result.error?.isSystemError).toBe(true)
+      expect(spawnMock).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('runs local workers while the kill switch is on, even with a worker host configured', async () => {
+    featureFlagsMockFns.mockIsFeatureEnabled.mockImplementation(
+      async (flag) => flag === 'isolated-vm-local-workers'
+    )
+    vi.stubGlobal('WebSocket', UnreachableWebSocket)
+    try {
+      const { executeInIsolatedVM, spawnMock } = await loadExecutionModule({
+        envOverrides: {
+          IVM_REMOTE_WORKER_URL: 'ws://worker-host.internal:3100/v1/worker',
+          IVM_REMOTE_WORKER_TOKEN: 'remote-worker-token-of-at-least-32-chars',
+        },
+        spawns: [() => createReadyProc('ran locally')],
+      })
+
+      const result = await executeInIsolatedVM({
+        code: 'return "ran locally"',
+        params: {},
+        envVars: {},
+        contextVariables: {},
+        timeoutMs: 100,
+        requestId: 'req-kill-switch',
+      })
+
+      expect(result.result).toBe('ran locally')
+      expect(spawnMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+      featureFlagsMockFns.mockIsFeatureEnabled.mockReset().mockResolvedValue(false)
+    }
+  })
+
+  it('returns a cancelled call without waiting on the worker target flag', async () => {
+    featureFlagsMockFns.mockIsFeatureEnabled.mockImplementation(() => new Promise(() => {}))
+    try {
+      const { executeInIsolatedVM } = await loadExecutionModule({
+        envOverrides: {
+          IVM_REMOTE_WORKER_URL: 'ws://worker-host.internal:3100/v1/worker',
+          IVM_REMOTE_WORKER_TOKEN: 'remote-worker-token-of-at-least-32-chars',
+        },
+        spawns: [],
+      })
+      const controller = new AbortController()
+      controller.abort()
+
+      const result = await executeInIsolatedVM(
+        {
+          code: 'return 1',
+          params: {},
+          envVars: {},
+          contextVariables: {},
+          timeoutMs: 100,
+          requestId: 'req-pre-aborted',
+        },
+        { signal: controller.signal }
+      )
+
+      expect(result.termination).toBe('cancelled')
+    } finally {
+      featureFlagsMockFns.mockIsFeatureEnabled.mockReset().mockResolvedValue(false)
+    }
+  })
+
+  it('moves an execution to a new worker when its connection closed before it was sent', async () => {
+    ReachableWebSocket.instances.length = 0
+    vi.stubGlobal('WebSocket', ReachableWebSocket)
+    const { executeInIsolatedVM } = await loadExecutionModule({
+      envOverrides: {
+        IVM_REMOTE_WORKER_URL: 'ws://worker-host.internal:3100/v1/worker',
+        IVM_REMOTE_WORKER_TOKEN: 'remote-worker-token-of-at-least-32-chars',
+      },
+      spawns: [],
+    })
+    const request = {
+      code: 'return 1',
+      params: {},
+      envVars: {},
+      contextVariables: {},
+      timeoutMs: 100,
+    }
+
+    const warm = await executeInIsolatedVM({ ...request, requestId: 'req-warm' })
+    expect(warm.result).toBe('ran remotely')
+    const [closing] = ReachableWebSocket.instances
+    if (!closing) throw new Error('Expected the first worker connection')
+    closing.readyState = 2
+
+    const result = await executeInIsolatedVM({ ...request, requestId: 'req-after-close' })
+
+    expect(result.error).toBeUndefined()
+    expect(result.result).toBe('ran remotely')
+    expect(closing.executionIds).toHaveLength(1)
+    expect(ReachableWebSocket.instances).toHaveLength(2)
   })
 
   it('rejects new requests when the queue is full', async () => {
@@ -445,11 +649,10 @@ describe('isolated-vm scheduler', () => {
     await holderPromise
   })
 
-  it('enforces distributed owner in-flight lease limit when Redis is configured', async () => {
+  it('enforces distributed owner in-flight lease limit', async () => {
     const { executeInIsolatedVM } = await loadExecutionModule({
       envOverrides: {
         IVM_DISTRIBUTED_MAX_INFLIGHT_PER_OWNER: '1',
-        REDIS_URL: 'redis://localhost:6379',
       },
       spawns: [() => createReadyProc('ok')],
       redisEvalImpl: (...args: unknown[]) => {
@@ -475,33 +678,8 @@ describe('isolated-vm scheduler', () => {
     expect(result.result).toBeNull()
   })
 
-  it('falls back to local limits when no Redis client is available', async () => {
-    const { executeInIsolatedVM } = await loadExecutionModule({
-      envOverrides: {
-        REDIS_URL: 'redis://localhost:6379',
-      },
-      spawns: [() => createReadyProc('ok')],
-    })
-
-    const result = await executeInIsolatedVM({
-      code: 'return "ok"',
-      params: {},
-      envVars: {},
-      contextVariables: {},
-      timeoutMs: 100,
-      requestId: 'req-7',
-      ownerKey: 'user:redis-down',
-    })
-
-    expect(result.error).toBeUndefined()
-    expect(result.result).toBe('ok')
-  })
-
   it('falls back to local limits when the lease evaluation errors', async () => {
     const { executeInIsolatedVM } = await loadExecutionModule({
-      envOverrides: {
-        REDIS_URL: 'redis://localhost:6379',
-      },
       spawns: [() => createReadyProc('ok')],
       redisEvalImpl: (...args: unknown[]) => {
         const script = String(args[0] ?? '')
@@ -529,7 +707,6 @@ describe('isolated-vm scheduler', () => {
   it('falls back to local limits when the lease round trip exceeds its deadline', async () => {
     const { executeInIsolatedVM } = await loadExecutionModule({
       envOverrides: {
-        REDIS_URL: 'redis://localhost:6379',
         IVM_LEASE_REDIS_DEADLINE_MS: '5',
       },
       spawns: [() => createReadyProc('ok')],
@@ -565,7 +742,6 @@ describe('isolated-vm scheduler', () => {
     })
     const { executeInIsolatedVM } = await loadExecutionModule({
       envOverrides: {
-        REDIS_URL: 'redis://localhost:6379',
         IVM_LEASE_REDIS_DEADLINE_MS: '5',
       },
       spawns: [() => createReadyProc('ok')],
@@ -599,7 +775,6 @@ describe('isolated-vm scheduler', () => {
       envOverrides: {
         IVM_DISTRIBUTED_MAX_INFLIGHT_PER_OWNER: '1',
         IVM_LEASE_REDIS_DEADLINE_MS: '-1',
-        REDIS_URL: 'redis://localhost:6379',
       },
       spawns: [() => createReadyProc('ok')],
       redisEvalImpl: async (...args: unknown[]) => {
@@ -635,7 +810,6 @@ describe('isolated-vm scheduler', () => {
     })
     const { executeInIsolatedVM, spawnMock } = await loadExecutionModule({
       envOverrides: {
-        REDIS_URL: 'redis://localhost:6379',
         IVM_LEASE_REDIS_DEADLINE_MS: '5',
       },
       spawns: [() => createReadyProc('unused')],
@@ -687,9 +861,6 @@ describe('isolated-vm scheduler', () => {
       markLeaseRequested = resolve
     })
     const { executeInIsolatedVM, spawnMock } = await loadExecutionModule({
-      envOverrides: {
-        REDIS_URL: 'redis://localhost:6379',
-      },
       spawns: [() => createReadyProc('unused')],
       redisEvalImpl: (...args: unknown[]) => {
         const script = String(args[0] ?? '')
@@ -951,7 +1122,8 @@ describe('isolated-vm scheduler', () => {
 
     expect(JSON.parse(String(result.result)).error).toContain(secret)
     expect(JSON.stringify(mockLogger.warn.mock.calls)).not.toContain(secret)
-    expect(mockLogger.warn).toHaveBeenCalledWith('[req-fetch-secret] Isolated fetch failed', {
+    expect(mockLogger.warn).toHaveBeenCalledWith('Isolated fetch failed', {
+      requestId: 'req-fetch-secret',
       errorName: 'Error',
     })
   })

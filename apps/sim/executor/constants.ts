@@ -190,19 +190,18 @@ export const SPECIAL_REFERENCE_PREFIXES = [
  */
 export const RESERVED_BLOCK_NAMES = RESERVED_WORKFLOW_BLOCK_NAMES
 
-export const LOOP_REFERENCE = {
-  ITERATION: 'iteration',
-  INDEX: 'index',
-  ITEM: 'item',
-  INDEX_PATH: 'loop.index',
-} as const
-
 export const DEFAULTS = {
   BLOCK_TYPE: 'unknown',
   BLOCK_TITLE: 'Untitled Block',
   WORKFLOW_NAME: 'Workflow',
   DEFAULT_LOOP_ITERATIONS: 1000,
-  MAX_PARALLEL_BRANCHES: 500,
+  /**
+   * Most iterations a condition-driven loop (While, or Do While with a condition) may run.
+   * Its body can leave the condition unchanged, and billing-disabled deployments run
+   * untimed, so without this a stuck condition repeats until the process is stopped.
+   */
+  MAX_CONDITION_LOOP_ITERATIONS: 10_000,
+  MAX_PARALLEL_BRANCHES: 20,
   MAX_NESTING_DEPTH: 10,
   /** Maximum child workflow depth for propagating SSE callbacks (block:started, block:completed). */
   MAX_SSE_CHILD_DEPTH: 3,
@@ -387,18 +386,6 @@ export function isAgentBlockType(blockType: string | undefined): boolean {
 
 export function isAnnotationOnlyBlock(blockType: string | undefined): boolean {
   return blockType === BlockType.NOTE
-}
-
-export function buildReference(path: string): string {
-  return `${REFERENCE.START}${path}${REFERENCE.END}`
-}
-
-export function buildLoopReference(property: string): string {
-  return buildReference(`${REFERENCE.PREFIX.LOOP}${REFERENCE.PATH_DELIMITER}${property}`)
-}
-
-export function buildLoopIndexCondition(maxIterations: number): string {
-  return `${buildLoopReference(LOOP_REFERENCE.INDEX)} < ${maxIterations}`
 }
 
 export function isReference(value: string): boolean {

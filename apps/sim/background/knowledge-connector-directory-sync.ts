@@ -1,6 +1,5 @@
 import { createLogger } from '@sim/logger'
 import { task } from '@trigger.dev/sdk'
-import { getConnectorFailureDiagnostic } from '@/lib/knowledge/connectors/connector-error'
 import {
   assertDirectorySyncPayload,
   DIRECTORY_SYNC_CONCURRENCY,
@@ -8,21 +7,22 @@ import {
   DIRECTORY_SYNC_TASK_ID,
   type DirectorySyncPayload,
 } from '@/lib/knowledge/connectors/directory-queue'
+import { getConnectorFailureDiagnostic } from '@/lib/knowledge/connectors/error'
 import { refreshConnectorDirectory } from '@/lib/knowledge/connectors/external-group-sync'
 
 const logger = createLogger('TriggerKnowledgeConnectorDirectorySync')
 
 export async function executeDirectorySyncJob(payload: unknown) {
   const { connectorId, requestId } = assertDirectorySyncPayload(payload)
-  logger.info(`[${requestId}] Starting directory refresh: ${connectorId}`)
+  logger.info(`Starting directory refresh: ${connectorId}`, { requestId })
   try {
     const outcome = await refreshConnectorDirectory(connectorId, requestId)
-    logger.info(`[${requestId}] Directory refresh finished`, { connectorId, outcome })
+    logger.info('Directory refresh finished', { requestId, connectorId, outcome })
     return { outcome }
   } catch (error) {
     const diagnostic = getConnectorFailureDiagnostic(error)
     if (!diagnostic) throw error
-    logger.error(`[${requestId}] Directory refresh failed`, { connectorId, diagnostic })
+    logger.error('Directory refresh failed', { requestId, connectorId, diagnostic })
     throw new Error(diagnostic.message)
   }
 }

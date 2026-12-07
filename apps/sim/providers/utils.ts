@@ -1,8 +1,17 @@
 import { createLogger, type Logger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { omit } from '@sim/utils/object'
+import {
+  buildCanonicalIndex,
+  type CanonicalGroup,
+  type CanonicalModeOverrides,
+  getCanonicalValues,
+  isCanonicalPair,
+  resolveCanonicalMode,
+  scopeCanonicalModesForTool,
+} from '@sim/workflow-code/catalog/canonical-index'
 import type OpenAI from 'openai'
-import type { BillingAttributionSnapshot } from '@/lib/billing/core/billing-attribution'
+import type { BillingAttributionSnapshot } from '@/lib/billing/core/attribution'
 import { formatCreditCost } from '@/lib/billing/credits/conversion'
 import { env } from '@/lib/core/config/env'
 import {
@@ -17,23 +26,19 @@ import {
 } from '@/lib/core/utils/records'
 import type { CustomBlockToolBinding } from '@/lib/workflows/custom-blocks/operations'
 import { isFileFieldType, type WorkflowInputField } from '@/lib/workflows/input-format'
-import {
-  buildCanonicalIndex,
-  type CanonicalGroup,
-  type CanonicalModeOverrides,
-  isCanonicalPair,
-  resolveActiveCanonicalValue,
-  scopeCanonicalModesForTool,
-} from '@/lib/workflows/subblocks/visibility'
+import { resolveActiveCanonicalValue } from '@/lib/workflows/subblocks/visibility'
+import { omitConditionHiddenParams } from '@/lib/workflows/tool-input/hidden-params'
 import { resolveBlockToolId } from '@/lib/workflows/tool-input/identity'
 import { assembleCustomBlockInputMapping, isCustomBlockType } from '@/blocks/custom/build-config'
-import type { SubBlockConfig } from '@/blocks/types'
+import type { BlockToolParamsContext, SubBlockConfig } from '@/blocks/types'
 import { isCustomTool } from '@/executor/constants'
 import {
+  type ActiveLlmCatalogSnapshot,
+  applyActiveLlmCatalog,
+  DYNAMIC_MODEL_PROVIDERS,
   findProviderFromModel,
   getComputerUseModels,
   getHostedModels,
-  getModelsWithDeepResearch,
   getModelsWithoutMemory,
   getModelsWithPromptCaching,
   getModelsWithReasoningEffort,
@@ -55,8 +60,9 @@ import {
   getProviderToolModelInputRegistry,
   registerPreparedProviderToolInputProvenance,
 } from '@/providers/tool-input-provenance'
+import { ToolCallParamsError } from '@/providers/tool-params-error'
 import type { ModelPricing, ProviderId, ProviderToolConfig } from '@/providers/types'
-import { mergeToolParameters } from '@/tools/merge-params'
+import { isNonEmpty, mergeToolParameters } from '@/tools/merge-params'
 import { buildToolParamShapes, decodeToolParams } from '@/tools/param-shape'
 import type { SchemaProperty } from '@/tools/params'
 import { SPYFU_DEFAULT_OPERATION_ID } from '@/tools/spyfu/operations'
@@ -174,6 +180,23 @@ export const providers: Record<ProviderId, ProviderMetadata> = {
   together: buildProviderMetadata('together'),
   baseten: buildProviderMetadata('baseten'),
   nebius: buildProviderMetadata('nebius'),
+  thinkingmachines: buildProviderMetadata('thinkingmachines'),
+}
+
+/**
+ * Browser entry point after GET /api/v1/admin/llm-catalog:
+ * 1. Mutate PROVIDER_DEFINITIONS to the active model lists.
+ * 2. Refresh the client-safe `providers` metadata object (model id arrays) so
+ *    helpers that read `providers[id].models` stay in sync with definitions.
+ */
+export function applyActiveLlmCatalogToProviders(catalog: ActiveLlmCatalogSnapshot): void {
+  applyActiveLlmCatalog(catalog)
+
+  for (const providerId of Object.keys(providers) as ProviderId[]) {
+    if ((DYNAMIC_MODEL_PROVIDERS as readonly string[]).includes(providerId)) continue
+    providers[providerId].models = getProviderModels(providerId)
+    providers[providerId].defaultModel = getProviderDefaultModelFromDefinitions(providerId)
+  }
 }
 
 export function updateOllamaProviderModels(models: string[]): void {
@@ -564,7 +587,10 @@ function buildCustomBlockInputMappingSchema(
   }
 }
 
-type BlockToolParamsFn = (params: Record<string, any>) => Record<string, any>
+type BlockToolParamsFn = (
+  params: Record<string, any>,
+  context?: BlockToolParamsContext
+) => Record<string, any>
 
 /**
  * Builds the transform that turns a tool row's stored sub-block values into the
@@ -573,7 +599,10 @@ type BlockToolParamsFn = (params: Record<string, any>) => Record<string, any>
  * Four steps, in an order each of which is load-bearing:
  *
  * 1. Collapse canonical basic/advanced pairs onto the canonical id, so a value stored
- *    under `manualChannel` becomes the `channel` the tool declares.
+ *    under `manualChannel` becomes the `channel` the tool declares. The active member is
+ *    picked from the decoded values, as the canvas sees them: a builder the user emptied
+ *    is stored as `'[]'`, which reads as filled until it decodes to `[]`, and would
+ *    otherwise hide the model's argument for the other member.
  * 2. Decode the stringified values back to their real shapes, and expand a
  *    `checkbox-list` onto its option params. After the collapse so a pair is decoded
  *    once under its canonical id, and BEFORE the block's `params` function because
@@ -588,24 +617,34 @@ type BlockToolParamsFn = (params: Record<string, any>) => Record<string, any>
  * none of it, which is why it needed a new version rather than a fix in place.
  */
 export function buildBlockToolParamsTransform(config: {
+  operation?: string
   blockSubBlocks: SubBlockConfig[] | undefined
   blockParamsFn: BlockToolParamsFn | undefined
   blockInputDefs: Record<string, unknown> | undefined
   toolParams: Record<string, { type?: string }> | undefined
   canonicalGroups: CanonicalGroup[]
   scopedCanonicalModes: CanonicalModeOverrides | undefined
+  /** The params the tool row stores; their non-empty ids reach the mapper as `pinnedParams`. */
+  storedParams?: Record<string, unknown>
 }): {
   paramsTransform: BlockToolParamsFn | undefined
   jsonShapedParamKeys: string[]
 } {
   const {
+    operation,
     blockSubBlocks,
     blockParamsFn,
     blockInputDefs,
     toolParams,
     canonicalGroups,
     scopedCanonicalModes,
+    storedParams,
   } = config
+  const pinnedParams = new Set(
+    Object.entries(storedParams ?? {})
+      .filter(([, value]) => isNonEmpty(value))
+      .map(([paramId]) => paramId)
+  )
 
   /**
    * The value shape of every key this tool can receive. Keyed by the sub-block that
@@ -621,16 +660,19 @@ export function buildBlockToolParamsTransform(config: {
   const paramsTransform = needsTransform
     ? (params: Record<string, any>): Record<string, any> => {
         let result = { ...params }
+        const decodedMembers = decodeToolParams(params, paramShapes)
 
         for (const group of canonicalGroups) {
           // Route through the canonical SOT: an explicit scoped override wins, else the value
           // heuristic - no `?? 'basic'` (which dropped an advanced-only value when basic was empty).
           const explicitMode = scopedCanonicalModes?.[group.canonicalId]
-          const chosen = resolveActiveCanonicalValue(
+          const mode = resolveCanonicalMode(
             group,
-            result,
+            decodedMembers,
             explicitMode ? { [group.canonicalId]: explicitMode } : undefined
           )
+          const { basicValue, advancedValue } = getCanonicalValues(group, result)
+          const chosen = mode === 'advanced' ? advancedValue : basicValue
 
           const sourceIds = [group.basicId, ...group.advancedIds].filter(Boolean) as string[]
           result = omit(result, sourceIds)
@@ -654,7 +696,7 @@ export function buildBlockToolParamsTransform(config: {
         }
 
         if (blockParamsFn) {
-          const transformed = blockParamsFn(result)
+          const transformed = blockParamsFn(result, { operation, pinnedParams })
           result = { ...result, ...transformed }
         }
 
@@ -900,12 +942,20 @@ export async function transformBlockTool(
 
   // Agent tools store the selected operation on `block.operation`; merge into params so
   // block `tools.config.params` and tool execution see the same shape as canvas blocks.
-  const userProvidedParams = {
-    ...(block.params || {}),
-    ...(block.operation != null && String(block.operation) !== ''
-      ? { operation: block.operation }
-      : {}),
-  }
+  const blockOperation =
+    block.operation != null && String(block.operation) !== '' ? String(block.operation) : undefined
+  const operation =
+    selectedOperation ??
+    blockOperation ??
+    (typeof block.params?.operation === 'string' ? block.params.operation : undefined)
+  const userProvidedParams = omitConditionHiddenParams(
+    blockDef.subBlocks,
+    {
+      ...(block.params || {}),
+      ...(blockOperation ? { operation: blockOperation } : {}),
+    },
+    operation
+  )
 
   mergeOAuthCredentialDefaultsFromSubBlocks(blockDef, userProvidedParams as Record<string, unknown>)
 
@@ -1039,12 +1089,14 @@ export async function transformBlockTool(
   }
 
   const { paramsTransform, jsonShapedParamKeys } = buildBlockToolParamsTransform({
+    operation,
     blockSubBlocks: blockDef?.subBlocks,
     blockParamsFn: blockDef?.tools?.config?.params as BlockToolParamsFn | undefined,
     blockInputDefs: blockDef?.inputs as Record<string, unknown> | undefined,
     toolParams: toolConfig.params,
     canonicalGroups,
     scopedCanonicalModes,
+    storedParams: userProvidedParams,
   })
 
   const providerTool: ProviderToolConfig = {
@@ -1722,7 +1774,6 @@ export const MODELS_WITH_REASONING_EFFORT = getModelsWithReasoningEffort()
 export const MODELS_WITH_VERBOSITY = getModelsWithVerbosity()
 export const MODELS_WITH_THINKING = getModelsWithThinking()
 export const MODELS_WITH_PROMPT_CACHING = getModelsWithPromptCaching()
-export const MODELS_WITH_DEEP_RESEARCH = getModelsWithDeepResearch()
 export const MODELS_WITHOUT_MEMORY = getModelsWithoutMemory()
 
 /**
@@ -1766,20 +1817,23 @@ export function supportsPromptCaching(model: string): boolean {
   return MODELS_WITH_PROMPT_CACHING.includes(model.toLowerCase())
 }
 
-export function isDeepResearchModel(model: string): boolean {
-  return MODELS_WITH_DEEP_RESEARCH.includes(model.toLowerCase())
-}
-
-/** Accepts bare Gemini IDs, google/ or vertex/ prefixes, and Google publisher resource names. */
-export function isGemini3OrLaterModel(model: string): boolean {
-  const normalized = model
+/**
+ * Reduces a Gemini model reference to its bare lowercase ID (`gemini-3.8-flash`). Accepts bare
+ * Gemini IDs, google/ or vertex/ prefixes, and Google publisher resource names.
+ */
+export function toBareGeminiModelId(model: string): string {
+  return model
     .toLowerCase()
     .replace(/^vertex\//, '')
     .replace(
       /^(?:google\/|(?:projects\/[^/]+\/locations\/[^/]+\/)?publishers\/google\/models\/)/,
       ''
     )
-  return Number(normalized.match(/^gemini-(\d+)(?:[.-]|$)/)?.[1]) >= 3
+}
+
+/** Accepts bare Gemini IDs, google/ or vertex/ prefixes, and Google publisher resource names. */
+export function isGemini3OrLaterModel(model: string): boolean {
+  return Number(toBareGeminiModelId(model).match(/^gemini-(\d+)(?:[.-]|$)/)?.[1]) >= 3
 }
 
 /**
@@ -1874,6 +1928,7 @@ export function prepareToolExecution(
       toolParams = tool.paramsTransform(toolParams)
       transformed = true
     } catch (err) {
+      if (err instanceof ToolCallParamsError) throw err
       logger.warn('paramsTransform failed, using raw params', { error: err })
     }
 

@@ -8,6 +8,18 @@ Updated 2026-10-28 for fixes on `upstream-sync/2026-10-14` after the 2026-10-14 
 
 Updated 2026-10-29: Local Copilot “Fork in new chat” still opens the new chat when the cloud worker has no conversation for that chat. The 2026-10-14 sync made that worker copy mandatory.
 
+Updated 2026-11-06: One workbook, [manual-regression-checklist.xlsx](manual-regression-checklist.xlsx). Local Copilot rows cover the tools Sim removed and Arena still runs: skills, Start reserved inputs, Agent `knowledge` tools, file read, run options, custom tools, MCP connections, tables, and deployment status. Block references and `query_logs` are still open on this branch. Gemini and Bedrock each return a Local reply.
+
+Updated 2026-11-08: `upstream-sync/2026-11-06` keeps the general-settings embed, `user_memory` on the Arena tool registry, and image-generator reference fields. New workspace chats take the upstream Mothership default model.
+
+Updated 2026-11-09: Circleback, Cloudflare, and Tailscale output type changes are accepted. No saved Arena workflow uses those blocks.
+
+Updated 2026-11-18: [sync-2026-11-18.md](./sync-2026-11-18.md). OAuth refresh moved to `refresh.server.ts`; Arena tool requests go through `outboundFetch`; Arena block mappers read the operation from the tool-call context.
+
+Updated 2026-11-24: [sync-2026-11-24.md](./sync-2026-11-24.md). Upstream removed whitelabeling (Arena kept); Redis required; mothership go→worker; workflows-as-code / Pierre editor; migrations `0460`–`0469`.
+
+Updated 2026-11-30: Chat stays available while included credits remain. The paid-plan dialog opens only when that allowance is used up, and chat copy does not say “Sim”.
+
 | Field | Value |
 | --- | --- |
 | Date | |
@@ -44,6 +56,29 @@ From [sync-2026-10-07.md](./sync-2026-10-07.md) and [sync-2026-10-14.md](./sync-
 - [ ] Google Ads search on API v26: downstream blocks consume `results` as an array.
 - [ ] Shopify list/get workflows still map outputs, including restored `success` where used.
 - [ ] Integration detail pages for `arena`, `bing_ads`, `figma`, `image_fusion`, `p2_docs`, `spyfu` either show usable meta or an accepted empty state for this release.
+- [ ] `/workspace/arena-general-settings` is full width, hides Profile, and follows `?theme=`. Workspace `/settings/general` still shows the profile.
+- [ ] Local Copilot `user_memory` still reads and writes. `manage_skill` still runs through the local wrapper.
+- [ ] An existing Image Generator workflow still accepts reference images on `image_generator_v2` and `<Image Generator.images>` still resolves.
+- [ ] A new Mothership chat uses the upstream default model (`claude-opus-4-6`), not the previous local default (`claude-sonnet-4-6`).
+
+From [sync-2026-11-18.md](./sync-2026-11-18.md):
+
+- [ ] An expired Google Ads, Facebook Ads, HubSpot alias, Zoom admin, and Microsoft credential each refresh on the next run. A provider that needs a custom OAuth app and has none configured shows the `custom_app_not_configured` message.
+- [ ] As an Agent tool: Gmail read thread and advanced search, Google Slides create-from-template, P2 Docs, Chart Generator validate, Development edit, Skyvern, Unipile, and Semrush each run the selected operation.
+- [ ] Shopify analytics, HubSpot campaigns, Zoom account recordings, and Slack list users / user channels still return data. In an organization with a dedicated egress gateway, the request leaves from its static IP.
+- [ ] Slack list channels with DMs on returns DMs; a limit outside 1–200 is rejected. Agent-session tools still post with the bot token.
+- [ ] Zoom: a normal workspace hides account-recording operations and Delete Recording; a Zoom-admin workspace shows account recordings.
+- [ ] Google Drive search by prompt still reranks content; setting a shared drive narrows results.
+- [ ] A workflow using SAP S/4HANA, incident.io escalation paths, Pipedrive pipelines, Mistral parse images, Resend `replyTo`, or Hex outputs, if any exists, still resolves its references.
+
+From [sync-2026-11-24.md](./sync-2026-11-24.md):
+
+- [ ] Redis is up for sim and realtime; the app does not start without `REDIS_URL`.
+- [ ] Organization → Whitelabeling still loads, saves brand colors/logo, and applies on workspace chrome. Intake logos and P2 Agents Docs title still show.
+- [ ] `/workspace/arena-general-settings` remains full width with `hideProfile` and `?theme=`. Account settings includes the new Desktop section without dropping Arena skill-share / Docs.
+- [ ] Local Copilot “Fork in new chat” still works when the worker has no conversation (`fetchWorker` path).
+- [ ] Workflow Code / Pierre editor opens for a workspace with the feature on; an existing canvas workflow still runs.
+- [ ] A workflow using Tavily map `results.url`, or Arxiv/Ketch typed outputs, if any exists, still resolves its references (or confirm none).
 
 ---
 
@@ -54,11 +89,11 @@ These exist upstream. Verify the Arena change still works, and that the original
 ### Identity and shell (P0)
 
 - [ ] Product shows Arena branding (logos, favicon, “Arena key” instead of “Sim key”, docs title P2 Agents Docs). Slack setup says Arena Bot, Arena app, and Arena Workflow Bot (not Sim Bot, Sim app, or Sim Workflow Bot). The workflow API billing header stays `X-Sim-Email`.
-- [ ] Subscription shows Usage for every member. Billing is visible only to people who can manage billing. A non-admin who opens Billing lands on Usage (`/settings/arena-usage`) and sees remaining credits. `/settings/arena-billing` renders the billing panel, not a heading with an empty body. Organization → Insights (`/settings/usage`) stays limited to org admins on an enterprise plan, or the self-hosted usage-monitoring flag.
+- [ ] General does not show Subscription for any user, including an organization admin. Subscription shows Usage for every member. Billing under Subscription is visible only to an organization admin, or the billed owner of a personal workspace. A non-admin who opens Billing lands on Usage (`/settings/arena-usage`) and sees remaining credits. `/settings/arena-billing` renders the billing panel, not a heading with an empty body. Organization → Insights (`/settings/usage`) stays limited to org admins on an enterprise plan, or the self-hosted usage-monitoring flag.
 - [ ] A user with no saved theme loads light mode. Dark mode still applies when chosen. In dark mode, the workflow editor env-var dropdown, tag dropdown, and messages-input popover use dark surfaces and readable text.
 - [ ] “Back to Arena agents” returns to the Arena hub.
 - [ ] Help menu stays hidden.
-- [ ] `/workspace/arena-general-settings` opens user preferences without a workspace id. Workspace `/settings/general` is unchanged.
+- [ ] `/workspace/arena-general-settings` opens user preferences without a workspace id. The column is centered, with the General title, Home page / Sign out / Reset password in the header, and Privacy and Account at the bottom. Profile stays hidden on this route. Workspace `/settings/general` still shows the profile and is otherwise unchanged.
 - [ ] Home empty state does not show the CreditsChip (billing remains under Usage / org admin paths).
 
 ### Sign-in and OAuth (P0)
@@ -90,7 +125,8 @@ The public chat page uses `ArenaDeployedChat`, not upstream `ChatClient`.
 - [ ] Workspace home chat streams a reply (theme, charts, and usage attribution still present).
 - [ ] Allowlisted users see the Local / Cloud switch on workspace home and on the workflow Copilot tab.
 - [ ] Local send uses Arena Copilot (local model reply). Cloud send uses Mothership when `COPILOT_API_KEY` is configured.
-- [ ] Local model picker selection persists as the user default; session memory inspector appears on longer Local threads. The picker includes Claude Fable 5.1, GPT-6 Astra, and GPT-5.5, and one of those models returns a reply.
+- [ ] With credits remaining, Local and Cloud both send. Neither shows “Paid Plan Required”, and no chat text says “Sim”. With the allowance used up, the dialog title is “Usage limit reached” and the body still does not say “Sim”.
+- [ ] Local model picker selection persists as the user default; session memory inspector appears on longer Local threads. The picker includes Claude Fable 5.1, GPT-6 Astra, GPT-5.5, a Gemini model, and a Bedrock model. One Gemini model and one Bedrock model each return a reply.
 - [ ] Cloud: finish one turn, then send another after the chat has been idle. The second turn completes. The user does not see “Run not found”. A Local turn that reconnects stays on Local and also does not show “Run not found”.
 - [ ] On Local, fork a finished reply (“Fork in new chat”). The new chat opens, its title starts with `Fork |`, and it contains the messages up to that reply. There is no “Failed to fork chat” toast. On Cloud, with `COPILOT_API_KEY` set, the same action still succeeds.
 - [ ] After a Copilot reply finishes, scrolling the thread does not turn ordinary `*` characters or unfinished markdown into bold.
@@ -152,6 +188,16 @@ Covered in section 1 for the chat switch. Also verify:
 
 - [ ] Tool calls, patches, and audit history persist across reload.
 - [ ] User access and user memory apply to the next turn.
+- [ ] On Local, ask Copilot to create a workspace skill, then list it. The skill appears in that reply and on the workspace skills page. Ask Copilot to edit it, then delete it. Copilot does not reply “Tool not found”. This is not the skills-page check in section 3: upstream dropped the `manage_skill` handler, and Local runs it here. Cloud uses `sim skills`.
+- [ ] On Local, ask Copilot to add a custom field on the Start block. The Start `inputFormat` still includes the reserved fields `input`, `conversationId`, and `files` (`file[]`), plus the custom field. Copilot does not drop the reserved three.
+- [ ] On Local, ask Copilot to make an Agent search or summarize a knowledge base. The Agent `tools` entry uses type `knowledge` (operation search) and the knowledge base id. It is not type `knowledge_base`, and Copilot does not add a canvas block named `knowledge_base`. The chat tool `knowledge_base` is only for creating or querying a knowledge base in chat. This is not the section 3 knowledge-page check.
+- [ ] On Local, ask Copilot to read a workspace file (`files/.../content`) and search it. The reply includes text from that file. Copilot does not reply “Tool not found”.
+- [ ] On Local, ask Copilot to run an existing workflow. It discovers run options, runs the workflow, and the reply summarizes the run. Copilot does not reply “Tool not found”.
+- [ ] On Local, ask Copilot to create a custom code tool and then list custom tools. The new tool appears. Copilot does not reply “Tool not found”.
+- [ ] On Local, ask Copilot to list MCP connections. Copilot does not reply “Tool not found”. Adding a connection succeeds when a URL is available.
+- [ ] On Local, ask Copilot to create a table and add a row. The table shows that row. Copilot does not reply “Tool not found”.
+- [ ] On Local, ask Copilot whether a workflow is deployed. The reply says deployed or not. Copilot does not reply “Tool not found”.
+- [ ] On Local, ask Copilot which outputs a block can reference, then ask it to inspect a finished run. Reference tags come back, and the run’s block outputs come back. “Not available” or “Tool not found” is a fail. `get_block_upstream_references` is still stubbed and `query_logs` still has no handler on this branch.
 
 ### Arena task block (P0)
 

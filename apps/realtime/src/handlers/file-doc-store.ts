@@ -29,9 +29,6 @@
  *   tasks race. {@link shouldSeed} is a Redis lock + empty-stream check layered on top ONLY as an
  *   efficiency gate (so tasks don't all run the seed fetch); correctness does not depend on it.
  *
- * When `REDIS_URL` is unset (single-pod dev) the store is DISABLED and every method degrades to the
- * relay's original single-replica behavior: seed locally, no stream, no tailer.
- *
  * @module
  */
 
@@ -63,7 +60,11 @@ const RELEASE_LOCK_SCRIPT =
  * Returns 1 if THIS call wrote the seed, 0 if the stream already had content.
  */
 const SEED_IF_EMPTY_SCRIPT =
-  "local version = redis.call('get', KEYS[3]); if version and tonumber(version) > tonumber(ARGV[6]) then return 0 end; if redis.call('xlen', KEYS[1]) == 0 then redis.call('set', KEYS[2], ARGV[3], 'EX', ARGV[4]); if ARGV[6] ~= '0' then redis.call('set', KEYS[3], ARGV[6], 'EX', ARGV[4]) end; redis.call('xadd', KEYS[1], '*', ARGV[1], ARGV[2], ARGV[5], ARGV[3]); redis.call('expire', KEYS[1], ARGV[4]); redis.call('expire', KEYS[4], ARGV[4]); return 1 else return 0 end"
+  "local generation = redis.call('get', KEYS[2]); if ARGV[7] == '1' and generation and generation ~= ARGV[8] and generation ~= ARGV[3] then return 0 end; local version = redis.call('get', KEYS[3]); if version and tonumber(version) > tonumber(ARGV[6]) then return 0 end; if redis.call('xlen', KEYS[1]) == 0 then redis.call('set', KEYS[2], ARGV[3], 'EX', ARGV[4]); if ARGV[6] ~= '0' then redis.call('set', KEYS[3], ARGV[6], 'EX', ARGV[4]) end; redis.call('xadd', KEYS[1], '*', ARGV[1], ARGV[2], ARGV[5], ARGV[3]); redis.call('expire', KEYS[1], ARGV[4]); redis.call('expire', KEYS[4], ARGV[4]); return 1 else return 0 end"
+
+/** Preserve a replacement identity even before its seed exists, fencing late seeds for the retired one. */
+const RETIRE_DOCUMENT_SCRIPT =
+  "local generation = redis.call('get', KEYS[2]); if generation and generation ~= ARGV[1] then return false end; redis.call('set', KEYS[2], ARGV[2], 'EX', ARGV[3]); redis.call('del', KEYS[1], KEYS[4], KEYS[5]); redis.call('expire', KEYS[3], ARGV[3]); redis.call('expire', KEYS[6], ARGV[3]); return generation or ARGV[1]"
 
 /** Orders a durable replacement with seeds and merges, and fences publishers in the same transaction. */
 const INVALIDATE_DOCUMENT_SCRIPT =
@@ -87,14 +88,14 @@ const REFRESH_DOCUMENT_TTLS_SCRIPT =
  * Carry the seed's generation forward and keep every entry at or beyond the captured prefix barrier.
  */
 const APPEND_SNAPSHOT_SCRIPT =
-  "local generation = redis.call('get', KEYS[2]) or ''; if generation ~= ARGV[4] or redis.call('exists', KEYS[1]) == 0 then return false end; local id = redis.call('xadd', KEYS[1], '*', ARGV[1], ARGV[2], ARGV[3], '1', ARGV[5], ARGV[4], ARGV[7], '1'); redis.call('xtrim', KEYS[1], 'MINID', ARGV[6]); return id"
+  "local generation = redis.call('get', KEYS[2]) or ''; if generation ~= ARGV[4] or redis.call('exists', KEYS[1]) == 0 then return false end; local id = redis.call('xadd', KEYS[1], '*', ARGV[1], ARGV[2], ARGV[3], '1', ARGV[5], ARGV[4], ARGV[7], '1', 'eu', ARGV[8], 'ec', ARGV[9], 'ei', ARGV[10]); redis.call('xtrim', KEYS[1], 'MINID', ARGV[6]); return id"
 
 /**
  * Atomically deduplicate and append an acknowledged client update. Socket acknowledgements can be
  * lost, so a retry with the same id must not inflate the stream or its compaction counters.
  */
 const APPEND_CLIENT_UPDATE_SCRIPT =
-  "local generation = redis.call('get', KEYS[3]) or ''; if generation ~= ARGV[6] or redis.call('exists', KEYS[1]) == 0 then return -1 end; redis.call('expire', KEYS[4], ARGV[5]); if redis.call('zscore', KEYS[2], ARGV[1]) then redis.call('expire', KEYS[1], ARGV[5]); redis.call('expire', KEYS[3], ARGV[5]); return 0 end; local id = redis.call('xadd', KEYS[1], '*', ARGV[2], ARGV[3]); local score = string.match(id, '^(%d+)'); redis.call('zadd', KEYS[2], score, ARGV[1]); local excess = redis.call('zcard', KEYS[2]) - tonumber(ARGV[4]); if excess > 0 then redis.call('zpopmin', KEYS[2], excess) end; if redis.call('ttl', KEYS[2]) < 0 then redis.call('expire', KEYS[2], ARGV[5]) end; redis.call('expire', KEYS[1], ARGV[5]); redis.call('expire', KEYS[3], ARGV[5]); return 1"
+  "local generation = redis.call('get', KEYS[3]) or ''; if generation ~= ARGV[6] or redis.call('exists', KEYS[1]) == 0 then return -1 end; redis.call('expire', KEYS[4], ARGV[5]); if redis.call('zscore', KEYS[2], ARGV[1]) then redis.call('expire', KEYS[1], ARGV[5]); redis.call('expire', KEYS[3], ARGV[5]); return 0 end; local id = redis.call('xadd', KEYS[1], '*', ARGV[2], ARGV[3], 'eu', ARGV[7], 'ec', ARGV[8]); local score = string.match(id, '^(%d+)'); redis.call('zadd', KEYS[2], score, ARGV[1]); local excess = redis.call('zcard', KEYS[2]) - tonumber(ARGV[4]); if excess > 0 then redis.call('zpopmin', KEYS[2], excess) end; if redis.call('ttl', KEYS[2]) < 0 then redis.call('expire', KEYS[2], ARGV[5]) end; redis.call('expire', KEYS[1], ARGV[5]); redis.call('expire', KEYS[3], ARGV[5]); return 1"
 
 /**
  * Monotonic set of the synced-version token: overwrite ONLY when the new value is greater than the
@@ -165,11 +166,6 @@ const COMPACTION_FIELD = 'c'
 /** Identifies a seed's document generation, allowing old rooms to reject every later update. */
 const GENERATION_FIELD = 'g'
 const INVALIDATED_GENERATION = '__invalidated__'
-
-/** Sentinel token a DISABLED store returns from a lock acquire, so single-replica callers proceed
- * without special-casing; {@link FileDocStore.releaseLock} treats it as a no-op. Not a real UUID, so it
- * can never collide with a {@link generateId} token. */
-const DISABLED_LOCK_TOKEN = '__disabled__'
 
 /** How long a blocking multiplexed read waits before re-snapshotting the live room set. Also bounds
  * how long a room attached mid-block waits for its first cross-task update (updates are not lost — the
@@ -300,9 +296,40 @@ function isDocSeeded(doc: Y.Doc): boolean {
   return doc.getMap(FILE_DOC_SEED.configMap).get(FILE_DOC_SEED.flag) === true
 }
 
+/** Authenticated author of a stream-accepted client edit, never a room subscriber. */
+export interface FileDocEditor {
+  userId: string
+  connectionId: string
+}
+
+interface EditCursor {
+  id: string
+  editor: FileDocEditor | null
+}
+
+function advanceEditor(
+  current: EditCursor | null,
+  id: string,
+  message: Record<string, string>
+): EditCursor | null {
+  if (!message[UPDATE_FIELD]) return current
+  const snapshot = message[COMPACTION_FIELD] !== undefined || message[SNAPSHOT_FIELD] !== undefined
+  if (!snapshot && (message[GENERATION_FIELD] || message[AGENT_FIELD])) return current
+  if (snapshot && !message[SNAPSHOT_FIELD]) return current
+  const sourceId =
+    snapshot && /^\d+-\d+$/.test(message.ei ?? '') && !isAfterStreamId(message.ei, id)
+      ? message.ei
+      : id
+  if (current && !isAfterStreamId(sourceId, current.id)) return current
+  /** Durable external merges carry no editor; retain only a previously authenticated writer. */
+  if (!message.eu?.trim() || !message.ec?.trim()) return current
+  return { id: sourceId, editor: { userId: message.eu, connectionId: message.ec } }
+}
+
 /** One locally-open room the store tracks: its doc and the last stream id applied to it. */
 interface StoreRoom {
   doc: Y.Doc
+  editCursor: EditCursor | null
   /** The id of the last stream entry applied to `doc`; the tailer resumes strictly after it. */
   lastId: string
   /** Local publish count, to pace compaction checks. */
@@ -327,28 +354,35 @@ interface StoreRoom {
   realEdited: boolean
 }
 
-/**
- * The Redis-Streams shared Yjs backend. A single instance per process. `enabled` is false when there
- * is no `REDIS_URL`, in which case every method is a no-op and the relay runs single-replica.
- */
+/** The Redis-Streams shared Yjs backend. A single instance per process. */
 export class FileDocStore {
-  readonly enabled: boolean
   /** Command connection: XADD / locks / XLEN / XTRIM / EXPIRE. */
   private write: RedisClientType | null = null
   /** Dedicated connection for blocking XREAD (a blocking command monopolizes its connection). */
   private read: RedisClientType | null = null
   private readonly rooms = new Map<string, StoreRoom>()
-  private readonly localInvalidations = new Map<string, { version: number; expiresAt: number }>()
   private running = false
+  /**
+   * Bumped on every start, so a reader loop left over from before a restart exits instead of
+   * running alongside the new one.
+   */
+  private generation = 0
+  /** The in-flight start, shared by concurrent {@link init} calls so they open one pair of connections. */
+  private starting: Promise<void> | null = null
   private heartbeat: ReturnType<typeof setInterval> | null = null
 
-  constructor(private readonly redisUrl: string | undefined) {
-    this.enabled = Boolean(redisUrl)
-  }
+  constructor(private readonly redisUrl: string) {}
 
   /** Connect the two Redis clients and start the multiplexed reader + TTL heartbeat. Idempotent. */
   async init(): Promise<void> {
-    if (!this.enabled || this.running || !this.redisUrl) return
+    if (this.running) return
+    this.starting ??= this.start().finally(() => {
+      this.starting = null
+    })
+    return this.starting
+  }
+
+  private async start(): Promise<void> {
     const options = {
       url: this.redisUrl,
       socket: {
@@ -374,7 +408,7 @@ export class FileDocStore {
     this.read.on('error', (err) => logger.error('FileDocStore read client error:', err))
     await Promise.all([this.write.connect(), this.read.connect()])
     this.running = true
-    void this.runReader()
+    void this.runReader(++this.generation)
     this.heartbeat = setInterval(() => void this.refreshTtls(), HEARTBEAT_MS)
     logger.info('FileDocStore ready — shared Yjs backend over Redis Streams enabled')
   }
@@ -388,21 +422,21 @@ export class FileDocStore {
     this.write = null
     this.read = null
     this.rooms.clear()
-    this.localInvalidations.clear()
   }
 
   /**
    * Register a locally-opened room and load the shared state into its doc ({@link catchUp}). A
    * brand-new file has an empty stream and loads nothing (it is seeded shortly after, via
-   * {@link shouldSeed}). Single-replica rooms are tracked only for invalidation lifecycle.
+   * {@link shouldSeed}).
    */
   async attachRoom(name: string, doc: Y.Doc): Promise<void> {
-    if (this.enabled && !this.write) throw new Error('FileDocStore is not initialized')
+    if (!this.write) throw new Error('FileDocStore is not initialized')
     // Register BEFORE the async read so a concurrent publish/tailer for this room can't be missed —
     // the tailer resumes from `lastId`, which the catch-up advances.
     const room: StoreRoom = {
       doc,
       lastId: '0',
+      editCursor: null,
       publishes: 0,
       uncompactedDeltaBytes: 0,
       lastDeltaBytes: 0,
@@ -414,7 +448,6 @@ export class FileDocStore {
       realEdited: false,
     }
     this.rooms.set(name, room)
-    if (!this.enabled) return
     try {
       await this.catchUp(name)
     } catch (error) {
@@ -425,10 +458,9 @@ export class FileDocStore {
 
   /**
    * Completes shared replay before applying entries, so joins never receive a partial document.
-   * Repeated calls skip integrated entries; detached rooms and disabled stores are ignored.
+   * Repeated calls skip integrated entries; detached rooms are ignored.
    */
   async catchUp(name: string): Promise<void> {
-    if (!this.enabled) return
     if (!this.write) throw new Error('FileDocStore is not initialized')
     const room = this.rooms.get(name)
     if (!room) return
@@ -529,11 +561,11 @@ export class FileDocStore {
 
   /**
    * Fire-and-forget append for the hot keystroke path (`doc.on('update')`): converges peers without
-   * blocking the relay. Retries internally; never throws. No-op when disabled. Pass `agent: true` for
+   * blocking the relay. Retries internally; never throws. Pass `agent: true` for
    * a copilot preview frame so peer tasks tail it as {@link REDIS_AGENT_ORIGIN} and never persist it.
    */
   publish(name: string, update: Uint8Array, agent = false): void {
-    if (!this.enabled || !this.write) return
+    if (!this.write) return
     void this.appendUpdate(name, update, agent).catch((error) => {
       logger.warn(`FileDocStore rejected a non-durable legacy update for ${name}`, {
         error: getErrorMessage(error),
@@ -544,14 +576,13 @@ export class FileDocStore {
   /**
    * Awaitable append for callers that must know the update is durably in the stream before proceeding
    * — the copilot merge, so the cross-task merge lock is not released before the diff is committed
-   * (else the next task would diff a stale base). Throws on ultimate failure. No-op when disabled.
+   * (else the next task would diff a stale base). Throws on ultimate failure.
    */
   async publishAndWait(
     name: string,
     update: Uint8Array,
     expectedGeneration = this.rooms.get(name)?.generation ?? ''
   ): Promise<void> {
-    if (!this.enabled) return
     if (!this.write) throw new Error('FileDocStore is not initialized')
     await this.appendUpdate(name, update, false, expectedGeneration)
   }
@@ -564,9 +595,12 @@ export class FileDocStore {
     name: string,
     updateId: string,
     update: Uint8Array,
-    expectedGeneration = this.rooms.get(name)?.generation ?? ''
+    expectedGeneration = this.rooms.get(name)?.generation ?? '',
+    editor?: FileDocEditor
   ): Promise<void> {
-    if (!this.enabled) return
+    if (!editor?.userId.trim() || !editor.connectionId.trim()) {
+      throw new Error('Document updates require an authenticated editor')
+    }
     if (!this.write) throw new Error('FileDocStore is not initialized')
     assertUpdateWithinLimit(update)
     const encoded = Buffer.from(update).toString('base64')
@@ -594,6 +628,8 @@ export class FileDocStore {
             String(CLIENT_UPDATE_DEDUPE_CAPACITY),
             String(STREAM_TTL_SEC),
             expectedGeneration,
+            editor?.userId ?? '',
+            editor?.connectionId ?? '',
           ],
         })
         if (appended === -1) throw new FileDocInvalidatedError()
@@ -629,20 +665,16 @@ export class FileDocStore {
    * there is no check-then-append window, and two tasks racing (even both past an expired seed lock) can
    * never both write a seed. Returns true if THIS call wrote the seed (apply it locally), false if the
    * stream was already seeded (the tailer will deliver the peer's seed — do NOT apply a second one).
-   * Retries a transient Redis error like {@link appendUpdate}; throws if it ultimately fails. Disabled →
-   * true (single-replica: seed locally, no stream).
+   * Retries a transient Redis error like {@link appendUpdate}; throws if it ultimately fails.
    */
-  async seedIfEmpty(name: string, update: Uint8Array, version = 0): Promise<boolean> {
+  async seedIfEmpty(
+    name: string,
+    update: Uint8Array,
+    version = 0,
+    strictGeneration = false
+  ): Promise<boolean> {
     assertUpdateWithinLimit(update)
     const generation = generationOfSeed(update)
-    if (!this.enabled) {
-      const invalidation = this.localInvalidations.get(name)
-      if (invalidation && invalidation.expiresAt > Date.now() && invalidation.version > version)
-        return false
-      const room = this.rooms.get(name)
-      if (room) room.generationInvalidated = false
-      return true
-    }
     if (!this.write) throw new Error('FileDocStore is not initialized')
     const encoded = Buffer.from(update).toString('base64')
     for (let attempt = 0; attempt <= PUBLISH_MAX_RETRIES; attempt++) {
@@ -656,6 +688,8 @@ export class FileDocStore {
             String(STREAM_TTL_SEC),
             GENERATION_FIELD,
             String(version),
+            strictGeneration ? '1' : '0',
+            INVALIDATED_GENERATION,
           ],
         })
         await this.refreshDocumentTtls(name).catch(() => {})
@@ -684,23 +718,6 @@ export class FileDocStore {
     name: string,
     version: number
   ): Promise<{ status: 'applied'; docId?: string } | { status: 'stale' }> {
-    if (!this.enabled) {
-      const now = Date.now()
-      const previous = this.localInvalidations.get(name)
-      if (previous && previous.expiresAt > now && previous.version >= version)
-        return { status: 'stale' }
-      this.localInvalidations.set(name, { version, expiresAt: now + STREAM_TTL_SEC * 1_000 })
-      const room = this.rooms.get(name)
-      const docId = room?.generationInvalidated
-        ? undefined
-        : room?.doc.getMap(FILE_DOC_SEED.configMap).get(FILE_DOC_SEED.docIdKey)
-      if (room) room.generationInvalidated = true
-      if (!this.heartbeat) {
-        this.heartbeat = setInterval(() => void this.refreshTtls(), HEARTBEAT_MS)
-        this.heartbeat.unref()
-      }
-      return { status: 'applied', ...(typeof docId === 'string' ? { docId } : {}) }
-    }
     if (!this.write) throw new Error('FileDocStore is not initialized')
     const generation = await this.write.eval(INVALIDATE_DOCUMENT_SCRIPT, {
       keys: [
@@ -721,16 +738,37 @@ export class FileDocStore {
   }
 
   async getDocumentGeneration(name: string): Promise<string> {
-    if (!this.enabled) return ''
     if (!this.write) throw new Error('FileDocStore is not initialized')
     return (await this.write.get(generationKey(name))) ?? ''
   }
 
   async isDocumentGenerationCurrent(name: string, generation?: string): Promise<boolean> {
-    if (!this.enabled) return !this.rooms.get(name)?.generationInvalidated
     if (!this.write) throw new Error('FileDocStore is not initialized')
     const current = await this.write.get(generationKey(name))
     return current === null ? !generation : current === generation
+  }
+
+  /** Retire exactly one history; retries and delayed events never touch a later generation. */
+  async retireDocumentGeneration(
+    name: string,
+    retiredDocId: string,
+    replacementDocId: string
+  ): Promise<{ status: 'applied'; docId: string } | { status: 'stale' }> {
+    if (!retiredDocId || !replacementDocId || retiredDocId === replacementDocId)
+      throw new Error('Document retirement requires distinct identities')
+    if (!this.write) throw new Error('FileDocStore is not initialized')
+    const result = await this.write.eval(RETIRE_DOCUMENT_SCRIPT, {
+      keys: [
+        streamKey(name),
+        generationKey(name),
+        `${SYNC_VERSION_PREFIX}${name}`,
+        `${CLIENT_UPDATE_PREFIX}${name}`,
+        `${AGENT_STREAM_PREFIX}${name}`,
+        `${INVALIDATION_VERSION_PREFIX}${name}`,
+      ],
+      arguments: [retiredDocId, replacementDocId, String(STREAM_TTL_SEC)],
+    })
+    return typeof result === 'string' ? { status: 'applied', docId: result } : { status: 'stale' }
   }
 
   /**
@@ -738,10 +776,10 @@ export class FileDocStore {
    * skips the seed fetch when a prior holder already seeded (the split-brain guard itself is the atomic
    * {@link SEED_IF_EMPTY_SCRIPT}, not this check). Treats `true` as "already seeded", so it fails CLOSED:
    * a Redis `xLen` error returns `true` (cannot confirm empty → skip the redundant fetch; the atomic seed
-   * would no-op anyway). `false` only when genuinely empty, or when disabled (single-replica).
+   * would no-op anyway). `false` only when genuinely empty, or before the store is initialized.
    */
   async streamHasContent(name: string): Promise<boolean> {
-    if (!this.enabled || !this.write) return false
+    if (!this.write) return false
     try {
       return (await this.write.xLen(streamKey(name))) > 0
     } catch (error) {
@@ -755,11 +793,9 @@ export class FileDocStore {
   /**
    * Acquire a distributed lock with a unique ownership TOKEN (`SET key <token> NX PX`). Returns the
    * token to release with, or `null` if not won. Fails CLOSED (null) on a Redis error — a lock we can't
-   * prove we hold must not be treated as held. The special sentinel {@link DISABLED_LOCK_TOKEN} lets a
-   * disabled store return a truthy token so callers proceed single-replica without special-casing.
+   * prove we hold must not be treated as held.
    */
   private async acquireLock(key: string, ttlMs: number): Promise<string | null> {
-    if (!this.enabled) return DISABLED_LOCK_TOKEN
     if (!this.write) return null
     const token = generateId()
     try {
@@ -774,7 +810,7 @@ export class FileDocStore {
 
   /** Release a lock via compare-and-delete, so it is only dropped if we still hold our token. */
   private async releaseLock(key: string, token: string): Promise<void> {
-    if (!this.write || token === DISABLED_LOCK_TOKEN) return
+    if (!this.write) return
     await this.write.eval(RELEASE_LOCK_SCRIPT, { keys: [key], arguments: [token] }).catch(() => {})
   }
 
@@ -784,12 +820,11 @@ export class FileDocStore {
    * EFFICIENCY gate — it stops every task that opens the file at once from each fetching the seed. It does
    * NOT by itself guarantee a single seed: exactly-once is enforced by the atomic {@link seedIfEmpty} the
    * token-holder then calls (the split-brain guard), so a lock that expires mid-seed cannot cause a
-   * double-seed. Release the token with {@link releaseSeedLock}. Disabled → always a token (single-replica:
-   * seed locally).
+   * double-seed. Release the token with {@link releaseSeedLock}.
    */
   async shouldSeed(name: string): Promise<string | null> {
     const token = await this.acquireLock(`${SEED_LOCK_PREFIX}${name}`, SEED_LOCK_TTL_MS)
-    if (!token || token === DISABLED_LOCK_TOKEN) return token
+    if (!token) return null
     // The lock could be free yet the stream already seeded (a prior holder seeded then its lock
     // expired). Re-check so we skip the redundant seed fetch — the atomic seedIfEmpty would no-op anyway,
     // but this avoids the wasted app round-trip.
@@ -804,10 +839,17 @@ export class FileDocStore {
    * Build the file's current shared state from the stream, headless (no registered room), for a merge
    * that must reach the live doc regardless of which task holds it. Returns the encoded Yjs state, or
    * `null` when the stream is empty — i.e. no doc is (or was recently) live, so there is nothing to
-   * merge into and the caller should fall back to a direct file write. Disabled → always null.
+   * merge into and the caller should fall back to a direct file write.
    */
   async getStreamState(name: string, expectedGeneration?: string): Promise<Uint8Array | null> {
-    if (!this.enabled) return null
+    return (await this.getStreamSnapshot(name, expectedGeneration))?.docState ?? null
+  }
+
+  /** Reconstruct state and editor from the same stream prefix, including compacted history. */
+  async getStreamSnapshot(
+    name: string,
+    expectedGeneration?: string
+  ): Promise<{ docState: Uint8Array; editor: FileDocEditor | null } | null> {
     if (!this.write) throw new Error('FileDocStore is not initialized')
     const doc = new Y.Doc()
     try {
@@ -815,18 +857,20 @@ export class FileDocStore {
       if (expectedGeneration !== undefined && generation !== expectedGeneration) {
         throw new FileDocInvalidatedError()
       }
+      const cursor: { value: EditCursor | null } = { value: null }
       const count = await this.replayEntries(name, '0', (entry) => {
         if (entry.message[GENERATION_FIELD] && entry.message[GENERATION_FIELD] !== generation) {
           throw new FileDocInvalidatedError()
         }
         applyEntryToDoc(doc, entry.id, entry.message)
+        cursor.value = advanceEditor(cursor.value, entry.id, entry.message)
         return true
       })
       if ((await this.getDocumentGeneration(name)) !== generation) {
         throw new FileDocInvalidatedError()
       }
       if (count === 0) return null
-      return Y.encodeStateAsUpdate(doc)
+      return { docState: Y.encodeStateAsUpdate(doc), editor: cursor.value?.editor ?? null }
     } finally {
       doc.destroy()
     }
@@ -892,7 +936,7 @@ export class FileDocStore {
    * on this — it must always write.
    */
   async tryClaimPersistWindow(name: string, ttlMs: number): Promise<boolean> {
-    if (!this.enabled || !this.write) return true
+    if (!this.write) return true
     try {
       const won = await this.write.set(`${PERSIST_LOCK_PREFIX}${name}`, '1', {
         NX: true,
@@ -909,7 +953,7 @@ export class FileDocStore {
    * merges per task; this extends that across tasks so two copilot edits to the same file landing on
    * different tasks don't each diff the SAME shared base and publish conflicting full-document rewrites.
    * The loser waits and retries so it diffs against the winner's RESULT (correct sequential merge).
-   * Returns a lock TOKEN (proceed) when disabled or once won; `null` otherwise (fails CLOSED on error, so
+   * Returns a lock TOKEN (proceed) once won; `null` otherwise (fails CLOSED on error, so
    * a merge never races when exclusivity can't be proven). Release with {@link releaseMergeSlot}.
    */
   async acquireMergeSlot(name: string, ttlMs: number): Promise<string | null> {
@@ -924,7 +968,7 @@ export class FileDocStore {
    * another task. Returns `null` when unset/expired (persist then falls back to the local room's value).
    */
   async getSyncedVersion(name: string): Promise<number | null> {
-    if (!this.enabled || !this.write) return null
+    if (!this.write) return null
     try {
       const value = await this.write.get(`${SYNC_VERSION_PREFIX}${name}`)
       const parsed = value === null ? Number.NaN : Number(value)
@@ -940,13 +984,13 @@ export class FileDocStore {
   /** Record the durable version the shared live doc is now synced to. MONOTONIC — writes only when the
    * new value exceeds the stored one ({@link SET_VERSION_IF_NEWER_SCRIPT}), so an out-of-order
    * fire-and-forget write can't regress the token. Best-effort; TTL-bounded like the stream so an idle
-   * file's key can't outlive its room. No-op when disabled (single-pod fallback). */
+   * file's key can't outlive its room. */
   async setSyncedVersion(
     name: string,
     version: number,
     expectedGeneration = this.rooms.get(name)?.generation ?? ''
   ): Promise<void> {
-    if (!this.enabled || !this.write) return
+    if (!this.write) return
     // Retry a transient failure (bounded) rather than swallow it: this token is the ONLY way a
     // peer-seeded task learns the durable version, so a dropped write would leave that peer's persists
     // deferring forever with the session's edits stranded in the TTL'd stream. The monotonic script makes
@@ -971,9 +1015,9 @@ export class FileDocStore {
   }
 
   /** Mark (or refresh) that a client is actively streaming an agent edit into this live doc — a plain
-   *  `SET key "1" PX ttl`, so it self-clears when streaming stops. Best-effort; no-op when disabled. */
+   *  `SET key "1" PX ttl`, so it self-clears when streaming stops. Best-effort. */
   async markAgentStreaming(name: string, ttlMs: number): Promise<void> {
-    if (!this.enabled || !this.write) return
+    if (!this.write) return
     try {
       await this.write.set(`${AGENT_STREAM_PREFIX}${name}`, '1', { PX: ttlMs })
     } catch (error) {
@@ -984,10 +1028,10 @@ export class FileDocStore {
   }
 
   /** Whether a client is currently streaming an agent edit into this live doc (see
-   *  {@link markAgentStreaming}). Best-effort; treats an error/disabled store as "not streaming" so a
-   *  merge never blocks on this check. */
+   *  {@link markAgentStreaming}). Best-effort; treats an error as "not streaming" so a merge never
+   *  blocks on this check. */
   async isAgentStreaming(name: string): Promise<boolean> {
-    if (!this.enabled || !this.write) return false
+    if (!this.write) return false
     try {
       return (await this.write.exists(`${AGENT_STREAM_PREFIX}${name}`)) === 1
     } catch (error) {
@@ -1040,6 +1084,7 @@ export class FileDocStore {
         ? REDIS_AGENT_ORIGIN
         : REDIS_ORIGIN
     const seededBefore = room.seededObserved
+    room.editCursor = advanceEditor(room.editCursor, id, message)
     applyEntryToDoc(room.doc, id, message, origin)
     if (isDocSeeded(room.doc)) room.seededObserved = true
     // Track a real edit integrated from the stream so compaction knows whether its snapshot represents
@@ -1058,10 +1103,10 @@ export class FileDocStore {
    * The single multiplexed tail loop: block-read every locally-open room's stream from its last id and
    * apply new entries. One blocking connection for the whole process regardless of open-file count.
    */
-  private async runReader(): Promise<void> {
+  private async runReader(generation: number): Promise<void> {
     let failures = 0
     let blockingBatchIndex = 0
-    while (this.running && this.read) {
+    while (this.running && this.read && generation === this.generation) {
       const snapshot = new Map(this.rooms)
       if (snapshot.size === 0) {
         await sleep(IDLE_POLL_MS)
@@ -1103,7 +1148,7 @@ export class FileDocStore {
         }
         failures = 0
       } catch (error) {
-        if (!this.running) break
+        if (!this.running || generation !== this.generation) break
         await this.recoverReader(++failures, error)
       }
     }
@@ -1176,6 +1221,7 @@ export class FileDocStore {
         // them — only entries the snapshot provably subsumes (id <= lastId). Trimming to the freshly
         // appended snapshot id instead would silently drop those un-integrated peer entries.
         const upTo = room.lastId
+        const editCursor = room.editCursor
         /** Ordered, deduplicated replay lets two counters represent the prefix without a per-entry map. */
         const deltaBytesAtBarrier = room.uncompactedDeltaBytes - room.lastDeltaBytes
         const snapshot = Buffer.from(Y.encodeStateAsUpdate(room.doc)).toString('base64')
@@ -1194,6 +1240,9 @@ export class FileDocStore {
             GENERATION_FIELD,
             upTo,
             COMPACTION_FIELD,
+            editCursor?.editor?.userId ?? '',
+            editCursor?.editor?.connectionId ?? '',
+            editCursor?.id ?? '',
           ],
         })
         if (typeof snapshotId !== 'string') return
@@ -1220,18 +1269,6 @@ export class FileDocStore {
   }
 
   private async refreshTtls(): Promise<void> {
-    if (!this.write) {
-      const now = Date.now()
-      for (const [name, invalidation] of this.localInvalidations) {
-        if (this.rooms.has(name)) invalidation.expiresAt = now + STREAM_TTL_SEC * 1_000
-        else if (invalidation.expiresAt <= now) this.localInvalidations.delete(name)
-      }
-      if (this.localInvalidations.size === 0 && this.heartbeat) {
-        clearInterval(this.heartbeat)
-        this.heartbeat = null
-      }
-      return
-    }
     for (const name of this.rooms.keys()) {
       await this.refreshDocumentTtls(name).catch(() => {})
     }
@@ -1242,19 +1279,16 @@ let store: FileDocStore | null = null
 
 /**
  * Initialize the process-wide store from the realtime server bootstrap (alongside the socket adapter).
- * Authoritative: if a disabled placeholder was lazily created by an early {@link getFileDocStore} call,
- * this REPLACES it with the real, connected store — so the bootstrap can never silently no-op. A second
- * call once already initialized is a no-op.
+ * Idempotent: a second call reuses the existing store and re-connects it only if it was shut down.
  */
-export async function initFileDocStore(redisUrl: string | undefined): Promise<FileDocStore> {
-  if (store?.enabled) return store
-  store = new FileDocStore(redisUrl)
+export async function initFileDocStore(redisUrl: string): Promise<FileDocStore> {
+  store ??= new FileDocStore(redisUrl)
   await store.init()
   return store
 }
 
-/** The process-wide store. Returns a disabled instance if init was never called (e.g. in unit tests). */
+/** The process-wide store. Throws if {@link initFileDocStore} has not run. */
 export function getFileDocStore(): FileDocStore {
-  if (!store) store = new FileDocStore(undefined)
+  if (!store) throw new Error('FileDocStore is not initialized')
   return store
 }

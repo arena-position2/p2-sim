@@ -16,8 +16,8 @@ import type { OutlookGetAttachmentInput } from '@/lib/internal/outlook/get-attac
 import { createInternalToolFileResult } from '@/lib/internal/tool-operations/file-result'
 import { MAX_BUFFERED_TRANSFER_BYTES } from '@/lib/uploads/shared/types'
 import { docNotReadyMessage, isDocNotReadyError } from '@/lib/uploads/utils/doc-not-ready'
-import { processFilesToUserFiles } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFilesWithinBudget } from '@/lib/uploads/utils/file-utils.server'
+import { processFilesToUserFiles } from '@/lib/uploads/utils/file'
+import { downloadServableFilesWithinBudget } from '@/lib/uploads/utils/file.server'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import type { CleanedOutlookAttachmentMetadata } from '@/tools/outlook/types'
 
@@ -49,6 +49,8 @@ interface OutlookMessagePayload {
   toRecipients: OutlookRecipient[]
   ccRecipients?: OutlookRecipient[]
   bccRecipients?: OutlookRecipient[]
+  replyTo?: OutlookRecipient[]
+  importance?: 'low' | 'normal' | 'high'
   attachments?: OutlookFileAttachment[]
 }
 
@@ -148,6 +150,8 @@ async function buildMessage(
   }
   if (input.cc) message.ccRecipients = recipients(input.cc)
   if (input.bcc) message.bccRecipients = recipients(input.bcc)
+  if (input.replyTo) message.replyTo = recipients(input.replyTo)
+  if (input.importance) message.importance = input.importance
   const attachments = await resolveAttachments(input.attachments, context, kind)
   if (attachments.length > 0) message.attachments = attachments
   return message
@@ -334,9 +338,7 @@ export async function executeOutlookSend(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        replyToMessageId ? { comment: input.body, message } : { message, saveToSentItems: true }
-      ),
+      body: JSON.stringify(replyToMessageId ? { message } : { message, saveToSentItems: true }),
     },
     'Failed to send email',
     context.signal

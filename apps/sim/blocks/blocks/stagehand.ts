@@ -1,5 +1,6 @@
 import { StagehandIcon } from '@/components/icons'
 import { AuthMode, type BlockConfig, type BlockMeta, IntegrationType } from '@/blocks/types'
+import { mapperOperation } from '@/blocks/utils'
 import type { StagehandAgentResponse, StagehandExtractResponse } from '@/tools/stagehand/types'
 
 export type StagehandResponse = StagehandExtractResponse | StagehandAgentResponse
@@ -10,7 +11,7 @@ export const StagehandBlock: BlockConfig = {
   description: 'Web automation and data extraction',
   authMode: AuthMode.ApiKey,
   longDescription:
-    'Integrate Stagehand into the workflow. Can extract structured data from webpages or run an autonomous agent to perform tasks.',
+    'Extract structured data from webpages or run an autonomous agent to perform tasks.',
   docsLink: 'https://docs.sim.ai/integrations/stagehand',
   category: 'tools',
   integrationType: IntegrationType.AI,
@@ -375,14 +376,13 @@ Example 3 (Data Collection):
       tool: (params) => {
         return params.operation === 'agent' ? 'stagehand_agent' : 'stagehand_extract'
       },
-      params: (params) => {
+      params: (params, context) => {
         const baseParams = {
-          operation: params.operation,
           provider: params.provider,
           apiKey: params.apiKey,
         }
 
-        if (params.operation !== 'agent') {
+        if (mapperOperation(params, context) !== 'agent') {
           return {
             ...baseParams,
             url: params.url,

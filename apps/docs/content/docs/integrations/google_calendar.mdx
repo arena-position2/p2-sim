@@ -1,31 +1,44 @@
 ---
 title: Google Calendar
 description: Manage Google Calendar events
+integration:
+  type: "google_calendar_v2"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="google_calendar_v2"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Google Calendar](https://calendar.google.com) to manage events and calendars, invite attendees, inspect availability, and configure sharing. Calendar event triggers can start workflows when events change.
 {/* MANUAL-CONTENT-END */}
 
+## OAuth scopes [#oauth-scopes]
 
-## Usage Instructions
+Sim requests these scopes when someone connects a Google Calendar account. For a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations and OAuth](/platform/self-hosting/integrations-oauth) for setup.
 
-Integrate Google Calendar into the workflow. Can create, read, update, and list calendar events.
+| Setting | Value |
+| ------- | ----- |
+| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-calendar` |
+| Environment variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 
+| Scope | Description |
+| ----- | ----------- |
+| `https://www.googleapis.com/auth/userinfo.email` | View email address |
+| `https://www.googleapis.com/auth/userinfo.profile` | View basic profile info |
+| `https://www.googleapis.com/auth/calendar` | View and manage calendar |
 
+## Use the block [#usage-instructions]
+
+Manage events, calendars, attendees, availability, and sharing. Event triggers can start workflows.
 
 ## Actions
 
 ### Google Calendar Create Event
 
-Create a new event in Google Calendar. Returns API-aligned fields only.
+Create a new event in Google Calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -39,31 +52,52 @@ Create a new event in Google Calendar. Returns API-aligned fields only.
 | `endDateTime` | string | Yes | End time. Use a datetime with timezone offset \(2025-06-03T11:00:00-08:00\) or a date \(2025-06-04\) for an all-day event |
 | `timeZone` | string | No | IANA time zone \(e.g., America/Los_Angeles\). Used as-is when provided. For recurring events a time zone is required to expand the recurrence correctly; for one-off events it is only needed when the datetime omits a UTC offset \(a naive datetime defaults to America/Los_Angeles\). |
 | `attendees` | array | No | Array of attendee email addresses |
+| `optionalAttendees` | array | No | Array of attendee email addresses to invite as optional guests \(comma-separated string also accepted\) |
 | `recurrence` | string | No | Recurrence rule\(s\) in RFC 5545 format \(e.g., RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\). Separate multiple rules with newlines. |
 | `addGoogleMeet` | boolean | No | Attach a Google Meet video conference link to the event |
 | `sendUpdates` | string | No | How to send updates to attendees: all, externalOnly, or none |
+| `visibility` | string | No | Event visibility: default, public, private, or confidential |
+| `transparency` | string | No | Show as: opaque \(busy, the default\) or transparent \(free\) |
+| `colorId` | string | No | Event color ID \("1" to "11", from the Calendar colors endpoint\) |
+| `reminders` | json | No | Custom reminders replacing the calendar default, as a JSON array of up to 5 \{ method: "email" \| "popup", minutes \} objects \(e.g., \[\{"method":"popup","minutes":10\}\]\). Pass \[\] for no reminders. |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `hangoutLink` | string | Google Meet link |
+| `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+| `recurrence` | json | Recurrence rules |
+| `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+| `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+| `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+| `visibility` | string | Visibility: default, public, private, or confidential |
+| `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+| `colorId` | string | Event color ID |
+| `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+| `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+| `created` | string | Creation time \(RFC3339\) |
+| `updated` | string | Last modification time \(RFC3339\) |
+| `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
 | `id` | string | Event ID |
 | `htmlLink` | string | Event link |
-| `hangoutLink` | string | Google Meet link |
 | `status` | string | Event status |
 | `summary` | string | Event title |
 | `description` | string | Event description |
 | `location` | string | Event location |
-| `recurrence` | json | Recurrence rules |
 | `start` | json | Event start |
 | `end` | json | Event end |
 | `attendees` | json | Event attendees |
 | `creator` | json | Event creator |
 | `organizer` | json | Event organizer |
 
+</ReferenceDetails>
+
 ### Google Calendar List Events
 
-List events from Google Calendar. Returns API-aligned fields only.
+List events from Google Calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -76,18 +110,50 @@ List events from Google Calendar. Returns API-aligned fields only.
 | `maxResults` | number | No | Maximum number of events to return \(max 2500\) |
 | `pageToken` | string | No | Token for retrieving the next page of results |
 | `orderBy` | string | No | Order of events: startTime \(chronological, the default\) or updated \(last-modified\). startTime is always valid here because singleEvents is set. |
+| `timeZone` | string | No | IANA time zone used for times in the response \(e.g., America/New_York\). Defaults to the calendar's time zone. |
+| `updatedMin` | string | No | Only return events modified at or after this time \(RFC3339 timestamp, e.g., 2025-06-03T00:00:00Z\). Events deleted since then are always included. |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `nextPageToken` | string | Next page token |
+| `nextSyncToken` | string | Sync token for incremental sync, returned on the last page |
 | `timeZone` | string | Calendar time zone |
-| `events` | json | List of events |
+| `events` | array | List of events |
+|   ↳ `hangoutLink` | string | Google Meet link |
+|   ↳ `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+|   ↳ `recurrence` | json | Recurrence rules \(RRULE/EXRULE/RDATE/EXDATE\) |
+|   ↳ `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+|   ↳ `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+|   ↳ `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+|   ↳ `visibility` | string | Visibility: default, public, private, or confidential |
+|   ↳ `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+|   ↳ `colorId` | string | Event color ID |
+|   ↳ `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+|   ↳ `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+|   ↳ `created` | string | Creation time \(RFC3339\) |
+|   ↳ `updated` | string | Last modification time \(RFC3339\) |
+|   ↳ `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
+|   ↳ `id` | string | Event ID |
+|   ↳ `htmlLink` | string | Event link |
+|   ↳ `status` | string | Event status \(confirmed, tentative, cancelled\) |
+|   ↳ `summary` | string | Event title |
+|   ↳ `description` | string | Event description |
+|   ↳ `location` | string | Event location |
+|   ↳ `start` | json | Event start \{ dateTime \| date, timeZone \} |
+|   ↳ `end` | json | Event end \{ dateTime \| date, timeZone \} |
+|   ↳ `attendees` | json | Attendees \[\{ email, displayName, responseStatus \(needsAction, declined, tentative, accepted\), optional, organizer, self, resource, comment \}\] |
+|   ↳ `creator` | json | Event creator \{ email, displayName, self \} |
+|   ↳ `organizer` | json | Event organizer \{ email, displayName, self \} |
+
+</ReferenceDetails>
 
 ### Google Calendar Get Event
 
-Get a specific event from Google Calendar. Returns API-aligned fields only.
+Get a specific event from Google Calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -100,6 +166,20 @@ Get a specific event from Google Calendar. Returns API-aligned fields only.
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `hangoutLink` | string | Google Meet link |
+| `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+| `recurrence` | json | Recurrence rules \(RRULE/EXRULE/RDATE/EXDATE\) |
+| `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+| `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+| `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+| `visibility` | string | Visibility: default, public, private, or confidential |
+| `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+| `colorId` | string | Event color ID |
+| `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+| `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+| `created` | string | Creation time \(RFC3339\) |
+| `updated` | string | Last modification time \(RFC3339\) |
+| `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
 | `id` | string | Event ID |
 | `htmlLink` | string | Event link |
 | `status` | string | Event status |
@@ -112,9 +192,13 @@ Get a specific event from Google Calendar. Returns API-aligned fields only.
 | `creator` | json | Event creator |
 | `organizer` | json | Event organizer |
 
+</ReferenceDetails>
+
 ### Google Calendar Update Event
 
-Update an existing event in Google Calendar. Returns API-aligned fields only.
+Update an existing event in Google Calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -132,28 +216,48 @@ Update an existing event in Google Calendar. Returns API-aligned fields only.
 | `recurrence` | string | No | Recurrence rule\(s\) in RFC 5545 format \(e.g., RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\). Separate multiple rules with newlines. When provided, replaces the event's recurrence; leaving it empty keeps the existing recurrence unchanged. Requires a timeZone for timed events. |
 | `addGoogleMeet` | boolean | No | Attach a Google Meet video conference link to the event |
 | `sendUpdates` | string | No | How to send updates to attendees: all, externalOnly, or none |
+| `visibility` | string | No | Event visibility: default, public, private, or confidential |
+| `transparency` | string | No | Show as: opaque \(busy, the default\) or transparent \(free\) |
+| `colorId` | string | No | Event color ID \("1" to "11", from the Calendar colors endpoint\) |
+| `reminders` | json | No | Custom reminders replacing the calendar default, as a JSON array of up to 5 \{ method: "email" \| "popup", minutes \} objects \(e.g., \[\{"method":"popup","minutes":10\}\]\). Pass \[\] for no reminders. |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `hangoutLink` | string | Google Meet link |
+| `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+| `recurrence` | json | Recurrence rules |
+| `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+| `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+| `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+| `visibility` | string | Visibility: default, public, private, or confidential |
+| `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+| `colorId` | string | Event color ID |
+| `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+| `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+| `created` | string | Creation time \(RFC3339\) |
+| `updated` | string | Last modification time \(RFC3339\) |
+| `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
 | `id` | string | Event ID |
 | `htmlLink` | string | Event link |
-| `hangoutLink` | string | Google Meet link |
 | `status` | string | Event status |
 | `summary` | string | Event title |
 | `description` | string | Event description |
 | `location` | string | Event location |
-| `recurrence` | json | Recurrence rules |
 | `start` | json | Event start |
 | `end` | json | Event end |
 | `attendees` | json | Event attendees |
 | `creator` | json | Event creator |
 | `organizer` | json | Event organizer |
 
+</ReferenceDetails>
+
 ### Google Calendar Delete Event
 
-Delete an event from Google Calendar. Returns API-aligned fields only.
+Delete an event from Google Calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -170,9 +274,13 @@ Delete an event from Google Calendar. Returns API-aligned fields only.
 | `eventId` | string | Deleted event ID |
 | `deleted` | boolean | Whether deletion was successful |
 
+</ReferenceDetails>
+
 ### Google Calendar Move Event
 
-Move an event to a different calendar. Returns API-aligned fields only.
+Move an event to a different calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -187,6 +295,20 @@ Move an event to a different calendar. Returns API-aligned fields only.
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `hangoutLink` | string | Google Meet link |
+| `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+| `recurrence` | json | Recurrence rules \(RRULE/EXRULE/RDATE/EXDATE\) |
+| `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+| `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+| `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+| `visibility` | string | Visibility: default, public, private, or confidential |
+| `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+| `colorId` | string | Event color ID |
+| `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+| `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+| `created` | string | Creation time \(RFC3339\) |
+| `updated` | string | Last modification time \(RFC3339\) |
+| `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
 | `id` | string | Event ID |
 | `htmlLink` | string | Event link |
 | `status` | string | Event status |
@@ -199,9 +321,13 @@ Move an event to a different calendar. Returns API-aligned fields only.
 | `creator` | json | Event creator |
 | `organizer` | json | Event organizer |
 
+</ReferenceDetails>
+
 ### Google Calendar Get Instances
 
-Get instances of a recurring event from Google Calendar. Returns API-aligned fields only.
+Get instances of a recurring event from Google Calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -222,9 +348,13 @@ Get instances of a recurring event from Google Calendar. Returns API-aligned fie
 | `timeZone` | string | Calendar time zone |
 | `instances` | json | List of recurring event instances |
 
+</ReferenceDetails>
+
 ### Google Calendar List Calendars
 
-List all calendars in the user's calendar list. Returns API-aligned fields only.
+List all calendars in the user's calendar list.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -252,9 +382,13 @@ List all calendars in the user's calendar list. Returns API-aligned fields only.
 |   ↳ `hidden` | boolean | Whether the calendar is hidden |
 |   ↳ `selected` | boolean | Whether the calendar is selected |
 
+</ReferenceDetails>
+
 ### Google Calendar Quick Add
 
-Create events from natural language text. Returns API-aligned fields only.
+Create events from natural language text.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -269,6 +403,20 @@ Create events from natural language text. Returns API-aligned fields only.
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `hangoutLink` | string | Google Meet link |
+| `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+| `recurrence` | json | Recurrence rules \(RRULE/EXRULE/RDATE/EXDATE\) |
+| `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+| `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+| `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+| `visibility` | string | Visibility: default, public, private, or confidential |
+| `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+| `colorId` | string | Event color ID |
+| `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+| `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+| `created` | string | Creation time \(RFC3339\) |
+| `updated` | string | Last modification time \(RFC3339\) |
+| `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
 | `id` | string | Event ID |
 | `htmlLink` | string | Event link |
 | `status` | string | Event status |
@@ -281,9 +429,13 @@ Create events from natural language text. Returns API-aligned fields only.
 | `creator` | json | Event creator |
 | `organizer` | json | Event organizer |
 
+</ReferenceDetails>
+
 ### Google Calendar Invite Attendees
 
-Invite attendees to an existing Google Calendar event. Returns API-aligned fields only.
+Invite attendees to an existing Google Calendar event.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -299,6 +451,20 @@ Invite attendees to an existing Google Calendar event. Returns API-aligned field
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `hangoutLink` | string | Google Meet link |
+| `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+| `recurrence` | json | Recurrence rules \(RRULE/EXRULE/RDATE/EXDATE\) |
+| `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+| `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+| `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+| `visibility` | string | Visibility: default, public, private, or confidential |
+| `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+| `colorId` | string | Event color ID |
+| `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+| `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+| `created` | string | Creation time \(RFC3339\) |
+| `updated` | string | Last modification time \(RFC3339\) |
+| `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
 | `id` | string | Event ID |
 | `htmlLink` | string | Event link |
 | `status` | string | Event status |
@@ -311,9 +477,13 @@ Invite attendees to an existing Google Calendar event. Returns API-aligned field
 | `creator` | json | Event creator |
 | `organizer` | json | Event organizer |
 
+</ReferenceDetails>
+
 ### Google Calendar Respond to Invitation
 
-RSVP to a Google Calendar event (accept, decline, or tentative) as the connected account. Only your own response changes; other guests are left untouched. Returns API-aligned fields only.
+RSVP to a Google Calendar event (accept, decline, or tentative) as the connected account. Only your own response changes; other guests are left untouched.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -329,20 +499,41 @@ RSVP to a Google Calendar event (accept, decline, or tentative) as the connected
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `hangoutLink` | string | Google Meet link |
+| `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name, key.type \}, entryPoints \[\{ entryPointType \(video, phone, sip, more\), uri, label, pin, meetingCode, passcode \}\], notes |
+| `recurrence` | json | Recurrence rules \(RRULE/EXRULE/RDATE/EXDATE\) |
+| `recurringEventId` | string | For an instance of a recurring event, the ID of the recurring series |
+| `originalStartTime` | json | For an instance of a recurring event, its original start time in the series |
+| `reminders` | json | Reminders: useDefault and overrides \[\{ method \(email or popup\), minutes \}\] |
+| `visibility` | string | Visibility: default, public, private, or confidential |
+| `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+| `colorId` | string | Event color ID |
+| `eventType` | string | Event type: default, outOfOffice, focusTime, workingLocation, fromGmail, or birthday |
+| `iCalUID` | string | iCalendar UID \(RFC 5545\), shared across calendars |
+| `created` | string | Creation time \(RFC3339\) |
+| `updated` | string | Last modification time \(RFC3339\) |
+| `attachments` | json | File attachments \[\{ fileUrl, title, mimeType, iconLink, fileId \}\] |
 | `id` | string | Event ID |
 | `htmlLink` | string | Event link |
 | `status` | string | Event status |
 | `summary` | string | Event title |
+| `description` | string | Event description |
+| `location` | string | Event location |
 | `start` | json | Event start |
 | `end` | json | Event end |
 | `responseStatus` | string | Your confirmed response \(accepted, declined, or tentative\) |
 | `comment` | string | Your response comment |
 | `attendees` | json | Event attendees |
 | `organizer` | json | Event organizer |
+| `creator` | json | Event creator |
+
+</ReferenceDetails>
 
 ### Google Calendar Free/Busy
 
-Query free/busy information for one or more Google Calendars. Returns API-aligned fields only.
+Query free/busy information for one or more Google Calendars.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -361,9 +552,13 @@ Query free/busy information for one or more Google Calendars. Returns API-aligne
 | `timeMax` | string | End of the queried time range |
 | `calendars` | json | Per-calendar free/busy data with busy periods and any errors |
 
+</ReferenceDetails>
+
 ### Google Calendar Create Calendar
 
-Create a new secondary calendar. Returns API-aligned fields only.
+Create a new secondary calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -384,9 +579,13 @@ Create a new secondary calendar. Returns API-aligned fields only.
 | `location` | string | Calendar location |
 | `timeZone` | string | Calendar time zone |
 
+</ReferenceDetails>
+
 ### Google Calendar Update Calendar
 
-Update a secondary calendar's metadata. Returns API-aligned fields only.
+Update a secondary calendar's metadata.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -408,9 +607,13 @@ Update a secondary calendar's metadata. Returns API-aligned fields only.
 | `location` | string | Calendar location |
 | `timeZone` | string | Calendar time zone |
 
+</ReferenceDetails>
+
 ### Google Calendar Delete Calendar
 
-Permanently delete a secondary calendar. Returns API-aligned fields only.
+Permanently delete a secondary calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -425,9 +628,13 @@ Permanently delete a secondary calendar. Returns API-aligned fields only.
 | `calendarId` | string | Deleted calendar ID |
 | `deleted` | boolean | Whether deletion was successful |
 
+</ReferenceDetails>
+
 ### Google Calendar Share Calendar
 
-Grant a user, group, or domain access to a calendar. Returns API-aligned fields only.
+Grant a user, group, or domain access to a calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -447,9 +654,13 @@ Grant a user, group, or domain access to a calendar. Returns API-aligned fields 
 | `role` | string | Granted access role |
 | `scope` | json | Grantee scope \(type and value\) |
 
+</ReferenceDetails>
+
 ### Google Calendar Update Sharing
 
-Change the access role granted by an existing calendar sharing (ACL) rule. Returns API-aligned fields only.
+Change the access role granted by an existing calendar sharing (ACL) rule.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -468,9 +679,13 @@ Change the access role granted by an existing calendar sharing (ACL) rule. Retur
 | `role` | string | Granted access role |
 | `scope` | json | Grantee scope \(type and value\) |
 
+</ReferenceDetails>
+
 ### Google Calendar List Sharing
 
-List the access control rules (sharing) for a calendar. Returns API-aligned fields only.
+List the access control rules (sharing) for a calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -491,9 +706,13 @@ List the access control rules (sharing) for a calendar. Returns API-aligned fiel
 |   ↳ `role` | string | Access role |
 |   ↳ `scope` | json | Grantee scope \(type and value\) |
 
+</ReferenceDetails>
+
 ### Google Calendar Remove Sharing
 
-Revoke an access control rule (sharing) from a calendar. Returns API-aligned fields only.
+Revoke an access control rule (sharing) from a calendar.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -509,15 +728,21 @@ Revoke an access control rule (sharing) from a calendar. Returns API-aligned fie
 | `ruleId` | string | Removed ACL rule ID |
 | `deleted` | boolean | Whether removal was successful |
 
+</ReferenceDetails>
+
+
+
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
-These run on a schedule \(**polling-based**\) — they check for new data rather than receiving push notifications.
+These triggers poll for new data on a schedule.
 
 ### Google Calendar Event Trigger
 
 Triggers when events are created, updated, or cancelled in Google Calendar
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -533,7 +758,7 @@ Triggers when events are created, updated, or cancelled in Google Calendar
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `event` | object | event output from the tool |
+| `event` | object |  |
 |   ↳ `id` | string | Calendar event ID |
 |   ↳ `status` | string | Event status \(confirmed, tentative, cancelled\) |
 |   ↳ `eventType` | string | Change type: "created", "updated", or "cancelled" |
@@ -545,26 +770,18 @@ Triggers when events are created, updated, or cancelled in Google Calendar
 |   ↳ `end` | json | Event end time |
 |   ↳ `created` | string | Event creation time |
 |   ↳ `updated` | string | Event last updated time |
-|   ↳ `attendees` | json | Event attendees |
-|   ↳ `creator` | json | Event creator |
-|   ↳ `organizer` | json | Event organizer |
+|   ↳ `attendees` | json | Event attendees \[\{ email, displayName, responseStatus \(needsAction, declined, tentative, accepted\), optional, organizer, self \}\] |
+|   ↳ `creator` | json | Event creator \{ email, displayName, self \} |
+|   ↳ `organizer` | json | Event organizer \{ email, displayName, self \} |
+|   ↳ `hangoutLink` | string | Google Meet link |
+|   ↳ `conferenceData` | json | Conference details: conferenceId, conferenceSolution \{ name \}, entryPoints \[\{ entryPointType, uri, label, pin, meetingCode, passcode \}\] |
+|   ↳ `recurringEventId` | string | Recurring series ID when the event is an instance of a recurring event |
+|   ↳ `originalStartTime` | json | Original start time of a recurring event instance |
+|   ↳ `visibility` | string | Visibility: default, public, private, or confidential |
+|   ↳ `transparency` | string | Show as: opaque \(busy\) or transparent \(free\) |
+|   ↳ `iCalUID` | string | iCalendar UID |
 | `calendarId` | string | Calendar ID |
 | `timestamp` | string | Event processing timestamp in ISO format |
 
-
-## OAuth Scopes
-
-Sim requests these scopes when someone connects a Google Calendar account. On a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations & OAuth](/platform/self-hosting/integrations-oauth) for the full setup.
-
-| Setting | Value |
-| ------- | ----- |
-| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-calendar` |
-| Environment variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-
-| Scope | Description |
-| ----- | ----------- |
-| `https://www.googleapis.com/auth/userinfo.email` | View email address |
-| `https://www.googleapis.com/auth/userinfo.profile` | View basic profile info |
-| `https://www.googleapis.com/auth/calendar` | View and manage calendar |
-
+</ReferenceDetails>
 

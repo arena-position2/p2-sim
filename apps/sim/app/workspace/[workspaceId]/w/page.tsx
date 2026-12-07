@@ -6,16 +6,15 @@ import { createLogger } from '@sim/logger'
 import { ReactFlowProvider } from '@xyflow/react'
 import { useParams, useRouter } from 'next/navigation'
 import { ApplicationLoading } from '@/app/_shell/application-loading'
+import { WorkflowScopeProvider } from '@/app/workspace/[workspaceId]/providers/workflow-scope-provider'
 import { useUserPermissionsContext } from '@/app/workspace/[workspaceId]/providers/workspace-permissions-provider'
 import { Panel, Terminal } from '@/app/workspace/[workspaceId]/w/[workflowId]/components'
 import { useWorkflowOperations } from '@/app/workspace/[workspaceId]/w/components/sidebar/hooks'
-import { useOrgBrandConfig } from '@/ee/whitelabeling/components/branding-provider'
 import { useWorkflows } from '@/hooks/queries/workflows'
 
 const logger = createLogger('WorkflowsPage')
 
 export default function WorkflowsPage() {
-  const brand = useOrgBrandConfig()
   const router = useRouter()
   const params = useParams()
   const workspaceId = params.workspaceId as string
@@ -92,12 +91,14 @@ export default function WorkflowsPage() {
               )}
             </div>
           ) : (
-            <ApplicationLoading brand={brand} fullScreen={false} />
+            <ApplicationLoading fullScreen={false} />
           )}
         </div>
-        <ReactFlowProvider>
-          <Panel />
-        </ReactFlowProvider>
+        <WorkflowScopeProvider workspaceId={workspaceId} workflowId={null}>
+          <ReactFlowProvider>
+            <Panel />
+          </ReactFlowProvider>
+        </WorkflowScopeProvider>
       </div>
       <Terminal />
     </div>

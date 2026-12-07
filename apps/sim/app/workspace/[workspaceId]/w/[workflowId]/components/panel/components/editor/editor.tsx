@@ -12,26 +12,28 @@ import {
   Unlock,
 } from '@sim/emcn/icons'
 import {
+  buildCanonicalIndex,
+  evaluateSubBlockCondition,
+  isCanonicalPair,
+  resolveCanonicalMode,
+} from '@sim/workflow-code/catalog/canonical-index'
+import {
   type BlockRetryConfig,
   isWorkflowBlockAncestorLocked,
   isWorkflowBlockProtected,
 } from '@sim/workflow-types/workflow'
 import { isEqual } from 'es-toolkit'
-import { useParams } from 'next/navigation'
 import { useShallow } from 'zustand/react/shallow'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { isMcpRuntimeReference } from '@/lib/mcp/operation-policy'
 import { resolveMcpBlockConfig } from '@/lib/mcp/workflow-config'
 import { isRetryEligibleBlock } from '@/lib/workflows/blocks/retry-eligibility'
 import {
-  buildCanonicalIndex,
-  evaluateSubBlockCondition,
   getCanonicalSubBlocksForSurface,
   hasAdvancedValues,
-  isCanonicalPair,
   isStandaloneAdvancedMode,
-  resolveCanonicalMode,
 } from '@/lib/workflows/subblocks/visibility'
+import { useWorkflowScope } from '@/app/workspace/[workspaceId]/providers/workflow-scope-provider'
 import { useUserPermissionsContext } from '@/app/workspace/[workspaceId]/providers/workspace-permissions-provider'
 import {
   ConnectionBlocks,
@@ -114,13 +116,12 @@ export function Editor() {
     if (isNoteBlock) clearCurrentBlock()
   }, [clearCurrentBlock, isNoteBlock])
 
-  const params = useParams()
-  const workspaceId = params.workspaceId as string
+  const { workspaceId, workflowId: scopedWorkflowId } = useWorkflowScope()
   const subBlocksRef = useRef<HTMLDivElement>(null)
 
   const userPermissions = useUserPermissionsContext()
   const activeWorkflowId = useWorkflowRegistry((state) => state.activeWorkflowId)
-  const workflowId = activeWorkflowId ?? (params.workflowId as string | undefined)
+  const workflowId = activeWorkflowId ?? scopedWorkflowId ?? undefined
   const { data: workflows = {} } = useWorkflowMap(workspaceId)
   const { data: folders = {} } = useFolderMap(workspaceId)
   const workflowMetadata = workflowId ? workflows[workflowId] : undefined

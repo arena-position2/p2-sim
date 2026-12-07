@@ -1,14 +1,17 @@
 import { ZoomInfoIcon } from '@/components/icons'
 import type { BlockConfig, BlockMeta } from '@/blocks/types'
 import { AuthMode, IntegrationType } from '@/blocks/types'
+import { withSavedCredential } from '@/blocks/utils'
 
 export const ZoomInfoBlock: BlockConfig = {
   type: 'zoominfo',
+  hideFromToolbar: true,
+  sunset: { status: 'legacy', replacedBy: 'zoominfo_v2' },
   name: 'ZoomInfo',
   description: 'Search and enrich B2B company and contact data with ZoomInfo.',
   authMode: AuthMode.ApiKey,
   longDescription:
-    'Integrates ZoomInfo into the workflow. Search companies and contacts, enrich firmographic and contact data, find intent signals, and pull news — all using the ZoomInfo GTM API.',
+    'Search companies and contacts, enrich company or contact records, retrieve intent signals, and search news through the ZoomInfo GTM API.',
   docsLink: 'https://docs.sim.ai/integrations/zoominfo',
   category: 'tools',
   integrationType: IntegrationType.Sales,
@@ -687,3 +690,17 @@ export const ZoomInfoBlockMeta = {
     },
   ],
 } as const satisfies BlockMeta
+
+export const ZoomInfoV2Block: BlockConfig = {
+  ...ZoomInfoBlock,
+  type: 'zoominfo_v2',
+  authMode: AuthMode.OAuth,
+  hideFromToolbar: false,
+  sunset: undefined,
+  ...withSavedCredential(ZoomInfoBlock, {
+    id: 'credential',
+    type: 'oauth-input',
+    serviceId: 'zoominfo',
+    title: 'ZoomInfo Credential',
+  }),
+}

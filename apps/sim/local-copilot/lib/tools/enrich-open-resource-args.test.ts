@@ -9,7 +9,7 @@ import type { ToolExecutionContext } from '@/local-copilot/lib/tools/executor'
 
 const resolveWorkspaceFileReference = vi.hoisted(() => vi.fn())
 
-vi.mock('@/lib/uploads/contexts/workspace/workspace-file-manager', () => ({
+vi.mock('@/lib/uploads/contexts/workspace/file-manager', () => ({
   resolveWorkspaceFileReference,
 }))
 

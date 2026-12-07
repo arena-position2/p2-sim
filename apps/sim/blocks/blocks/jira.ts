@@ -1,8 +1,13 @@
 import { JiraIcon } from '@/components/icons'
-import { getScopesForService } from '@/lib/oauth/utils'
+import { getDefaultToolScopesForProvider } from '@/lib/oauth/utils'
 import type { BlockConfig, BlockMeta } from '@/blocks/types'
 import { AuthMode, IntegrationType } from '@/blocks/types'
-import { normalizeFileInput } from '@/blocks/utils'
+import {
+  mapperOperation,
+  normalizeFileInput,
+  parseOptionalBooleanInput,
+  toolCallArg,
+} from '@/blocks/utils'
 import { getTrigger } from '@/triggers'
 
 /** Canonical `issueKey` pair: issue picker (basic) and raw issue key (advanced). */
@@ -12,14 +17,37 @@ const PROJECT_FIELD = ['projectId', 'manualProjectId'] as const
 /** Canonical `files` pair: upload (basic) and file reference (advanced). */
 const ATTACHMENT_FIELD = ['attachmentFiles', 'files'] as const
 
+/** A comma-separated canvas string or a model-sent array as a trimmed list; `undefined` when empty. */
+function parseList(value: unknown): string[] | undefined {
+  const items = Array.isArray(value)
+    ? value.map((item) => String(item).trim())
+    : typeof value === 'string'
+      ? value.split(',').map((item) => item.trim())
+      : []
+  const nonEmpty = items.filter((item) => item !== '')
+  return nonEmpty.length > 0 ? nonEmpty : undefined
+}
+
+/** Parses a worklog duration in seconds; `undefined` when blank, throws when not positive. */
+function parseTimeSpentSeconds(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return undefined
+  const seconds = Number(String(raw).trim())
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    throw new Error(
+      'Time Spent (seconds) must be a positive number of seconds (e.g., 3600 for 1 hour)'
+    )
+  }
+  return seconds
+}
+
 export const JiraBlock: BlockConfig = {
   type: 'jira',
   name: 'Jira',
-  description: 'Interact with Jira',
+  description: 'Manage Jira issues, comments, attachments, and worklogs',
   authMode: AuthMode.OAuth,
   triggerAllowed: true,
   longDescription:
-    'Integrate Jira into the workflow. Can read, write, and update issues. Can also trigger workflows based on Jira webhook events.',
+    'Read, write, and update issues. Trigger workflows based on Jira webhook events.',
   docsLink: 'https://docs.sim.ai/integrations/jira',
   category: 'tools',
   integrationType: IntegrationType.Productivity,
@@ -37,6 +65,10 @@ export const JiraBlock: BlockConfig = {
     },
     sentences: {
       byOperation: {
+        create_sprint: [
+          { text: 'Create sprint', field: 'name', core: true },
+          { text: 'on board', field: 'originBoardId' },
+        ],
         read: [{ text: 'Read issue', field: ISSUE_FIELD, core: true }],
         'read-bulk': [{ text: 'Read all issues in', field: PROJECT_FIELD, core: true }],
         update: [
@@ -135,6 +167,58 @@ export const JiraBlock: BlockConfig = {
   },
   subBlocks: [
     {
+      id: 'originBoardId',
+      title: 'Board ID',
+      type: 'short-input',
+      placeholder: 'Numeric Jira Software board ID',
+      condition: { field: 'operation', value: 'create_sprint' },
+      required: true,
+    },
+    {
+      id: 'name',
+      title: 'Sprint name',
+      type: 'short-input',
+      placeholder: 'Name for the new sprint',
+      condition: { field: 'operation', value: 'create_sprint' },
+      required: true,
+    },
+    {
+      id: 'goal',
+      title: 'Sprint goal',
+      type: 'long-input',
+      placeholder: 'What this sprint should achieve',
+      condition: { field: 'operation', value: 'create_sprint' },
+      required: false,
+    },
+    {
+      id: 'startDate',
+      title: 'Start date',
+      type: 'short-input',
+      placeholder: 'ISO 8601 timestamp with timezone',
+      condition: { field: 'operation', value: 'create_sprint' },
+      required: false,
+      mode: 'advanced',
+      wandConfig: {
+        enabled: true,
+        generationType: 'timestamp',
+        prompt: 'Return only an ISO 8601 timestamp with timezone.',
+      },
+    },
+    {
+      id: 'endDate',
+      title: 'End date',
+      type: 'short-input',
+      placeholder: 'ISO 8601 timestamp with timezone',
+      condition: { field: 'operation', value: 'create_sprint' },
+      required: false,
+      mode: 'advanced',
+      wandConfig: {
+        enabled: true,
+        generationType: 'timestamp',
+        prompt: 'Return only an ISO 8601 timestamp with timezone.',
+      },
+    },
+    {
       id: 'operation',
       title: 'Operation',
       type: 'dropdown',
@@ -143,6 +227,7 @@ export const JiraBlock: BlockConfig = {
         { label: 'Read Bulk Issues', id: 'read-bulk' },
         { label: 'Update Issue', id: 'update' },
         { label: 'Write Issue', id: 'write' },
+        { label: 'Create Sprint', id: 'create_sprint' },
         { label: 'Delete Issue', id: 'delete' },
         { label: 'Assign Issue', id: 'assign' },
         { label: 'Transition Issue', id: 'transition' },
@@ -187,7 +272,7 @@ export const JiraBlock: BlockConfig = {
       mode: 'basic',
       required: true,
       serviceId: 'jira',
-      requiredScopes: getScopesForService('jira'),
+      requiredScopes: getDefaultToolScopesForProvider('jira'),
       placeholder: 'Select Jira account',
     },
     {
@@ -481,6 +566,37 @@ Return ONLY the date string in YYYY-MM-DD format - no explanations, no quotes, n
       mode: 'advanced',
     },
     {
+      id: 'customFields',
+      title: 'Additional Fields',
+      type: 'code',
+      language: 'json',
+      placeholder: '{"customfield_10016": 5, "customfield_10050": {"value": "Option A"}}',
+      condition: { field: 'operation', value: ['write', 'update'] },
+      mode: 'advanced',
+      wandConfig: {
+        enabled: true,
+        prompt: `Generate a JSON object mapping Jira field IDs to values for an issue create or edit request, based on the user's description.
+Use Jira REST API v3 value shapes:
+- Number or text custom fields: "customfield_10016": 5
+- Select lists: "customfield_10050": {"value": "Option A"}
+- Multi-select: "customfield_10051": [{"value": "A"}, {"value": "B"}]
+- User pickers: "customfield_10060": {"accountId": "5b10a2844c20165700ede21g"}
+- Sprint: "customfield_10020": 42
+
+Return ONLY the JSON object - no explanations or markdown formatting.`,
+        placeholder: 'Describe the fields to set (e.g., "story points 5, team Platform")...',
+        generationType: 'json-object',
+      },
+    },
+    {
+      id: 'updateParentIssue',
+      title: 'New Parent Issue Key',
+      type: 'short-input',
+      placeholder: 'Parent issue key or epic key (e.g., PROJ-123)',
+      condition: { field: 'operation', value: 'update' },
+      mode: 'advanced',
+    },
+    {
       id: 'notifyUsers',
       title: 'Notify Users',
       type: 'dropdown',
@@ -547,6 +663,24 @@ Return ONLY the comment text - no explanations.`,
       mode: 'advanced',
     },
     {
+      id: 'transitionFields',
+      title: 'Transition Fields',
+      type: 'code',
+      language: 'json',
+      placeholder: '{"assignee": {"accountId": "5b10a2844c20165700ede21g"}}',
+      condition: { field: 'operation', value: 'transition' },
+      mode: 'advanced',
+      wandConfig: {
+        enabled: true,
+        prompt: `Generate a JSON object of Jira fields to set on a transition screen, keyed by field ID, based on the user's description.
+Use Jira REST API v3 value shapes (e.g., "assignee": {"accountId": "..."}, "customfield_10050": {"value": "Option A"}).
+
+Return ONLY the JSON object - no explanations or markdown formatting.`,
+        placeholder: 'Describe the fields to set (e.g., "assign to the QA lead")...',
+        generationType: 'json-object',
+      },
+    },
+    {
       id: 'jql',
       title: 'JQL Query',
       type: 'long-input',
@@ -600,6 +734,21 @@ Return ONLY the JQL query - no explanations or markdown formatting.`,
       type: 'short-input',
       placeholder: 'Comma-separated fields to return (e.g., key,summary,status)',
       condition: { field: 'operation', value: 'search' },
+      mode: 'advanced',
+    },
+    {
+      id: 'expand',
+      title: 'Expand',
+      type: 'short-input',
+      placeholder: 'Comma-separated expansions (e.g., names,renderedFields,changelog)',
+      condition: { field: 'operation', value: 'search' },
+      mode: 'advanced',
+    },
+    {
+      id: 'includeAttachments',
+      title: 'Download Attachment Files',
+      type: 'switch',
+      condition: { field: 'operation', value: ['read', 'get_attachments'] },
       mode: 'advanced',
     },
     {
@@ -866,6 +1015,7 @@ Return ONLY the comment text - no explanations.`,
       'jira_retrieve',
       'jira_update',
       'jira_write',
+      'jira_create_sprint',
       'jira_bulk_read',
       'jira_delete_issue',
       'jira_assign_issue',
@@ -901,6 +1051,8 @@ Return ONLY the comment text - no explanations.`,
             return 'jira_retrieve'
           case 'update':
             return 'jira_update'
+          case 'create_sprint':
+            return 'jira_create_sprint'
           case 'write':
             return 'jira_write'
           case 'read-bulk':
@@ -961,8 +1113,9 @@ Return ONLY the comment text - no explanations.`,
             return 'jira_retrieve'
         }
       },
-      params: (params) => {
+      params: (params, context) => {
         const { oauthCredential, projectId, issueKey } = params
+        const operation = mapperOperation(params, context)
 
         // Use canonical param IDs (raw subBlock IDs are deleted after serialization)
         const effectiveProjectId = projectId ? String(projectId).trim() : ''
@@ -973,16 +1126,18 @@ Return ONLY the comment text - no explanations.`,
           domain: params.domain,
         }
 
-        switch (params.operation) {
-          case 'write': {
-            const parseCommaSeparated = (value: string | undefined): string[] | undefined => {
-              if (!value || value.trim() === '') return undefined
-              return value
-                .split(',')
-                .map((item) => item.trim())
-                .filter((item) => item !== '')
+        switch (operation) {
+          case 'create_sprint': {
+            return {
+              ...baseParams,
+              originBoardId: Number(params.originBoardId),
+              name: params.name,
+              goal: params.goal || undefined,
+              startDate: params.startDate || undefined,
+              endDate: params.endDate || undefined,
             }
-
+          }
+          case 'write': {
             const customFieldValue = params.customFieldValue || undefined
 
             const writeParams = {
@@ -990,17 +1145,20 @@ Return ONLY the comment text - no explanations.`,
               summary: params.summary || '',
               description: params.description || '',
               issueType: params.issueType || 'Task',
-              parent: params.parentIssue ? { key: params.parentIssue } : undefined,
+              parent: params.parentIssue
+                ? { key: params.parentIssue }
+                : toolCallArg(context, params.parent),
               assignee: params.assignee || undefined,
               priority: params.priority || undefined,
-              labels: parseCommaSeparated(params.labels),
-              components: parseCommaSeparated(params.components),
+              labels: parseList(params.labels),
+              components: parseList(params.components),
               duedate: params.duedate || undefined,
-              fixVersions: parseCommaSeparated(params.fixVersions),
+              fixVersions: parseList(params.fixVersions),
               reporter: params.reporter || undefined,
               environment: params.environment || undefined,
               customFieldId: params.customFieldId || undefined,
               customFieldValue: customFieldValue,
+              customFields: params.customFields || undefined,
             }
             return {
               ...baseParams,
@@ -1008,14 +1166,6 @@ Return ONLY the comment text - no explanations.`,
             }
           }
           case 'update': {
-            const parseCommaSeparated = (value: string | undefined): string[] | undefined => {
-              if (!value || value.trim() === '') return undefined
-              return value
-                .split(',')
-                .map((item) => item.trim())
-                .filter((item) => item !== '')
-            }
-
             const updateParams = {
               projectId: effectiveProjectId,
               issueKey: effectiveIssueKey,
@@ -1023,19 +1173,18 @@ Return ONLY the comment text - no explanations.`,
               description: params.description || undefined,
               assignee: params.assignee || undefined,
               priority: params.priority || undefined,
-              labels: parseCommaSeparated(params.labels),
-              components: parseCommaSeparated(params.components),
+              labels: parseList(params.labels),
+              components: parseList(params.components),
               duedate: params.duedate || undefined,
-              fixVersions: parseCommaSeparated(params.fixVersions),
+              fixVersions: parseList(params.fixVersions),
               environment: params.environment || undefined,
               customFieldId: params.customFieldId || undefined,
               customFieldValue: params.customFieldValue || undefined,
-              notifyUsers:
-                params.notifyUsers === 'false'
-                  ? false
-                  : params.notifyUsers === 'true'
-                    ? true
-                    : undefined,
+              customFields: params.customFields || undefined,
+              parent:
+                String(params.updateParentIssue ?? '').trim() ||
+                toolCallArg(context, params.parent),
+              notifyUsers: parseOptionalBooleanInput(params.notifyUsers),
             }
             return {
               ...baseParams,
@@ -1047,6 +1196,7 @@ Return ONLY the comment text - no explanations.`,
               ...baseParams,
               issueKey: effectiveIssueKey,
               ...(effectiveProjectId && { projectId: effectiveProjectId }),
+              includeAttachments: parseOptionalBooleanInput(params.includeAttachments) || undefined,
             }
           }
           case 'read-bulk': {
@@ -1059,7 +1209,7 @@ Return ONLY the comment text - no explanations.`,
             return {
               ...baseParams,
               issueKey: effectiveIssueKey,
-              deleteSubtasks: params.deleteSubtasks === 'true',
+              deleteSubtasks: parseOptionalBooleanInput(params.deleteSubtasks) === true,
             }
           }
           case 'assign': {
@@ -1074,8 +1224,9 @@ Return ONLY the comment text - no explanations.`,
               ...baseParams,
               issueKey: effectiveIssueKey,
               transitionId: params.transitionId,
-              comment: params.transitionComment,
+              comment: params.transitionComment ?? toolCallArg(context, params.comment),
               resolution: params.resolution || undefined,
+              fields: params.transitionFields || toolCallArg(context, params.fields),
             }
           }
           case 'search': {
@@ -1084,19 +1235,15 @@ Return ONLY the comment text - no explanations.`,
               jql: params.jql,
               nextPageToken: params.nextPageToken || undefined,
               maxResults: params.maxResults ? Number.parseInt(params.maxResults) : undefined,
-              fields: params.fields
-                ? params.fields
-                    .split(',')
-                    .map((f: string) => f.trim())
-                    .filter(Boolean)
-                : undefined,
+              fields: parseList(params.fields),
+              expand: params.expand ? String(params.expand).trim() || undefined : undefined,
             }
           }
           case 'add_comment': {
             return {
               ...baseParams,
               issueKey: effectiveIssueKey,
-              body: params.commentBody,
+              body: params.commentBody ?? toolCallArg(context, params.body),
             }
           }
           case 'get_comments': {
@@ -1112,7 +1259,7 @@ Return ONLY the comment text - no explanations.`,
               ...baseParams,
               issueKey: effectiveIssueKey,
               commentId: params.commentId,
-              body: params.commentBody,
+              body: params.commentBody ?? toolCallArg(context, params.body),
             }
           }
           case 'delete_comment': {
@@ -1126,6 +1273,7 @@ Return ONLY the comment text - no explanations.`,
             return {
               ...baseParams,
               issueKey: effectiveIssueKey,
+              includeAttachments: parseOptionalBooleanInput(params.includeAttachments) || undefined,
             }
           }
           case 'add_attachment': {
@@ -1146,21 +1294,11 @@ Return ONLY the comment text - no explanations.`,
             }
           }
           case 'add_worklog': {
-            const rawTime = params.timeSpentSeconds
-            const parsedTime =
-              rawTime !== undefined && rawTime !== null && String(rawTime).trim() !== ''
-                ? Number(String(rawTime).trim())
-                : undefined
-            if (parsedTime !== undefined && (!Number.isFinite(parsedTime) || parsedTime <= 0)) {
-              throw new Error(
-                'Time Spent (seconds) must be a positive number of seconds (e.g., 3600 for 1 hour)'
-              )
-            }
             return {
               ...baseParams,
               issueKey: effectiveIssueKey,
-              timeSpentSeconds: parsedTime,
-              comment: params.worklogComment,
+              timeSpentSeconds: parseTimeSpentSeconds(params.timeSpentSeconds),
+              comment: params.worklogComment ?? toolCallArg(context, params.comment),
               started: params.started,
             }
           }
@@ -1177,18 +1315,10 @@ Return ONLY the comment text - no explanations.`,
               ...baseParams,
               issueKey: effectiveIssueKey,
               worklogId: params.worklogId,
-              timeSpentSeconds: (() => {
-                const raw = params.timeSpentSecondsUpdate
-                if (raw === undefined || raw === null || String(raw).trim() === '') return undefined
-                const n = Number(String(raw).trim())
-                if (!Number.isFinite(n) || n <= 0) {
-                  throw new Error(
-                    'Time Spent (seconds) must be a positive number of seconds (e.g., 3600 for 1 hour)'
-                  )
-                }
-                return n
-              })(),
-              comment: params.worklogComment,
+              timeSpentSeconds: parseTimeSpentSeconds(
+                params.timeSpentSecondsUpdate ?? toolCallArg(context, params.timeSpentSeconds)
+              ),
+              comment: params.worklogComment ?? toolCallArg(context, params.comment),
               started: params.started,
             }
           }
@@ -1205,7 +1335,7 @@ Return ONLY the comment text - no explanations.`,
               inwardIssueKey: params.inwardIssueKey,
               outwardIssueKey: params.outwardIssueKey,
               linkType: params.linkType,
-              comment: params.linkComment,
+              comment: params.linkComment ?? toolCallArg(context, params.comment),
             }
           }
           case 'delete_link': {
@@ -1231,35 +1361,37 @@ Return ONLY the comment text - no explanations.`,
           case 'get_users': {
             return {
               ...baseParams,
-              accountId: params.userAccountId || undefined,
-              startAt: params.usersStartAt ? Number.parseInt(params.usersStartAt) : undefined,
+              accountId: params.userAccountId || toolCallArg(context, params.accountId),
+              startAt: params.usersStartAt
+                ? Number.parseInt(params.usersStartAt)
+                : toolCallArg(context, params.startAt),
               maxResults: params.usersMaxResults
                 ? Number.parseInt(params.usersMaxResults)
-                : undefined,
+                : toolCallArg(context, params.maxResults),
             }
           }
           case 'search_users': {
             return {
               ...baseParams,
-              query: params.searchUsersQuery,
+              query: params.searchUsersQuery ?? toolCallArg(context, params.query),
               maxResults: params.searchUsersMaxResults
                 ? Number.parseInt(params.searchUsersMaxResults)
-                : undefined,
+                : toolCallArg(context, params.maxResults),
               startAt: params.searchUsersStartAt
                 ? Number.parseInt(params.searchUsersStartAt)
-                : undefined,
+                : toolCallArg(context, params.startAt),
             }
           }
           case 'list_projects': {
             return {
               ...baseParams,
-              query: params.projectSearchQuery || undefined,
+              query: params.projectSearchQuery || toolCallArg(context, params.query),
               startAt: params.listProjectsStartAt
                 ? Number.parseInt(params.listProjectsStartAt)
-                : undefined,
+                : toolCallArg(context, params.startAt),
               maxResults: params.listProjectsMaxResults
                 ? Number.parseInt(params.listProjectsMaxResults)
-                : undefined,
+                : toolCallArg(context, params.maxResults),
             }
           }
           case 'get_project': {
@@ -1291,6 +1423,11 @@ Return ONLY the comment text - no explanations.`,
     },
   },
   inputs: {
+    originBoardId: { type: 'number', description: 'Jira Software board ID' },
+    name: { type: 'string', description: 'Sprint name' },
+    goal: { type: 'string', description: 'Sprint goal' },
+    startDate: { type: 'string', description: 'Planned sprint start timestamp' },
+    endDate: { type: 'string', description: 'Planned sprint end timestamp' },
     operation: { type: 'string', description: 'Operation to perform' },
     domain: { type: 'string', description: 'Jira domain' },
     oauthCredential: { type: 'string', description: 'Jira access token' },
@@ -1310,6 +1447,20 @@ Return ONLY the comment text - no explanations.`,
     environment: { type: 'string', description: 'Environment information' },
     customFieldId: { type: 'string', description: 'Custom field ID (e.g., customfield_10001)' },
     customFieldValue: { type: 'string', description: 'Value for the custom field' },
+    customFields: {
+      type: 'json',
+      description: 'JSON object mapping field IDs to values for create or update',
+    },
+    updateParentIssue: { type: 'string', description: 'New parent issue key for update' },
+    transitionFields: {
+      type: 'json',
+      description: 'JSON object of fields to set during a transition',
+    },
+    expand: { type: 'string', description: 'Comma-separated search expansions' },
+    includeAttachments: {
+      type: 'boolean',
+      description: 'Download attachment file contents for read or get attachments',
+    },
     notifyUsers: { type: 'string', description: 'Whether to send notifications on update' },
     deleteSubtasks: { type: 'string', description: 'Whether to delete subtasks (true/false)' },
     accountId: {
@@ -1386,6 +1537,60 @@ Return ONLY the comment text - no explanations.`,
     status: { type: 'string', description: 'Issue status name' },
     assignee: { type: 'string', description: 'Issue assignee display name or account ID' },
 
+    descriptionAdf: {
+      type: 'json',
+      description: 'Issue description as raw Atlassian Document Format (read)',
+    },
+    renderedDescription: {
+      type: 'string',
+      description: 'Issue description rendered as HTML (read)',
+    },
+    environment: { type: 'string', description: 'Environment text (read)' },
+    statusName: { type: 'string', description: 'Issue status name (read)' },
+    priority: { type: 'json', description: 'Issue priority (id, name, iconUrl) (read)' },
+    reporter: {
+      type: 'json',
+      description: 'Reporter (accountId, displayName, emailAddress, active) (read)',
+    },
+    creator: {
+      type: 'json',
+      description: 'Creator (accountId, displayName, emailAddress, active) (read)',
+    },
+    issuetype: { type: 'json', description: 'Issue type (id, name, subtask) (read)' },
+    labels: { type: 'json', description: 'Issue labels as an array of strings (read)' },
+    components: { type: 'json', description: 'Components [{id, name, description}] (read)' },
+    fixVersions: {
+      type: 'json',
+      description: 'Fix versions [{id, name, released, releaseDate}] (read)',
+    },
+    resolution: { type: 'json', description: 'Resolution (id, name, description) (read)' },
+    resolutiondate: { type: 'string', description: 'When the issue was resolved (read)' },
+    duedate: { type: 'string', description: 'Due date YYYY-MM-DD (read)' },
+    timetracking: {
+      type: 'json',
+      description:
+        'Time tracking (originalEstimate, remainingEstimate, timeSpent and their *Seconds) (read)',
+    },
+    parent: { type: 'json', description: 'Parent issue or epic (id, key, summary) (read)' },
+    subtasks: { type: 'json', description: 'Subtasks [{id, key, summary, statusName}] (read)' },
+    issuelinks: {
+      type: 'json',
+      description: 'Issue links [{id, type, inwardIssue, outwardIssue}] (read)',
+    },
+    watches: { type: 'json', description: 'Watch info (watchCount, isWatching) (read)' },
+    watchers: {
+      type: 'json',
+      description: 'Watching users [{accountId, displayName, emailAddress}] (read)',
+    },
+    customFields: {
+      type: 'json',
+      description:
+        'Every customfield_* value keyed by field ID, e.g. sprint or story points (read)',
+    },
+    names: {
+      type: 'json',
+      description: 'Map of field ID to display name (read; search when expand includes names)',
+    },
     url: { type: 'string', description: 'URL to the created/accessed issue' },
     id: { type: 'string', description: 'Jira issue ID' },
     key: { type: 'string', description: 'Jira issue key' },
@@ -1398,7 +1603,8 @@ Return ONLY the comment text - no explanations.`,
     maxResults: { type: 'number', description: 'Maximum results per page' },
     issues: {
       type: 'json',
-      description: 'Array of matching issues with key, summary, status, assignee, dates',
+      description:
+        'Array of matching issues with key, summary, description, status, assignee, reporter, priority, labels, components, fixVersions, parent, timetracking, dates. descriptionAdf, subtasks, issuelinks, attachments, and customFields are only included when Fields is set; renderedDescription needs the renderedFields expansion',
     },
 
     comments: {
@@ -1414,7 +1620,11 @@ Return ONLY the comment text - no explanations.`,
       type: 'json',
       description: 'Array of attachments with id, filename, size, mimeType, created, author',
     },
-    files: { type: 'file[]', description: 'Uploaded attachment files' },
+    files: {
+      type: 'file[]',
+      description:
+        'Uploaded attachment files (add attachment) or downloaded attachment files (read or get attachments with Download Attachment Files on)',
+    },
     attachmentIds: { type: 'json', description: 'Uploaded attachment IDs' },
 
     // jira_delete_attachment, jira_delete_comment, jira_delete_issue, jira_delete_worklog, jira_delete_issue_link outputs
@@ -1488,7 +1698,7 @@ Return ONLY the comment text - no explanations.`,
     worklog_id: { type: 'string', description: 'Worklog ID (for worklog events)' },
     time_spent: { type: 'string', description: 'Time spent (for worklog events)' },
     changelog: { type: 'json', description: 'Changelog object (for update events)' },
-    issue: { type: 'json', description: 'Complete issue object from webhook' },
+    issue: { type: 'json', description: 'Complete raw issue object (read, webhook)' },
     sprint: { type: 'json', description: 'Sprint object (for sprint events)' },
     project: { type: 'json', description: 'Project object (for project events)' },
     version: { type: 'json', description: 'Version object (for version events)' },

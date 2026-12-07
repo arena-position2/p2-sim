@@ -28,7 +28,7 @@ vi.mock('@/lib/uploads/contexts/workspace', () => ({
   getWorkspaceFile: vi.fn(),
   fetchWorkspaceFileBuffer: vi.fn(),
 }))
-vi.mock('@/lib/mothership/tools/server/files/doc-compile', () => ({ resolveServableDoc: vi.fn() }))
+vi.mock('@/lib/uploads/documents/compile', () => ({ resolveServableDoc: vi.fn() }))
 vi.mock('@/lib/file-parsers', () => ({ parseBuffer: vi.fn(), isSupportedFileType: vi.fn() }))
 
 import { readTestDatabaseUrl } from '@sim/db/testing/test-infrastructure'
@@ -89,7 +89,10 @@ describe('chunked workspace file search on PostgreSQL', () => {
   )
   const ginWriteMigration = '0364_workspace_file_search_direct_gin.sql'
 
-  async function applyMigration(migration: string) {
+  async function applyMigration(
+    migration: string,
+    matches: (statement: string) => boolean = () => true
+  ) {
     const source = readFileSync(
       resolve(process.cwd(), '../../packages/db/migrations', migration),
       'utf8'
@@ -98,7 +101,7 @@ describe('chunked workspace file search on PostgreSQL', () => {
     try {
       await session`BEGIN`
       for (const statement of source.split('--> statement-breakpoint'))
-        if (statement.trim()) await session.unsafe(statement)
+        if (statement.trim() && matches(statement)) await session.unsafe(statement)
       await session`COMMIT`
     } finally {
       await session`ROLLBACK`
@@ -126,7 +129,7 @@ describe('chunked workspace file search on PostgreSQL', () => {
     await connection`INSERT INTO workspace (id) VALUES (${workspaceId}) ON CONFLICT DO NOTHING`
     await connection`INSERT INTO workspace_files (id, workspace_id, context, content_updated_at, original_name, folder_id)
       VALUES (${fileId}, ${workspaceId}, 'workspace', ${revision.sourceContentUpdatedAt.toISOString()}::timestamp, ${name}, ${folder})`
-    return { ...revision, fileId, workspaceId }
+    return { sourceContentUpdatedAt: revision.sourceContentUpdatedAt, fileId, workspaceId }
   }
   async function index(text: string, target = revision) {
     const build = await beginFileSearchBuild(target)
@@ -166,16 +169,25 @@ describe('chunked workspace file search on PostgreSQL', () => {
     await connection`CREATE TABLE workspace (id text PRIMARY KEY)`
     await connection`CREATE TABLE workspace_files (id text PRIMARY KEY, workspace_id text REFERENCES workspace(id) ON DELETE CASCADE,
       context text NOT NULL, content_updated_at timestamp NOT NULL, deleted_at timestamp,
-      original_name text NOT NULL, key text NOT NULL DEFAULT 'key', user_id text NOT NULL DEFAULT 'owner', folder_id text)`
+      original_name text NOT NULL, key text NOT NULL DEFAULT 'key', user_id text NOT NULL DEFAULT 'owner', folder_id text, project_id text, organization_id text, chat_id text)`
     for (const migration of [
       '0313_puzzling_zodiak.sql',
       '0358_workspace_file_content_version_precision.sql',
       '0359_workspace_file_search_chunks.sql',
       ginWriteMigration,
       '0382_workspace_file_search_dispatch_handoff.sql',
+      '0426_file_search_owner_scope.sql',
+      '0428_file_search_dependency_owner.sql',
     ]) {
       await applyMigration(migration)
     }
+    // Take only the trigger redefinition and the legacy search-table drops: any other unqualified DROP falls through search_path to public.
+    await applyMigration(
+      '0468_retire_legacy_search_and_contracts.sql',
+      (statement) =>
+        /\bCREATE OR REPLACE FUNCTION workspace_file_search_mark_pending\b/.test(statement) ||
+        /\bDROP TABLE IF EXISTS "workspace_file_search_/.test(statement)
+    )
     database.current = drizzle(connection)
     database.search = drizzle(searchConnection, {
       logger: {
@@ -194,8 +206,8 @@ describe('chunked workspace file search on PostgreSQL', () => {
   })
   beforeEach(async () => {
     await connection`TRUNCATE workspace, workspace_files, workspace_file_search_revision, workspace_file_search_build,
-      workspace_file_search_chunk, workspace_file_search_index, workspace_file_search_segment, workspace_file_search_dispatch_queue, workspace_file_search_backfill`
-    await connection`INSERT INTO workspace_file_search_backfill (id, completed_at) VALUES ('workspace-file-search-chunks-v2', now())`
+      workspace_file_search_chunk, workspace_file_search_backfill, file_search_dependency, file_search_dispatch_queue`
+    await connection`INSERT INTO workspace_file_search_backfill (id, completed_at) VALUES ('file-search-owners-v3', now())`
     await addFile('file-1')
   })
   afterAll(async () => {
@@ -514,7 +526,7 @@ describe('chunked workspace file search on PostgreSQL', () => {
       ).toBe(0)
     }
   )
-  it('keeps cleanup to its batch/run budget and resumes', async () => {
+  it('keeps cleanup to its batch-count budget and resumes', async () => {
     const build = (await beginFileSearchBuild(revision))!
     const count = FILE_SEARCH_CLEANUP_BATCH_ROWS * FILE_SEARCH_CLEANUP_MAX_BATCHES + 1
     await connection`INSERT INTO workspace_file_search_chunk (build_id, workspace_id, ordinal, line_start, fragment, content)
@@ -522,11 +534,16 @@ describe('chunked workspace file search on PostgreSQL', () => {
     await connection`UPDATE workspace_file_search_build SET expires_at = now() WHERE id = ${build.id}`
     await addFile('file-2')
     expect((await prepareWorkspaceFileSearchDispatch()).payloads).toEqual([])
-    expect(await cleanupFileSearchBuilds()).toBeLessThanOrEqual(count - 1)
-    expect(
-      (await connection`SELECT count(*)::int AS count FROM workspace_file_search_chunk`)[0].count
-    ).toBeGreaterThan(0)
-    await cleanupFileSearchBuilds()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    try {
+      expect(await cleanupFileSearchBuilds()).toBe(count - 1)
+      expect(
+        (await connection`SELECT count(*)::int AS count FROM workspace_file_search_chunk`)[0].count
+      ).toBe(1)
+      await cleanupFileSearchBuilds()
+    } finally {
+      clock.mockRestore()
+    }
     expect((await prepareWorkspaceFileSearchDispatch()).payloads.map((row) => row.fileId)).toEqual([
       'file-2',
     ])

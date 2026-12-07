@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { StreamRecoveryConfigSchema } from '@/lib/mothership/request/lifecycle/recovery-config'
+import { featureFlagsMock, featureFlagsMockFns } from '@sim/testing/mocks/feature-flags.mock'
+import { describe, expect, it, vi } from 'vitest'
+import { createCopilotResourceAdmission } from '@/lib/mothership/auth/application-delegation'
+import {
+  persistedStreamRecoveryConfig,
+  StreamRecoveryConfigSchema,
+  streamRecoveryConfig,
+} from '@/lib/mothership/request/lifecycle/recovery-config'
+
+vi.mock('@/lib/core/config/feature-flags', () => featureFlagsMock)
 
 const identity = {
   userId: 'actor',
@@ -78,9 +86,56 @@ describe('durable recovery admission contract', () => {
   })
 })
 
+it('reads the stored goRoute as workerRoute and writes workerRoute back as goRoute', () => {
+  const read = StreamRecoveryConfigSchema.parse(config(workspaceRequest))
+  expect(read.workerRoute).toBe('/api/mothership')
+  expect(read).not.toHaveProperty('goRoute')
+  const stored = persistedStreamRecoveryConfig(read)
+  expect(stored.goRoute).toBe('/api/mothership')
+  expect(stored).not.toHaveProperty('workerRoute')
+})
+
 it('preserves the explicit Plan wire mode on recovery', () => {
   expect(
     StreamRecoveryConfigSchema.parse(config({ ...workspaceRequest, mode: 'plan' }, 'plan')).request
       .mode
   ).toBe('plan')
+})
+
+describe('recovery marker written by an admitted turn', () => {
+  const options = {
+    interactive: true,
+    userId: identity.userId,
+    chatId: identity.chatId,
+    workerRoute: '/api/mothership',
+    copilotResourceAdmission: createCopilotResourceAdmission({
+      userId: identity.userId,
+      invocation: { kind: 'chat', chatId: identity.chatId },
+    }),
+  }
+
+  it.each([true, false])(
+    'restores authoring admission on recovery whether Projects are on (%s) or off',
+    async (projects) => {
+      featureFlagsMockFns.mockIsFeatureEnabled.mockImplementation(
+        async (flag) => projects && flag === 'projects'
+      )
+      const recovery = await streamRecoveryConfig(options, workspaceRequest)
+      expect(recovery?.resourceAuthoringVersion).toBe(1)
+    }
+  )
+
+  it('stores the route under the goRoute key every deployed Sim parses', async () => {
+    const recovery = await streamRecoveryConfig(options, workspaceRequest)
+    expect(recovery?.goRoute).toBe('/api/mothership')
+    expect(recovery).not.toHaveProperty('workerRoute')
+  })
+
+  it('stays off a turn that was never admitted', async () => {
+    const recovery = await streamRecoveryConfig(
+      { ...options, copilotResourceAdmission: undefined },
+      workspaceRequest
+    )
+    expect(recovery).not.toHaveProperty('resourceAuthoringVersion')
+  })
 })

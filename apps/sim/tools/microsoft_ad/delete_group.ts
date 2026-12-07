@@ -3,6 +3,7 @@ import type {
   MicrosoftAdDeleteGroupResponse,
 } from '@/tools/microsoft_ad/types'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const deleteGroupTool: ToolConfig<
   MicrosoftAdDeleteGroupParams,
@@ -11,7 +12,7 @@ export const deleteGroupTool: ToolConfig<
   id: 'microsoft_ad_delete_group',
   name: 'Delete Azure AD Group',
   description:
-    'Delete a group from Azure AD (Microsoft Entra ID). Microsoft 365 and security groups can be restored within 30 days.',
+    'Delete a group from Azure AD (Microsoft Entra ID). Microsoft 365 groups can be restored within 30 days. Cloud security-group recovery is a public-cloud preview with tenant restrictions; confirm eligibility before deleting.',
   version: '1.0.0',
   errorExtractor: 'nested-error-object',
   oauth: {
@@ -36,7 +37,7 @@ export const deleteGroupTool: ToolConfig<
     url: (params) => {
       const groupId = params.groupId?.trim()
       if (!groupId) throw new Error('Group ID is required')
-      return `https://graph.microsoft.com/v1.0/groups/${encodeURIComponent(groupId)}`
+      return `https://graph.microsoft.com/v1.0/groups/${safeUrlPathSegment(groupId, 'groupId')}`
     },
     method: 'DELETE',
     headers: (params) => ({

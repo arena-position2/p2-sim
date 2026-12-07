@@ -1,25 +1,21 @@
 ---
 title: Algolia
 description: Search and manage Algolia indices
+integration:
+  type: "algolia_v2"
+  color: "#003DFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="algolia"
-  color="#003DFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Algolia](https://www.algolia.com/) in Sim to search indices, add or update records, run batch operations, and manage index settings. The actions below also cover browsing records, deleting by filter, copying or moving indices, and checking task status.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Algolia into your workflow. Search indices, manage records (add, update, delete, browse), configure index settings, and perform batch operations.
-
-
+Search indices, manage records (add, update, delete, browse), configure index settings, and perform batch operations.
 
 ## Actions
 
@@ -27,12 +23,12 @@ Integrate Algolia into your workflow. Search indices, manage records (add, updat
 
 Search an Algolia index
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia API Key |
 | `indexName` | string | Yes | Name of the Algolia index to search |
 | `query` | string | Yes | Search query text |
 | `hitsPerPage` | number | No | Number of hits per page \(default: 20\) |
@@ -72,16 +68,18 @@ Search an Algolia index
 | `facets_stats` | object | Statistics \(min, max, avg, sum\) for numeric facets |
 | `exhaustive` | object | Exhaustiveness flags for facetsCount, facetValues, nbHits, rulesMatch, and typo |
 
+</ReferenceDetails>
+
 ### Algolia Add Record
 
 Add or replace a record in an Algolia index
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key |
 | `indexName` | string | Yes | Name of the Algolia index |
 | `objectID` | string | No | Object ID for the record \(auto-generated if not provided\) |
 | `record` | json | Yes | JSON object representing the record to add |
@@ -95,16 +93,18 @@ Add or replace a record in an Algolia index
 | `createdAt` | string | Timestamp when the record was created \(only present when objectID is auto-generated\) |
 | `updatedAt` | string | Timestamp when the record was updated \(only present when replacing an existing record\) |
 
+</ReferenceDetails>
+
 ### Algolia Get Record
 
 Get a record by objectID from an Algolia index
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia API Key |
 | `indexName` | string | Yes | Name of the Algolia index |
 | `objectID` | string | Yes | The objectID of the record to retrieve |
 | `attributesToRetrieve` | string | No | Comma-separated list of attributes to retrieve |
@@ -116,16 +116,18 @@ Get a record by objectID from an Algolia index
 | `objectID` | string | The objectID of the retrieved record |
 | `record` | object | The record data \(all attributes\) |
 
+</ReferenceDetails>
+
 ### Algolia Get Records
 
 Retrieve multiple records by objectID from one or more Algolia indices
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia API Key |
 | `indexName` | string | Yes | Default index name for all requests |
 | `requests` | json | Yes | Array of objects specifying records to retrieve. Each must have "objectID" and optionally "indexName" and "attributesToRetrieve". |
 
@@ -136,16 +138,18 @@ Retrieve multiple records by objectID from one or more Algolia indices
 | `results` | array | Array of retrieved records \(null entries for records not found\) |
 |   ↳ `objectID` | string | Unique identifier of the record |
 
+</ReferenceDetails>
+
 ### Algolia Partial Update Record
 
 Partially update a record in an Algolia index without replacing it entirely
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key |
 | `indexName` | string | Yes | Name of the Algolia index |
 | `objectID` | string | Yes | The objectID of the record to update |
 | `attributes` | json | Yes | JSON object with attributes to update. Supports built-in operations like \{"stock": \{"_operation": "Decrement", "value": 1\}\} |
@@ -159,16 +163,18 @@ Partially update a record in an Algolia index without replacing it entirely
 | `objectID` | string | The objectID of the updated record |
 | `updatedAt` | string | Timestamp when the record was updated |
 
+</ReferenceDetails>
+
 ### Algolia Delete Record
 
 Delete a record by objectID from an Algolia index
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key |
 | `indexName` | string | Yes | Name of the Algolia index |
 | `objectID` | string | Yes | The objectID of the record to delete |
 
@@ -179,16 +185,18 @@ Delete a record by objectID from an Algolia index
 | `taskID` | number | Algolia task ID for tracking the deletion |
 | `deletedAt` | string | Timestamp when the record was deleted |
 
+</ReferenceDetails>
+
 ### Algolia Browse Records
 
 Browse and iterate over all records in an Algolia index using cursor pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia API Key \(must have browse ACL\) |
 | `indexName` | string | Yes | Name of the Algolia index to browse |
 | `query` | string | No | Search query to filter browsed records |
 | `filters` | string | No | Filter string to narrow down results |
@@ -213,16 +221,18 @@ Browse and iterate over all records in an Algolia index using cursor pagination
 | `hitsPerPage` | number | Number of hits per page \(1-1000, default 1000 for browse\) |
 | `processingTimeMS` | number | Server-side processing time in milliseconds |
 
+</ReferenceDetails>
+
 ### Algolia Batch Operations
 
 Perform batch add, update, partial update, or delete operations on records in an Algolia index
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key |
 | `indexName` | string | Yes | Name of the Algolia index |
 | `requests` | json | Yes | Array of batch operations. Each item has "action" \(addObject, updateObject, partialUpdateObject, partialUpdateObjectNoCreate, deleteObject, delete, clear\) and "body" \(the record data; must include objectID for update/delete; use an empty object \{\} for the index-level delete/clear actions\) |
 
@@ -233,16 +243,18 @@ Perform batch add, update, partial update, or delete operations on records in an
 | `taskID` | number | Algolia task ID for tracking the batch operation |
 | `objectIDs` | array | Array of object IDs affected by the batch operation |
 
+</ReferenceDetails>
+
 ### Algolia List Indices
 
 List all indices in an Algolia application
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia API Key |
 | `page` | number | No | Page number for paginating indices \(default: not paginated\) |
 | `hitsPerPage` | number | No | Number of indices per page \(default: 100\) |
 
@@ -265,16 +277,18 @@ List all indices in an Algolia application
 |   ↳ `virtual` | boolean | Whether the index is a virtual replica |
 | `nbPages` | number | Total number of pages of indices |
 
+</ReferenceDetails>
+
 ### Algolia Get Settings
 
 Retrieve the settings of an Algolia index
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia API Key |
 | `indexName` | string | Yes | Name of the Algolia index |
 
 #### Output
@@ -292,16 +306,18 @@ Retrieve the settings of an Algolia index
 | `highlightPostTag` | string | HTML tag inserted after highlighted parts |
 | `paginationLimitedTo` | number | Maximum number of hits accessible via pagination |
 
+</ReferenceDetails>
+
 ### Algolia Update Settings
 
 Update the settings of an Algolia index
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key \(must have editSettings ACL\) |
 | `indexName` | string | Yes | Name of the Algolia index |
 | `settings` | json | Yes | JSON object with settings to update \(e.g., \{"searchableAttributes": \["name", "description"\], "customRanking": \["desc\(popularity\)"\]\}\) |
 | `forwardToReplicas` | boolean | No | Whether to apply changes to replica indices \(default: false\) |
@@ -313,16 +329,18 @@ Update the settings of an Algolia index
 | `taskID` | number | Algolia task ID for tracking the settings update |
 | `updatedAt` | string | Timestamp when the settings were updated |
 
+</ReferenceDetails>
+
 ### Algolia Delete Index
 
 Delete an entire Algolia index and all its records
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key \(must have deleteIndex ACL\) |
 | `indexName` | string | Yes | Name of the Algolia index to delete |
 
 #### Output
@@ -332,16 +350,18 @@ Delete an entire Algolia index and all its records
 | `taskID` | number | Algolia task ID for tracking the index deletion |
 | `deletedAt` | string | Timestamp when the index was deleted |
 
+</ReferenceDetails>
+
 ### Algolia Copy/Move Index
 
 Copy or move an Algolia index to a new destination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key |
 | `indexName` | string | Yes | Name of the source index |
 | `operation` | string | Yes | Operation to perform: "copy" or "move" |
 | `destination` | string | Yes | Name of the destination index |
@@ -354,16 +374,18 @@ Copy or move an Algolia index to a new destination
 | `taskID` | number | Algolia task ID for tracking the copy/move operation |
 | `updatedAt` | string | Timestamp when the operation was performed |
 
+</ReferenceDetails>
+
 ### Algolia Clear Records
 
 Clear all records from an Algolia index while keeping settings, synonyms, and rules
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key \(must have deleteIndex ACL\) |
 | `indexName` | string | Yes | Name of the Algolia index to clear |
 
 #### Output
@@ -373,16 +395,18 @@ Clear all records from an Algolia index while keeping settings, synonyms, and ru
 | `taskID` | number | Algolia task ID for tracking the clear operation |
 | `updatedAt` | string | Timestamp when the records were cleared |
 
+</ReferenceDetails>
+
 ### Algolia Delete By Filter
 
 Delete all records matching a filter from an Algolia index
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia Admin API Key \(must have deleteIndex ACL\) |
 | `indexName` | string | Yes | Name of the Algolia index |
 | `filters` | string | No | Filter expression to match records for deletion \(e.g., "category:outdated"\) |
 | `facetFilters` | json | No | Array of facet filters \(e.g., \["brand:Acme"\]\) |
@@ -400,16 +424,18 @@ Delete all records matching a filter from an Algolia index
 | `taskID` | number | Algolia task ID for tracking the delete-by-filter operation |
 | `updatedAt` | string | Timestamp when the operation was performed |
 
+</ReferenceDetails>
+
 ### Algolia Get Task Status
 
 Check whether an Algolia indexing task has finished publishing
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `applicationId` | string | Yes | Algolia Application ID |
-| `apiKey` | string | Yes | Algolia API Key |
 | `indexName` | string | Yes | Name of the Algolia index the task ran against |
 | `taskID` | number | Yes | The taskID returned by a previous write operation |
 
@@ -418,5 +444,7 @@ Check whether an Algolia indexing task has finished publishing
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `status` | string | Task status: "published" once the operation has been applied, "notPublished" while still pending |
+
+</ReferenceDetails>
 
 

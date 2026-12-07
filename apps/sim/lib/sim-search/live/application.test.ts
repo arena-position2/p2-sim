@@ -1,5 +1,5 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
-import { dbChainMockFns, resetDbChainMock } from '@sim/testing'
+import { createDeferred, dbChainMockFns, resetDbChainMock } from '@sim/testing'
 import { createSessionPrincipal } from '@sim/testing/factories/principal.factory'
 import { setEnv } from '@sim/testing/mocks/env.mock'
 import {
@@ -10,14 +10,16 @@ import {
   knowledgeContextsMock,
   knowledgeContextsMockFns,
 } from '@sim/testing/mocks/knowledge-contexts.mock'
+import { getMockLogger } from '@sim/testing/mocks/logger.mock'
 import { workspaceAuthzMock, workspaceAuthzMockFns } from '@sim/testing/mocks/workspace-authz.mock'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   accounts: vi.fn(),
   resolveAccount: vi.fn(),
   search: vi.fn(),
   mcpCall: vi.fn(),
+  mcpClose: vi.fn(async () => {}),
   read: vi.fn(),
   admin: vi.fn(),
   adminSearch: vi.fn(),
@@ -47,7 +49,7 @@ vi.mock('@/lib/sim-search/live/policy-store', () => ({
   livePolicyFor: vi.fn(() => defaultLiveSearchPolicy()),
 }))
 vi.mock('@/lib/sim-search/live/managed-mcp', () => ({
-  createManagedSearchMcpClient: async () => ({ call: mocks.mcpCall, close: async () => {} }),
+  createManagedSearchMcpClient: async () => ({ call: mocks.mcpCall, close: mocks.mcpClose }),
 }))
 vi.mock('@/lib/sim-search/live/coda-mcp', () => ({
   searchCodaMcp: vi.fn(),
@@ -74,9 +76,9 @@ vi.mock('@/executor/utils/resolved-secret-content-projection', () => ({
   projectResolvedSecretModelContent: (value: string) => ({ safe: true, value }),
 }))
 
+import { resourceScopeFromOwner, resourceScopeKey } from '@/lib/core/resource-scope'
+import { withSearchDiagnostics } from '@/lib/knowledge/search/diagnostics'
 import {
-  decodeLiveReference,
-  encodeLiveReference,
   matchesLiveFilters,
   readLiveDocument,
   searchLiveKnowledge,
@@ -86,6 +88,11 @@ import { NativeSearchError } from '@/lib/sim-search/live/http'
 import { createPolicyVerifier } from '@/lib/sim-search/live/policy'
 import { defaultLiveSearchPolicy } from '@/lib/sim-search/live/policy-schema'
 import { livePolicyFor } from '@/lib/sim-search/live/policy-store'
+import {
+  decodeLiveReference,
+  encodeLiveReference,
+  liveReferenceOwner,
+} from '@/lib/sim-search/live/reference'
 import { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 
 workspaceAuthzMockFns.mockPermissionSatisfies.mockImplementation(
@@ -96,6 +103,7 @@ inputValidationMockFns.mockCreatePinnedConnectionPool.mockImplementation(() => (
   destroy: mocks.destroyPool,
 }))
 
+const diagnosticsLogger = getMockLogger('KnowledgeSearchDiagnostics')
 const principal = createSessionPrincipal({ userId: 'reader', sessionId: 's' })
 const input = { workspaceId: 'workspace', query: 'launch', topK: 20 }
 const account = {
@@ -557,6 +565,51 @@ describe('authorized live retrieval', () => {
     expect(statusOf('mail')?.nextCursor).toBeUndefined()
     expect(statusOf('account')).toMatchObject({ nextCursor: 'next' })
   })
+  it('ranks results across accounts by the query terms they hold, not by account order', async () => {
+    const gmail = { ...account, id: 'mail', provider: 'gmail', displayName: 'Mail' }
+    mocks.accounts.mockResolvedValue([account, gmail])
+    const result = (id: string, title: string, content: string) => ({
+      ...document,
+      id,
+      title,
+      content,
+      url: `https://docs.google.com/${id}`,
+    })
+    mocks.search.mockImplementation(async (provider: string) => ({
+      documents:
+        provider === 'gmail'
+          ? [
+              result('notes', 'Weekly notes', 'The merge train skipped two builds'),
+              result('named', 'Merge Train', 'How builds queue'),
+            ]
+          : [result('sheet', 'Question bank', 'Questions')],
+    }))
+    const { results } = await searchLiveKnowledge.execute({
+      principal,
+      input: { ...input, query: 'merge train' },
+    })
+    expect(results.map((row) => decodeLiveReference(row.documentId).id)).toEqual([
+      'named',
+      'notes',
+      'sheet',
+    ])
+  })
+  it('counts two-letter query terms, so a page named for the query leads one sharing a word', async () => {
+    mocks.search.mockResolvedValue({
+      documents: [
+        { ...document, id: 'generic', title: 'Agents', url: 'https://docs.google.com/generic' },
+        { ...document, id: 'named', title: 'AI agents', url: 'https://docs.google.com/named' },
+      ],
+    })
+    const { results } = await searchLiveKnowledge.execute({
+      principal,
+      input: { ...input, query: 'AI agents' },
+    })
+    expect(results.map((row) => decodeLiveReference(row.documentId).id)).toEqual([
+      'named',
+      'generic',
+    ])
+  })
   it('applies date filters before spending provider verification', async () => {
     const verify = vi.fn(async () => true)
     mocks.service.mockResolvedValue({ policy: defaultLiveSearchPolicy(), verify, partial: false })
@@ -616,6 +669,28 @@ describe('authorized live retrieval', () => {
     ])
     expect(result.live?.accounts.map((status) => status.queryIndex)).toEqual([0, 1])
     expect(result.live?.guidance).toBe('Live coverage: slack')
+  })
+  it('reports a search that reached no account as nothing searched, not as no results', async () => {
+    mocks.accounts.mockResolvedValue([])
+    const result = await searchLiveKnowledge.execute({ principal, input })
+    expect(mocks.search).not.toHaveBeenCalled()
+    expect(result.results).toEqual([])
+    expect(result.retrieval.status).toBe('partial')
+    expect(result.live?.accounts).toEqual([])
+    expect(result.live?.guidance).toMatch(
+      /^Nothing was searched: you have no connected sources here\. Connect your accounts at \S*\/workspace\/workspace\/integrations,/
+    )
+  })
+  it('names the filtered source when only other sources are connected', async () => {
+    const result = await searchLiveKnowledge.execute({
+      principal,
+      input: { ...input, filters: { source: 'slack' } },
+    })
+    expect(mocks.search).not.toHaveBeenCalled()
+    expect(result.retrieval.status).toBe('partial')
+    expect(result.live?.guidance).toMatch(
+      /^Nothing was searched: you have no connected slack account here\. .* or search without the source filter\./
+    )
   })
   describe('result previews', () => {
     const excerpts = ['a', 'b', 'c', 'd'].map((id) => ({
@@ -694,6 +769,135 @@ describe('authorized live retrieval', () => {
         input: { ...input, query: '', filters: { sortBy: 'newest' } },
       })
       expect(mocks.preview).not.toHaveBeenCalled()
+    })
+
+    it('reads a permitted result’s preview while others verify, and never a denied one’s', async () => {
+      mocks.search.mockResolvedValue({ documents: excerpts })
+      const pendingB = createDeferred<boolean>()
+      mocks.service.mockResolvedValue({
+        policy: defaultLiveSearchPolicy(),
+        partial: false,
+        verify: async ({ id }: { id: string }) => (id === 'b' ? pendingB.promise : id !== 'c'),
+      })
+      mocks.preview.mockImplementation(
+        async (_provider, _client, { id }: { id: string }) => `Full ${id} launch text`
+      )
+      const previewedIds = () => mocks.preview.mock.calls.map(([, , { id }]) => id)
+      const pending = searchLiveKnowledge.execute({ principal, input })
+      await vi.waitFor(() => expect(previewedIds()).toEqual(['a', 'd']))
+      pendingB.resolve(true)
+      const result = await pending
+      expect(contents(result)).toEqual([
+        'Full a launch text',
+        'Full b launch text',
+        'Full d launch text',
+      ])
+      expect(previewedIds()).toEqual(['a', 'd', 'b'])
+    })
+
+    it('reads no preview until a verification that spends the same request budget finishes', async () => {
+      const googleDoc = 'application/vnd.google-apps.document'
+      vi.mocked(livePolicyFor).mockReturnValue({
+        ...defaultLiveSearchPolicy(),
+        fileTypes: [googleDoc],
+      })
+      mocks.search.mockResolvedValue({ documents: excerpts })
+      const pendingB = createDeferred<unknown>()
+      mocks.json.mockReset().mockImplementation(async (path: string) => {
+        const id = path.split('/').at(-1)
+        return id === 'b' ? pendingB.promise : { id, mimeType: googleDoc }
+      })
+      mocks.preview.mockImplementation(
+        async (_provider, _client, { id }: { id: string }) => `Full ${id} launch text`
+      )
+      const pending = searchLiveKnowledge.execute({ principal, input })
+      await vi.waitFor(() => expect(mocks.json).toHaveBeenCalledTimes(4))
+      expect(mocks.preview).not.toHaveBeenCalled()
+      pendingB.resolve({ id: 'b', mimeType: googleDoc })
+      expect(contents(await pending)).toEqual([
+        'Full a launch text',
+        'Full b launch text',
+        'Full c launch text',
+        'Excerpt d',
+      ])
+    })
+
+    it('never surfaces the preview text of a candidate verification denies', async () => {
+      mocks.search.mockResolvedValue({ documents: excerpts })
+      mocks.service.mockResolvedValue({
+        policy: defaultLiveSearchPolicy(),
+        partial: false,
+        verify: async ({ id }: { id: string }) => id !== 'a',
+      })
+      mocks.preview.mockImplementation(async (_provider, _client, { id }: { id: string }) =>
+        id === 'a' ? 'Private a launch text' : `Full ${id} launch text`
+      )
+      const result = await searchLiveKnowledge.execute({ principal, input })
+      expect(contents(result)).toEqual([
+        'Full b launch text',
+        'Full c launch text',
+        'Full d launch text',
+      ])
+      expect(JSON.stringify(result)).not.toContain('Private a')
+    })
+  })
+
+  it('gives provider searches the account session cancellation signal', async () => {
+    const signals: (AbortSignal | undefined)[] = []
+    mocks.search.mockImplementation(async (_provider, _client, search) => {
+      signals.push(search.signal)
+      return { documents: [document] }
+    })
+    await searchLiveKnowledge.execute({ principal, input: { ...input, query: 'launch checklist' } })
+    expect(signals.length).toBeGreaterThan(0)
+    for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal)
+  })
+
+  describe('when account token resolution never settles', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+        const controller = new AbortController()
+        setTimeout(
+          () => controller.abort(new DOMException('deadline', 'TimeoutError')),
+          milliseconds
+        )
+        return controller.signal
+      })
+    })
+    afterEach(() => {
+      vi.mocked(AbortSignal.timeout).mockRestore()
+      vi.useRealTimers()
+    })
+
+    it('reports the account timed out within the search deadline', async () => {
+      mocks.resolveAccount.mockReturnValue(new Promise(() => {}))
+      const pending = searchLiveKnowledge.execute({ principal, input })
+      await vi.advanceTimersByTimeAsync(20_000)
+      const result = await pending
+      expect(result.live?.accounts[0]?.status).toBe('timeout')
+      expect(mocks.search).not.toHaveBeenCalled()
+    })
+
+    it('fails a document read as retryable within the read deadline', async () => {
+      const search = await searchLiveKnowledge.execute({ principal, input })
+      mocks.resolveAccount.mockReturnValue(new Promise(() => {}))
+      const read = readLiveDocument.execute({
+        principal,
+        input: {
+          workspaceId: 'workspace',
+          documentId: search.results[0]?.documentId ?? '',
+          limit: 1,
+          resultSecretRegistry: new ResolvedSecretTraceRegistry([]),
+        },
+      })
+      const rejected = expect(read).rejects.toMatchObject({
+        retryable: true,
+        message: expect.stringContaining('took too long'),
+      })
+      await vi.advanceTimersByTimeAsync(15_000)
+      await rejected
+      expect(mocks.read).not.toHaveBeenCalled()
     })
   })
 
@@ -985,22 +1189,239 @@ describe('authorized live retrieval', () => {
       })
     ).rejects.toBe('user_stop:test')
   })
-  it('rejects cross-user document references before token resolution', async () => {
-    const search = await searchLiveKnowledge.execute({ principal, input })
-    const reference = decodeLiveReference(search.results[0].documentId)
-    mocks.resolveAccount.mockClear()
+  describe('read diagnostics', () => {
+    async function searchedDocumentId() {
+      const [result] = (await searchLiveKnowledge.execute({ principal, input })).results
+      if (!result) throw new Error('Expected the search fixture to return a result')
+      diagnosticsLogger.info.mockClear()
+      return result.documentId
+    }
+    const logged = (message: string) =>
+      diagnosticsLogger.info.mock.calls.filter(([logged]) => logged === message).map(([, f]) => f)
+
+    it('logs the source, kind, and size of each read without its title or text', async () => {
+      const documentId = await searchedDocumentId()
+      mocks.read.mockResolvedValue({
+        ...document,
+        kind: 'file',
+        title: 'Private roadmap',
+        content: 'private text '.repeat(2_500),
+      })
+      await readLiveDocument.execute({
+        principal,
+        input: {
+          workspaceId: 'workspace',
+          surface: 'mcp',
+          documentId,
+          limit: 3,
+          scaledWindow: true,
+          resultSecretRegistry: new ResolvedSecretTraceRegistry([]),
+        },
+      })
+      expect(logged('Knowledge search completed')).toEqual([
+        expect.objectContaining({
+          operation: 'read_document',
+          surface: 'mcp',
+          continued: false,
+          provider: 'google_drive',
+          documentKind: 'file',
+          contentCharacters: 32_500,
+          returnedCharacters: 20_000,
+          hasMore: true,
+          outcome: 'success',
+          stages: expect.objectContaining({
+            document_read: expect.objectContaining({ count: 1 }),
+          }),
+        }),
+      ])
+      expect(logged('Live search provider completed')).toEqual([
+        expect.objectContaining({ operation: 'read_document', provider: 'google_drive' }),
+      ])
+      const text = JSON.stringify(diagnosticsLogger.info.mock.calls)
+      expect(text).not.toContain('Private roadmap')
+      expect(text).not.toContain('private text')
+    })
+  })
+
+  describe('read window', () => {
+    const content = 'x'.repeat(30_000)
+    async function readWindow(extra: Record<string, unknown>, text = content) {
+      const [result] = (await searchLiveKnowledge.execute({ principal, input })).results
+      if (!result) throw new Error('Expected the search fixture to return a result')
+      mocks.read.mockResolvedValue({ ...document, content: text })
+      const read = await readLiveDocument.execute({
+        principal,
+        input: {
+          workspaceId: 'workspace',
+          documentId: result.documentId,
+          limit: 3,
+          resultSecretRegistry: new ResolvedSecretTraceRegistry([]),
+          ...extra,
+        },
+      })
+      const [chunk] = read.chunks
+      if (!chunk) throw new Error('Expected the read to return a window')
+      return {
+        length: chunk.content.length,
+        encoded: JSON.stringify(chunk.content).length - 2,
+        next: read.next,
+      }
+    }
+
+    it('returns a longer window to a scaling caller, whatever its chunk limit', async () => {
+      for (const limit of [1, 3, 8]) {
+        const { length, next } = await readWindow({ limit, scaledWindow: true })
+        expect(length).toBe(20_000)
+        expect(next).toEqual({ startChunkIndex: 0, startOffset: 20_000 })
+      }
+    })
+
+    it('continues a longer window from where the previous one ended', async () => {
+      const { length, next } = await readWindow({ scaledWindow: true, startOffset: 20_000 })
+      expect(length).toBe(10_000)
+      expect(next).toBeNull()
+    })
+
+    it('keeps a quote-heavy window within its size once JSON-encoded', async () => {
+      const { length, encoded, next } = await readWindow({ scaledWindow: true }, '"'.repeat(30_000))
+      expect(encoded).toBeLessThanOrEqual(20_000)
+      expect(length).toBeGreaterThanOrEqual(8_000)
+      expect(next).toEqual({ startChunkIndex: 0, startOffset: length })
+    })
+
+    it('keeps the standard window for a caller that does not scale', async () => {
+      expect((await readWindow({ limit: 8 })).length).toBe(8_000)
+    })
+  })
+  it('refuses a chunk index other than zero before reading the document from its provider', async () => {
+    const [result] = (await searchLiveKnowledge.execute({ principal, input })).results
+    if (!result) throw new Error('Expected the search fixture to return a result')
+    mocks.read.mockClear()
     await expect(
       readLiveDocument.execute({
         principal,
         input: {
           workspaceId: 'workspace',
-          documentId: encodeLiveReference({ ...reference, user: 'someone-else' }),
-          limit: 3,
+          documentId: result.documentId,
+          limit: 1,
+          startChunkIndex: 3,
           resultSecretRegistry: new ResolvedSecretTraceRegistry([]),
         },
       })
-    ).rejects.toThrow('Document not found')
-    expect(mocks.resolveAccount).not.toHaveBeenCalled()
+    ).rejects.toMatchObject({ message: expect.stringContaining('next.startOffset') })
+    expect(mocks.read).not.toHaveBeenCalled()
+  })
+  describe('live document IDs', () => {
+    const workspaceScope = resourceScopeKey(resourceScopeFromOwner({ workspaceId: 'workspace' }))
+    /** The earlier wire form, spelled out so these tests pin what older conversations hold. */
+    const legacyId = (fields: Record<string, string>) =>
+      `live:${Buffer.from(JSON.stringify({ v: 1, ...fields })).toString('base64url')}`
+    const readerOwner = liveReferenceOwner('reader', workspaceScope)
+    const fields = { account: 'account', provider: 'google_drive' as const, id: 'doc' }
+    const read = (documentId: string, extra: Record<string, unknown> = {}, as = principal) =>
+      readLiveDocument.execute({
+        principal: as,
+        input: {
+          workspaceId: 'workspace',
+          documentId,
+          limit: 3,
+          resultSecretRegistry: new ResolvedSecretTraceRegistry([]),
+          ...extra,
+        },
+      })
+
+    it('mints a compact ID naming no reader or scope that reads back', async () => {
+      const search = await searchLiveKnowledge.execute({ principal, input })
+      const [first] = search.results
+      if (!first) throw new Error('Expected a search result')
+      const { documentId } = first
+      expect(documentId).toBe(encodeLiveReference(fields, readerOwner))
+      expect(documentId).toMatch(/^live2:google_drive~account~doc~[0-9a-f]{6}$/)
+      const result = await read(documentId)
+      expect(result.documentId).toBe(documentId)
+      expect(result.chunks[0]?.content).toBe('Evidence')
+      expect(mocks.resolveAccount).toHaveBeenLastCalledWith(
+        expect.objectContaining({ workspaceId: 'workspace' }),
+        'reader',
+        'account',
+        expect.anything()
+      )
+    })
+    it("refuses another member's personal account through the reader's own account list", async () => {
+      mocks.resolveAccount.mockImplementation(async (_owner, _userId, accountId: string) => {
+        if (accountId !== 'account')
+          throw new NativeSearchError('reconnect', 'This search connection is no longer available.')
+        return { account, accessToken: 'secret' }
+      })
+      const theirs = encodeLiveReference({ ...fields, account: 'their-account' }, readerOwner)
+      await expect(read(theirs)).rejects.toMatchObject({ code: 'unauthorized' })
+      expect(mocks.resolveAccount).toHaveBeenCalledWith(
+        expect.anything(),
+        'reader',
+        'their-account',
+        expect.anything()
+      )
+      expect(mocks.read).not.toHaveBeenCalled()
+    })
+    it.each([
+      ['another member', 'other-reader', workspaceScope],
+      [
+        'another scope',
+        'reader',
+        resourceScopeKey(resourceScopeFromOwner({ workspaceId: 'other' })),
+      ],
+    ])(
+      'refuses an ID minted for %s as not found before resolving any account',
+      async (_case, user, scope) => {
+        const theirs = encodeLiveReference(fields, liveReferenceOwner(user, scope))
+        await expect(read(theirs)).rejects.toThrow('Document not found in this search scope')
+        expect(mocks.resolveAccount).not.toHaveBeenCalled()
+        expect(mocks.read).not.toHaveBeenCalled()
+      }
+    )
+    it.each([
+      ['a missing field', 'live2:google_drive~account'],
+      ['an unknown provider', 'live2:nowhere~account~doc'],
+      ['a broken escape', 'live2:google_drive~account~%E0%A4'],
+      ['too many fields', 'live2:google_drive~a~b~c~d~e~f~g~h'],
+      ['an unreadable earlier form', 'live:not-a-reference'],
+      ['no prefix', 'google_drive~account~doc'],
+    ])('asks the caller to search again for %s', async (_case, documentId) => {
+      await expect(read(documentId)).rejects.toThrow('Search again')
+      expect(mocks.resolveAccount).not.toHaveBeenCalled()
+    })
+    it('still reads an earlier-form ID minted for this reader and scope', async () => {
+      const result = await read(legacyId({ user: 'reader', scope: workspaceScope, ...fields }))
+      expect(result.chunks[0]?.content).toBe('Evidence')
+    })
+    it.each([
+      ['reader', { user: 'someone-else', scope: workspaceScope }],
+      ['scope', { user: 'reader', scope: 'workspace:elsewhere' }],
+    ])(
+      'rejects an earlier-form ID minted for another %s before token resolution',
+      async (_case, binding) => {
+        await expect(read(legacyId({ ...binding, ...fields }))).rejects.toThrow(
+          'Document not found'
+        )
+        expect(mocks.resolveAccount).not.toHaveBeenCalled()
+      }
+    )
+    it('matches a selected document across the earlier and current forms', async () => {
+      const current = encodeLiveReference(fields, readerOwner)
+      const earlier = legacyId({ user: 'reader', scope: workspaceScope, ...fields })
+      await expect(read(current, { filters: { documentIds: [earlier] } })).resolves.toMatchObject({
+        documentId: current,
+      })
+      await expect(read(earlier, { filters: { documentIds: [current] } })).resolves.toBeDefined()
+      expect(
+        matchesLiveFilters(document, current, 'google_drive', { documentIds: [earlier] })
+      ).toBe(true)
+      await expect(
+        read(current, {
+          filters: { documentIds: [encodeLiveReference({ ...fields, id: 'other' }, readerOwner)] },
+        })
+      ).rejects.toThrow('outside the selected search filters')
+    })
   })
   it('rejects a document moved out of scope while its content was being read', async () => {
     const search = await searchLiveKnowledge.execute({ principal, input })
@@ -1048,5 +1469,147 @@ describe('authorized live retrieval', () => {
         modifiedAfter: '2026-09-02T00:00:00Z',
       })
     ).toBe(false)
+  })
+
+  const accounts = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...account,
+      id: `account-${String(index).padStart(2, '0')}`,
+      displayName: `Drive ${String(index).padStart(2, '0')}`,
+    }))
+
+  it('reports each account beyond the search limit instead of omitting it', async () => {
+    mocks.accounts.mockResolvedValue(accounts(21))
+    const result = await searchLiveKnowledge.execute({ principal, input })
+    const statuses = result.live?.accounts ?? []
+    expect(statuses).toHaveLength(21)
+    expect(new Set(statuses.map(({ accountId }) => accountId)).size).toBe(21)
+    expect(statuses.at(-1)).toMatchObject({
+      accountId: 'account-20',
+      status: 'unavailable',
+      message: expect.stringContaining('Not searched'),
+    })
+    expect(result.retrieval.status).toBe('partial')
+  })
+
+  describe('latency', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+        const controller = new AbortController()
+        setTimeout(
+          () => controller.abort(new DOMException('deadline', 'TimeoutError')),
+          milliseconds
+        )
+        return controller.signal
+      })
+    })
+    afterEach(() => {
+      vi.mocked(AbortSignal.timeout).mockRestore()
+      vi.useRealTimers()
+    })
+
+    /** Settles after `ms` of fake time, like a provider round trip. */
+    const delayed = <T>(ms: number, value: T) =>
+      new Promise<T>((resolve) => setTimeout(() => resolve(value), ms))
+
+    it('searches every account at once while bounding concurrent account resolution', async () => {
+      mocks.accounts.mockResolvedValue(accounts(20))
+      let resolving = 0
+      let peak = 0
+      mocks.resolveAccount.mockImplementation(async () => {
+        peak = Math.max(peak, ++resolving)
+        await delayed(50, undefined)
+        resolving--
+        return { account, accessToken: 'secret' }
+      })
+      mocks.search.mockImplementation(() => delayed(3000, { documents: [document] }))
+      let result: Awaited<ReturnType<typeof searchLiveKnowledge.execute>> | undefined
+      const pending = searchLiveKnowledge.execute({ principal, input }).then((value) => {
+        result = value
+      })
+      await vi.advanceTimersByTimeAsync(3500)
+      expect(result?.live?.accounts.map(({ status }) => status)).toEqual(
+        Array.from({ length: 20 }, () => 'ok')
+      )
+      expect(peak).toBeLessThanOrEqual(6)
+      await pending
+    })
+
+    it('times an account out at its deadline when its session never opens', async () => {
+      mocks.service.mockReturnValue(new Promise(() => {}))
+      let result: Awaited<ReturnType<typeof searchLiveKnowledge.execute>> | undefined
+      void searchLiveKnowledge.execute({ principal, input }).then((value) => {
+        result = value
+      })
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(result?.live?.accounts[0]?.status).toBe('timeout')
+      expect(mocks.search).not.toHaveBeenCalled()
+    })
+
+    it('gives each account its own deadline from its slot, and skips one the search left no time', async () => {
+      mocks.accounts.mockResolvedValue(accounts(13))
+      mocks.resolveAccount.mockImplementation(() =>
+        delayed(9500, { account, accessToken: 'secret' })
+      )
+      mocks.search.mockImplementation(async (_provider, _client, search) => {
+        search.signal?.throwIfAborted()
+        return { documents: [document] }
+      })
+      const pending = withSearchDiagnostics({ surface: 'copilot' }, () =>
+        searchLiveKnowledge.execute({ principal, input })
+      )
+      await vi.advanceTimersByTimeAsync(20_000)
+      const statuses = (await pending).live?.accounts ?? []
+      /** The second wave waits 9.5s for a slot, then still has its full account deadline. */
+      expect(statuses.slice(0, 12).map(({ status }) => status)).toEqual(
+        Array.from({ length: 12 }, () => 'ok')
+      )
+      expect(statuses[12]).toMatchObject({
+        accountId: 'account-12',
+        status: 'timeout',
+        message: expect.stringContaining('Not searched before the search deadline'),
+      })
+      expect(mocks.resolveAccount).toHaveBeenCalledTimes(12)
+      const skipped = diagnosticsLogger.info.mock.calls.find(
+        ([message, fields]) =>
+          message === 'Live search provider completed' && fields?.accountIndex === 12
+      )
+      expect(skipped?.[1]?.results).toEqual([
+        expect.objectContaining({ status: 'timeout', failure: { reason: 'not_started' } }),
+      ])
+    })
+
+    it('frees the slot of a session that never opens, so an account waiting on it still searches', async () => {
+      mocks.accounts.mockResolvedValue(accounts(7))
+      for (let index = 0; index < 6; index++)
+        mocks.service.mockReturnValueOnce(new Promise(() => {}))
+      let result: Awaited<ReturnType<typeof searchLiveKnowledge.execute>> | undefined
+      void searchLiveKnowledge.execute({ principal, input }).then((value) => {
+        result = value
+      })
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(result?.live?.accounts.map(({ status }) => status)).toEqual([
+        ...Array.from({ length: 6 }, () => 'timeout'),
+        'ok',
+      ])
+    })
+
+    it('closes a session that opens after its account stopped waiting for it', async () => {
+      mocks.accounts.mockResolvedValue([
+        { ...account, provider: 'coda', providerId: 'mcp:coda', type: 'managed_mcp' },
+      ])
+      const opening = createDeferred<undefined>()
+      mocks.service.mockReturnValueOnce(opening.promise)
+      let result: Awaited<ReturnType<typeof searchLiveKnowledge.execute>> | undefined
+      void searchLiveKnowledge.execute({ principal, input }).then((value) => {
+        result = value
+      })
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(result?.live?.accounts[0]?.status).toBe('timeout')
+      expect(mocks.mcpClose).not.toHaveBeenCalled()
+      opening.resolve(undefined)
+      await vi.waitFor(() => expect(mocks.mcpClose).toHaveBeenCalledOnce())
+    })
   })
 })

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { generateId } from '@sim/utils/id'
 import {
   isServer,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -28,6 +29,7 @@ import {
   type InviteOrganizationAccountPeopleBody,
   inviteOrganizationAccountPeopleContract,
   listOrganizationAccountPeopleContract,
+  listPersonalOrganizationAccountsContract,
   type OrganizationAccountPeopleQuery,
   type RemoveOrganizationAccountMcpProviderParams,
   type ResendOrganizationAccountInvitationQuery,
@@ -45,13 +47,19 @@ import {
 import { connectCredentialGroupInPopup } from '@/lib/credential-groups/oauth-popup'
 import { isDesktopApp } from '@/lib/desktop'
 import { connectDesktopSource } from '@/lib/desktop/source-connect'
+import { assistantActionKeys } from '@/hooks/queries/assistant-actions'
 import { personalCredentialKeys } from '@/hooks/queries/personal-credentials'
+import { personalSearchIntegrationKeys } from '@/hooks/queries/personal-search-integrations'
+import { knowledgeKeys } from '@/hooks/queries/utils/knowledge-keys'
 import { mcpKeys } from '@/hooks/queries/utils/mcp-keys'
+import {
+  ORGANIZATION_ACCOUNTS_STALE_TIME,
+  organizationAccountsKeys,
+} from '@/hooks/queries/utils/organization-accounts-keys'
 import { resetOrganizationSearchAccess } from '@/hooks/queries/utils/reset-organization-search-access'
+import { searchSourceKeys } from '@/hooks/queries/utils/search-source-keys'
 import { invalidateSelectorQueries } from '@/hooks/queries/utils/selector-keys'
 import { slackSearchKeys } from '@/hooks/queries/utils/slack-search-keys'
-
-export const ORGANIZATION_ACCOUNTS_STALE_TIME = 30_000
 
 function useAccountConnectionMutation<Variables>(
   requestFor: (
@@ -97,7 +105,7 @@ function useAccountConnectionMutation<Variables>(
         )
       }
     },
-    onSettled: () => refreshAccounts(client),
+    onSettled: () => refreshConnectedAccounts(client),
   })
 }
 
@@ -108,53 +116,58 @@ export function useReconnectPersonalOrganizationAccount() {
   }))
 }
 
-/** Disconnects an owned grant; indexing and source setup do not gate this operation. */
-export function useDisconnectPersonalOrganizationAccount(organizationId: string) {
+/**
+ * The accounts the viewer connected for any organization, including ones they
+ * have since left — the only place a former member can still see their grants.
+ */
+export function usePersonalOrganizationAccounts() {
+  return useInfiniteQuery({
+    queryKey: organizationAccountsKeys.personal(),
+    staleTime: ORGANIZATION_ACCOUNTS_STALE_TIME,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ signal, pageParam }) =>
+      requestJson(listPersonalOrganizationAccountsContract, {
+        query: { cursor: pageParam },
+        signal,
+      }),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  })
+}
+
+interface DisconnectPersonalOrganizationAccountVariables {
+  credentialId: string
+  organizationId: string
+}
+
+/** Disconnects an owned grant; indexing, source setup, and membership do not gate this operation. */
+export function useDisconnectPersonalOrganizationAccount() {
   const queryClient = useQueryClient()
   const router = useRouter()
   return useMutation({
-    mutationFn: (credentialId: string) =>
+    mutationFn: ({ credentialId }: DisconnectPersonalOrganizationAccountVariables) =>
       requestJson(disconnectPersonalOrganizationAccountContract, {
         params: { credentialId },
       }),
-    onSuccess: async () => {
+    onSuccess: async (_data, { organizationId }) => {
       await Promise.all([
         resetOrganizationSearchAccess(queryClient, organizationId),
         queryClient.invalidateQueries({ queryKey: personalCredentialKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: personalSearchIntegrationKeys.lists() }),
         queryClient.invalidateQueries({ queryKey: mcpKeys.managedCatalog() }),
         invalidateSelectorQueries(queryClient),
         queryClient.invalidateQueries({
           queryKey: organizationAccountsKeys.detail(organizationId),
         }),
+        queryClient.invalidateQueries({ queryKey: organizationAccountsKeys.personal() }),
       ])
       router.refresh()
     },
   })
 }
 
-export const organizationAccountsKeys = {
-  all: ['organization-accounts'] as const,
-  connection: () => [...organizationAccountsKeys.all, 'connection'] as const,
-  workspaces: () => [...organizationAccountsKeys.all, 'workspace'] as const,
-  workspace: (workspaceId?: string) =>
-    [...organizationAccountsKeys.workspaces(), workspaceId ?? ''] as const,
-  access: (id?: string) => [...organizationAccountsKeys.detail(id), 'access'] as const,
-  people: (id?: string) => [...organizationAccountsKeys.detail(id), 'people'] as const,
-  peopleList: (id: string, search?: string, optionId?: string) =>
-    [
-      ...organizationAccountsKeys.people(id),
-      { search: search ?? '', optionId: optionId ?? '' },
-    ] as const,
-  databricks: (id?: string) => [...organizationAccountsKeys.detail(id), 'databricks'] as const,
-  details: () => [...organizationAccountsKeys.all, 'detail'] as const,
-  detail: (organizationId?: string) =>
-    [...organizationAccountsKeys.details(), organizationId ?? ''] as const,
-}
-
-export function useOrganizationAccounts(organizationId?: string) {
-  return useQuery({
+function organizationAccountsQueryOptions(organizationId?: string) {
+  return queryOptions({
     queryKey: organizationAccountsKeys.detail(organizationId),
-    enabled: Boolean(organizationId),
     staleTime: ORGANIZATION_ACCOUNTS_STALE_TIME,
     queryFn: ({ signal }) => {
       if (!organizationId) throw new Error('Organization is required')
@@ -163,6 +176,13 @@ export function useOrganizationAccounts(organizationId?: string) {
         signal,
       })
     },
+  })
+}
+
+export function useOrganizationAccounts(organizationId?: string) {
+  return useQuery({
+    ...organizationAccountsQueryOptions(organizationId),
+    enabled: Boolean(organizationId),
   })
 }
 
@@ -246,10 +266,15 @@ export function useUpdateOrganizationAccounts() {
   })
 }
 
-async function refreshAccounts(client: ReturnType<typeof useQueryClient>) {
+/** Everything a newly connected account changes, including what Search can now reach. */
+export async function refreshConnectedAccounts(client: ReturnType<typeof useQueryClient>) {
   await Promise.all([
     client.invalidateQueries({ queryKey: organizationAccountsKeys.all }),
+    client.invalidateQueries({ queryKey: assistantActionKeys.permissions() }),
     client.invalidateQueries({ queryKey: personalCredentialKeys.lists() }),
+    client.invalidateQueries({ queryKey: personalSearchIntegrationKeys.lists() }),
+    client.invalidateQueries({ queryKey: searchSourceKeys.lists() }),
+    client.invalidateQueries({ queryKey: knowledgeKeys.searches() }),
     client.invalidateQueries({ queryKey: mcpKeys.managedCatalog() }),
     invalidateSelectorQueries(client),
   ])

@@ -5,9 +5,12 @@ import { createContext, type ReactNode, useContext } from 'react'
 export interface WorkspaceFeatureFlags {
   dashboards: boolean
   'workflow-tests': boolean
+  'workflow-code': boolean
   changelog: boolean
   'mothership-model-selector': boolean
   'mothership-plan-mode': boolean
+  'mothership-memory-spaces'?: boolean
+  projects?: boolean
 }
 
 const FeatureFlagsContext = createContext<WorkspaceFeatureFlags | null>(null)
@@ -26,5 +29,5 @@ export function FeatureFlagsProvider({ children, flags }: FeatureFlagsProviderPr
 export function useFeatureFlag(name: keyof WorkspaceFeatureFlags): boolean {
   const flags = useContext(FeatureFlagsContext)
   if (!flags) throw new Error('useFeatureFlag must be used within FeatureFlagsProvider')
-  return flags[name]
+  return flags[name] ?? false
 }

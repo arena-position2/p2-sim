@@ -9,6 +9,12 @@ import {
 import { SettingsSectionProvider } from '@/components/settings/settings-panel'
 import { useOrganizationContext } from '@/app/o/[organizationId]/providers/organization-provider'
 
+const KnowledgeGraphs = dynamic(() =>
+  import('@/app/o/[organizationId]/settings/components/knowledge-graphs').then(
+    (m) => m.KnowledgeGraphs
+  )
+)
+
 const OrganizationRecentlyDeleted = dynamic(() =>
   import('@/app/o/[organizationId]/settings/components/organization-recently-deleted').then(
     (m) => m.OrganizationRecentlyDeleted
@@ -70,11 +76,6 @@ const OrganizationSecuritySettings = dynamic(() =>
 const UsageMonitoring = dynamic(() =>
   import('@/ee/organization-usage/components/usage-monitoring').then((m) => m.UsageMonitoring)
 )
-const WhitelabelingSettings = dynamic(() =>
-  import('@/ee/whitelabeling/components/whitelabeling-settings').then(
-    (m) => m.WhitelabelingSettings
-  )
-)
 
 interface OrganizationSettingsProps {
   section: OrganizationSettingsSection
@@ -90,6 +91,7 @@ export function OrganizationSettings({ section }: OrganizationSettingsProps) {
       {section === 'recently-deleted' && (
         <OrganizationRecentlyDeleted key={organizationId} organizationId={organizationId} />
       )}
+      {section === 'knowledge-graphs' && <KnowledgeGraphs organizationId={organizationId} />}
       {section === 'integrations' && <OrganizationIntegrationsSettings />}
       {section === 'connected-accounts' && (
         <OrganizationConnectedAccounts organizationId={organizationId} />
@@ -129,7 +131,6 @@ export function OrganizationSettings({ section }: OrganizationSettingsProps) {
       {section === 'security' && <OrganizationSecuritySettings organizationId={organizationId} />}
       {section === 'data-retention' && <DataRetentionSettings organizationId={organizationId} />}
       {section === 'data-drains' && <DataDrainsSettings organizationId={organizationId} />}
-      {section === 'whitelabeling' && <WhitelabelingSettings organizationId={organizationId} />}
     </SettingsSectionProvider>
   )
 }

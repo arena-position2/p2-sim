@@ -1,31 +1,46 @@
 ---
 title: Google Vault
 description: Search, export, and manage matters, holds, exports, and saved queries in Vault
+integration:
+  type: "google_vault"
+  color: "#E8F0FE"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="google_vault"
-  color="#E8F0FE"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Google Vault](https://workspace.google.com/products/vault/) in Sim to manage matters, holds, exports, and saved queries. Workflows can create and update matters, manage held accounts and collaborators, start exports, and download exported files.
 {/* MANUAL-CONTENT-END */}
 
+## OAuth scopes [#oauth-scopes]
 
-## Usage Instructions
+Sim requests these scopes when someone connects a Google Vault account. For a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations and OAuth](/platform/self-hosting/integrations-oauth) for setup.
+
+| Setting | Value |
+| ------- | ----- |
+| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-vault` |
+| Environment variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+
+| Scope | Description |
+| ----- | ----------- |
+| `https://www.googleapis.com/auth/userinfo.email` | View email address |
+| `https://www.googleapis.com/auth/userinfo.profile` | View basic profile info |
+| `https://www.googleapis.com/auth/ediscovery` | Manage Google Vault matters, holds, and exports |
+| `https://www.googleapis.com/auth/ediscovery.readonly` | View Google Vault matters, holds, and saved queries |
+| `https://www.googleapis.com/auth/devstorage.read_only` | Read files from Google Cloud Storage |
+
+## Use the block [#usage-instructions]
 
 Connect Google Vault to manage the full matter lifecycle, create and manage holds and exports, and save reusable search queries for eDiscovery and compliance.
-
-
 
 ## Actions
 
 ### Vault Create Export
 
 Create an export in a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -39,16 +54,23 @@ Create an export in a matter
 | `startTime` | string | No | Start time for date filtering \(ISO 8601 format, e.g., "2024-01-01T00:00:00Z"\) |
 | `endTime` | string | No | End time for date filtering \(ISO 8601 format, e.g., "2024-12-31T23:59:59Z"\) |
 | `terms` | string | No | Search query terms to filter exported content \(e.g., "from:sender@example.com subject:invoice"\) |
+| `includeSharedDrives` | boolean | No | Set to true to include files in shared drives \(DRIVE corpus only\) |
+| `exportFormat` | string | No | File format for exported messages: MBOX or PST \(MAIL, GROUPS, HANGOUTS_CHAT, and VOICE corpus; ignored for DRIVE\) |
+| `dataScope` | string | No | Data to search: ALL_DATA \(default\), HELD_DATA \(only data on hold\), or UNPROCESSED_DATA \(MAIL and GROUPS only\) |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `export` | json | Created export object |
+| `export` | json | Created export object \(id, matterId, name, status, createTime, query, exportOptions, requester, stats, cloudStorageSink once completed\) |
+
+</ReferenceDetails>
 
 ### Vault List Exports
 
 List exports for a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -56,20 +78,24 @@ List exports for a matter
 | --------- | ---- | -------- | ----------- |
 | `matterId` | string | Yes | The matter ID \(e.g., "12345678901234567890"\) |
 | `pageSize` | number | No | Number of exports to return per page |
-| `pageToken` | string | No | Token for pagination |
+| `pageToken` | string | No | Token for pagination \(nextPageToken from a previous response\) |
 | `exportId` | string | No | Optional export ID to fetch a specific export \(e.g., "exportId123456"\) |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `exports` | json | Array of export objects |
-| `export` | json | Single export object \(when exportId is provided\) |
+| `exports` | json | Array of export objects \(id, name, status, createTime, query, exportOptions, requester, stats, cloudStorageSink.files with bucketName/objectName/size/md5Hash\) |
+| `export` | json | Single export object \(when exportId is provided\), with the same fields as each exports entry |
 | `nextPageToken` | string | Token for fetching next page of results |
+
+</ReferenceDetails>
 
 ### Vault Delete Export
 
 Delete an export from a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -84,9 +110,13 @@ Delete an export from a matter
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the export was deleted |
 
+</ReferenceDetails>
+
 ### Vault Download Export File
 
 Download a single file from a Google Vault export (GCS object)
+
+<ReferenceDetails>
 
 #### Input
 
@@ -103,9 +133,13 @@ Download a single file from a Google Vault export (GCS object)
 | --------- | ---- | ----------- |
 | `file` | file | Downloaded Vault export file stored in execution files |
 
+</ReferenceDetails>
+
 ### Vault Create Hold
 
 Create a hold in a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -127,9 +161,13 @@ Create a hold in a matter
 | --------- | ---- | ----------- |
 | `hold` | json | Created hold object |
 
+</ReferenceDetails>
+
 ### Vault List Holds
 
 List holds for a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -137,20 +175,24 @@ List holds for a matter
 | --------- | ---- | -------- | ----------- |
 | `matterId` | string | Yes | The matter ID \(e.g., "12345678901234567890"\) |
 | `pageSize` | number | No | Number of holds to return per page |
-| `pageToken` | string | No | Token for pagination |
+| `pageToken` | string | No | Token for pagination \(nextPageToken from a previous response\) |
 | `holdId` | string | No | Optional hold ID to fetch a specific hold \(e.g., "holdId123456"\) |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `holds` | json | Array of hold objects |
+| `holds` | json | Array of hold objects \(holdId, name, corpus, updateTime, query, accounts with accountId/email/firstName/lastName/holdTime, or orgUnit\) |
 | `hold` | json | Single hold object \(when holdId is provided\) |
 | `nextPageToken` | string | Token for fetching next page of results |
+
+</ReferenceDetails>
 
 ### Vault Update Hold
 
 Replace the name, query, and scope of an existing hold. This is a full-resource update: fetch the current hold first (Vault List Holds) and resupply every field you want to keep — any field left blank is cleared, not left unchanged.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -173,9 +215,13 @@ Replace the name, query, and scope of an existing hold. This is a full-resource 
 | --------- | ---- | ----------- |
 | `hold` | json | Updated hold object |
 
+</ReferenceDetails>
+
 ### Vault Delete Hold
 
 Delete a hold and release its covered accounts
+
+<ReferenceDetails>
 
 #### Input
 
@@ -190,9 +236,13 @@ Delete a hold and release its covered accounts
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the hold was deleted |
 
+</ReferenceDetails>
+
 ### Vault Add Held Accounts
 
 Add accounts to an existing hold
+
+<ReferenceDetails>
 
 #### Input
 
@@ -210,9 +260,13 @@ Add accounts to an existing hold
 |   ↳ `account` | json | Held account \(accountId, email\) |
 |   ↳ `status` | json | Status \(code, message\) if the add failed |
 
+</ReferenceDetails>
+
 ### Vault Remove Held Accounts
 
 Remove accounts from an existing hold
+
+<ReferenceDetails>
 
 #### Input
 
@@ -228,9 +282,13 @@ Remove accounts from an existing hold
 | --------- | ---- | ----------- |
 | `statuses` | array | Per-account removal status, in request order |
 
+</ReferenceDetails>
+
 ### Vault Create Matter
 
 Create a new matter in Google Vault
+
+<ReferenceDetails>
 
 #### Input
 
@@ -245,29 +303,39 @@ Create a new matter in Google Vault
 | --------- | ---- | ----------- |
 | `matter` | json | Created matter object |
 
+</ReferenceDetails>
+
 ### Vault List Matters
 
 List matters, or get a specific matter if matterId is provided
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `pageSize` | number | No | Number of matters to return per page |
-| `pageToken` | string | No | Token for pagination |
+| `pageToken` | string | No | Token for pagination \(nextPageToken from a previous response\) |
 | `matterId` | string | No | Optional matter ID to fetch a specific matter \(e.g., "12345678901234567890"\) |
+| `view` | string | No | Amount of detail to return: BASIC \(ID, name, description, state; the default\) or FULL \(also includes matterPermissions, the owners and collaborators\) |
+| `state` | string | No | Only list matters in this state: OPEN, CLOSED, or DELETED \(default lists all states; ignored when matterId is provided\) |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `matters` | json | Array of matter objects |
-| `matter` | json | Single matter object \(when matterId is provided\) |
+| `matters` | json | Array of matter objects \(matterId, name, description, state; matterPermissions when view is FULL\) |
+| `matter` | json | Single matter object \(when matterId is provided\): matterId, name, description, state; matterPermissions when view is FULL |
 | `nextPageToken` | string | Token for fetching next page of results |
+
+</ReferenceDetails>
 
 ### Vault Update Matter
 
 Update the name and/or description of a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -283,9 +351,13 @@ Update the name and/or description of a matter
 | --------- | ---- | ----------- |
 | `matter` | json | Updated matter object |
 
+</ReferenceDetails>
+
 ### Vault Close Matter
 
 Close a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -299,9 +371,13 @@ Close a matter
 | --------- | ---- | ----------- |
 | `matter` | json | Closed matter object |
 
+</ReferenceDetails>
+
 ### Vault Reopen Matter
 
 Reopen a closed matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -315,9 +391,13 @@ Reopen a closed matter
 | --------- | ---- | ----------- |
 | `matter` | json | Reopened matter object |
 
+</ReferenceDetails>
+
 ### Vault Delete Matter
 
 Permanently delete a matter (must be closed first)
+
+<ReferenceDetails>
 
 #### Input
 
@@ -331,9 +411,13 @@ Permanently delete a matter (must be closed first)
 | --------- | ---- | ----------- |
 | `matter` | json | Deleted matter object |
 
+</ReferenceDetails>
+
 ### Vault Undelete Matter
 
 Restore a deleted matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -347,9 +431,13 @@ Restore a deleted matter
 | --------- | ---- | ----------- |
 | `matter` | json | Restored matter object |
 
+</ReferenceDetails>
+
 ### Vault Add Matter Collaborator
 
 Add a collaborator (or transfer ownership) to a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -367,9 +455,13 @@ Add a collaborator (or transfer ownership) to a matter
 | --------- | ---- | ----------- |
 | `permission` | json | Created matter permission \(accountId, role\) |
 
+</ReferenceDetails>
+
 ### Vault Remove Matter Collaborator
 
 Remove a collaborator from a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -384,9 +476,13 @@ Remove a collaborator from a matter
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the collaborator was removed |
 
+</ReferenceDetails>
+
 ### Vault Create Saved Query
 
 Save a reusable search query in a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -400,6 +496,8 @@ Save a reusable search query in a matter
 | `startTime` | string | No | Start time for date filtering \(ISO 8601 format, e.g., "2024-01-01T00:00:00Z"\) |
 | `endTime` | string | No | End time for date filtering \(ISO 8601 format, e.g., "2024-12-31T23:59:59Z"\) |
 | `terms` | string | No | Search query terms \(e.g., "from:sender@example.com subject:invoice"\) |
+| `includeSharedDrives` | boolean | No | Set to true to include files in shared drives \(DRIVE corpus only\) |
+| `dataScope` | string | No | Data to search: ALL_DATA \(default\), HELD_DATA \(only data on hold\), or UNPROCESSED_DATA \(MAIL and GROUPS only\) |
 
 #### Output
 
@@ -407,9 +505,13 @@ Save a reusable search query in a matter
 | --------- | ---- | ----------- |
 | `savedQuery` | json | Created saved query object |
 
+</ReferenceDetails>
+
 ### Vault List Saved Queries
 
 List saved queries in a matter, or get a specific one if savedQueryId is provided
+
+<ReferenceDetails>
 
 #### Input
 
@@ -428,9 +530,13 @@ List saved queries in a matter, or get a specific one if savedQueryId is provide
 | `savedQuery` | json | Single saved query object \(when savedQueryId is provided\) |
 | `nextPageToken` | string | Token for fetching next page of results |
 
+</ReferenceDetails>
+
 ### Vault Delete Saved Query
 
 Delete a saved query from a matter
+
+<ReferenceDetails>
 
 #### Input
 
@@ -445,21 +551,6 @@ Delete a saved query from a matter
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the saved query was deleted |
 
-## OAuth Scopes
-
-Sim requests these scopes when someone connects a Google Vault account. On a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations & OAuth](/platform/self-hosting/integrations-oauth) for the full setup.
-
-| Setting | Value |
-| ------- | ----- |
-| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-vault` |
-| Environment variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-
-| Scope | Description |
-| ----- | ----------- |
-| `https://www.googleapis.com/auth/userinfo.email` | View email address |
-| `https://www.googleapis.com/auth/userinfo.profile` | View basic profile info |
-| `https://www.googleapis.com/auth/ediscovery` | Manage Google Vault matters, holds, and exports |
-| `https://www.googleapis.com/auth/ediscovery.readonly` | View Google Vault matters, holds, and saved queries |
-| `https://www.googleapis.com/auth/devstorage.read_only` | Read files from Google Cloud Storage |
+</ReferenceDetails>
 
 

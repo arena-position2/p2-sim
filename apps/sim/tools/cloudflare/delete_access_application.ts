@@ -3,7 +3,9 @@ import type {
   CloudflareDeletedIdResponse,
 } from '@/tools/cloudflare/types'
 import { cloudflareErrorMessage, cloudflareHeaders } from '@/tools/cloudflare/utils'
+import { CLOUDFLARE_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const deleteAccessApplicationTool: ToolConfig<
   CloudflareDeleteAccessApplicationParams,
@@ -14,6 +16,7 @@ export const deleteAccessApplicationTool: ToolConfig<
   description:
     'Permanently deletes a Cloudflare Access (Zero Trust) application and every policy attached to it. The hostname it protected is immediately left without an Access identity check, so anyone who can reach it can reach the origin. This cannot be undone. Requires an API token with Account Access: Apps and Policies Edit.',
   version: '1.0.0',
+  oauth: CLOUDFLARE_CREDENTIAL_OAUTH,
 
   params: {
     accountId: {
@@ -38,7 +41,7 @@ export const deleteAccessApplicationTool: ToolConfig<
 
   request: {
     url: (params) =>
-      `https://api.cloudflare.com/client/v4/accounts/${params.accountId.trim()}/access/apps/${params.appId.trim()}`,
+      `https://api.cloudflare.com/client/v4/accounts/${safeUrlPathSegment(params.accountId, 'accountId')}/access/apps/${safeUrlPathSegment(params.appId, 'appId')}`,
     method: 'DELETE',
     headers: (params) => cloudflareHeaders(params.apiKey),
   },
@@ -46,7 +49,7 @@ export const deleteAccessApplicationTool: ToolConfig<
   transformResponse: async (response: Response) => {
     const data = await response.json()
 
-    if (!data.success) {
+    if (!response.ok || data.success !== true) {
       return {
         success: false,
         output: { id: '' },

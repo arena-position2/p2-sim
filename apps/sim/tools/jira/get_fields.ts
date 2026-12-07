@@ -1,3 +1,4 @@
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import type { JiraGetFieldsParams, JiraGetFieldsResponse } from '@/tools/jira/types'
 import { TIMESTAMP_OUTPUT } from '@/tools/jira/types'
 import { getJiraCloudId, parseAtlassianErrorMessage } from '@/tools/jira/utils'
@@ -9,6 +10,7 @@ function buildFieldsUrl(cloudId: string): string {
 
 export const jiraGetFieldsTool: ToolConfig<JiraGetFieldsParams, JiraGetFieldsResponse> = {
   id: 'jira_get_fields',
+  assistant: { effect: 'read', version: 1 },
   name: 'Jira Get Fields',
   description:
     'Get all system and custom fields defined in the Jira instance. Useful for discovering custom field IDs (e.g., customfield_10001) to use when writing or updating issues.',
@@ -57,7 +59,7 @@ export const jiraGetFieldsTool: ToolConfig<JiraGetFieldsParams, JiraGetFieldsRes
 
   transformResponse: async (response: Response, params?: JiraGetFieldsParams) => {
     const fetchFields = async (cloudId: string) => {
-      const fieldsResponse = await fetch(buildFieldsUrl(cloudId), {
+      const fieldsResponse = await outboundFetch(buildFieldsUrl(cloudId), {
         method: 'GET',
         headers: {
           Accept: 'application/json',

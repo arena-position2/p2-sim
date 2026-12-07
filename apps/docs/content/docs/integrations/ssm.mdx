@@ -1,35 +1,31 @@
 ---
 title: AWS Systems Manager
 description: Run commands, manage parameters, and audit managed nodes
+integration:
+  type: "ssm_v2"
+  color: "#E7157B"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="ssm"
-  color="#E7157B"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-Use [AWS Systems Manager](https://aws.amazon.com/systems-manager/) to run commands on managed nodes, read and write Parameter Store values, inspect inventory and compliance, and manage Automation runbooks.
+Use [AWS Systems Manager](https://aws.amazon.com/systems-manager/) to run commands on managed nodes, read and write Parameter Store values, inspect inventory and compliance, and manage Automation runbooks. Connect with a saved [AWS credential](/integrations/aws-credentials).
 
 The following notes explain how secret values appear in workflow inputs, outputs, and run logs.
 
 Parameter Store decryption is opt-in: `Get Parameter`, `Get Parameters`, and `Get Parameters By Path` leave `WithDecryption` off unless you explicitly enable it, so a SecureString stays encrypted by default.
 
-Be precise about what that protects, because it is narrower than it looks. The value you supply to `Put Parameter` is masked in the editor and is never echoed back in the operation's result, and Sim never puts a parameter value into an error message. It is **not** kept out of the run log: block inputs are recorded, and a value typed directly into the field is recorded verbatim. Referencing an environment variable instead — `{{MY_SECRET}}` — keeps the literal out of the log, because references are restored to their placeholder before the log is written.
+The value you supply to `Put Parameter` is masked in the editor and is never echoed back in the operation's result, and Sim never puts a parameter value into an error message. It is **not** kept out of the run log: block inputs are recorded, and a value typed directly into the field is recorded verbatim. Referencing an environment variable instead — `{{MY_SECRET}}` — keeps the literal out of the log, because references are restored to their placeholder before the log is written.
 
 Reads are exposed the same way. Once you enable decryption the plaintext is ordinary block output: it flows to downstream blocks as intended, and it is written to the run log and the execution trace like any other output.
 
-So enable decryption only on the steps that genuinely need the plaintext, prefer environment-variable references over typed literals when writing, and treat the run logs of any workflow that touches SecureString values as secret material.
+Enable decryption only on the steps that need the plaintext, prefer environment-variable references over typed literals when writing, and treat the run logs of any workflow that touches SecureString values as secret material.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate AWS Systems Manager into your workflow. Run commands on managed nodes, read and write Parameter Store values, inspect node inventory and patch compliance, and drive Automation runbooks.
-
-
+Run commands on managed nodes, read and write Parameter Store values, inspect node inventory and patch compliance, and drive Automation runbooks.
 
 ## Actions
 
@@ -37,13 +33,13 @@ Integrate AWS Systems Manager into your workflow. Run commands on managed nodes,
 
 Run an SSM document on managed nodes with AWS Systems Manager Run Command
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `documentName` | string | Yes | Name of the SSM document to run \(e.g., AWS-RunShellScript\) |
 | `instanceIds` | json | No | Managed node IDs to target, as an array of strings \(e.g., \["i-0123456789abcdef0"\]\). Provide instanceIds or targets |
 | `targets` | json | No | Tag or resource-group targets, as an array of \{Key, Values\} objects. Provide instanceIds or targets |
@@ -83,17 +79,19 @@ Run an SSM document on managed nodes with AWS Systems Manager Run Command
 | `outputS3Region` | string | S3 region reported for command output |
 | `serviceRole` | string | IAM service role used for notifications |
 
+</ReferenceDetails>
+
 ### SSM List Commands
 
 List Run Command executions in an AWS account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `commandId` | string | No | Return only the command with this ID |
 | `instanceId` | string | No | Return only commands sent to this managed node |
 | `filters` | json | No | Filters, as an array of \{key, value\} objects. Valid keys: InvokedAfter, InvokedBefore, Status, ExecutionStage, DocumentName |
@@ -108,17 +106,19 @@ List Run Command executions in an AWS account
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of commands returned |
 
+</ReferenceDetails>
+
 ### SSM List Command Invocations
 
 List the per-node invocations of Run Command executions
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `commandId` | string | No | Return only invocations of this command |
 | `instanceId` | string | No | Return only invocations on this managed node |
 | `filters` | json | No | Filters, as an array of \{key, value\} objects. Valid keys: InvokedAfter, InvokedBefore, Status, DocumentName |
@@ -134,17 +134,19 @@ List the per-node invocations of Run Command executions
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of invocations returned |
 
+</ReferenceDetails>
+
 ### SSM Get Command Invocation
 
 Read the output and status of a Run Command execution on one managed node
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `commandId` | string | Yes | ID of the command, as returned by ssm_send_command |
 | `instanceId` | string | Yes | Managed node the command ran on \(e.g., i-0123456789abcdef0\) |
 | `pluginName` | string | No | Name of the document plugin to read output for; required for documents with more than one plugin |
@@ -170,17 +172,19 @@ Read the output and status of a Run Command execution on one managed node
 | `standardErrorContent` | string | First 8000 characters of stderr; longer output is available at standardErrorUrl |
 | `standardErrorUrl` | string | S3 URL of the full stderr, if S3 output was configured |
 
+</ReferenceDetails>
+
 ### SSM Cancel Command
 
 Cancel an in-flight Run Command execution
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `commandId` | string | Yes | ID of the command to cancel, as returned by ssm_send_command |
 | `instanceIds` | array | No | Managed node IDs to cancel on \(e.g., \["i-0123456789abcdef0"\]\); omit to cancel on every targeted node |
 
@@ -191,17 +195,19 @@ Cancel an in-flight Run Command execution
 | `message` | string | Operation status message |
 | `commandId` | string | ID of the command that was cancelled |
 
+</ReferenceDetails>
+
 ### SSM Get Parameter
 
 Read one parameter from AWS Systems Manager Parameter Store
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `name` | string | Yes | Name of the parameter, optionally with a :version or :label suffix |
 | `withDecryption` | boolean | No | Return the decrypted value of a SecureString parameter; ignored for String and StringList parameters |
 
@@ -219,17 +225,19 @@ Read one parameter from AWS Systems Manager Parameter Store
 | `arn` | string | ARN of the parameter |
 | `dataType` | string | Data type of the parameter \(text, aws:ec2:image, or aws:ssm:integration\) |
 
+</ReferenceDetails>
+
 ### SSM Get Parameters
 
 Read up to ten parameters from AWS Systems Manager Parameter Store by name
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `names` | json | Yes | Parameter names to read, as an array of at most 10 strings |
 | `withDecryption` | boolean | No | Return decrypted values for SecureString parameters; ignored for String and StringList parameters |
 
@@ -241,17 +249,19 @@ Read up to ten parameters from AWS Systems Manager Parameter Store by name
 | `invalidParameters` | array | Names that could not be read because they do not exist or are malformed |
 | `count` | number | Number of parameters returned |
 
+</ReferenceDetails>
+
 ### SSM Get Parameters By Path
 
 Read parameters under a Parameter Store hierarchy path
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `path` | string | Yes | Hierarchy path to read, starting with a slash \(e.g., /prod/app\) |
 | `recursive` | boolean | No | Include parameters in nested paths below the given path |
 | `withDecryption` | boolean | No | Return decrypted values for SecureString parameters; ignored for String and StringList parameters |
@@ -267,17 +277,19 @@ Read parameters under a Parameter Store hierarchy path
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of parameters returned |
 
+</ReferenceDetails>
+
 ### SSM Put Parameter
 
 Create or update a parameter in AWS Systems Manager Parameter Store
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `name` | string | Yes | Name of the parameter, optionally using a slash-separated hierarchy |
 | `value` | string | Yes | Value to store |
 | `type` | string | No | Parameter type \(String, StringList, or SecureString\); required when creating a new parameter |
@@ -298,17 +310,19 @@ Create or update a parameter in AWS Systems Manager Parameter Store
 | `version` | number | Version number the write produced |
 | `tier` | string | Tier the parameter was stored in |
 
+</ReferenceDetails>
+
 ### SSM Delete Parameter
 
 Delete a parameter from AWS Systems Manager Parameter Store
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `name` | string | Yes | Name of the parameter to delete |
 
 #### Output
@@ -318,17 +332,19 @@ Delete a parameter from AWS Systems Manager Parameter Store
 | `message` | string | Operation status message |
 | `name` | string | Name of the parameter that was deleted |
 
+</ReferenceDetails>
+
 ### SSM Describe Parameters
 
 List Parameter Store parameter metadata without reading any values
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `parameterFilters` | json | No | Filters, as an array of \{Key, Option, Values\} objects. Valid keys: Name, Type, KeyId, Path, Tier, DataType, or tag:&lt;key&gt; |
 | `shared` | boolean | No | Return parameters shared with this account instead of parameters it owns |
 | `maxResults` | number | No | Maximum number of parameters to return \(1-50\) |
@@ -342,17 +358,19 @@ List Parameter Store parameter metadata without reading any values
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of parameters returned |
 
+</ReferenceDetails>
+
 ### SSM Describe Instance Information
 
 List managed nodes registered with AWS Systems Manager and their agent status
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `filters` | json | No | Filters, as an array of \{Key, Values\} objects. Valid keys: InstanceIds, AgentVersion, PingStatus, PlatformTypes, ActivationIds, IamRole, ResourceType, AssociationStatus, SourceIds, SourceTypes, tag-key, or tag:&lt;key&gt; |
 | `maxResults` | number | No | Maximum number of nodes to return \(5-50\) |
 | `nextToken` | string | No | Pagination token from a previous request |
@@ -365,17 +383,19 @@ List managed nodes registered with AWS Systems Manager and their agent status
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of managed nodes returned |
 
+</ReferenceDetails>
+
 ### SSM Describe Instance Patches
 
 List the patches reported for one managed node
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `instanceId` | string | Yes | Managed node to report patches for \(e.g., i-0123456789abcdef0\) |
 | `filters` | json | No | Filters, as an array of \{Key, Values\} objects. Valid keys: Classification, KBId, Severity, State |
 | `maxResults` | number | No | Maximum number of patches to return \(10-100\) |
@@ -389,17 +409,19 @@ List the patches reported for one managed node
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of patches returned |
 
+</ReferenceDetails>
+
 ### SSM Describe Instance Patch States
 
 Read patch compliance summaries for a set of managed nodes
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `instanceIds` | json | Yes | Managed node IDs to summarize, as an array of at most 50 strings |
 | `maxResults` | number | No | Maximum number of patch states to return \(10-100\) |
 | `nextToken` | string | No | Pagination token from a previous request |
@@ -412,17 +434,19 @@ Read patch compliance summaries for a set of managed nodes
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of patch states returned |
 
+</ReferenceDetails>
+
 ### SSM List Compliance Items
 
 List individual compliance findings reported to AWS Systems Manager
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `resourceIds` | json | No | Resource to report on, as an array holding a single managed node ID |
 | `resourceTypes` | json | No | Resource type to report on, as an array holding a single value; currently only ManagedInstance is supported |
 | `filters` | json | No | Filters, as an array of \{Key, Values, Type\} objects. Type is one of EQUAL, NOT_EQUAL, BEGIN_WITH, LESS_THAN, GREATER_THAN |
@@ -437,17 +461,19 @@ List individual compliance findings reported to AWS Systems Manager
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of compliance items returned |
 
+</ReferenceDetails>
+
 ### SSM List Compliance Summaries
 
 Read compliant and non-compliant counts per compliance type
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `filters` | json | No | Filters, as an array of \{Key, Values, Type\} objects. Type is one of EQUAL, NOT_EQUAL, BEGIN_WITH, LESS_THAN, GREATER_THAN |
 | `maxResults` | number | No | Maximum number of summaries to return \(1-50\) |
 | `nextToken` | string | No | Pagination token from a previous request |
@@ -460,17 +486,19 @@ Read compliant and non-compliant counts per compliance type
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of summaries returned |
 
+</ReferenceDetails>
+
 ### SSM Start Automation Execution
 
 Start an AWS Systems Manager Automation runbook execution
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `documentName` | string | Yes | Name of the Automation runbook to run \(e.g., AWS-RestartEC2Instance\) |
 | `documentVersion` | string | No | Runbook version to run \($LATEST, $DEFAULT, or a version number\) |
 | `parameters` | json | No | Runbook parameters, as an object mapping each parameter name to an array of string values |
@@ -487,17 +515,19 @@ Start an AWS Systems Manager Automation runbook execution
 | --------- | ---- | ----------- |
 | `automationExecutionId` | string | ID of the execution; pass it to ssm_get_automation_execution or ssm_stop_automation_execution |
 
+</ReferenceDetails>
+
 ### SSM Describe Automation Executions
 
 List Automation runbook executions in an AWS account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `filters` | json | No | Filters, as an array of \{Key, Values\} objects. Valid keys: DocumentNamePrefix, ExecutionStatus, ExecutionId, ParentExecutionId, CurrentAction, StartTimeBefore, StartTimeAfter, AutomationType, TagKey, TargetResourceGroup, AutomationSubtype, OpsItemId |
 | `maxResults` | number | No | Maximum number of executions to return \(1-50\) |
 | `nextToken` | string | No | Pagination token from a previous request |
@@ -510,17 +540,19 @@ List Automation runbook executions in an AWS account
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of executions returned |
 
+</ReferenceDetails>
+
 ### SSM Get Automation Execution
 
 Read the status, outputs, and step results of one Automation execution
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `automationExecutionId` | string | Yes | ID of the execution, as returned by ssm_start_automation_execution |
 
 #### Output
@@ -548,17 +580,19 @@ Read the status, outputs, and step results of one Automation execution
 | `stepExecutions` | json | Steps, each with stepName, action, stepStatus, stepExecutionId, executionStartTime, executionEndTime, failureMessage, response, isEnd, and nextStep |
 | `stepExecutionsTruncated` | boolean | Whether the returned step list was truncated |
 
+</ReferenceDetails>
+
 ### SSM Stop Automation Execution
 
 Stop a running AWS Systems Manager Automation execution
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `automationExecutionId` | string | Yes | ID of the execution to stop, as returned by ssm_start_automation_execution |
 | `stopType` | string | No | How to stop the execution: Cancel to stop it immediately, or Complete to let the current step finish |
 
@@ -569,17 +603,19 @@ Stop a running AWS Systems Manager Automation execution
 | `message` | string | Operation status message |
 | `automationExecutionId` | string | ID of the execution that was stopped |
 
+</ReferenceDetails>
+
 ### SSM List Documents
 
 List SSM documents and runbooks available to an AWS account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `filters` | json | No | Filters, as an array of \{Key, Values\} objects. Valid keys: Name, Owner, DocumentType, PlatformTypes, TargetType, or tag:&lt;key&gt; |
 | `maxResults` | number | No | Maximum number of documents to return \(1-50\) |
 | `nextToken` | string | No | Pagination token from a previous request |
@@ -592,17 +628,19 @@ List SSM documents and runbooks available to an AWS account
 | `nextToken` | string | Pagination token for the next page of results |
 | `count` | number | Number of documents returned |
 
+</ReferenceDetails>
+
 ### SSM Get Document
 
 Read the content of an SSM document or Automation runbook
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `region` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `accessKeyId` | string | Yes | AWS access key ID |
-| `secretAccessKey` | string | Yes | AWS secret access key |
 | `name` | string | Yes | Name of the document to read, as returned by ssm_list_documents |
 | `documentVersion` | string | No | Document version to read \($LATEST, $DEFAULT, or a version number\) |
 | `versionName` | string | No | User-defined version name to read |
@@ -623,5 +661,7 @@ Read the content of an SSM document or Automation runbook
 | `documentType` | string | Type of the document \(Command, Automation, Policy, Session, and related values\) |
 | `documentFormat` | string | Format the content is returned in |
 | `reviewStatus` | string | Review status of the document \(APPROVED, NOT_REVIEWED, PENDING, REJECTED\) |
+
+</ReferenceDetails>
 
 

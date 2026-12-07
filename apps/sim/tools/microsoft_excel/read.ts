@@ -1,4 +1,14 @@
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
+import { readResponseTextWithLimit } from '@/lib/core/utils/stream-limits'
 import { ErrorExtractorId } from '@/tools/error-extractors'
+import {
+  assertExcelSuccess,
+  EXCEL_RANGE_OUTPUTS,
+  EXCEL_VALUES_OUTPUT,
+  EXCEL_WORKBOOK_PARAMS,
+  excelHeaders,
+  mapExcelRange,
+} from '@/tools/microsoft_excel/shared'
 import type {
   ExcelCellValue,
   MicrosoftExcelReadResponse,
@@ -7,13 +17,33 @@ import type {
   MicrosoftExcelV2ToolParams,
 } from '@/tools/microsoft_excel/types'
 import {
+  buildWorksheetRangeUrl,
   escapeODataString,
   getItemBasePath,
   getSpreadsheetWebUrl,
   parseGraphErrorMessage,
   trimTrailingEmptyRowsAndColumns,
 } from '@/tools/microsoft_excel/utils'
-import type { ToolConfig } from '@/tools/types'
+import type { ToolConfig, ToolResponseContext } from '@/tools/types'
+
+const VALUES_ONLY_PARAM = {
+  type: 'boolean',
+  required: false,
+  visibility: 'user-or-llm',
+  description:
+    'For used-range reads (no cell range given): true (default) counts only cells with values; false also counts cells that only have formatting.',
+} satisfies ToolConfig['params'][string]
+
+function usedRangePath(valuesOnly: boolean | undefined): string {
+  return `usedRange(valuesOnly=${valuesOnly !== false})`
+}
+
+/** Excel sheet names cannot start or end with an apostrophe, so a fully quoted name is an A1-style quoted reference. */
+function unquoteSheetName(sheetName: string): string {
+  return sheetName.length > 2 && sheetName.startsWith("'") && sheetName.endsWith("'")
+    ? sheetName.slice(1, -1).replace(/''/g, "'")
+    : sheetName
+}
 
 const EXCEL_RETRY_CONFIG = {
   enabled: true,
@@ -36,6 +66,8 @@ export const readTool: ToolConfig<MicrosoftExcelToolParams, MicrosoftExcelReadRe
   },
 
   params: {
+    valuesOnly: VALUES_ONLY_PARAM,
+    sessionId: EXCEL_WORKBOOK_PARAMS.sessionId,
     accessToken: {
       type: 'string',
       required: true,
@@ -53,7 +85,7 @@ export const readTool: ToolConfig<MicrosoftExcelToolParams, MicrosoftExcelReadRe
       required: false,
       visibility: 'user-or-llm',
       description:
-        'The ID of the drive containing the spreadsheet. Required for SharePoint files. If omitted, uses personal OneDrive.',
+        'The ID of the drive containing the spreadsheet. Required for SharePoint files. If omitted, uses the signed-in user’s default OneDrive. Excel workbook APIs require a business account.',
     },
     range: {
       type: 'string',
@@ -80,42 +112,27 @@ export const readTool: ToolConfig<MicrosoftExcelToolParams, MicrosoftExcelReadRe
       const rangeInput = params.range.trim()
 
       if (!rangeInput.includes('!')) {
-        const sheetOnly = encodeURIComponent(escapeODataString(rangeInput))
-        return `${basePath}/workbook/worksheets('${sheetOnly}')/usedRange(valuesOnly=true)`
+        const sheetOnly = encodeURIComponent(escapeODataString(unquoteSheetName(rangeInput)))
+        return `${basePath}/workbook/worksheets('${sheetOnly}')/${usedRangePath(params.valuesOnly)}`
       }
 
-      const match = rangeInput.match(/^([^!]+)!(.+)$/)
-
-      if (!match) {
-        throw new Error(
-          `Invalid range format: "${params.range}". Use "Sheet1!A1:B2" or just "Sheet1" to read the whole sheet`
-        )
-      }
-
-      const sheetName = encodeURIComponent(escapeODataString(match[1]))
-      const address = encodeURIComponent(match[2])
-
-      return `${basePath}/workbook/worksheets('${sheetName}')/range(address='${address}')`
+      return buildWorksheetRangeUrl(basePath, rangeInput)
     },
     method: 'GET',
-    headers: (params) => {
-      if (!params.accessToken) {
-        throw new Error('Access token is required')
-      }
-
-      return {
-        Authorization: `Bearer ${params.accessToken}`,
-      }
-    },
+    headers: excelHeaders,
     retry: EXCEL_RETRY_CONFIG,
   },
 
-  transformResponse: async (response: Response, params?: MicrosoftExcelToolParams) => {
+  transformResponse: async (
+    response: Response,
+    params?: MicrosoftExcelToolParams,
+    context?: ToolResponseContext
+  ) => {
+    await assertExcelSuccess(response)
     const spreadsheetId = params?.spreadsheetId?.trim() || ''
     const driveId = params?.driveId
 
-    // If we came from the worksheets listing (no range provided), resolve first sheet name then fetch range
-    if (response.url.includes('/workbook/worksheets?')) {
+    if (!params?.range?.trim()) {
       const listData = await response.json()
       const firstSheetName: string | undefined = listData?.value?.[0]?.name
 
@@ -129,33 +146,50 @@ export const readTool: ToolConfig<MicrosoftExcelToolParams, MicrosoftExcelReadRe
       }
 
       const basePath = getItemBasePath(spreadsheetId, driveId)
-      const rangeUrl = `${basePath}/workbook/worksheets('${encodeURIComponent(escapeODataString(firstSheetName))}')/usedRange(valuesOnly=true)`
+      const rangeUrl = `${basePath}/workbook/worksheets('${encodeURIComponent(escapeODataString(firstSheetName))}')/${usedRangePath(params?.valuesOnly)}`
 
-      const rangeResp = await fetch(rangeUrl, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+      const rangeResp = await outboundFetch(rangeUrl, {
+        headers: excelHeaders({ accessToken, sessionId: params?.sessionId }),
+        signal: context?.signal,
       })
 
       if (!rangeResp.ok) {
-        const errorText = await rangeResp.text().catch(() => '')
+        const errorText = await readResponseTextWithLimit(rangeResp, {
+          maxBytes: 65536,
+          label: 'Excel error',
+          signal: context?.signal,
+        })
         const detail = parseGraphErrorMessage(rangeResp.status, rangeResp.statusText, errorText)
         throw new Error(
           `Failed to read worksheet "${firstSheetName}": ${detail}. Provide a range like "Sheet1!A1:B2" or just the sheet name to read the whole sheet.`
         )
       }
 
-      const data = await rangeResp.json()
+      const data = JSON.parse(
+        await readResponseTextWithLimit(rangeResp, {
+          maxBytes: 10 * 1024 * 1024,
+          label: 'Excel range',
+          signal: context?.signal,
+        })
+      )
 
       const address: string = data.address || data.addressLocal || `${firstSheetName}!A1`
       const rawValues: ExcelCellValue[][] = data.values || []
 
       const values = trimTrailingEmptyRowsAndColumns(rawValues)
 
-      const webUrl = await getSpreadsheetWebUrl(spreadsheetId, accessToken, driveId)
+      const webUrl = await getSpreadsheetWebUrl(
+        spreadsheetId,
+        accessToken,
+        driveId,
+        context?.signal
+      )
 
       const result: MicrosoftExcelReadResponse = {
         success: true,
         output: {
           data: {
+            ...mapExcelRange(data),
             range: address,
             values,
           },
@@ -169,14 +203,13 @@ export const readTool: ToolConfig<MicrosoftExcelToolParams, MicrosoftExcelReadRe
       return result
     }
 
-    // Normal path: caller supplied a range; just return the parsed result
     const data = await response.json()
 
     const accessToken = params?.accessToken
     if (!accessToken) {
       throw new Error('Access token is required')
     }
-    const webUrl = await getSpreadsheetWebUrl(spreadsheetId, accessToken, driveId)
+    const webUrl = await getSpreadsheetWebUrl(spreadsheetId, accessToken, driveId, context?.signal)
 
     const address: string = data.address || data.addressLocal || data.range || ''
     const rawValues: ExcelCellValue[][] = data.values || []
@@ -186,6 +219,7 @@ export const readTool: ToolConfig<MicrosoftExcelToolParams, MicrosoftExcelReadRe
       success: true,
       output: {
         data: {
+          ...mapExcelRange(data),
           range: address,
           values,
         },
@@ -204,8 +238,9 @@ export const readTool: ToolConfig<MicrosoftExcelToolParams, MicrosoftExcelReadRe
       type: 'object',
       description: 'Range data from the spreadsheet',
       properties: {
+        ...EXCEL_RANGE_OUTPUTS,
         range: { type: 'string', description: 'The range that was read' },
-        values: { type: 'array', description: 'Array of rows containing cell values' },
+        values: { ...EXCEL_VALUES_OUTPUT },
       },
     },
     metadata: {
@@ -224,6 +259,7 @@ export const readV2Tool: ToolConfig<MicrosoftExcelV2ToolParams, MicrosoftExcelV2
   name: 'Read from Microsoft Excel V2',
   description: 'Read data from a specific sheet in a Microsoft Excel spreadsheet',
   version: '2.0.0',
+  assistant: { effect: 'read', version: 1 },
   errorExtractor: ErrorExtractorId.MICROSOFT_GRAPH_ERRORS,
 
   oauth: {
@@ -232,6 +268,8 @@ export const readV2Tool: ToolConfig<MicrosoftExcelV2ToolParams, MicrosoftExcelV2
   },
 
   params: {
+    valuesOnly: VALUES_ONLY_PARAM,
+    sessionId: EXCEL_WORKBOOK_PARAMS.sessionId,
     accessToken: {
       type: 'string',
       required: true,
@@ -249,7 +287,7 @@ export const readV2Tool: ToolConfig<MicrosoftExcelV2ToolParams, MicrosoftExcelV2
       required: false,
       visibility: 'user-or-llm',
       description:
-        'The ID of the drive containing the spreadsheet. Required for SharePoint files. If omitted, uses personal OneDrive.',
+        'The ID of the drive containing the spreadsheet. Required for SharePoint files. If omitted, uses the signed-in user’s default OneDrive. Excel workbook APIs require a business account.',
     },
     sheetName: {
       type: 'string',
@@ -282,28 +320,22 @@ export const readV2Tool: ToolConfig<MicrosoftExcelV2ToolParams, MicrosoftExcelV2
       const encodedSheetName = encodeURIComponent(escapeODataString(sheetName))
 
       if (!params.cellRange) {
-        return `${basePath}/workbook/worksheets('${encodedSheetName}')/usedRange(valuesOnly=true)`
+        return `${basePath}/workbook/worksheets('${encodedSheetName}')/${usedRangePath(params.valuesOnly)}`
       }
 
-      const cellRange = params.cellRange.trim()
-      const encodedAddress = encodeURIComponent(cellRange)
-
-      return `${basePath}/workbook/worksheets('${encodedSheetName}')/range(address='${encodedAddress}')`
+      return buildWorksheetRangeUrl(basePath, params.cellRange, sheetName)
     },
     method: 'GET',
-    headers: (params) => {
-      if (!params.accessToken) {
-        throw new Error('Access token is required')
-      }
-
-      return {
-        Authorization: `Bearer ${params.accessToken}`,
-      }
-    },
+    headers: excelHeaders,
     retry: EXCEL_RETRY_CONFIG,
   },
 
-  transformResponse: async (response: Response, params?: MicrosoftExcelV2ToolParams) => {
+  transformResponse: async (
+    response: Response,
+    params?: MicrosoftExcelV2ToolParams,
+    context?: ToolResponseContext
+  ) => {
+    await assertExcelSuccess(response)
     const data = await response.json()
 
     const spreadsheetId = params?.spreadsheetId?.trim() || ''
@@ -313,7 +345,7 @@ export const readV2Tool: ToolConfig<MicrosoftExcelV2ToolParams, MicrosoftExcelV2
     if (!accessToken) {
       throw new Error('Access token is required')
     }
-    const webUrl = await getSpreadsheetWebUrl(spreadsheetId, accessToken, driveId)
+    const webUrl = await getSpreadsheetWebUrl(spreadsheetId, accessToken, driveId, context?.signal)
 
     const address: string = data.address || data.addressLocal || ''
     const rawValues: ExcelCellValue[][] = data.values || []
@@ -324,6 +356,7 @@ export const readV2Tool: ToolConfig<MicrosoftExcelV2ToolParams, MicrosoftExcelV2
     return {
       success: true,
       output: {
+        ...mapExcelRange(data),
         sheetName,
         range: address,
         values,
@@ -336,9 +369,10 @@ export const readV2Tool: ToolConfig<MicrosoftExcelV2ToolParams, MicrosoftExcelV2
   },
 
   outputs: {
+    ...EXCEL_RANGE_OUTPUTS,
     sheetName: { type: 'string', description: 'Name of the sheet that was read' },
     range: { type: 'string', description: 'The range that was read' },
-    values: { type: 'array', description: 'Array of rows containing cell values' },
+    values: { ...EXCEL_VALUES_OUTPUT },
     metadata: {
       type: 'json',
       description: 'Spreadsheet metadata including ID and URL',

@@ -13,8 +13,8 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { recordUsage, stableEventKey } from '@/lib/billing/core/usage-log'
-import { hasAgentEmailAccess } from '@/lib/chat/agent-email-access'
 import { isAdCreativeAgentUrl } from '@/lib/chat/ad-agent-redirect'
+import { hasAgentEmailAccess } from '@/lib/chat/agent-email-access'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getFalApiKey } from '@/lib/media/falai'
 import { checkInternalApiKey, createUnauthorizedResponse } from '@/lib/mothership/request/http'
@@ -100,7 +100,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
 
   let apiKey: string
   try {
-    apiKey = getFalApiKey()
+    apiKey = getFalApiKey().apiKey
   } catch (error) {
     logger.error('Fal API key is not configured for ad-agent usage', { error })
     return NextResponse.json({ error: 'Fal pricing is not configured.' }, { status: 500 })

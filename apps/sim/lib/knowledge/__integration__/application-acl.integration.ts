@@ -52,7 +52,7 @@ vi.mock('@/lib/embeddings', async () => ({
   },
 }))
 
-import { resolveBillingAttribution } from '@/lib/billing/core/billing-attribution'
+import { resolveBillingAttribution } from '@/lib/billing/core/attribution'
 import { env } from '@/lib/core/config/env'
 import { encryptSecret } from '@/lib/core/security/encryption'
 import { getCredentialGroupProviderAdapterByProviderId } from '@/lib/credential-groups/provider-registry'
@@ -80,7 +80,7 @@ import {
 import { createContentSyncLease, createMemberSyncLease } from '@/lib/knowledge/connectors/sync-lock'
 import { addDocument, persistDocumentAcls } from '@/lib/knowledge/connectors/sync-persistence'
 import { processDocumentAsync } from '@/lib/knowledge/documents/service'
-import { downloadFileFromUrl } from '@/lib/uploads/utils/file-utils.server'
+import { downloadFileFromUrl } from '@/lib/uploads/utils/file.server'
 
 describe('indexed source content through real application access', () => {
   const previousConfluenceClient = {
@@ -91,11 +91,17 @@ describe('indexed source content through real application access', () => {
   const ids = createKnowledgeAclFixtureIds()
   const { aliceId, bobId, workspaceId, knowledgeBaseId, connectorId, lockId, groups } = ids
   const alice: Principal = { kind: 'session', userId: aliceId, sessionId: 'fixture-alice' }
-  const bob: Principal = { kind: 'personal_api_key', userId: bobId, keyId: 'fixture-bob' }
+  const bob: Principal = {
+    kind: 'personal_api_key',
+    userId: bobId,
+    keyId: 'fixture-bob',
+    access: 'write',
+  }
   const workspaceKey: Principal = {
     kind: 'workspace_api_key',
     workspaceId,
     keyId: 'fixture-workspace',
+    access: 'write',
   }
   const content =
     'Orion project: the release readiness checklist is complete. Engineers approved the customer migration plan and documented every operational dependency.'

@@ -24,7 +24,7 @@ import { STARTER_PLAN } from '@/lib/billing/arena/constants'
 import { applyArenaOrganizationSubscriptionPolicy } from '@/lib/billing/arena/subscription-resolution'
 import { resolveArenaStarterOrgUsageLimit } from '@/lib/billing/arena/usage-limit'
 import { getSubscriptionAccessState } from '@/lib/billing/client/utils'
-import { toUsageLimitSubscription } from '@/lib/billing/core/billing-attribution'
+import { toUsageLimitSubscription } from '@/lib/billing/core/attribution'
 import { getUserUsageLimit } from '@/lib/billing/core/usage'
 
 describe('expired starter integration', () => {

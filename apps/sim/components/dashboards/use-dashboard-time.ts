@@ -3,8 +3,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { getErrorMessage } from '@sim/utils/errors'
 import { toRecord } from '@sim/utils/object'
+import { getBrowserTimezone } from '@sim/utils/timezone'
 import { useIsFetching } from '@tanstack/react-query'
-import { getBrowserTimezone } from '@/lib/core/utils/timezone'
 import type { DashboardRange, DashboardTime } from '@/lib/dashboards/spec'
 import {
   type DashboardTimeRange,
@@ -13,7 +13,10 @@ import {
   relativeDashboardRange,
 } from '@/lib/dashboards/time'
 import { tableAnalyticsKeys } from '@/hooks/queries/table-analytics'
-import { createDashboardCursorStore, type DashboardCursorStore } from '@/stores/dashboards/cursor'
+import {
+  createDashboardCursorStore,
+  type DashboardCursorStore,
+} from '@/stores/dashboards/cursor/store'
 
 /** How often a relative range advances its end to the present while the page is visible. */
 const LIVE_TICK_MS = 60_000

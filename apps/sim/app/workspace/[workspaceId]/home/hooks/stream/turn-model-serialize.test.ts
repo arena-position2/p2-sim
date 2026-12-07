@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ToolActivity } from '@/lib/mothership/generated/protocol'
 import type { PersistedStreamEventEnvelope } from '@/lib/mothership/request/session/contract'
 import {
   type AgentNode,
@@ -80,9 +81,54 @@ describe('activity metadata replay', () => {
     ])
     const blocks = modelToContentBlocks(model)
     expect(blocks.filter((block) => block.toolCall)).toHaveLength(1)
-    expect(blocks.find((block) => block.toolCall)?.toolCall?.params?.activity).toEqual(activity)
+    expect(blocks.find((block) => block.toolCall)?.toolCall?.activity).toEqual(activity)
     const replay = modelToContentBlocks(contentBlocksToModel(blocks))
-    expect(replay.find((block) => block.toolCall)?.toolCall?.params?.activity).toEqual(activity)
+    expect(replay.find((block) => block.toolCall)?.toolCall?.activity).toEqual(activity)
+  })
+
+  const resolvedOperation = (ownActivity: unknown, grouping?: ToolActivity) =>
+    build([
+      env(1, 'tool', {
+        phase: 'call',
+        toolCallId: 'gateway',
+        toolName: 'call_integration_tool',
+        arguments: {
+          toolId: 'azure_devops_create_work_item',
+          description: 'Filing the task',
+          ...(grouping ? { activity: grouping } : {}),
+          arguments: { title: 'Ship it', activity: ownActivity },
+        },
+      }),
+      ...[2, 3].map((seq) =>
+        env(seq, 'tool', {
+          phase: 'call',
+          toolCallId: 'gateway',
+          toolName: 'azure_devops_create_work_item',
+          arguments: { title: 'Ship it', activity: ownActivity },
+        })
+      ),
+    ])
+
+  it("keeps a resolved operation's own activity argument beside the gateway's grouping", () => {
+    const grouping = { id: 'filing', title: 'Filing tasks', completedTitle: 'Filed tasks' }
+    const ownActivity = 'Development'
+    const model = resolvedOperation(ownActivity, grouping)
+    for (const blocks of [
+      modelToContentBlocks(model),
+      modelToContentBlocks(contentBlocksToModel(modelToContentBlocks(model))),
+    ]) {
+      const toolCall = blocks.find((block) => block.toolCall)?.toolCall
+      expect(toolCall?.params).toEqual({ title: 'Ship it', activity: ownActivity })
+      expect(toolCall?.activity).toEqual(grouping)
+    }
+  })
+
+  it("never takes a live resolved operation's own activity argument for a grouping", () => {
+    const toolCall = modelToContentBlocks(resolvedOperation({ id: 'case-42' })).find(
+      (block) => block.toolCall
+    )?.toolCall
+    expect(toolCall?.params).toEqual({ title: 'Ship it', activity: { id: 'case-42' } })
+    expect(toolCall?.activity).toBeUndefined()
   })
 })
 
@@ -137,15 +183,7 @@ describe('modelToContentBlocks', () => {
     expect(mainText[0].content).toBe('Spawning research.')
 
     // The real subagent_start lands afterward and no-ops: still one research lane.
-    reduceEvent(
-      m,
-      env(
-        4,
-        'span',
-        { kind: 'subagent', event: 'start', agent: 'research', data: { tool_call_id: 'tc-r1' } },
-        sub
-      )
-    )
+    reduceEvent(m, env(4, 'span', { kind: 'subagent', event: 'start', agent: 'research' }, sub))
     const after = modelToContentBlocks(m)
     expect(after.filter((b) => b.type === 'subagent')).toHaveLength(1)
     expect(after.find((b) => b.type === 'subagent')?.content).toBe('research')
@@ -162,12 +200,7 @@ describe('modelToContentBlocks', () => {
       build([
         env(1, 'text', { channel: 'assistant', text: 'before' }),
         env(2, 'tool', { phase: 'call', toolCallId: 'tc-file', toolName: 'file' }),
-        env(
-          3,
-          'span',
-          { kind: 'subagent', event: 'start', agent: 'file', data: { tool_call_id: 'tc-file' } },
-          sub
-        ),
+        env(3, 'span', { kind: 'subagent', event: 'start', agent: 'file' }, sub),
         env(
           4,
           'tool',
@@ -201,12 +234,7 @@ describe('modelToContentBlocks', () => {
     }
     const m = build([
       env(1, 'tool', { phase: 'call', toolCallId: 'tc-file', toolName: 'file' }),
-      env(
-        2,
-        'span',
-        { kind: 'subagent', event: 'start', agent: 'file', data: { tool_call_id: 'tc-file' } },
-        sub
-      ),
+      env(2, 'span', { kind: 'subagent', event: 'start', agent: 'file' }, sub),
       env(
         3,
         'tool',

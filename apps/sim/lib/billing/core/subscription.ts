@@ -721,11 +721,11 @@ export const isOrganizationGovernanceActive = cache(resolveOrganizationGovernanc
  * When billing runs, the organization's plan decides and every feature moves
  * together. When it does not, there is no plan to read, so deployment
  * configuration decides per feature — which is what lets an operator run, say,
- * audit logs without whitelabeling.
+ * audit logs without data drains.
  *
  * Pass the matching flag from `@/lib/core/config/env-flags` as
  * `selfHostEntitlement`; those already resolve the master switch and the
- * feature's legacy default.
+ * feature's self-hosted default (`@sim/deployment-config/enterprise-features`).
  *
  * Prefer this over calling {@link isOrganizationOnEnterprisePlan} directly in a
  * feature gate. That helper is feature-agnostic and answers `true` for
@@ -750,19 +750,17 @@ export async function isOrganizationFeatureEntitled(
  * - the workspace belongs to an enterprise-plan organization (org-mode), OR
  * - the billed user has an individual enterprise subscription (personal workspace).
  *
+ * Rejects uncertain billing reads so Copilot cannot switch to hosted credentials
+ * when enterprise entitlement is temporarily unavailable.
+ *
  * Org-scoped Access Control (Permission Groups) gates on
  * {@link isOrganizationOnEnterprisePlan} instead — it has no workspace to resolve.
  */
 export async function isWorkspaceOnEnterprisePlan(workspaceId: string): Promise<boolean> {
-  try {
-    if (!isBillingEnabled) return true
-    if (isAccessControlEnabled && !isHosted) return true
+  if (!isBillingEnabled) return true
+  if (isAccessControlEnabled && !isHosted) return true
 
-    return await hasWorkspaceTierAccess(workspaceId, isPlanEnterprise)
-  } catch (error) {
-    logger.error('Error checking workspace enterprise plan status', { error, workspaceId })
-    return false
-  }
+  return hasWorkspaceTierAccess(workspaceId, isPlanEnterprise, { onError: 'throw' })
 }
 
 /**
@@ -784,12 +782,9 @@ interface WorkspaceTierAccessOptions {
    */
   onMissingWorkspace?: boolean
   /**
-   * What a subscription-read failure resolves to. By default the reads soft-fail
-   * to "no subscription", which a one-shot gate correctly reads as a denial. A
-   * caller that *caches* the answer must pass `'throw'`: a swallowed failure is
-   * indistinguishable from a real lapse, and caching it would hold the gate
-   * shut for a whole TTL over a momentary outage. Honored on the `retention`
-   * reads, which are the only ones a cached caller uses.
+   * What a subscription-read failure resolves to. Callers that cache the answer
+   * or select credentials must pass 'throw': an unavailable read is neither a
+   * confirmed lapse nor permission to switch to a hosted credential.
    */
   onError?: 'return-null' | 'throw'
 }
@@ -845,7 +840,7 @@ async function hasWorkspaceTierAccess(
   if (ws.organizationId) {
     const [billingBlocked, orgSub] = await Promise.all([
       isOrganizationBillingBlocked(ws.organizationId),
-      getOrganizationSubscriptionUsable(ws.organizationId),
+      getOrganizationSubscriptionUsable(ws.organizationId, readOptions),
     ])
     if (!orgSub) return false
     if (!hasUsableSubscriptionAccess(orgSub.status, billingBlocked)) return false
@@ -865,7 +860,7 @@ async function hasWorkspaceTierAccess(
   }
 
   const [billedSub, billingStatus] = await Promise.all([
-    getHighestPriorityPersonalSubscription(ws.billedAccountUserId),
+    getHighestPriorityPersonalSubscription(ws.billedAccountUserId, readOptions),
     getEffectiveBillingStatus(ws.billedAccountUserId),
   ])
   if (!billedSub) return false
@@ -896,19 +891,20 @@ const hasMaxTierWorkspaceAccess = cache(
  *
  * Always false without `COPILOT_API_KEY` — inbox tasks are executed by the
  * mothership and answered with a link to the resulting chat, so neither half
- * works without it. That check comes first because the `!isBillingEnabled`
- * shortcut below would otherwise hand every self-hosted deployment a broken
- * Inbox.
+ * works without it. That check comes first because inbox defaults on for
+ * self-hosted deployments without billing, which would otherwise hand every one
+ * of them a broken Inbox.
  *
  * Otherwise returns true if:
- * - on self-hosted deployments, INBOX_ENABLED is set or billing is disabled, OR
+ * - on self-hosted deployments, inbox resolves on (`INBOX_ENABLED`, the
+ *   enterprise switch, or the billing-off default), OR
  * - the workspace belongs to an organization on a Max/enterprise plan (org-mode), OR
  * - the billed user has an individual Max/enterprise subscription (personal workspace).
  */
 export async function hasWorkspaceInboxAccess(workspaceId: string): Promise<boolean> {
   try {
     if (!env.COPILOT_API_KEY) return false
-    if (!isHosted && (isInboxEnabled || !isBillingEnabled)) return true
+    if (!isHosted && isInboxEnabled) return true
     return await hasMaxTierWorkspaceAccess(workspaceId)
   } catch (error) {
     logger.error('Error checking workspace inbox access', { error, workspaceId })
@@ -930,6 +926,11 @@ export async function hasWorkspaceInboxAccess(workspaceId: string): Promise<bool
  */
 export async function hasWorkspaceInboxGraceAccess(workspaceId: string): Promise<boolean> {
   try {
+    /*
+     * Billing-free deployments always retain: turning `INBOX_ENABLED` off stops
+     * use through {@link hasWorkspaceInboxAccess}, but must not let the
+     * reconcile sweep destroy provisioned AgentMail resources.
+     */
     if (!isHosted && (isInboxEnabled || !isBillingEnabled)) return true
 
     return await hasWorkspaceTierAccess(workspaceId, isMaxTier, {
