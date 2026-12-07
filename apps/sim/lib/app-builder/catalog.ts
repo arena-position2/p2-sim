@@ -284,6 +284,7 @@ export const AURORA_CORE_COMPONENTS = {
       fullWidth: z.boolean().nullable().optional(),
       icon: z.enum(['sparkles', 'rerun', 'new', 'download', 'stop']).nullable().optional(),
     }),
+    events: ['press'],
     description:
       'Clickable button. Put the behavior on on.press. The main submit is variant: "primary", fullWidth: true, icon: "sparkles".',
     example: { label: 'Find keywords', variant: 'primary', fullWidth: true, icon: 'sparkles' },
@@ -293,11 +294,12 @@ export const AURORA_CORE_COMPONENTS = {
       status: runStatus.nullable().optional(),
       summary: z.string().nullable().optional(),
     }),
+    events: ['stop', 'rerun', 'newRun'],
     description:
-      'Status strip shown while or after a run. summary is plain text, usually a $template such as "${/form/<key>}". Emits rerun (Re-Run), stop (Stop), and newRun (New).',
+      'Status strip shown while or after a run. summary is plain text, usually a $template such as "\u0024{/form/<key>}". Emits rerun (Re-Run), stop (Stop), and newRun (New).',
     example: {
       status: { $state: '/run/status' },
-      summary: { $template: 'Finding keywords for ${/form/keyword}' },
+      summary: { $template: 'Finding keywords for \u0024{/form/keyword}' },
     },
   },
   RunSteps: {
@@ -307,6 +309,7 @@ export const AURORA_CORE_COMPONENTS = {
       streamErrors: anyValue,
       error: z.string().nullable().optional(),
     }),
+    events: ['retry'],
     description:
       'Live progress for a streamed run: a step rail with one panel per block. Bind status to {"$state": "/run/status"}, blocks to /run/blocks, streamErrors to /run/streamErrors, error to /run/error. Emits retry.',
     example: {
@@ -539,6 +542,7 @@ export const AURORA_CORE_COMPONENTS = {
       subtitle: z.string().nullable().optional(),
     }),
     slots: ['default'],
+    events: ['close'],
     description:
       'Overlay dialog for details or a form. Show it with visible: {"$state": "/ui/<name>", "eq": "<id>"}. The close button and Escape emit "close": set on.close to a setState that writes "" to that path. Children are the dialog body.',
     example: { title: 'Campaign detail', subtitle: 'Last 28 days' },
@@ -846,6 +850,7 @@ export const AURORA_CORE_COMPONENTS = {
       subtitle: z.string().nullable().optional(),
     }),
     slots: ['default'],
+    events: ['close'],
     description:
       'Right-side panel for details or edit forms, shown with visible: {"$state": "/ui/<name>", "eq": "<id>"}. Closing it (close button, Escape, or outside click) emits "close": set on.close to a setState that writes "" to that path. Children are the panel body.',
     example: { title: 'Edit task', subtitle: 'Changes save when you press Save.' },
@@ -858,6 +863,7 @@ export const AURORA_CORE_COMPONENTS = {
       cancelLabel: z.string().nullable().optional(),
       destructive: z.boolean().nullable().optional(),
     }),
+    events: ['cancel', 'confirm'],
     description:
       'Confirmation dialog for destructive or irreversible actions, shown with visible on a boolean or id path. Emits "confirm" when the confirm button is pressed and "cancel" when cancelled or dismissed. Set destructive: true for Delete. Wire on.confirm to an array: the runEndpoint action first, then a setState that clears the flag. Wire on.cancel to a setState that clears the flag.',
     example: {
@@ -927,6 +933,24 @@ export const AURORA_ACTION_DEFINITIONS = {
   resetRun: {
     params: z.object({}),
     description: 'Clear /run and return to the idle state.',
+  },
+  saveRow: {
+    params: z.object({
+      statePath: z.string(),
+      value: z.record(z.string(), z.unknown()),
+      key: z.string().nullable().optional(),
+    }),
+    description:
+      'Upsert one row into the array at statePath (a /data/<name> list kept in state, for apps without endpoints): replaces the row whose key field (default "id") equals value\'s, or appends it. Use it for an edit drawer\'s Save with value {"$state": "/selection/<name>"} when the drawer inputs bind /selection/<name>/<field>.',
+  },
+  removeRow: {
+    params: z.object({
+      statePath: z.string(),
+      id: z.unknown(),
+      key: z.string().nullable().optional(),
+    }),
+    description:
+      'Remove every row whose key field (default "id") equals id from the array at statePath, e.g. {"statePath": "/data/<name>", "id": {"$state": "/selection/<name>/id"}} on a delete confirmation. Use it instead of removeState, whose index only exists inside a repeat.',
   },
   exportCsv: {
     params: z.object({ source: z.string() }),

@@ -18,17 +18,20 @@ Before creating or modifying any A2UI atom, layout container, recipe, atom selec
    - Every interactive leaf must bind through `useAtomValue(propValue, bindings?.value, initial)` so `$bindState` works with `filterRows`, `setState`, and `pushState`.
 
 2. **Layer 2 — Generic Container Shells (`columns` + `shared/layout.tsx`, `tab_group`, `modal`)**
-   - Own geometry, responsive breakpoints, shared viewport heights, and scroll boundaries (`layout: "row"`, `"master-detail"`, `"sidebar-left"`, `"sidebar-right"`, `"panel"` with `pin_head`/`pin_foot`, `bento`, `cols`).
+   - Own geometry and scroll boundaries. The `columns` atom still implements `layout: "row"`, `cols`, and the older shells (`"master-detail"`, `"sidebar-left"`, `"sidebar-right"`, `"split-left"`, `"split-right"`, `"panel"`, `bento`) so an existing spec can render.
+   - Generation does not use those shells. Every new app is one root `columns` (`items: []`) whose children are a header and a `tab_group` bound to `/ui/page`. One section is still one tab. The window scrolls; do not set a fixed height.
    - Take slots and sizing props only — never product names or product state.
 
 3. **Layer 3 — Shape-Based Skeleton Recipes (`apps/sim/lib/app-builder/recipes.ts`, `generate.ts`)**
-   - Recipes encode structural shapes (master-detail document, master-detail filtered inbox, CRUD table, dashboard, wizard, multi-page workspace), not hardcoded products.
+   - Recipes encode a tabbed page, not a product and not a sidebar. The app name is one bordered `page_header`. Inside a tab, the current item is `page_header` `variant: "pane"` (a one-line label, no card). A section title is a `heading`. `gradient_hero` is a landing-page banner and is removed when the spec has a `tab_group`.
+   - Chat, shop, list, calculator, and dashboard all use that shell. The Chats tab stacks `conversation_list` and then the open thread. A storefront stacks filters above the grid, the gallery above the buy box, and the cart summary under the lines.
    - `selectRecipes` routes by structured shape/intent metadata, never raw keyword collisions (e.g., `"chat"` forcing messaging onto an AI assistant).
-   - `CUSTOM_RULES` stays product-agnostic (syntax, state wiring, formatting, icons, generic shell composition).
+   - `CUSTOM_RULES` stays product-agnostic (syntax, state wiring, formatting, icons, the tabbed shell).
 
 ## Anti-Patterns (Stop and Warn Before Building)
 
-- **Product-monolith atoms:** Do NOT create whole-app atoms like `chat_workspace`, `chat_thread`, `kanban_workspace`, `crm_workspace`, or `inbox_workspace`. Compose from `columns` (`master-detail` + `panel`) and leaves instead.
+- **Product-monolith atoms:** Do NOT create whole-app atoms like `chat_workspace`, `chat_thread`, `kanban_workspace`, `crm_workspace`, or `inbox_workspace`. Compose from `tab_group` and leaves.
+- **Sidebar and split shells:** Do NOT generate `layout` `"master-detail"`, `"sidebar-left"`, `"sidebar-right"`, `"split-left"`, `"split-right"`, `"holy-grail"`, or `"panel"`, and do not pin the page to a fixed height. Stack that content on the active tab.
 - **Always-on product rules in `CUSTOM_RULES`:** Do NOT add product-specific paragraphs (e.g., "Chat & Messaging: use Unread/Groups...") to `CUSTOM_RULES` where every prompt sees them.
 - **Keyword-collision routing:** Do NOT route recipes or atoms on ambiguous single words like `"chat"` without distinguishing AI assistant vs human messaging.
 - **Forced product chrome in leaves:** Do NOT hardcode human avatars/presence dots, unread badges, or narrow chat bubbles when the leaf is shared across AI, messaging, and general lists.
