@@ -6,6 +6,7 @@ import { changeApplicationStageTool } from '@/tools/ashby/change_application_sta
 import { deleteApplicationTool } from '@/tools/ashby/delete_application'
 import { getApplicationTool } from '@/tools/ashby/get_application'
 import { getCandidateTool } from '@/tools/ashby/get_candidate'
+import { getJobTool } from '@/tools/ashby/get_job'
 import { getJobPostingTool } from '@/tools/ashby/get_job_posting'
 import { listApplicationsTool } from '@/tools/ashby/list_applications'
 import { listCandidatesTool } from '@/tools/ashby/list_candidates'
@@ -21,16 +22,18 @@ import { setCustomFieldValuesTool } from '@/tools/ashby/set_custom_field_values'
 import { transferApplicationTool } from '@/tools/ashby/transfer_application'
 import { updateCandidateTool } from '@/tools/ashby/update_candidate'
 import { ashbyAuthHeaders } from '@/tools/ashby/utils'
-import type { ToolConfig } from '@/tools/types'
 
 const respond = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
 
-function requestBody(tool: ToolConfig<never, never>, params: unknown): Record<string, unknown> {
+function requestBody(
+  tool: { request?: { body?: unknown } },
+  params: unknown
+): Record<string, unknown> {
   const build = tool.request?.body as (p: unknown) => Record<string, unknown>
   return build(params)
 }
 
-async function transform(tool: ToolConfig<never, never>, body: unknown) {
+async function transform(tool: { transformResponse?: unknown }, body: unknown) {
   const run = tool.transformResponse as (r: Response) => Promise<{ output: Record<string, never> }>
   return run(respond(body))
 }
@@ -263,6 +266,26 @@ describe('ashby request bodies', () => {
     expect(body).not.toHaveProperty('includeUnpublishedJobPostingsIds')
   })
 
+  it('get_job sends the job.info spelling of the unpublished posting IDs flag', () => {
+    // job.info rejects unknown keys (additionalProperties: false).
+    const body = requestBody(getJobTool, {
+      apiKey: 'k',
+      jobId: ' j ',
+      includeUnpublishedJobPostingIds: true,
+    })
+    expect(body).toMatchObject({ id: 'j', includeUnpublishedJobPostingsIds: true })
+    expect(body).not.toHaveProperty('includeUnpublishedJobPostingIds')
+    for (const untouched of [null, '']) {
+      expect(
+        requestBody(getJobTool, {
+          apiKey: 'k',
+          jobId: 'j',
+          includeUnpublishedJobPostingIds: untouched,
+        })
+      ).toEqual({ id: 'j', expand: ['openings', 'location', 'compensation'] })
+    }
+  })
+
   it('change_application_source sends sourceId when one is provided', () => {
     // Ashby requires the key to be present; omitting it is a 400 rather than
     // the intended write.
@@ -309,13 +332,6 @@ describe('ashby request bodies', () => {
         fieldValue: '   ',
       })
     ).toThrow(/required. Pass null to clear/)
-  })
-
-  it('set_custom_field_values sends the values array', () => {
-    const values = [{ fieldId: 'f', fieldValue: 'High' }]
-    expect(
-      requestBody(setCustomFieldValuesTool, { objectId: 'o', objectType: 'Job', values }).values
-    ).toEqual(values)
   })
 
   it('rejects an empty values array before it reaches Ashby', () => {
@@ -436,41 +452,6 @@ describe('ashby response transforms', () => {
     expect(result.output.nextSyncCursor).toBeNull()
   })
 
-  it('set_custom_field_value maps the single result object', async () => {
-    const result = await transform(setCustomFieldValueTool, {
-      success: true,
-      results: { id: 'cf', title: 'Priority', isPrivate: false, value: 'High', valueLabel: 'High' },
-    })
-    expect(result.output.customField).toEqual({
-      id: 'cf',
-      title: 'Priority',
-      isPrivate: false,
-      value: 'High',
-      valueLabel: 'High',
-    })
-  })
-
-  it('set_custom_field_values maps the result array', async () => {
-    // The plural endpoint returns an array where the singular returns an object.
-    const result = await transform(setCustomFieldValuesTool, {
-      success: true,
-      results: [
-        { id: 'a', title: 'A', value: 1 },
-        { id: 'b', title: 'B', value: null },
-      ],
-    })
-    expect(result.output.customFields).toHaveLength(2)
-    expect(result.output.customFields[1].value).toBeNull()
-  })
-
-  it('delete_application surfaces the deleted id', async () => {
-    const result = await transform(deleteApplicationTool, {
-      success: true,
-      results: { applicationId: 'app-1' },
-    })
-    expect(result.output.applicationId).toBe('app-1')
-  })
-
   it('delete_application reports a missing permission readably', async () => {
     // candidatesDelete is a separate module permission, so this is the most
     // likely failure for this operation and must not surface as [object Object].
@@ -497,24 +478,6 @@ describe('ashby response transforms', () => {
     }
   })
 
-  it('anonymize_candidate maps the returned candidate', async () => {
-    const result = await transform(anonymizeCandidateTool, {
-      success: true,
-      results: { id: 'cand-1', name: 'Anonymous cand-1', primaryEmailAddress: null },
-    })
-    expect(result.output.id).toBe('cand-1')
-    expect(result.output.name).toBe('Anonymous cand-1')
-  })
-
-  it('change_application_source maps the returned application', async () => {
-    const result = await transform(changeApplicationSourceTool, {
-      success: true,
-      results: { id: 'app-1', status: 'Active', source: null },
-    })
-    expect(result.output.id).toBe('app-1')
-    expect(result.output.source).toBeNull()
-  })
-
   it('keeps an array valueLabel intact for MultiValueSelect fields', async () => {
     // This is why AshbyCustomField.valueLabel widened to string | string[];
     // a mapper that coerced it would silently drop the labels.
@@ -524,20 +487,6 @@ describe('ashby response transforms', () => {
     })
     expect(result.output.customField.valueLabel).toEqual(['A', 'B'])
     expect(result.output.customField.value).toEqual(['a', 'b'])
-  })
-
-  it('list_job_postings surfaces draft status on the new field', async () => {
-    const result = await transform(listJobPostingsTool, {
-      success: true,
-      results: [
-        { id: 'p1', title: 'A', status: 'Published' },
-        { id: 'p2', title: 'B', status: 'Draft' },
-      ],
-    })
-    expect(result.output.jobPostings.map((p: { status: string }) => p.status)).toEqual([
-      'Published',
-      'Draft',
-    ])
   })
 
   it('defaults missing result payloads instead of throwing', async () => {

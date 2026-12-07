@@ -4,7 +4,7 @@ import {
   type BillingAttributionSnapshot,
   checkAttributedUsageLimits,
   resolveBillingAttribution,
-} from '@/lib/billing/core/billing-attribution'
+} from '@/lib/billing/core/attribution'
 import { isBillingEnabled } from '@/lib/core/config/env-flags'
 import type { SpendCapSnapshot } from '@/local-copilot/lib/billing/spend-cap'
 

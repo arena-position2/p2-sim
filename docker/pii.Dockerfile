@@ -39,12 +39,32 @@ RUN groupadd -g 1001 pii && \
     chown -R pii:pii /app
 
 COPY --chown=pii:pii apps/pii/server.py ./
+COPY --chown=pii:pii --chmod=755 docker/pii-entrypoint.sh ./
+
+# Read-only root filesystem prep. Python skips writing __pycache__ next to
+# server.py (site-packages is already byte-compiled by pip at install time),
+# and /tmp (mode 1777), Python's tempfile scratch, stays writable because ECS
+# copies the image's /tmp into a bind volume mounted at a VOLUME path. The
+# VOLUME line stays below the model download, which stages wheels in /tmp.
+# tldextract (pulled in by Presidio) caches the Public Suffix List under
+# $HOME/.cache by default, which the read-only root cannot write; point it at
+# the writable /tmp volume. That volume is per task, so each task fetches the
+# list once.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    TLDEXTRACT_CACHE=/tmp/tldextract
+RUN chmod 1777 /tmp
+VOLUME ["/tmp"]
 
 USER pii
 
 # Listen on 5001. Runs as its own ECS service (separate task), reached via PII_URL;
 # 5001 avoids colliding with the app's 3000 in local/compose runs on one host.
 EXPOSE 5001
+
+# glibc gives each threadpool thread its own malloc arena and rarely returns their
+# memory, so a worker's footprint ratchets up to one NER pass's peak per thread
+# that ran one. Two arenas keep it near a single pass.
+ENV MALLOC_ARENA_MAX=2
 
 # Per-pattern regex match timeout (Presidio's `regex`-module `finditer(timeout=...)`),
 # an interactive backstop against a catastrophic user-supplied custom regex. Presidio
@@ -63,7 +83,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
 # Worker count is env-driven so ONE image scales per task size: set PII_WORKERS to
 # the task's vCPU count (each worker loads the models independently, ~3 GB each, so
 # size task memory ≈ PII_WORKERS × 3 GB + overhead). Defaults to 1 for local/small.
-# `sh -c exec` expands the env var while keeping uvicorn as PID 1 for clean SIGTERM.
-# Quote the expansion so a malformed PII_WORKERS fails uvicorn arg-parsing rather
-# than being interpreted by the shell.
-CMD ["sh", "-c", "exec uvicorn server:app --host 0.0.0.0 --port 5001 --workers \"${PII_WORKERS:-1}\""]
+CMD ["./pii-entrypoint.sh"]

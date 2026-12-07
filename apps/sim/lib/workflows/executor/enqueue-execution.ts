@@ -2,7 +2,7 @@ import { serializePrincipal, type WorkflowExecutionPrincipal } from '@sim/auth/p
 import { createLogger } from '@sim/logger'
 import { toError } from '@sim/utils/errors'
 import { releaseExecutionSlot } from '@/lib/billing/calculations/usage-reservation'
-import type { BillingAttributionSnapshot } from '@/lib/billing/core/billing-attribution'
+import type { BillingAttributionSnapshot } from '@/lib/billing/core/attribution'
 import { getJobQueue, shouldExecuteInline } from '@/lib/core/async-jobs'
 import { isAsyncJobEnqueueError } from '@/lib/core/async-jobs/types'
 import { toTriggerMaxDurationSeconds } from '@/lib/core/execution-limits'
@@ -42,6 +42,8 @@ export interface EnqueueWorkflowExecutionParams {
   /** Identity decisions the enqueuing surface made; the worker cannot re-derive them. */
   enforceCredentialAccess?: boolean
   isPublicApiAccess?: boolean
+  /** Deployment version the run executes instead of the active one. */
+  pinnedDeploymentVersionId?: string
 }
 
 /**
@@ -90,6 +92,7 @@ export async function enqueueWorkflowExecution(
     trustedInitialResolvedSecretTraceProvenance,
     enforceCredentialAccess,
     isPublicApiAccess,
+    pinnedDeploymentVersionId,
   } = params
   const asyncLogger = logger.withMetadata({
     requestId,
@@ -129,6 +132,7 @@ export async function enqueueWorkflowExecution(
     admissionCompleted: true,
     executionTimeoutMs,
     trustedInitialResolvedSecretTraceProvenance,
+    pinnedDeploymentVersionId,
   }
 
   let jobQueue: Awaited<ReturnType<typeof getJobQueue>>

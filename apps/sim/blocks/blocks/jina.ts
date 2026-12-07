@@ -1,5 +1,6 @@
 import { JinaAIIcon } from '@/components/icons'
 import { AuthMode, type BlockConfig, type BlockMeta, IntegrationType } from '@/blocks/types'
+import { mapperOperation, toolCallArg } from '@/blocks/utils'
 
 export const JinaBlock: BlockConfig = {
   type: 'jina',
@@ -7,7 +8,7 @@ export const JinaBlock: BlockConfig = {
   description: 'Search the web or extract content from URLs',
   authMode: AuthMode.ApiKey,
   longDescription:
-    'Integrate Jina AI into the workflow. Search the web and get LLM-friendly results, or extract clean content from specific URLs with advanced parsing options.',
+    'Search the web and get LLM-friendly results, or extract clean content from specific URLs with advanced parsing options.',
   docsLink: 'https://docs.sim.ai/integrations/jina',
   category: 'tools',
   integrationType: IntegrationType.Search,
@@ -168,6 +169,19 @@ export const JinaBlock: BlockConfig = {
     config: {
       tool: (params) => {
         return params.operation || 'jina_read_url'
+      },
+      /**
+       * Search keeps its format and image settings under search-specific ids so they do not
+       * collide with Read URL's, and the tool reads them as `returnFormat` / `retainImages`.
+       */
+      params: (params, context) => {
+        if (mapperOperation(params, context) !== 'jina_search') return {}
+        return {
+          returnFormat:
+            params.searchReturnFormat || toolCallArg(context, params.returnFormat) || undefined,
+          retainImages:
+            params.searchRetainImages || toolCallArg(context, params.retainImages) || undefined,
+        }
       },
     },
   },

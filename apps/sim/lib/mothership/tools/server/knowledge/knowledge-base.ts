@@ -4,7 +4,7 @@ import { truncate } from '@sim/utils/string'
 import {
   assertBillingAttributionSnapshot,
   type BillingAttributionSnapshot,
-} from '@/lib/billing/core/billing-attribution'
+} from '@/lib/billing/core/attribution'
 import { projectConnectorType } from '@/lib/catalog/projection/connector-type'
 import { asOrchestrationError } from '@/lib/core/orchestration/types'
 import { PlatformEvents } from '@/lib/core/telemetry'
@@ -21,6 +21,7 @@ import {
 import {
   deleteKnowledgeDocument,
   type KnowledgeDocumentTagValueAssignment,
+  listKnowledgeDocuments,
   updateKnowledgeDocument,
 } from '@/lib/knowledge/application/documents'
 import {
@@ -288,10 +289,65 @@ type KnowledgeBaseArgs = {
   args?: Record<string, any>
 }
 
+/**
+ * Local Copilot advertises query fields beside `operation`. The Cloud schema
+ * nests them under `args`. Nested values win; flat fields fill what `args` omits.
+ */
+function knowledgeBaseOperationArgs(
+  params: KnowledgeBaseArgs
+): NonNullable<KnowledgeBaseArgs['args']> {
+  const record = params as Record<string, unknown>
+  const nestedSource = record.args
+  const nested =
+    nestedSource && typeof nestedSource === 'object' && !Array.isArray(nestedSource)
+      ? nestedSource
+      : {}
+  const flat: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(record)) {
+    if (key === 'operation' || key === 'args' || key === 'workspaceId' || key === 'workflowId') {
+      continue
+    }
+    if (value === undefined) continue
+    flat[key] = value
+  }
+  return { ...flat, ...nested }
+}
+
 type KnowledgeBaseResult = {
   success: boolean
   message: string
   data?: any
+}
+
+/**
+ * A query that matches nothing while documents are still pending or processing
+ * is not an empty knowledge base. Tell the model to query again.
+ */
+async function knowledgeIndexingMessage(
+  context: ServerToolContext,
+  workspaceId: string,
+  knowledgeBaseId: string
+): Promise<string | null> {
+  try {
+    const page = await executeCopilotKnowledgeUseCase(context, listKnowledgeDocuments, {
+      knowledgeBaseId,
+      assertedWorkspaceId: workspaceId,
+      enabledFilter: 'all',
+      limit: 50,
+    })
+    const indexing = page.documents.filter(
+      (document) =>
+        document.processingStatus === 'pending' || document.processingStatus === 'processing'
+    )
+    if (indexing.length === 0) return null
+    return `No chunks are searchable yet because ${indexing.length} document(s) are still indexing. Call query again once indexing finishes.`
+  } catch (error) {
+    logger.warn('Could not check knowledge document indexing status', {
+      knowledgeBaseId,
+      error: getErrorMessage(error),
+    })
+    return null
+  }
 }
 
 function isKnowledgeDocumentTagValueAssignment(
@@ -321,7 +377,11 @@ export const knowledgeBaseServerTool: BaseServerTool<KnowledgeBaseArgs, Knowledg
     context?: ServerToolContext
   ): Promise<KnowledgeBaseResult> {
     if (!context) throw new Error('Knowledge delegation requires a Copilot execution context')
-    const { operation, args = {} } = params
+    const operation = params.operation === 'search' ? 'query' : params.operation
+    const args = knowledgeBaseOperationArgs(params)
+    if (!args.knowledgeBaseId && typeof args.id === 'string' && args.id.trim()) {
+      args.knowledgeBaseId = args.id.trim()
+    }
     const workspaceId = requireCopilotKnowledgeWorkspaceId(context)
     const assertNotAborted = () =>
       assertServerToolNotAborted(
@@ -538,10 +598,16 @@ export const knowledgeBaseServerTool: BaseServerTool<KnowledgeBaseArgs, Knowledg
           })
 
           const foundMessage = `Found ${results.length} result(s) for query "${truncate(args.query, 50)}".`
+          const indexingMessage =
+            results.length === 0
+              ? await knowledgeIndexingMessage(context, workspaceId, args.knowledgeBaseId)
+              : null
 
           return {
             success: true,
-            message: citable ? `${foundMessage} ${KNOWLEDGE_CITATION_INSTRUCTION}` : foundMessage,
+            message:
+              indexingMessage ??
+              (citable ? `${foundMessage} ${KNOWLEDGE_CITATION_INSTRUCTION}` : foundMessage),
             data: {
               knowledgeBaseId: args.knowledgeBaseId,
               knowledgeBaseName: knowledgeBase.name,

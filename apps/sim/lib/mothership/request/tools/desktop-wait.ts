@@ -15,7 +15,7 @@ import {
   type AsyncTerminalCompletionSnapshot,
 } from '@/lib/mothership/async-runs/lifecycle'
 import { MothershipStreamV1ToolOutcome } from '@/lib/mothership/generated/mothership-stream-v1'
-import { CopilotDegradedReason } from '@/lib/mothership/generated/trace-attribute-values-v1'
+import { CopilotDegradedReason } from '@/lib/mothership/observability/trace-attribute-values'
 import { recordDegraded } from '@/lib/mothership/request/metrics'
 import { settleToolCallFailure } from '@/lib/mothership/request/tools/call-failure'
 import { waitForClientToolCompletion } from '@/lib/mothership/request/tools/client'
@@ -24,7 +24,7 @@ import {
   type ClientToolSettlementGuard,
   settleClientToolCall,
 } from '@/lib/mothership/request/tools/client-settlement.server'
-import { isDesktopToolCall } from '@/lib/mothership/tools/desktop-tools'
+import { isBackgroundDesktopToolCall } from '@/lib/mothership/tools/desktop-tools'
 import type { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 
 const logger = createLogger('CopilotDesktopToolWait')
@@ -136,7 +136,6 @@ async function waitForChatViewDesktopToolCall(
     toolCallId,
     runId: params.runId,
     userId: params.userId,
-    registry: params.registry,
     ...notStarted,
     unclaimedOnly: true,
   })
@@ -181,7 +180,6 @@ async function waitForBoundDesktopToolCall(
     toolCallId,
     runId,
     userId: params.userId,
-    registry: params.registry,
     ...notStarted,
     unclaimedOnly: true,
   })
@@ -233,7 +231,7 @@ async function readDesktopPresence(deviceId: string): Promise<boolean | null> {
 async function settleOverdueDesktopToolCall(toolCallId: string): Promise<boolean> {
   const call = await getDesktopToolCallDeadlines(toolCallId)
   // A VFS read of Sim's own files shares its tool name with a local read, but no desktop runs it.
-  if (!call || !isDesktopToolCall(call.toolName, toRecordOrNull(call.args) ?? undefined))
+  if (!call || !isBackgroundDesktopToolCall(call.toolName, toRecordOrNull(call.args) ?? undefined))
     return false
   if (call.status === ASYNC_TOOL_STATUS.pending) {
     const present = await readDesktopPresence(call.deviceId)

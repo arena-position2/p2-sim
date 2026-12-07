@@ -1,5 +1,4 @@
 import { createLogger } from '@sim/logger'
-import { AuthType } from '@/lib/auth/hybrid'
 import { createCopilotManagedOAuthPrincipal } from '@/lib/credentials/application/copilot-managed-oauth-delegation'
 import { bindExecutorManagedOAuthDelegation } from '@/lib/credentials/application/managed-oauth-delegation'
 import { authorizePersonalCredential } from '@/lib/credentials/application/personal-credentials'
@@ -22,6 +21,7 @@ export interface ResolveExecutorCredentialTokenParams {
   credentialId: string
   userId?: string
   workflowId?: string
+  executionId?: string
   /** Tool consuming the token; required by the managed-OAuth scope policy. */
   toolId?: string
   /** Display label for the thrown failure ("Failed to obtain credential for X: ..."). */
@@ -41,10 +41,9 @@ export interface ResolveExecutorCredentialTokenParams {
 
 /**
  * Resolves a credential's access token in-process for server-side workflow
- * execution, through the same authorized application dispatch as
- * `POST /api/auth/oauth/token` (`resolveCredentialAccessToken`). Both runtimes
- * hold the OAuth client config the refresh branch needs, so authorization,
- * refresh, and audit run identically to the route.
+ * execution through the authorized application dispatch
+ * (`resolveCredentialAccessToken`), so authorization, refresh, and audit run
+ * identically to every other server surface.
  */
 export async function resolveExecutorCredentialToken(
   params: ResolveExecutorCredentialTokenParams
@@ -112,15 +111,13 @@ export async function resolveExecutorCredentialToken(
     requestId,
     credentialId,
     workflowId,
+    executionId: params.executionId,
     toolId,
+    assistantConnectedAccount: copilotExecutionContext?.requestMode === 'assistant',
     scopes: params.scopes,
     impersonateEmail: params.impersonateEmail,
     callerUserId: userId && params.enforceCredentialAccess ? userId : undefined,
-    authenticate: () => ({
-      success: true,
-      userId,
-      authType: AuthType.INTERNAL_JWT,
-    }),
+    userId,
     resolveManagedPrincipal,
   })
 
@@ -130,7 +127,8 @@ export async function resolveExecutorCredentialToken(
     if (result.code === OAUTH_CREDENTIAL_REVOKED) {
       throw new CredentialRevokedError(message)
     }
-    logger.error(`[${requestId}] Credential token resolution failed`, {
+    logger.error('Credential token resolution failed', {
+      requestId,
       status: result.status,
       credentialId,
       code: result.code,

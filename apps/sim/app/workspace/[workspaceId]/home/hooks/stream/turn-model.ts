@@ -13,24 +13,28 @@ import {
 import { ToolActivity } from '@/lib/mothership/generated/protocol'
 import { CallIntegrationTool } from '@/lib/mothership/generated/tool-catalog-v1'
 import { isExplicitStopReason } from '@/lib/mothership/request/session/abort-reason'
-import type { PersistedStreamEventEnvelope } from '@/lib/mothership/request/session/contract'
+import {
+  type PersistedStreamEventEnvelope,
+  subagentSpanData,
+} from '@/lib/mothership/request/session/contract'
 import type { TaskBlockInfo } from '@/lib/mothership/request/types'
-import { extractStreamingStringArgument } from '@/lib/mothership/tools/streaming-args'
+import { readFrameActivity } from '@/lib/mothership/tools/activity'
 import {
   CONTEXT_COMPACTION_DISPLAY_TITLE,
   normalizeToolActivityDescription,
   refineStreamingCliToolName,
-} from '@/lib/mothership/tools/tool-display'
+} from '@/lib/mothership/tools/display'
+import { extractStreamingStringArgument } from '@/lib/mothership/tools/streaming-args'
 
 /**
  * The single deterministic model of one assistant turn, derived purely from the
- * Go wire stream. Every tool and subagent is a {@link LifecycleNode} with one
+ * worker wire stream. Every tool and subagent is a {@link LifecycleNode} with one
  * explicit terminal source, so rendering reads node status instead of inferring
  * it from transport, preview sessions, or a turn-complete sweep. Parallel
  * subagents are independent span lanes; nested subagents nest by `parentSpanId`.
  */
 
-/** The root span lane id Go stamps on main-agent (non-subagent) events. */
+/** The root span lane id the worker stamps on main-agent (non-subagent) events. */
 export const MAIN_SPAN = 'main'
 
 /**
@@ -73,6 +77,8 @@ export interface ToolNode extends NodeBase {
   status: NodeStatus
   args?: Record<string, unknown>
   activity?: ToolActivity
+  /** A gateway call rebound to its resolved operation, whose arguments are the operation's own. */
+  resolvedOperation?: boolean
   streamingArgs?: string
   uiTitle?: string
   /** Model-authored activity text preserved across stream and snapshot replay. */
@@ -225,7 +231,7 @@ function asString(value: unknown): string | undefined {
 
 /**
  * The integration gateway intentionally emits a second authoritative call frame
- * under the SAME provider call id once Go resolves the exact server-owned
+ * under the SAME provider call id once the worker resolves the exact server-owned
  * operation (call_integration_tool -> e.g. gmail_read_v2). Rebind the node to
  * that operation so the row brands from the real integration (name -> block
  * registry) and keep only the model-authored `description` for presentation —
@@ -241,6 +247,7 @@ function rebindResolvedIntegrationCall(node: ToolNode, toolName: string): void {
   if (description) node.integrationDescription = description
   node.name = toolName
   node.streamingArgs = undefined
+  node.resolvedOperation = true
 }
 
 /**
@@ -424,7 +431,7 @@ function applyToolResult(
  * parallel bursts (many subagents streaming into one ordered channel); without
  * the owning `AgentNode` the serializer can't attribute the content, so it leaks
  * into the main lane and the subagent's thinking is dropped until the start
- * lands. The wire scope already carries the lane identity (Go tags every
+ * lands. The wire scope already carries the lane identity (the worker tags every
  * forwarded subagent event with its agent id/span), so the lane is rebuilt
  * deterministically from the content event itself — the symmetric counterpart to
  * buffering a result before its call. The later `subagent_start` finds this node
@@ -529,6 +536,8 @@ export function reduceEvent(model: TurnModel, envelope: PersistedStreamEventEnve
           seq,
           tsMs
         )
+        const args = isRecordLike(payload.arguments) ? payload.arguments : undefined
+        const frameActivity = readFrameActivity({ toolName, args }, node)
         rebindResolvedIntegrationCall(node, toolName)
         node.activityDescription ??= normalizeToolActivityDescription(payload.activityDescription)
         // Sim stamps this onto the call frame for a tool it is holding behind a
@@ -543,16 +552,17 @@ export function reduceEvent(model: TurnModel, envelope: PersistedStreamEventEnve
           // back into an ordinary running row without waiting for the result.
           node.status = 'running'
         }
-        if (isRecordLike(payload.arguments)) {
-          node.args = payload.arguments
-          const activity = ToolActivity.safeParse(payload.arguments.activity)
-          if (!node.activity && activity.success) node.activity = activity.data
-        }
-        // Only the snapshot-replay path (contentBlocksToModel) carries this
-        // field — the live wire never does; it restores the rebound gateway
-        // description across a preserve-state rebuild.
+        // Only the snapshot-replay path (contentBlocksToModel) carries `activity`
+        // and `integrationDescription` — the live wire never does; they restore
+        // the grouping and the rebound gateway description across a rebuild.
+        const restoredActivity = isRecordLike(payload.activity)
+          ? ToolActivity.safeParse(payload.activity)
+          : undefined
+        if (restoredActivity?.success) node.activity = restoredActivity.data
         const restoredDescription = asString(payload.integrationDescription)
         if (restoredDescription) node.integrationDescription = restoredDescription
+        if (args) node.args = args
+        node.activity ??= frameActivity
         const ui = isRecordLike(payload.ui) ? payload.ui : undefined
         if (ui?.hidden === true) node.hidden = true
       } else if (phase === MothershipStreamV1ToolPhase.args_delta) {
@@ -566,9 +576,10 @@ export function reduceEvent(model: TurnModel, envelope: PersistedStreamEventEnve
         )
         const delta = asString(payload.argumentsDelta)
         if (delta) node.streamingArgs = (node.streamingArgs ?? '') + delta
-        // Progressive CLI title: upgrade the placeholder to the specific verb as
-        // soon as enough argv tokens have streamed to name the command — the
-        // browser mirror of the server handler's refinement.
+        // Progressive CLI title: upgrade the row's placeholder to the specific verb
+        // as soon as enough argv tokens have streamed to name the command — the
+        // browser mirror of the server handler's refinement. The activity header
+        // holds it back until the model's description arrives.
         if (delta && (node.name === 'sim_cli' || node.name.startsWith('cli_'))) {
           const refined = refineStreamingCliToolName(node.streamingArgs ?? '')
           if (refined && refined !== node.name) node.name = refined
@@ -588,11 +599,10 @@ export function reduceEvent(model: TurnModel, envelope: PersistedStreamEventEnve
     case MothershipStreamV1EventType.span: {
       const payload = envelope.payload
       if (payload.kind !== MothershipStreamV1SpanPayloadKind.subagent) break
-      const data = isRecordLike(payload.data) ? payload.data : undefined
-      const triggerToolCallId =
-        scope?.parentToolCallId ?? asString(data?.tool_call_id) ?? asString(data?.toolCallId)
+      const data = subagentSpanData(payload.data)
+      const triggerToolCallId = scope?.parentToolCallId
       const agentId = asString(payload.agent) ?? scope?.agentId ?? ''
-      const displayName = asString(data?.name)
+      const displayName = data.name
       const resolvedSpanId =
         scope?.spanId ?? (triggerToolCallId ? `span:${triggerToolCallId}` : `span:${seq}`)
       const parentSpanId = scope?.parentSpanId ?? MAIN_SPAN
@@ -639,11 +649,9 @@ export function reduceEvent(model: TurnModel, envelope: PersistedStreamEventEnve
         model.order.push(node.id)
         model.agentBySpanId.set(resolvedSpanId, node.id)
       } else if (payload.event === MothershipStreamV1SpanLifecycleEvent.end) {
-        // A pending pause is not a terminal — the run resumes later.
-        if (data?.pending === true) break
         breakLane(model, resolvedSpanId, tsMs)
         const node = model.nodes.get(resolvedSpanId)
-        const error = data && asString(data.error)
+        const error = data.error
         const spanErrored = Boolean(error)
         if (node && node.kind === 'agent' && !isNodeTerminal(node.status)) {
           node.status = spanErrored ? 'error' : 'success'

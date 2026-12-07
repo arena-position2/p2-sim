@@ -961,34 +961,41 @@ export function buildExpensiveWorkflowsQuery(options: QueryExpensiveWorkflowsOpt
   const { executionScope, ledgerJoinConditions, period } = options
   const executionConditions = buildExecutionConditions(executionScope, period)
 
-  return dbReplica
-    .select({
-      workspaceId: workflowExecutionLogs.workspaceId,
-      workspaceName: workspace.name,
-      workflowId: workflowExecutionLogs.workflowId,
-      workflowName: workflow.name,
-      executionCount: sql<number>`count(distinct ${workflowExecutionLogs.executionId})::int`,
-      ...ledgerCostSelect(),
-    })
-    .from(workflowExecutionLogs)
-    .leftJoin(workspace, eq(workspace.id, workflowExecutionLogs.workspaceId))
-    .leftJoin(workflow, eq(workflow.id, workflowExecutionLogs.workflowId))
-    .leftJoin(
-      usageLog,
-      and(
-        eq(usageLog.executionId, workflowExecutionLogs.executionId),
-        eq(usageLog.source, WORKFLOW_SOURCE),
-        ...ledgerJoinConditions
+  return (
+    dbReplica
+      .select({
+        workspaceId: workflowExecutionLogs.workspaceId,
+        workspaceName: workspace.name,
+        workflowId: workflowExecutionLogs.workflowId,
+        workflowName: workflow.name,
+        executionCount: sql<number>`count(distinct ${workflowExecutionLogs.executionId})::int`,
+        ...ledgerCostSelect(),
+      })
+      .from(workflowExecutionLogs)
+      .leftJoin(workspace, eq(workspace.id, workflowExecutionLogs.workspaceId))
+      .leftJoin(workflow, eq(workflow.id, workflowExecutionLogs.workflowId))
+      .leftJoin(
+        usageLog,
+        and(
+          eq(usageLog.executionId, workflowExecutionLogs.executionId),
+          eq(usageLog.source, WORKFLOW_SOURCE),
+          ...ledgerJoinConditions
+        )
       )
-    )
-    // Ad Gen executions roll up under By Agent only — keep them out of By Workflow.
-    .where(and(...executionConditions, sql`not (${workflowExecutionLogs.executionId} like 'ad-agent:%')`))
-    .groupBy(
-      workflowExecutionLogs.workspaceId,
-      workspace.name,
-      workflowExecutionLogs.workflowId,
-      workflow.name
-    )
+      // Ad Gen executions roll up under By Agent only — keep them out of By Workflow.
+      .where(
+        and(
+          ...executionConditions,
+          sql`not (${workflowExecutionLogs.executionId} like 'ad-agent:%')`
+        )
+      )
+      .groupBy(
+        workflowExecutionLogs.workspaceId,
+        workspace.name,
+        workflowExecutionLogs.workflowId,
+        workflow.name
+      )
+  )
 }
 
 /** Maps raw expensive-workflow aggregate rows, ranks by billable cost, and slices top N. */

@@ -329,11 +329,9 @@ describe('createStreamingResponse', () => {
     expect(events).toContainEqual({ event: 'error', error: message })
     expect(events.some((event) => event.event === 'final')).toBe(false)
     expect(workflowStreamingLogger.error).toHaveBeenCalledWith(
-      '[request-secret-failure] Stream error',
-      {
-        errorType: 'error',
-        hasStack: true,
-      }
+      'Stream error',
+      { errorType: 'error', hasStack: true },
+      { requestId: 'request-secret-failure' }
     )
     const loggerPayload = JSON.stringify(workflowStreamingLogger.error.mock.calls)
     expect(loggerPayload).not.toContain(secret)
@@ -380,8 +378,9 @@ describe('createStreamingResponse', () => {
 
     expect(events).toContainEqual({ event: 'stream_error', blockId: 'agent-1', error: message })
     expect(workflowStreamingLogger.error).toHaveBeenCalledWith(
-      '[request-block-stream-failure] Error reading stream for block agent-1',
-      { errorType: 'error', hasStack: true }
+      'Error reading stream for block agent-1',
+      { errorType: 'error', hasStack: true },
+      { requestId: 'request-block-stream-failure' }
     )
     const loggerPayload = JSON.stringify(workflowStreamingLogger.error.mock.calls)
     expect(loggerPayload).not.toContain(secret)
@@ -651,8 +650,9 @@ describe('createStreamingResponse', () => {
 
     expect(events).toContainEqual({ event: 'error', blockId: 'block', error: message })
     expect(workflowStreamingLogger.warn).toHaveBeenCalledWith(
-      '[request-selected-output-failure] Failed to materialize selected output',
+      'Failed to materialize selected output',
       {
+        requestId: 'request-selected-output-failure',
         blockId: 'block',
         outputId: 'block_value',
         errorType: 'error',
@@ -1460,6 +1460,37 @@ describe('createStreamingResponse agent-events-v1', () => {
     expect(sawAbort).toBe(true)
     expect(events.some((event) => event.event === 'final')).toBe(false)
     expect(events).toContainEqual({ event: 'error', error: 'Client cancelled request' })
+  })
+
+  it('stops writing frames once the client cancels the response stream', async () => {
+    let finishExecution!: (result: ExecutionResult) => void
+    let completeBlock!: (blockId: string, output: unknown) => Promise<void>
+    const stream = await createStreamingResponse({
+      requestId: 'request-client-cancel',
+      streamConfig: { selectedOutputs: ['block_answer'], includeFileBase64: false },
+      executeFn: async ({ onBlockComplete }) => {
+        completeBlock = onBlockComplete
+        return await new Promise<ExecutionResult>((resolve) => {
+          finishExecution = resolve
+        })
+      },
+    })
+    const reader = stream.getReader()
+    await reader.read()
+    await reader.cancel()
+
+    await expect(completeBlock('block', { answer: 'late answer' })).resolves.toBeUndefined()
+    finishExecution({ success: false, status: 'cancelled', output: {}, logs: [] })
+
+    await vi.waitFor(() =>
+      expect(workflowStreamingLogger.info).toHaveBeenCalledWith(
+        'Streaming execution aborted by client disconnect',
+        { requestId: 'request-client-cancel' }
+      )
+    )
+    expect(
+      workflowStreamingLogger.error.mock.calls.some((call: unknown[]) => call[0] === 'Stream error')
+    ).toBe(false)
   })
 
   it('thinking never enters streamedChunks / log content rewrite', async () => {

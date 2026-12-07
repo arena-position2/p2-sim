@@ -5,7 +5,7 @@ import { truncate } from '@sim/utils/string'
 import {
   type BillingAttributionSnapshot,
   resolveBillingAttribution,
-} from '@/lib/billing/core/billing-attribution'
+} from '@/lib/billing/core/attribution'
 import type { VfsSnapshotV1 } from '@/lib/mothership/generated/vfs-snapshot-v1'
 import { iterateWithIdleStatus } from '@/local-copilot/lib/agent/iterate-with-idle-status'
 import {
@@ -189,6 +189,7 @@ import {
   isKnowledgeBaseConnectorWrapUpOperation,
   isKnowledgeBaseToolName,
   isWorkflowRunToolName,
+  omittedImageMarkdownLines,
   shouldAppendWorkflowRunChatResult,
   shouldEmitFileInspectionClosingAppendix,
   stripLeakedToolMarkers,
@@ -217,6 +218,7 @@ import {
   resolveMandatoryFollowUps,
   sortToolCallsForExecution,
 } from '@/local-copilot/lib/tools/format-tool-result'
+import { createCopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
 import { isWorkflowScopedDelegatedTool } from '@/local-copilot/lib/tools/mothership-delegated-tool-defs'
 import {
   isParallelReadTool,
@@ -293,6 +295,7 @@ import {
   filterHtmlEditForcedTools,
   type HtmlEditToolSuppressMode,
   hasHtmlEditContext,
+  htmlEditSuppressModeIsWrite,
   resolveHtmlEditMidStreamSuppress,
   shouldForceHtmlEditGrepNudge,
   shouldForceHtmlEditWriteAfterEmptyGreps,
@@ -924,6 +927,7 @@ export async function* runLocalCopilotAgent(
     structuredContext,
     selectedBlockId: params.selectedBlockId,
     lastUserMessage: userTurnText,
+    imageGenerationBudget: createCopilotImageGenerationBudget(userTurnText),
     turnJob,
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),
@@ -1098,6 +1102,14 @@ export async function* runLocalCopilotAgent(
   let endTurnAfterThisRound = false
   const pendingOAuthControls: OAuthConnectControl[] = []
   let pendingOAuthToolCallId: string | undefined
+  const rememberOAuthConnectControl = (result: unknown, toolCallId: string) => {
+    const control = buildOAuthConnectControl(result)
+    if (!control) return false
+    if (pendingOAuthControls.some((existing) => existing.url === control.url)) return true
+    pendingOAuthControls.push(control)
+    pendingOAuthToolCallId ??= toolCallId
+    return true
+  }
   /** Full user-visible prose streamed this turn (survives per-round assistantText resets). */
   let streamedUserFacingText = ''
   /**
@@ -1257,12 +1269,13 @@ export async function* runLocalCopilotAgent(
       break
     }
 
-    const pendingToolCalls: Array<{
+    type RoundToolCall = {
       id: string
       name: string
       arguments: string
       thoughtSignature?: string
-    }> = []
+    }
+    const pendingToolCalls: RoundToolCall[] = []
     let roundInputTokens = 0
     let roundOutputTokens = 0
     let roundCacheReadTokens: number | undefined
@@ -1904,7 +1917,9 @@ export async function* runLocalCopilotAgent(
         forcedHtmlEditWriteNudges += 1
         // First empty-grep force keeps read; later forced writes strip inspect tools.
         htmlEditToolSuppressMode =
-          forcedHtmlEditWriteNudges > 1 || htmlEditToolSuppressMode === 'write' ? 'write' : 'search'
+          forcedHtmlEditWriteNudges > 1 || htmlEditSuppressModeIsWrite(htmlEditToolSuppressMode)
+            ? 'write'
+            : 'search'
         if (intentDisplay.trim()) {
           messages.push({ role: 'assistant', content: intentDisplay })
           assistantText = ''
@@ -2059,7 +2074,7 @@ export async function* runLocalCopilotAgent(
       break
     }
 
-    const orderedToolCalls = sortToolCallsForExecution(
+    const orderedToolCalls: RoundToolCall[] = sortToolCallsForExecution(
       postBuildToolMode === 'oauth_only'
         ? pendingToolCalls.filter((call) => call.name === 'oauth_get_auth_link')
         : pendingToolCalls
@@ -2114,7 +2129,17 @@ export async function* runLocalCopilotAgent(
 
       let specialistNext = await specialistRunner.next()
       while (!specialistNext.done) {
-        yield specialistNext.value
+        const specialistEvent = specialistNext.value
+        if (
+          specialistEvent.type === 'tool_call_result' &&
+          specialistEvent.toolName === 'oauth_get_auth_link' &&
+          specialistEvent.success &&
+          rememberOAuthConnectControl(specialistEvent.output, specialistEvent.toolCallId)
+        ) {
+          postBuildToolMode = 'done'
+          endTurnAfterThisRound = true
+        }
+        yield specialistEvent
         specialistNext = await specialistRunner.next()
       }
 
@@ -2138,6 +2163,24 @@ export async function* runLocalCopilotAgent(
         }
         if (outcome.result?.mutationOutcomes?.length) {
           turnMutationOutcomes.push(...outcome.result.mutationOutcomes)
+        }
+        // Specialist prose is a subagent lane, which the image snapshotter skips.
+        const imageFiles =
+          outcome.result?.resources?.filter(
+            (resource) => resource.type === 'file' && resource.path
+          ) ?? []
+        if (imageFiles.length > 0) {
+          turnToolRecords.push({
+            name: 'generate_image',
+            success: true,
+            result: {
+              files: imageFiles.map((file) => ({
+                fileId: file.id,
+                fileName: file.title,
+                vfsPath: file.path,
+              })),
+            },
+          })
         }
       }
     }
@@ -2293,7 +2336,10 @@ export async function* runLocalCopilotAgent(
 
         if (parallelCalls.length >= 2) {
           const { executeLocalCopilotTool } = await getToolExecutor()
-          const prepared = parallelCalls.map((parallelCall) => {
+          const prepared: Array<{
+            call: RoundToolCall
+            parsedArgs: Record<string, unknown>
+          }> = parallelCalls.map((parallelCall) => {
             let args: Record<string, unknown> = {}
             try {
               args = JSON.parse(parallelCall.arguments || '{}') as Record<string, unknown>
@@ -2330,7 +2376,10 @@ export async function* runLocalCopilotAgent(
 
           for (const extra of parallelCalls.slice(1)) roundToolNames.push(extra.name)
 
-          const executable: typeof prepared = []
+          const executable: Array<{
+            call: RoundToolCall
+            parsedArgs: Record<string, unknown>
+          }> = []
           const rejectedDiscovery: Array<{
             call: (typeof prepared)[number]['call']
             parsedArgs: Record<string, unknown>
@@ -2956,11 +3005,7 @@ export async function* runLocalCopilotAgent(
       if (call.name === 'oauth_get_auth_link' && toolResult.success) {
         postBuildToolMode = 'done'
         endTurnAfterThisRound = true
-        const control = buildOAuthConnectControl(toolResult.result)
-        if (control) {
-          pendingOAuthControls.push(control)
-          pendingOAuthToolCallId ??= call.id
-        }
+        rememberOAuthConnectControl(toolResult.result, call.id)
         deferredSystemMessages.push({
           role: 'system',
           content:
@@ -3471,9 +3516,7 @@ export async function* runLocalCopilotAgent(
 
   const imageMarkdown = generatedImageChatMarkdown(turnToolRecords)
   if (imageMarkdown) {
-    const missing = imageMarkdown
-      .split('\n\n')
-      .filter((line) => line.length > 0 && !streamedUserFacingText.includes(line))
+    const missing = omittedImageMarkdownLines(streamedUserFacingText, imageMarkdown)
     if (missing.length > 0) {
       const body = missing.join('\n\n')
       const chunk = streamedUserFacingText.trim() ? `\n\n${body}` : body

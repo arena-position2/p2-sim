@@ -13,6 +13,12 @@ export interface EmbeddedCliIdentity {
   apiKey: string
   workspaceId?: string
   /**
+   * Sent as `X-Sim-Email` on workflow API calls so the run bills this person.
+   * The in-process host sets it from the acting user; the installed CLI uses
+   * `--billing-email` or `SIM_BILLING_EMAIL`.
+   */
+  billingEmail?: string
+  /**
    * How requests reach the endpoint. A host that serves the v2 routes itself passes a
    * transport that dispatches to them in-process, so an embedded run never leaves the
    * server: no network hop, no proxy body ceiling, no per-key rate limit meant for
@@ -75,8 +81,11 @@ export function setSoftExitCode(code: number): void {
 
 export const embedStore = new AsyncLocalStorage<EmbedContext>()
 
-/** Thrown in place of process.exit inside an embedded run. */
-export class EmbeddedExit extends Error {
+/**
+ * Thrown in place of `process.exit`: an embedded run returns its code to the host, and the
+ * terminal CLI exits with it once its output is written out.
+ */
+export class CliExit extends Error {
   constructor(readonly code: number) {
     super(`CLI exited with code ${code}`)
   }
@@ -99,6 +108,7 @@ export function embeddedProfile(): ResolvedProfile | null {
     endpoint: ctx.identity.endpoint,
     apiKey: ctx.identity.apiKey,
     workspaceId: ctx.identity.workspaceId ?? null,
+    billingEmail: ctx.identity.billingEmail ?? null,
     output: 'json',
     ...(ctx.identity.transport ? { transport: ctx.identity.transport } : {}),
     ...(ctx.identity.signal ? { signal: ctx.identity.signal } : {}),
@@ -106,8 +116,7 @@ export function embeddedProfile(): ResolvedProfile | null {
   }
 }
 
-/** Exits the terminal CLI without terminating an embedding host. */
+/** Ends the command with `code`, without terminating an embedding host. */
 export function exitCli(code: number): never {
-  if (embedStore.getStore()) throw new EmbeddedExit(code)
-  return process.exit(code)
+  throw new CliExit(code)
 }

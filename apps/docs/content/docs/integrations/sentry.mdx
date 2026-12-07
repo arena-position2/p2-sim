@@ -1,25 +1,21 @@
 ---
 title: Sentry
 description: Manage Sentry issues, projects, events, and releases
+integration:
+  type: "sentry_v2"
+  color: "#362D59"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="sentry"
-  color="#362D59"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Sentry](https://sentry.io/) to read and update issues, inspect events, manage projects and releases, and record deployments. Webhook triggers can start workflows when Sentry reports an issue or alert.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Sentry into the workflow. Monitor issues, manage projects, track events, and coordinate releases across your applications.
-
-
+Monitor issues, manage projects, track events, and coordinate releases across your applications.
 
 ## Actions
 
@@ -27,15 +23,16 @@ Integrate Sentry into the workflow. Monitor issues, manage projects, track event
 
 List issues from Sentry for a specific organization and optionally a specific project. Returns issue details including status, error counts, and last seen timestamps.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
-| `projectSlug` | string | No | Filter issues by numeric project ID \(e.g., "4501234"\). This organization-scoped endpoint requires the numeric project ID, not the project slug. |
+| `projectSlug` | string | No | Filter issues by project ID or slug \(e.g., "4501234" or "my-project"\) |
 | `query` | string | No | Search query to filter issues. Supports Sentry search syntax \(e.g., "is:unresolved", "level:error"\) |
-| `statsPeriod` | string | No | Time window for the per-issue stats series \(e.g., "24h", "14d"\). Note: this controls the stats returned with each issue, not which issues are returned — use the query \(e.g., "age:-7d", "lastSeen:-24h"\) to filter results. |
+| `statsPeriod` | string | No | Time window to search \(e.g., "24h", "14d"\); only issues with events in this window are returned. |
 | `cursor` | string | No | Pagination cursor for retrieving next page of results |
 | `limit` | number | No | Number of issues to return per page \(max: 100\) |
 | `status` | string | No | Filter by issue status: unresolved, resolved, or ignored. The legacy "ignored"/"muted" values map to Sentry's current "archived" search token. |
@@ -87,16 +84,21 @@ List issues from Sentry for a specific organization and optionally a specific pr
 | `metadata` | object | Pagination metadata |
 |   ↳ `nextCursor` | string | Cursor for the next page of results \(if available\) |
 |   ↳ `hasMore` | boolean | Whether there are more results available |
+| `nextCursor` | string | Cursor for the next page of results; pass it as the Pagination Cursor to fetch that page |
+| `hasMore` | boolean | Whether there are more results available |
+
+</ReferenceDetails>
 
 ### Get Issue
 
 Retrieve detailed information about a specific Sentry issue by its ID. Returns complete issue details including metadata, tags, and statistics.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `issueId` | string | Yes | The unique ID of the issue to retrieve \(e.g., "12345"\) |
 
@@ -144,18 +146,22 @@ Retrieve detailed information about a specific Sentry issue by its ID. Returns c
 |   ↳ `lastSeen` | string | When the issue was last seen \(ISO timestamp\) |
 |   ↳ `stats` | object | Statistical information about the issue |
 
+</ReferenceDetails>
+
 ### Update Issue
 
 Update a Sentry issue by changing its status, assignment, bookmark state, or other properties. Returns the updated issue details.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `issueId` | string | Yes | The unique ID of the issue to update \(e.g., "12345"\) |
 | `status` | string | No | New status for the issue: resolved, unresolved, ignored, or resolvedInNextRelease |
+| `priority` | string | No | New priority for the issue: low, medium, or high |
 | `assignedTo` | string | No | Actor to assign the issue to, in the form "user:&lt;id&gt;" or "team:&lt;id&gt;" \(a bare username or email is also accepted\). Use an empty string to unassign. |
 | `isBookmarked` | boolean | No | Whether to bookmark the issue |
 | `isSubscribed` | boolean | No | Whether to subscribe to issue updates |
@@ -181,15 +187,18 @@ Update a Sentry issue by changing its status, assignment, bookmark state, or oth
 |   ↳ `isPublic` | boolean | Whether the issue is publicly visible |
 |   ↳ `permalink` | string | Direct link to the issue in Sentry |
 
+</ReferenceDetails>
+
 ### List Projects
 
 List all projects in a Sentry organization. Returns project details including name, platform, teams, and configuration.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `cursor` | string | No | Pagination cursor for retrieving next page of results |
 | `limit` | number | No | Number of projects to return per page \(default: 25, max: 100\) |
@@ -207,7 +216,7 @@ List all projects in a Sentry organization. Returns project details including na
 |   ↳ `isBookmarked` | boolean | Whether the project is bookmarked |
 |   ↳ `isMember` | boolean | Whether the user is a member of the project |
 |   ↳ `features` | array | Enabled features for the project |
-|   ↳ `organization` | object | Organization information |
+|   ↳ `organization` | object | Organization information \(not returned by this endpoint; use Get Project\) |
 |     ↳ `id` | string | Organization ID |
 |     ↳ `slug` | string | Organization slug |
 |     ↳ `name` | string | Organization name |
@@ -215,21 +224,26 @@ List all projects in a Sentry organization. Returns project details including na
 |     ↳ `id` | string | Team ID |
 |     ↳ `name` | string | Team name |
 |     ↳ `slug` | string | Team slug |
-|   ↳ `status` | string | Project status |
-|   ↳ `isPublic` | boolean | Whether the project is publicly visible |
+|   ↳ `status` | string | Project status \(not returned by this endpoint; use Get Project\) |
+|   ↳ `isPublic` | boolean | Whether the project is publicly visible \(not returned by this endpoint; use Get Project\) |
 | `metadata` | object | Pagination metadata |
 |   ↳ `nextCursor` | string | Cursor for the next page of results \(if available\) |
 |   ↳ `hasMore` | boolean | Whether there are more results available |
+| `nextCursor` | string | Cursor for the next page of results; pass it as the Pagination Cursor to fetch that page |
+| `hasMore` | boolean | Whether there are more results available |
+
+</ReferenceDetails>
 
 ### Get Project
 
 Retrieve detailed information about a specific Sentry project by its slug. Returns complete project details including teams, features, and configuration.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `projectSlug` | string | Yes | The slug of the project to retrieve \(e.g., "my-project"\) |
 
@@ -272,15 +286,18 @@ Retrieve detailed information about a specific Sentry project by its slug. Retur
 |   ↳ `hasReplays` | boolean | Whether the project has session replays enabled |
 |   ↳ `hasSessions` | boolean | Whether the project has sessions enabled |
 
+</ReferenceDetails>
+
 ### Create Project
 
 Create a new Sentry project in an organization. Requires a team to associate the project with. Returns the created project details.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `name` | string | Yes | The name of the project |
 | `teamSlug` | string | Yes | The slug of the team that will own this project |
@@ -303,7 +320,7 @@ Create a new Sentry project in an organization. Requires a team to associate the
 |   ↳ `hasAccess` | boolean | Whether the user has access |
 |   ↳ `features` | array | Enabled features |
 |   ↳ `firstEvent` | string | First event timestamp |
-|   ↳ `organization` | object | Organization information |
+|   ↳ `organization` | object | Organization information \(not returned by this endpoint; use Get Project\) |
 |     ↳ `id` | string | Organization ID |
 |     ↳ `slug` | string | Organization slug |
 |     ↳ `name` | string | Organization name |
@@ -315,19 +332,22 @@ Create a new Sentry project in an organization. Requires a team to associate the
 |     ↳ `id` | string | Team ID |
 |     ↳ `name` | string | Team name |
 |     ↳ `slug` | string | Team slug |
-|   ↳ `status` | string | Project status |
-|   ↳ `color` | string | Project color code |
-|   ↳ `isPublic` | boolean | Whether the project is public |
+|   ↳ `status` | string | Project status \(not returned by this endpoint; use Get Project\) |
+|   ↳ `color` | string | Project color code \(not returned by this endpoint; use Get Project\) |
+|   ↳ `isPublic` | boolean | Whether the project is public \(not returned by this endpoint; use Get Project\) |
+
+</ReferenceDetails>
 
 ### Update Project
 
 Update a Sentry project by changing its name, slug, platform, or other settings. Returns the updated project details.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `projectSlug` | string | Yes | The slug of the project to update \(e.g., "my-project"\) |
 | `name` | string | No | New name for the project |
@@ -356,21 +376,24 @@ Update a Sentry project by changing its name, slug, platform, or other settings.
 |     ↳ `name` | string | Team name |
 |     ↳ `slug` | string | Team slug |
 
+</ReferenceDetails>
+
 ### List Events
 
 List events from a Sentry project. Can be filtered by issue ID, query, or time period. Returns event details including context, tags, and user information.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `projectSlug` | string | Yes | The slug of the project to list events from \(e.g., "my-project"\) |
 | `issueId` | string | No | Filter events by a specific issue ID \(e.g., "12345"\) |
 | `query` | string | No | Search query to filter events. Only applied when an Issue ID is provided \(the issue events endpoint\); the project events endpoint ignores it. Supports Sentry search syntax \(e.g., "user.email:*@example.com"\) |
 | `cursor` | string | No | Pagination cursor for retrieving next page of results |
-| `limit` | number | No | Number of events to return per page \(max: 100\) |
+| `limit` | number | No | Number of events to return per page \(max: 10, because full event bodies are requested\) |
 | `statsPeriod` | string | No | Time period to query \(e.g., "24h", "7d", "14d"\). Cannot be combined with absolute start/end. |
 
 #### Output
@@ -416,16 +439,21 @@ List events from a Sentry project. Can be filtered by issue ID, query, or time p
 | `metadata` | object | Pagination metadata |
 |   ↳ `nextCursor` | string | Cursor for the next page of results \(if available\) |
 |   ↳ `hasMore` | boolean | Whether there are more results available |
+| `nextCursor` | string | Cursor for the next page of results; pass it as the Pagination Cursor to fetch that page |
+| `hasMore` | boolean | Whether there are more results available |
+
+</ReferenceDetails>
 
 ### Get Event
 
 Retrieve detailed information about a specific Sentry event by its ID. Returns complete event details including stack traces, breadcrumbs, context, and user information.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `projectSlug` | string | Yes | The slug of the project \(e.g., "my-project"\) |
 | `eventId` | string | Yes | The unique ID of the event to retrieve \(e.g., "abc123def456"\) |
@@ -471,17 +499,20 @@ Retrieve detailed information about a specific Sentry event by its ID. Returns c
 |     ↳ `name` | string | SDK name |
 |     ↳ `version` | string | SDK version |
 
+</ReferenceDetails>
+
 ### List Releases
 
 List releases for a Sentry organization or project. Returns release details including version, commits, deploy information, and associated projects.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
-| `projectSlug` | string | No | Filter releases by numeric project ID \(e.g., "4501234"\). This organization-scoped endpoint requires the numeric project ID, not the project slug. |
+| `projectSlug` | string | No | Filter releases by project ID or slug \(e.g., "4501234" or "my-project"\) |
 | `query` | string | No | Search query to filter releases \(e.g., "1.0" to match version patterns\) |
 | `cursor` | string | No | Pagination cursor for retrieving next page of results |
 | `limit` | number | No | Number of releases to return per page \(default: 25, max: 100\) |
@@ -534,16 +565,21 @@ List releases for a Sentry organization or project. Returns release details incl
 | `metadata` | object | Pagination metadata |
 |   ↳ `nextCursor` | string | Cursor for the next page of results \(if available\) |
 |   ↳ `hasMore` | boolean | Whether there are more results available |
+| `nextCursor` | string | Cursor for the next page of results; pass it as the Pagination Cursor to fetch that page |
+| `hasMore` | boolean | Whether there are more results available |
+
+</ReferenceDetails>
 
 ### Create Release
 
 Create a new release in Sentry. A release is a version of your code deployed to an environment. Can include commit information and associated projects. Returns the created release details.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `version` | string | Yes | Version identifier for the release \(e.g., "2.0.0", "my-app@1.0.0", or a git commit SHA\) |
 | `projects` | string | Yes | Comma-separated list of project slugs to associate with this release |
@@ -598,15 +634,18 @@ Create a new release in Sentry. A release is a version of your code deployed to 
 |       ↳ `raw` | string | Raw version string |
 |     ↳ `package` | string | Package name |
 
+</ReferenceDetails>
+
 ### Create Deploy
 
 Create a deploy record for a Sentry release in a specific environment. Deploys track when and where releases are deployed. Returns the created deploy details.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `version` | string | Yes | Version identifier of the release being deployed \(e.g., "1.0.0" or "abc123"\) |
 | `environment` | string | Yes | Environment name where the release is being deployed \(e.g., "production", "staging"\) |
@@ -627,15 +666,18 @@ Create a deploy record for a Sentry release in a specific environment. Deploys t
 |   ↳ `dateStarted` | string | When the deploy started \(ISO timestamp\) |
 |   ↳ `dateFinished` | string | When the deploy finished \(ISO timestamp\) |
 
+</ReferenceDetails>
+
 ### List Teams
 
 List all teams in a Sentry organization. Useful for discovering the team slug required when creating a project. Returns team details including slug, name, member count, and associated projects.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Sentry API authentication token |
 | `organizationSlug` | string | Yes | The slug of the organization \(e.g., "my-org"\) |
 | `query` | string | No | Filter teams by name or slug |
 | `cursor` | string | No | Pagination cursor for retrieving next page of results |
@@ -663,16 +705,22 @@ List all teams in a Sentry organization. Useful for discovering the team slug re
 | `metadata` | object | Pagination metadata |
 |   ↳ `nextCursor` | string | Cursor for the next page of results \(if available\) |
 |   ↳ `hasMore` | boolean | Whether there are more results available |
+| `nextCursor` | string | Cursor for the next page of results; pass it as the Pagination Cursor to fetch that page |
+| `hasMore` | boolean | Whether there are more results available |
+
+</ReferenceDetails>
 
 
 
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
 ### Sentry Error Created
 
 Trigger workflow when a new error event is created in Sentry
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -687,7 +735,7 @@ Trigger workflow when a new error event is created in Sentry
 | `action` | string | The action that triggered the webhook \(e.g., created, resolved, triggered\) |
 | `installation` | json | Installation object containing the integration installation uuid |
 | `actor` | json | Who triggered the webhook \(user, the integration application, or Sentry\) |
-| `error` | object | error output from the tool |
+| `error` | object |  |
 |   ↳ `event_id` | string | Unique event ID |
 |   ↳ `issue_id` | string | ID of the issue this error belongs to |
 |   ↳ `issue_url` | string | API URL of the issue |
@@ -716,12 +764,13 @@ Trigger workflow when a new error event is created in Sentry
 |   ↳ `url` | string | API URL for the event |
 |   ↳ `web_url` | string | Browser URL for the event |
 
-
----
+</ReferenceDetails>
 
 ### Sentry Issue Alert
 
 Trigger workflow when a Sentry issue alert rule fires
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -738,17 +787,18 @@ Trigger workflow when a Sentry issue alert rule fires
 | `actor` | json | Who triggered the webhook \(user, the integration application, or Sentry\) |
 | `event` | json | The event that triggered the alert rule |
 | `triggered_rule` | string | Label of the alert rule that was triggered |
-| `issue_alert` | object | issue_alert output from the tool |
+| `issue_alert` | object |  |
 |   ↳ `title` | string | Alert rule name |
 |   ↳ `settings` | json | Alert rule action settings \(name/value pairs\) |
 
-
----
+</ReferenceDetails>
 
 ### Sentry Issue Created
 
 Trigger workflow when a new issue is created in Sentry
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -762,7 +812,7 @@ Trigger workflow when a new issue is created in Sentry
 | `action` | string | The action that triggered the webhook \(e.g., created, resolved, triggered\) |
 | `installation` | json | Installation object containing the integration installation uuid |
 | `actor` | json | Who triggered the webhook \(user, the integration application, or Sentry\) |
-| `issue` | object | issue output from the tool |
+| `issue` | object |  |
 |   ↳ `id` | string | Issue ID |
 |   ↳ `shortId` | string | Short human-readable issue ID |
 |   ↳ `shareId` | string | Share ID for the issue |
@@ -791,7 +841,7 @@ Trigger workflow when a new issue is created in Sentry
 |   ↳ `assignedTo` | json | Assignee \(user or team\), or null |
 |   ↳ `annotations` | json | Issue annotations |
 |   ↳ `metadata` | json | Issue metadata \(title, type, value, sdk, severity\) |
-|   ↳ `project` | object | project output from the tool |
+|   ↳ `project` | object |  |
 |     ↳ `id` | string | Project ID |
 |     ↳ `name` | string | Project name |
 |     ↳ `slug` | string | Project slug |
@@ -801,13 +851,14 @@ Trigger workflow when a new issue is created in Sentry
 |   ↳ `project_url` | string | Browser URL for the project |
 |   ↳ `permalink` | string | Permalink to the issue |
 
-
----
+</ReferenceDetails>
 
 ### Sentry Issue Resolved
 
 Trigger workflow when an issue is resolved in Sentry
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -821,7 +872,7 @@ Trigger workflow when an issue is resolved in Sentry
 | `action` | string | The action that triggered the webhook \(e.g., created, resolved, triggered\) |
 | `installation` | json | Installation object containing the integration installation uuid |
 | `actor` | json | Who triggered the webhook \(user, the integration application, or Sentry\) |
-| `issue` | object | issue output from the tool |
+| `issue` | object |  |
 |   ↳ `id` | string | Issue ID |
 |   ↳ `shortId` | string | Short human-readable issue ID |
 |   ↳ `shareId` | string | Share ID for the issue |
@@ -850,7 +901,7 @@ Trigger workflow when an issue is resolved in Sentry
 |   ↳ `assignedTo` | json | Assignee \(user or team\), or null |
 |   ↳ `annotations` | json | Issue annotations |
 |   ↳ `metadata` | json | Issue metadata \(title, type, value, sdk, severity\) |
-|   ↳ `project` | object | project output from the tool |
+|   ↳ `project` | object |  |
 |     ↳ `id` | string | Project ID |
 |     ↳ `name` | string | Project name |
 |     ↳ `slug` | string | Project slug |
@@ -860,12 +911,13 @@ Trigger workflow when an issue is resolved in Sentry
 |   ↳ `project_url` | string | Browser URL for the project |
 |   ↳ `permalink` | string | Permalink to the issue |
 
-
----
+</ReferenceDetails>
 
 ### Sentry Metric Alert
 
 Trigger workflow when a Sentry metric alert changes state (critical, warning, resolved)
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -884,4 +936,6 @@ Trigger workflow when a Sentry metric alert changes state (critical, warning, re
 | `description_text` | string | Human-friendly description of the alert |
 | `description_title` | string | Human-friendly title of the alert |
 | `web_url` | string | API URL for the incident |
+
+</ReferenceDetails>
 

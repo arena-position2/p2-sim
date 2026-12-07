@@ -1,15 +1,20 @@
+import { isRecordLike } from '@sim/utils/object'
+import { RULESET_OUTPUTS } from '@/tools/cloudflare/outputs'
 import type {
   CloudflareCreateRulesetParams,
   CloudflareRulesetResponse,
 } from '@/tools/cloudflare/types'
 import {
+  appendParam,
   cloudflareErrorMessage,
   cloudflareHeaders,
-  emptyRuleset,
-  mapRuleset,
+  mapCloudflareRuleset,
   parseJsonArrayParam,
+  readCloudflareResponse,
 } from '@/tools/cloudflare/utils'
+import { CLOUDFLARE_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const createRulesetTool: ToolConfig<
   CloudflareCreateRulesetParams,
@@ -20,8 +25,15 @@ export const createRulesetTool: ToolConfig<
   description:
     'Creates a zone ruleset for a phase, optionally seeded with its first rules. Use this when a phase has no entry point ruleset yet — reading the entry point returns 404 on a zone that has never had a rule in that phase, and rules can only be appended to a ruleset that already exists. Create the entry point with kind "zone" and the target phase (for example http_ratelimit for rate limiting rules or http_request_firewall_custom for WAF custom rules), then use the returned ruleset ID for later rule operations. Requires an API token with Zone WAF Edit (or another matching ruleset Edit permission).',
   version: '1.0.0',
+  oauth: CLOUDFLARE_CREDENTIAL_OAUTH,
 
   params: {
+    dry_run: {
+      type: 'boolean',
+      required: false,
+      visibility: 'user-or-llm',
+      description: 'dry run',
+    },
     zoneId: {
       type: 'string',
       required: true,
@@ -70,7 +82,13 @@ export const createRulesetTool: ToolConfig<
   },
 
   request: {
-    url: (params) => `https://api.cloudflare.com/client/v4/zones/${params.zoneId.trim()}/rulesets`,
+    url: (params) => {
+      const url = new URL(
+        `https://api.cloudflare.com/client/v4/zones/${safeUrlPathSegment(params.zoneId, 'zoneId')}/rulesets`
+      )
+      appendParam(url, 'dry_run', params.dry_run)
+      return url.toString()
+    },
     method: 'POST',
     headers: (params) => cloudflareHeaders(params.apiKey),
     body: (params) => {
@@ -88,80 +106,17 @@ export const createRulesetTool: ToolConfig<
     },
   },
 
-  transformResponse: async (response: Response) => {
-    const data = await response.json()
-
-    if (!data.success) {
-      return {
-        success: false,
-        output: emptyRuleset(),
-        error: cloudflareErrorMessage(data, 'Failed to create ruleset'),
-      }
+  transformResponse: async (response: Response, params) => {
+    const data = await readCloudflareResponse(response)
+    const success =
+      response.ok &&
+      data.success === true &&
+      (isRecordLike(data.result) || (params?.dry_run === true && data.result === null))
+    return {
+      success,
+      output: mapCloudflareRuleset(data.result),
+      ...(!success ? { error: cloudflareErrorMessage(data, 'Failed to create ruleset') } : {}),
     }
-
-    return { success: true, output: mapRuleset(data.result) }
   },
-
-  outputs: {
-    id: { type: 'string', description: 'Ruleset identifier' },
-    name: { type: 'string', description: 'Ruleset name' },
-    description: { type: 'string', description: 'Ruleset description' },
-    kind: { type: 'string', description: 'Ruleset kind (managed, custom, root, or zone)' },
-    phase: { type: 'string', description: 'Phase the ruleset runs in' },
-    version: { type: 'string', description: 'Ruleset version', optional: true },
-    last_updated: {
-      type: 'string',
-      description: 'RFC 3339 timestamp of the last change',
-      optional: true,
-    },
-    rules: {
-      type: 'array',
-      description: 'Rules contained in the ruleset, in evaluation order',
-      items: {
-        type: 'object',
-        properties: {
-          id: { type: 'string', description: 'Rule identifier' },
-          version: { type: 'string', description: 'Rule version', optional: true },
-          action: {
-            type: 'string',
-            description: 'Action the rule performs (e.g., block, challenge, log, skip, execute)',
-          },
-          action_parameters: {
-            type: 'json',
-            description:
-              'Action-specific parameters, including managed-ruleset overrides on execute rules',
-            optional: true,
-          },
-          expression: {
-            type: 'string',
-            description:
-              'Filter expression selecting matching requests. Empty on managed-ruleset rules',
-          },
-          description: { type: 'string', description: 'Rule description' },
-          enabled: { type: 'boolean', description: 'Whether the rule is enabled' },
-          ref: {
-            type: 'string',
-            description: 'Rule reference tag that survives rule updates',
-            optional: true,
-          },
-          last_updated: {
-            type: 'string',
-            description: 'RFC 3339 timestamp of the last change',
-            optional: true,
-          },
-          categories: {
-            type: 'array',
-            description: 'Managed-rule categories',
-            items: { type: 'string', description: 'Category tag' },
-          },
-          logging: { type: 'json', description: 'Logging configuration', optional: true },
-          ratelimit: {
-            type: 'json',
-            description: 'Rate limiting configuration for rules in the http_ratelimit phase',
-            optional: true,
-          },
-        },
-      },
-    },
-  },
+  outputs: RULESET_OUTPUTS,
 }

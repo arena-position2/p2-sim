@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { useQueryState } from 'nuqs'
 import { SettingsPanel } from '@/components/settings/settings-panel'
 import type { SearchIntegrationApproval } from '@/lib/api/contracts/knowledge/search-integrations'
+import { assistantAccountOptions } from '@/lib/credential-groups/member-integrations'
 import { hasSlackSearchUserScopes } from '@/lib/credential-groups/slack-managed-user-scopes'
 import { organizationRoutes } from '@/lib/navigation/paths'
 import {
@@ -20,6 +21,7 @@ import {
   liveSearchMcpConnector,
   liveSearchMemberAccountProvider,
 } from '@/lib/sim-search/live/source-catalog'
+import { AssistantAccountIntegrations } from '@/app/o/[organizationId]/integrations/assistant-account-integrations'
 import { useOrganizationContext } from '@/app/o/[organizationId]/providers/organization-provider'
 import { AddOrganizationSourceModal } from '@/app/o/[organizationId]/settings/components/integrations/add-organization-source-modal'
 import {
@@ -130,6 +132,15 @@ export function LiveSearchSettings() {
       ]}
       search={{ value: search, onChange: setSearch, placeholder: 'Search sources' }}
     >
+      {accounts.data && (
+        <AssistantAccountIntegrations
+          organizationId={organization.id}
+          search={search}
+          data={accounts.data}
+          policies={policies.error ? undefined : policies.data}
+          admin
+        />
+      )}
       {policies.error || secrets.error ? (
         <SettingsQueryErrorState
           error={policies.error ?? secrets.error}
@@ -143,7 +154,10 @@ export function LiveSearchSettings() {
         />
       ) : !policies.data || !secrets.data ? (
         <SettingsEmptyState variant='inline'>Loading sources</SettingsEmptyState>
-      ) : added.length === 0 && !secretSource && !search ? (
+      ) : added.length === 0 &&
+        !secretSource &&
+        !search &&
+        !(accounts.data && assistantAccountOptions(accounts.data, search).visible.length) ? (
         <SettingsEmptyState>No sources yet. Add a source to get started.</SettingsEmptyState>
       ) : (
         <>
@@ -189,7 +203,7 @@ export function LiveSearchSettings() {
                       )))
               const scope = serviceAccount
                 ? type === 'gitlab'
-                  ? 'Projects and permissions'
+                  ? 'Connections and permissions'
                   : type === 'github'
                     ? 'GitHub App repositories'
                     : integration.policy?.sourceId
@@ -213,11 +227,7 @@ export function LiveSearchSettings() {
                     <div className='flex gap-2'>
                       {serviceAccount && (
                         <ChipLink href={routes.searchProvider(type)}>
-                          {type === 'gitlab'
-                            ? 'Projects'
-                            : type === 'github'
-                              ? 'Repositories'
-                              : 'Connections'}
+                          {type === 'github' ? 'Repositories' : 'Connections'}
                         </ChipLink>
                       )}
                       {type === 'slack' && (
@@ -266,9 +276,12 @@ export function LiveSearchSettings() {
               )
             })}
           </div>
-          {search && visible.length === 0 && !showSecrets && (
-            <SettingsEmptyState variant='inline'>No matching sources</SettingsEmptyState>
-          )}
+          {search &&
+            visible.length === 0 &&
+            !showSecrets &&
+            !(accounts.data && assistantAccountOptions(accounts.data, search).visible.length) && (
+              <SettingsEmptyState variant='inline'>No matching sources</SettingsEmptyState>
+            )}
         </>
       )}
       {editing && (
@@ -322,7 +335,7 @@ export function LiveSearchSettings() {
                 : type === 'github'
                   ? 'GitHub App repositories'
                   : type === 'gitlab'
-                    ? 'Projects and permissions'
+                    ? 'Connections and permissions'
                     : access.admin
                       ? 'Service account or member accounts'
                       : 'Member accounts',

@@ -1,17 +1,16 @@
 ---
 title: Affinity
 description: Read and write companies, people, lists, notes, and relationships in Affinity
+integration:
+  type: "affinity_v2"
+  color: "#1B1C1E"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="affinity"
-  color="#1B1C1E"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[Affinity](https://www.affinity.co/) is a CRM for companies, people, opportunities, and relationship data. Its v2 integration can read and update records, lists, field values, notes, interactions, and transcripts.
+[Affinity](https://www.affinity.co/) is a CRM for companies, people, opportunities, and relationship data. Its v2 integration reads companies, people, opportunities, lists, interactions, and transcripts; creates lists and reminders; manages notes; and updates field values and dropdown options.
 
 Discover a workspace’s list fields and dropdown options before writing values. Use bulk field operations for multiple changes and follow the field-value change feed from a stored cursor for incremental sync. Relationship and inferred-connection operations help find introduction paths; Semantic Search finds companies from an investment description.
 
@@ -25,12 +24,9 @@ Generate an API key from the **Manage Apps** page in your Affinity settings; it 
 Some Affinity endpoints are still marked BETA — company, person, and list-entry search, the per-entity field-value reads, the inferred-connection operations, and the user operations. Affinity may change those without notice or versioning.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrates the Affinity v2 API into the workflow. Read and search companies, people, and opportunities, page the rows of any list or saved view, read and write field values one at a time or a hundred at once, write and reply to notes, create reminders, follow logged calls, emails, meetings, and transcripts, find warm introductions through shared work and investment history, search notes and files by keyword, find companies from a description in plain language, and follow the field-value change feed for delta sync. What each operation can reach depends on the permissions granted to the API key.
-
-
+Read companies, people, opportunities, lists, and saved views; search companies, people, and list entries. Page through the rows of a list or saved view. Read field values and update them individually or in batches of up to 100 on one company, person, or list entry. Read, create, update, delete, and reply to notes; list or create reminders; retrieve logged calls, emails, chat messages, meetings, and transcripts. Search notes and files by keyword, find companies from a plain-language description with Semantic Search, discover possible introduction paths through shared work and investment history, and follow the field-value change feed for incremental synchronization. Access depends on the API key holder’s permissions.
 
 ## Actions
 
@@ -38,11 +34,12 @@ Integrates the Affinity v2 API into the workflow. Read and search companies, peo
 
 Write up to 100 non-list field values on one company or person in a single request.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity to write the fields on: companies or persons |
 | `entityId` | string | Yes | ID of that company or person |
 | `updates` | json | Yes | Up to 100 field updates as \[\{"id":"&lt;fieldId&gt;","value":\{"type":"…","data":…\}\}\], using the same value shapes as a single field update |
@@ -53,15 +50,18 @@ Write up to 100 non-list field values on one company or person in a single reque
 | --------- | ---- | ----------- |
 | `operation` | string | The batch operation Affinity performed |
 
+</ReferenceDetails>
+
 ### Affinity Batch Update List Entry Fields
 
 Write up to 100 field values on one list row in a single request. Requires the "Export data from Lists" permission.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `listEntryId` | string | Yes | The list entry ID |
 | `updates` | json | Yes | Up to 100 field updates as \[\{"id":"&lt;fieldId&gt;","value":\{"type":"…","data":…\}\}\], using the same value shapes as a single field update |
@@ -72,15 +72,18 @@ Write up to 100 field values on one list row in a single request. Requires the "
 | --------- | ---- | ----------- |
 | `operation` | string | The batch operation Affinity performed |
 
+</ReferenceDetails>
+
 ### Affinity Create List
 
 Create a list. Its type fixes which entities it can hold, and the API key holder becomes its creator and owner.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `name` | string | Yes | Name of the new list |
 | `type` | string | Yes | Entity kind the list holds: company, opportunity, or person |
 | `isPublic` | boolean | No | Whether everyone in the organization can see the list |
@@ -97,15 +100,18 @@ Create a list. Its type fixes which entities it can hold, and the API key holder
 | `createdAt` | string | When the list was created |
 | `type` | string | company, opportunity, or person — the entity kind the list holds |
 
+</ReferenceDetails>
+
 ### Affinity Create List Field Dropdown Option
 
 Add a selectable option to a dropdown field on a list. A ranked or status option also needs a rank and a color.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `fieldId` | string | Yes | The dropdown field ID on that list |
 | `type` | string | Yes | Kind of option to create, matching the field. dropdown takes only a label; ranked-dropdown also requires rank and color; status-dropdown additionally requires a status category. Sending a field the kind does not accept is rejected |
@@ -127,15 +133,18 @@ Add a selectable option to a dropdown field on a list. A ranked or status option
 | `statusCategory` | string | open, won, lost, or on-hold, on status options |
 | `winRate` | number | Win rate of a status option |
 
+</ReferenceDetails>
+
 ### Affinity Create Merge
 
 Fold a duplicate company or person into the record you are keeping. The merge runs asynchronously — poll the returned task to see it finish. Requires the "Manage duplicates" permission and an admin role.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | What to merge: companies or persons |
 | `primaryId` | string | Yes | ID of the record to keep |
 | `duplicateId` | string | Yes | ID of the duplicate record to fold in |
@@ -146,15 +155,18 @@ Fold a duplicate company or person into the record you are keeping. The merge ru
 | --------- | ---- | ----------- |
 | `taskUrl` | string | URL of the merge task to poll for completion |
 
+</ReferenceDetails>
+
 ### Affinity Create Note
 
 Write a note — attached to companies, persons, and opportunities, anchored to a meeting, call, or chat message, or posted as a reply to an existing note.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `type` | string | Yes | Note shape: entities to attach it to records, interaction to anchor it to a meeting, call, or chat message, or user-reply to reply to a note |
 | `html` | string | Yes | The note body as HTML |
 | `companyIds` | json | No | Companies to attach the note to, e.g. \[1, 2\]. Not used on a reply |
@@ -190,15 +202,18 @@ Write a note — attached to companies, persons, and opportunities, anchored to 
 | `companiesPreview` | json | Attached companies, with a count |
 | `opportunitiesPreview` | json | Attached opportunities, with a count |
 
+</ReferenceDetails>
+
 ### Affinity Create Reminder
 
 Create a reminder on one company, person, or opportunity. A recurring reminder resets whenever the chosen signal happens instead of firing once.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `type` | string | Yes | one-time to fire once, or recurring to reset on a signal |
 | `entityType` | string | Yes | What the reminder is about: company, person, or opportunity |
 | `entityId` | string | Yes | ID of that company, person, or opportunity |
@@ -228,15 +243,18 @@ Create a reminder on one company, person, or opportunity. A recurring reminder r
 | `createdAt` | string | When the reminder was created |
 | `updatedAt` | string | When the reminder was last updated |
 
+</ReferenceDetails>
+
 ### Affinity Delete List Field Dropdown Option
 
 Permanently delete a dropdown option on a list field. Every list entry currently set to it is cleared, and those values cannot be recovered.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `fieldId` | string | Yes | The dropdown field ID on that list |
 | `dropdownOptionId` | string | Yes | The dropdown option ID to delete |
@@ -248,15 +266,18 @@ Permanently delete a dropdown option on a list field. Every list entry currently
 | `success` | boolean | Whether Affinity accepted the change |
 | `id` | string | Identifier of the resource that was changed |
 
+</ReferenceDetails>
+
 ### Affinity Delete Note
 
 Delete a note you created. Deleting a root note also deletes its replies; deleting a reply removes only that reply.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `noteId` | string | Yes | The note ID to delete |
 
 #### Output
@@ -266,15 +287,18 @@ Delete a note you created. Deleting a root note also deletes its replies; deleti
 | `success` | boolean | Whether Affinity accepted the change |
 | `id` | string | Identifier of the resource that was changed |
 
+</ReferenceDetails>
+
 ### Affinity Get Company
 
 Look up one company by ID. Field data is returned only for the Field IDs or Field Types asked for.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `companyId` | string | Yes | The company ID |
 | `fieldIds` | json | No | Field IDs to return values for, e.g. \["affinity-data-location"\]. Mutually exclusive with Field Types |
 | `fieldTypes` | json | No | Field categories to return values for: enriched, global, or relationship-intelligence. Mutually exclusive with Field IDs |
@@ -295,15 +319,18 @@ Look up one company by ID. Field data is returned only for the Field IDs or Fiel
 |   ↳ `enrichmentSource` | string | affinity-data, dealroom, eventbrite, or mailchimp for an enriched field |
 |   ↳ `value` | json | The typed value as \{type, data\}, where type names the value type \(person, company, dropdown, number, location, datetime, text, interaction, …\) and data carries the value or null |
 
+</ReferenceDetails>
+
 ### Affinity Get Current User
 
 Verify an Affinity API key and return the tenant, the user behind the key, and the scopes the grant carries.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 
 #### Output
 
@@ -323,15 +350,18 @@ Verify an Affinity API key and return the tenant, the user behind the key, and t
 |   ↳ `scopes` | array | Scopes available to the grant |
 |   ↳ `createdAt` | string | When the grant was created |
 
+</ReferenceDetails>
+
 ### Affinity Get Entity Field Value
 
 Read one non-list field value from a company or person.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity to read the field from: companies or persons |
 | `entityId` | string | Yes | ID of that company or person |
 | `fieldId` | string | Yes | The field ID to read |
@@ -346,15 +376,18 @@ Read one non-list field value from a company or person.
 | `enrichmentSource` | string | affinity-data, dealroom, eventbrite, or mailchimp for an enriched field |
 | `value` | json | The typed value as \{type, data\}, where type names the value type \(person, company, dropdown, number, location, datetime, text, interaction, …\) and data carries the value or null |
 
+</ReferenceDetails>
+
 ### Affinity Get List
 
 Read one list — its name, type, owner, and privacy setting.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 
 #### Output
@@ -369,15 +402,18 @@ Read one list — its name, type, owner, and privacy setting.
 | `createdAt` | string | When the list was created |
 | `type` | string | company, opportunity, or person — the entity kind the list holds |
 
+</ReferenceDetails>
+
 ### Affinity Get List Entry
 
 Read one row of a list with its entity. Field data is returned only for the Field IDs or Field Types asked for.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `listEntryId` | string | Yes | The list entry ID |
 | `fieldIds` | json | No | Field IDs to return values for, e.g. \["affinity-data-location"\]. Mutually exclusive with Field Types |
@@ -394,15 +430,18 @@ Read one row of a list with its entity. Field data is returned only for the Fiel
 | `creatorId` | number | User who added the entity |
 | `entity` | json | The company, person, or opportunity on the row, including its field values |
 
+</ReferenceDetails>
+
 ### Affinity Get List Entry Field
 
 Read one field value on a list row.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `listEntryId` | string | Yes | The list entry ID |
 | `fieldId` | string | Yes | The field ID to read |
@@ -417,15 +456,18 @@ Read one field value on a list row.
 | `enrichmentSource` | string | affinity-data, dealroom, eventbrite, or mailchimp for an enriched field |
 | `value` | json | The typed value as \{type, data\}, where type names the value type \(person, company, dropdown, number, location, datetime, text, interaction, …\) and data carries the value or null |
 
+</ReferenceDetails>
+
 ### Affinity Get List Field Dropdown Option
 
 Read one dropdown option on a list field.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `fieldId` | string | Yes | The dropdown field ID on that list |
 | `dropdownOptionId` | string | Yes | The dropdown option ID |
@@ -442,15 +484,18 @@ Read one dropdown option on a list field.
 | `statusCategory` | string | open, won, lost, or on-hold, on status options |
 | `winRate` | number | Win rate of a status option |
 
+</ReferenceDetails>
+
 ### Affinity Get Merge
 
 Read the status of one company or person merge, including why it failed if it did.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which merge to read: companies or persons |
 | `mergeId` | string | Yes | The merge ID |
 
@@ -469,15 +514,18 @@ Read the status of one company or person merge, including why it failed if it di
 | `primaryPersonId` | number | Person kept by a person merge |
 | `duplicatePersonId` | number | Person folded in by a person merge |
 
+</ReferenceDetails>
+
 ### Affinity Get Merge Task
 
 Read one merge task and how its merges are progressing. Poll this after starting a merge.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which merge task to read: companies or persons |
 | `taskId` | string | Yes | The merge task ID |
 
@@ -489,15 +537,18 @@ Read one merge task and how its merges are progressing. Poll this after starting
 | `status` | string | in-progress, success, or failed |
 | `resultsSummary` | json | Counts of the grouped merges as \{total, inProgress, success, failed\} |
 
+</ReferenceDetails>
+
 ### Affinity Get Note
 
 Read one note with its body, author, mentions, and attached records.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `noteId` | string | Yes | The note ID |
 | `includes` | json | No | Extra properties to return, e.g. \["repliesCount","personsPreview","companiesPreview","opportunitiesPreview"\]. Those four fields are omitted unless requested here |
 
@@ -525,15 +576,18 @@ Read one note with its body, author, mentions, and attached records.
 | `companiesPreview` | json | Attached companies, with a count |
 | `opportunitiesPreview` | json | Attached opportunities, with a count |
 
+</ReferenceDetails>
+
 ### Affinity Get Opportunity
 
 Read one opportunity and the list it belongs to. Its field data lives on the list entry.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `opportunityId` | string | Yes | The opportunity ID |
 
 #### Output
@@ -547,15 +601,18 @@ Read one opportunity and the list it belongs to. Its field data lives on the lis
 | `isRestricted` | boolean | Whether list permissions restrict access to the opportunity |
 | `isRedacted` | boolean | Whether the opportunity fields were redacted |
 
+</ReferenceDetails>
+
 ### Affinity Get Person
 
 Look up one person by ID. Field data is returned only for the Field IDs or Field Types asked for.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `personId` | string | Yes | The person ID |
 | `fieldIds` | json | No | Field IDs to return values for, e.g. \["affinity-data-location"\]. Mutually exclusive with Field Types |
 | `fieldTypes` | json | No | Field categories to return values for: enriched, global, or relationship-intelligence. Mutually exclusive with Field IDs |
@@ -577,15 +634,18 @@ Look up one person by ID. Field data is returned only for the Field IDs or Field
 |   ↳ `enrichmentSource` | string | affinity-data, dealroom, eventbrite, or mailchimp for an enriched field |
 |   ↳ `value` | json | The typed value as \{type, data\}, where type names the value type \(person, company, dropdown, number, location, datetime, text, interaction, …\) and data carries the value or null |
 
+</ReferenceDetails>
+
 ### Affinity Get Saved View
 
 Read one saved view — its name, kind, and creation date.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `viewId` | string | Yes | The saved view ID |
 
@@ -598,15 +658,18 @@ Read one saved view — its name, kind, and creation date.
 | `type` | string | sheet, board, or dashboard |
 | `createdAt` | string | When the saved view was created |
 
+</ReferenceDetails>
+
 ### Affinity Get Transcript
 
 Read one transcript with its first 100 fragments. Page the fragments endpoint for a longer meeting.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `transcriptId` | string | Yes | The transcript ID |
 
 #### Output
@@ -619,15 +682,18 @@ Read one transcript with its first 100 fragments. Page the fragments endpoint fo
 | `languageCode` | string | Language the meeting was held in |
 | `fragmentsPreview` | json | The first 100 fragments, with a total count |
 
+</ReferenceDetails>
+
 ### Affinity Get User
 
 Read one internal user. A user and their person record share the same numeric ID, so a person ID works here.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `userId` | string | Yes | The user ID, which is also their person ID |
 
 #### Output
@@ -643,15 +709,18 @@ Read one internal user. A user and their person record share the same numeric ID
 | `status` | string | active, invited, or deactivated |
 | `role` | string | Account role, for callers with the Manage Users permission |
 
+</ReferenceDetails>
+
 ### Affinity List Calls
 
 Page through logged calls and their participants. Only calls the API key holder can see are returned.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -675,15 +744,18 @@ Page through logged calls and their participants. Only calls the API key holder 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Chat Messages
 
 Page through logged chat messages and their participants. Only messages the API key holder can see are returned.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -710,15 +782,18 @@ Page through logged chat messages and their participants. Only messages the API 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Companies
 
 Page through companies. Companies come back without field data unless Field IDs or Field Types asks for it.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `ids` | json | No | Restrict the page to these company IDs, e.g. \[1, 2, 3\] |
 | `fieldIds` | json | No | Field IDs to return values for, e.g. \["affinity-data-location"\]. Mutually exclusive with Field Types |
 | `fieldTypes` | json | No | Field categories to return values for: enriched, global, or relationship-intelligence. Mutually exclusive with Field IDs |
@@ -745,15 +820,18 @@ Page through companies. Companies come back without field data unless Field IDs 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Coworker Connections
 
 Find warm paths into a company through shared work history: who in your Affinity data once worked alongside the people you want to reach. Grouped by target, strongest first.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | Yes | Required scope. The only supported filter is target.currentCompany.id, e.g. "target.currentCompany.id=123" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of targets to return per page, 1-50. Defaults to 20 |
@@ -771,15 +849,18 @@ Find warm paths into a company through shared work history: who in your Affinity
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Emails
 
 Page through email metadata — subject, participants, and timestamps. Affinity never exposes email bodies through the API.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -803,15 +884,18 @@ Page through email metadata — subject, participants, and timestamps. Affinity 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Entity Field Values
 
 Page through a company's or person's non-list field values. List fields are not returned here — read those through the list entry.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity to read field values from: companies or persons |
 | `entityId` | string | Yes | ID of that company or person |
 | `ids` | json | No | Restrict to these field IDs. Mutually exclusive with Field Types |
@@ -833,15 +917,18 @@ Page through a company's or person's non-list field values. List fields are not 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Entity List Entries
 
 Page through a company's or person's rows across every list, each carrying that list's field values and when the entity was added.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity to look up the rows of: companies or persons |
 | `entityId` | string | Yes | ID of that company or person |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -867,15 +954,18 @@ Page through a company's or person's rows across every list, each carrying that 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Entity Lists
 
 List every list a company or person appears on that the caller can view.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity to look up the lists of: companies or persons |
 | `entityId` | string | Yes | ID of that company or person |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -896,15 +986,18 @@ List every list a company or person appears on that the caller can view.
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Entity Notes
 
 List the notes relevant to one company, person, or opportunity — directly attached notes plus notes reaching it through its people and meetings.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity the notes hang off: companies, persons, or opportunities |
 | `entityId` | string | Yes | ID of that company, person, or opportunity |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
@@ -941,15 +1034,18 @@ List the notes relevant to one company, person, or opportunity — directly atta
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Entity Relationships
 
 List who knows a company or person, scored 0.0 to 1.0 by how much the two actually interact. Strongest first by default.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity to look up relationships for: companies or persons |
 | `entityId` | string | Yes | ID of that company or person |
 | `filter` | string | No | Affinity Filtering Language expression. This endpoint filters on interactionScore only, e.g. "interactionScore&gt;=0.5" |
@@ -982,15 +1078,18 @@ List who knows a company or person, scored 0.0 to 1.0 by how much the two actual
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Field Dropdown Options
 
 List the selectable options on a dropdown or ranked-dropdown company or person field. Writing such a field needs the option ID, not its text.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which field family the field belongs to: companies or persons |
 | `fieldId` | string | Yes | The dropdown or ranked-dropdown field ID |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1012,15 +1111,18 @@ List the selectable options on a dropdown or ranked-dropdown company or person f
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Field Metadata
 
 List the non-list company or person fields, with the value type, filter operators, and sort support of each. Start here to find the Field IDs the read and write tools take.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which fields to describe: companies or persons |
 | `includes` | json | No | Extra properties to return: \["filterability","sortability"\]. Both are omitted unless requested here |
 | `filter` | string | No | Affinity Filtering Language expression. This endpoint filters on name only, e.g. "name=~Status" |
@@ -1044,15 +1146,18 @@ List the non-list company or person fields, with the value type, filter operator
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Field Value Changes
 
 Page through field value changes across the whole workspace. Built for delta sync: follow nextCursor to the end of a run, then resume from the last cursor next time.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | No | Affinity Filtering Language expression over field.id, listEntry.id, changer.id, changedAt, or actionType. Resume a sync with e.g. "changedAt&gt;2026-06-01T12:00:00Z" |
 | `orderBy` | json | No | Sort order: \["changedAt"\] for oldest first \(the default\), \["-changedAt"\] for newest first |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1076,15 +1181,18 @@ Page through field value changes across the whole workspace. Built for delta syn
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Investor Executive Connections
 
 Find warm paths into a company through investment history: which investors in your Affinity data backed a company the people you want to reach once led. Grouped by target, strongest first.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | Yes | Required scope. The only supported filter is target.currentCompany.id, e.g. "target.currentCompany.id=123" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of targets to return per page, 1-50. Defaults to 20 |
@@ -1102,15 +1210,18 @@ Find warm paths into a company through investment history: which investors in yo
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List List Entries
 
 Page through the rows of a list. Rows come back without field data unless Field IDs or Field Types asks for it.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `fieldIds` | json | No | Field IDs to return values for, e.g. \["affinity-data-location"\]. Mutually exclusive with Field Types |
 | `fieldTypes` | json | No | Field categories to return values for: enriched, global, list, or relationship-intelligence. Mutually exclusive with Field IDs |
@@ -1132,15 +1243,18 @@ Page through the rows of a list. Rows come back without field data unless Field 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List List Entry Field Value Changes
 
 Page through the history of one list row — who changed which field, when, and to what.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `listEntryId` | string | Yes | The list entry ID |
 | `filter` | string | No | Affinity Filtering Language expression over field.id, changer.id, changedAt, or actionType, e.g. "field.id=field-1234" |
@@ -1165,15 +1279,18 @@ Page through the history of one list row — who changed which field, when, and 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List List Entry Fields
 
 Page through every field value on one list row, including the list-specific columns. All fields are returned unless narrowed.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `listEntryId` | string | Yes | The list entry ID |
 | `ids` | json | No | Restrict to these field IDs. Mutually exclusive with Field Types |
@@ -1195,15 +1312,18 @@ Page through every field value on one list row, including the list-specific colu
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List List Field Dropdown Options
 
 List the selectable options on a dropdown, ranked-dropdown, or status-dropdown field of a list.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `fieldId` | string | Yes | The dropdown field ID on that list |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1225,15 +1345,18 @@ List the selectable options on a dropdown, ranked-dropdown, or status-dropdown f
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List List Fields
 
 List the fields available on one list, including its list-specific columns. Use these Field IDs when reading or writing list entries.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `includes` | json | No | Extra properties to return: \["filterability","sortability"\]. Both are omitted unless requested here |
 | `filter` | string | No | Affinity Filtering Language expression. This endpoint filters on name only, e.g. "name=~Stage" |
@@ -1257,15 +1380,18 @@ List the fields available on one list, including its list-specific columns. Use 
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Lists
 
 Page through the lists in the organization that the caller can view.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `term` | string | No | Case-insensitive substring match on the list name |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1286,15 +1412,18 @@ Page through the lists in the organization that the caller can view.
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Meetings
 
 Page through past and upcoming meetings with their organizer and attendees.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1319,15 +1448,18 @@ Page through past and upcoming meetings with their organizer and attendees.
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Merge Tasks
 
 Page through merge tasks, each summarizing how many of its merges are in progress, succeeded, or failed.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which merge tasks to list: companies or persons |
 | `filter` | string | No | Affinity Filtering Language expression. This endpoint filters on status only, e.g. "status=in-progress" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1345,15 +1477,18 @@ Page through merge tasks, each summarizing how many of its merges are in progres
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Merges
 
 Page through the company or person merges the organization has run, with the status and the records involved in each.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which merges to list: companies or persons |
 | `filter` | string | No | Affinity Filtering Language expression over status or taskId, e.g. "status=failed" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1378,15 +1513,18 @@ Page through the company or person merges the organization has run, with the sta
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Note Attached Companies
 
 List the companies directly attached to one note.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `noteId` | string | Yes | The note ID |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1405,15 +1543,18 @@ List the companies directly attached to one note.
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Note Attached Opportunities
 
 List the opportunities directly attached to one note.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `noteId` | string | Yes | The note ID |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1435,15 +1576,18 @@ List the opportunities directly attached to one note.
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Note Attached Persons
 
 List the persons directly attached to one note.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `noteId` | string | Yes | The note ID |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1464,15 +1608,18 @@ List the persons directly attached to one note.
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Note Replies
 
 Page through the replies on one note, including AI Notetaker replies.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `noteId` | string | Yes | The note ID whose replies to read |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1508,15 +1655,18 @@ Page through the replies on one note, including AI Notetaker replies.
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Notes
 
 Page through every note the caller can see. Replies are excluded.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `includes` | json | No | Extra properties to return, e.g. \["repliesCount","personsPreview","companiesPreview","opportunitiesPreview"\]. Those four fields are omitted unless requested here |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1552,15 +1702,18 @@ Page through every note the caller can see. Replies are excluded.
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Opportunities
 
 Page through opportunities. Field data lives on the list entry, not here — read it through the list or saved view the opportunity belongs to.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `ids` | json | No | Restrict the page to these opportunity IDs, e.g. \[1, 2, 3\] |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1580,15 +1733,18 @@ Page through opportunities. Field data lives on the list entry, not here — rea
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Persons
 
 Page through persons. Persons come back without field data unless Field IDs or Field Types asks for it.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `ids` | json | No | Restrict the page to these person IDs, e.g. \[1, 2, 3\] |
 | `fieldIds` | json | No | Field IDs to return values for, e.g. \["affinity-data-location"\]. Mutually exclusive with Field Types |
 | `fieldTypes` | json | No | Field categories to return values for: enriched, global, or relationship-intelligence. Mutually exclusive with Field IDs |
@@ -1616,15 +1772,18 @@ Page through persons. Persons come back without field data unless Field IDs or F
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Reminders
 
 Page through the reminders the caller can see. Filter by status to surface what is overdue.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1655,15 +1814,18 @@ Page through the reminders the caller can see. Filter by status to surface what 
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Saved View Entries
 
 Page through the rows of a saved view. The view's own filters and columns decide which rows and which field data come back.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `viewId` | string | Yes | The saved view ID |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1684,15 +1846,18 @@ Page through the rows of a saved view. The view's own filters and columns decide
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Saved Views
 
 List the saved views on a list that the caller can view.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1710,15 +1875,18 @@ List the saved views on a list that the caller can view.
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity List Transcript Fragments
 
 Page through everything said in a meeting, segment by segment with the speaker.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `transcriptId` | string | Yes | The transcript ID |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1738,15 +1906,18 @@ Page through everything said in a meeting, segment by segment with the speaker.
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Transcripts
 
 Page through meeting transcript metadata. Read one transcript to get what was actually said.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filter` | string | No | Affinity Filtering Language expression, e.g. "createdAt&gt;=2026-01-01" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
 | `limit` | number | No | Number of items to return per page, 1-100. Defaults to 100 |
@@ -1762,15 +1933,18 @@ Page through meeting transcript metadata. Read one transcript to get what was ac
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity List Users
 
 Page through the internal users in the organization. Email addresses and roles are returned only to callers with the "Manage Users" permission.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `term` | string | No | Case-insensitive match across first name, last name, and primary email |
 | `filter` | string | No | Affinity Filtering Language expression over id or status, e.g. "status=active" |
 | `cursor` | string | No | Cursor from a previous page, returned as nextCursor or prevCursor |
@@ -1793,15 +1967,18 @@ Page through the internal users in the organization. Email addresses and roles a
 | `nextCursor` | string | Cursor for the next page, or null on the last page |
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 
+</ReferenceDetails>
+
 ### Affinity Search Companies
 
 Search companies by filters, sorts, and a free-text term. Requires the "Export All Organizations directory" permission.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filters` | json | No | Filter group as \{operator: "and"\|"or", filters: \[...\]\}, at most 50 leaves. Each leaf is \{valueType, fieldId, operator, value\}, and a leaf may itself be a nested group |
 | `searchTerm` | string | No | Free-text term matched against the searchable fields. At least 3 characters |
 | `searchFieldIds` | json | No | Field IDs the search term is matched against. Defaults to the searchable fields |
@@ -1833,15 +2010,18 @@ Search companies by filters, sorts, and a free-text term. Requires the "Export A
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity Search Files
 
 Search files by keyword, ordered by relevance. Narrow to specific files or to one company, or leave both unset to search the whole account.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `prompt` | string | Yes | What to search for. Between 3 and 500 characters |
 | `ids` | json | No | Restrict the search to these file IDs. Cannot be combined with Company ID |
 | `companyId` | string | No | Restrict the search to one company's files. Cannot be combined with file IDs |
@@ -1857,15 +2037,18 @@ Search files by keyword, ordered by relevance. Narrow to specific files or to on
 |   ↳ `preview` | string | Snippet of the file around the match |
 | `count` | number | Number of matches returned |
 
+</ReferenceDetails>
+
 ### Affinity Search List Entries
 
 Search the rows of one list by filters, sorts, and a free-text term. Requires the "Export data from Lists" permission.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID to search |
 | `filters` | json | No | Filter group as \{operator: "and"\|"or", filters: \[...\]\}, at most 50 leaves. Each leaf is \{valueType, fieldId, operator, value\}, and a leaf may itself be a nested group |
 | `searchTerm` | string | No | Free-text term matched against the searchable fields. At least 3 characters |
@@ -1893,15 +2076,18 @@ Search the rows of one list by filters, sorts, and a free-text term. Requires th
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity Search Notes
 
 Search notes by keyword, ordered by relevance. Narrow to specific notes or to one company, or leave both unset to search the whole account.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `prompt` | string | Yes | What to search for. Between 3 and 500 characters |
 | `ids` | json | No | Restrict the search to these note IDs. Cannot be combined with Company ID |
 | `companyId` | string | No | Restrict the search to one company's notes. Cannot be combined with note IDs |
@@ -1916,15 +2102,18 @@ Search notes by keyword, ordered by relevance. Narrow to specific notes or to on
 |   ↳ `preview` | string | Snippet of the note around the match |
 | `count` | number | Number of matches returned |
 
+</ReferenceDetails>
+
 ### Affinity Search Persons
 
 Search persons by filters, sorts, and a free-text term. Requires the "Export All People directory" permission.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `filters` | json | No | Filter group as \{operator: "and"\|"or", filters: \[...\]\}, at most 50 leaves. Each leaf is \{valueType, fieldId, operator, value\}, and a leaf may itself be a nested group |
 | `searchTerm` | string | No | Free-text term matched against the searchable fields. At least 3 characters |
 | `searchFieldIds` | json | No | Field IDs the search term is matched against. Defaults to the searchable fields |
@@ -1957,15 +2146,18 @@ Search persons by filters, sorts, and a free-text term. Requires the "Export All
 | `prevCursor` | string | Cursor for the previous page, or null on the first page |
 | `totalCount` | number | Total size of the collection, only when Total Count was requested |
 
+</ReferenceDetails>
+
 ### Affinity Semantic Search
 
 Find companies from a description in plain language — industry, technology, stage, or business model. Currently searches companies only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `prompt` | string | Yes | What to look for, in plain language, e.g. "climate tech companies in our pipeline". Up to 500 characters |
 | `listIds` | json | No | Restrict the search to companies on these lists, e.g. \[1, 2\] |
 | `limit` | number | No | Maximum number of companies to return, 1-100. Defaults to 100 |
@@ -1985,15 +2177,18 @@ Find companies from a description in plain language — industry, technology, st
 | `entityType` | string | The entity kind that was searched |
 | `explanation` | string | How the search read the prompt |
 
+</ReferenceDetails>
+
 ### Affinity Update Entity Field Value
 
 Write one non-list field value on a company or person. The value type must match how the field is defined.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `entityType` | string | Yes | Which entity to write the field on: companies or persons |
 | `entityId` | string | Yes | ID of that company or person |
 | `fieldId` | string | Yes | The field ID to write |
@@ -2006,15 +2201,18 @@ Write one non-list field value on a company or person. The value type must match
 | `success` | boolean | Whether Affinity accepted the change |
 | `id` | string | Identifier of the resource that was changed |
 
+</ReferenceDetails>
+
 ### Affinity Update List Entry Field
 
 Write one field value on a list row. Requires the "Export data from Lists" permission.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `listEntryId` | string | Yes | The list entry ID |
 | `fieldId` | string | Yes | The field ID to write |
@@ -2027,15 +2225,18 @@ Write one field value on a list row. Requires the "Export data from Lists" permi
 | `success` | boolean | Whether Affinity accepted the change |
 | `id` | string | Identifier of the resource that was changed |
 
+</ReferenceDetails>
+
 ### Affinity Update List Field Dropdown Option
 
 Change a dropdown option on a list field. Every field is optional — supply only what should change, and only fields the option's kind actually has.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `listId` | string | Yes | The list ID |
 | `fieldId` | string | Yes | The dropdown field ID on that list |
 | `dropdownOptionId` | string | Yes | The dropdown option ID to update |
@@ -2052,15 +2253,18 @@ Change a dropdown option on a list field. Every field is optional — supply onl
 | `success` | boolean | Whether Affinity accepted the change |
 | `id` | string | Identifier of the resource that was changed |
 
+</ReferenceDetails>
+
 ### Affinity Update Note
 
 Rewrite a note's body or replace which records it is attached to. Each list of IDs replaces that association wholesale, an empty list clears it, and omitting one leaves it untouched. A note's type cannot be changed.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Affinity API key, sent as a bearer token |
 | `noteId` | string | Yes | The note ID to update |
 | `html` | string | No | Replacement note body as HTML |
 | `companyIds` | json | No | Replacement set of attached companies, e.g. \[1, 2\]. Send \[\] to detach every company; omit to leave them unchanged |
@@ -2073,5 +2277,7 @@ Rewrite a note's body or replace which records it is attached to. Each list of I
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether Affinity accepted the change |
 | `id` | string | Identifier of the resource that was changed |
+
+</ReferenceDetails>
 
 

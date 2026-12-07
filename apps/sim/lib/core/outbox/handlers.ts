@@ -1,6 +1,10 @@
 import { ADMIN_INVITATION_OPERATION_EVENT_TYPE } from '@/lib/admin/invitation-operation-event'
 import { ADMIN_MEMBER_OPERATION_EVENT_TYPE } from '@/lib/admin/member-operation-event'
 import {
+  AWS_MARKETPLACE_BUYER_NOTICE_EVENT,
+  AWS_MARKETPLACE_TEAM_NOTICE_EVENT,
+} from '@/lib/billing/aws-marketplace/notice-events'
+import {
   ENTERPRISE_INVITE_PEOPLE_EVENT_TYPE,
   ENTERPRISE_MEMBER_RECONCILIATION_EVENT_TYPE,
   ENTERPRISE_METADATA_SYNC_EVENT_TYPE,
@@ -13,12 +17,18 @@ import {
 } from '@/lib/billing/enterprise-owner-claim-events'
 import { MEMBER_BILLING_RECONCILIATION_EVENT_TYPE } from '@/lib/billing/organizations/membership-reconciliation-event'
 import { OUTBOX_EVENT_TYPES } from '@/lib/billing/webhooks/outbox-events'
+import {
+  CHAT_BACKEND_CLEANUP_EVENT,
+  CHAT_INLINE_IMAGE_CLEANUP_EVENT,
+} from '@/lib/cleanup/chat-backend-cleanup-event'
 import type { LazyOutboxHandlerGroup } from '@/lib/core/outbox/service'
+import { EXECUTION_REMOVAL_STOP_EVENT } from '@/lib/execution/removal-stop-event'
 import { DIRECT_GRANT_EMAIL_EVENT_TYPE } from '@/lib/invitations/direct-grant-event'
 import { SLACK_SEARCH_TURN_EVENT } from '@/lib/knowledge/application/slack-search/turn-event'
 import {
   KNOWLEDGE_CONNECTOR_CLEANUP_EVENT,
   KNOWLEDGE_CONNECTOR_DETACH_EVENT,
+  KNOWLEDGE_PERMISSION_IMPORT_CLEANUP_EVENT,
 } from '@/lib/knowledge/connectors/outbox-events'
 import {
   EMBEDDING_CHECKPOINT_CLEANUP_EVENT,
@@ -33,11 +43,21 @@ import {
 import { KNOWLEDGE_DOCUMENT_RECOVERY_OUTBOX_EVENT } from '@/lib/knowledge/documents/processing-recovery-event'
 import { KNOWLEDGE_STORAGE_CLEANUP_EVENT } from '@/lib/knowledge/documents/storage-cleanup-event'
 import { INBOX_CLEANUP_EVENT } from '@/lib/mothership/inbox/cleanup-event'
+import { MEMORY_CLEANUP_EVENT } from '@/lib/mothership/memories/cleanup-event'
 import { ORGANIZATION_RESOURCE_CLEANUP_EVENT } from '@/lib/organizations/resource-cleanup-event'
+import {
+  PROJECT_FILE_DOCUMENT_RETIRE_EVENT,
+  PROJECT_FILE_PREFIX_CLEANUP_EVENT,
+  PROJECT_STORAGE_RECONCILE_EVENT,
+} from '@/lib/projects/files/outbox-events'
 import {
   WORKSPACE_FILE_LIVE_DOC_OUTBOX_EVENT,
   WORKSPACE_FILE_STORAGE_CLEANUP_OUTBOX_EVENT,
 } from '@/lib/uploads/contexts/workspace/file-outbox-events'
+import {
+  ACCOUNT_STORAGE_OBJECT_CLEANUP_EVENT,
+  ACCOUNT_WORKSPACE_STORAGE_SWEEP_EVENT,
+} from '@/lib/users/storage-sweep-events'
 import { WORKFLOW_DEPLOYMENT_OUTBOX_EVENTS } from '@/lib/workflows/deployment-outbox-events'
 import { MIGRATED_INVITATION_EMAIL_EVENT_TYPE } from '@/lib/workspaces/admin-move-event'
 import {
@@ -63,6 +83,15 @@ import { FORK_CONTENT_COPY_EVENT } from '@/ee/workspace-forking/application/cont
  * export of the module as used.
  */
 export const OUTBOX_HANDLER_GROUPS: readonly LazyOutboxHandlerGroup[] = [
+  {
+    events: [MEMORY_CLEANUP_EVENT],
+    load: async () => {
+      const { memoryCleanupOutboxHandlers } = await import(
+        '@/lib/mothership/memories/cleanup-outbox'
+      )
+      return memoryCleanupOutboxHandlers
+    },
+  },
   {
     events: [SLACK_SEARCH_TURN_EVENT],
     load: async () => {
@@ -129,6 +158,15 @@ export const OUTBOX_HANDLER_GROUPS: readonly LazyOutboxHandlerGroup[] = [
     },
   },
   {
+    events: [AWS_MARKETPLACE_TEAM_NOTICE_EVENT, AWS_MARKETPLACE_BUYER_NOTICE_EVENT],
+    load: async () => {
+      const { awsMarketplaceOutboxHandlers } = await import(
+        '@/lib/billing/aws-marketplace/notifications'
+      )
+      return awsMarketplaceOutboxHandlers
+    },
+  },
+  {
     events: [MIGRATED_INVITATION_EMAIL_EVENT_TYPE],
     load: async () => {
       const { invitationMigrationOutboxHandlers } = await import('@/lib/workspaces/admin-move')
@@ -146,6 +184,7 @@ export const OUTBOX_HANDLER_GROUPS: readonly LazyOutboxHandlerGroup[] = [
     events: [
       KNOWLEDGE_CONNECTOR_CLEANUP_EVENT,
       KNOWLEDGE_CONNECTOR_DETACH_EVENT,
+      KNOWLEDGE_PERMISSION_IMPORT_CLEANUP_EVENT,
       KNOWLEDGE_STORAGE_CLEANUP_EVENT,
       OCR_CHECKPOINT_CLEANUP_OUTBOX_EVENT,
       KNOWLEDGE_DOCUMENT_DEFERRED_RETRY_CHECK_EVENT,
@@ -172,6 +211,22 @@ export const OUTBOX_HANDLER_GROUPS: readonly LazyOutboxHandlerGroup[] = [
     },
   },
   {
+    events: [CHAT_BACKEND_CLEANUP_EVENT, CHAT_INLINE_IMAGE_CLEANUP_EVENT],
+    load: async () => {
+      const { chatBackendCleanupOutboxHandlers } = await import(
+        '@/lib/cleanup/chat-backend-cleanup-outbox'
+      )
+      return chatBackendCleanupOutboxHandlers
+    },
+  },
+  {
+    events: [EXECUTION_REMOVAL_STOP_EVENT],
+    load: async () => {
+      const { executionRemovalStopOutboxHandlers } = await import('@/lib/execution/removal-stops')
+      return executionRemovalStopOutboxHandlers
+    },
+  },
+  {
     events: [INBOX_CLEANUP_EVENT],
     load: async () => {
       const { inboxCleanupOutboxHandlers } = await import('@/lib/mothership/inbox/cleanup-outbox')
@@ -194,19 +249,42 @@ export const OUTBOX_HANDLER_GROUPS: readonly LazyOutboxHandlerGroup[] = [
   {
     events: [WORKSPACE_FILE_LIVE_DOC_OUTBOX_EVENT],
     load: async () => {
-      const { workspaceFileLiveDocOutboxHandlers } = await import(
-        '@/lib/uploads/contexts/workspace/workspace-file-live-doc-outbox'
-      )
-      return workspaceFileLiveDocOutboxHandlers
+      const { fileLiveDocOutboxHandlers } = await import('@/lib/uploads/server/live-doc-outbox')
+      return fileLiveDocOutboxHandlers
     },
   },
   {
     events: [WORKSPACE_FILE_STORAGE_CLEANUP_OUTBOX_EVENT],
     load: async () => {
       const { workspaceFileStorageCleanupOutboxHandlers } = await import(
-        '@/lib/uploads/contexts/workspace/workspace-file-storage-cleanup-outbox'
+        '@/lib/uploads/contexts/workspace/file-storage-cleanup-outbox'
       )
       return workspaceFileStorageCleanupOutboxHandlers
+    },
+  },
+  {
+    events: [PROJECT_FILE_PREFIX_CLEANUP_EVENT, PROJECT_STORAGE_RECONCILE_EVENT],
+    load: async () => {
+      const { projectFilePrefixCleanupOutboxHandlers } = await import(
+        '@/lib/projects/files/prefix-cleanup'
+      )
+      return projectFilePrefixCleanupOutboxHandlers
+    },
+  },
+  {
+    events: [ACCOUNT_WORKSPACE_STORAGE_SWEEP_EVENT, ACCOUNT_STORAGE_OBJECT_CLEANUP_EVENT],
+    load: async () => {
+      const { accountStorageSweepOutboxHandlers } = await import('@/lib/users/storage-sweep')
+      return accountStorageSweepOutboxHandlers
+    },
+  },
+  {
+    events: [PROJECT_FILE_DOCUMENT_RETIRE_EVENT],
+    load: async () => {
+      const { projectFileDocumentOutboxHandlers } = await import(
+        '@/lib/projects/files/application/document-lifecycle'
+      )
+      return projectFileDocumentOutboxHandlers
     },
   },
   {

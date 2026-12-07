@@ -13,7 +13,7 @@ const hoisted = vi.hoisted(() => ({
   query: vi.fn(),
 }))
 vi.mock('@/lib/table/service', () => tableServiceMock)
-vi.mock('@/lib/workspaces/application/workspace-context', () => workspaceContextMock)
+vi.mock('@/lib/workspaces/application/context', () => workspaceContextMock)
 vi.mock('@sim/platform-authz/workspace', () => workspaceAuthzMock)
 vi.mock('@/lib/dashboards/feature-flag', () => ({ requireDashboardsEnabled: hoisted.flag }))
 vi.mock('@/lib/permission-groups/capability-assertions', () => ({
@@ -41,6 +41,7 @@ const input = {
 }
 beforeEach(() => {
   mocks.flag.mockResolvedValue(undefined)
+  tableServiceMockFns.mockFindActiveTablesByExactName.mockResolvedValue([])
   mocks.table.mockResolvedValue({
     id: 'tbl_test',
     workspaceId: 'workspace_test',
@@ -76,13 +77,18 @@ describe('authorized table analytics', () => {
   it('rejects API keys', async () => {
     await expect(
       readTableAnalytics.execute({
-        principal: { kind: 'workspace_api_key', workspaceId: 'workspace_test', keyId: 'key' },
+        principal: {
+          kind: 'workspace_api_key',
+          workspaceId: 'workspace_test',
+          keyId: 'key',
+          access: 'write',
+        },
         input,
       })
     ).rejects.toThrow()
     await expect(
       readTableAnalytics.execute({
-        principal: { kind: 'personal_api_key', userId: 'viewer', keyId: 'key' },
+        principal: { kind: 'personal_api_key', userId: 'viewer', keyId: 'key', access: 'write' },
         input,
       })
     ).rejects.toThrow()

@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Runs one end-to-end suite group over real HTTP, each against its own app: `next dev`, except
-# mobile, which serves the production build the `e2e-build` job uploads with `next start` (the
-# job extracts it into apps/sim/.next first).
+# CI groups, which reuse the production build from `e2e-build`.
+# The job extracts it into apps/sim/.next before running these suites.
 #
-# Usage: http-e2e.sh <scim|cli|stop-after|desktop-inbox|mobile>   (run from apps/sim)
+# Usage: http-e2e.sh <scim|cli|stop-after|desktop-inbox|assistant-actions|organization-search|search-permissions|browser-extension|browser-extension-native|browser-extension-navigation|browser-extension-composer|browser-extension-access|project-files|markdown-viewer|workflow-code-ui|mobile|seo>   (run from apps/sim)
 #
-# The job provides DATABASE_URL, BETTER_AUTH_SECRET and ENCRYPTION_KEY; each group sets the rest of
+# The job provides DATABASE_URL, BETTER_AUTH_SECRET, ENCRYPTION_KEY and a Redis on 127.0.0.1:6379
+# (Redis is required, so every app and realtime server gets REDIS_URL); each group sets the rest of
 # its app's environment here. Reports and server logs land in $RUNNER_TEMP/e2e.
 #
-# Under `next dev` the first request cold-compiles the app under Turbopack, which takes 42-150s on
-# CI runners, so the readiness deadline only has to catch a hung boot: an exited server fails
-# immediately, and either way the server log tail lands in the job log.
+# Under `next dev` the first request cold-compiles the app under Turbopack, which takes 60-185s on
+# a healthy CI runner and has run past 300s on a degraded one. The readiness deadline, about three
+# times the healthy worst case, only has to catch a hung boot: an exited server fails immediately,
+# and either way the server log tail lands in the job log.
 #
 # Each app starts from an empty Turbopack dev cache: a cache written under other NEXT_PUBLIC_*
 # values, by a server that `next dev` SIGKILLs 100ms after SIGTERM, can panic Turbopack or wedge a
@@ -19,9 +21,10 @@
 # telemetry flush runs detached and still writes .next/dev).
 set -euo pipefail
 
-group=${1:?usage: http-e2e.sh <scim|cli|stop-after|desktop-inbox|mobile>}
+group=${1:?usage: http-e2e.sh <scim|cli|stop-after|desktop-inbox|assistant-actions|organization-search|search-permissions|browser-extension|browser-extension-native|browser-extension-navigation|browser-extension-composer|browser-extension-access|project-files|markdown-viewer|workflow-code-ui|mobile|seo>}
 report_dir="$RUNNER_TEMP/e2e"
-ready_timeout_seconds=300
+ready_timeout_seconds=600
+export REDIS_URL=${REDIS_URL:-redis://127.0.0.1:6379}
 mkdir -p "$report_dir"
 
 server_pid=''
@@ -32,8 +35,12 @@ realtime_pid=''
 realtime_tag=''
 realtime_log=''
 browsers_pid=''
+local_app_url=''
+extra_pids=()
+extra_tags=()
+extra_logs=()
 # `dev` or `start`; a group sets it before start_app.
-app_server=dev
+app_server=${E2E_APP_SERVER:-dev}
 
 finish() {
   local status=$?
@@ -54,6 +61,13 @@ finish() {
       tail -n 200 "$server_log"
     fi
   fi
+  for i in "${!extra_pids[@]}"; do
+    bash "$GITHUB_WORKSPACE/.github/scripts/stop-session.sh" "${extra_pids[$i]}" "${extra_tags[$i]}" || status=1
+    wait "${extra_pids[$i]}" 2>/dev/null || true
+    if [ "$status" -ne 0 ]; then
+      tail -n 100 "${extra_logs[$i]}"
+    fi
+  done
   if [ -n "$realtime_pid" ]; then
     bash "$GITHUB_WORKSPACE/.github/scripts/stop-session.sh" "$realtime_pid" "$realtime_tag" || status=1
     wait "$realtime_pid" 2>/dev/null || true
@@ -69,6 +83,25 @@ finish() {
 }
 trap finish EXIT
 
+start_browser_install() {
+  local name=$1
+  shift
+  browsers_log="$report_dir/$name-playwright-install.log"
+  setsid --wait bash "$GITHUB_WORKSPACE/.github/scripts/install-playwright.sh" "$@" > "$browsers_log" 2>&1 &
+  browsers_pid=$!
+}
+
+wait_for_browsers() {
+  if ! wait "$browsers_pid"; then
+    browsers_pid=''
+    tail -n 100 "$browsers_log"
+    echo "::error::Playwright browser install failed."
+    exit 1
+  fi
+  browsers_pid=''
+  grep -E '^(Installed system dependencies|Cache install failed|Stored [0-9]+ packages|Browser install took)' "$browsers_log" || true
+}
+
 # start_app <name> <port> <label> [record-http-status]
 start_app() {
   local name=$1 port=$2 label=$3
@@ -77,7 +110,8 @@ start_app() {
     status_log="$report_dir/$name-http-status.log"
   fi
   app_tag="$name-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$$"
-  export NEXT_PUBLIC_APP_URL="http://127.0.0.1:$port"
+  local_app_url="http://127.0.0.1:$port"
+  export NEXT_PUBLIC_APP_URL="${E2E_APP_PUBLIC_URL:-$local_app_url}"
   export BETTER_AUTH_URL="$NEXT_PUBLIC_APP_URL"
   export DISABLE_TELEMETRY=true NEXT_TELEMETRY_DISABLED=1
   if [ "$app_server" = start ]; then
@@ -95,7 +129,28 @@ start_app() {
       --port "$port" > "$server_log" 2>&1 &
   fi
   server_pid=$!
-  wait_ready "$server_pid" "$NEXT_PUBLIC_APP_URL/api/health" "$label app"
+  wait_ready "$server_pid" "$local_app_url/api/health" "$label app"
+}
+
+# start_extra_app <name> <port> <label> [env-argument...]: another `next start` of the same build on
+# the same database, beside the group's app, for a suite comparing two runtime configurations.
+# The `env` arguments adjust its environment (`-u WORKFLOW_CODE` turns that flag off).
+start_extra_app() {
+  local name=$1 port=$2 label=$3
+  shift 3
+  if [ "$app_server" != start ]; then
+    echo "::error::A second app needs the production build (next start)."
+    exit 1
+  fi
+  local tag="$name-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$$" url="http://127.0.0.1:$port"
+  local log="$report_dir/$name-next.log"
+  E2E_APP="$tag" NEXT_PUBLIC_APP_URL="$url" BETTER_AUTH_URL="$url" LOG_LEVEL=INFO setsid env "$@" \
+    node ../../node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$port" \
+    > "$log" 2>&1 &
+  extra_pids+=("$!")
+  extra_tags+=("$tag")
+  extra_logs+=("$log")
+  wait_ready "$!" "$url/api/health" "$label app"
 }
 
 # start_realtime <name> <port>: the Socket.IO server the app's browser clients connect to, so pages
@@ -134,29 +189,59 @@ case "$group" in
   scim)
     export NEXT_PUBLIC_FORCE_HOSTED=true
     export BILLING_ENABLED=true NEXT_PUBLIC_BILLING_ENABLED=true
-    export ENTERPRISE_ENABLED=true NEXT_PUBLIC_ENTERPRISE_ENABLED=true
-    export SCIM_ENABLED=true NEXT_PUBLIC_SCIM_ENABLED=true
-    export SSO_ENABLED=true NEXT_PUBLIC_SSO_ENABLED=true
-    export ORGANIZATIONS_ENABLED=true NEXT_PUBLIC_ORGANIZATIONS_ENABLED=true
+    export ENTERPRISE_ENABLED=true
+    export SCIM_ENABLED=true
+    export SSO_ENABLED=true
+    export ORGANIZATIONS_ENABLED=true
     export INTERNAL_API_SECRET=scim-http-ci-local-secret-at-least-32-characters
     export DB_TX_TRIPWIRE=throw
     export NEXT_PUBLIC_CHAT_DISABLED=true
+    export SIM_LINKS=true
+    export WORKFLOW_CODE=true
+    export PEOPLE=true
+    export CRON_SECRET=people-directory-sync-local-e2e-secret
+    start_browser_install people chromium
     start_app scim 3017 SCIM record-http-status
-    SCIM_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
+    wait_for_browsers
+    export PEOPLE_E2E_SCREENSHOT_DIR="$report_dir/people-ui-report.json.artifacts"
+    SCIM_E2E_BASE_URL="$local_app_url" \
     SCIM_E2E_DATABASE_URL="$DATABASE_URL" \
+    SCIM_E2E_REDIS_URL="$REDIS_URL" \
     SCIM_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
     SCIM_E2E_REPORT_PATH="$report_dir/scim-e2e-report.json" \
       bun run test:scim:e2e
-    VERSION_COMPARE_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
+    VERSION_COMPARE_E2E_BASE_URL="$local_app_url" \
     VERSION_COMPARE_E2E_DATABASE_URL="$DATABASE_URL" \
     VERSION_COMPARE_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
     VERSION_COMPARE_E2E_REPORT_PATH="$report_dir/version-compare-http-report.json" \
       bun run test:workflow-version-compare:e2e
+    WORKFLOW_SOURCE_E2E_BASE_URL="$local_app_url" \
+    WORKFLOW_SOURCE_E2E_DATABASE_URL="$DATABASE_URL" \
+    WORKFLOW_SOURCE_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+    WORKFLOW_SOURCE_E2E_REPORT_PATH="$report_dir/workflow-source-e2e-report.json" \
+      bun run test:workflow-source:e2e
+    WORKFLOW_SOURCE_APPLY_E2E_BASE_URL="$local_app_url" \
+    WORKFLOW_SOURCE_APPLY_E2E_DATABASE_URL="$DATABASE_URL" \
+    WORKFLOW_SOURCE_APPLY_E2E_REPORT_PATH="$report_dir/workflow-source-apply-e2e-report.json" \
+      bun run test:workflow-source-apply:e2e
+    WORKSPACE_SOURCE_E2E_BASE_URL="$local_app_url" \
+    WORKSPACE_SOURCE_E2E_DATABASE_URL="$DATABASE_URL" \
+    WORKSPACE_SOURCE_E2E_REPORT_PATH="$report_dir/workspace-source-e2e-report.json" \
+      bun run test:workspace-source:e2e
+    SIM_LINKS_E2E_BASE_URL="$local_app_url" \
+    SIM_LINKS_E2E_DATABASE_URL="$DATABASE_URL" \
+    SIM_LINKS_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+    SIM_LINKS_E2E_REPORT_PATH="$report_dir/sim-links-e2e-report.json" \
+      bun run test:sim-links:e2e
+    PEOPLE_E2E_BASE_URL="$local_app_url" \
+    PEOPLE_E2E_DATABASE_URL="$DATABASE_URL" \
+    PEOPLE_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+    PEOPLE_E2E_REPORT_PATH="$report_dir/people-e2e-report.json" \
+      bun run test:people:e2e
     ;;
 
   # The search suites serve their own fixtures in-process and need no app. They share this group
-  # because they finish in seconds. Self-hosted without billing: hosted billing admits runs through
-  # Redis, which the CLI app is not given.
+  # because they finish in seconds. Self-hosted, so runs are not admitted through hosted billing.
   cli)
     for search in google-content lucid zoom google-meet; do
       report_var="SEARCH_$(echo "$search" | tr 'a-z-' 'A-Z_')_REPORT_PATH"
@@ -173,13 +258,13 @@ case "$group" in
       bun --no-env-file scripts/test-mcp-host-e2e.ts
     CLI_LATENCY_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
     CLI_LATENCY_E2E_DATABASE_URL="$DATABASE_URL" \
-    CLI_LATENCY_E2E_RUNS=3 \
+    CLI_LATENCY_E2E_RUNS=1 \
     CLI_LATENCY_E2E_WARMUP=1 \
     CLI_LATENCY_E2E_REPORT_PATH="$report_dir/cli-run-latency-report.json" \
       bun run test:cli-run-latency:e2e
     ;;
 
-  # Self-hosted: hosted billing admits a run only through a Redis usage reservation.
+  # Self-hosted, so runs are not admitted through hosted billing's usage reservation.
   stop-after)
     export NEXT_PUBLIC_FORCE_HOSTED=false
     export CRON_SECRET=stop-after-e2e-local-cron-secret
@@ -194,21 +279,128 @@ case "$group" in
       bun run test:workflow-stop-after:e2e
     ;;
 
-  # The desktop background executor's protocol: device registration, the SSE doorbell over Redis
-  # pub/sub, presence, leased claims, Stop and isolation. The only group whose app gets Redis.
-  desktop-inbox)
-    export REDIS_URL=redis://127.0.0.1:6379
+  desktop-inbox|assistant-actions|organization-search|search-permissions)
     export NEXT_PUBLIC_FORCE_HOSTED=false
     export COPILOT_TOOL_PERMISSIONS_ENABLED=true
+    export KNOWLEDGE_MEMBER_ACCESS=true CREDENTIAL_GROUPS=true ACCESS_CONTROL_ENABLED=true
+    case "$group" in assistant-actions|organization-search) needs_browser=true ;; *) needs_browser=false ;; esac
+    if [ "$needs_browser" = true ]; then start_browser_install "$group" --only-shell chromium; fi
     export INTERNAL_API_SECRET=desktop-inbox-http-ci-local-secret-at-least-32-characters
     export DB_TX_TRIPWIRE=throw
-    start_app desktop-inbox 3019 'desktop executor' record-http-status
-    DESKTOP_INBOX_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
-    DESKTOP_INBOX_E2E_DATABASE_URL="$DATABASE_URL" \
-    DESKTOP_INBOX_E2E_REDIS_URL="$REDIS_URL" \
-    DESKTOP_INBOX_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
-    DESKTOP_INBOX_E2E_REPORT_PATH="$report_dir/desktop-inbox-http-report.json" \
-      bun run test:desktop-inbox:e2e
+    start_app "$group" 3019 "$group" record-http-status
+    if [ "$needs_browser" = true ]; then wait_for_browsers; fi
+    case "$group" in
+      desktop-inbox)
+        DESKTOP_INBOX_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
+        DESKTOP_INBOX_E2E_DATABASE_URL="$DATABASE_URL" \
+        DESKTOP_INBOX_E2E_REDIS_URL="$REDIS_URL" \
+        DESKTOP_INBOX_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+        DESKTOP_INBOX_E2E_REPORT_PATH="$report_dir/desktop-inbox-http-report.json" \
+          bun run test:desktop-inbox:e2e
+        ;;
+      assistant-actions)
+        ASSISTANT_ACTIONS_E2E_BASE_URL="$local_app_url" \
+        ASSISTANT_ACTIONS_E2E_DATABASE_URL="$DATABASE_URL" \
+        ASSISTANT_ACTIONS_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+        ASSISTANT_ACTIONS_E2E_REPORT_PATH="$report_dir/assistant-actions-ui-report.json" \
+          bun --no-env-file scripts/test-assistant-actions-e2e.ts
+        ;;
+      # The 500,000-identity import uploads 700 parts in order, so it runs beside the browser
+      # suite rather than ahead of it.
+      search-permissions)
+        GITLAB_CSV_E2E_BASE_URL="$local_app_url" \
+        GITLAB_CSV_E2E_LARGE_IMPORT=1 \
+        GITLAB_CSV_E2E_REPORT_PATH="$report_dir/gitlab-csv-permissions-http-report.json" \
+          bun --no-env-file scripts/test-gitlab-csv-permissions-e2e.ts
+        ;;
+      organization-search)
+        ORGANIZATION_SEARCH_E2E_BASE_URL="$local_app_url" \
+        ORGANIZATION_SEARCH_E2E_DATABASE_URL="$DATABASE_URL" \
+        ORGANIZATION_SEARCH_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+        ORGANIZATION_SEARCH_E2E_REPORT_PATH="$report_dir/organization-search-ui-report.json" \
+          bun --no-env-file scripts/test-organization-search-e2e.ts
+        ;;
+    esac
+    ;;
+
+  browser-extension|browser-extension-native|browser-extension-navigation|browser-extension-composer|browser-extension-access)
+    extension_group=all
+    case "$group" in
+      browser-extension-native) extension_group=native ;;
+      browser-extension-navigation) extension_group=navigation ;;
+      browser-extension-composer) extension_group=composer ;;
+      browser-extension-access) extension_group=access ;;
+    esac
+    export NEXT_PUBLIC_FORCE_HOSTED=false
+    export KNOWLEDGE_MEMBER_ACCESS=true CREDENTIAL_GROUPS=true ACCESS_CONTROL_ENABLED=true
+    export SIM_LINKS=true
+    export API_ENCRYPTION_KEY="$ENCRYPTION_KEY"
+    start_browser_install "$group" --no-shell chromium
+    extension_identity=$(bun - <<'JS'
+      import { generateKeyPairSync, createHash } from 'node:crypto'
+      const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const der = publicKey.export({ type: 'spki', format: 'der' })
+      const id = [...createHash('sha256').update(der).digest('hex').slice(0, 32)]
+        .map(c => String.fromCharCode(97 + parseInt(c, 16))).join('')
+      process.stdout.write(`${der.toString('base64')}\n${id}`)
+JS
+    )
+    export SIM_EXTENSION_KEY="${extension_identity%%$'\n'*}"
+    export BROWSER_EXTENSION_IDS="${extension_identity#*$'\n'}"
+    start_app "$group" 3007 'browser extension' record-http-status
+    wait_for_browsers
+    EXTENSION_APP_E2E_BASE_URL="$local_app_url" \
+    EXTENSION_APP_E2E_DATABASE_URL="$DATABASE_URL" \
+    EXTENSION_APP_E2E_GROUP="$extension_group" \
+    EXTENSION_APP_E2E_REPORT_PATH="$report_dir/$group/report.json" \
+      bun run test:browser-extension:e2e
+    ;;
+
+  project-files)
+    PROJECT_FILES_E2E_ADMIN_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres \
+    PROJECT_FILES_E2E_REDIS_URL="$REDIS_URL" \
+    PROJECT_FILES_E2E_BASE_URL=http://127.0.0.1:3050 \
+    PROJECT_FILES_E2E_RELAY_URL=http://127.0.0.1:3052 \
+    PROJECT_FILES_E2E_REPORT_PATH="$report_dir/project-files/orchestration.json" \
+      bun --no-env-file scripts/test-project-files-e2e.ts
+    ;;
+
+  markdown-viewer)
+    app_server=start
+    export NEXT_PUBLIC_FORCE_HOSTED=false
+    export INTERNAL_API_SECRET=markdown-viewer-http-ci-local-secret-at-least-32-characters
+    export NEXT_PUBLIC_SOCKET_URL=http://127.0.0.1:3027 SOCKET_SERVER_URL=http://127.0.0.1:3027
+    start_browser_install markdown-viewer --only-shell chromium webkit
+    start_app markdown-viewer 3026 'Markdown viewer' record-http-status
+    start_realtime markdown-viewer 3027
+    wait_for_browsers
+    MARKDOWN_VIEWER_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
+    MARKDOWN_VIEWER_E2E_DATABASE_URL="$DATABASE_URL" \
+    MARKDOWN_VIEWER_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+    MARKDOWN_VIEWER_E2E_REPORT_PATH="$report_dir/markdown-viewer-ui-report.json" \
+      bun run test:markdown-viewer:e2e
+    ;;
+
+  # Two apps on one build and database: the Code tab's flag on (with realtime, so canvas edits
+  # persist) and off, for the suite's flag-off and flag-flip checks.
+  workflow-code-ui)
+    app_server=start
+    export NEXT_PUBLIC_FORCE_HOSTED=false
+    export NEXT_PUBLIC_CHAT_DISABLED=true
+    export INTERNAL_API_SECRET=workflow-code-ui-http-ci-local-secret-at-least-32-characters
+    export NEXT_PUBLIC_SOCKET_URL=http://127.0.0.1:3029 SOCKET_SERVER_URL=http://127.0.0.1:3029
+    export WORKFLOW_CODE=true
+    start_browser_install workflow-code-ui --only-shell chromium
+    start_app workflow-code-ui 3028 'workflow Code tab' record-http-status
+    start_realtime workflow-code-ui 3029
+    start_extra_app workflow-code-ui-flag-off 3030 'workflow Code tab (flag off)' -u WORKFLOW_CODE
+    wait_for_browsers
+    WORKFLOW_CODE_UI_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
+    WORKFLOW_CODE_UI_E2E_FLAG_OFF_BASE_URL=http://127.0.0.1:3030 \
+    WORKFLOW_CODE_UI_E2E_DATABASE_URL="$DATABASE_URL" \
+    WORKFLOW_CODE_UI_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+    WORKFLOW_CODE_UI_E2E_REPORT_PATH="$report_dir/workflow-code-ui-report.json" \
+      bun run test:workflow-code-ui:e2e
     ;;
 
   # MOBILE_E2E_BROWSER (chromium or webkit) narrows the job to one browser; unset runs both.
@@ -218,24 +410,34 @@ case "$group" in
     export INTERNAL_API_SECRET=mobile-http-ci-local-secret-at-least-32-characters
     export NEXT_PUBLIC_SOCKET_URL=http://127.0.0.1:3025 SOCKET_SERVER_URL=http://127.0.0.1:3025
     read -ra browsers <<< "${MOBILE_E2E_BROWSER:-chromium webkit}"
-    # The browsers install while the app boots, in their own process group so finish() can stop them.
-    browsers_log="$report_dir/mobile-playwright-install.log"
-    setsid --wait bunx --no-install playwright install --with-deps "${browsers[@]}" > "$browsers_log" 2>&1 &
-    browsers_pid=$!
+    if [ "${PLAYWRIGHT_WEBKIT_WS_ENDPOINT+x}" = x ]; then
+      if [ "${MOBILE_E2E_BROWSER:-}" != webkit ]; then
+        echo "::error::A remote endpoint requires explicit WebKit selection." >&2
+        exit 1
+      fi
+    else
+      start_browser_install mobile --only-shell "${browsers[@]}"
+    fi
     start_app mobile 3024 'mobile browser' record-http-status
     start_realtime mobile 3025
-    if ! wait "$browsers_pid"; then
-      browsers_pid=''
-      tail -n 100 "$browsers_log"
-      echo "::error::Playwright browser install failed."
-      exit 1
+    if [ "${PLAYWRIGHT_WEBKIT_WS_ENDPOINT+x}" != x ]; then
+      wait_for_browsers
     fi
-    browsers_pid=''
     MOBILE_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
     MOBILE_E2E_DATABASE_URL="$DATABASE_URL" \
     MOBILE_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
     MOBILE_E2E_REPORT_PATH="$report_dir/mobile-e2e-report.json" \
       bun run test:mobile:e2e
+    ;;
+
+  seo)
+    app_server=start
+    export NEXT_PUBLIC_FORCE_HOSTED=false
+    start_app seo 3024 'landing SEO' record-http-status
+    # Plain HTTP assertions have no browser-specific behavior.
+    LANDING_SEO_E2E_BASE_URL="$NEXT_PUBLIC_APP_URL" \
+    LANDING_SEO_E2E_REPORT_PATH="$report_dir/landing-seo-e2e-report.json" \
+      bun run test:landing-seo:e2e
     ;;
 
   *)

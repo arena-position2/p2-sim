@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { createLogger } from '@sim/logger'
 import { toError } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
@@ -80,7 +81,7 @@ function classifyImportFailure(error: unknown, requestId: string, tableId: strin
     return { ...fail(error.message, 'locked'), lock: error.lock }
   }
   if (error instanceof OrchestrationError) return fail(error.message, error.code)
-  logger.error(`[${requestId}] CSV import failed for table ${tableId}`, { error })
+  logger.error(`CSV import failed for table ${tableId}`, { requestId, error })
   return fail(toError(error).message, 'internal')
 }
 
@@ -267,6 +268,27 @@ export interface PerformTableCsvImportResult {
   data?: TableCsvImportData
 }
 
+/** Rows coerced between event-loop yields; one slice of a wide sheet stays in single-digit ms. */
+const COERCE_SLICE_ROWS = 2_000
+
+/**
+ * {@link coerceRowsForTable} over a whole synchronous-import file, yielding between
+ * slices. One `rows.map` over a 25 MB file holds the event loop for up to a second,
+ * stalling every other request the process is serving.
+ */
+async function coerceRowsInSlices(
+  ...[rows, ...rest]: Parameters<typeof coerceRowsForTable>
+): Promise<ReturnType<typeof coerceRowsForTable>> {
+  const coerced: ReturnType<typeof coerceRowsForTable> = []
+  for (let start = 0; start < rows.length; start += COERCE_SLICE_ROWS) {
+    if (start > 0) await yieldToEventLoop()
+    for (const row of coerceRowsForTable(rows.slice(start, start + COERCE_SLICE_ROWS), ...rest)) {
+      coerced.push(row)
+    }
+  }
+  return coerced
+}
+
 /**
  * Imports a CSV into an EXISTING table, appending or replacing its rows.
  *
@@ -335,8 +357,20 @@ export async function performTableCsvImport(
     )
   }
 
+  const maxRows = await getMaxRowsPerTable(workspaceId)
+  const currentRowCount = mode === 'append' ? table.rowCount : 0
+  if (wouldExceedRowLimit(maxRows, currentRowCount, rows.length)) {
+    const deficit = currentRowCount + rows.length - maxRows
+    return fail(
+      mode === 'append'
+        ? `Append would exceed table row limit (${maxRows}). Currently ${table.rowCount} rows, ${rows.length} new rows, ${deficit} over.`
+        : `Replace would exceed table row limit (${maxRows}). The file has ${rows.length} rows, ${deficit} over.`,
+      'validation'
+    )
+  }
+
   let cellsRejected = 0
-  const coerced = coerceRowsForTable(
+  const coerced = await coerceRowsInSlices(
     rows,
     prospectiveSchema,
     validation.effectiveMap,
@@ -347,7 +381,8 @@ export async function performTableCsvImport(
   )
   const rejected = rejectionFields(rejections, cellsRejected)
   if (rejected.rejections) {
-    logger.warn(`[${requestId}] CSV import lost source data`, {
+    logger.warn('CSV import lost source data', {
+      requestId,
       tableId: table.id,
       fileName,
       ...rejected.rejections,
@@ -371,15 +406,6 @@ export async function performTableCsvImport(
 
   try {
     if (mode === 'append') {
-      const maxRows = await getMaxRowsPerTable(workspaceId)
-      if (wouldExceedRowLimit(maxRows, table.rowCount, coerced.length)) {
-        const deficit = table.rowCount + coerced.length - maxRows
-        return fail(
-          `Append would exceed table row limit (${maxRows}). Currently ${table.rowCount} rows, ${coerced.length} new rows, ${deficit} over.`,
-          'validation'
-        )
-      }
-
       const { inserted, table: finalTable } = await importAppendRows(table, additions, coerced, {
         workspaceId,
         userId,
@@ -390,7 +416,8 @@ export async function performTableCsvImport(
       // global db connection and would otherwise see no rows.
       dispatchAfterBatchInsert(finalTable, inserted, requestId, userId, capabilityGovernedUserId)
 
-      logger.info(`[${requestId}] Append CSV imported`, {
+      logger.info('Append CSV imported', {
+        requestId,
         tableId: table.id,
         fileName,
         inserted: inserted.length,
@@ -408,7 +435,8 @@ export async function performTableCsvImport(
       requestId
     )
 
-    logger.info(`[${requestId}] Replace CSV imported`, {
+    logger.info('Replace CSV imported', {
+      requestId,
       tableId: table.id,
       fileName,
       deleted: result.deletedCount,
@@ -620,7 +648,8 @@ export async function performCreateTableFromCsv(
     return classifyImportFailure(error, requestId, state?.table.id ?? 'unknown')
   }
 
-  logger.info(`[${requestId}] CSV imported`, {
+  logger.info('CSV imported', {
+    requestId,
     tableId: state.table.id,
     fileName,
     columns: state.schema.columns.length,
@@ -629,7 +658,8 @@ export async function performCreateTableFromCsv(
 
   const rejected = rejectionFields(rejections.summary, cellsRejected)
   if (rejected.rejections) {
-    logger.warn(`[${requestId}] CSV import lost source data`, {
+    logger.warn('CSV import lost source data', {
+      requestId,
       tableId: state.table.id,
       fileName,
       ...rejected.rejections,

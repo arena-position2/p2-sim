@@ -21,16 +21,10 @@
 
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { generateId } from '@sim/utils/id'
 import { type NextRequest, NextResponse } from 'next/server'
 import { v1ListAuditLogsContract } from '@/lib/api/contracts/v1/audit-logs'
 import { parseRequest } from '@/lib/api/server'
-import {
-  buildFilterConditions,
-  buildOrgScopeCondition,
-  getOrgWorkspaceIds,
-  queryAuditLogs,
-} from '@/lib/audit-logs/query'
+import { getOrgWorkspaceIds, queryAuditLogs } from '@/lib/audit-logs/query'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { validateV1EnterpriseAuditAccess } from '@/app/api/v1/audit-logs/auth'
 import { formatAuditLogEntry } from '@/app/api/v1/audit-logs/format'
@@ -55,8 +49,6 @@ export const revalidate = 0
  * is nothing here for a group to withhold.
  */
 export const GET = withRouteHandler(async (request: NextRequest) => {
-  const requestId = generateId().slice(0, 8)
-
   try {
     const rateLimit = await checkRateLimit(request, 'audit-logs')
     if (!rateLimit.allowed) {
@@ -99,24 +91,17 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
       )
     }
 
-    const scopeCondition = buildOrgScopeCondition({
-      organizationId,
-      orgWorkspaceIds,
-      orgMemberIds,
-      includeDeparted: params.includeDeparted,
-    })
-    const filterConditions = buildFilterConditions({
-      action: params.action,
-      resourceType: params.resourceType,
-      resourceId: params.resourceId,
-      workspaceId: params.workspaceId,
-      actorId: params.actorId,
-      startDate: params.startDate,
-      endDate: params.endDate,
-    })
-
     const { data, nextCursor } = await queryAuditLogs(
-      [scopeCondition, ...filterConditions],
+      { organizationId, orgWorkspaceIds, orgMemberIds, includeDeparted: params.includeDeparted },
+      {
+        action: params.action,
+        resourceType: params.resourceType,
+        resourceId: params.resourceId,
+        workspaceId: params.workspaceId,
+        actorId: params.actorId,
+        startDate: params.startDate,
+        endDate: params.endDate,
+      },
       params.limit,
       params.cursor
     )
@@ -129,7 +114,7 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
     return NextResponse.json(response.body, { headers: response.headers })
   } catch (error: unknown) {
     const message = getErrorMessage(error, 'Unknown error')
-    logger.error(`[${requestId}] Audit logs fetch error`, { error: message })
+    logger.error('Audit logs fetch error', { error: message })
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 })

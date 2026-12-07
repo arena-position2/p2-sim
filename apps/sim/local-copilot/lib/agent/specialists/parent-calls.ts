@@ -207,8 +207,20 @@ export async function* runParentSpecialistToolCalls(
           ...(item.result.verifications?.length
             ? { verifications: item.result.verifications }
             : {}),
+          ...(item.result.resources?.length
+            ? {
+                files: item.result.resources
+                  .filter((resource) => resource.type === 'file')
+                  .map((resource) => ({
+                    fileId: resource.id,
+                    fileName: resource.title,
+                    ...(resource.path ? { vfsPath: resource.path } : {}),
+                  })),
+              }
+            : {}),
         },
         ...(outcome.error ? { error: outcome.error } : {}),
+        ...(item.result.resources?.length ? { resources: item.result.resources } : {}),
       }
     }
 

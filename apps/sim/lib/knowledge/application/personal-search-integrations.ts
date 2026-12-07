@@ -2,19 +2,32 @@ import { requirePrincipalSubjectUserId } from '@sim/auth/principal'
 import { db } from '@sim/db'
 import { credentialGroup, user } from '@sim/db/schema'
 import { eq } from 'drizzle-orm'
+import { loadAssistantIntegrationTools } from '@/lib/assistant-actions/catalog'
+import { assistantSearchSourceForProvider } from '@/lib/assistant-actions/providers'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
-import { findCredentialGroupProviderFromProviderId } from '@/lib/credential-groups/providers'
+import { CREDENTIAL_GROUP_ACCOUNTS_PER_PROVIDER_LIMIT } from '@/lib/credential-groups/limits'
+import {
+  findCredentialGroupProviderFromProviderId,
+  getCredentialGroupProviderId,
+  getCredentialGroupProviderService,
+} from '@/lib/credential-groups/providers'
 import { isScopedCredentialGroupsAvailable } from '@/lib/credential-groups/scoped-availability'
 import { readSearchConnectionCompletion } from '@/lib/credential-groups/search-connection-completion'
 import { getOrganizationAccountsGroup } from '@/lib/credential-groups/service'
 import { listViewerOrganizationAccounts } from '@/lib/credential-groups/viewer-accounts'
+import { listCredentialProviderCatalog } from '@/lib/credentials/application/provider-catalog'
 import { defineAuthorizedKnowledgeUseCase } from '@/lib/knowledge/application/authorized-knowledge-use-case'
 import { resolveKnowledgeOrganizationContext } from '@/lib/knowledge/application/contexts'
 import { knowledgeOperations } from '@/lib/knowledge/application/operations'
 import type { SearchConnectionTarget } from '@/lib/knowledge/search/connection-target'
 import { listOrganizationSearchApprovals } from '@/lib/knowledge/search/integration-policy'
 import { SEARCH_CONNECTORS } from '@/lib/sim-search/connectors'
+import { listSavedSearchCredentials } from '@/lib/sim-search/live/accounts'
 import { LIVE_SEARCH_SCOPE_FIELDS } from '@/lib/sim-search/live/policy-schema'
+import {
+  LIVE_SEARCH_SOURCE_TYPES,
+  liveSearchSavedMemberProvider,
+} from '@/lib/sim-search/live/source-catalog'
 
 export interface ListPersonalSearchIntegrationsInput {
   organizationId: string
@@ -38,9 +51,11 @@ export const listPersonalSearchIntegrations = defineAuthorizedKnowledgeUseCase({
     const scope = { kind: 'organization', organizationId: context.organizationId } as const
     if (!(await isScopedCredentialGroupsAvailable(scope)))
       return { completedCredentialId: null, connections: [], available: [], nextCursor: null }
-    const [group, approvals] = await Promise.all([
+    const [group, approvals, assistant, providerCatalog] = await Promise.all([
       getOrganizationAccountsGroup(context.organizationId),
       listOrganizationSearchApprovals(context.organizationId),
+      loadAssistantIntegrationTools({ organizationId: context.organizationId, userId }),
+      listCredentialProviderCatalog(principal, context),
     ])
     const accounts = group
       ? await listViewerOrganizationAccounts({
@@ -53,10 +68,13 @@ export const listPersonalSearchIntegrations = defineAuthorizedKnowledgeUseCase({
       const connector = SEARCH_CONNECTORS.find(
         (entry) => findCredentialGroupProviderFromProviderId(entry.providerId) === option.provider
       )
+      const source = assistantSearchSourceForProvider(getCredentialGroupProviderId(option.provider))
+      const connectorType = connector?.type ?? option.provider
+      const searchable = connector && LIVE_SEARCH_SCOPE_FIELDS[connector.type]
+      const supportsActions = assistant.providers.includes(option.provider)
       if (
-        !connector ||
-        !LIVE_SEARCH_SCOPE_FIELDS[connector.type] ||
-        (input.connectorType && connector.type !== input.connectorType)
+        (!searchable && !supportsActions) ||
+        (input.connectorType && connectorType !== input.connectorType)
       )
         return []
       const ready = Boolean(
@@ -64,12 +82,12 @@ export const listPersonalSearchIntegrations = defineAuthorizedKnowledgeUseCase({
           group?.status === 'active' &&
           option.status === 'active' &&
           option.configurationStatus === 'ready' &&
-          approvals.get(connector.type)
+          (!source || approvals.get(source))
       )
       const target: SearchConnectionTarget = {
         type: 'link',
         provider: option.provider,
-        connectorType: connector.type,
+        connectorType,
         connectionMode: 'live',
         optionId: option.id,
       }
@@ -84,10 +102,10 @@ export const listPersonalSearchIntegrations = defineAuthorizedKnowledgeUseCase({
         }))
       return [
         {
-          name: connector.meta.name,
+          name: connector?.meta.name ?? getCredentialGroupProviderService(option.provider).name,
           providerId: option.provider,
-          connectorType: connector.type,
-          description: '',
+          connectorType,
+          description: searchable ? '' : 'Personal account for Assistant actions',
           accounts: own,
           connectionStatus: !ready
             ? ('unavailable' as const)
@@ -96,10 +114,61 @@ export const listPersonalSearchIntegrations = defineAuthorizedKnowledgeUseCase({
               : own.length
                 ? ('connected' as const)
                 : ('not_connected' as const),
-          action: ready ? target : null,
+          action:
+            ready && own.length < CREDENTIAL_GROUP_ACCOUNTS_PER_PROVIDER_LIMIT ? target : null,
         },
       ]
     })
+    const saved = await listSavedSearchCredentials(scope, userId)
+    const availableSavedProviders = new Set(
+      providerCatalog.flatMap((entry) =>
+        entry.type === 'service_account' && entry.available ? [entry.providerId] : []
+      )
+    )
+    const savedConnections = LIVE_SEARCH_SOURCE_TYPES.flatMap(([connectorType, meta]) => {
+      const providerId = liveSearchSavedMemberProvider(connectorType)
+      if (
+        (providerId !== 'jama-service-account' && providerId !== 'flow-service-account') ||
+        (input.connectorType && input.connectorType !== connectorType)
+      )
+        return []
+      const ready =
+        viewer.emailVerified &&
+        approvals.get(connectorType) === true &&
+        availableSavedProviders.has(providerId)
+      const target: SearchConnectionTarget = {
+        type: 'link',
+        provider: providerId,
+        connectorType,
+        connectionMode: 'live',
+        savedProviderId: providerId,
+      }
+      const own = saved
+        .filter((row) => row.providerId === providerId)
+        .map((row) => ({
+          credentialId: row.id,
+          displayName: row.displayName,
+          status: 'connected' as const,
+          action: ready ? { ...target, credentialId: row.id } : null,
+        }))
+      return [
+        {
+          name: meta.name,
+          providerId,
+          connectorType,
+          description: 'Personal account for live Search',
+          accounts: own,
+          connectionStatus: ready
+            ? own.length
+              ? ('connected' as const)
+              : ('not_connected' as const)
+            : ('unavailable' as const),
+          action:
+            ready && own.length < CREDENTIAL_GROUP_ACCOUNTS_PER_PROVIDER_LIMIT ? target : null,
+        },
+      ]
+    })
+    const allConnections = [...connections, ...savedConnections]
     return {
       completedCredentialId: input.completionId
         ? await readSearchConnectionCompletion({
@@ -108,8 +177,8 @@ export const listPersonalSearchIntegrations = defineAuthorizedKnowledgeUseCase({
             completionId: input.completionId,
           })
         : null,
-      connections: connections.filter((entry) => entry.accounts.length > 0),
-      available: connections.flatMap((entry) =>
+      connections: allConnections.filter((entry) => entry.accounts.length > 0),
+      available: allConnections.flatMap((entry) =>
         entry.action
           ? [{ name: entry.name, description: entry.description, target: entry.action }]
           : []
@@ -149,7 +218,8 @@ export const resolvePersonalSearchConnection = defineAuthorizedKnowledgeUseCase(
         target.connectorType === input.target.connectorType &&
         target.credentialId === input.target.credentialId &&
         target.connectionMode === input.target.connectionMode &&
-        target.optionId === input.target.optionId
+        target.optionId === input.target.optionId &&
+        target.savedProviderId === input.target.savedProviderId
     )
     if (!selected)
       throw new OrchestrationError(

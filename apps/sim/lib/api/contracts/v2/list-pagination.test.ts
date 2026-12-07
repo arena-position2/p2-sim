@@ -38,6 +38,7 @@ import { listContractFiles, MAX_SCHEMA_DEPTH } from '@/lib/api/contracts/v2/test
 
 /** Lists that accept `limit` + `cursor` and can return a non-null `nextCursor`. */
 const PAGED_LISTS = [
+  'GET /api/v2/organizations/[organizationId]/search/sources',
   'GET /api/v2/organizations/[organizationId]/domains',
   'GET /api/v2/credentials/[credentialId]/members',
   'GET /api/v2/organizations/[organizationId]/sso/providers',
@@ -64,6 +65,8 @@ const PAGED_LISTS = [
   'GET /api/v2/credentials',
   'GET /api/v2/custom-tools',
   'GET /api/v2/files',
+  'GET /api/v2/projects/[projectId]/files',
+  'GET /api/v2/projects/[projectId]/files/[fileId]/versions',
   'GET /api/v2/files/[fileId]/versions',
   'GET /api/v2/knowledge',
   'GET /api/v2/knowledge/[knowledgeBaseId]/connectors',
@@ -73,6 +76,7 @@ const PAGED_LISTS = [
   'GET /api/v2/logs',
   'GET /api/v2/mcp-servers',
   'GET /api/v2/sandboxes',
+  'GET /api/v2/schedules',
   'GET /api/v2/secrets',
   'GET /api/v2/skills',
   'GET /api/v2/skills/[skillId]/editors',
@@ -83,6 +87,7 @@ const PAGED_LISTS = [
   'GET /api/v2/workflows',
   'GET /api/v2/workflows/[workflowId]/runs',
   'GET /api/v2/workflows/[workflowId]/versions',
+  'GET /api/v2/workflows/runs/paused',
   'GET /api/v2/workflow-mcp-servers',
   'GET /api/v2/workspaces/[workspaceId]/members',
   'GET /api/v2/workspaces/[workspaceId]/fork/children',
@@ -124,6 +129,7 @@ const PAGED_LISTS = [
 const FULL_SET_LISTS = [
   'GET /api/v2/credentials/providers',
   'GET /api/v2/files/folders',
+  'GET /api/v2/projects/[projectId]/files/folders',
   'GET /api/v2/knowledge/[knowledgeBaseId]/tags',
   'GET /api/v2/knowledge/[knowledgeBaseId]/tags/usage',
   'GET /api/v2/knowledge/folders',
@@ -134,6 +140,7 @@ const FULL_SET_LISTS = [
   'GET /api/v2/tables/[tableId]/views',
   'GET /api/v2/tables/folders',
   'GET /api/v2/workflows/folders',
+  'GET /api/v2/workflows/[workflowId]/triggers',
 ] as const
 
 /**
@@ -253,7 +260,17 @@ const CURSOR_BINDINGS: Record<string, readonly string[]> = {
     'recursive',
   ],
   'GET /api/v2/files/[fileId]/versions': ['sortBy', 'sortOrder'],
+  'GET /api/v2/projects/[projectId]/files/[fileId]/versions': ['sortBy', 'sortOrder'],
+  'GET /api/v2/projects/[projectId]/files': [
+    'scope',
+    'folderPath',
+    'recursive',
+    'search',
+    'sortBy',
+    'sortOrder',
+  ],
   'GET /api/v2/knowledge': ['workspaceId', 'scope', 'folderPath', 'search', 'sortBy', 'sortOrder'],
+  'GET /api/v2/organizations/[organizationId]/search/sources': ['sortBy', 'sortOrder'],
   'GET /api/v2/knowledge/[knowledgeBaseId]/connectors': ['workspaceId', 'sortBy', 'sortOrder'],
   'GET /api/v2/knowledge/[knowledgeBaseId]/connectors/[connectorId]/documents': [
     'workspaceId',
@@ -302,6 +319,7 @@ const CURSOR_BINDINGS: Record<string, readonly string[]> = {
   ],
   'GET /api/v2/mcp-servers': ['workspaceId', 'search', 'sortBy', 'sortOrder'],
   'GET /api/v2/sandboxes': ['workspaceId', 'search', 'sortBy', 'sortOrder'],
+  'GET /api/v2/schedules': ['workspaceId', 'sortBy', 'sortOrder'],
   'GET /api/v2/secrets': ['workspaceId', 'scope', 'search', 'sortBy', 'sortOrder'],
   'GET /api/v2/skills': ['workspaceId', 'search', 'sortBy', 'sortOrder'],
   'GET /api/v2/tables': ['workspaceId', 'scope', 'folderPath', 'search', 'sortBy', 'sortOrder'],
@@ -327,6 +345,7 @@ const CURSOR_BINDINGS: Record<string, readonly string[]> = {
   ],
   'GET /api/v2/workflows/[workflowId]/runs': ['status', 'trigger', 'startDate', 'endDate', 'order'],
   'GET /api/v2/workflows/[workflowId]/versions': [],
+  'GET /api/v2/workflows/runs/paused': ['workspaceId', 'sortBy', 'sortOrder'],
   'GET /api/v2/workflow-mcp-servers': ['workspaceId', 'sortBy', 'sortOrder'],
   'GET /api/v2/chat-deployments': ['workspaceId', 'workflowId', 'isActive', 'sortBy', 'sortOrder'],
   'GET /api/v2/workspaces/[workspaceId]/members': [],
@@ -364,6 +383,8 @@ const CURSOR_BINDINGS: Record<string, readonly string[]> = {
  * resolves the path before fingerprinting it.
  */
 const CURSOR_BOUND_PATH_PARAMS: Record<string, readonly string[]> = {
+  'GET /api/v2/projects/[projectId]/files': ['projectId'],
+  'GET /api/v2/projects/[projectId]/files/[fileId]/versions': ['projectId', 'fileId'],
   'GET /api/v2/credentials/[credentialId]/members': ['credentialId'],
   'GET /api/v2/organizations/[organizationId]/sso/providers': ['organizationId'],
   'GET /api/v2/organizations/[organizationId]/domains': ['organizationId'],
@@ -388,6 +409,7 @@ const CURSOR_BOUND_PATH_PARAMS: Record<string, readonly string[]> = {
   ],
 
   'GET /api/v2/files/[fileId]/versions': ['fileId'],
+  'GET /api/v2/organizations/[organizationId]/search/sources': ['organizationId'],
   'GET /api/v2/knowledge/[knowledgeBaseId]/connectors': ['knowledgeBaseId'],
   'GET /api/v2/knowledge/[knowledgeBaseId]/connectors/[connectorId]/documents': [
     'knowledgeBaseId',
@@ -437,6 +459,10 @@ const UNBOUND_PARAMS: Record<string, Record<string, string>> = {
     details: 'Selects how much of each row is rendered, not which rows are in the sequence.',
     includeTraceSpans: 'Response shaping only; the row set and its order are unchanged.',
     includeFinalOutput: 'Response shaping only; the row set and its order are unchanged.',
+  },
+  'GET /api/v2/workflows/runs/paused': {
+    includeOutput:
+      'Response shaping only; the run set, its order, and where a page ends (counted in pause points, not bytes) are unchanged.',
   },
   'GET /api/v2/tables/[tableId]/rows': {
     workspaceId:

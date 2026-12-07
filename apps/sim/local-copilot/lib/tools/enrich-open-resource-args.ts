@@ -5,7 +5,7 @@
  */
 
 import { createLogger } from '@sim/logger'
-import { resolveWorkspaceFileReference } from '@/lib/uploads/contexts/workspace/workspace-file-manager'
+import { resolveWorkspaceFileReference } from '@/lib/uploads/contexts/workspace/file-manager'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
 
 const logger = createLogger('LocalCopilotEnrichOpenResource')

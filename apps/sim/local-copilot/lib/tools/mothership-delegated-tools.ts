@@ -2,6 +2,7 @@ import { db } from '@sim/db'
 import { workflow } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, desc, eq, isNull } from 'drizzle-orm'
+import { IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE } from '@/lib/image-generation/output-prompt'
 import { extractResourcesFromToolResult } from '@/lib/mothership/resources/extraction'
 import { extractLocalToolBillingMetadata } from '@/local-copilot/lib/billing/turn-cost-accumulator'
 import { getLocalCopilotMemorySnapshot } from '@/local-copilot/lib/diagnostics'
@@ -19,6 +20,7 @@ import {
   rejectCreateFileImageAsText,
 } from '@/local-copilot/lib/tools/enrich-file-tool-args'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
+import { claimCopilotImageGeneration } from '@/local-copilot/lib/tools/image-generation-budget'
 import {
   applyWorkflowIdToDelegatedArgs,
   buildMothershipDelegatedToolDefinitions,
@@ -303,9 +305,16 @@ async function executeCopilotServerTool(
   const { createServerToolHandler } = await import(
     '@/lib/mothership/tools/registry/server-tool-adapter'
   )
+  const { runCopilotServerTool } = await import('@/local-copilot/lib/tools/admit-server-tool')
   const serverToolName = toServerRegistryToolName(arenaToolName)
   const handler = createServerToolHandler(serverToolName)
-  const result = await handler(args, toCopilotServerToolContext(ctx, workflowId))
+  const result = await runCopilotServerTool({
+    toolId: serverToolName,
+    registry: ctx.resolvedSecretTraceRegistry,
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    execute: () => handler(args, toCopilotServerToolContext(ctx, workflowId)),
+  })
   const output =
     result.output ??
     (result.error
@@ -327,45 +336,6 @@ async function executeCopilotServerTool(
     error: result.error,
     ...(resources.length > 0 ? { resources } : {}),
   }
-}
-
-const VARIATION_INTENT_PATTERN =
-  /\b(?:variations?|versions?|options?|alternatives?|[1-5]|one|two|three|four|five)\b/i
-
-/**
- * Remaps common generate_image aliases to `prompt`, falls back to the latest
- * user message when the model omits a prompt, and restores variation counts
- * stripped from the tool args.
- */
-function enrichGenerateImagePrompt(args: Record<string, unknown>, lastUserMessage?: string): void {
-  if (typeof args.prompt !== 'string' || !args.prompt.trim()) {
-    for (const key of [
-      'description',
-      'text',
-      'query',
-      'content',
-      'caption',
-      'message',
-      'image_prompt',
-      'imagePrompt',
-    ] as const) {
-      const value = args[key]
-      if (typeof value === 'string' && value.trim()) {
-        args.prompt = value.trim()
-        break
-      }
-    }
-  }
-
-  if ((typeof args.prompt !== 'string' || !args.prompt.trim()) && lastUserMessage?.trim()) {
-    args.prompt = lastUserMessage.trim()
-  }
-
-  const prompt = args.prompt
-  if (typeof prompt !== 'string' || !lastUserMessage?.trim()) return
-  if (VARIATION_INTENT_PATTERN.test(prompt)) return
-  if (!VARIATION_INTENT_PATTERN.test(lastUserMessage)) return
-  args.prompt = lastUserMessage.trim()
 }
 
 /**
@@ -398,6 +368,21 @@ export async function executeMothershipDelegatedTool(
   args: Record<string, unknown>,
   ctx: ToolExecutionContext
 ): Promise<ToolExecutionResult> {
+  if (toolName === 'generate_image') {
+    const claim = claimCopilotImageGeneration(args, ctx.imageGenerationBudget, ctx.lastUserMessage)
+    if (claim.skip) {
+      return {
+        toolName,
+        success: true,
+        result: {
+          success: true,
+          message: IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE,
+          files: [],
+        },
+      }
+    }
+  }
+
   const serverToolNames = await ensureCopilotToolRuntime()
 
   let enrichedArgs = { ...args }
@@ -473,10 +458,6 @@ export async function executeMothershipDelegatedTool(
       '@/local-copilot/lib/tools/client-workflow-run'
     )
     return waitForLocalClientWorkflowTool({ toolName, args: enrichedArgs, ctx })
-  }
-
-  if (toolName === 'generate_image') {
-    enrichGenerateImagePrompt(enrichedArgs, ctx.lastUserMessage)
   }
 
   if (toolName === 'search_online') {
@@ -622,7 +603,17 @@ export async function executeMothershipDelegatedTool(
     billingEntityType: ctx.billingAttribution?.billingEntity.type ?? null,
     workspaceId: ctx.workspaceId,
   })
-  const { executeTool } = await import('@/lib/mothership/tool-executor/executor')
+  const { executeTool, hasHandler } = await import('@/lib/mothership/tool-executor/executor')
+  const { getTool } = await import('@/tools/utils')
+  // App tools such as enrichment_run have no mothership handler and still run
+  // through executeTool. Only names in neither registry are refused here.
+  if (!hasHandler(serverToolName) && !getTool(serverToolName)) {
+    const { unavailableLocalCopilotToolMessage } = await import(
+      '@/local-copilot/lib/tools/remaining-delegated-stubs'
+    )
+    const message = unavailableLocalCopilotToolMessage(toolName)
+    return { toolName, success: false, error: message, result: { error: message } }
+  }
   // Always execute under the Cloud/handler id (run_function, save_upload, …)
   // while keeping the Arena leaf name on the tool result for the model.
   let result = await executeTool(

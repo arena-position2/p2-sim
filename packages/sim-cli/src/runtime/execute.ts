@@ -8,6 +8,7 @@ import {
   waitWorkspaceOperation,
   workspaceWaitTimeout,
 } from '../commands/protocol/workspace-operation-wait'
+import type { ResolvedProfile } from '../config/index'
 import type { CommandSpec } from '../contract/types'
 import type { GetWorkspaceOperationResponse, V2OperationName } from '../generated/v2-api'
 import { assertCursorAdvances, pageProgress, SimApiError, type V2Page } from '../http/client'
@@ -21,7 +22,9 @@ import {
   cursorSlot,
   flagNameFor,
   isProfileWorkspacePath,
+  otherSpellings,
   PROFILE_INJECTED_FIELD,
+  trailingListField,
 } from './request'
 import { foldPageEnvelope, renderPage, renderResult } from './result'
 import type { OperationSpec } from './types'
@@ -130,6 +133,13 @@ export const BULK_OUTCOME_CHECKS: Readonly<Partial<Record<V2OperationName, BulkO
     const requested = lengthOf(body?.fileIds)
     if (requested === 0) return null
     return `Deleted nothing: none of the ${requested} requested ${requested === 1 ? 'file was' : 'files were'} deleted.`
+  },
+  archiveProjectFileItems: (payload, body) => {
+    const items = payload.deletedItems as { files?: unknown; folders?: unknown } | undefined
+    if (countOf(items?.files) + countOf(items?.folders) > 0) return null
+    const requested = lengthOf(body?.fileIds) + lengthOf(body?.folderIds)
+    if (requested === 0) return null
+    return `Archived nothing: none of the ${requested} requested ${requested === 1 ? 'item was' : 'items were'} archived.`
   },
   /**
    * `added` empty with `failed` populated is a call that indexed nothing. An
@@ -351,38 +361,62 @@ function assertSelectorIsUsable(operation: V2OperationName, flags: Record<string
 }
 
 /**
- * Moves a value supplied under a flag's former name onto its current one.
+ * Moves a value supplied under a flag's former name or hidden alias onto its
+ * documented one.
  *
  * Done here rather than in `buildRequest` because this is where the parsed
  * flags are assembled and still keyed by what the caller typed; by the time the
  * request is built, only the current spelling has meaning.
  *
- * Supplying both spellings is refused rather than resolved. They are the same
+ * Supplying two spellings is refused rather than resolved. They are the same
  * field, so a caller who sets both has two different values in mind and no
- * reading of "the new one wins" is more likely to be the intended one.
+ * reading of "the documented one wins" is more likely to be the intended one.
  */
-function foldRenamedFlags(
+function foldOtherSpellings(
   operation: V2OperationName,
   commandSpec: CommandSpec,
   flags: Record<string, unknown>
 ): void {
   for (const [field, flag] of Object.entries(commandSpec.flags ?? {})) {
-    if (!flag.renamedFrom?.length) continue
-
     const current = flagNameFor(operation, field)
-    for (const previous of flag.renamedFrom) {
-      const supplied = flags[camel(previous)]
+    for (const { name, renamed } of otherSpellings(flag)) {
+      const supplied = flags[camel(name)]
       if (supplied === undefined) continue
       if (flags[camel(current)] !== undefined) {
         throw new SimApiError(
-          `--${previous} is the former name of --${current}; pass one, not both`,
+          `--${name} is ${renamed ? 'the former name' : 'another spelling'} of --${current}; pass one, not both`,
           0
         )
       }
-      warnRenamedFlag(previous, current)
+      if (renamed) warnRenamedFlag(name, current)
       flags[camel(current)] = supplied
     }
   }
+}
+
+/**
+ * A 404 from a request scoped to the resolved workspace, stating which workspace was searched and
+ * where that came from: a table or file that lives in another workspace answers only "not found",
+ * and a workspace taken from the profile or `SIM_WORKSPACE` is not on the command line to check.
+ */
+function withSearchedWorkspace(error: unknown, profile: ResolvedProfile): unknown {
+  if (!(error instanceof SimApiError) || error.status !== 404 || !profile.workspaceId) return error
+  const source = profile.sources.workspaceId
+  const from =
+    source === 'env'
+      ? ', from SIM_WORKSPACE; pass -w <workspaceId> to search another'
+      : source === 'config'
+        ? `, the workspace of profile "${safeOneLine(profile.name)}"; pass -w <workspaceId> or set SIM_WORKSPACE to search another`
+        : ''
+  const searched = `searched workspace ${safeOneLine(profile.workspaceId)}${from}`
+  return new SimApiError(
+    `${error.message} (${searched})`,
+    error.status,
+    error.code,
+    error.details,
+    error.exitCode,
+    error.requestId
+  )
 }
 
 /** Executes a parsed generated command, including cursor pagination. */
@@ -409,8 +443,19 @@ export async function executeOperation(
   for (const [index, field] of (commandSpec.positionals ?? []).entries()) {
     requestFlags[camel(flagNameFor(operation, field))] = invocation[pathPositionalCount + index]
   }
+  const trailing = trailingListField(commandSpec)
+  const trailingValues = trailing
+    ? invocation[pathPositionalCount + (commandSpec.positionals?.length ?? 0)]
+    : undefined
+  if (trailing && Array.isArray(trailingValues) && trailingValues.length > 0) {
+    const name = flagNameFor(operation, trailing)
+    if (requestFlags[camel(name)] !== undefined) {
+      throw new SimApiError(`Pass the ${name} as arguments or with --${name}, not both`, 0)
+    }
+    requestFlags[camel(name)] = trailingValues
+  }
 
-  foldRenamedFlags(operation, commandSpec, requestFlags)
+  foldOtherSpellings(operation, commandSpec, requestFlags)
   assertCapIsUsable(operation, requestFlags)
   assertSelectorIsUsable(operation, requestFlags)
 
@@ -440,7 +485,7 @@ export async function executeOperation(
   const omitsWorkspace = commandSpec.allWorkspaces && requestFlags.allWorkspaces === true
   /**
    * A workspace carried in the path is resolved exactly like one carried in a
-   * field. `workspaces get` and `workspaces members` take theirs as a path
+   * field. `workspaces get` and `workspaces members list` take theirs as a path
    * parameter, so they skipped `requireWorkspace` and fell into `buildRequest`'s
    * own fallback: a second wording for the same precondition, and — because
    * `requireWorkspace` checks the key first — advice to set a workspace on an
@@ -486,6 +531,11 @@ export async function executeOperation(
       throw new SimApiError('--cursor must be a non-empty string', 0)
     }
     const limit = pagedLimit === 0 ? Number.POSITIVE_INFINITY : pagedLimit
+    /** An operation whose contract caps its page below the CLI's default page asks for less. */
+    const maxPageSize = Math.min(
+      DEFAULT_PAGE_SIZE,
+      operationSpec[paging]?.limit?.maximum ?? Number.POSITIVE_INFINITY
+    )
     const rows: unknown[] = []
     const seenCursors = new Set<string>(initialCursor ? [initialCursor] : [])
     const progress = pageProgress()
@@ -497,7 +547,7 @@ export async function executeOperation(
     // would otherwise leave the progress text on the line the error prints onto.
     try {
       do {
-        const pageSize = Math.min(DEFAULT_PAGE_SIZE, limit - rows.length)
+        const pageSize = Math.min(maxPageSize, limit - rows.length)
         const pageLimit = 'limit' in (operationSpec[paging] ?? {}) ? { limit: pageSize } : {}
         const page: V2Page<unknown> = await client.request(operation, {
           params: request.params,
@@ -520,6 +570,8 @@ export async function executeOperation(
         cursor = page.nextCursor
         if (cursor && rows.length < limit) progress.advance(rows.length)
       } while (cursor && rows.length < limit)
+    } catch (error) {
+      throw needsWorkspace ? withSearchedWorkspace(error, profile) : error
     } finally {
       progress.finish()
     }
@@ -560,10 +612,11 @@ export async function executeOperation(
           reconciliation:
             'Find the operation using this requestId, or retry identical inputs with the same requestId.',
         },
-        failure.exitCode
+        failure.exitCode,
+        failure.requestId
       )
     }
-    throw error
+    throw needsWorkspace ? withSearchedWorkspace(error, profile) : error
   }
   let payload = result?.data ?? result
   if (

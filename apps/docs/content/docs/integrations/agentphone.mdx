@@ -1,14 +1,13 @@
 ---
 title: AgentPhone
 description: Provision numbers, send SMS and iMessage, and place voice calls with AgentPhone
+integration:
+  type: "agentphone_v2"
+  color: "linear-gradient(135deg, #1a1a1a 0%, #0a2a14 100%)"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="agentphone"
-  color="linear-gradient(135deg, #1a1a1a 0%, #0a2a14 100%)"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [AgentPhone](https://agentphone.to/) to provision phone numbers, place outbound voice calls, send SMS or iMessage, and manage contacts and conversations from a workflow. Connect with an AgentPhone API key.
@@ -16,12 +15,9 @@ Use [AgentPhone](https://agentphone.to/) to provision phone numbers, place outbo
 Retrieve call transcripts and conversation history for downstream processing, and check usage before starting more calls or messages.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Give your workflow a phone. Provision SMS- and voice-enabled numbers, send messages and tapback reactions, place outbound voice calls, manage conversations and contacts, and track usage — all through a single AgentPhone API key.
-
-
+Provision SMS- and voice-enabled numbers, send messages and tapback reactions, place outbound calls, manage conversations and contacts, and inspect usage.
 
 ## Actions
 
@@ -29,11 +25,12 @@ Give your workflow a phone. Provision SMS- and voice-enabled numbers, send messa
 
 Initiate an outbound voice call from an AgentPhone agent
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `agentId` | string | Yes | Agent that will handle the call |
 | `toNumber` | string | Yes | Phone number to call in E.164 format \(e.g. +14155551234\) |
 | `fromNumberId` | string | No | Phone number ID to use as caller ID. Must belong to the agent. If omitted, the agent's first assigned number is used. |
@@ -54,15 +51,18 @@ Initiate an outbound voice call from an AgentPhone agent
 | `direction` | string | Call direction \(outbound\) |
 | `startedAt` | string | ISO 8601 timestamp |
 
+</ReferenceDetails>
+
 ### Create Contact
 
 Create a new contact in AgentPhone
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `phoneNumber` | string | Yes | Phone number in E.164 format \(e.g. +14155551234\) |
 | `name` | string | Yes | Contact's full name |
 | `email` | string | No | Contact's email address |
@@ -80,15 +80,18 @@ Create a new contact in AgentPhone
 | `createdAt` | string | ISO 8601 creation timestamp |
 | `updatedAt` | string | ISO 8601 update timestamp |
 
+</ReferenceDetails>
+
 ### Create Phone Number
 
 Provision a new SMS- and voice-enabled phone number
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `country` | string | No | Two-letter country code \(e.g. US, CA\). Defaults to US. |
 | `areaCode` | string | No | Preferred area code \(US/CA only, e.g. "415"\). Best-effort — may be ignored if unavailable. |
 | `agentId` | string | No | Optionally attach the number to an agent immediately |
@@ -105,15 +108,18 @@ Provision a new SMS- and voice-enabled phone number
 | `agentId` | string | Agent the number is attached to |
 | `createdAt` | string | ISO 8601 timestamp when the number was created |
 
+</ReferenceDetails>
+
 ### Delete Contact
 
 Delete a contact by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `contactId` | string | Yes | Contact ID |
 
 #### Output
@@ -123,15 +129,18 @@ Delete a contact by ID
 | `id` | string | ID of the deleted contact |
 | `deleted` | boolean | Whether the contact was deleted successfully |
 
+</ReferenceDetails>
+
 ### Get Call
 
 Fetch a call and its full transcript
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `callId` | string | Yes | ID of the call to retrieve |
 
 #### Output
@@ -159,15 +168,18 @@ Fetch a call and its full transcript
 |   ↳ `response` | string | Agent response \(when available\) |
 |   ↳ `createdAt` | string | ISO 8601 timestamp |
 
+</ReferenceDetails>
+
 ### Get Call Transcript
 
 Get the full ordered transcript for a call
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `callId` | string | Yes | ID of the call to retrieve the transcript for |
 
 #### Output
@@ -180,15 +192,18 @@ Get the full ordered transcript for a call
 |   ↳ `content` | string | Turn content |
 |   ↳ `createdAt` | string | ISO 8601 timestamp |
 
+</ReferenceDetails>
+
 ### Get Contact
 
 Fetch a single contact by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `contactId` | string | Yes | Contact ID |
 
 #### Output
@@ -203,15 +218,18 @@ Fetch a single contact by ID
 | `createdAt` | string | ISO 8601 creation timestamp |
 | `updatedAt` | string | ISO 8601 update timestamp |
 
+</ReferenceDetails>
+
 ### Get Conversation
 
 Get a conversation along with its recent messages
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `conversationId` | string | Yes | Conversation ID |
 | `messageLimit` | number | No | Number of recent messages to include \(default 50, max 100\) |
 
@@ -239,15 +257,18 @@ Get a conversation along with its recent messages
 |   ↳ `mediaUrls` | array | All attached media URLs |
 |   ↳ `receivedAt` | string | ISO 8601 timestamp |
 
+</ReferenceDetails>
+
 ### Get Conversation Messages
 
 Get paginated messages for a conversation
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `conversationId` | string | Yes | Conversation ID |
 | `limit` | number | No | Number of messages to return \(default 50, max 200\) |
 | `before` | string | No | Return messages received before this ISO 8601 timestamp |
@@ -269,15 +290,18 @@ Get paginated messages for a conversation
 |   ↳ `receivedAt` | string | ISO 8601 timestamp |
 | `hasMore` | boolean | Whether more messages are available |
 
+</ReferenceDetails>
+
 ### Get Phone Number Messages
 
 Fetch messages received on a specific phone number
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `numberId` | string | Yes | ID of the phone number |
 | `limit` | number | No | Number of messages to return \(default 50, max 200\) |
 | `before` | string | No | Return messages received before this ISO 8601 timestamp |
@@ -297,35 +321,41 @@ Fetch messages received on a specific phone number
 |   ↳ `receivedAt` | string | ISO 8601 timestamp |
 | `hasMore` | boolean | Whether more messages are available |
 
+</ReferenceDetails>
+
 ### Get Usage
 
 Retrieve current usage statistics for the AgentPhone account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `plan` | json | Plan name and limits \(name, limits: numbers/messagesPerMonth/voiceMinutesPerMonth/maxCallDurationMinutes/concurrentCalls\) |
+| `plan` | json | Plan name and limits \(name, limits: numbers/messagesPerMonth/voiceMinutesPerMonth/maxCallDurationMinutes/concurrentCalls\). The current AgentPhone usage API no longer returns a plan, so these values are empty. |
 | `numbers` | json | Phone number usage \(used, limit, remaining\) |
 | `stats` | json | Usage stats: totalMessages, messagesLast24h/7d/30d, totalCalls, callsLast24h/7d/30d, totalWebhookDeliveries, successfulWebhookDeliveries, failedWebhookDeliveries |
 | `periodStart` | string | Billing period start |
 | `periodEnd` | string | Billing period end |
 
+</ReferenceDetails>
+
 ### Get Daily Usage
 
 Get a daily breakdown of usage (messages, calls, webhooks) for the last N days
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `days` | number | No | Number of days to return \(1-365, default 30\) |
 
 #### Output
@@ -339,15 +369,18 @@ Get a daily breakdown of usage (messages, calls, webhooks) for the last N days
 |   ↳ `webhooks` | number | Webhook deliveries that day |
 | `days` | number | Number of days returned |
 
+</ReferenceDetails>
+
 ### Get Monthly Usage
 
 Get monthly usage aggregation (messages, calls, webhooks) for the last N months
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `months` | number | No | Number of months to return \(1-24, default 6\) |
 
 #### Output
@@ -361,15 +394,18 @@ Get monthly usage aggregation (messages, calls, webhooks) for the last N months
 |   ↳ `webhooks` | number | Webhook deliveries that month |
 | `months` | number | Number of months returned |
 
+</ReferenceDetails>
+
 ### List Calls
 
 List voice calls for this AgentPhone account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `limit` | number | No | Number of results to return \(default 20, max 100\) |
 | `offset` | number | No | Number of results to skip \(min 0\) |
 | `status` | string | No | Filter by status \(completed, in-progress, failed\) |
@@ -399,15 +435,18 @@ List voice calls for this AgentPhone account
 | `hasMore` | boolean | Whether more results are available |
 | `total` | number | Total number of matching calls |
 
+</ReferenceDetails>
+
 ### List Contacts
 
 List contacts for this AgentPhone account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `search` | string | No | Filter by name or phone number \(case-insensitive contains\) |
 | `limit` | number | No | Number of results to return \(default 50, max 200\) |
 | `offset` | number | No | Number of results to skip \(min 0\) |
@@ -427,15 +466,18 @@ List contacts for this AgentPhone account
 | `hasMore` | boolean | Whether more results are available |
 | `total` | number | Total number of contacts |
 
+</ReferenceDetails>
+
 ### List Conversations
 
 List conversations (message threads) for this AgentPhone account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `limit` | number | No | Number of results to return \(default 20, max 100\) |
 | `offset` | number | No | Number of results to skip \(min 0\) |
 
@@ -457,15 +499,18 @@ List conversations (message threads) for this AgentPhone account
 | `hasMore` | boolean | Whether more results are available |
 | `total` | number | Total number of conversations |
 
+</ReferenceDetails>
+
 ### List Phone Numbers
 
 List all phone numbers provisioned for this AgentPhone account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `limit` | number | No | Number of results to return \(default 20, max 100\) |
 | `offset` | number | No | Number of results to skip \(min 0\) |
 
@@ -484,15 +529,18 @@ List all phone numbers provisioned for this AgentPhone account
 | `hasMore` | boolean | Whether more results are available |
 | `total` | number | Total number of phone numbers |
 
+</ReferenceDetails>
+
 ### React to Message
 
 Send an iMessage tapback reaction to a message (iMessage only)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `messageId` | string | Yes | ID of the message to react to |
 | `reaction` | string | Yes | Reaction type: love, like, dislike, laugh, emphasize, or question |
 
@@ -505,15 +553,18 @@ Send an iMessage tapback reaction to a message (iMessage only)
 | `messageId` | string | ID of the message that was reacted to |
 | `channel` | string | Channel \(imessage\) |
 
+</ReferenceDetails>
+
 ### Release Phone Number
 
 Release (delete) a phone number. This action is irreversible.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `numberId` | string | Yes | ID of the phone number to release |
 
 #### Output
@@ -523,15 +574,18 @@ Release (delete) a phone number. This action is irreversible.
 | `id` | string | ID of the released phone number |
 | `released` | boolean | Whether the number was released successfully |
 
+</ReferenceDetails>
+
 ### Send Message
 
 Send an outbound SMS or iMessage from an AgentPhone agent
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `agentId` | string | Yes | Agent sending the message |
 | `toNumber` | string | Yes | Recipient phone number in E.164 format \(e.g. +14155551234\) |
 | `body` | string | Yes | Message text to send |
@@ -548,15 +602,18 @@ Send an outbound SMS or iMessage from an AgentPhone agent
 | `fromNumber` | string | Sender phone number |
 | `toNumber` | string | Recipient phone number |
 
+</ReferenceDetails>
+
 ### Update Contact
 
 Update a contact's fields
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `contactId` | string | Yes | Contact ID |
 | `phoneNumber` | string | No | New phone number in E.164 format |
 | `name` | string | No | New contact name |
@@ -575,15 +632,18 @@ Update a contact's fields
 | `createdAt` | string | ISO 8601 creation timestamp |
 | `updatedAt` | string | ISO 8601 update timestamp |
 
+</ReferenceDetails>
+
 ### Update Conversation
 
 Update conversation metadata (stored state). Pass null to clear existing metadata.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | AgentPhone API key |
 | `conversationId` | string | Yes | Conversation ID |
 | `metadata` | json | No | Custom key-value metadata to store on the conversation. Pass null to clear existing metadata. |
 
@@ -610,5 +670,7 @@ Update conversation metadata (stored state). Pass null to clear existing metadat
 |   ↳ `mediaUrl` | string | Media URL if any |
 |   ↳ `mediaUrls` | array | All attached media URLs |
 |   ↳ `receivedAt` | string | ISO 8601 timestamp |
+
+</ReferenceDetails>
 
 

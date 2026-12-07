@@ -1,12 +1,15 @@
 import { dbReplica } from '@sim/db'
 import { workflow, workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
+import { mapWithConcurrency } from '@sim/utils/concurrency'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, desc, eq, lt, or, type SQL, sql } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { validationErrorResponse } from '@/lib/api/server/validation'
 import { getSession } from '@/lib/auth'
-import { MATERIALIZE_CONCURRENCY, mapWithConcurrency } from '@/lib/core/utils/concurrency'
-import { formatCsvValue, toCsvRow } from '@/lib/core/utils/csv'
+import { MATERIALIZE_CONCURRENCY } from '@/lib/core/utils/concurrency'
+import { formatCsvValue, toCsvLinePieces, toCsvRow } from '@/lib/core/utils/csv'
+import { yieldWhenSliceExpires } from '@/lib/core/utils/event-loop'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { materializeExecutionDataForDisplay } from '@/lib/logs/execution/trace-store'
 import { withheldSpendData } from '@/lib/logs/fetch-log-detail'
@@ -49,7 +52,9 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
 
     const userId = session.user.id
     const { searchParams } = new URL(request.url)
-    const params = LogFilterParamsSchema.parse(Object.fromEntries(searchParams.entries()))
+    const parsedParams = LogFilterParamsSchema.safeParse(Object.fromEntries(searchParams.entries()))
+    if (!parsedParams.success) return validationErrorResponse(parsedParams.error)
+    const params = parsedParams.data
 
     const selectColumns = {
       id: workflowExecutionLogs.id,
@@ -223,7 +228,7 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
                 error: getErrorMessage(rowError),
               })
             }
-            const line = toCsvRow([
+            const pieces = toCsvLinePieces([
               formatCsvValue(row.startedAt),
               formatCsvValue(row.level),
               formatCsvValue(row.workflowName),
@@ -235,7 +240,14 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
               formatCsvValue(message),
               formatCsvValue(tracesJson),
             ])
-            yield encoder.encode(`${line}\n`)
+            /**
+             * One trace can serialize to tens of megabytes, and escaping it in one run would hold
+             * the event loop for every other request on this server; small rows share a slice.
+             */
+            for (const piece of pieces) {
+              yield encoder.encode(piece)
+              await yieldWhenSliceExpires()
+            }
           }
         }
 

@@ -1,12 +1,14 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage, toError } from '@sim/utils/errors'
 import { isRecordLike, toArray, toRecord } from '@sim/utils/object'
+import { observeContentDelivery } from '@/lib/core/application'
 import { executeCopilotTableUseCase } from '@/lib/mothership/application/execute-table-use-case'
 import {
   executeCopilotWorkflowUseCase,
   messageForCopilotWorkflowError,
 } from '@/lib/mothership/application/execute-workflow-use-case'
 import { messageForCopilotTableError } from '@/lib/mothership/auth/table-delegation'
+import { createRegistryContentGate } from '@/lib/mothership/content-delivery'
 import {
   addTableColumnUseCase,
   deleteTableColumnUseCase,
@@ -27,12 +29,30 @@ import {
   updateTableUseCase,
 } from '@/lib/table/application/tables'
 import { columnTypeForLeaf, deriveOutputColumnName } from '@/lib/table/column-naming'
-import type { ColumnDefinition, RowData, TablePredicate, TableSchema } from '@/lib/table/types'
+import type {
+  ColumnDefinition,
+  RowData,
+  SortSpec,
+  TablePredicate,
+  TableSchema,
+} from '@/lib/table/types'
 import { resolveWorkflowOutputs } from '@/lib/workflows/application/resolve-workflow-outputs'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
 
 const logger = createLogger('LocalCopilotUserTable')
+
+/** Catalog `order` is the table use case's `sort`. Invalid entries are dropped. */
+export function sortSpecFromQueryOrder(order: unknown): SortSpec | undefined {
+  if (!Array.isArray(order)) return undefined
+  const sort: SortSpec = []
+  for (const item of order) {
+    if (!isRecordLike(item) || typeof item.field !== 'string' || !item.field.trim()) continue
+    if (item.direction !== 'asc' && item.direction !== 'desc') continue
+    sort.push({ field: item.field, direction: item.direction })
+  }
+  return sort.length > 0 ? sort : undefined
+}
 
 /** Catalog id — Cloud implements this as a sim-route Go tool; Arena runs it locally. */
 export const USER_TABLE_TOOL_NAME = 'user_table' as const
@@ -82,6 +102,81 @@ function stringArg(args: Record<string, unknown>, key: string): string | undefin
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : undefined
+}
+
+const TABLE_REGISTRY_OPERATIONS = {
+  table_insert_row: 'insert_row',
+  table_batch_insert_rows: 'batch_insert_rows',
+} as const
+
+/**
+ * Block-registry ids (`table_insert_row`) and flat row fields are rewritten onto
+ * `user_table` before execution. Nested `args` win; `row` and `values` fill `data`.
+ */
+export function prepareUserTableCall(
+  toolName: string,
+  rawParams: Record<string, unknown>
+): { toolName: string; args: Record<string, unknown> } {
+  const aliasedOperation =
+    TABLE_REGISTRY_OPERATIONS[toolName as keyof typeof TABLE_REGISTRY_OPERATIONS]
+  const hasNestedArgs = isRecordLike(rawParams.args)
+  const nested = hasNestedArgs ? { ...toRecord(rawParams.args) } : { ...toRecord(rawParams) }
+  if (hasNestedArgs) {
+    for (const key of ['tableId', 'data', 'rows', 'row', 'values'] as const) {
+      if (nested[key] === undefined && rawParams[key] !== undefined) {
+        nested[key] = rawParams[key]
+      }
+    }
+  }
+  if (!isRecordLike(nested.data)) {
+    if (isRecordLike(nested.row)) nested.data = nested.row
+    else if (isRecordLike(nested.values)) nested.data = nested.values
+  }
+  const operation =
+    typeof rawParams.operation === 'string' && rawParams.operation.trim()
+      ? rawParams.operation.trim()
+      : aliasedOperation
+  return {
+    toolName: aliasedOperation ? USER_TABLE_TOOL_NAME : toolName,
+    args: {
+      ...rawParams,
+      ...(operation ? { operation } : {}),
+      args: nested,
+    },
+  }
+}
+
+function rowDataByColumnName(data: RowData, columns: ColumnDefinition[]): RowData {
+  const names = new Set(columns.map((column) => column.name))
+  const nameById = new Map(
+    columns.flatMap((column) =>
+      column.id && column.id !== column.name ? [[column.id, column.name] as const] : []
+    )
+  )
+  const next: RowData = {}
+  for (const [key, value] of Object.entries(data)) {
+    if (names.has(key)) {
+      next[key] = value
+      continue
+    }
+    const name = nameById.get(key)
+    next[name ?? key] = value
+  }
+  return next
+}
+
+async function loadTableColumns(
+  toolContext: ReturnType<typeof toCopilotServerToolContext>,
+  tableId: string,
+  workspaceId: string
+): Promise<ColumnDefinition[]> {
+  const loaded = await executeCopilotTableUseCase(
+    toolContext,
+    readTableUseCase,
+    { tableId, workspaceId },
+    { tableId }
+  )
+  return loaded.table.schema.columns
 }
 
 function requireTableId(args: Record<string, unknown>): string | UserTableFailure {
@@ -141,10 +236,11 @@ export async function executeUserTable(
   rawParams: Record<string, unknown>,
   ctx: ToolExecutionContext
 ): Promise<ToolExecutionResult> {
-  const operation = String(rawParams.operation ?? '')
+  const prepared = prepareUserTableCall(USER_TABLE_TOOL_NAME, rawParams)
+  const operation = String(prepared.args.operation ?? '')
     .trim()
     .toLowerCase()
-  const args = isRecordLike(rawParams.args) ? toRecord(rawParams.args) : toRecord(rawParams)
+  const args = isRecordLike(prepared.args.args) ? toRecord(prepared.args.args) : {}
 
   if (!operation) {
     return {
@@ -186,7 +282,14 @@ export async function executeUserTable(
   }
 
   try {
-    const envelope = await dispatchUserTableOperation(operation, args, ctx, toolContext)
+    const envelope = await observeContentDelivery(
+      createRegistryContentGate({
+        registry: ctx.resolvedSecretTraceRegistry,
+        workspaceId: ctx.workspaceId,
+        actorUserId: ctx.userId,
+      }),
+      () => dispatchUserTableOperation(operation, args, ctx, toolContext)
+    )
     return {
       toolName: USER_TABLE_TOOL_NAME,
       success: envelope.success,
@@ -386,6 +489,7 @@ async function dispatchUserTableOperation(
       const tableId = requireTableId(args)
       if (typeof tableId !== 'string') return tableId
       if (!isRecordLike(args.data)) return fail('args.data is required for insert_row')
+      const columns = await loadTableColumns(toolContext, tableId, workspaceId)
       const result = await executeCopilotTableUseCase(
         toolContext,
         createTableRows,
@@ -395,7 +499,7 @@ async function dispatchUserTableOperation(
           kind: 'single',
           strictWrite: true,
           dataKeying: 'names',
-          data: args.data as RowData,
+          data: rowDataByColumnName(args.data as RowData, columns),
           ...(typeof args.position === 'number' ? { position: args.position } : {}),
         },
         { tableId }
@@ -409,6 +513,7 @@ async function dispatchUserTableOperation(
       if (typeof tableId !== 'string') return tableId
       const rows = toArray(args.rows).filter(isRecordLike) as RowData[]
       if (rows.length === 0) return fail('args.rows must be a non-empty array')
+      const columns = await loadTableColumns(toolContext, tableId, workspaceId)
       const result = await executeCopilotTableUseCase(
         toolContext,
         createTableRows,
@@ -418,7 +523,7 @@ async function dispatchUserTableOperation(
           kind: 'batch',
           strictWrite: true,
           dataKeying: 'names',
-          rows,
+          rows: rows.map((row) => rowDataByColumnName(row, columns)),
         },
         { tableId }
       )
@@ -443,6 +548,7 @@ async function dispatchUserTableOperation(
     case 'query_rows': {
       const tableId = requireTableId(args)
       if (typeof tableId !== 'string') return tableId
+      const sort = sortSpecFromQueryOrder(args.order)
       const result = await executeCopilotTableUseCase(
         toolContext,
         queryTableRows,
@@ -450,6 +556,7 @@ async function dispatchUserTableOperation(
           tableId,
           assertedWorkspaceId: workspaceId,
           ...(isRecordLike(args.filter) ? { predicate: args.filter as TablePredicate } : {}),
+          ...(sort ? { sort } : {}),
           ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
           ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
           includeTotal: true,

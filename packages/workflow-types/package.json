@@ -6,13 +6,17 @@
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
-    "bun": ">=1.4.2",
+    "bun": ">=1.4.4",
     "node": ">=20.0.0"
   },
   "exports": {
     "./blocks": {
       "types": "./src/blocks.ts",
       "default": "./src/blocks.ts"
+    },
+    "./resources": {
+      "types": "./src/resources.ts",
+      "default": "./src/resources.ts"
     },
     "./workflow": {
       "types": "./src/workflow.ts",
@@ -31,7 +35,7 @@
   },
   "devDependencies": {
     "@sim/tsconfig": "workspace:*",
-    "@xyflow/react": "12.11.3",
+    "@xyflow/react": "12.12.1",
     "typescript": "^7.0.2"
   }
 }

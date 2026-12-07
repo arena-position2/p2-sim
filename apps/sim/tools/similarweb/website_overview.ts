@@ -1,3 +1,4 @@
+import { SIMILARWEB_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type {
   SimilarwebWebsiteOverviewParams,
   SimilarwebWebsiteOverviewResponse,
@@ -10,9 +11,9 @@ export const similarwebWebsiteOverviewTool: ToolConfig<
 > = {
   id: 'similarweb_website_overview',
   name: 'SimilarWeb Website Overview',
-  description:
-    'Get comprehensive website analytics including traffic, rankings, engagement, and traffic sources',
+  description: 'Get website traffic, rankings, engagement, and traffic sources.',
   version: '1.0.0',
+  oauth: SIMILARWEB_CREDENTIAL_OAUTH,
 
   params: {
     apiKey: {

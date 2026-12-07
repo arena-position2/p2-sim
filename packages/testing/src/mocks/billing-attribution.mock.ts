@@ -119,7 +119,7 @@ function toUsageLimitSubscription(attribution: MockBillingAttributionSnapshot) {
 }
 
 /**
- * Controllable mock functions for `@/lib/billing/core/billing-attribution`.
+ * Controllable mock functions for `@/lib/billing/core/attribution`.
  *
  * Resolvers, usage/block checks, and header `require*` readers are bare `vi.fn()`s.
  * Pure transforms default to the real logic without the snapshot validator:
@@ -164,15 +164,20 @@ export const billingAttributionMockFns = {
   mockCheckAttributedBillingBlocks: vi.fn(),
   mockCheckAttributedUsageLimits: vi.fn(),
   mockRefreshAttributionPeriod: vi.fn(),
+  /** No Enterprise overrides unless a test sets them, matching a non-Enterprise payer. */
+  mockReadEnterpriseLimitOverrides: vi.fn(() => ({
+    enterpriseConcurrencyLimit: null,
+    enterpriseWorkflowExecutionTimeoutSeconds: null,
+  })),
 }
 
 /**
- * Static mock module for `@/lib/billing/core/billing-attribution`, including the
+ * Static mock module for `@/lib/billing/core/attribution`, including the
  * billing-protocol header constants it re-exports.
  *
  * @example
  * ```ts
- * vi.mock('@/lib/billing/core/billing-attribution', () => billingAttributionMock)
+ * vi.mock('@/lib/billing/core/attribution', () => billingAttributionMock)
  * ```
  */
 export const billingAttributionMock = {
@@ -216,4 +221,5 @@ export const billingAttributionMock = {
   checkAttributedBillingBlocks: billingAttributionMockFns.mockCheckAttributedBillingBlocks,
   checkAttributedUsageLimits: billingAttributionMockFns.mockCheckAttributedUsageLimits,
   refreshAttributionPeriod: billingAttributionMockFns.mockRefreshAttributionPeriod,
+  readEnterpriseLimitOverrides: billingAttributionMockFns.mockReadEnterpriseLimitOverrides,
 }

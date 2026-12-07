@@ -1,25 +1,21 @@
 ---
 title: Hex
 description: Run and manage Hex projects
+integration:
+  type: "hex_v2"
+  color: "#14151A"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="hex"
-  color="#14151A"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Hex](https://hex.tech/) to run analytics projects, inspect results and run status, and manage workspace collections and groups. Connect with a Hex API token.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Hex into your workflow. Run projects, check run status, manage collections and groups (including membership and deactivating users), list users, and view data connections. Requires a Hex API token.
-
-
+Run projects, check run status, manage collections and groups (including membership and deactivating users), list users, and view data connections.
 
 ## Actions
 
@@ -27,11 +23,12 @@ Integrate Hex into your workflow. Run projects, check run status, manage collect
 
 Cancel an active Hex project run.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `projectId` | string | Yes | The UUID of the Hex project |
 | `runId` | string | Yes | The UUID of the run to cancel |
 
@@ -43,15 +40,18 @@ Cancel an active Hex project run.
 | `projectId` | string | Project UUID |
 | `runId` | string | Run UUID that was cancelled |
 
+</ReferenceDetails>
+
 ### Hex Create Collection
 
 Create a new collection in the Hex workspace to organize projects.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `name` | string | Yes | Name for the new collection |
 | `description` | string | No | Optional description for the collection |
 
@@ -66,15 +66,18 @@ Create a new collection in the Hex workspace to organize projects.
 |   ↳ `email` | string | Creator email |
 |   ↳ `id` | string | Creator UUID |
 
+</ReferenceDetails>
+
 ### Hex Create Group
 
 Create a new group in the Hex workspace, optionally with initial members.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `name` | string | Yes | Name for the new group |
 | `memberUserIds` | json | No | JSON array of user UUIDs to add as initial group members \(e.g., \["uuid1", "uuid2"\]\) |
 
@@ -84,17 +87,20 @@ Create a new group in the Hex workspace, optionally with initial members.
 | --------- | ---- | ----------- |
 | `id` | string | Newly created group UUID |
 | `name` | string | Group name |
-| `createdAt` | string | Creation timestamp |
+| `createdAt` | string | Creation timestamp \(not returned by the create endpoint, so usually null\) |
+
+</ReferenceDetails>
 
 ### Hex Deactivate User
 
 Deactivate a user in the Hex workspace.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `userId` | string | Yes | The UUID of the user to deactivate |
 
 #### Output
@@ -104,15 +110,18 @@ Deactivate a user in the Hex workspace.
 | `success` | boolean | Whether the user was successfully deactivated |
 | `userId` | string | User UUID that was deactivated |
 
+</ReferenceDetails>
+
 ### Hex Delete Group
 
 Delete a group from the Hex workspace.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `groupId` | string | Yes | The UUID of the group to delete |
 
 #### Output
@@ -122,15 +131,18 @@ Delete a group from the Hex workspace.
 | `success` | boolean | Whether the group was successfully deleted |
 | `groupId` | string | Group UUID that was deleted |
 
+</ReferenceDetails>
+
 ### Hex Get Collection
 
 Retrieve details for a specific Hex collection by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `collectionId` | string | Yes | The UUID of the collection |
 
 #### Output
@@ -144,15 +156,18 @@ Retrieve details for a specific Hex collection by its ID.
 |   ↳ `email` | string | Creator email |
 |   ↳ `id` | string | Creator UUID |
 
+</ReferenceDetails>
+
 ### Hex Get Data Connection
 
 Retrieve details for a specific data connection including type, description, and configuration flags.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `dataConnectionId` | string | Yes | The UUID of the data connection |
 
 #### Output
@@ -167,15 +182,18 @@ Retrieve details for a specific data connection including type, description, and
 | `includeMagic` | boolean | Whether Magic AI features are enabled |
 | `allowWritebackCells` | boolean | Whether writeback cells are allowed |
 
+</ReferenceDetails>
+
 ### Hex Get Group
 
 Retrieve details for a specific Hex group.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `groupId` | string | Yes | The UUID of the group |
 
 #### Output
@@ -186,15 +204,18 @@ Retrieve details for a specific Hex group.
 | `name` | string | Group name |
 | `createdAt` | string | Creation timestamp |
 
+</ReferenceDetails>
+
 ### Hex Get Project
 
 Get metadata and details for a specific Hex project by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `projectId` | string | Yes | The UUID of the Hex project |
 
 #### Output
@@ -220,15 +241,18 @@ Get metadata and details for a specific Hex project by its ID.
 | `archivedAt` | string | ISO 8601 archived timestamp |
 | `trashedAt` | string | ISO 8601 trashed timestamp |
 
+</ReferenceDetails>
+
 ### Hex Get Project Runs
 
-Retrieve API-triggered runs for a Hex project with optional filtering by status and pagination.
+Retrieve runs for a Hex project (API-triggered, scheduled, and app refresh runs) with optional filtering by status and trigger, and offset pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `projectId` | string | Yes | The UUID of the Hex project |
 | `limit` | number | No | Maximum number of runs to return \(1-100, default: 25\) |
 | `offset` | number | No | Offset for paginated results \(default: 0\) |
@@ -244,27 +268,33 @@ Retrieve API-triggered runs for a Hex project with optional filtering by status 
 |   ↳ `runId` | string | Run UUID |
 |   ↳ `runUrl` | string | URL to view the run |
 |   ↳ `status` | string | Run status \(PENDING, RUNNING, COMPLETED, ERRORED, KILLED, UNABLE_TO_ALLOCATE_KERNEL\) |
+|   ↳ `runTrigger` | string | How the run was triggered \(API, SCHEDULED, APP_REFRESH\) |
 |   ↳ `startTime` | string | Run start time |
 |   ↳ `endTime` | string | Run end time |
-|   ↳ `elapsedTime` | number | Elapsed time in seconds |
+|   ↳ `elapsedTime` | number | Elapsed run time in milliseconds |
 |   ↳ `traceId` | string | Trace ID |
-|   ↳ `projectVersion` | number | Project version number |
+|   ↳ `projectVersion` | string | Project version that was run \("1", "2", ...; "draft" for notebook runs\) |
 | `total` | number | Total number of runs returned |
 | `traceId` | string | Top-level trace ID |
 | `nextPage` | string | Cursor for the next page of runs |
 | `previousPage` | string | Cursor for the previous page of runs |
 
+</ReferenceDetails>
+
 ### Hex Get Queried Tables
 
 Return the warehouse tables queried by a Hex project, including data connection and table names.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `projectId` | string | Yes | The UUID of the Hex project |
-| `limit` | number | No | Maximum number of tables to return \(1-100\) |
+| `limit` | number | No | Maximum number of tables to return \(1-100, default: 25\) |
+| `after` | string | No | Cursor to fetch the page of results after this value |
+| `before` | string | No | Cursor to fetch the page of results before this value |
 
 #### Output
 
@@ -275,16 +305,21 @@ Return the warehouse tables queried by a Hex project, including data connection 
 |   ↳ `dataConnectionName` | string | Data connection name |
 |   ↳ `tableName` | string | Table name |
 | `total` | number | Total number of tables returned |
+| `after` | string | Cursor for the next page of results |
+| `before` | string | Cursor for the previous page of results |
+
+</ReferenceDetails>
 
 ### Hex Get Run Status
 
 Check the status of a Hex project run by its run ID.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `projectId` | string | Yes | The UUID of the Hex project |
 | `runId` | string | Yes | The UUID of the run to check |
 
@@ -296,22 +331,26 @@ Check the status of a Hex project run by its run ID.
 | `runId` | string | Run UUID |
 | `runUrl` | string | URL to view the run |
 | `status` | string | Run status \(PENDING, RUNNING, COMPLETED, ERRORED, KILLED, UNABLE_TO_ALLOCATE_KERNEL\) |
+| `runTrigger` | string | How the run was triggered \(API, SCHEDULED, APP_REFRESH\) |
 | `startTime` | string | ISO 8601 run start time |
 | `endTime` | string | ISO 8601 run end time |
-| `elapsedTime` | number | Elapsed time in seconds |
+| `elapsedTime` | number | Elapsed run time in milliseconds |
 | `traceId` | string | Trace ID for debugging |
-| `projectVersion` | number | Project version number |
+| `projectVersion` | string | Project version that was run \("1", "2", ...; "draft" for notebook runs\) |
+
+</ReferenceDetails>
 
 ### Hex List Collections
 
 List all collections in the Hex workspace.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
-| `limit` | number | No | Maximum number of collections to return \(1-500, default: 25\) |
+| `limit` | number | No | Maximum number of collections to return \(1-100, default: 25\) |
 | `sortBy` | string | No | Sort by field: NAME |
 | `after` | string | No | Cursor to fetch the page of results after this value |
 | `before` | string | No | Cursor to fetch the page of results before this value |
@@ -331,16 +370,19 @@ List all collections in the Hex workspace.
 | `after` | string | Cursor for the next page of results |
 | `before` | string | Cursor for the previous page of results |
 
+</ReferenceDetails>
+
 ### Hex List Data Connections
 
 List all data connections in the Hex workspace (e.g., Snowflake, PostgreSQL, BigQuery).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
-| `limit` | number | No | Maximum number of connections to return \(1-500, default: 25\) |
+| `limit` | number | No | Maximum number of connections to return \(1-100, default: 25\) |
 | `sortBy` | string | No | Sort by field: CREATED_AT or NAME |
 | `sortDirection` | string | No | Sort direction: ASC or DESC |
 | `after` | string | No | Cursor to fetch the page of results after this value |
@@ -362,18 +404,22 @@ List all data connections in the Hex workspace (e.g., Snowflake, PostgreSQL, Big
 | `after` | string | Cursor for the next page of results |
 | `before` | string | Cursor for the previous page of results |
 
+</ReferenceDetails>
+
 ### Hex List Groups
 
-List all groups in the Hex workspace with optional sorting.
+List all groups in the Hex workspace with optional sorting, or only the groups a user belongs to.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `limit` | number | No | Maximum number of groups to return \(1-500, default: 25\) |
 | `sortBy` | string | No | Sort by field: CREATED_AT or NAME |
 | `sortDirection` | string | No | Sort direction: ASC or DESC |
+| `userId` | string | No | Return only groups this user UUID belongs to |
 | `after` | string | No | Cursor to fetch the page of results after this value |
 | `before` | string | No | Cursor to fetch the page of results before this value |
 
@@ -389,16 +435,19 @@ List all groups in the Hex workspace with optional sorting.
 | `after` | string | Cursor for the next page of results |
 | `before` | string | Cursor for the previous page of results |
 
+</ReferenceDetails>
+
 ### Hex List Projects
 
 List all projects in your Hex workspace with optional filtering by status.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
-| `limit` | number | No | Maximum number of projects to return \(1-100\) |
+| `limit` | number | No | Maximum number of projects to return \(1-100, default: 25\) |
 | `includeArchived` | boolean | No | Include archived projects in results |
 | `statusFilter` | string | No | Filter by status: PUBLISHED, DRAFT, or ALL |
 | `includeComponents` | boolean | No | Include components in results |
@@ -431,20 +480,27 @@ List all projects in your Hex workspace with optional filtering by status.
 |   ↳ `lastPublishedAt` | string | Last published timestamp |
 |   ↳ `createdAt` | string | Creation timestamp |
 |   ↳ `archivedAt` | string | Archived timestamp |
+|   ↳ `trashedAt` | string | Trashed timestamp |
+|   ↳ `categories` | array | Project categories |
+|     ↳ `name` | string | Category name |
+|     ↳ `description` | string | Category description |
 | `total` | number | Total number of projects returned |
 | `after` | string | Cursor for the next page of results |
 | `before` | string | Cursor for the previous page of results |
+
+</ReferenceDetails>
 
 ### Hex List Users
 
 List all users in the Hex workspace with optional filtering and sorting.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
-| `limit` | number | No | Maximum number of users to return \(1-100, default: 25\) |
+| `limit` | number | No | Maximum number of users to return \(1-500, default: 25\) |
 | `sortBy` | string | No | Sort by field: NAME or EMAIL |
 | `sortDirection` | string | No | Sort direction: ASC or DESC |
 | `groupId` | string | No | Filter users by group UUID |
@@ -466,15 +522,18 @@ List all users in the Hex workspace with optional filtering and sorting.
 | `after` | string | Cursor for the next page of results |
 | `before` | string | Cursor for the previous page of results |
 
+</ReferenceDetails>
+
 ### Hex Run Project
 
 Execute a published Hex project. Optionally pass input parameters and control caching behavior.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `projectId` | string | Yes | The UUID of the Hex project to run |
 | `inputParams` | json | No | JSON object of input parameters for the project \(e.g., \{"date": "2024-01-01"\}\) |
 | `dryRun` | boolean | No | If true, perform a dry run without executing the project |
@@ -495,15 +554,18 @@ Execute a published Hex project. Optionally pass input parameters and control ca
 | `traceId` | string | Trace ID for debugging |
 | `projectVersion` | number | Project version number |
 
+</ReferenceDetails>
+
 ### Hex Update Collection
 
 Update the name or description of an existing Hex collection.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `collectionId` | string | Yes | The UUID of the collection to update |
 | `name` | string | No | New name for the collection |
 | `description` | string | No | New description for the collection |
@@ -519,15 +581,18 @@ Update the name or description of an existing Hex collection.
 |   ↳ `email` | string | Creator email |
 |   ↳ `id` | string | Creator UUID |
 
+</ReferenceDetails>
+
 ### Hex Update Group
 
 Rename a Hex group or add/remove members from it.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `groupId` | string | Yes | The UUID of the group to update |
 | `name` | string | No | New name for the group |
 | `addUserIds` | json | No | JSON array of user UUIDs to add to the group \(e.g., \["uuid1", "uuid2"\]\) |
@@ -541,15 +606,18 @@ Rename a Hex group or add/remove members from it.
 | `name` | string | Group name |
 | `createdAt` | string | Creation timestamp |
 
+</ReferenceDetails>
+
 ### Hex Update Project
 
 Update a Hex project status label (e.g., endorsement or custom workspace statuses).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Hex API token \(Personal or Workspace\) |
 | `projectId` | string | Yes | The UUID of the Hex project to update |
 | `status` | string | Yes | New project status name \(custom workspace status label\) |
 
@@ -575,5 +643,7 @@ Update a Hex project status label (e.g., endorsement or custom workspace statuse
 | `createdAt` | string | Creation timestamp |
 | `archivedAt` | string | Archived timestamp |
 | `trashedAt` | string | Trashed timestamp |
+
+</ReferenceDetails>
 
 

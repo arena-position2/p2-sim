@@ -1,6 +1,6 @@
 import type { WorkflowExecutionPrincipal } from '@sim/auth/principal'
 import type { Edge } from '@xyflow/react'
-import type { BillingAttributionSnapshot } from '@/lib/billing/core/billing-attribution'
+import type { BillingAttributionSnapshot } from '@/lib/billing/core/attribution'
 import type { AsyncExecutionCorrelation } from '@/lib/core/async-jobs/types'
 import type { ExecutionActor } from '@/lib/execution/actor-resolution'
 import type { CustomPiiPattern } from '@/lib/guardrails/pii-entities'
@@ -12,6 +12,7 @@ import type {
   NormalizedBlockOutput,
   StartBlockRunMetadata,
   StreamingExecution,
+  UnrecordedModelCost,
 } from '@/executor/types'
 import type {
   ResolvedSecretTraceProvenanceV1,
@@ -75,6 +76,12 @@ export interface ExecutionMetadata {
     variables?: Record<string, unknown>
     deploymentVersionId?: string
   }
+  /**
+   * Deployment version a deployed run executes instead of the active one, chosen
+   * and validated by the application use case. A resumed run ignores it: resume
+   * reloads the version its durable log admitted.
+   */
+  pinnedDeploymentVersionId?: string
   largeValueExecutionIds?: string[]
   largeValueKeys?: string[]
   fileKeys?: string[]
@@ -339,6 +346,8 @@ export interface ContextExtensions {
    * Takes precedence over `metadata.billingAttribution` when both are set.
    */
   billingAttribution?: BillingAttributionSnapshot
+  /** The invoking run's {@link ExecutionContext.unrecordedModelCost}, for a child billed on its log. */
+  unrecordedModelCost?: UnrecordedModelCost
   stream?: boolean
   selectedOutputs?: string[]
   edges?: Array<{ source: string; target: string }>

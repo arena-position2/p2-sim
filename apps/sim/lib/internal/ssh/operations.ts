@@ -34,7 +34,7 @@ import {
 } from '@/lib/internal/ssh/client'
 import { SshOperationError } from '@/lib/internal/ssh/errors'
 import { createInternalToolFileResult } from '@/lib/internal/tool-operations/file-result'
-import { getFileExtension, getMimeTypeFromExtension } from '@/lib/uploads/utils/file-utils'
+import { getFileExtension, getMimeTypeFromExtension } from '@/lib/uploads/utils/file'
 
 export interface SshOperationContext {
   signal?: AbortSignal
@@ -245,7 +245,7 @@ export async function executeSshCreateDirectory(
     }
     const result = await executeSSHCommand(
       client,
-      `mkdir ${input.recursive ? '-p' : ''} -m ${input.permissions} '${escapedPath}'`,
+      `mkdir ${input.recursive ? '-p' : ''} -m '${escapeShellArg(input.permissions)}' '${escapedPath}'`,
       context.signal
     )
     if (result.exitCode !== 0) throw new Error(result.stderr || 'Failed to create directory')

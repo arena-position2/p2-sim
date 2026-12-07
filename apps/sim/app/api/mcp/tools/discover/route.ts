@@ -10,14 +10,52 @@ import {
   readMcpJsonBodyWithLimit,
   withMcpAuth,
 } from '@/lib/mcp/middleware'
+import { McpOauthRedirectRequired } from '@/lib/mcp/oauth'
 import { mcpService } from '@/lib/mcp/service'
 import { McpOauthAuthorizationRequiredError, type McpToolDiscoveryResponse } from '@/lib/mcp/types'
-import { categorizeError, createMcpErrorResponse, createMcpSuccessResponse } from '@/lib/mcp/utils'
+import {
+  categorizeError,
+  createMcpErrorResponse,
+  createMcpSuccessResponse,
+  isMcpServerUnavailableError,
+} from '@/lib/mcp/utils'
 
 const logger = createLogger('McpToolDiscoveryAPI')
 const MCP_REFRESH_DISCOVERY_CONCURRENCY = 5
 
 export const dynamic = 'force-dynamic'
+
+/**
+ * Renders a discovery failure that is not an authorization problem.
+ *
+ * Discovery talks to a server the workspace registered, so a server that cannot be
+ * reached, times out on connect or on `tools/list`, answers with a protocol or HTTP
+ * error, or is cooling down after a recent failure is a fault of that server rather
+ * than of Sim: it answers 422 (the request was valid; the dependency it names cannot
+ * serve it), the status `oauth/start` answers when a server's authorization server
+ * refuses it, and logs at warn. The v2 surface keeps its documented 503. Anything else
+ * keeps {@link categorizeError}'s status and logs at error only when that status is a 5xx.
+ */
+function discoveryFailureResponse(requestId: string, error: unknown) {
+  if (isMcpServerUnavailableError(error)) {
+    logger.warn('MCP server unavailable for tool discovery', {
+      requestId,
+      error: getErrorMessage(error),
+    })
+    return createMcpErrorResponse(error, 'Failed to discover MCP tools', 422)
+  }
+  const { message, status } = categorizeError(error)
+  if (status >= 500) {
+    logger.error('Error discovering MCP tools:', error, { requestId })
+  } else {
+    logger.warn('Failed to discover MCP tools', {
+      requestId,
+      error: getErrorMessage(error),
+      status,
+    })
+  }
+  return createMcpErrorResponse(new Error(message), 'Failed to discover MCP tools', status)
+}
 
 async function settleWithConcurrency<T, R>(
   items: T[],
@@ -65,7 +103,7 @@ export const GET = withRouteHandler(
       const serverId = query.serverId
       const forceRefresh = query.refresh === 'true'
 
-      logger.info(`[${requestId}] Discovering MCP tools`, { serverId, workspaceId, forceRefresh })
+      logger.info('Discovering MCP tools', { requestId, serverId, workspaceId, forceRefresh })
 
       const tools = serverId
         ? await mcpService.discoverServerTools(
@@ -91,20 +129,19 @@ export const GET = withRouteHandler(
         byServer,
       }
 
-      logger.info(
-        `[${requestId}] Discovered ${tools.length} tools from ${Object.keys(byServer).length} servers`
-      )
+      logger.info(`Discovered ${tools.length} tools from ${Object.keys(byServer).length} servers`, {
+        requestId,
+      })
       return createMcpSuccessResponse(responseData)
     } catch (error) {
       if (
         error instanceof McpOauthAuthorizationRequiredError ||
+        error instanceof McpOauthRedirectRequired ||
         error instanceof UnauthorizedError
       ) {
         return createMcpErrorResponse(error, 'OAuth re-authorization required', 401)
       }
-      logger.error(`[${requestId}] Error discovering MCP tools:`, error)
-      const { message, status } = categorizeError(error)
-      return createMcpErrorResponse(new Error(message), 'Failed to discover MCP tools', status)
+      return discoveryFailureResponse(requestId, error)
     }
   })
 )
@@ -124,7 +161,7 @@ export const POST = withRouteHandler(
 
       const { serverIds } = parsedBody.data
 
-      logger.info(`[${requestId}] Refreshing tools for ${serverIds.length} servers`)
+      logger.info(`Refreshing tools for ${serverIds.length} servers`, { requestId })
 
       const results = await settleWithConcurrency(
         serverIds,
@@ -150,7 +187,7 @@ export const POST = withRouteHandler(
         }
       })
 
-      logger.info(`[${requestId}] Refresh completed: ${successes.length}/${serverIds.length}`)
+      logger.info(`Refresh completed: ${successes.length}/${serverIds.length}`, { requestId })
       return createMcpSuccessResponse({
         refreshed: successes,
         failed: failures,
@@ -169,7 +206,7 @@ export const POST = withRouteHandler(
       ) {
         return createMcpErrorResponse(error, 'OAuth re-authorization required', 401)
       }
-      logger.error(`[${requestId}] Error refreshing tool discovery:`, error)
+      logger.error('Error refreshing tool discovery:', error, { requestId })
       const { message, status } = categorizeError(error)
       return createMcpErrorResponse(new Error(message), 'Failed to refresh tool discovery', status)
     }

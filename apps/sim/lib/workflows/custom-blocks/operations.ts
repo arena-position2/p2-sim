@@ -7,6 +7,7 @@ import {
   workspace,
 } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
+import { mapWithConcurrency } from '@sim/utils/concurrency'
 import { generateId, generateShortId } from '@sim/utils/id'
 import { omit } from '@sim/utils/object'
 import { escapeLikePattern } from '@sim/utils/string'
@@ -14,7 +15,6 @@ import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { isOrganizationFeatureEntitled } from '@/lib/billing/core/subscription'
 import { acquireOrganizationMutationLock } from '@/lib/billing/organizations/membership'
 import { isBillingEnabled, isCustomBlocksEnabled } from '@/lib/core/config/env-flags'
-import { mapWithConcurrency } from '@/lib/core/utils/concurrency'
 import type { DbOrTx } from '@/lib/db/types'
 import { extractInputFieldsFromBlocks, type WorkflowInputField } from '@/lib/workflows/input-format'
 import { loadDeployedWorkflowState } from '@/lib/workflows/persistence/utils'
@@ -348,7 +348,7 @@ export async function getCustomBlockManageContext(id: string): Promise<{
  * It is NOT the identity for the two things a workspace owns. Workspace
  * variables authorize against the source workspace's billing account, and that
  * account is the payer, exactly as they would for a schedule on the same
- * workflow — see the environment resolution in `workflow-handler`. Reading those
+ * workflow — see the environment resolution in `workflow/handler`. Reading those
  * as the owner too gave a published block a narrower workspace-secret selection
  * than the workflow got on every other trigger, which no consumer could see.
  */

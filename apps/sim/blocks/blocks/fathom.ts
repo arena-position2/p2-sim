@@ -1,16 +1,19 @@
 import { FathomIcon } from '@/components/icons'
 import { AuthMode, type BlockConfig, type BlockMeta, IntegrationType } from '@/blocks/types'
+import { withSavedCredential } from '@/blocks/utils'
 import { getTrigger } from '@/triggers'
 import { fathomTriggerOptions } from '@/triggers/fathom/utils'
 
 export const FathomBlock: BlockConfig = {
   type: 'fathom',
+  hideFromToolbar: true,
+  sunset: { status: 'legacy', replacedBy: 'fathom_v2' },
   name: 'Fathom',
   description: 'Access meeting recordings, transcripts, and summaries',
   authMode: AuthMode.ApiKey,
   triggerAllowed: true,
   longDescription:
-    'Integrate Fathom AI Notetaker into your workflow. List meetings, get transcripts and summaries, and manage team members and teams. Can also trigger workflows when new meeting content is ready.',
+    'List meetings, get transcripts and summaries, and list teams and team members. Trigger workflows when new meeting content is ready.',
   docsLink: 'https://docs.sim.ai/integrations/fathom',
   category: 'tools',
   integrationType: IntegrationType.Analytics,
@@ -402,3 +405,17 @@ export const FathomBlockMeta = {
     },
   ],
 } as const satisfies BlockMeta
+
+export const FathomV2Block: BlockConfig = {
+  ...FathomBlock,
+  type: 'fathom_v2',
+  authMode: AuthMode.OAuth,
+  hideFromToolbar: false,
+  sunset: undefined,
+  ...withSavedCredential(FathomBlock, {
+    id: 'credential',
+    type: 'oauth-input',
+    serviceId: 'fathom',
+    title: 'Fathom Credential',
+  }),
+}

@@ -1,3 +1,4 @@
+import { type Node, type Program, VISITOR_KEYS } from '@babel/types'
 import type {
   DelegatedPrincipal,
   OrganizationDelegatedPrincipal,
@@ -31,14 +32,15 @@ import {
   type CompiledCodePlaceholders,
   compileCodePlaceholders,
 } from '@/lib/execution/code-placeholders'
+import { parseExecutionDeadlineHeader } from '@/lib/execution/deadline-header'
 import {
   type DurableSecretProvenance,
   durableSecretProvenanceFromEnvelope,
   importDurableSecretProvenance,
   mergeDurableSecretProvenance,
 } from '@/lib/execution/durable-secret-provenance'
-import { parseExecutionDeadlineHeader } from '@/lib/execution/execution-deadline-header'
 import { executeInIsolatedVM, type IsolatedVMBrokerHandler } from '@/lib/execution/isolated-vm'
+import { parseUserJavaScript } from '@/lib/execution/javascript-syntax'
 import { CodeLanguage, DEFAULT_CODE_LANGUAGE, isValidCodeLanguage } from '@/lib/execution/languages'
 import {
   inspectPrivateSecretProvenanceRequest,
@@ -84,7 +86,8 @@ import {
   executeShellInSandbox,
   SIM_RESULT_PREFIX,
 } from '@/lib/execution/remote-sandbox'
-import { sandboxSessionInputProvenance } from '@/lib/execution/remote-sandbox/execution-observer'
+import { isBinarySandboxPath } from '@/lib/execution/remote-sandbox/encoding'
+import { sandboxSessionInputProvenance } from '@/lib/execution/remote-sandbox/observer'
 import {
   isSandboxOutputFileError,
   isSandboxOutputLimitError,
@@ -92,11 +95,11 @@ import {
   MAX_SANDBOX_OUTPUT_BYTES,
   readTrustedSandboxOutputCost,
 } from '@/lib/execution/remote-sandbox/output-limits'
-import { isBinarySandboxPath } from '@/lib/execution/remote-sandbox/sandbox-encoding'
+import { MAX_BLOCK_MOUNTED_FILES, SANDBOX_OUTPUT_DIR } from '@/lib/execution/remote-sandbox/paths'
 import {
-  MAX_BLOCK_MOUNTED_FILES,
-  SANDBOX_OUTPUT_DIR,
-} from '@/lib/execution/remote-sandbox/sandbox-paths'
+  describeSandboxTimeoutProgress,
+  SandboxExecutionTimeoutError,
+} from '@/lib/execution/remote-sandbox/timeout'
 import type {
   SandboxCollectedFile,
   SandboxFile,
@@ -119,7 +122,7 @@ import {
   validateWorkspaceFileWriteTarget,
   writeWorkspaceFileByPath,
 } from '@/lib/mothership/vfs/resource-writer'
-import { uploadExecutionFile } from '@/lib/uploads/contexts/execution/execution-file-manager'
+import { uploadExecutionFile } from '@/lib/uploads/contexts/execution/file-manager'
 import {
   createWorkspaceFileSecretProvenanceFromRegistry,
   EXACT_EMPTY_WORKSPACE_FILE_SECRET_PROVENANCE,
@@ -128,9 +131,9 @@ import {
   mergeWorkspaceFileSecretProvenance,
   type WorkspaceFileSecretProvenance,
   type WorkspaceFileSecretProvenanceIdentity,
-} from '@/lib/uploads/contexts/workspace/workspace-file-secret-provenance'
+} from '@/lib/uploads/contexts/workspace/file-secret-provenance'
 import { deleteFiles } from '@/lib/uploads/core/storage-service'
-import { getFileExtension, getMimeTypeFromExtension } from '@/lib/uploads/utils/file-utils'
+import { getFileExtension, getMimeTypeFromExtension } from '@/lib/uploads/utils/file'
 import { getWorkflowById } from '@/lib/workflows/utils'
 import { rebindWorkspaceFileDelegatedPrincipal } from '@/lib/workspace-files/application/delegated-principal'
 import { fileOperations } from '@/lib/workspace-files/application/operations'
@@ -388,108 +391,89 @@ const JS_RESERVED_WORDS = new Set([
   'public',
 ])
 
-type TypeScriptModule = typeof import('@typescript/typescript6')
-
-let typescriptModulePromise: Promise<TypeScriptModule> | null = null
-
-async function loadTypeScriptModule(): Promise<TypeScriptModule> {
-  if (!typescriptModulePromise) {
-    typescriptModulePromise = import('@typescript/typescript6').then(
-      (mod) => (mod?.default ?? mod) as TypeScriptModule,
-      (error) => {
-        typescriptModulePromise = null
-        throw error
-      }
-    )
-  }
-
-  return typescriptModulePromise
+function isSyntaxNode(value: unknown): value is Node {
+  return (
+    typeof value === 'object' && value !== null && typeof Reflect.get(value, 'type') === 'string'
+  )
 }
 
-async function extractJavaScriptImports(code: string): Promise<{
+function forEachSyntaxNode(root: Node, visit: (node: Node) => void): void {
+  const pending: Node[] = [root]
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    visit(node)
+    for (const key of VISITOR_KEYS[node.type] ?? []) {
+      const child: unknown = Reflect.get(node, key)
+      /* One push per child: spreading a 100,000-element array literal exceeds Bun's argument limit. */
+      if (Array.isArray(child)) {
+        for (const item of child) if (isSyntaxNode(item)) pending.push(item)
+      } else if (isSyntaxNode(child)) pending.push(child)
+    }
+  }
+}
+
+/**
+ * Splits a function body's static imports from the rest of its code. Each import is
+ * blanked to its newlines in the remaining code, so the lines after it keep their numbers.
+ * Code that does not parse comes back whole, with no imports, and fails where it runs.
+ */
+function extractJavaScriptImports(code: string): {
   imports: string
   remainingCode: string
   hasRequireCalls: boolean
   identifierNames: ReadonlySet<string>
-}> {
+} {
+  let program: Program
   try {
-    const tsModule = await loadTypeScriptModule()
-
-    const sourceFile = tsModule.createSourceFile(
-      'user-code.js',
-      code,
-      tsModule.ScriptTarget.Latest,
-      true,
-      tsModule.ScriptKind.JS
-    )
-
-    const importSegments: Array<{ text: string; start: number; end: number }> = []
-    const identifierNames = new Set<string>()
-    let hasRequireCalls = false
-
-    const visit = (node: import('@typescript/typescript6').Node): void => {
-      if (tsModule.isIdentifier(node)) identifierNames.add(node.text)
-      if (
-        tsModule.isCallExpression(node) &&
-        tsModule.isIdentifier(node.expression) &&
-        node.expression.text === 'require'
-      ) {
-        hasRequireCalls = true
-      }
-      tsModule.forEachChild(node, visit)
-    }
-    visit(sourceFile)
-
-    sourceFile.statements.forEach((statement) => {
-      if (
-        tsModule.isImportDeclaration(statement) ||
-        tsModule.isImportEqualsDeclaration(statement)
-      ) {
-        importSegments.push({
-          text: statement.getFullText(sourceFile).trim(),
-          start: statement.getFullStart(),
-          end: statement.getEnd(),
-        })
-      }
-    })
-
-    if (importSegments.length === 0) {
-      return { imports: '', remainingCode: code, hasRequireCalls, identifierNames }
-    }
-
-    importSegments.sort((a, b) => a.start - b.start)
-
-    const imports = importSegments.map((segment) => segment.text).join('\n')
-
-    let cursor = 0
-    const parts: string[] = []
-    for (const segment of importSegments) {
-      if (segment.start > cursor) {
-        parts.push(code.slice(cursor, segment.start))
-      }
-
-      const removedSegment = code.slice(segment.start, segment.end)
-      const newlinePlaceholder = removedSegment.replace(/[^\n]/g, '')
-      parts.push(newlinePlaceholder)
-
-      cursor = segment.end
-    }
-
-    if (cursor < code.length) {
-      parts.push(code.slice(cursor))
-    }
-
-    const remainingCode = parts.join('')
-
-    return { imports, remainingCode, hasRequireCalls, identifierNames }
+    program = parseUserJavaScript(code).program
   } catch {
-    logger.error('Failed to extract JavaScript imports')
-    return {
-      imports: '',
-      remainingCode: code,
-      hasRequireCalls: false,
-      identifierNames: new Set(),
+    return { imports: '', remainingCode: code, hasRequireCalls: false, identifierNames: new Set() }
+  }
+
+  const identifierNames = new Set<string>()
+  let hasRequireCalls = false
+  forEachSyntaxNode(program, (node) => {
+    if (node.type === 'Identifier') identifierNames.add(node.name)
+    if (
+      (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') &&
+      node.callee.type === 'Identifier' &&
+      node.callee.name === 'require'
+    ) {
+      hasRequireCalls = true
     }
+  })
+
+  /* An import's text runs from the end of whatever precedes it, so the comments above it travel with it. */
+  const importSegments: Array<{ text: string; start: number; end: number }> = []
+  let previousEnd = program.directives.at(-1)?.end ?? program.interpreter?.end ?? 0
+  for (const statement of program.body) {
+    if (statement.type === 'ImportDeclaration' && statement.end != null) {
+      importSegments.push({
+        text: code.slice(previousEnd, statement.end).trim(),
+        start: previousEnd,
+        end: statement.end,
+      })
+    }
+    previousEnd = statement.end ?? previousEnd
+  }
+
+  if (importSegments.length === 0) {
+    return { imports: '', remainingCode: code, hasRequireCalls, identifierNames }
+  }
+
+  let cursor = 0
+  let remainingCode = ''
+  for (const segment of importSegments) {
+    remainingCode += code.slice(cursor, segment.start)
+    remainingCode += code.slice(segment.start, segment.end).replace(/[^\n]/g, '')
+    cursor = segment.end
+  }
+  remainingCode += code.slice(cursor)
+
+  return {
+    imports: importSegments.map((segment) => segment.text).join('\n'),
+    remainingCode,
+    hasRequireCalls,
+    identifierNames,
   }
 }
 
@@ -2433,6 +2417,7 @@ export async function executeFunctionRequest(
               ? { organizationId: admittedChatOwner.organizationId }
               : { workspaceId }),
             userId: auth.attributedUserId,
+            principal: auth.principal,
             signal: executionSignal,
           })
         : undefined
@@ -2486,7 +2471,8 @@ export async function executeFunctionRequest(
     const executionParams = { ...params }
     executionParams._context = undefined
 
-    logger.debug(`[${requestId}] Function execution request`, {
+    logger.debug('Function execution request', {
+      requestId,
       hasCode: !!code,
       paramsCount: Object.keys(executionParams).length,
       timeout,
@@ -2639,7 +2625,7 @@ export async function executeFunctionRequest(
     let hasImports = false
 
     if (lang === CodeLanguage.JavaScript) {
-      const extractionResult = await extractJavaScriptImports(resolvedCode)
+      const extractionResult = extractJavaScriptImports(resolvedCode)
       jsImports = extractionResult.imports
       jsRemainingCode = extractionResult.remainingCode
       jsIdentifierNames = extractionResult.identifierNames
@@ -2743,7 +2729,8 @@ export async function executeFunctionRequest(
       // messages already say which file and what to do, so they are the response
       // rather than a 500 that reads like the platform broke. Matches the
       // too-many-files refusal above.
-      logger.warn(`[${requestId}] Could not resolve sandbox file mounts`, {
+      logger.warn('Could not resolve sandbox file mounts', {
+        requestId,
         error: getErrorMessage(error),
       })
       return functionJsonResponse(
@@ -2819,9 +2806,7 @@ export async function executeFunctionRequest(
         : undefined
 
     if (mountManifest.length > 0) {
-      logger.info(`[${requestId}] Mounted files into sandbox`, {
-        mountCount: mountManifest.length,
-      })
+      logger.info('Mounted files into sandbox', { requestId, mountCount: mountManifest.length })
     }
 
     if (lang === CodeLanguage.Shell) {
@@ -2833,7 +2818,8 @@ export async function executeFunctionRequest(
         shellEnvs[k] = serializeForShellEnv(v, 'null')
       }
 
-      logger.info(`[${requestId}] E2B shell execution`, {
+      logger.info('E2B shell execution', {
+        requestId,
         enabled: remoteSandboxEnabled,
         hasApiKey: Boolean(process.env.E2B_API_KEY),
         envVarCount: Object.keys(shellEnvs).length,
@@ -2850,6 +2836,7 @@ export async function executeFunctionRequest(
         collectedFiles: shellCollectedFiles,
         cost: shellCost,
         sandboxSession: shellSandboxSession,
+        phaseMs: shellPhaseMs,
       } = await executeShellInSandbox({
         code: resolvedCode,
         envs: shellEnvs,
@@ -2868,10 +2855,13 @@ export async function executeFunctionRequest(
       })
       const executionTime = Date.now() - execStart
 
-      logger.info(`[${requestId}] E2B shell sandbox`, {
+      logger.info('E2B shell sandbox', {
+        requestId,
         sandboxId,
         succeeded: !shellError,
         executionTime,
+        sandboxSession: shellSandboxSession,
+        phaseMs: shellPhaseMs,
       })
 
       if (shellError) {
@@ -2945,7 +2935,8 @@ export async function executeFunctionRequest(
     }
 
     if (useRemoteSandbox) {
-      logger.info(`[${requestId}] E2B status`, {
+      logger.info('E2B status', {
+        requestId,
         enabled: remoteSandboxEnabled,
         hasApiKey: Boolean(process.env.E2B_API_KEY),
         language: lang,
@@ -3002,6 +2993,7 @@ export async function executeFunctionRequest(
           collectedFiles: jsCollectedFiles,
           cost: sandboxCost,
           sandboxSession: jsSandboxSession,
+          phaseMs: jsPhaseMs,
         } = await executeInSandbox({
           code: codeForE2B,
           language: CodeLanguage.JavaScript,
@@ -3022,9 +3014,13 @@ export async function executeFunctionRequest(
         const executionTime = Date.now() - execStart
         stdout += e2bStdout
 
-        logger.info(`[${requestId}] E2B JS sandbox`, {
+        logger.info('E2B JS sandbox', {
+          requestId,
           sandboxId,
           succeeded: !e2bError,
+          executionTime,
+          sandboxSession: jsSandboxSession,
+          phaseMs: jsPhaseMs,
         })
 
         if (e2bError) {
@@ -3129,6 +3125,7 @@ export async function executeFunctionRequest(
         collectedFiles: pythonCollectedFiles,
         cost: sandboxCost,
         sandboxSession: pythonSandboxSession,
+        phaseMs: pythonPhaseMs,
       } = await executeInSandbox({
         code: codeForE2B,
         language: CodeLanguage.Python,
@@ -3148,9 +3145,13 @@ export async function executeFunctionRequest(
       const executionTime = Date.now() - execStart
       stdout += e2bStdout
 
-      logger.info(`[${requestId}] E2B Py sandbox`, {
+      logger.info('E2B Py sandbox', {
+        requestId,
         sandboxId,
         succeeded: !e2bError,
+        executionTime,
+        sandboxSession: pythonSandboxSession,
+        phaseMs: pythonPhaseMs,
       })
 
       if (e2bError) {
@@ -3317,7 +3318,8 @@ export async function executeFunctionRequest(
 
       /** The author's code throwing is logged once by the tool boundary; an isolate failure is ours. */
       if (isSystemError) {
-        logger.error(`[${requestId}] Function execution failed in isolated-vm`, {
+        logger.error('Function execution failed in isolated-vm', {
+          requestId,
           executionTime,
           hasStack: Boolean(ivmError.stack),
           line: enhancedError.line,
@@ -3347,7 +3349,8 @@ export async function executeFunctionRequest(
       )
     }
 
-    logger.debug(`[${requestId}] Function executed successfully using ${executionMethod}`, {
+    logger.debug(`Function executed successfully using ${executionMethod}`, {
+      requestId,
       executionTime,
     })
 
@@ -3367,14 +3370,27 @@ export async function executeFunctionRequest(
         isTimeoutAbortReason(req.signal.reason) ||
         isTimeoutAbortReason(error?.cause ?? error) ||
         (executionDeadlineAt !== undefined && Date.now() >= executionDeadlineAt)
+      const timeoutMessage = `Function execution timed out${timeoutForError ? ` after ${timeoutForError}ms` : ''}`
+      // Only a route context carries the secret provenance that partial output must cross with.
+      const progress =
+        timedOut && routeContext && error instanceof SandboxExecutionTimeoutError
+          ? error.progress
+          : undefined
       const abortResponse = {
         success: false,
-        error: timedOut
-          ? `Function execution timed out${timeoutForError ? ` after ${timeoutForError}ms` : ''}`
-          : 'Function execution was cancelled',
-        output: { result: null, stdout: cleanStdout(stdout), executionTime },
+        error: !timedOut
+          ? 'Function execution was cancelled'
+          : progress
+            ? `${timeoutMessage}.${describeSandboxTimeoutProgress(progress)}`
+            : timeoutMessage,
+        output: {
+          result: null,
+          stdout: cleanStdout(progress ? progress.output : stdout),
+          executionTime,
+        },
       }
-      logger.warn(`[${requestId}] Function execution ${timedOut ? 'timed out' : 'was cancelled'}`, {
+      logger.warn(`Function execution ${timedOut ? 'timed out' : 'was cancelled'}`, {
+        requestId,
         executionTime,
       })
       return routeContext
@@ -3430,7 +3446,8 @@ export async function executeFunctionRequest(
           )
     }
     if (isExecutionResourceLimitError(error)) {
-      logger.warn(`[${requestId}] Function execution exceeded resource limits`, {
+      logger.warn('Function execution exceeded resource limits', {
+        requestId,
         resource: error.resource,
         attemptedBytes: error.attemptedBytes,
         limitBytes: error.limitBytes,
@@ -3491,7 +3508,8 @@ export async function executeFunctionRequest(
         (error?.message || String(error)).slice(0, 300),
         compilerInternalIdentifiers
       )
-      logger.warn(`[${requestId}] Sandbox terminated before completion (likely OOM or timeout)`, {
+      logger.warn('Sandbox terminated before completion (likely OOM or timeout)', {
+        requestId,
         executionTime,
       })
       const killResponse = {
@@ -3517,7 +3535,8 @@ export async function executeFunctionRequest(
       compilerInternalIdentifiers
     )
 
-    logger.error(`[${requestId}] Function execution failed`, {
+    logger.error('Function execution failed', {
+      requestId,
       executionTime,
       hasStack: Boolean(error.stack),
       line: enhancedError.line,

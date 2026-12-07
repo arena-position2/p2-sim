@@ -1,25 +1,30 @@
 ---
 title: Zendesk
 description: Manage support tickets, users, and organizations in Zendesk
+integration:
+  type: "zendesk_v2"
+  color: "#03363D"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="zendesk"
-  color="#03363D"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Zendesk](https://www.zendesk.com/) in Sim to manage tickets, users, and organizations and search support records. The reference includes single-record and bulk operations, ticket merging, organization autocomplete, and search counts.
+
+### Connect Zendesk
+
+Add a Zendesk credential under **Integrations** and pick it in the block. A credential holds your subdomain (`your-company` from `your-company.zendesk.com`) and one of two sign-ins:
+
+- **OAuth client (client credentials)**: the unique identifier and secret of a **confidential** OAuth client from Admin Center (**Apps and integrations** > **APIs** > **OAuth Clients**), plus the permissions to request (read only, or read and write). Sim requests a one-hour token with [Zendesk's client credentials grant](https://developer.zendesk.com/api-reference/ticketing/oauth/grant_type_tokens/) when a workflow needs one. Every call runs as the user the OAuth client belongs to.
+- **API token**: an agent or admin email and an [API token](https://developer.zendesk.com/api-reference/introduction/security-and-auth/). Every call runs as that agent. Zendesk has deprecated API tokens and asks customers to move to OAuth, so prefer the OAuth client.
+
+When you save, Sim checks that the credential signs in as a real agent or admin of that subdomain. Workflows that still type an email and API token into a Zendesk block keep working unchanged.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Zendesk into the workflow. Can get tickets, get ticket, create ticket, create tickets bulk, update ticket, update tickets bulk, delete ticket, merge tickets, get users, get user, get current user, search users, create user, create users bulk, update user, update users bulk, delete user, get organizations, get organization, autocomplete organizations, create organization, create organizations bulk, update organization, delete organization, search, search count.
-
-
+Read, create, update, or delete tickets, users, and organizations, including supported bulk operations. Merge tickets, autocomplete organizations, search records, or count search results. Ticket events can start workflows.
 
 ## Actions
 
@@ -27,13 +32,12 @@ Integrate Zendesk into the workflow. Can get tickets, get ticket, create ticket,
 
 Retrieve a list of tickets from Zendesk with optional filtering
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain \(e.g., "mycompany" for mycompany.zendesk.com\) |
 | `status` | string | No | Filter by status: "new", "open", "pending", "hold", "solved", or "closed" |
 | `priority` | string | No | Filter by priority: "low", "normal", "high", or "urgent" |
 | `type` | string | No | Filter by type: "problem", "incident", "question", or "task" |
@@ -108,17 +112,18 @@ Retrieve a list of tickets from Zendesk with optional filtering
 |   ↳ `total_returned` | number | Number of items returned in this response |
 |   ↳ `has_more` | boolean | Whether more items are available |
 
+</ReferenceDetails>
+
 ### Get Single Ticket from Zendesk
 
 Get a single ticket by ID from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `ticketId` | string | Yes | Ticket ID to retrieve as a numeric string \(e.g., "12345"\) |
 
 #### Output
@@ -180,17 +185,18 @@ Get a single ticket by ID from Zendesk
 |   ↳ `generated_timestamp` | number | Unix timestamp of the ticket generation |
 | `ticket_id` | number | The ticket ID |
 
+</ReferenceDetails>
+
 ### Create Ticket in Zendesk
 
 Create a new ticket in Zendesk with support for custom fields
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `subject` | string | No | Ticket subject \(optional - will be auto-generated if not provided\) |
 | `description` | string | Yes | Ticket description text \(first comment\) |
 | `priority` | string | No | Priority: "low", "normal", "high", or "urgent" |
@@ -261,17 +267,18 @@ Create a new ticket in Zendesk with support for custom fields
 |   ↳ `generated_timestamp` | number | Unix timestamp of the ticket generation |
 | `ticket_id` | number | The created ticket ID |
 
+</ReferenceDetails>
+
 ### Bulk Create Tickets in Zendesk
 
 Create multiple tickets in Zendesk at once (max 100)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `tickets` | string | Yes | JSON array of ticket objects to create \(max 100\). Each ticket should have subject and comment properties \(e.g., \[\{"subject": "Issue 1", "comment": \{"body": "Description"\}\}\]\) |
 
 #### Output
@@ -295,20 +302,22 @@ Create multiple tickets in Zendesk at once (max 100)
 |     ↳ `error` | string | Error message if operation failed |
 | `job_id` | string | The bulk operation job ID |
 
+</ReferenceDetails>
+
 ### Update Ticket in Zendesk
 
 Update an existing ticket in Zendesk with support for custom fields
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `ticketId` | string | Yes | Ticket ID to update as a numeric string \(e.g., "12345"\) |
 | `subject` | string | No | New ticket subject text |
 | `comment` | string | No | Comment text to add to the ticket |
+| `commentPublic` | boolean | No | Whether the comment is a public reply \(true\) or an internal note \(false\). Omit to keep the ticket default |
 | `priority` | string | No | Priority: "low", "normal", "high", or "urgent" |
 | `status` | string | No | Status: "new", "open", "pending", "hold", "solved", or "closed" |
 | `type` | string | No | Type: "problem", "incident", "question", or "task" |
@@ -376,23 +385,24 @@ Update an existing ticket in Zendesk with support for custom fields
 |   ↳ `generated_timestamp` | number | Unix timestamp of the ticket generation |
 | `ticket_id` | number | The updated ticket ID |
 
+</ReferenceDetails>
+
 ### Bulk Update Tickets in Zendesk
 
 Update multiple tickets in Zendesk at once (max 100)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `ticketIds` | string | Yes | Comma-separated ticket IDs to update \(max 100, e.g., "111, 222, 333"\) |
 | `status` | string | No | New status for all tickets: "new", "open", "pending", "hold", "solved", or "closed" |
 | `priority` | string | No | New priority for all tickets: "low", "normal", "high", or "urgent" |
 | `assigneeId` | string | No | New assignee ID for all tickets as a numeric string \(e.g., "12345"\) |
 | `groupId` | string | No | New group ID for all tickets as a numeric string \(e.g., "67890"\) |
-| `tags` | string | No | Comma-separated tags to add to all tickets \(e.g., "bulk-update, processed"\) |
+| `tags` | string | No | Comma-separated tags that replace the existing tags on all tickets \(e.g., "bulk-update, processed"\) |
 
 #### Output
 
@@ -415,17 +425,18 @@ Update multiple tickets in Zendesk at once (max 100)
 |     ↳ `error` | string | Error message if operation failed |
 | `job_id` | string | The bulk operation job ID |
 
+</ReferenceDetails>
+
 ### Delete Ticket from Zendesk
 
 Delete a ticket from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `ticketId` | string | Yes | Ticket ID to delete as a numeric string \(e.g., "12345"\) |
 
 #### Output
@@ -435,20 +446,21 @@ Delete a ticket from Zendesk
 | `deleted` | boolean | Deletion success |
 | `ticket_id` | string | The deleted ticket ID |
 
+</ReferenceDetails>
+
 ### Merge Tickets in Zendesk
 
 Merge multiple tickets into a target ticket
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `targetTicketId` | string | Yes | Target ticket ID as a numeric string \(tickets will be merged into this one, e.g., "12345"\) |
 | `sourceTicketIds` | string | Yes | Comma-separated source ticket IDs to merge \(e.g., "111, 222, 333"\) |
-| `targetComment` | string | No | Comment text to add to target ticket after merge |
+| `targetComment` | string | No | Comment text to add to the target ticket after merge, posted as a public reply |
 
 #### Output
 
@@ -472,17 +484,18 @@ Merge multiple tickets into a target ticket
 | `job_id` | string | The merge job ID |
 | `target_ticket_id` | string | The target ticket ID that tickets were merged into |
 
+</ReferenceDetails>
+
 ### Get Users from Zendesk
 
 Retrieve a list of users from Zendesk with optional filtering
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain \(e.g., "mycompany" for mycompany.zendesk.com\) |
 | `role` | string | No | Filter by role: "end-user", "agent", or "admin" |
 | `permissionSet` | string | No | Filter by permission set ID as a numeric string \(e.g., "12345"\) |
 | `perPage` | string | No | Results per page as a number string \(default: "100", max: "100"\) |
@@ -542,17 +555,18 @@ Retrieve a list of users from Zendesk with optional filtering
 |   ↳ `total_returned` | number | Number of items returned in this response |
 |   ↳ `has_more` | boolean | Whether more items are available |
 
+</ReferenceDetails>
+
 ### Get Single User from Zendesk
 
 Get a single user by ID from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `userId` | string | Yes | User ID to retrieve as a numeric string \(e.g., "12345"\) |
 
 #### Output
@@ -603,17 +617,18 @@ Get a single user by ID from Zendesk
 |   ↳ `remote_photo_url` | string | URL to a remote photo |
 | `user_id` | number | The user ID |
 
+</ReferenceDetails>
+
 ### Get Current User from Zendesk
 
 Get the currently authenticated user from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 
 #### Output
 
@@ -663,17 +678,18 @@ Get the currently authenticated user from Zendesk
 |   ↳ `remote_photo_url` | string | URL to a remote photo |
 | `user_id` | number | The current user ID |
 
+</ReferenceDetails>
+
 ### Search Users in Zendesk
 
 Search for users in Zendesk using a query string
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `query` | string | No | Search query string \(e.g., user name or email\) |
 | `externalId` | string | No | External ID to search by \(your system identifier\) |
 | `perPage` | string | No | Results per page as a number string \(default: "100", max: "100"\) |
@@ -733,17 +749,18 @@ Search for users in Zendesk using a query string
 |   ↳ `total_returned` | number | Number of items returned in this response |
 |   ↳ `has_more` | boolean | Whether more items are available |
 
+</ReferenceDetails>
+
 ### Create User in Zendesk
 
 Create a new user in Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `name` | string | Yes | User full name \(e.g., "John Smith"\) |
 | `userEmail` | string | No | User email address \(e.g., "john@example.com"\) |
 | `role` | string | No | User role: "end-user", "agent", or "admin" |
@@ -801,17 +818,18 @@ Create a new user in Zendesk
 |   ↳ `remote_photo_url` | string | URL to a remote photo |
 | `user_id` | number | The created user ID |
 
+</ReferenceDetails>
+
 ### Bulk Create Users in Zendesk
 
 Create multiple users in Zendesk using bulk import
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `users` | string | Yes | JSON array of user objects to create \(e.g., \[\{"name": "User1", "email": "user1@example.com"\}\]\) |
 
 #### Output
@@ -835,17 +853,18 @@ Create multiple users in Zendesk using bulk import
 |     ↳ `error` | string | Error message if operation failed |
 | `job_id` | string | The bulk operation job ID |
 
+</ReferenceDetails>
+
 ### Update User in Zendesk
 
 Update an existing user in Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `userId` | string | Yes | User ID to update as a numeric string \(e.g., "12345"\) |
 | `name` | string | No | New user full name \(e.g., "John Smith"\) |
 | `userEmail` | string | No | New user email address \(e.g., "john@example.com"\) |
@@ -904,17 +923,18 @@ Update an existing user in Zendesk
 |   ↳ `remote_photo_url` | string | URL to a remote photo |
 | `user_id` | number | The updated user ID |
 
+</ReferenceDetails>
+
 ### Bulk Update Users in Zendesk
 
 Update multiple users in Zendesk using bulk update
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `users` | string | Yes | JSON array of user objects to update, each must include id field \(e.g., \[\{"id": "123", "name": "New Name"\}\]\) |
 
 #### Output
@@ -938,17 +958,18 @@ Update multiple users in Zendesk using bulk update
 |     ↳ `error` | string | Error message if operation failed |
 | `job_id` | string | The bulk operation job ID |
 
+</ReferenceDetails>
+
 ### Delete User from Zendesk
 
 Delete a user from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `userId` | string | Yes | User ID to delete as a numeric string \(e.g., "12345"\) |
 
 #### Output
@@ -958,17 +979,18 @@ Delete a user from Zendesk
 | `deleted` | boolean | Deletion success |
 | `user_id` | string | The deleted user ID |
 
+</ReferenceDetails>
+
 ### Get Organizations from Zendesk
 
 Retrieve a list of organizations from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain \(e.g., "mycompany" for mycompany.zendesk.com\) |
 | `perPage` | string | No | Results per page as a number string \(default: "100", max: "100"\) |
 | `pageAfter` | string | No | Cursor from a previous response to fetch the next page of results |
 
@@ -999,17 +1021,18 @@ Retrieve a list of organizations from Zendesk
 |   ↳ `total_returned` | number | Number of items returned in this response |
 |   ↳ `has_more` | boolean | Whether more items are available |
 
+</ReferenceDetails>
+
 ### Get Single Organization from Zendesk
 
 Get a single organization by ID from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `organizationId` | string | Yes | Organization ID to retrieve as a numeric string \(e.g., "12345"\) |
 
 #### Output
@@ -1033,17 +1056,18 @@ Get a single organization by ID from Zendesk
 |   ↳ `external_id` | string | External ID for linking to external records |
 | `organization_id` | number | The organization ID |
 
+</ReferenceDetails>
+
 ### Autocomplete Organizations in Zendesk
 
 Autocomplete organizations in Zendesk by name prefix (for name matching/autocomplete)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `name` | string | Yes | Organization name prefix to search for \(e.g., "Acme"\) |
 | `perPage` | string | No | Results per page as a number string \(default: "100", max: "100"\) |
 | `page` | string | No | Page number for pagination \(1-based\) |
@@ -1075,17 +1099,18 @@ Autocomplete organizations in Zendesk by name prefix (for name matching/autocomp
 |   ↳ `total_returned` | number | Number of items returned in this response |
 |   ↳ `has_more` | boolean | Whether more items are available |
 
+</ReferenceDetails>
+
 ### Create Organization in Zendesk
 
 Create a new organization in Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `name` | string | Yes | Organization name \(e.g., "Acme Corporation"\) |
 | `domainNames` | string | No | Comma-separated domain names \(e.g., "acme.com, acme.org"\) |
 | `details` | string | No | Organization details text |
@@ -1114,17 +1139,18 @@ Create a new organization in Zendesk
 |   ↳ `external_id` | string | External ID for linking to external records |
 | `organization_id` | number | The created organization ID |
 
+</ReferenceDetails>
+
 ### Bulk Create Organizations in Zendesk
 
 Create multiple organizations in Zendesk using bulk import
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `organizations` | string | Yes | JSON array of organization objects to create \(e.g., \[\{"name": "Org1"\}, \{"name": "Org2"\}\]\) |
 
 #### Output
@@ -1148,17 +1174,18 @@ Create multiple organizations in Zendesk using bulk import
 |     ↳ `error` | string | Error message if operation failed |
 | `job_id` | string | The bulk operation job ID |
 
+</ReferenceDetails>
+
 ### Update Organization in Zendesk
 
 Update an existing organization in Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `organizationId` | string | Yes | Organization ID to update as a numeric string \(e.g., "12345"\) |
 | `name` | string | No | New organization name \(e.g., "Acme Corporation"\) |
 | `domainNames` | string | No | Comma-separated domain names \(e.g., "acme.com, acme.org"\) |
@@ -1188,17 +1215,18 @@ Update an existing organization in Zendesk
 |   ↳ `external_id` | string | External ID for linking to external records |
 | `organization_id` | number | The updated organization ID |
 
+</ReferenceDetails>
+
 ### Delete Organization from Zendesk
 
 Delete an organization from Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `organizationId` | string | Yes | Organization ID to delete as a numeric string \(e.g., "12345"\) |
 
 #### Output
@@ -1208,18 +1236,19 @@ Delete an organization from Zendesk
 | `deleted` | boolean | Whether the organization was successfully deleted |
 | `organization_id` | string | The deleted organization ID |
 
+</ReferenceDetails>
+
 ### Search Zendesk
 
 Unified search across tickets, users, and organizations in Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
-| `query` | string | Yes | Search query string using Zendesk search syntax \(e.g., "type:ticket status:open"\) |
+| `query` | string | Yes | Search query string using Zendesk search syntax \(e.g., "status:open priority:urgent"\). The resource type comes from filterType; a "type:" keyword in the query is dropped |
 | `filterType` | string | Yes | Resource type to search for: "ticket", "user", "organization", or "group" |
 | `perPage` | string | No | Results per page as a number string \(default: "100", max: "100"\) |
 | `pageAfter` | string | No | Cursor from a previous response to fetch the next page of results |
@@ -1237,17 +1266,18 @@ Unified search across tickets, users, and organizations in Zendesk
 |   ↳ `has_more` | boolean | Whether more items are available |
 | `results` | array | Array of result objects \(tickets, users, or organizations depending on search query\) |
 
+</ReferenceDetails>
+
 ### Count Search Results in Zendesk
 
 Count the number of search results matching a query in Zendesk
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `email` | string | Yes | Your Zendesk email address |
-| `apiToken` | string | Yes | Zendesk API token |
-| `subdomain` | string | Yes | Your Zendesk subdomain |
 | `query` | string | Yes | Search query string using Zendesk search syntax \(e.g., "type:ticket status:open"\) |
 
 #### Output
@@ -1256,16 +1286,20 @@ Count the number of search results matching a query in Zendesk
 | --------- | ---- | ----------- |
 | `count` | number | Number of matching results |
 
+</ReferenceDetails>
+
 
 
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
 ### Zendesk Ticket Comment Added
 
 Trigger workflow when a comment is added to a Zendesk ticket
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1282,7 +1316,7 @@ Trigger workflow when a comment is added to a Zendesk ticket
 | `event_type` | string | Full event type \(e.g. zen:event-type:ticket.created\) |
 | `time` | string | When the event occurred \(ISO 8601\) |
 | `account_id` | number | Zendesk account ID |
-| `ticket` | object | ticket output from the tool |
+| `ticket` | object |  |
 |   ↳ `id` | string | Ticket ID |
 |   ↳ `subject` | string | Ticket subject |
 |   ↳ `status` | string | Ticket status \(new, open, pending, solved, etc.\) |
@@ -1300,13 +1334,14 @@ Trigger workflow when a comment is added to a Zendesk ticket
 |   ↳ `updated_at` | string | Ticket last update timestamp |
 | `event` | json | Event-specific changed data \(e.g. status/priority diff\) |
 
-
----
+</ReferenceDetails>
 
 ### Zendesk Ticket Created
 
 Trigger workflow when a new ticket is created in Zendesk
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1323,7 +1358,7 @@ Trigger workflow when a new ticket is created in Zendesk
 | `event_type` | string | Full event type \(e.g. zen:event-type:ticket.created\) |
 | `time` | string | When the event occurred \(ISO 8601\) |
 | `account_id` | number | Zendesk account ID |
-| `ticket` | object | ticket output from the tool |
+| `ticket` | object |  |
 |   ↳ `id` | string | Ticket ID |
 |   ↳ `subject` | string | Ticket subject |
 |   ↳ `status` | string | Ticket status \(new, open, pending, solved, etc.\) |
@@ -1341,13 +1376,14 @@ Trigger workflow when a new ticket is created in Zendesk
 |   ↳ `updated_at` | string | Ticket last update timestamp |
 | `event` | json | Event-specific changed data \(e.g. status/priority diff\) |
 
-
----
+</ReferenceDetails>
 
 ### Zendesk Ticket Event
 
 Trigger workflow from any Zendesk ticket event
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1364,7 +1400,7 @@ Trigger workflow from any Zendesk ticket event
 | `event_type` | string | Full event type \(e.g. zen:event-type:ticket.created\) |
 | `time` | string | When the event occurred \(ISO 8601\) |
 | `account_id` | number | Zendesk account ID |
-| `ticket` | object | ticket output from the tool |
+| `ticket` | object |  |
 |   ↳ `id` | string | Ticket ID |
 |   ↳ `subject` | string | Ticket subject |
 |   ↳ `status` | string | Ticket status \(new, open, pending, solved, etc.\) |
@@ -1382,13 +1418,14 @@ Trigger workflow from any Zendesk ticket event
 |   ↳ `updated_at` | string | Ticket last update timestamp |
 | `event` | json | Event-specific changed data \(e.g. status/priority diff\) |
 
-
----
+</ReferenceDetails>
 
 ### Zendesk Ticket Priority Changed
 
 Trigger workflow when a ticket priority changes in Zendesk
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1405,7 +1442,7 @@ Trigger workflow when a ticket priority changes in Zendesk
 | `event_type` | string | Full event type \(e.g. zen:event-type:ticket.created\) |
 | `time` | string | When the event occurred \(ISO 8601\) |
 | `account_id` | number | Zendesk account ID |
-| `ticket` | object | ticket output from the tool |
+| `ticket` | object |  |
 |   ↳ `id` | string | Ticket ID |
 |   ↳ `subject` | string | Ticket subject |
 |   ↳ `status` | string | Ticket status \(new, open, pending, solved, etc.\) |
@@ -1423,13 +1460,14 @@ Trigger workflow when a ticket priority changes in Zendesk
 |   ↳ `updated_at` | string | Ticket last update timestamp |
 | `event` | json | Event-specific changed data \(e.g. status/priority diff\) |
 
-
----
+</ReferenceDetails>
 
 ### Zendesk Ticket Status Changed
 
 Trigger workflow when a ticket status changes in Zendesk
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1446,7 +1484,7 @@ Trigger workflow when a ticket status changes in Zendesk
 | `event_type` | string | Full event type \(e.g. zen:event-type:ticket.created\) |
 | `time` | string | When the event occurred \(ISO 8601\) |
 | `account_id` | number | Zendesk account ID |
-| `ticket` | object | ticket output from the tool |
+| `ticket` | object |  |
 |   ↳ `id` | string | Ticket ID |
 |   ↳ `subject` | string | Ticket subject |
 |   ↳ `status` | string | Ticket status \(new, open, pending, solved, etc.\) |
@@ -1463,4 +1501,6 @@ Trigger workflow when a ticket status changes in Zendesk
 |   ↳ `created_at` | string | Ticket creation timestamp |
 |   ↳ `updated_at` | string | Ticket last update timestamp |
 | `event` | json | Event-specific changed data \(e.g. status/priority diff\) |
+
+</ReferenceDetails>
 

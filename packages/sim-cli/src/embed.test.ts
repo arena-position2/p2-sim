@@ -1,18 +1,12 @@
+import { jsonResponse } from '@sim/testing/helpers/http'
 import { sleep } from '@sim/utils/helpers'
 import { describe, expect, it, vi } from 'vitest'
-import { runEmbeddedCli } from './embed'
+import { resolveEmbeddedCliCommand, runEmbeddedCli } from './embed'
 
 const IDENTITY = {
   endpoint: 'https://sim.internal.test',
   apiKey: 'sk-embedded-test',
   workspaceId: 'a2e3ab27-2f9d-4b8a-a2f2-3c47a1b0c9d1',
-}
-
-function jsonResponse(body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
 }
 
 describe('runEmbeddedCli', () => {
@@ -187,5 +181,46 @@ describe('embedded request defaults', () => {
     expect(requests.map((request) => request.url.searchParams.get('includeWorkflowState'))).toEqual(
       ['false', 'true']
     )
+  })
+})
+
+describe('resolveEmbeddedCliCommand', () => {
+  it('names the command argv would run and what it may call, however it is spelled', () => {
+    expect(
+      resolveEmbeddedCliCommand([
+        '-w',
+        'ws-1',
+        'workflows',
+        'activate',
+        'create',
+        'wf-1',
+        '1',
+        '--yes',
+      ])
+    ).toEqual({
+      path: ['workflows', 'activate', 'create'],
+      operations: ['activateWorkflowVersion'],
+    })
+    expect(resolveEmbeddedCliCommand(['workflows', '-P', 'default', 'undeploy', 'wf-1'])).toEqual({
+      path: ['workflows', 'undeploy'],
+      operations: ['undeployWorkflow'],
+    })
+    expect(resolveEmbeddedCliCommand(['kb', 'list'])).toEqual({
+      path: ['knowledge', 'list'],
+      operations: ['listKnowledgeBases'],
+    })
+  })
+
+  it.each([
+    [['--help']],
+    [['workflows', 'no-such-command']],
+    [['workflows', 'activate', 'create']],
+    [['workflows', 'activate', 'create', 'wf-1', '1', '--dry-run']],
+    [['workflows', 'run', 'wf-1', '--help']],
+  ])('reports no command for %j, and running it calls nothing', async (argv) => {
+    expect(resolveEmbeddedCliCommand(argv)).toBeNull()
+    const transport = vi.fn(async () => jsonResponse({ data: {} }))
+    await runEmbeddedCli(argv, { ...IDENTITY, transport })
+    expect(transport).not.toHaveBeenCalled()
   })
 })

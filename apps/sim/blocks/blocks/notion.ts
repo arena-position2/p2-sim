@@ -3,7 +3,11 @@ import { toError } from '@sim/utils/errors'
 import { NotionIcon } from '@/components/icons'
 import type { BlockConfig, BlockMeta } from '@/blocks/types'
 import { AuthMode, IntegrationType } from '@/blocks/types'
-import { createVersionedToolSelector } from '@/blocks/utils'
+import {
+  createVersionedToolSelector,
+  mapperOperation,
+  parseOptionalJsonInput,
+} from '@/blocks/utils'
 import { getTrigger } from '@/triggers'
 
 /**
@@ -107,7 +111,7 @@ export const NotionBlock: BlockConfig = {
   description: 'Manage Notion pages',
   authMode: AuthMode.OAuth,
   longDescription:
-    'Integrate with Notion into the workflow. Can read page, read database, create page, create database, append content, query database, and search workspace.',
+    'Read or manage pages, databases, blocks, and comments. Query databases or search the connected content, and start workflows from supported Notion events.',
   docsLink: 'https://docs.sim.ai/integrations/notion',
   category: 'tools',
   integrationType: IntegrationType.Documents,
@@ -622,10 +626,9 @@ export const NotionBlock: BlockConfig = {
             return 'notion_read'
         }
       },
-      params: (params) => {
+      params: (params, context) => {
         const {
           oauthCredential,
-          operation,
           properties,
           filter,
           sorts,
@@ -637,6 +640,7 @@ export const NotionBlock: BlockConfig = {
           commentContent,
           ...rest
         } = params
+        const operation = mapperOperation(params, context)
 
         // Parse properties from JSON string for create/add operations
         let parsedProperties
@@ -658,25 +662,9 @@ export const NotionBlock: BlockConfig = {
           }
         }
 
-        // Parse filter for query database operations
-        let parsedFilter
-        if (operation === 'notion_query_database' && filter) {
-          try {
-            parsedFilter = JSON.parse(filter)
-          } catch (error) {
-            throw new Error(`Invalid JSON for filter: ${toError(error).message}`)
-          }
-        }
-
-        // Parse sorts for query database operations
-        let parsedSorts
-        if (operation === 'notion_query_database' && sorts) {
-          try {
-            parsedSorts = JSON.parse(sorts)
-          } catch (error) {
-            throw new Error(`Invalid JSON for sorts: ${toError(error).message}`)
-          }
-        }
+        const isQuery = operation === 'notion_query_database'
+        const parsedFilter = isQuery ? parseOptionalJsonInput(filter, 'filter') : undefined
+        const parsedSorts = isQuery ? parseOptionalJsonInput(sorts, 'sorts') : undefined
 
         // Parse block children array for append operations
         let parsedChildren
@@ -951,7 +939,7 @@ export const NotionV2Block: BlockConfig = {
   description: 'Manage Notion pages',
   authMode: AuthMode.OAuth,
   longDescription:
-    'Integrate with Notion into the workflow. Can read page, read database, create page, create database, append content, query database, and search workspace.',
+    'Choose an operation and select a connected account. Use Search Workspace to find content, Query Database to retrieve rows from a database, or Append Content to add blocks to a page.',
   docsLink: 'https://docs.sim.ai/integrations/notion',
   category: 'tools',
   integrationType: IntegrationType.Documents,
@@ -1027,6 +1015,11 @@ export const NotionV2Block: BlockConfig = {
       type: 'string',
       description: 'Page content in markdown format, or comment text for create comment',
       condition: { field: 'operation', value: ['notion_read', 'notion_create_comment'] },
+    },
+    truncated: {
+      type: 'boolean',
+      description: 'True when the page has more than 1000 top-level blocks and content stops there',
+      condition: { field: 'operation', value: 'notion_read' },
     },
     title: {
       type: 'string',

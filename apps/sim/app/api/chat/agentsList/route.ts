@@ -19,14 +19,16 @@ import { createLogger } from '@sim/logger'
 import type { SQL } from 'drizzle-orm'
 import { and, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { chatAgentsListContract } from '@/lib/api/contracts/arena-chat'
+import { getValidationErrorMessage, parseRequest } from '@/lib/api/server'
 import { verifyCronAuth } from '@/lib/auth/internal'
+import { withLoggedInEmailOnAdAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import { hasAllowedEmailStartingWithAtSymbol } from '@/lib/chat/agent-email-access'
 import {
   getAgentDepartmentLabelMap,
   labelFromDepartmentMap,
   resolveAgentDepartmentValue,
 } from '@/lib/chat/arena-departments'
-import { withLoggedInEmailOnAdAgentUrl } from '@/lib/chat/ad-agent-redirect'
 import { resolveGenericAgentAccess } from '@/lib/chat/generic-agent-access'
 import { withLoggedInEmailOnVideoAgentUrl } from '@/lib/chat/video-agent-redirect'
 import { getUniqueBlockNamesByWorkflowId } from '@/lib/chat/workflow-block-names'
@@ -532,9 +534,20 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { searchParams } = new URL(request.url)
-    const tabName = searchParams.get('tabName')
-    const emailId = searchParams.get('emailId')
+    const parsed = await parseRequest(
+      chatAgentsListContract,
+      request,
+      {},
+      {
+        validationErrorResponse: (error) =>
+          NextResponse.json(
+            { success: false, error: getValidationErrorMessage(error) },
+            { status: 400 }
+          ),
+      }
+    )
+    if (!parsed.success) return parsed.response
+    const { tabName, emailId, departmentName } = parsed.data.query
 
     if (tabName === 'myagents') {
       if (!emailId?.trim()) {
@@ -564,8 +577,7 @@ export async function GET(request: NextRequest) {
         )
       }
 
-      const departmentName = searchParams.get('departmentName')
-      const departmentValue = await resolveAgentDepartmentValue(departmentName)
+      const departmentValue = await resolveAgentDepartmentValue(departmentName ?? null)
 
       return await getGlobalAgentsList(emailId.trim(), departmentValue)
     }

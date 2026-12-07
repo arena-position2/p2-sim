@@ -68,7 +68,7 @@ vi.mock('@/app/workspace/[workspaceId]/providers/workspace-permissions-provider'
 
 vi.mock('next/navigation', () => nextNavigationMock)
 
-vi.mock('@/lib/auth/auth-client', () => authClientMock)
+vi.mock('@/lib/auth/client', () => authClientMock)
 vi.mock('@/app/workspace/[workspaceId]/home/components/chat-surface-context', () => ({
   useChatSurface: () => ({
     SearchConnectionComponent: ({ onConnected }: { onConnected?: () => void }) => (
@@ -119,7 +119,7 @@ import {
 } from '@/lib/mothership/chat/sim-key-redaction'
 import type { CredentialItemData } from '@/app/workspace/[workspaceId]/home/components/message-content/components/special-tags/special-tags'
 import { SpecialTags } from '@/app/workspace/[workspaceId]/home/components/message-content/components/special-tags/special-tags'
-import { organizationSecretKeys } from '@/hooks/queries/organization-secrets'
+import { organizationSecretKeys } from '@/hooks/queries/utils/organization-secret-keys'
 
 const mockOrganizationContext = organizationProviderMockFns.mockUseOptionalOrganizationContext
 const mockSession = authClientMockFns.mockUseSession
@@ -599,6 +599,46 @@ describe('CredentialDisplay link tag', () => {
     expect(onOptionSelect).toHaveBeenCalledWith(
       'Credential setup submitted — {"integrations":[{"name":"google-email","status":"connected"},{"name":"google-calendar","status":"skipped"}],"secrets":[]}'
     )
+    act(() => root.unmount())
+  })
+
+  it('keeps the connect card open when continue is clicked before any sign-in lands', async () => {
+    mockRefetchWorkspaceCredentials.mockResolvedValueOnce({ data: [] })
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    const container = document.createElement('div')
+    const root: Root = createRoot(container)
+    const onOptionSelect = vi.fn()
+
+    act(() => {
+      root.render(
+        <SpecialTags
+          segment={{
+            type: 'credential',
+            data: [
+              {
+                type: 'link',
+                provider: 'OneDrive',
+                value: 'https://sim.test/api/auth/oauth2/authorize?providerId=microsoft-onedrive',
+              },
+            ],
+          }}
+          onOptionSelect={onOptionSelect}
+        />
+      )
+    })
+
+    const continueButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Continue'
+    )
+    await act(async () => {
+      continueButton?.click()
+    })
+
+    expect(onOptionSelect).not.toHaveBeenCalled()
+    expect(errorToast).toHaveBeenCalledWith('Connect the integration first, then continue.')
+    expect(container.textContent).toContain('Connect OneDrive')
+    expect(container.textContent).not.toContain('Skipped')
+    errorToast.mockRestore()
     act(() => root.unmount())
   })
 
@@ -1396,6 +1436,31 @@ describe('CredentialDisplay link tag', () => {
     expect(onOptionSelect).toHaveBeenCalledWith(
       'Credential setup submitted — {"integrations":[],"secrets":[{"name":"WORKSPACE_KEY","status":"skipped"},{"name":"PERSONAL_KEY","status":"saved"}]}'
     )
+    act(() => root.unmount())
+  })
+})
+
+describe('UsageUpgradeDisplay', () => {
+  it("shows a job run's own spend cap without an account billing action", () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    act(() => {
+      root.render(
+        <SpecialTags
+          segment={{
+            type: 'usage_upgrade',
+            data: {
+              reason: 'job_run_budget',
+              action: 'increase_limit',
+              message: 'This scheduled job run reached its $5.00 spend limit.',
+            },
+          }}
+        />
+      )
+    })
+
+    expect(container.querySelector('a')).toBeNull()
     act(() => root.unmount())
   })
 })

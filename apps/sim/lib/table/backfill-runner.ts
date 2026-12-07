@@ -1,13 +1,14 @@
 import { db } from '@sim/db'
 import { tableRowExecutions, userTableRows, workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
+import { mapWithConcurrency } from '@sim/utils/concurrency'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
 import { getValueAtPath, isRecordLike } from '@sim/utils/object'
 import { and, asc, count, eq, gt, inArray } from 'drizzle-orm'
-import { isTriggerDevEnabled } from '@/lib/core/config/env-flags'
-import { runDetached } from '@/lib/core/utils/background'
-import { MATERIALIZE_CONCURRENCY, mapWithConcurrency } from '@/lib/core/utils/concurrency'
+import { dispatchBackgroundTask } from '@/lib/core/async-jobs/background-task'
+import { MATERIALIZE_CONCURRENCY } from '@/lib/core/utils/concurrency'
+import { generateRequestId } from '@/lib/core/utils/request'
 import {
   type FunctionalExecutionDataSource,
   getFunctionalBlockOutput,
@@ -29,6 +30,7 @@ import type {
   TableDefinition,
   WorkflowGroupOutput,
 } from '@/lib/table/types'
+import type { tableBackfillTask } from '@/background/table-backfill'
 import {
   isResolvedSecretTraceProvenanceV1,
   RESOLVED_SECRET_TRACE_CHECKPOINT_VERSION,
@@ -280,7 +282,7 @@ async function processBackfillPage(opts: {
 export async function runTableBackfill(payload: TableBackfillPayload): Promise<void> {
   const { jobId, tableId, groupId, outputs, overwrite, actorUserId, capabilityGovernedUserId } =
     payload
-  const requestId = generateId().slice(0, 8)
+  const requestId = generateRequestId()
 
   try {
     const table = await getTableById(tableId, { includeArchived: true })
@@ -321,16 +323,16 @@ export async function runTableBackfill(payload: TableBackfillPayload): Promise<v
         status: 'ready',
         progress: updated,
       })
-      logger.info(`[${requestId}] Backfill complete`, { tableId, groupId, processed, updated })
+      logger.info('Backfill complete', { requestId, tableId, groupId, processed, updated })
     } else {
-      logger.info(`[${requestId}] Backfill finished but no longer owns the run`, { tableId, jobId })
+      logger.info('Backfill finished but no longer owns the run', { requestId, tableId, jobId })
     }
   } catch (err) {
     if (err instanceof JobSupersededError) {
-      logger.info(`[${requestId}] Backfill superseded/canceled; stopping`, { tableId, jobId })
+      logger.info('Backfill superseded/canceled; stopping', { requestId, tableId, jobId })
     } else {
       const message = getErrorMessage(err, 'Backfill failed')
-      logger.error(`[${requestId}] Backfill failed for table ${tableId}:`, err)
+      logger.error(`Backfill failed for table ${tableId}:`, err, { requestId })
       await markJobFailed(tableId, jobId, message).catch(() => {})
       void appendTableEvent({
         kind: 'job',
@@ -406,7 +408,8 @@ export async function maybeBackfillGroupOutputs(opts: {
   const claimed = await markTableJobRunning(table.id, jobId, 'backfill', jobPayload)
   if (!claimed) {
     logger.warn(
-      `[${requestId}] Skipping backfill for table ${table.id} group ${groupId}: another job is running`
+      `Skipping backfill for table ${table.id} group ${groupId}: another job is running`,
+      { requestId }
     )
     return
   }
@@ -421,29 +424,20 @@ export async function maybeBackfillGroupOutputs(opts: {
     actorUserId,
     capabilityGovernedUserId,
   }
-  if (isTriggerDevEnabled) {
-    try {
-      const [{ tableBackfillTask }, { tasks }, { resolveTriggerRegion }] = await Promise.all([
-        import('@/background/table-backfill'),
-        import('@trigger.dev/sdk'),
-        import('@/lib/core/async-jobs/region'),
-      ])
-      await tasks.trigger<typeof tableBackfillTask>('table-backfill', payload, {
-        tags: [`tableId:${table.id}`, `jobId:${jobId}`],
-        region: await resolveTriggerRegion(),
-      })
-    } catch (error) {
-      // Release the claim so a ghost `running` job doesn't block imports/deletes.
-      // Swallowed (warn only): a failed backfill never fails the schema change —
-      // the data stays backfillable.
-      const { releaseJobClaim } = await import('@/lib/table/jobs/service')
-      await releaseJobClaim(table.id, jobId).catch(() => {})
-      logger.warn(
-        `[${requestId}] Backfill dispatch failed for table ${table.id} group ${groupId}; skipping`,
-        { error: getErrorMessage(error) }
-      )
-    }
-  } else {
-    runDetached('table-backfill', () => runTableBackfill(payload))
+  try {
+    await dispatchBackgroundTask<typeof tableBackfillTask>('table-backfill', payload, {
+      runInProcess: runTableBackfill,
+      trigger: { tags: [`tableId:${table.id}`, `jobId:${jobId}`] },
+    })
+  } catch (error) {
+    // Release the claim so a ghost `running` job doesn't block imports/deletes.
+    // Swallowed (warn only): a failed backfill never fails the schema change —
+    // the data stays backfillable.
+    const { releaseJobClaim } = await import('@/lib/table/jobs/service')
+    await releaseJobClaim(table.id, jobId).catch(() => {})
+    logger.warn(`Backfill dispatch failed for table ${table.id} group ${groupId}; skipping`, {
+      requestId,
+      error: getErrorMessage(error),
+    })
   }
 }

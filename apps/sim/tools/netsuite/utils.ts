@@ -1,6 +1,7 @@
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
 import { truncate } from '@sim/utils/string'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import {
   DEFAULT_MAX_ERROR_BODY_BYTES,
   readResponseTextWithLimit,
@@ -13,7 +14,7 @@ import type {
   NetSuiteJsonObject,
   NetSuiteResponse,
 } from '@/tools/netsuite/types'
-import type { HttpMethod, ToolConfig } from '@/tools/types'
+import type { HttpMethod, OAuthConfig, ToolConfig } from '@/tools/types'
 
 const SUITETALK_REQUEST_TIMEOUT_MS = 30_000
 const DEFAULT_PAGE_LIMIT = 100
@@ -57,6 +58,14 @@ interface NetSuiteRequest {
    */
   responseLocation?: 'resource' | 'resource-optional' | 'async-job'
 }
+
+/** NetSuite tools authenticate with a saved NetSuite client-credentials service account. */
+export const NETSUITE_OAUTH = {
+  required: true,
+  provider: 'netsuite',
+  credentialKind: 'service-account',
+  authoritativeParams: ['instanceUrl'],
+} as const satisfies OAuthConfig
 
 /**
  * Authentication fields shared by every NetSuite tool. Long-lived OAuth
@@ -439,7 +448,7 @@ async function sendSuiteTalkRequest(
       headers['X-NetSuite-PropertyNameValidation'] = 'error'
     }
   }
-  return fetch(url, {
+  return outboundFetch(url, {
     method: request.method,
     headers,
     ...(serializedBody !== undefined ? { body: serializedBody } : {}),

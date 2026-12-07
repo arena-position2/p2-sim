@@ -28,7 +28,8 @@ const DELEGATED_TOOL_DESCRIPTIONS: Record<string, string> = {
     'Optional folder stub. Prefer create_file with fileName like files/Apps/Page.html — folders are path prefixes and need no separate create.',
   workspace_file:
     'Declares an edit on an existing file. REQUIRED: operation, target={kind:"path", path:"files/..."}, title. Targeted HTML/text: operation=patch + search_replace (short live substring from read/grep). Does not write the body — call edit_content next round. When not: never operation=create / target.kind=new_file; never full update on large HTML (≥40KB).',
-  download_to_workspace_file: 'Downloads a URL into a workspace file.',
+  download_to_workspace_file:
+    'Downloads an http(s) URL into a workspace file. Pass url and path like files/Reports/data.csv. Private and link-local hosts are refused.',
   user_table:
     'Creates, reads, and updates workspace tables (create, get, get_schema, insert_row, batch_insert_rows, query_rows, update_row, add_column, import_file, create_from_file).',
   knowledge_base:
@@ -45,7 +46,7 @@ const DELEGATED_TOOL_DESCRIPTIONS: Record<string, string> = {
   function_execute:
     'Runs Python or shell in the E2B sandbox (never javascript). Mount via inputs; save via outputs.files. Use capturedOutput for the user answer. When not: never for HTML inspect/rewrite or office PPTX/DOCX/PDF — use read/grep/workspace_file/edit_content.',
   manage_sandbox:
-    'Manages a persistent custom sandbox (add|edit|list|delete). Use add only when function_execute fails for a missing package/CLI; language=python. When not: not for HTML/office file builds.',
+    'Creates, lists, edits, or deletes a persistent custom sandbox (add|edit|list|delete). Use add when function_execute needs a missing PyPI package or CLI; language=python. Pass the returned sandboxId to function_execute. Not for HTML or office file builds.',
   edit_content:
     'Writes the body after a prior-round workspace_file. REQUIRED: content. Office: JS with pre-initialized pptx/docx/pdf globals (no require/import). Never same batch as workspace_file.',
   deploy_chat:
@@ -365,6 +366,15 @@ export function patchKnowledgeBaseToolParameters(
         description: 'Knowledge base IDs for batch delete.',
         items: { type: 'string' },
       },
+      query: {
+        type: 'string',
+        description:
+          'Natural-language question for query. Send this with knowledgeBaseId (the id returned as data.id from create).',
+      },
+      topK: {
+        type: 'number',
+        description: 'How many query chunks to return (1-100, default 5).',
+      },
       search: {
         type: 'string',
         description: 'Optional name filter for list (case-insensitive substring).',
@@ -460,6 +470,29 @@ export function buildMothershipDelegatedToolDefinitions(): LocalCopilotToolDefin
     // even though the server handler supports them — advertise the full Arena surface.
     if (name === 'knowledge_base' && baseParameters.type === 'object') {
       parameters = patchKnowledgeBaseToolParameters(baseParameters)
+    }
+
+    if (name === 'download_to_workspace_file') {
+      parameters = {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          url: {
+            type: 'string',
+            description: 'http(s) URL to download. Private and link-local hosts are refused.',
+          },
+          path: {
+            type: 'string',
+            description:
+              'Workspace destination, e.g. files/Reports/data.csv. Omit to use files/<filename from the URL>.',
+          },
+          fileName: {
+            type: 'string',
+            description: 'File name used when path is omitted or is a files/ folder.',
+          },
+        },
+        required: ['url'],
+      }
     }
 
     if (name === 'create_file' && baseParameters.type === 'object') {

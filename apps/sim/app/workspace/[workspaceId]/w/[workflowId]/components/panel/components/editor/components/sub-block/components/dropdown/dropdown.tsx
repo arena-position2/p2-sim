@@ -17,6 +17,7 @@ import {
 import type { SelectorKey } from '@/lib/selectors/manifest'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/url-state'
 import { getDependsOnFields } from '@/lib/workflows/subblocks/dependencies'
+import { withCanonicalModes } from '@/lib/workflows/subblocks/visibility'
 import {
   getZoomAdminAccessEpoch,
   subscribeZoomAdminAccess,
@@ -29,7 +30,7 @@ import { useSubBlockValue } from '@/app/workspace/[workspaceId]/w/[workflowId]/c
 import { useActiveSearchTarget } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/panel/components/editor/providers/active-search-target-provider'
 import { getBlock } from '@/blocks/registry'
 import type { SubBlockConfig } from '@/blocks/types'
-import { ResponseBlockHandler } from '@/executor/handlers/response/response-handler'
+import { ResponseBlockHandler } from '@/executor/handlers/response/handler'
 import { useWorkspaceOrganizationAccounts } from '@/hooks/queries/organization-accounts'
 import { useDebounce } from '@/hooks/use-debounce'
 import { useOperationAccess } from '@/hooks/use-operation-access'
@@ -203,15 +204,16 @@ export const Dropdown = memo(function Dropdown({
   )
 
   // Derived option lists read the block's own values (a model's valid reasoning efforts);
-  // `dependsOn` already re-renders this control when one of those siblings changes.
+  // `dependsOn` already re-renders this control when one of those siblings changes. They also get
+  // `__canonicalModes`, as conditions do, so both read the same active member of a canonical pair.
   const activeWorkflowId = useWorkflowRegistry((state) => state.activeWorkflowId)
   const blockValues = useSubBlockStore((state) =>
     activeWorkflowId ? state.workflowValues[activeWorkflowId]?.[blockId] : undefined
   )
   const evaluatedOptions = useMemo(() => {
-    if (typeof options === 'function') return options({ values: blockValues ?? {} })
-    return options ?? EMPTY_OPTIONS
-  }, [options, blockValues, zoomAdminAccessEpoch])
+    if (typeof options !== 'function') return options ?? EMPTY_OPTIONS
+    return options({ values: withCanonicalModes(blockValues ?? {}, canonicalModes) })
+  }, [options, blockValues, canonicalModes, zoomAdminAccessEpoch])
 
   const reactiveOptions = useMemo(
     () =>

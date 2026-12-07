@@ -1,27 +1,34 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
-import { resolveBillingAttribution, toBillingContext } from '@/lib/billing/core/billing-attribution'
+import { authorizeCredentialUseForAuth } from '@/lib/auth/credential-access'
+import { resolveBillingAttribution, toBillingContext } from '@/lib/billing/core/attribution'
 import { checkExecutionUsageLimits } from '@/lib/billing/core/usage-gate-cache'
 import { recordUsage } from '@/lib/billing/core/usage-log'
 import {
   isBlockTypeAllowed,
   loadCatalogWorkspaceContext,
   resolveCatalogGate,
-} from '@/lib/catalog/application/catalog-context'
+} from '@/lib/catalog/application/context'
 import {
   resolveVisibleToolId,
   resolveVisibleToolOwners,
 } from '@/lib/catalog/application/tool-scope'
-import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
+import {
+  admitWrittenContent,
+  defineAuthorizedWorkspaceUseCase,
+  mustClassifyContent,
+} from '@/lib/core/application'
 import { ForbiddenOperationError } from '@/lib/core/application/forbidden'
 import { isHosted } from '@/lib/core/config/env-flags'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { getEffectiveDecryptedEnv } from '@/lib/environment/utils'
+import { durableSecretProvenanceFromRegistry } from '@/lib/execution/durable-secret-provenance'
 import { principalUserId } from '@/lib/integrations/principal-scope.server'
 import { toolExecutionOperations } from '@/lib/tool-execution/application/operations'
 import { isEnvVarReference } from '@/executor/constants'
 import { resolveEnvVarReferences } from '@/executor/utils/reference-validation'
+import { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 import { executeTool as executeRegistryTool } from '@/tools'
 import type { ExecutableToolConfig } from '@/tools/types'
 import { getTool } from '@/tools/utils'
@@ -57,8 +64,9 @@ export interface ExecuteToolResult {
  *
  * Mirrors `injectHostedKeyIfNeeded`'s tests, in its order, so the two cannot
  * disagree about whether a value is coming: the tool declares `hosting`, the
- * deployment hosts keys, any `enabled` predicate accepts these params, and the
- * caller has not brought a key of their own — which wins where present.
+ * deployment hosts keys, any `enabled` predicate accepts these params, no saved
+ * credential supplies the key, and the caller has not brought a key of their
+ * own — which wins where present.
  *
  * Pre-dispatch only: the required-input exemption (a parameter Sim will fill is
  * not missing) and usage admission. It is deliberately NOT the metering gate —
@@ -71,6 +79,12 @@ function hostedKeyParamFor(
 ): string | undefined {
   if (!isHosted || !tool.hosting) return undefined
   if (tool.hosting.enabled && !tool.hosting.enabled(params)) return undefined
+  if (
+    (params.credential || params.oauthCredential) &&
+    tool.oauth?.credentialSuppliedParams?.includes(tool.hosting.apiKeyParam)
+  ) {
+    return undefined
+  }
   const supplied = params[tool.hosting.apiKeyParam]
   if (typeof supplied === 'string' && supplied.trim().length > 0) return undefined
   return tool.hosting.apiKeyParam
@@ -234,15 +248,19 @@ function assertNoUndeclaredInputs(
 function assertRequiredCallerInputsPresent(
   tool: ExecutableToolConfig,
   toolId: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  hasCredential: boolean
 ): void {
   const hostedKeyParam = hostedKeyParamFor(tool, params)
+  // A saved credential fills these server-side; the caller does not pass them.
+  const credentialSupplied = new Set(hasCredential ? tool.oauth?.credentialSuppliedParams : [])
 
   const missing = Object.entries(tool.params ?? {})
     .filter(([name, declaration]) => {
       if (!declaration?.required) return false
       if (declaration.visibility === 'hidden') return false
       if (name === hostedKeyParam) return false
+      if (credentialSupplied.has(name)) return false
       const value = params[name]
       return value === undefined || value === null || value === ''
     })
@@ -337,12 +355,31 @@ export const executeToolForCaller = defineAuthorizedWorkspaceUseCase({
       ...input.input,
       ...(input.credentialId ? { [selector ?? 'credential']: input.credentialId } : {}),
     }
-    assertRequiredCallerInputsPresent(tool, toolId, callerParams)
+    assertRequiredCallerInputsPresent(tool, toolId, callerParams, Boolean(input.credentialId))
 
     const userId = principalUserId(principal)
     if (!userId) {
       throw new OrchestrationError('forbidden', 'Tool execution requires an acting user')
     }
+
+    // The executor authorizes credentials with no workflow, so only this ties the credential
+    // to the workspace whose allowedIntegrations and deniedTools govern the call.
+    if (input.credentialId) {
+      const access = await authorizeCredentialUseForAuth(
+        { success: true, userId },
+        { credentialId: input.credentialId, workspaceId: context.workspaceId }
+      )
+      if (!access.ok) {
+        throw new OrchestrationError(
+          'forbidden',
+          'credentialId is not a credential you can use in this workspace'
+        )
+      }
+    }
+
+    const registry = mustClassifyContent(principal)
+      ? new ResolvedSecretTraceRegistry([], { userId, workspaceId: context.workspaceId })
+      : undefined
 
     const billingAttribution = await resolveBillingAttribution({
       actorUserId: userId,
@@ -395,6 +432,7 @@ export const executeToolForCaller = defineAuthorizedWorkspaceUseCase({
     const callId = generateId()
 
     const result = await executeRegistryTool(toolId, params, {
+      resolvedSecretTraceRegistry: registry,
       signal: AbortSignal.timeout((input.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000),
       operationContext: {
         /**
@@ -405,6 +443,7 @@ export const executeToolForCaller = defineAuthorizedWorkspaceUseCase({
          */
         workflowId: '',
         callerPrincipal: principal,
+        resolvedSecretTraceRegistry: registry,
         userId,
         workspaceId: context.workspaceId,
         billingAttribution,
@@ -442,6 +481,20 @@ export const executeToolForCaller = defineAuthorizedWorkspaceUseCase({
       })
     }
 
+    await admitWrittenContent(
+      principal,
+      registry
+        ? [
+            {
+              kind: 'tool-result',
+              id: callId,
+              provenance: durableSecretProvenanceFromRegistry(registry, result),
+              view: 'complete',
+            },
+          ]
+        : []
+    )
+
     return {
       toolId,
       status: result.success ? 'succeeded' : 'failed',
@@ -456,9 +509,10 @@ export const executeToolForCaller = defineAuthorizedWorkspaceUseCase({
  *
  * `@/tools` computes the cost and hands it back on `output.cost.total`, but it
  * writes no ledger row: a workflow run bills through the execution ledger and
- * Copilot bills through Go's `_serviceCost`, and this surface is neither. Its
- * own doc comment says so — "any new caller of executeTool that is not Copilot
- * must arrange its own metering" — and this is that arrangement.
+ * Copilot bills through service receipts recorded by `recordServiceCost`, and
+ * this surface is neither. Its own doc comment says so — "any new caller of
+ * executeTool that is not Copilot must arrange its own metering" — and this is
+ * that arrangement.
  *
  * The provider already ran and already charged Sim's key by the time this runs,
  * so a metering failure must not destroy the caller's result: it is logged for

@@ -44,6 +44,20 @@ export interface FlagSpec {
    */
   renamedFrom?: readonly string[]
   /**
+   * Other names this flag answers to because callers reach for them: the request field's own
+   * name behind a shortened flag (`--row-ids` for `--row`), or the noun a sibling command uses
+   * (`--ids`, `--paths` for `--file-ids`). Only for a spelling that can mean nothing but this
+   * field on this command. Hidden like a {@link renamedFrom} spelling, but silent.
+   */
+  hiddenAliases?: readonly string[]
+  /**
+   * The list holds workspace file ids or `files/…` paths, so an inline value written as a JSON
+   * array (`["wf_a","wf_b"]`) or joined with commas (`wf_a,wf_b`) is read as its entries.
+   * Unambiguous because an id is `[A-Za-z0-9_-]` and a path starts with `files/`: neither starts
+   * with `[`, and a comma splits only a value with no `/`, so a path keeps a comma in its name.
+   */
+  fileReferences?: true
+  /**
    * Accept one or more space-separated values, or `@path` / `@-` with one
    * value per line.
    *
@@ -69,6 +83,11 @@ export interface FlagSpec {
    * error, and a literal `#` value can still be passed.
    */
   manifest?: true
+  /**
+   * The list's values may also follow the command as arguments, so `files batch-delete <id>...`
+   * reads like `rm`. Passing both forms is refused. At most one field per command.
+   */
+  trailing?: true
   /** Take a JSON string. Implied for object/array/unknown fields. */
   json?: boolean
   /** Read a scalar string verbatim from `@path` / `@-`; `@@` escapes a literal leading `@`. */
@@ -250,6 +269,11 @@ export interface CommandSpec {
   command?: string
   /** Run this operation when its top-level group is invoked without a subcommand. */
   groupDefault?: boolean
+  /**
+   * Run this leaf when its group is named without a subcommand, as the group's default. The group
+   * keeps no options of its own, so the leaf parses its options in either spelling.
+   */
+  defaultSubcommand?: true
   /** Alternate leaf command names, such as `ls` for `list`. */
   aliases?: readonly string[]
   /**
@@ -276,6 +300,8 @@ export interface CommandSpec {
   variants?: readonly CommandVariantSpec[]
   /** One-line help. Falls back to the OpenAPI summary for the operation. */
   describe?: string
+  /** Prose `--help` prints after the options: how the fields combine, where one flag cannot say. */
+  helpText?: string
   /** Per-field flag overrides, keyed by the contract's field name. */
   flags?: Record<string, FlagSpec>
   /** Friendly mutually-exclusive flags for an otherwise opaque union body. */
@@ -310,6 +336,11 @@ export interface CommandSpec {
    */
   confirm?: string
   /**
+   * Accept `-y/--yes` without a `confirm` gate, as a no-op: a write callers run beside confirmed
+   * ones (a deploy after `workflows source apply --yes`) takes the flag they pass there.
+   */
+  acceptsYes?: true
+  /**
    * Discover table columns from inside this nested field as well as from the
    * row's own scalars.
    *
@@ -319,6 +350,11 @@ export interface CommandSpec {
    * column. Only meaningful when `columns` is absent.
    */
   expand?: string
+  /**
+   * The record's keys are data, not field names, as in `workflows outline`'s blocks keyed by block
+   * id: the display formats print each key as sent rather than humanized, so it can be copied back.
+   */
+  dataKeys?: true
   /**
    * The response IS a document, not a record to look at.
    *

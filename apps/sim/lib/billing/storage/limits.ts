@@ -17,11 +17,12 @@ import { eq } from 'drizzle-orm'
 import type { HighestPrioritySubscription } from '@/lib/billing/core/plan'
 import type { BillingEntity } from '@/lib/billing/core/usage-log'
 import { getPlanTypeForLimits, isEnterprise, isFree } from '@/lib/billing/plan-helpers'
-import type { StorageBillingContext } from '@/lib/billing/storage/context'
+import type { StoragePayerContext } from '@/lib/billing/storage/context'
 import { getLegacyStorageBillingEntity } from '@/lib/billing/storage/entity'
 import { getEnv } from '@/lib/core/config/env'
 import { isBillingEnabled } from '@/lib/core/config/env-flags'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
+import type { DbOrTx } from '@/lib/db/types'
 
 const logger = createLogger('StorageLimits')
 
@@ -56,6 +57,8 @@ interface StorageQuotaSnapshot {
 interface StorageQuotaResult extends StorageQuotaSnapshot {
   allowed: boolean
   error?: string
+  /** The usage or limit could not be read, so the quota refuses without having been checked. */
+  unavailable?: true
 }
 
 type SubscriptionErrorBehavior = 'return-null' | 'throw'
@@ -166,6 +169,7 @@ function evaluateStorageQuota(
       currentUsage: 0,
       limit: 0,
       error: 'Failed to check storage quota',
+      unavailable: true,
     }
   }
 
@@ -219,7 +223,7 @@ export function getStorageLimits() {
  * Gets the storage limit for an immutable workspace payer without resolving an
  * actor subscription.
  */
-export function getStorageLimitForBillingContext(context: StorageBillingContext): number {
+export function getStorageLimitForBillingContext(context: StoragePayerContext): number {
   return resolveStorageLimit({
     plan: context.plan,
     scope: context.billingEntity.type,
@@ -253,9 +257,12 @@ export async function getUserStorageLimit(
 /**
  * Reads one user or organization storage counter.
  */
-async function readStorageUsageForEntity(billingEntity: Readonly<BillingEntity>): Promise<number> {
+async function readStorageUsageForEntity(
+  billingEntity: Readonly<BillingEntity>,
+  executor: DbOrTx = db
+): Promise<number> {
   if (billingEntity.type === 'organization') {
-    const [record] = await db
+    const [record] = await executor
       .select({ storageUsedBytes: organization.storageUsedBytes })
       .from(organization)
       .where(eq(organization.id, billingEntity.id))
@@ -263,7 +270,7 @@ async function readStorageUsageForEntity(billingEntity: Readonly<BillingEntity>)
     return record?.storageUsedBytes ?? 0
   }
 
-  const [record] = await db
+  const [record] = await executor
     .select({ storageUsedBytes: userStats.storageUsedBytes })
     .from(userStats)
     .where(eq(userStats.userId, billingEntity.id))
@@ -294,7 +301,7 @@ export async function getUserStorageUsage(
  * Reads the exact workspace payer's storage counter.
  */
 export async function getStorageUsageForBillingContext(
-  context: StorageBillingContext
+  context: StoragePayerContext
 ): Promise<number> {
   try {
     return await readStorageUsageForEntity(context.billingEntity)
@@ -320,10 +327,11 @@ async function resolveUserStorageQuota(userId: string): Promise<StorageQuotaSnap
  * Resolves an immutable workspace payer quota snapshot.
  */
 async function resolveBillingContextStorageQuota(
-  context: StorageBillingContext
+  context: StoragePayerContext,
+  executor: DbOrTx
 ): Promise<StorageQuotaSnapshot> {
   return {
-    currentUsage: await readStorageUsageForEntity(context.billingEntity),
+    currentUsage: await readStorageUsageForEntity(context.billingEntity, executor),
     limit: getStorageLimitForBillingContext(context),
   }
 }
@@ -365,15 +373,17 @@ export async function checkStorageQuota(
 }
 
 /**
- * Checks storage quota against a workspace-selected immutable payer.
+ * Checks storage quota against a workspace-selected immutable payer, reading its counter through
+ * `executor` (a caller's transaction, so the read joins it).
  */
 export async function checkStorageQuotaForBillingContext(
-  context: StorageBillingContext,
-  additionalBytes: number
+  context: StoragePayerContext,
+  additionalBytes: number,
+  executor: DbOrTx = db
 ): Promise<StorageQuotaResult> {
   return checkStorageQuotaWithResolver(
     additionalBytes,
-    () => resolveBillingContextStorageQuota(context),
+    () => resolveBillingContextStorageQuota(context, executor),
     (error) => logger.error('Error checking workspace payer storage quota:', error)
   )
 }

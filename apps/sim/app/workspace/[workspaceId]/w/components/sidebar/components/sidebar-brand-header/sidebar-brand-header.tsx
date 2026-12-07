@@ -3,7 +3,19 @@
 import { chipVariants, cn } from '@sim/emcn'
 import { ArrowLeft } from '@sim/emcn/icons'
 import Link from 'next/link'
+import { defaultBrandConfig } from '@/lib/branding'
+import { ArenaLeftnavLogo } from '@/app/workspace/[workspaceId]/w/components/sidebar/components/sidebar-brand-header/arena-leftnav-logo'
 import { SidebarTooltip } from '@/app/workspace/[workspaceId]/w/components/sidebar/components/sidebar-tooltip'
+
+const DEFAULT_ARENA_WORDMARK_URLS = new Set(
+  [defaultBrandConfig.wordmarkUrl, defaultBrandConfig.logoUrlBlacktext].filter(
+    (url): url is string => Boolean(url)
+  )
+)
+
+function isDefaultArenaWordmark(url: string | undefined): boolean {
+  return url != null && DEFAULT_ARENA_WORDMARK_URLS.has(url)
+}
 
 interface SidebarBrandHeaderProps {
   workspaceId: string
@@ -30,6 +42,7 @@ export function SidebarBrandHeader({
   arenaHubAgentsUrl,
 }: SidebarBrandHeaderProps) {
   const expandedBrandUrl = brandWordmarkUrl || brandLogoUrl
+  const useThemeWordmark = !isCollapsed && isDefaultArenaWordmark(expandedBrandUrl)
 
   if (!brandLogoUrl && !expandedBrandUrl && !arenaHubAgentsUrl) return null
 
@@ -54,21 +67,25 @@ export function SidebarBrandHeader({
               )}
               aria-label={brandName}
             >
-              {isCollapsed
-                ? (brandLogoUrl || expandedBrandUrl) && (
-                    <img
-                      src={brandLogoUrl || expandedBrandUrl}
-                      alt={brandName || ''}
-                      className='size-[34px] object-contain'
-                    />
-                  )
-                : expandedBrandUrl && (
-                    <img
-                      src={expandedBrandUrl}
-                      alt={brandName || ''}
-                      className='h-[44px] w-auto max-w-[220px] object-contain object-left'
-                    />
-                  )}
+              {isCollapsed ? (
+                (brandLogoUrl || expandedBrandUrl) && (
+                  <img
+                    src={brandLogoUrl || expandedBrandUrl}
+                    alt={brandName || ''}
+                    className='size-[34px] object-contain'
+                  />
+                )
+              ) : useThemeWordmark ? (
+                <ArenaLeftnavLogo />
+              ) : (
+                expandedBrandUrl && (
+                  <img
+                    src={expandedBrandUrl}
+                    alt={brandName || ''}
+                    className='h-[44px] w-auto max-w-[220px] object-contain object-left'
+                  />
+                )
+              )}
             </Link>
           </div>
           <div className='border-[var(--border)] border-b' />

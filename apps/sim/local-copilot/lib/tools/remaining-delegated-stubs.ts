@@ -45,8 +45,13 @@ export function remainingDelegatedStubMessage(toolName: RemainingDelegatedStubTo
       return 'get_platform_actions is not available in Arena Local Copilot yet.'
     case 'get_block_outputs':
     case 'get_block_upstream_references':
-      return `${toolName} is not available in Arena Local Copilot yet. Use get_workflow_data or run_workflow and inspect block outputs from the run result.`
+      return `${toolName} is not available in Arena Local Copilot yet. Use get_workflow_context or run_workflow and inspect block outputs from the run result.`
     case 'get_deployed_workflow_state':
       return 'get_deployed_workflow_state is not available in Arena Local Copilot yet. Use check_deployment_status and diff_workflows(ref1: "live", ref2: "draft").'
   }
+}
+
+/** Unregistered delegated names stop here, before the app-tool registry throws "Tool not found". */
+export function unavailableLocalCopilotToolMessage(toolName: string): string {
+  return `${toolName} is not available in Arena Local Copilot.`
 }

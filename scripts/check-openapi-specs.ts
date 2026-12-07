@@ -43,6 +43,7 @@ import path from 'node:path'
 import Ajv2020 from 'ajv/dist/2020'
 import { z } from 'zod'
 import { OPENAPI_SPEC_FILES } from '../apps/docs/lib/openapi-specs'
+import { unpublishedProjectFileDocumentation } from '../apps/sim/lib/api/contracts/v2/openapi/unpublished-project-files'
 
 const ROOT = path.resolve(import.meta.dir, '..')
 const DOCS_DIR = path.join(ROOT, 'apps/docs')
@@ -66,6 +67,12 @@ const SPEC_FILES = OPENAPI_SPEC_FILES
  * transfer is published on `transfer.url` in `contracts/v2/uploads.ts`.
  */
 const UNDOCUMENTED_V2_ROUTES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(
+    unpublishedProjectFileDocumentation.routes.map(({ contract }) => [
+      `${contract.method} ${contract.path.replace(/\[([^\]]+)\]/g, '{$1}')}`,
+      unpublishedProjectFileDocumentation.reason,
+    ])
+  ),
   'POST /api/v2/chat':
     'Conversational surface behind `sim chat`. The contract describes the JSON answer, but the CLI consumes the same endpoint as an NDJSON progress stream negotiated by Accept header — a protocol `checkV2Conventions` cannot describe as a published operation. Deliberately unpublished while the surface is CLI-only; document it when the JSON shape is committed to as public API.',
   'PUT /api/v2/uploads/{uploadId}':
@@ -639,6 +646,9 @@ function collectOperations(specFile: string, spec: Json): Operation[] {
   return ops
 }
 
+/** The status a conditional read answers when the caller already holds the current entity. */
+const NOT_MODIFIED = '304'
+
 function isSuccessStatus(code: string): boolean {
   const status = Number(code)
   return Number.isInteger(status) && status >= 200 && status < 400
@@ -782,8 +792,14 @@ function checkSuccessStatuses(operation: Operation, contract: ContractLike): voi
         ? [configured]
         : [...configured]
   ).sort((a, b) => a - b)
-  const documented = Object.keys((op.responses as Json) ?? {})
-    .filter(isSuccessStatus)
+  const responses = (op.responses as Json) ?? {}
+  // A conditional read's 304 answers outside the contract, which declares only the statuses a
+  // route sends a body (or redirect) with; it must stay bodiless.
+  if ((responses[NOT_MODIFIED] as Json | undefined)?.content) {
+    fail(specFile, `${label}: a 304 response cannot document a body`)
+  }
+  const documented = Object.keys(responses)
+    .filter((status) => isSuccessStatus(status) && status !== NOT_MODIFIED)
     .map(Number)
     .sort((a, b) => a - b)
 

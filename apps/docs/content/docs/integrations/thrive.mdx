@@ -1,25 +1,21 @@
 ---
 title: Thrive
 description: Manage users, audiences, learning and CPD on Thrive
+integration:
+  type: "thrive_v2"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="thrive"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Thrive Learning](https://thrivelearning.com/) in Sim to manage learners, audiences, assignments, enrolments, and completion records. Workflows can look up users by ID or ref, manage audience members and managers, and retrieve content and activity data.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Thrive Learning into the workflow. Manage user lifecycle, audiences and their members and managers, content assignments and enrolments, learning completions, content and activity records, CPD, tags, and skills.
-
-
+Manage user lifecycle, audiences and their members and managers, content assignments and enrolments, learning completions, content and activity records, CPD, tags, and skills.
 
 ## Actions
 
@@ -27,13 +23,12 @@ Integrate Thrive Learning into the workflow. Manage user lifecycle, audiences an
 
 Create a new user in Thrive.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `ref` | string | Yes | Your organisation's unique identifier for this individual |
 | `firstName` | string | Yes | The given name of the individual |
 | `lastName` | string | Yes | The family name of the individual |
@@ -75,17 +70,18 @@ Create a new user in Thrive.
 |   ↳ `domain` | string | Domain this individual is associated with |
 |   ↳ `additionalFields` | json | Custom field values for this user |
 
+</ReferenceDetails>
+
 ### Thrive Update User
 
 Update an existing user in Thrive by ref. Only the fields provided are changed.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `ref` | string | Yes | The user ref to update |
 | `firstName` | string | No | The given name of the individual |
 | `lastName` | string | No | The family name of the individual |
@@ -127,17 +123,18 @@ Update an existing user in Thrive by ref. Only the fields provided are changed.
 |   ↳ `domain` | string | Domain this individual is associated with |
 |   ↳ `additionalFields` | json | Custom field values for this user |
 
+</ReferenceDetails>
+
 ### Thrive Delete User
 
 Permanently delete (obfuscate) a user in Thrive by ref while retaining training history.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `ref` | string | Yes | The user ref to delete |
 
 #### Output
@@ -146,17 +143,18 @@ Permanently delete (obfuscate) a user in Thrive by ref while retaining training 
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the user was deleted |
 
+</ReferenceDetails>
+
 ### Thrive Suspend User
 
 Suspend a user in Thrive by ref, marking the account inactive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `ref` | string | Yes | The user ref to suspend |
 | `endDate` | string | No | The date this individual left your organisation \(ISO 8601\) |
 
@@ -185,17 +183,18 @@ Suspend a user in Thrive by ref, marking the account inactive.
 |   ↳ `domain` | string | Domain this individual is associated with |
 |   ↳ `additionalFields` | json | Custom field values for this user |
 
+</ReferenceDetails>
+
 ### Thrive Search Users
 
 Search users in Thrive and return basic user information with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 100\) |
 | `updatedSince` | string | No | Return only users updated on or after this date/time \(ISO 8601\) |
@@ -254,17 +253,18 @@ Search users in Thrive and return basic user information with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Get User by ID
 
 Get a single user in Thrive by their ID and return basic user information.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `id` | string | Yes | The user ID |
 
 #### Output
@@ -313,17 +313,18 @@ Get a single user in Thrive by their ID and return basic user information.
 |   ↳ `audiences` | array | Audience IDs the user belongs to |
 |   ↳ `singleSignOn` | boolean | Whether the user uses single sign-on |
 
+</ReferenceDetails>
+
 ### Thrive Get User by Ref
 
 Get a single user in Thrive by their ref and return basic user information.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `ref` | string | Yes | The user ref |
 
 #### Output
@@ -353,17 +354,18 @@ Get a single user in Thrive by their ref and return basic user information.
 |   ↳ `additionalFields` | json | Custom field values |
 |   ↳ `languageCode` | string | The user's language code |
 
+</ReferenceDetails>
+
 ### Thrive List Audiences
 
 List audiences and structures in Thrive with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `apiControlled` | boolean | No | Filter to only return audiences which are / are not API controlled |
 | `updatedSince` | string | No | Return only audiences updated on or after this date/time \(ISO 8601\) |
 | `page` | number | No | Page number for pagination \(default 1\) |
@@ -392,17 +394,18 @@ List audiences and structures in Thrive with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Create Audience
 
 Create a new audience or structure in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `name` | string | No | The name of the audience \(max 100 characters\) |
 | `reference` | string | No | The external reference for the audience \(max 100 characters\) |
 | `parentId` | string | No | The id or reference of the parent audience/structure; leave blank for a parent audience/structure |
@@ -426,17 +429,18 @@ Create a new audience or structure in Thrive.
 |   ↳ `createdAt` | string | Creation timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Get Audience
 
 Get a single audience or structure in Thrive by id or reference.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 
 #### Output
@@ -457,17 +461,18 @@ Get a single audience or structure in Thrive by id or reference.
 |   ↳ `createdAt` | string | Creation timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Update Audience
 
 Update an audience in Thrive, optionally moving it to a new parent.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `name` | string | No | The name of the audience \(max 100 characters\) |
 | `reference` | string | No | The external reference for the audience \(max 100 characters\) |
@@ -491,17 +496,18 @@ Update an audience in Thrive, optionally moving it to a new parent.
 |   ↳ `createdAt` | string | Creation timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Delete Audience
 
 Delete an audience in Thrive (only if it has no child audiences).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 
 #### Output
@@ -510,17 +516,18 @@ Delete an audience in Thrive (only if it has no child audiences).
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the audience was deleted |
 
+</ReferenceDetails>
+
 ### Thrive List Audience Members
 
 List the members of a Thrive audience with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 100\) |
@@ -539,17 +546,18 @@ List the members of a Thrive audience with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Add Audience Members
 
 Add members to a Thrive audience by email, ref, or id.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `users` | string | Yes | JSON array of user emails/refs/ids to add \(1-100\). Example: \["user@example.com"\] |
 
@@ -568,17 +576,18 @@ Add members to a Thrive audience by email, ref, or id.
 |       ↳ `reason` | string | The reason for the failure |
 |       ↳ `reference` | string | The entity reference |
 
+</ReferenceDetails>
+
 ### Thrive Replace Audience Members
 
 Replace a Thrive audience's entire members list with the given users (does not support an empty array).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `users` | string | Yes | JSON array of user emails/refs/ids that replaces the whole members list \(1-100, no empty array\). Example: \["user@example.com"\] |
 
@@ -597,17 +606,18 @@ Replace a Thrive audience's entire members list with the given users (does not s
 |       ↳ `reason` | string | The reason for the failure |
 |       ↳ `reference` | string | The entity reference |
 
+</ReferenceDetails>
+
 ### Thrive Remove Audience Member
 
 Remove a single member from a Thrive audience.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `userRef` | string | Yes | The user email, ref, or id to remove |
 
@@ -617,17 +627,18 @@ Remove a single member from a Thrive audience.
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the audience member was removed |
 
+</ReferenceDetails>
+
 ### Thrive List Audience Managers
 
 List the managers of a Thrive audience.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 
 #### Output
@@ -643,17 +654,18 @@ List the managers of a Thrive audience.
 |     ↳ `peopleManager` | json | People manager permissions |
 |     ↳ `administrator` | json | Administrator permissions \(structures only\) |
 
+</ReferenceDetails>
+
 ### Thrive Add Audience Managers
 
 Add managers to a Thrive audience with their permissions.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `managers` | string | Yes | JSON array of manager objects \(1-100\). Each: \{"reference":"user@example.com","permissions":\{"audienceManager":\{"manageContent":true,"assignments":true\},"peopleManager":\{"canViewLearnPage":true,"insights":false,"manage":false\},"administrator":\{"canAddAudienceManagers":false\}\}\} |
 
@@ -672,17 +684,18 @@ Add managers to a Thrive audience with their permissions.
 |       ↳ `reason` | string | The reason for the failure |
 |       ↳ `reference` | string | The entity reference |
 
+</ReferenceDetails>
+
 ### Thrive Replace Audience Managers
 
 Replace a Thrive audience's entire manager list with the given managers (does not support an empty array).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `managers` | string | Yes | JSON array of manager objects that replaces the whole manager list \(1-100, no empty array\). Each: \{"reference":"user@example.com","permissions":\{"audienceManager":\{"manageContent":true,"assignments":true\},"peopleManager":\{"canViewLearnPage":true,"insights":false,"manage":false\},"administrator":\{"canAddAudienceManagers":false\}\}\} |
 
@@ -701,17 +714,18 @@ Replace a Thrive audience's entire manager list with the given managers (does no
 |       ↳ `reason` | string | The reason for the failure |
 |       ↳ `reference` | string | The entity reference |
 
+</ReferenceDetails>
+
 ### Thrive Remove Audience Manager
 
 Remove a single manager from a Thrive audience.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience id or audience reference |
 | `userId` | string | Yes | The user email, ref, or id to remove as a manager |
 
@@ -721,17 +735,18 @@ Remove a single manager from a Thrive audience.
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the audience manager was removed |
 
+</ReferenceDetails>
+
 ### Thrive List Assignments
 
 List compliance assignments in Thrive, optionally filtered by audience.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | No | Filter by audience ID or audience reference |
 | `updatedSince` | string | No | Return only items updated on or after this date/time \(ISO 8601\) |
 | `page` | number | No | Page number for pagination \(default 1\) |
@@ -755,17 +770,18 @@ List compliance assignments in Thrive, optionally filtered by audience.
 |   ↳ `deletedAt` | string | Deletion timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Create Assignment
 
 Create a compliance assignment in Thrive for an audience and content item.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceId` | string | Yes | The audience ID |
 | `contentId` | string | Yes | The content ID for the primary content |
 | `alternativeContentIds` | string | No | JSON array of content IDs that can also complete the assignment |
@@ -791,17 +807,18 @@ Create a compliance assignment in Thrive for an audience and content item.
 |   ↳ `deletedAt` | string | Deletion timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Get Assignment
 
 Get a single compliance assignment in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `assignmentId` | string | Yes | The assignment ID |
 
 #### Output
@@ -822,17 +839,18 @@ Get a single compliance assignment in Thrive by its ID.
 |   ↳ `deletedAt` | string | Deletion timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Update Assignment
 
 Update a compliance assignment in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `assignmentId` | string | Yes | The assignment ID |
 | `audienceId` | string | Yes | The audience ID |
 | `contentId` | string | No | The content ID for the primary content |
@@ -858,17 +876,18 @@ Update a compliance assignment in Thrive.
 |   ↳ `deletedAt` | string | Deletion timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Delete Assignment
 
 Delete a compliance assignment in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `assignmentId` | string | Yes | The assignment ID |
 | `audienceId` | string | Yes | The audience ID |
 
@@ -878,17 +897,18 @@ Delete a compliance assignment in Thrive.
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the assignment was deleted |
 
+</ReferenceDetails>
+
 ### Thrive List Enrolments
 
 List enrolments for a compliance assignment in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `assignmentId` | string | Yes | The assignment ID |
 | `updatedAtFrom` | string | No | Start date to filter enrolments from \(ISO 8601\) |
 | `updatedAtTo` | string | No | Date to filter enrolments up to \(ISO 8601\). Requires updatedAtFrom. |
@@ -919,17 +939,18 @@ List enrolments for a compliance assignment in Thrive.
 |     ↳ `updatedAt` | string | Date the event was last modified |
 |   ↳ `updatedAt` | string | Date the enrolment was last updated |
 
+</ReferenceDetails>
+
 ### Thrive Get Enrolment
 
 Get a single enrolment for a compliance assignment in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `assignmentId` | string | Yes | The assignment ID |
 | `enrolmentId` | string | Yes | The enrolment ID |
 
@@ -956,17 +977,18 @@ Get a single enrolment for a compliance assignment in Thrive.
 |     ↳ `updatedAt` | string | Date the event was last modified |
 |   ↳ `updatedAt` | string | Date the enrolment was last updated |
 
+</ReferenceDetails>
+
 ### Thrive List Completions
 
 List learning completion records in Thrive, optionally filtered by user or content.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `contentId` | string | No | Filter by content |
 | `isRPL` | boolean | No | Filter by completions imported via Recognition of Prior Learning \(RPL\) |
 | `userId` | string | No | Filter by user |
@@ -991,17 +1013,18 @@ List learning completion records in Thrive, optionally filtered by user or conte
 |   ↳ `completedAt` | string | Timestamp when the completion occurred \(ISO 8601\) |
 |   ↳ `activeUntil` | string | Timestamp the completion is valid until \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Get Completion
 
 Get a single learning completion record in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `id` | string | Yes | The completion ID |
 
 #### Output
@@ -1020,17 +1043,18 @@ Get a single learning completion record in Thrive by its ID.
 |   ↳ `completedAt` | string | Timestamp when the completion occurred \(ISO 8601\) |
 |   ↳ `activeUntil` | string | Timestamp the completion is valid until \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Create Completion
 
 Record a learning completion in Thrive for a user and content item.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `userId` | string | Yes | The user ID |
 | `contentId` | string | Yes | The content ID for the content completed |
 | `completedAt` | string | Yes | ISO8601 timestamp when the completion occurred |
@@ -1041,17 +1065,18 @@ Record a learning completion in Thrive for a user and content item.
 | --------- | ---- | ----------- |
 | `statementId` | string | The completion statement ID |
 
+</ReferenceDetails>
+
 ### Thrive Get Content
 
 Get a single content record in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `id` | string | Yes | Unique identifier of the content item |
 
 #### Output
@@ -1078,17 +1103,18 @@ Get a single content record in Thrive by its ID.
 |       ↳ `type` | string | Kind of actor \(e.g. user or system\) |
 |       ↳ `value` | string | Identifier or value of the actor |
 
+</ReferenceDetails>
+
 ### Thrive Query Content
 
 Query content records in Thrive with pagination and filtering options.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 20\) |
 | `types` | string | No | Comma-separated content types \(article, assessment, broadcast, cmi5, elearning, event, file, pathway, question, quiz, scorm, url, video, mixed\). If both set, omitTypes is ignored. |
@@ -1124,17 +1150,18 @@ Query content records in Thrive with pagination and filtering options.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Get Activity
 
 Get a single activity record in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `id` | string | Yes | Unique identifier of the activity |
 
 #### Output
@@ -1152,17 +1179,18 @@ Get a single activity record in Thrive by its ID.
 |   ↳ `data` | json | Unstructured activity data; shape varies by type |
 |   ↳ `with` | json | Additional context information |
 
+</ReferenceDetails>
+
 ### Thrive Query Activities
 
 Query activity records in Thrive with pagination and filtering options.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 20\) |
 | `actions` | string | No | comma-separated activity types e.g. viewed,completed |
@@ -1192,17 +1220,18 @@ Query activity records in Thrive with pagination and filtering options.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Get CPD Category
 
 Get a single CPD category in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `categoryId` | string | Yes | The CPD category ID |
 
 #### Output
@@ -1213,17 +1242,18 @@ Get a single CPD category in Thrive by its ID.
 |   ↳ `categoryId` | string | Unique ID for this category record |
 |   ↳ `name` | string | Name of the category of CPD activity |
 
+</ReferenceDetails>
+
 ### Thrive Query CPD Categories
 
 Query CPD categories in Thrive and return results with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 100\) |
 | `updatedSince` | string | No | Return only items updated on or after this date/time \(ISO 8601\) |
@@ -1241,17 +1271,18 @@ Query CPD categories in Thrive and return results with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Get CPD Entry
 
 Get a single CPD log entry in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `logEntryId` | string | Yes | The CPD log entry ID |
 
 #### Output
@@ -1272,17 +1303,18 @@ Get a single CPD log entry in Thrive by its ID.
 |   ↳ `description` | string | Summary or reflective statement |
 |   ↳ `isVerified` | boolean | Whether the activity was generated from verified system activity |
 
+</ReferenceDetails>
+
 ### Thrive Query CPD Entries
 
 Query CPD log entries in Thrive and return results with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 100\) |
 | `entryDateFrom` | string | No | Filter entries after this date \(format YYYY-MM-DD hh:mm:ss\) |
@@ -1311,17 +1343,18 @@ Query CPD log entries in Thrive and return results with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Get CPD Requirement
 
 Get a single CPD requirement summary in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `audienceRequirementId` | string | Yes | The CPD requirement ID |
 
 #### Output
@@ -1335,17 +1368,18 @@ Get a single CPD requirement summary in Thrive by its ID.
 |   ↳ `createdAt` | string | Creation timestamp \(ISO 8601\) |
 |   ↳ `updatedAt` | string | Last-update timestamp \(ISO 8601\) |
 
+</ReferenceDetails>
+
 ### Thrive Query CPD Requirements
 
 Query CPD requirement summaries in Thrive and return results with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 100\) |
 | `updatedSince` | string | No | Return only items updated on or after this date/time \(ISO 8601\) |
@@ -1366,17 +1400,18 @@ Query CPD requirement summaries in Thrive and return results with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Query CPD User Summaries
 
 Query CPD user log summaries in Thrive and return results with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `entryDateFrom` | string | Yes | Filter entries after this date \(format YYYY-MM-DDThh:mm:ss\) |
 | `entryDateTo` | string | Yes | Filter entries before this date \(format YYYY-MM-DDThh:mm:ss\) |
 | `userIds` | string | No | Comma-separated user IDs to filter by |
@@ -1396,17 +1431,18 @@ Query CPD user log summaries in Thrive and return results with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive List Tags
 
 List tags in Thrive and return tag information with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `page` | number | No | Page number for pagination \(default 1\) |
 | `perPage` | number | No | Number of results per page \(1-1000, default 100\) |
 | `updatedSince` | string | No | Return only tags updated on or after this date/time \(ISO 8601\) |
@@ -1428,17 +1464,18 @@ List tags in Thrive and return tag information with pagination.
 |   ↳ `page` | number | Current page number |
 |   ↳ `perPage` | number | Number of results per page |
 
+</ReferenceDetails>
+
 ### Thrive Get Tag
 
 Get a single tag in Thrive by its ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `tagId` | string | Yes | The tag ID |
 
 #### Output
@@ -1453,17 +1490,18 @@ Get a single tag in Thrive by its ID.
 |   ↳ `interests` | array | IDs of users interested in this tag |
 |   ↳ `skills` | array | IDs of users skilled in this tag |
 
+</ReferenceDetails>
+
 ### Thrive Add User Tags
 
 Add one or more tags to a learner in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `userId` | string | Yes | The learner ID |
 | `tags` | string | Yes | JSON array of tag names to add \(1-100\). Example: \["leadership"\] |
 
@@ -1474,17 +1512,18 @@ Add one or more tags to a learner in Thrive.
 | `status` | number | The HTTP status code of the operation |
 | `message` | string | A human-readable result message |
 
+</ReferenceDetails>
+
 ### Thrive Remove User Tags
 
 Remove one or more tags from a learner in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `userId` | string | Yes | The learner ID |
 | `tags` | string | Yes | JSON array of tag names to remove \(1-100\). Example: \["leadership"\] |
 
@@ -1495,17 +1534,18 @@ Remove one or more tags from a learner in Thrive.
 | `status` | number | The HTTP status code of the operation |
 | `message` | string | A human-readable result message |
 
+</ReferenceDetails>
+
 ### Thrive Update User Skills
 
 Update skills and levels for a learner in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 | `userId` | string | Yes | The learner ID |
 | `skills` | string | Yes | JSON array of skill objects \(1-100\). Each: \{"tagName":"leadership","level":1,"targetLevel":3\}. level/targetLevel optional \(min -1\). |
 
@@ -1516,17 +1556,18 @@ Update skills and levels for a learner in Thrive.
 | `status` | number | The HTTP status code of the operation |
 | `message` | string | A human-readable result message |
 
+</ReferenceDetails>
+
 ### Thrive Get Skill Levels
 
 Get the available skill levels configured in Thrive.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `tenantId` | string | Yes | Thrive Tenant ID \(used as the Basic auth username\) |
-| `apiKey` | string | Yes | Thrive API key \(used as the Basic auth password\) |
-| `host` | string | No | Region-specific API host |
 
 #### Output
 
@@ -1536,5 +1577,7 @@ Get the available skill levels configured in Thrive.
 |   ↳ `name` | string | The name of the skill level |
 |   ↳ `isEnabled` | boolean | Whether the skill level is enabled |
 |   ↳ `value` | number | The numeric value of the skill level |
+
+</ReferenceDetails>
 
 

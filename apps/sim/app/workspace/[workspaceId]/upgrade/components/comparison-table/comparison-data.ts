@@ -94,6 +94,10 @@ export const COMPARISON_SECTIONS: ComparisonSection[] = [
           'Custom',
         ],
       },
+      {
+        label: 'Sim-hosted models & tools',
+        values: [false, true, true, true],
+      },
     ],
   },
   {
@@ -178,6 +182,10 @@ export const COMPARISON_SECTIONS: ComparisonSection[] = [
     title: 'Features',
     rows: [
       {
+        label: 'Chat with Sim',
+        values: [false, true, true, true],
+      },
+      {
         label: 'Sim Mailer (Inbox)',
         values: [false, false, true, true],
       },
@@ -206,7 +214,7 @@ export const COMPARISON_SECTIONS: ComparisonSection[] = [
         values: [false, false, false, true],
       },
       {
-        label: 'Self Hosting',
+        label: 'Self-Hosted Enterprise Features',
         values: [false, false, false, true],
       },
       {

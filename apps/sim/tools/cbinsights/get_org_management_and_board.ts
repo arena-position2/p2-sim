@@ -1,5 +1,6 @@
 import type { CbInsightsOrgParams } from '@/tools/cbinsights/types'
 import { createInternalToolOperationInput } from '@/tools/operation-input'
+import { CBINSIGHTS_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { InternalToolConfig, ToolResponse } from '@/tools/types'
 
 export interface CbInsightsOrgManagementParams extends CbInsightsOrgParams {
@@ -15,6 +16,7 @@ export const cbinsightsGetOrgManagementAndBoardTool: InternalToolConfig<
   description:
     "Retrieve an organization's leadership team and board members with their education, work history, and board seats, plus the Management factor of its Mosaic Score.",
   version: '1.0.0',
+  oauth: CBINSIGHTS_CREDENTIAL_OAUTH,
 
   params: {
     clientId: {
@@ -34,7 +36,7 @@ export const cbinsightsGetOrgManagementAndBoardTool: InternalToolConfig<
       required: true,
       visibility: 'user-or-llm',
       description:
-        'CB Insights organization ID. Resolve a name or website to one with Look Up Organizations, which never charges credits.',
+        'CB Insights organization ID. Resolve a name or website to one with Look Up Organizations, before requesting company data; confirm current credit terms with CB Insights.',
     },
     titleIds: {
       type: 'json',

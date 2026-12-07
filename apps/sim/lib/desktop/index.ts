@@ -159,6 +159,8 @@ export interface DesktopChatCapabilities {
     localReadClaims?: true
     browser?: true
     terminal?: true
+    computerUse?: true
+    computerUseAppCommands?: true
     browserSessions?: BrowserKnownSession[]
     terminals?: DesktopTerminalHint[]
     /** The desktop's background executor, offered to run this turn's desktop tools. */
@@ -183,6 +185,13 @@ export async function getDesktopChatCapabilities(
   const localFilesystem = hasLocalFilesystem()
   const browser = isBrowserAgentEnabled()
   const terminal = isTerminalEnabled()
+  // Device state only; the server decides whether the chat's permission group allows it.
+  const computerUse = bridge?.computerUse
+    ? await bridge.computerUse
+        .getStatus()
+        .then((status) => status.supported && status.enabled)
+        .catch(() => false)
+    : false
   // Sent every request so the agent knows what is already running without
   // spending a tool call to ask — and, more importantly, so it notices a
   // terminal that is occupied instead of launching a second copy into it.
@@ -221,7 +230,7 @@ export async function getDesktopChatCapabilities(
     ? await bridge.desktopExecutor.getDevice().catch(() => null)
     : null
   return {
-    ...(localFiles || localFilesystem || browser || terminal
+    ...(localFiles || localFilesystem || browser || terminal || computerUse
       ? {
           desktopCapabilities: {
             ...(localFiles ? { localFiles: true as const } : {}),
@@ -229,6 +238,10 @@ export async function getDesktopChatCapabilities(
             ...(localFilesystem ? { localFilesystem: true as const } : {}),
             ...(browser ? { browser: true as const } : {}),
             ...(terminal ? { terminal: true as const } : {}),
+            ...(computerUse ? { computerUse: true as const } : {}),
+            ...(computerUse && bridge?.computerUse?.appCommands === true
+              ? { computerUseAppCommands: true as const }
+              : {}),
             ...(terminals.length > 0 ? { terminals } : {}),
             ...(browserSessions.length > 0 ? { browserSessions } : {}),
             ...(executorDevice

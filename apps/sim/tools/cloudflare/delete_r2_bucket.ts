@@ -3,7 +3,9 @@ import type {
   CloudflareDeleteR2BucketResponse,
 } from '@/tools/cloudflare/types'
 import { cloudflareErrorMessage, cloudflareHeaders } from '@/tools/cloudflare/utils'
+import { CLOUDFLARE_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const deleteR2BucketTool: ToolConfig<
   CloudflareDeleteR2BucketParams,
@@ -14,6 +16,7 @@ export const deleteR2BucketTool: ToolConfig<
   description:
     'Permanently deletes an R2 object storage bucket. Cloudflare only deletes an empty bucket, and the deletion cannot be undone. Requires an API token with Account Workers R2 Storage Edit.',
   version: '1.0.0',
+  oauth: CLOUDFLARE_CREDENTIAL_OAUTH,
 
   params: {
     accountId: {
@@ -44,7 +47,7 @@ export const deleteR2BucketTool: ToolConfig<
 
   request: {
     url: (params) =>
-      `https://api.cloudflare.com/client/v4/accounts/${params.accountId.trim()}/r2/buckets/${encodeURIComponent(params.bucketName)}`,
+      `https://api.cloudflare.com/client/v4/accounts/${safeUrlPathSegment(params.accountId, 'accountId')}/r2/buckets/${safeUrlPathSegment(params.bucketName, 'bucketName')}`,
     method: 'DELETE',
     headers: (params) => {
       const headers = cloudflareHeaders(params.apiKey)
@@ -56,7 +59,7 @@ export const deleteR2BucketTool: ToolConfig<
   transformResponse: async (response: Response, params) => {
     const data = await response.json()
 
-    if (!data.success) {
+    if (!response.ok || data.success !== true) {
       return {
         success: false,
         output: { name: '' },

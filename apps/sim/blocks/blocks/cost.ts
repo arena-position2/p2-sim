@@ -1,9 +1,5 @@
-import type { SVGProps } from 'react'
-import { createElement } from 'react'
-import { CircleDollarSign } from 'lucide-react'
+import { CostIcon } from '@/components/icons'
 import type { BlockConfig } from '@/blocks/types'
-
-const CostIcon = (props: SVGProps<SVGSVGElement>) => createElement(CircleDollarSign, props)
 
 const CURRENCY_OPTIONS = [
   { label: 'USD', id: 'USD' },

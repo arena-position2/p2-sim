@@ -1,4 +1,4 @@
-import { getPostHogAppBaseUrl } from '@/tools/posthog/utils'
+import { getPostHogAppBaseUrl, postHogPathSegment } from '@/tools/posthog/utils'
 import type { ToolConfig } from '@/tools/types'
 
 export interface PostHogGetOrganizationParams {
@@ -48,7 +48,7 @@ export const getOrganizationTool: ToolConfig<
   id: 'posthog_get_organization',
   name: 'PostHog Get Organization',
   description:
-    'Get detailed information about a specific organization by ID. Returns comprehensive organization settings, features, usage, and team information.',
+    'Get a PostHog organization by ID, including its settings, features, usage, and teams.',
   version: '1.0.0',
   errorExtractor: 'posthog-errors',
 
@@ -83,7 +83,7 @@ export const getOrganizationTool: ToolConfig<
   request: {
     url: (params) => {
       const baseUrl = getPostHogAppBaseUrl(params.region, params.host)
-      return `${baseUrl}/api/organizations/${params.organizationId}/`
+      return `${baseUrl}/api/organizations/${postHogPathSegment(params.organizationId, 'organizationId')}/`
     },
     method: 'GET',
     headers: (params) => ({
