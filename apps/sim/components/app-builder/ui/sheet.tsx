@@ -7,8 +7,7 @@ import { X } from 'lucide-react'
 
 export const Sheet = DialogPrimitive.Root
 
-interface SheetContentProps
-  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   side?: 'left' | 'right'
 }
 
@@ -47,7 +46,11 @@ export const SheetTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
 >(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title ref={ref} className={cn('font-semibold text-base', className)} {...props} />
+  <DialogPrimitive.Title
+    ref={ref}
+    className={cn('font-semibold text-base', className)}
+    {...props}
+  />
 ))
 SheetTitle.displayName = 'SheetTitle'
 

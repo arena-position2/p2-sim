@@ -1,4 +1,4 @@
-import * as React from 'react'
+import type * as React from 'react'
 import { cn } from '@sim/emcn'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
@@ -19,7 +19,7 @@ export function PaginationPrevious({ className, ...props }: React.ComponentProps
     <a
       aria-label='Previous page'
       className={cn(
-        'inline-flex h-8 items-center gap-1 rounded-full border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] px-3 text-xs font-medium hover:bg-[var(--aurora-glass3)] aria-disabled:pointer-events-none aria-disabled:opacity-40',
+        'inline-flex h-8 items-center gap-1 rounded-full border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] px-3 font-medium text-xs hover:bg-[var(--aurora-glass3)] aria-disabled:pointer-events-none aria-disabled:opacity-40',
         className
       )}
       {...props}
@@ -35,7 +35,7 @@ export function PaginationNext({ className, ...props }: React.ComponentPropsWith
     <a
       aria-label='Next page'
       className={cn(
-        'inline-flex h-8 items-center gap-1 rounded-full border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] px-3 text-xs font-medium hover:bg-[var(--aurora-glass3)] aria-disabled:pointer-events-none aria-disabled:opacity-40',
+        'inline-flex h-8 items-center gap-1 rounded-full border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] px-3 font-medium text-xs hover:bg-[var(--aurora-glass3)] aria-disabled:pointer-events-none aria-disabled:opacity-40',
         className
       )}
       {...props}

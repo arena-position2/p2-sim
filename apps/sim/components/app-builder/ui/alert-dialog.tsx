@@ -16,7 +16,7 @@ export const AlertDialogContent = React.forwardRef<
       ref={ref}
       role='alertdialog'
       className={cn(
-        'fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border p-6 shadow-xl',
+        '-translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md gap-4 rounded-2xl border p-6 shadow-xl',
         className
       )}
       {...props}
@@ -37,7 +37,11 @@ export const AlertDialogTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
 >(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title ref={ref} className={cn('font-semibold text-base', className)} {...props} />
+  <DialogPrimitive.Title
+    ref={ref}
+    className={cn('font-semibold text-base', className)}
+    {...props}
+  />
 ))
 AlertDialogTitle.displayName = 'AlertDialogTitle'
 
@@ -61,6 +65,11 @@ export const AlertDialogAction = React.forwardRef<
   HTMLButtonElement,
   React.ButtonHTMLAttributes<HTMLButtonElement>
 >(({ className, ...props }, ref) => (
-  <button ref={ref} type='button' className={cn('cursor-pointer rounded-full px-4 py-2 text-sm font-semibold', className)} {...props} />
+  <button
+    ref={ref}
+    type='button'
+    className={cn('cursor-pointer rounded-full px-4 py-2 font-semibold text-sm', className)}
+    {...props}
+  />
 ))
 AlertDialogAction.displayName = 'AlertDialogAction'

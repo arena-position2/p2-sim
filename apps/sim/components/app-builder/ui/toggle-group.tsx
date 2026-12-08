@@ -16,7 +16,13 @@ interface ToggleGroupProps extends React.HTMLAttributes<HTMLDivElement> {
   onValueChange?: (value: string) => void
 }
 
-export function ToggleGroup({ value = '', onValueChange, className, children, ...props }: ToggleGroupProps) {
+export function ToggleGroup({
+  value = '',
+  onValueChange,
+  className,
+  children,
+  ...props
+}: ToggleGroupProps) {
   return (
     <ToggleGroupContext.Provider value={{ value, onSelect: (next) => onValueChange?.(next) }}>
       <div role='group' className={cn('inline-flex items-center', className)} {...props}>

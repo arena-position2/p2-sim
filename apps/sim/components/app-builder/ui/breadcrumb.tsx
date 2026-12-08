@@ -1,4 +1,4 @@
-import * as React from 'react'
+import type * as React from 'react'
 import { cn } from '@sim/emcn'
 import { ChevronRight } from 'lucide-react'
 
@@ -15,7 +15,9 @@ export function BreadcrumbItem({ className, ...props }: React.ComponentPropsWith
 }
 
 export function BreadcrumbLink({ className, ...props }: React.ComponentPropsWithoutRef<'a'>) {
-  return <a className={cn('transition-colors hover:text-[var(--aurora-text)]', className)} {...props} />
+  return (
+    <a className={cn('transition-colors hover:text-[var(--aurora-text)]', className)} {...props} />
+  )
 }
 
 export function BreadcrumbPage({ className, ...props }: React.ComponentPropsWithoutRef<'span'>) {
