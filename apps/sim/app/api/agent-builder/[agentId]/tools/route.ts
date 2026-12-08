@@ -92,7 +92,7 @@ function inspectBlockForTool(params: {
   )
 
   if (oauthSubBlock || config.authMode === 'oauth') {
-    const providerId = oauthSubBlock?.serviceId ?? oauthSubBlock?.provider ?? blockType
+    const providerId = oauthSubBlock?.serviceId ?? blockType
     const credentialVal = subBlockValues.credential ?? subBlockValues.oauthCredential
     const connected =
       connectedProviders.has(providerId) ||
@@ -358,12 +358,13 @@ export const GET = withRouteHandler(
             const nestedTools = block.subBlocks?.tools?.value
             if (Array.isArray(nestedTools)) {
               for (let idx = 0; idx < nestedTools.length; idx++) {
-                const item = nestedTools[idx] as Record<string, unknown> | null
-                if (!item || typeof item !== 'object') continue
+                const raw = nestedTools[idx]
+                if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+                const item = raw as Record<string, unknown>
                 const nestedType = typeof item.type === 'string' ? item.type : null
                 if (!nestedType || seen.has(nestedType)) continue
                 const nestedParams =
-                  item.params && typeof item.params === 'object'
+                  item.params && typeof item.params === 'object' && !Array.isArray(item.params)
                     ? (item.params as Record<string, unknown>)
                     : {}
                 const extracted = inspectBlockForTool({

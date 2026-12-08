@@ -365,7 +365,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const handleContinue = async () => {
     if (currentStep === 1) {
       try {
-        let savedAgent: { id: string; conversationId: string | null }
+        let savedConversationId: string | null
         if (activeAgentId) {
           const updated = await updateAgentBuilder.mutateAsync({
             agentId: activeAgentId,
@@ -375,7 +375,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               goals: agentGoal.trim(),
             },
           })
-          savedAgent = updated.agent
+          savedConversationId = updated.agent.conversationId ?? null
         } else {
           const created = await createAgentBuilder.mutateAsync({
             workspaceId,
@@ -383,10 +383,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             goals: agentGoal.trim(),
           })
           setActiveAgentId(created.agent.id)
-          savedAgent = created.agent
+          savedConversationId = created.agent.conversationId ?? null
         }
 
-        if (!savedAgent.conversationId) {
+        if (!savedConversationId) {
           setShouldStartChat(true)
         }
 

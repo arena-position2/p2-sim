@@ -23,8 +23,7 @@ interface DeployResultSummary {
   apiKeyName: string
   curlCommand: string
   executeStatus: number
-  executeResponse: string
-  filePath: string
+  responseBody: string
 }
 
 interface UiStepProps {
@@ -107,7 +106,7 @@ export function UiStep({
           '',
           `Sample Response (HTTP ${deployResult.executeStatus}):`,
           '```json',
-          deployResult.executeResponse,
+          deployResult.responseBody,
           '```',
         ].join('\n')
       )

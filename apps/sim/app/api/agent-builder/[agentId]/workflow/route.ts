@@ -273,9 +273,9 @@ export const POST = withRouteHandler(
               if (event.type === 'thinking_delta' && event.content) {
                 thinking += event.content
                 send({ type: 'thinking', content: event.content })
-              } else if (event.type === 'tool_start') {
+              } else if (event.type === 'tool_call_start') {
                 send({ type: 'step', label: formatToolStep(event.toolName) })
-              } else if (event.type === 'text' && event.content) {
+              } else if (event.type === 'text_delta' && event.content) {
                 summary += event.content
                 send({ type: 'text', content: event.content })
               } else if (event.type === 'patch_proposed' && event.patchId) {
@@ -371,7 +371,7 @@ export const POST = withRouteHandler(
         userPermission,
         catalogId,
       })) {
-        if (event.type === 'text' && event.content) {
+        if (event.type === 'text_delta' && event.content) {
           summary += event.content
         } else if (event.type === 'patch_proposed' && event.patchId) {
           proposedPatchIds.push(event.patchId)
