@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import {
   validateGoogleCloudLocation,
   validateGoogleCloudProject,
@@ -211,26 +212,28 @@ export interface LocalCopilotVertexClientOptions {
   priorityPayGo?: boolean
 }
 
-const VERTEX_PRIORITY_PAYGO_HTTP_OPTIONS = {
-  apiVersion: 'v1',
-  headers: {
-    'X-Vertex-AI-LLM-Request-Type': 'shared',
-    'X-Vertex-AI-LLM-Shared-Request-Type': 'priority',
-  },
+const VERTEX_PRIORITY_PAYGO_HEADERS = {
+  'X-Vertex-AI-LLM-Request-Type': 'shared',
+  'X-Vertex-AI-LLM-Shared-Request-Type': 'priority',
 } as const
 
 function buildVertexClient(
   slot: LocalCopilotVertexSlot,
   options?: LocalCopilotVertexClientOptions
 ): GoogleGenAI {
-  const httpOptions = options?.priorityPayGo ? VERTEX_PRIORITY_PAYGO_HTTP_OPTIONS : undefined
+  // Use fetch (not gaxios/axios) so google-auth-library never sees plain-object
+  // headers without `.has()` — that mismatch throws `config.headers.has is not a function`.
+  const httpOptions = {
+    fetch: outboundFetch,
+    ...(options?.priorityPayGo ? { headers: { ...VERTEX_PRIORITY_PAYGO_HEADERS } } : {}),
+  }
 
   if (slot.credentials) {
     return new GoogleGenAI({
       vertexai: true,
       project: slot.project,
       location: slot.location,
-      ...(httpOptions ? { httpOptions } : {}),
+      httpOptions,
       googleAuthOptions: {
         credentials: slot.credentials,
         scopes: [VERTEX_CLOUD_PLATFORM_SCOPE],
@@ -242,7 +245,7 @@ function buildVertexClient(
     vertexai: true,
     project: slot.project,
     location: slot.location,
-    ...(httpOptions ? { httpOptions } : {}),
+    httpOptions,
   })
 }
 

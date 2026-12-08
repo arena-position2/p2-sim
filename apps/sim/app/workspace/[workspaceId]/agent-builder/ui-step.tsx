@@ -11,6 +11,7 @@ import {
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, Loader } from '@sim/emcn'
 import { Sparkles } from '@sim/emcn/icons'
+import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import { asRecord, parseWorkflowCurls, splitCurlText } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
@@ -266,11 +267,8 @@ export function UiStep({
 
       <div className='min-h-0 flex-1 overflow-y-auto'>
         {isGenerating && !isUsableSpec(spec) ? (
-          <div className='flex h-full min-h-[320px] items-center justify-center gap-3 px-6'>
-            <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
-            <span className='text-[var(--text-primary)] text-small'>
-              Generating interactive UI from your PRD, API, and test docs...
-            </span>
+          <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
+            <ThinkingStatus variant='ui' isStreaming className='w-full max-w-md bg-[var(--bg)]' />
           </div>
         ) : isUsableSpec(spec) ? (
           <div

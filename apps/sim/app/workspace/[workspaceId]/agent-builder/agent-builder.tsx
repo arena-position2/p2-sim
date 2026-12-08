@@ -297,9 +297,14 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             setStreamingWorkflowThinking(fullThinking)
           } else if (event.type === 'step' && event.label) {
             const label = event.label
-            setStreamingWorkflowSteps((prev) =>
-              prev[prev.length - 1] === label ? prev : [...prev, label]
-            )
+            setStreamingWorkflowSteps((prev) => {
+              if (prev[prev.length - 1] === label) return prev
+              // Collapse repeats from tool loops (metadata/artifact calls fire many times).
+              if (prev.includes(label)) {
+                return [...prev.filter((step) => step !== label), label]
+              }
+              return [...prev, label]
+            })
           } else if (event.type === 'done' && event.workflowId) {
             setCreatedWorkflowResult({
               workflowId: event.workflowId,
@@ -331,7 +336,16 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const handleDeployAndTest = () => {
     if (!activeAgentId || deployAndTest.isPending) return
     setCurrentStep(4)
-    deployAndTest.mutate({ agentId: activeAgentId, workspaceId })
+    deployAndTest.mutate(
+      { agentId: activeAgentId, workspaceId },
+      {
+        onSuccess: (data) => {
+          if (data.executeStatus < 400) {
+            setCurrentStep(5)
+          }
+        },
+      }
+    )
   }
 
   const handleGenerateTestCases = () => {
@@ -477,7 +491,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       )}
 
       {currentStep === 2 && activeAgentId ? (
-        <div className='flex min-h-0 flex-1 overflow-hidden'>
+        <div className='flex min-h-0 w-full flex-1 overflow-hidden'>
           <main className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
             <ClarifyChat
               workspaceId={workspaceId}
@@ -495,7 +509,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             />
           </main>
           {showPrdPanel && (
-            <div className='w-[46%] min-w-[380px] max-w-[640px] shrink-0'>
+            <div className='flex h-full min-h-0 w-[46%] min-w-[380px] max-w-[720px] shrink-0 flex-col'>
               <PrdPreviewPanel
                 fileName={prdFileName}
                 prdPath={prdPath}
@@ -636,6 +650,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               <TestStep
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
+                isLoadingExisting={testCasesQuery.isLoading}
                 isGeneratingTestCases={generateTestCases.isPending}
                 testCasesError={generateTestCases.error?.message ?? null}
                 testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Loader } from '@sim/emcn'
 import { Check, Download, Sparkles } from '@sim/emcn/icons'
 
@@ -31,6 +31,7 @@ export interface AgentBuilderTestCasesResult {
 interface TestStepProps {
   agentName: string
   workflowId: string | null
+  isLoadingExisting?: boolean
   isGeneratingTestCases: boolean
   testCasesError: string | null
   testCasesResult: AgentBuilderTestCasesResult | null
@@ -41,6 +42,7 @@ interface TestStepProps {
 export function TestStep({
   agentName,
   workflowId,
+  isLoadingExisting = false,
   isGeneratingTestCases,
   testCasesError,
   testCasesResult,
@@ -48,6 +50,7 @@ export function TestStep({
   onGenerateUi,
 }: TestStepProps) {
   const [stageIndex, setStageIndex] = useState(0)
+  const autoStartedForWorkflowRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!isGeneratingTestCases) {
@@ -59,6 +62,19 @@ export function TestStep({
     }, 3500)
     return () => window.clearInterval(timer)
   }, [isGeneratingTestCases])
+
+  useEffect(() => {
+    if (!workflowId || isLoadingExisting || isGeneratingTestCases || testCasesResult) return
+    if (autoStartedForWorkflowRef.current === workflowId) return
+    autoStartedForWorkflowRef.current = workflowId
+    onGenerateTestCases()
+  }, [
+    workflowId,
+    isLoadingExisting,
+    isGeneratingTestCases,
+    testCasesResult,
+    onGenerateTestCases,
+  ])
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
     const url = URL.createObjectURL(blob)
@@ -230,17 +246,18 @@ export function TestStep({
             </Button>
           </div>
         </div>
-      ) : !isGeneratingTestCases ? (
+      ) : !workflowId ? (
         <div className='flex flex-col items-center justify-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 px-6 py-16 text-center'>
-          <Sparkles className='size-6 text-[var(--text-muted)]' />
           <p className='font-medium text-[var(--text-primary)] text-small'>
-            No test cases generated yet
+            Create and deploy a workflow before generating test cases.
           </p>
-          <p className='max-w-md text-[var(--text-muted)] text-caption'>
-            Click Generate Test Cases to create 2 sample test cases from your PRD and workflow cURL
-            request, run them, and store the inputs, outputs, and Markdown document in workspace
-            Files.
-          </p>
+        </div>
+      ) : isLoadingExisting || !testCasesError ? (
+        <div className='flex items-center justify-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 px-6 py-16 text-[var(--text-muted)] text-small'>
+          <Loader className='size-4 animate-spin' />
+          <span>
+            {isLoadingExisting ? 'Loading saved test cases...' : 'Starting test case generation...'}
+          </span>
         </div>
       ) : null}
     </div>

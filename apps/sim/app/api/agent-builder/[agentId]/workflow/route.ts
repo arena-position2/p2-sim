@@ -243,11 +243,13 @@ export const POST = withRouteHandler(
               type: 'step',
               label: 'Reading PRD, inputs schema, and conversation...',
             })
+            let lastStepLabel = 'Reading PRD, inputs schema, and conversation...'
 
             const formatToolStep = (toolName: string): string => {
               switch (toolName) {
                 case 'get_workflow':
                 case 'get_workflow_state':
+                case 'get_workflow_context':
                 case 'read_workflow':
                   return 'Inspecting workflow canvas...'
                 case 'edit_workflow':
@@ -256,7 +258,16 @@ export const POST = withRouteHandler(
                 case 'list_blocks':
                 case 'get_block':
                 case 'search_blocks':
+                case 'get_available_blocks':
+                case 'get_blocks_metadata':
                   return 'Checking available blocks and schemas...'
+                case 'get_block_upstream_references':
+                  return 'Tracing block connections...'
+                case 'load_copilot_artifact':
+                case 'read':
+                case 'grep':
+                case 'glob':
+                  return 'Reading your PRD and related files...'
                 default:
                   return `Running ${toolName.replaceAll('_', ' ')}...`
               }
@@ -274,13 +285,22 @@ export const POST = withRouteHandler(
                 thinking += event.content
                 send({ type: 'thinking', content: event.content })
               } else if (event.type === 'tool_call_start') {
-                send({ type: 'step', label: formatToolStep(event.toolName) })
+                const label = formatToolStep(event.toolName)
+                // Skip consecutive identical labels from tight tool loops.
+                if (label !== lastStepLabel) {
+                  lastStepLabel = label
+                  send({ type: 'step', label })
+                }
               } else if (event.type === 'text_delta' && event.content) {
                 summary += event.content
                 send({ type: 'text', content: event.content })
               } else if (event.type === 'patch_proposed' && event.patchId) {
                 proposedPatchIds.push(event.patchId)
-                send({ type: 'step', label: 'Applying workflow updates to canvas...' })
+                const label = 'Applying workflow updates to canvas...'
+                if (label !== lastStepLabel) {
+                  lastStepLabel = label
+                  send({ type: 'step', label })
+                }
               } else if (event.type === 'error') {
                 copilotError = event.message ?? 'Local Copilot failed to generate workflow'
                 logger.error('Local Copilot emitted error while building workflow', {

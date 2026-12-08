@@ -2,16 +2,8 @@
 
 import { useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Download,
-  FileText,
-  Pencil,
-  Sparkles,
-  X,
-} from '@sim/emcn/icons'
+import { Check, Download, FileText, Pencil, Sparkles, X } from '@sim/emcn/icons'
+import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 
 interface PrdPreviewPanelProps {
   fileName: string | null
@@ -132,7 +124,6 @@ export function PrdPreviewPanel({
   onSave,
   error,
 }: PrdPreviewPanelProps) {
-  const [thinkingExpanded, setThinkingExpanded] = useState(true)
   const [isEditing, setIsEditing] = useState(false)
   const [draftContent, setDraftContent] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -281,31 +272,11 @@ export function PrdPreviewPanel({
               </div>
             </div>
 
-            {streamingThinking && (
-              <div className='rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/60'>
-                <button
-                  type='button'
-                  onClick={() => setThinkingExpanded((prev) => !prev)}
-                  className='flex w-full items-center gap-2 px-3 py-2 text-left text-[var(--text-muted)] text-caption transition-colors hover:text-[var(--text-primary)]'
-                >
-                  {!streamingContent ? (
-                    <Loader className='size-3.5 shrink-0 animate-spin text-[var(--brand-blue)]' />
-                  ) : thinkingExpanded ? (
-                    <ChevronDown className='size-3.5 shrink-0' />
-                  ) : (
-                    <ChevronRight className='size-3.5 shrink-0' />
-                  )}
-                  <span className='font-medium'>
-                    {streamingContent ? 'Thought process' : 'Thinking...'}
-                  </span>
-                </button>
-                {thinkingExpanded && (
-                  <div className='max-h-56 overflow-y-auto whitespace-pre-wrap border-[var(--border)] border-t px-3 py-2.5 text-[var(--text-muted)] text-caption leading-relaxed'>
-                    {streamingThinking}
-                  </div>
-                )}
-              </div>
-            )}
+            <ThinkingStatus
+              variant='prd'
+              thinking={streamingThinking}
+              isStreaming={isGenerating}
+            />
 
             {streamingContent ? (
               <article className='flex flex-col gap-0.5'>

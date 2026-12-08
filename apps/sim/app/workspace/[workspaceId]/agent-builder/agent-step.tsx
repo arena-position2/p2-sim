@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Loader } from '@sim/emcn'
-import { Check, ChevronDown, ChevronRight, Download, Expand, Sparkles } from '@sim/emcn/icons'
+import { Check, Download, Expand, Sparkles } from '@sim/emcn/icons'
+import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
 import { useWorkflowState } from '@/hooks/queries/workflows'
 
@@ -54,8 +55,13 @@ export function AgentStep({
   onContinueToTest,
 }: AgentStepProps) {
   const workflowStateQuery = useWorkflowState(workflowId ?? undefined)
-  const [cotExpanded, setCotExpanded] = useState(false)
   const [fitViewKey, setFitViewKey] = useState(0)
+  const deployProgressRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isDeploying) return
+    deployProgressRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [isDeploying])
 
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
@@ -133,23 +139,12 @@ export function AgentStep({
             )}
           </div>
 
-          {workflowThinking ? (
-            <div className='ml-12 rounded-xl border border-[var(--border)] bg-[var(--bg)]'>
-              <div className='flex items-center gap-2 border-[var(--border)] border-b px-3.5 py-2 text-[var(--text-muted)] text-caption'>
-                <Loader className='size-3.5 shrink-0 animate-spin text-[var(--brand-blue)]' />
-                <span className='font-medium text-[var(--text-primary)]'>Thinking...</span>
-              </div>
-              <div className='max-h-60 overflow-y-auto whitespace-pre-wrap px-3.5 py-3 text-[var(--text-muted)] text-caption leading-relaxed'>
-                {workflowThinking}
-                <span className='ml-0.5 inline-block h-3 w-1 animate-pulse bg-[var(--text-muted)] align-middle' />
-              </div>
-            </div>
-          ) : (
-            <div className='flex flex-col gap-2.5 pt-1 pl-12'>
-              <div className='h-3.5 w-2/3 animate-pulse rounded bg-[var(--bg)]' />
-              <div className='h-3.5 w-1/2 animate-pulse rounded bg-[var(--bg)]' />
-            </div>
-          )}
+          <ThinkingStatus
+            variant='workflow'
+            thinking={workflowThinking ?? ''}
+            isStreaming={isCreatingWorkflow}
+            className='ml-12 bg-[var(--bg)]'
+          />
 
           {workflowSummary && (
             <div className='ml-12 whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 text-[var(--text-body)] text-caption leading-relaxed'>
@@ -193,7 +188,7 @@ export function AgentStep({
                 {isDeploying ? (
                   <>
                     <Loader className='size-[14px] animate-spin' />
-                    Deploying &amp; Testing...
+                    Generating API...
                   </>
                 ) : (
                   <>
@@ -205,26 +200,30 @@ export function AgentStep({
             )}
           </div>
 
-          {workflowThinking && (
-            <div className='rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/60'>
-              <button
-                type='button'
-                onClick={() => setCotExpanded((prev) => !prev)}
-                className='flex w-full items-center gap-2 px-4 py-2.5 text-left text-[var(--text-muted)] text-caption transition-colors hover:text-[var(--text-primary)]'
-              >
-                {cotExpanded ? (
-                  <ChevronDown className='size-3.5 shrink-0' />
-                ) : (
-                  <ChevronRight className='size-3.5 shrink-0' />
-                )}
-                <span className='font-medium'>Thought process</span>
-              </button>
-              {cotExpanded && (
-                <div className='max-h-64 overflow-y-auto whitespace-pre-wrap border-[var(--border)] border-t px-4 py-3 text-[var(--text-muted)] text-caption leading-relaxed'>
-                  {workflowThinking}
+          {isDeploying && (
+            <div
+              ref={deployProgressRef}
+              className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-5'
+            >
+              <div className='flex items-center gap-3'>
+                <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
+                  <Loader className='size-4 animate-spin' />
                 </div>
-              )}
+                <div className='flex flex-col gap-0.5'>
+                  <p className='font-medium text-[var(--text-primary)] text-small'>
+                    Generating API key and deploying...
+                  </p>
+                  <p className='text-[var(--text-muted)] text-caption'>
+                    This can take a minute. You&apos;ll move to Test when it finishes.
+                  </p>
+                </div>
+              </div>
+              <ThinkingStatus variant='deploy' isStreaming className='bg-[var(--bg)]' />
             </div>
+          )}
+
+          {workflowThinking && !isDeploying && (
+            <ThinkingStatus variant='workflow' thinking={workflowThinking} />
           )}
 
           <div className='relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]'>
@@ -263,39 +262,6 @@ export function AgentStep({
               </div>
             )}
           </div>
-
-          {isDeploying && (
-            <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-5'>
-              <div className='flex items-center gap-3'>
-                <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
-                  <Loader className='size-4 animate-spin' />
-                </div>
-                <div className='flex flex-col gap-0.5'>
-                  <p className='font-medium text-[var(--text-primary)] text-small'>
-                    Thinking · Deploying &amp; testing your workflow...
-                  </p>
-                  <p className='text-[var(--text-muted)] text-caption'>
-                    Creating a workspace API key, deploying the workflow, running a live cURL
-                    request, and saving the response file.
-                  </p>
-                </div>
-              </div>
-              <div className='flex flex-wrap gap-2 pl-11'>
-                <span className='rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[var(--text-muted)] text-caption'>
-                  1. Creating API key
-                </span>
-                <span className='rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[var(--text-muted)] text-caption'>
-                  2. Deploying workflow
-                </span>
-                <span className='rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[var(--text-muted)] text-caption'>
-                  3. Executing cURL test
-                </span>
-                <span className='rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[var(--text-muted)] text-caption'>
-                  4. Saving response to Files
-                </span>
-              </div>
-            </div>
-          )}
 
           {deployError && (
             <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>

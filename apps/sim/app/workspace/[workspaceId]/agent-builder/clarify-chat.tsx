@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
-import { ArrowUp, Check, ChevronDown, ChevronRight, Sparkles } from '@sim/emcn/icons'
+import { ArrowUp, Check, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
+import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useAgentBuilderChat } from '@/hooks/queries/agent-builder'
 
 interface ClarifyChatProps {
@@ -28,59 +29,6 @@ interface ChatMessageItem {
   thinking?: string
   questions?: string[]
   readyForPrd?: boolean
-}
-
-function ThinkingBlock({
-  thinking,
-  isStreaming = false,
-}: {
-  thinking: string
-  isStreaming?: boolean
-}) {
-  const [expanded, setExpanded] = useState(isStreaming)
-  const contentRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (isStreaming) {
-      setExpanded(true)
-    }
-  }, [isStreaming])
-
-  useEffect(() => {
-    if (isStreaming && expanded && contentRef.current) {
-      contentRef.current.scrollTop = contentRef.current.scrollHeight
-    }
-  }, [thinking, isStreaming, expanded])
-
-  return (
-    <div className='rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/60'>
-      <button
-        type='button'
-        onClick={() => setExpanded((prev) => !prev)}
-        className='flex w-full items-center gap-2 px-3 py-2 text-left text-[var(--text-muted)] text-caption transition-colors hover:text-[var(--text-primary)]'
-      >
-        {isStreaming ? (
-          <Loader className='size-3.5 shrink-0 animate-spin text-[var(--brand-blue)]' />
-        ) : expanded ? (
-          <ChevronDown className='size-3.5 shrink-0' />
-        ) : (
-          <ChevronRight className='size-3.5 shrink-0' />
-        )}
-        <span className='font-medium'>{isStreaming ? 'Thinking...' : 'Thought process'}</span>
-      </button>
-      {expanded && (
-        <div
-          ref={contentRef}
-          className='max-h-60 overflow-y-auto whitespace-pre-wrap border-[var(--border)] border-t px-3 py-2.5 text-[var(--text-muted)] text-caption leading-relaxed'
-        >
-          {thinking}
-          {isStreaming && (
-            <span className='ml-0.5 inline-block h-3 w-1 animate-pulse bg-[var(--text-muted)] align-middle' />
-          )}
-        </div>
-      )}
-    </div>
-  )
 }
 
 function renderFormattedText(text: string) {
@@ -310,21 +258,19 @@ export function ClarifyChat({
   }
 
   return (
-    <div className='flex h-full min-h-0 flex-col'>
+    <div className='flex h-full min-h-0 w-full flex-col'>
       <div className='shrink-0 border-[var(--border)] border-b px-7 py-2'>
-        <div className='max-w-[840px]'>
-          <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>
-            <span className='font-semibold'>Clarify &amp; plan</span>{' '}
-            <span className='font-normal'>for {agentName || 'your agent'}</span>
-          </h1>
-          <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-            Answer a few quick questions so we have everything needed to generate your Agent PRD.
-          </p>
-        </div>
+        <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>
+          <span className='font-semibold'>Clarify &amp; plan</span>{' '}
+          <span className='font-normal'>for {agentName || 'your agent'}</span>
+        </h1>
+        <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
+          Answer a few quick questions so we have everything needed to generate your Agent PRD.
+        </p>
       </div>
 
       <div className='min-h-0 flex-1 overflow-y-auto px-7 py-6'>
-        <div className='max-w-[840px]'>
+        <div className='w-full'>
           {chatQuery.isLoading && localMessages.length === 0 && !isStreaming ? (
             <div className='flex items-center gap-2.5 py-12 text-[var(--text-muted)] text-small'>
               <Loader className='size-4 animate-spin' />
@@ -345,7 +291,9 @@ export function ClarifyChat({
                       <Sparkles className='size-[14px]' />
                     </div>
                     <div className='flex min-w-0 flex-1 flex-col gap-3 text-[var(--text-body)] text-sm leading-relaxed'>
-                      {msg.thinking && <ThinkingBlock thinking={msg.thinking} />}
+                      {msg.thinking && (
+                        <ThinkingStatus variant='clarify' thinking={msg.thinking} />
+                      )}
                       <div>{renderFormattedText(msg.text)}</div>
                       {msg.questions && msg.questions.length > 0 && (
                         <ol className='flex flex-col gap-2.5'>
@@ -379,16 +327,16 @@ export function ClarifyChat({
                     )}
                   </div>
                   <div className='flex min-w-0 flex-1 flex-col gap-3 text-[var(--text-body)] text-sm leading-relaxed'>
-                    {streamingThinking && (
-                      <ThinkingBlock thinking={streamingThinking} isStreaming={!streamingText} />
-                    )}
+                    <ThinkingStatus
+                      variant='clarify'
+                      thinking={streamingThinking}
+                      isStreaming={!streamingText}
+                    />
                     {streamingText ? (
                       <div>
                         {renderFormattedText(streamingText)}
                         <span className='ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-[var(--text-muted)] align-middle' />
                       </div>
-                    ) : !streamingThinking ? (
-                      <span className='text-[var(--text-muted)]'>Thinking...</span>
                     ) : null}
                   </div>
                 </div>
@@ -401,7 +349,7 @@ export function ClarifyChat({
       </div>
 
       <div className='shrink-0 border-[var(--border)] border-t bg-[var(--bg)] px-7 py-4'>
-        <div className='flex max-w-[840px] flex-col gap-3'>
+        <div className='flex w-full flex-col gap-3'>
           {streamError && <p className='text-[var(--text-error)] text-caption'>{streamError}</p>}
 
           {readyForPrd || hasPrd ? (
