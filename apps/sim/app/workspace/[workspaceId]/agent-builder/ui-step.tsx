@@ -15,21 +15,29 @@ import type {
   SaveAgentBuilderUiBody,
 } from '@/lib/api/contracts/agent-builder'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
-import { asRecord, parseWorkflowCurls, splitCurlText } from '@/lib/app-builder/curl'
+import {
+  asRecord,
+  parseWorkflowCurls,
+  replaceSimEmailInText,
+  splitCurlText,
+  textHasWorkflowApi,
+} from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
 import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
+import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useSaveAgentBuilderUi } from '@/hooks/queries/agent-builder'
 
 interface DeployResultSummary {
-  apiKeyName: string
+  apiKeyName?: string
   curlCommand: string
   executeStatus: number
   responseBody: string
+  responseBody?: string
 }
 
 interface UiStepProps {
@@ -41,6 +49,7 @@ interface UiStepProps {
   deployResult: DeployResultSummary | null
   testCasesResult: AgentBuilderTestCasesResult | null
   savedUi?: AgentBuilderUiResult | null
+  sourcesLoading?: boolean
   autoGenerate?: boolean
   onAutoGenerateHandled?: () => void
 }
@@ -70,6 +79,7 @@ export function UiStep({
   deployResult,
   testCasesResult,
   savedUi = null,
+  sourcesLoading = false,
   autoGenerate = false,
   onAutoGenerateHandled,
 }: UiStepProps) {
@@ -83,6 +93,8 @@ export function UiStep({
   const [savedPath, setSavedPath] = useState<string | null>(savedUi ? appPath : null)
   const autoTriggeredRef = useRef(false)
   const saveUi = useSaveAgentBuilderUi()
+  const { data: session, isPending: sessionPending } = useSession()
+  const actorEmail = session?.user?.email?.trim() ?? ''
 
   const setState = useMemo<SetState>(
     () => (updater) => {
@@ -111,30 +123,31 @@ export function UiStep({
     if (prdContent?.trim()) {
       sections.push(`# Agent PRD\n\n${prdContent.trim()}`)
     }
-    if (deployResult) {
-      sections.push(
-        [
-          '# Workflow API',
-          '',
-          '```bash',
-          deployResult.curlCommand,
-          '```',
+    if (deployResult?.curlCommand.trim()) {
+      const lines = ['# Workflow API', '', '```bash', deployResult.curlCommand.trim(), '```']
+      if (deployResult.responseBody?.trim()) {
+        lines.push(
           '',
           `Sample Response (HTTP ${deployResult.executeStatus}):`,
           '```json',
-          deployResult.responseBody,
-          '```',
-        ].join('\n')
-      )
+          deployResult.responseBody.trim(),
+          '```'
+        )
+      }
+      sections.push(lines.join('\n'))
     }
     if (testCasesResult?.docContent?.trim()) {
       sections.push(`# Test Cases\n\n${testCasesResult.docContent.trim()}`)
     }
-    return sections.join('\n\n---\n\n')
-  }, [deployResult, prdContent, testCasesResult])
+    return replaceSimEmailInText(sections.join('\n\n---\n\n'), actorEmail)
+  }, [actorEmail, deployResult, prdContent, testCasesResult])
 
   const generateUi = useCallback(async () => {
-    if (isGenerating) return
+    if (isGenerating || sessionPending) return
+    if (textHasWorkflowApi(combinedPrdText) && !actorEmail) {
+      setError('A signed-in email is required to call this workflow.')
+      return
+    }
     setIsGenerating(true)
     setError(null)
     setSpec(null)
@@ -245,6 +258,7 @@ export function UiStep({
       setIsGenerating(false)
     }
   }, [
+    actorEmail,
     agentGoal,
     agentId,
     agentName,
@@ -252,6 +266,7 @@ export function UiStep({
     combinedPrdText,
     isGenerating,
     saveUi,
+    sessionPending,
     store,
     workspaceId,
   ])
@@ -268,12 +283,11 @@ export function UiStep({
   }, [agentId, appPath, autoGenerate, isGenerating, savedUi, spec, workspaceId])
 
   useEffect(() => {
-    if (autoGenerate && !autoTriggeredRef.current) {
-      autoTriggeredRef.current = true
-      onAutoGenerateHandled?.()
-      void generateUi()
-    }
-  }, [autoGenerate, generateUi, onAutoGenerateHandled])
+    if (!autoGenerate || sourcesLoading || sessionPending || autoTriggeredRef.current) return
+    autoTriggeredRef.current = true
+    onAutoGenerateHandled?.()
+    void generateUi()
+  }, [autoGenerate, generateUi, onAutoGenerateHandled, sessionPending, sourcesLoading])
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
@@ -290,7 +304,7 @@ export function UiStep({
 
         <Button
           variant='primary'
-          disabled={isGenerating}
+          disabled={isGenerating || sourcesLoading || sessionPending}
           onClick={() => void generateUi()}
           className='shrink-0 gap-1.5'
         >
@@ -318,9 +332,19 @@ export function UiStep({
       )}
 
       <div className='min-h-0 flex-1 overflow-y-auto'>
-        {isGenerating && !isUsableSpec(spec) ? (
-          <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
-            <ThinkingStatus variant='ui' isStreaming className='w-full max-w-md bg-[var(--bg)]' />
+        {(sourcesLoading || sessionPending) && !isUsableSpec(spec) ? (
+          <div className='flex h-full min-h-[320px] items-center justify-center gap-3 px-6'>
+            <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
+            <span className='text-[var(--text-primary)] text-small'>
+              Loading the PRD and workflow API...
+            </span>
+          </div>
+        ) : isGenerating && !isUsableSpec(spec) ? (
+          <div className='flex h-full min-h-[320px] items-center justify-center gap-3 px-6'>
+            <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
+            <span className='text-[var(--text-primary)] text-small'>
+              Generating interactive UI from your PRD, API, and test docs...
+            </span>
           </div>
         ) : isUsableSpec(spec) ? (
           <AuroraSpecFrame theme={theme}>

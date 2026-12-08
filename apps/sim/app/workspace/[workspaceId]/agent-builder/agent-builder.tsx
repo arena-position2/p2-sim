@@ -77,17 +77,17 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const prdQuery = useAgentBuilderPrd(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && currentStep === 2)
+    Boolean(activeAgentId && (currentStep === 2 || currentStep === 6))
   )
   const deployResultQuery = useAgentBuilderDeployResult(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && currentStep === 4)
+    Boolean(activeAgentId && (currentStep === 4 || currentStep === 6))
   )
   const testCasesQuery = useAgentBuilderTestCases(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && currentStep === 5)
+    Boolean(activeAgentId && (currentStep === 5 || currentStep === 6))
   )
 
   useEffect(() => {
@@ -122,6 +122,26 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const mutationError = updateAgentBuilder.error ?? createAgentBuilder.error
 
   const prdContent = generatedPrdResult?.content ?? prdQuery.data?.content ?? null
+  const savedDeploy = existingAgent.data?.agent.deployResult
+  const workflowApi =
+    deployAndTest.data ??
+    deployResultQuery.data?.result ??
+    (savedDeploy
+      ? {
+          apiKeyName: savedDeploy.apiKeyName,
+          curlCommand: savedDeploy.curlCommand,
+          executeStatus: savedDeploy.executeStatus,
+          responseBody: '',
+        }
+      : null)
+  const uiSourcesLoading = Boolean(
+    currentStep === 6 &&
+      activeAgentId &&
+      (existingAgent.isLoading ||
+        prdQuery.isLoading ||
+        deployResultQuery.isLoading ||
+        testCasesQuery.isLoading)
+  )
   const prdPath =
     generatedPrdResult?.prdPath ??
     prdQuery.data?.prdPath ??
@@ -535,9 +555,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             agentId={activeAgentId}
             agentName={agentName || breadcrumbName}
             agentGoal={agentGoal}
-            prdContent={generatedPrdResult?.content ?? prdQuery.data?.content ?? null}
-            deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
+            prdContent={prdContent}
+            deployResult={workflowApi}
             testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+            sourcesLoading={uiSourcesLoading}
             savedUi={existingAgent.data?.agent.uiResult ?? null}
             autoGenerate={shouldGenerateUi}
             onAutoGenerateHandled={() => setShouldGenerateUi(false)}

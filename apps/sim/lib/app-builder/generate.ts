@@ -273,12 +273,13 @@ function parseEvent(line: string): AnthropicStreamEvent | null {
 }
 
 /**
- * The endpoint list the model may bind to. Headers are never included: they carry the API keys and
- * stay in the browser, where the run is made.
+ * The endpoint list the model may bind to. API keys stay in the browser. `X-Sim-Email`, when present,
+ * is the signed-in user and is required on that call.
  */
 function endpointSection(endpoints: EndpointDescriptor[]): string {
   return [
-    'Endpoints (the browser calls each one directly with its own headers; the spec only names them):',
+    'Endpoints (the browser calls each one directly; the spec only names them):',
+    'When an endpoint lists headers.X-Sim-Email, that call requires the header and the value is the signed-in user. Keep that address. Do not invent another one, omit the header, or copy API keys into the spec.',
     JSON.stringify(endpoints, null, 2),
   ].join('\n')
 }

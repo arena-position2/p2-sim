@@ -7,7 +7,13 @@ import {
   type WorkflowRunState,
   type WorkflowRunStatus,
 } from '@/lib/app-builder/workflow-stream'
-import { asRecord, type WorkflowEndpoint, withInputs } from './curl'
+import {
+  asRecord,
+  headersNeedActorEmail,
+  type WorkflowEndpoint,
+  withInputs,
+  withLoggedInWorkflowEmail,
+} from './curl'
 
 const STREAM_THROTTLE_MS = 100
 
@@ -147,6 +153,17 @@ export function fromStream(run: WorkflowRunState, endpoint: string): RunState {
   }
 }
 
+async function loggedInEmail(): Promise<string> {
+  try {
+    const { client } = await import('@/lib/auth/client')
+    const session = await client.getSession()
+    const email = session.data?.user?.email
+    return typeof email === 'string' ? email.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
 async function readErrorMessage(res: Response): Promise<string> {
   const text = await res.text().catch(() => '')
   return text.trim() || `The request failed with status ${res.status}.`
@@ -164,9 +181,21 @@ export async function runEndpoint(
 ): Promise<RunState> {
   const body = withInputs(endpoint, inputs)
   const streamed = body.stream === true
-  const headers = streamed
+  let headers: Record<string, string> = streamed
     ? { ...WORKFLOW_STREAM_REQUEST_HEADERS, ...endpoint.headers }
-    : endpoint.headers
+    : { ...endpoint.headers }
+  if (headersNeedActorEmail(endpoint.url, endpoint.headers)) {
+    const email = await loggedInEmail()
+    if (!email) {
+      return {
+        ...RUN_IDLE,
+        status: 'error',
+        endpoint: endpoint.name,
+        error: 'A signed-in email is required for X-Sim-Email.',
+      }
+    }
+    headers = withLoggedInWorkflowEmail(endpoint.url, headers, email)
+  }
 
   try {
     const res = await fetch(endpoint.url, {
