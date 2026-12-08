@@ -1,7 +1,17 @@
-"use client";
+'use client'
 
-import type { CSSProperties } from "react";
-import { bool, clamp, color, length, MotionStyles, num, pick, text, type AtomProps } from "../shared";
+import type { CSSProperties } from 'react'
+import {
+  type AtomProps,
+  bool,
+  clamp,
+  color,
+  length,
+  MotionStyles,
+  num,
+  pick,
+  text,
+} from '../shared'
 
 const NEON_TEXT_CSS = `
 @keyframes a2ui-neon_text-flicker {
@@ -14,23 +24,23 @@ const NEON_TEXT_CSS = `
     opacity: 0.55;
   }
 }
-`;
+`
 
 const ALIGN_CLASS: Record<string, string> = {
-  left: "text-left",
-  center: "text-center",
-  right: "text-right",
-};
+  left: 'text-left',
+  center: 'text-center',
+  right: 'text-right',
+}
 
-export default function NeonText({ props }: AtomProps<"neon_text">) {
-  const label = pick(props, "text", "title", "label");
-  if (!label) return null;
+export default function NeonText({ props }: AtomProps<'neon_text'>) {
+  const label = pick(props, 'text', 'title', 'label')
+  if (!label) return null
 
-  const glowColor = color(props.colour, "#22d3ee");
-  const fontSize = length(props.size, "2rem") ?? "2rem";
-  const weight = clamp(Math.round(num(props.weight, 800) / 100) * 100, 100, 900);
-  const align = ALIGN_CLASS[text(props.align, "center").toLowerCase()] ?? "text-center";
-  const flicker = bool(props.flicker, false);
+  const glowColor = color(props.colour, '#22d3ee')
+  const fontSize = length(props.size, '2rem') ?? '2rem'
+  const weight = clamp(Math.round(num(props.weight, 800) / 100) * 100, 100, 900)
+  const align = ALIGN_CLASS[text(props.align, 'center').toLowerCase()] ?? 'text-center'
+  const flicker = bool(props.flicker, false)
 
   return (
     <div
@@ -42,25 +52,25 @@ export default function NeonText({ props }: AtomProps<"neon_text">) {
     >
       <MotionStyles />
       {flicker ? (
-        <style href="a2ui-neon_text" precedence="default">
+        <style href='a2ui-neon_text' precedence='default'>
           {NEON_TEXT_CSS}
         </style>
       ) : null}
       <span
-        className="inline-block break-words tracking-[0.04em] text-white"
+        className='inline-block break-words text-white tracking-[0.04em]'
         style={
           {
-            "--a2ui-nt-color": glowColor,
+            '--a2ui-nt-color': glowColor,
             fontSize,
             fontWeight: weight,
             lineHeight: 1.2,
             textShadow: `0 0 4px #ffffff, 0 0 10px ${glowColor}, 0 0 24px ${glowColor}, 0 0 50px color-mix(in srgb, ${glowColor} 45%, transparent)`,
-            animation: flicker ? "a2ui-neon_text-flicker 3s infinite alternate" : undefined,
+            animation: flicker ? 'a2ui-neon_text-flicker 3s infinite alternate' : undefined,
           } as CSSProperties
         }
       >
         {label}
       </span>
     </div>
-  );
+  )
 }

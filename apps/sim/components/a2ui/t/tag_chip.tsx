@@ -1,17 +1,17 @@
-"use client";
+'use client'
 
-import { color, pick, rec, text, type AtomProps } from "../shared";
+import { type AtomProps, color, pick, rec, text } from '../shared'
 
-export default function TagChip({ props }: AtomProps<"tag_chip">) {
-  const raw = rec(props);
-  const label = pick(raw, "text", "label", "title", "name");
-  if (!label) return null;
+export default function TagChip({ props }: AtomProps<'tag_chip'>) {
+  const raw = rec(props)
+  const label = pick(raw, 'text', 'label', 'title', 'name')
+  if (!label) return null
 
-  const tint = color(props.color);
+  const tint = color(props.color)
 
   return (
     <span
-      className="inline-flex max-w-full items-center truncate rounded-full border px-2.5 py-0.5 text-[12px] font-semibold"
+      className='inline-flex max-w-full items-center truncate rounded-full border px-2.5 py-0.5 font-semibold text-[12px]'
       style={{
         color: tint,
         background: `color-mix(in srgb, ${tint} 12%, transparent)`,
@@ -20,5 +20,5 @@ export default function TagChip({ props }: AtomProps<"tag_chip">) {
     >
       {text(label)}
     </span>
-  );
+  )
 }

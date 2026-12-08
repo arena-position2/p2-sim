@@ -1,38 +1,60 @@
-"use client";
+'use client'
 
-import { AtomIcon } from "../shared/icon";
-import { ChildGrid } from "../shared/layout";
-import { AtomCard, AtomTitle, clamp, color, EmptyNote, itemsOf, num, pick, rec, Rich, seriesColor, text, type AtomProps } from "../shared";
+import {
+  AtomCard,
+  type AtomProps,
+  AtomTitle,
+  clamp,
+  color,
+  EmptyNote,
+  itemsOf,
+  num,
+  pick,
+  Rich,
+  rec,
+  seriesColor,
+  text,
+} from '../shared'
+import { AtomIcon } from '../shared/icon'
+import { ChildGrid } from '../shared/layout'
 
 const GRID_COLS: Record<number, string> = {
-  1: "grid-cols-1",
-  2: "grid-cols-1 sm:grid-cols-2",
-  3: "grid-cols-1 sm:grid-cols-2 md:grid-cols-3",
-  4: "grid-cols-1 sm:grid-cols-2 md:grid-cols-4",
-};
+  1: 'grid-cols-1',
+  2: 'grid-cols-1 sm:grid-cols-2',
+  3: 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3',
+  4: 'grid-cols-1 sm:grid-cols-2 md:grid-cols-4',
+}
 
 const COL_SPAN: Record<number, string> = {
-  1: "",
-  2: "sm:col-span-2",
-  3: "sm:col-span-2 md:col-span-3",
-  4: "sm:col-span-2 md:col-span-4",
-};
+  1: '',
+  2: 'sm:col-span-2',
+  3: 'sm:col-span-2 md:col-span-3',
+  4: 'sm:col-span-2 md:col-span-4',
+}
 
-export default function BentoGrid({ props, emit, children }: AtomProps<"bento_grid">) {
-  const raw = rec(props);
-  const heading = pick(raw, "heading", "title");
-  const cols = clamp(Math.round(num(props.columns ?? raw.cols, 3)), 1, 4);
-  const tiles = itemsOf(raw, "tiles", "items");
+export default function BentoGrid({ props, emit, children }: AtomProps<'bento_grid'>) {
+  const raw = rec(props)
+  const heading = pick(raw, 'heading', 'title')
+  const cols = clamp(Math.round(num(props.columns ?? raw.cols, 3)), 1, 4)
+  const tiles = itemsOf(raw, 'tiles', 'items')
 
   if (!tiles.length && children) {
     return (
-      <section className="min-w-0">
-        {heading ? <AtomTitle className="mb-3 text-[17px]">{heading}</AtomTitle> : null}
-        <ChildGrid options={{ layout: "bento", cols, spans: raw.spans, rowHeight: raw.row_height, gap: "0.75rem" }}>
+      <section className='min-w-0'>
+        {heading ? <AtomTitle className='mb-3 text-[17px]'>{heading}</AtomTitle> : null}
+        <ChildGrid
+          options={{
+            layout: 'bento',
+            cols,
+            spans: raw.spans,
+            rowHeight: raw.row_height,
+            gap: '0.75rem',
+          }}
+        >
           {children}
         </ChildGrid>
       </section>
-    );
+    )
   }
 
   if (!tiles.length) {
@@ -40,27 +62,27 @@ export default function BentoGrid({ props, emit, children }: AtomProps<"bento_gr
       <AtomCard title={heading || undefined}>
         <EmptyNote>No bento tiles provided.</EmptyNote>
       </AtomCard>
-    );
+    )
   }
 
   return (
-    <section className="min-w-0">
-      {heading ? <AtomTitle className="mb-3 text-[17px]">{heading}</AtomTitle> : null}
+    <section className='min-w-0'>
+      {heading ? <AtomTitle className='mb-3 text-[17px]'>{heading}</AtomTitle> : null}
       <div className={`grid gap-3 ${GRID_COLS[cols] ?? GRID_COLS[3]}`}>
         {tiles.map((tile, index) => {
-          const title = pick(tile, "title", "label", "name");
-          const subtitle = pick(tile, "subtitle", "description", "body", "text");
-          const icon = pick(tile, "icon", "emoji");
-          const span = clamp(Math.round(num(tile.span, 1)), 1, cols);
-          const accent = color(tile.color ?? tile.color_scheme, seriesColor(index));
-          const bg = tile.background ? color(tile.background, "") : "";
-          const badge = text(tile.badge ?? tile.tag);
+          const title = pick(tile, 'title', 'label', 'name')
+          const subtitle = pick(tile, 'subtitle', 'description', 'body', 'text')
+          const icon = pick(tile, 'icon', 'emoji')
+          const span = clamp(Math.round(num(tile.span, 1)), 1, cols)
+          const accent = color(tile.color ?? tile.color_scheme, seriesColor(index))
+          const bg = tile.background ? color(tile.background, '') : ''
+          const badge = text(tile.badge ?? tile.tag)
 
           return (
             <article
               key={`${title}-${index}`}
-              onClick={() => emit("press")}
-              className={`aurora-g flex min-w-0 flex-col justify-between gap-2 !rounded-2xl border p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5 ${COL_SPAN[span] ?? ""}`}
+              onClick={() => emit('press')}
+              className={`aurora-g !rounded-2xl hover:-translate-y-0.5 flex min-w-0 flex-col justify-between gap-2 border p-4 transition-transform duration-200 sm:p-5 ${COL_SPAN[span] ?? ''}`}
               style={{
                 background: bg
                   ? `color-mix(in srgb, ${bg} 18%, var(--aurora-glass2))`
@@ -68,11 +90,11 @@ export default function BentoGrid({ props, emit, children }: AtomProps<"bento_gr
                 borderColor: `color-mix(in srgb, ${accent} 28%, var(--aurora-line))`,
               }}
             >
-              <div className="min-w-0">
-                <div className="mb-2 flex items-center justify-between gap-2">
+              <div className='min-w-0'>
+                <div className='mb-2 flex items-center justify-between gap-2'>
                   {icon ? (
                     <span
-                      className="inline-flex size-9 items-center justify-center rounded-xl border"
+                      className='inline-flex size-9 items-center justify-center rounded-xl border'
                       style={{
                         background: `color-mix(in srgb, ${accent} 14%, var(--aurora-panel))`,
                         borderColor: `color-mix(in srgb, ${accent} 28%, var(--aurora-line))`,
@@ -84,7 +106,7 @@ export default function BentoGrid({ props, emit, children }: AtomProps<"bento_gr
                   ) : null}
                   {badge ? (
                     <span
-                      className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                      className='rounded-full px-2 py-0.5 font-semibold text-[11px]'
                       style={{
                         background: `color-mix(in srgb, ${accent} 16%, transparent)`,
                         color: accent,
@@ -95,19 +117,24 @@ export default function BentoGrid({ props, emit, children }: AtomProps<"bento_gr
                   ) : null}
                 </div>
                 {title ? (
-                  <h4 className={`font-semibold leading-snug text-[var(--aurora-text)] ${span > 1 ? "text-[16px]" : "text-[14px]"}`}>
+                  <h4
+                    className={`font-semibold text-[var(--aurora-text)] leading-snug ${span > 1 ? 'text-[16px]' : 'text-[14px]'}`}
+                  >
                     {title}
                   </h4>
                 ) : null}
                 {subtitle ? (
-                  <Rich value={subtitle} className="mt-1 text-[13px] leading-relaxed text-[var(--aurora-text2)]" />
+                  <Rich
+                    value={subtitle}
+                    className='mt-1 text-[13px] text-[var(--aurora-text2)] leading-relaxed'
+                  />
                 ) : null}
               </div>
             </article>
-          );
+          )
         })}
       </div>
-      {children ? <div className="mt-3">{children}</div> : null}
+      {children ? <div className='mt-3'>{children}</div> : null}
     </section>
-  );
+  )
 }

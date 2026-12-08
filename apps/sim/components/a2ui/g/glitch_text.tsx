@@ -1,6 +1,6 @@
-"use client";
+'use client'
 
-import { length, MotionStyles, pick, type AtomProps } from "../shared";
+import { type AtomProps, length, MotionStyles, pick } from '../shared'
 
 const GLITCH_CSS = `
 .a2ui-glitch-text {
@@ -48,22 +48,22 @@ const GLITCH_CSS = `
     animation: none;
   }
 }
-`;
+`
 
-export default function GlitchText({ props }: AtomProps<"glitch_text">) {
-  const label = pick(props, "text", "title", "label");
-  if (!label) return null;
-  const fontSize = length(props.size, "2rem");
+export default function GlitchText({ props }: AtomProps<'glitch_text'>) {
+  const label = pick(props, 'text', 'title', 'label')
+  if (!label) return null
+  const fontSize = length(props.size, '2rem')
 
   return (
-    <div data-a2ui-motion className="my-2 min-w-0">
+    <div data-a2ui-motion className='my-2 min-w-0'>
       <MotionStyles />
-      <style href="a2ui-glitch-text" precedence="default">
+      <style href='a2ui-glitch-text' precedence='default'>
         {GLITCH_CSS}
       </style>
-      <span className="a2ui-glitch-text max-w-full break-words" data-t={label} style={{ fontSize }}>
+      <span className='a2ui-glitch-text max-w-full break-words' data-t={label} style={{ fontSize }}>
         {label}
       </span>
     </div>
-  );
+  )
 }

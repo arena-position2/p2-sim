@@ -1,122 +1,125 @@
-"use client";
+'use client'
 
-import { AtomBlocks } from "../shared/blocks";
-import { AtomCard, clamp, EmptyNote, isRec, list, text, type AtomProps } from "../shared";
-import { MotionControls, useMotionClock, useMotionProgress } from "./_m2-motion";
+import { AtomCard, type AtomProps, clamp, EmptyNote, isRec, list, text } from '../shared'
+import { AtomBlocks } from '../shared/blocks'
+import { MotionControls, useMotionClock, useMotionProgress } from './_m2-motion'
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 
 function deepClone(val: unknown): unknown {
-  if (Array.isArray(val)) return val.map(deepClone);
+  if (Array.isArray(val)) return val.map(deepClone)
   if (isRec(val)) {
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(val)) {
-      if (!FORBIDDEN_KEYS.has(k)) out[k] = deepClone(v);
+      if (!FORBIDDEN_KEYS.has(k)) out[k] = deepClone(v)
     }
-    return out;
+    return out
   }
-  return val;
+  return val
 }
 
 function parsePointer(path: string): string[] | null {
-  if (path === "") return [];
-  if (!path.startsWith("/")) return null;
+  if (path === '') return []
+  if (!path.startsWith('/')) return null
   const parts = path
     .slice(1)
-    .split("/")
-    .map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
-  if (parts.some((p) => FORBIDDEN_KEYS.has(p))) return null;
-  return parts;
+    .split('/')
+    .map((p) => p.replace(/~1/g, '/').replace(/~0/g, '~'))
+  if (parts.some((p) => FORBIDDEN_KEYS.has(p))) return null
+  return parts
 }
 
 function getAt(root: unknown, parts: string[]): unknown {
-  let cur: unknown = root;
+  let cur: unknown = root
   for (const part of parts) {
     if (Array.isArray(cur)) {
-      const idx = Number(part);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return undefined;
-      cur = cur[idx];
+      const idx = Number(part)
+      if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return undefined
+      cur = cur[idx]
     } else if (isRec(cur) && Object.hasOwn(cur, part)) {
-      cur = cur[part];
+      cur = cur[part]
     } else {
-      return undefined;
+      return undefined
     }
   }
-  return cur;
+  return cur
 }
 
-function applyJsonPatch(source: Record<string, unknown>, ops: unknown[]): Record<string, unknown> | null {
-  const doc = deepClone(source) as Record<string, unknown>;
+function applyJsonPatch(
+  source: Record<string, unknown>,
+  ops: unknown[]
+): Record<string, unknown> | null {
+  const doc = deepClone(source) as Record<string, unknown>
   for (const rawOp of ops.slice(0, 500)) {
-    if (!isRec(rawOp)) return null;
-    const op = text(rawOp.op);
-    const parts = parsePointer(text(rawOp.path));
-    if (!parts || !parts.length) return null;
-    const parent = getAt(doc, parts.slice(0, -1));
-    const leaf = parts[parts.length - 1];
-    if (!parent || typeof parent !== "object") return null;
+    if (!isRec(rawOp)) return null
+    const op = text(rawOp.op)
+    const parts = parsePointer(text(rawOp.path))
+    if (!parts || !parts.length) return null
+    const parent = getAt(doc, parts.slice(0, -1))
+    const leaf = parts[parts.length - 1]
+    if (!parent || typeof parent !== 'object') return null
 
-    if (op === "add" || op === "replace") {
+    if (op === 'add' || op === 'replace') {
       if (Array.isArray(parent)) {
-        if (leaf === "-" && op === "add") {
-          parent.push(deepClone(rawOp.value));
+        if (leaf === '-' && op === 'add') {
+          parent.push(deepClone(rawOp.value))
         } else {
-          const idx = Number(leaf);
-          if (!Number.isInteger(idx) || idx < 0 || idx > parent.length) return null;
-          if (op === "add") parent.splice(idx, 0, deepClone(rawOp.value));
-          else if (idx < parent.length) parent[idx] = deepClone(rawOp.value);
-          else return null;
+          const idx = Number(leaf)
+          if (!Number.isInteger(idx) || idx < 0 || idx > parent.length) return null
+          if (op === 'add') parent.splice(idx, 0, deepClone(rawOp.value))
+          else if (idx < parent.length) parent[idx] = deepClone(rawOp.value)
+          else return null
         }
       } else if (isRec(parent)) {
-        if (op === "replace" && !Object.hasOwn(parent, leaf)) return null;
-        parent[leaf] = deepClone(rawOp.value);
+        if (op === 'replace' && !Object.hasOwn(parent, leaf)) return null
+        parent[leaf] = deepClone(rawOp.value)
       }
-    } else if (op === "remove") {
+    } else if (op === 'remove') {
       if (Array.isArray(parent)) {
-        const idx = Number(leaf);
-        if (!Number.isInteger(idx) || idx < 0 || idx >= parent.length) return null;
-        parent.splice(idx, 1);
+        const idx = Number(leaf)
+        if (!Number.isInteger(idx) || idx < 0 || idx >= parent.length) return null
+        parent.splice(idx, 1)
       } else if (isRec(parent) && Object.hasOwn(parent, leaf)) {
-        delete parent[leaf];
+        delete parent[leaf]
       } else {
-        return null;
+        return null
       }
-    } else if (op === "copy" || op === "move") {
-      const fromParts = parsePointer(text(rawOp.from));
-      if (!fromParts || !fromParts.length) return null;
-      const val = getAt(doc, fromParts);
-      if (val === undefined) return null;
-      if (op === "move") {
-        const fp = getAt(doc, fromParts.slice(0, -1));
-        const fl = fromParts[fromParts.length - 1];
-        if (Array.isArray(fp)) fp.splice(Number(fl), 1);
-        else if (isRec(fp)) delete fp[fl];
+    } else if (op === 'copy' || op === 'move') {
+      const fromParts = parsePointer(text(rawOp.from))
+      if (!fromParts || !fromParts.length) return null
+      const val = getAt(doc, fromParts)
+      if (val === undefined) return null
+      if (op === 'move') {
+        const fp = getAt(doc, fromParts.slice(0, -1))
+        const fl = fromParts[fromParts.length - 1]
+        if (Array.isArray(fp)) fp.splice(Number(fl), 1)
+        else if (isRec(fp)) delete fp[fl]
       }
       if (Array.isArray(parent)) {
-        const idx = leaf === "-" ? parent.length : Number(leaf);
-        parent.splice(idx, 0, deepClone(val));
+        const idx = leaf === '-' ? parent.length : Number(leaf)
+        parent.splice(idx, 0, deepClone(val))
       } else if (isRec(parent)) {
-        parent[leaf] = deepClone(val);
+        parent[leaf] = deepClone(val)
       }
-    } else if (op === "test") {
-      if (JSON.stringify(getAt(doc, parts)) !== JSON.stringify(rawOp.value)) return null;
+    } else if (op === 'test') {
+      if (JSON.stringify(getAt(doc, parts)) !== JSON.stringify(rawOp.value)) return null
     } else {
-      return null;
+      return null
     }
   }
-  return doc;
+  return doc
 }
 
-export default function MotionTransition({ props }: AtomProps<"motion_transition">) {
-  const clock = useMotionClock();
-  const local = useMotionProgress({ durationMs: 1800, autoplay: false });
-  const p = clamp(clock ? clock.progress : local.progress, 0, 1);
+export default function MotionTransition({ props }: AtomProps<'motion_transition'>) {
+  const clock = useMotionClock()
+  const local = useMotionProgress({ durationMs: 1800, autoplay: false })
+  const p = clamp(clock ? clock.progress : local.progress, 0, 1)
 
-  const fromBlock = isRec(props.from) ? props.from : null;
-  let toBlock: Record<string, unknown> | null = isRec(props.to) ? props.to : null;
+  const fromBlock = isRec(props.from) ? props.from : null
+  let toBlock: Record<string, unknown> | null = isRec(props.to) ? props.to : null
 
   if (!toBlock && fromBlock && Array.isArray(props.patch)) {
-    toBlock = applyJsonPatch(fromBlock, list(props.patch)) ?? fromBlock;
+    toBlock = applyJsonPatch(fromBlock, list(props.patch)) ?? fromBlock
   }
 
   if (!toBlock && !fromBlock) {
@@ -124,19 +127,19 @@ export default function MotionTransition({ props }: AtomProps<"motion_transition
       <AtomCard>
         <EmptyNote>Transition requires a target block.</EmptyNote>
       </AtomCard>
-    );
+    )
   }
 
-  const effectiveTo = toBlock ?? fromBlock;
-  const showMorph = Boolean(fromBlock && effectiveTo && p < 0.999 && !local.reducedMotion);
-  const fromOpacity = clamp(1 - p * 1.4, 0, 1);
-  const toOpacity = clamp((p - 0.15) * 1.25, 0, 1);
+  const effectiveTo = toBlock ?? fromBlock
+  const showMorph = Boolean(fromBlock && effectiveTo && p < 0.999 && !local.reducedMotion)
+  const fromOpacity = clamp(1 - p * 1.4, 0, 1)
+  const toOpacity = clamp((p - 0.15) * 1.25, 0, 1)
 
   const stage = (
-    <div data-a2ui-motion className="relative grid w-full min-w-0">
+    <div data-a2ui-motion className='relative grid w-full min-w-0'>
       {effectiveTo ? (
         <div
-          className="col-start-1 row-start-1 min-w-0"
+          className='col-start-1 row-start-1 min-w-0'
           style={
             showMorph
               ? {
@@ -151,8 +154,8 @@ export default function MotionTransition({ props }: AtomProps<"motion_transition
       ) : null}
       {showMorph && fromBlock ? (
         <div
-          aria-hidden="true"
-          className="pointer-events-none col-start-1 row-start-1 min-w-0"
+          aria-hidden='true'
+          className='pointer-events-none col-start-1 row-start-1 min-w-0'
           style={{
             opacity: fromOpacity,
             transform: `scale(${(1 + 0.03 * p).toFixed(3)})`,
@@ -162,14 +165,14 @@ export default function MotionTransition({ props }: AtomProps<"motion_transition
         </div>
       ) : null}
     </div>
-  );
+  )
 
   if (clock?.controlled) {
-    return stage;
+    return stage
   }
 
   return (
-    <AtomCard bodyClassName="flex flex-col gap-3">
+    <AtomCard bodyClassName='flex flex-col gap-3'>
       {stage}
       <MotionControls
         progress={local.progress}
@@ -178,8 +181,8 @@ export default function MotionTransition({ props }: AtomProps<"motion_transition
         onPause={local.pause}
         onSeek={local.seek}
         onReset={local.reset}
-        label="Transition progress"
+        label='Transition progress'
       />
     </AtomCard>
-  );
+  )
 }

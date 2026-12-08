@@ -5,7 +5,8 @@
 
 [data-aurora-listing] {
   /* Aurora glass — violet, sky, teal, rose, indigo, cyan, emerald, amber, orange, fuchsia, lime, plum */
-  --aurora-font: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --aurora-font:
+    "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --aurora-c1: #5c75f6;
   --aurora-c2: #60a5fa;
   --aurora-c3: #2dd4bf;
@@ -20,14 +21,7 @@
   --aurora-c12: #7e22ce;
   --aurora-grad-primary: linear-gradient(135deg, #5c75f6, #60a5fa);
   --aurora-grad-text: linear-gradient(90deg, #5c75f6, #60a5fa 40%, #2dd4bf 70%, #fb7185);
-  --aurora-grad-ring: conic-gradient(
-    from 200deg,
-    #5c75f6,
-    #60a5fa,
-    #2dd4bf,
-    #fb7185,
-    #5c75f6
-  );
+  --aurora-grad-ring: conic-gradient(from 200deg, #5c75f6, #60a5fa, #2dd4bf, #fb7185, #5c75f6);
   --aurora-glow: 92, 117, 246;
   --aurora-glow2: 45, 212, 191;
   --aurora-r: 20px;
@@ -38,7 +32,7 @@
   --aurora-glass: rgba(255, 255, 255, 0.55);
   --aurora-glass2: rgba(255, 255, 255, 0.75);
   --aurora-glass3: rgba(255, 255, 255, 0.95);
-  --aurora-bone: rgba(21, 19, 43, 0.10);
+  --aurora-bone: rgba(21, 19, 43, 0.1);
   --aurora-card: rgba(255, 255, 255, 0.62);
   --aurora-nav: rgba(246, 246, 252, 0.72);
   --aurora-line: rgba(30, 20, 80, 0.08);
@@ -75,7 +69,8 @@
   --aurora-bad-text: #be123c;
   --aurora-running-bg: #e9ecfe;
   --aurora-running-text: #2139b6;
-  --aurora-shadow: 0 30px 80px -30px rgba(40, 56, 140, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --aurora-shadow:
+    0 30px 80px -30px rgba(40, 56, 140, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --aurora-blob-a: #8b9dfa;
   --aurora-blob-b: #5eead4;
   --aurora-blob-c: #fda4af;
@@ -105,21 +100,8 @@ html.dark [data-aurora-listing],
   --aurora-c11: #a3e635;
   --aurora-c12: #d8b4fe;
   --aurora-grad-primary: linear-gradient(135deg, #5c75f6, #60a5fa);
-  --aurora-grad-text: linear-gradient(
-    90deg,
-    #5c75f6,
-    #60a5fa 40%,
-    #2dd4bf 70%,
-    #fb7185
-  );
-  --aurora-grad-ring: conic-gradient(
-    from 200deg,
-    #5c75f6,
-    #60a5fa,
-    #2dd4bf,
-    #fb7185,
-    #5c75f6
-  );
+  --aurora-grad-text: linear-gradient(90deg, #5c75f6, #60a5fa 40%, #2dd4bf 70%, #fb7185);
+  --aurora-grad-ring: conic-gradient(from 200deg, #5c75f6, #60a5fa, #2dd4bf, #fb7185, #5c75f6);
   --aurora-glow: 92, 117, 246;
   --aurora-glow2: 45, 212, 191;
   --aurora-bg: #0b0a1f;
@@ -164,9 +146,7 @@ html.dark [data-aurora-listing],
   --aurora-bad-text: #fda4af;
   --aurora-running-bg: #1b203a;
   --aurora-running-text: #d6dcfe;
-  --aurora-shadow:
-    0 30px 80px -30px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --aurora-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --aurora-blob-a: #3d5bf5;
   --aurora-blob-b: #12b3a4;
   --aurora-blob-c: #f0467a;
@@ -472,7 +452,8 @@ html.dark [data-aurora-listing] .aurora-shell-backdrop,
   }
 }
 
-[data-aurora-listing] > *:not(.aurora-shell-backdrop):not(.aurora-shell-noise):not(.aurora-overlay) {
+[data-aurora-listing]
+  > *:not(.aurora-shell-backdrop):not(.aurora-shell-noise):not(.aurora-overlay) {
   position: relative;
   z-index: 1;
 }
@@ -1026,7 +1007,11 @@ html.dark [data-aurora-listing] .aurora-card-dept[data-tone],
   background: var(--aurora-glass2);
   color: var(--aurora-text);
   cursor: pointer;
-  transition: background 0.3s var(--aurora-ease), color 0.3s, border-color 0.3s, transform 0.3s;
+  transition:
+    background 0.3s var(--aurora-ease),
+    color 0.3s,
+    border-color 0.3s,
+    transform 0.3s;
 }
 
 [data-aurora-listing] .aurora-card:hover .aurora-card-go {
@@ -1337,4 +1322,3 @@ html.dark [data-aurora-listing] .aurora-badge-live,
   line-height: 16px;
   text-transform: uppercase;
 }
-

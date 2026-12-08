@@ -1,36 +1,36 @@
-"use client";
+'use client'
 
-import { AtomIcon } from "../shared/icon";
-import { clamp, color, EmptyNote, num, pick, records, text, type AtomProps } from "../shared";
+import { type AtomProps, clamp, color, EmptyNote, num, pick, records, text } from '../shared'
+import { AtomIcon } from '../shared/icon'
 
 const GRID_COLS: Record<number, string> = {
-  1: "grid-cols-1",
-  2: "grid-cols-1 sm:grid-cols-2",
-  3: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
-  4: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4",
-};
+  1: 'grid-cols-1',
+  2: 'grid-cols-1 sm:grid-cols-2',
+  3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+  4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+}
 
-export default function DarkFeatureGrid({ props }: AtomProps<"dark_feature_grid">) {
-  const features = records(props.features);
-  if (!features.length) return <EmptyNote>No features configured.</EmptyNote>;
+export default function DarkFeatureGrid({ props }: AtomProps<'dark_feature_grid'>) {
+  const features = records(props.features)
+  if (!features.length) return <EmptyNote>No features configured.</EmptyNote>
 
-  const cols = clamp(Math.round(num(props.columns, 3)), 1, 4);
-  const accent = color(props.accent, "#6366f1");
+  const cols = clamp(Math.round(num(props.columns, 3)), 1, 4)
+  const accent = color(props.accent, '#6366f1')
 
   return (
     <div className={`grid gap-3.5 ${GRID_COLS[cols]}`}>
       {features.map((feature, index) => {
-        const itemColor = color(feature.colour ?? feature.color, accent);
-        const icon = text(feature.icon);
-        const title = pick(feature, "title", "label", "name");
-        const description = pick(feature, "description", "body", "text");
+        const itemColor = color(feature.colour ?? feature.color, accent)
+        const icon = text(feature.icon)
+        const title = pick(feature, 'title', 'label', 'name')
+        const description = pick(feature, 'description', 'body', 'text')
         return (
           <div
             key={index}
-            className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-white/10 bg-[#0f1117] p-5 text-white shadow-sm"
+            className='flex min-w-0 flex-col gap-2.5 rounded-2xl border border-white/10 bg-[#0f1117] p-5 text-white shadow-sm'
           >
             <div
-              className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[18px]"
+              className='flex size-10 shrink-0 items-center justify-center rounded-xl text-[18px]'
               style={{
                 background: `linear-gradient(135deg, color-mix(in srgb, ${itemColor} 22%, transparent), color-mix(in srgb, ${itemColor} 8%, transparent))`,
                 border: `1px solid color-mix(in srgb, ${itemColor} 28%, transparent)`,
@@ -39,11 +39,15 @@ export default function DarkFeatureGrid({ props }: AtomProps<"dark_feature_grid"
             >
               {icon ? <AtomIcon name={icon} size={18} /> : <span aria-hidden>◆</span>}
             </div>
-            {title ? <div className="text-[15px] font-semibold leading-snug text-white/90">{title}</div> : null}
-            {description ? <p className="text-[13px] leading-relaxed text-white/55">{description}</p> : null}
+            {title ? (
+              <div className='font-semibold text-[15px] text-white/90 leading-snug'>{title}</div>
+            ) : null}
+            {description ? (
+              <p className='text-[13px] text-white/55 leading-relaxed'>{description}</p>
+            ) : null}
           </div>
-        );
+        )
       })}
     </div>
-  );
+  )
 }

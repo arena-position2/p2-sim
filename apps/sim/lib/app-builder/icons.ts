@@ -1,4 +1,6 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   Bell,
   BellOff,
   CalendarDays,
@@ -22,9 +24,10 @@ import {
   Info,
   Lock,
   LockOpen,
+  type LucideIcon,
   Mail,
-  Menu,
   MapPin,
+  Menu,
   Paperclip,
   Pause,
   Pencil,
@@ -53,11 +56,8 @@ import {
   Volume2,
   VolumeOff,
   VolumeX,
-  ArrowLeft,
-  ArrowRight,
   X,
-  type LucideIcon,
-} from "lucide-react";
+} from 'lucide-react'
 
 /** Maps each A2UI v1 basic-catalog icon name to a lucide icon. */
 export const AURORA_ICONS: Record<string, LucideIcon> = {
@@ -120,9 +120,9 @@ export const AURORA_ICONS: Record<string, LucideIcon> = {
   volumeOff: VolumeOff,
   volumeUp: Volume2,
   warning: TriangleAlert,
-};
+}
 
 /** The icon for an A2UI name, or a help icon for a name outside the catalog. */
 export function auroraIcon(name: string): LucideIcon {
-  return AURORA_ICONS[name] ?? CircleHelp;
+  return AURORA_ICONS[name] ?? CircleHelp
 }

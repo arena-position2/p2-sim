@@ -1,20 +1,20 @@
-"use client";
+'use client'
 
-import { clamp, color, num, pick, Rich, type AtomProps } from "../shared";
+import { type AtomProps, clamp, color, num, pick, Rich } from '../shared'
 
-export default function PatternBackground({ props }: AtomProps<"pattern_background">) {
-  const title = pick(props, "title", "heading", "label");
-  const body = pick(props, "text", "body", "subtitle", "description");
-  const dotColor = color(props.color, "var(--aurora-accent)");
-  const customBg = color(props.bg, "");
-  const size = clamp(Math.round(num(props.size, 24)), 8, 64);
+export default function PatternBackground({ props }: AtomProps<'pattern_background'>) {
+  const title = pick(props, 'title', 'heading', 'label')
+  const body = pick(props, 'text', 'body', 'subtitle', 'description')
+  const dotColor = color(props.color, 'var(--aurora-accent)')
+  const customBg = color(props.bg, '')
+  const size = clamp(Math.round(num(props.size, 24)), 8, 64)
 
-  const darkCustom = Boolean(customBg && /^#(0|1|2|3)/i.test(customBg));
+  const darkCustom = Boolean(customBg && /^#(0|1|2|3)/i.test(customBg))
 
   return (
     <section
       className={`min-w-0 rounded-2xl border border-[var(--aurora-line)] px-6 py-8 sm:px-7 ${
-        customBg ? "" : "aurora-g"
+        customBg ? '' : 'aurora-g'
       }`}
       style={{
         backgroundColor: customBg || undefined,
@@ -24,8 +24,8 @@ export default function PatternBackground({ props }: AtomProps<"pattern_backgrou
     >
       {title ? (
         <h3
-          className={`text-[20px] font-bold leading-snug tracking-[-0.015em] ${
-            darkCustom ? "text-slate-50" : "text-[var(--aurora-text)]"
+          className={`font-bold text-[20px] leading-snug tracking-[-0.015em] ${
+            darkCustom ? 'text-slate-50' : 'text-[var(--aurora-text)]'
           }`}
         >
           {title}
@@ -34,12 +34,12 @@ export default function PatternBackground({ props }: AtomProps<"pattern_backgrou
       {body ? (
         <div
           className={`mt-2 text-[14px] leading-relaxed ${
-            darkCustom ? "text-slate-300" : "text-[var(--aurora-text2)]"
+            darkCustom ? 'text-slate-300' : 'text-[var(--aurora-text2)]'
           }`}
         >
-          <Rich value={body} className="text-inherit [&>p]:m-0" />
+          <Rich value={body} className='text-inherit [&>p]:m-0' />
         </div>
       ) : null}
     </section>
-  );
+  )
 }
