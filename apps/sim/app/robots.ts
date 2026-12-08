@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { getEnv } from '@/lib/core/config/env'
-import { isSearchIndexableAppUrl, SITE_URL } from '@/lib/core/utils/urls'
+import { isSearchIndexableAppUrl } from '@/lib/core/utils/urls'
 
 /**
  * Only `/api/` is blocked from crawling. App and utility surfaces stay
