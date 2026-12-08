@@ -1123,6 +1123,10 @@
             {
               "id": "bedrock/cohere.command-r-v1:0",
               "label": "bedrock/cohere.command-r-v1:0"
+            },
+            {
+              "id": "sim-auto",
+              "label": "Auto"
             }
           ],
           "optionsVary": true
@@ -1412,7 +1416,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true,
           "serviceId": "vertex-ai",
@@ -1706,7 +1711,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true
         },
@@ -1721,9 +1727,9 @@
             "opaque": true
           },
           "visibleForModel": {
-            "jev-latest": true,
-            "jev-1.13.0": true,
-            "jev-preview": true,
+            "jev-latest": false,
+            "jev-1.13.0": false,
+            "jev-preview": false,
             "nebius/deepseek-ai/DeepSeek-V4-Pro-0813": true,
             "nebius/google/gemma-3-27b-it": true,
             "nebius/MiniMaxAI/MiniMax-M3": true,
@@ -1742,53 +1748,53 @@
             "thinkingmachines/inkling-small": true,
             "thinkingmachines/inkling": true,
             "thinkingmachines/inkling-2-small": true,
-            "gpt-6.2-astra": true,
-            "gpt-6.2-sol": true,
-            "gpt-6.1-terra": true,
-            "gpt-6.1-sol": true,
-            "gpt-6-sol": true,
-            "gpt-6-luna": true,
-            "gpt-6-astra": true,
-            "gpt-5.6-sol": true,
-            "gpt-5.6-terra": true,
-            "gpt-5.6-luna": true,
-            "chat-latest": true,
-            "gpt-5.5-pro": true,
-            "gpt-5.5": true,
-            "gpt-5.4-mini": true,
-            "gpt-5.4-nano": true,
-            "gpt-5.4-pro": true,
-            "gpt-5.4": true,
-            "gpt-5.3-codex": true,
-            "gpt-5.2-pro": true,
-            "gpt-5.2": true,
-            "gpt-5.1": true,
-            "gpt-5-pro": true,
-            "gpt-5": true,
-            "gpt-5-mini": true,
-            "gpt-5-nano": true,
-            "o3-pro": true,
-            "o3": true,
-            "gpt-4.1": true,
-            "gpt-4.1-mini": true,
-            "gpt-4o-mini": true,
-            "gpt-4o": true,
-            "gpt-4o-search-preview": true,
-            "claude-fable-5-2": true,
-            "claude-haiku-5-5": true,
-            "claude-sonnet-5-5": true,
-            "claude-opus-5-5": true,
-            "claude-fable-5-1": true,
-            "claude-opus-5": true,
-            "claude-sonnet-5": true,
-            "claude-fable-5": true,
-            "claude-opus-4-8": true,
-            "claude-opus-4-7": true,
-            "claude-sonnet-4-6": true,
-            "claude-opus-4-6": true,
-            "claude-opus-4-5": true,
-            "claude-haiku-4-5": true,
-            "claude-sonnet-4-5": true,
+            "gpt-6.2-astra": false,
+            "gpt-6.2-sol": false,
+            "gpt-6.1-terra": false,
+            "gpt-6.1-sol": false,
+            "gpt-6-sol": false,
+            "gpt-6-luna": false,
+            "gpt-6-astra": false,
+            "gpt-5.6-sol": false,
+            "gpt-5.6-terra": false,
+            "gpt-5.6-luna": false,
+            "chat-latest": false,
+            "gpt-5.5-pro": false,
+            "gpt-5.5": false,
+            "gpt-5.4-mini": false,
+            "gpt-5.4-nano": false,
+            "gpt-5.4-pro": false,
+            "gpt-5.4": false,
+            "gpt-5.3-codex": false,
+            "gpt-5.2-pro": false,
+            "gpt-5.2": false,
+            "gpt-5.1": false,
+            "gpt-5-pro": false,
+            "gpt-5": false,
+            "gpt-5-mini": false,
+            "gpt-5-nano": false,
+            "o3-pro": false,
+            "o3": false,
+            "gpt-4.1": false,
+            "gpt-4.1-mini": false,
+            "gpt-4o-mini": false,
+            "gpt-4o": false,
+            "gpt-4o-search-preview": false,
+            "claude-fable-5-2": false,
+            "claude-haiku-5-5": false,
+            "claude-sonnet-5-5": false,
+            "claude-opus-5-5": false,
+            "claude-fable-5-1": false,
+            "claude-opus-5": false,
+            "claude-sonnet-5": false,
+            "claude-fable-5": false,
+            "claude-opus-4-8": false,
+            "claude-opus-4-7": false,
+            "claude-sonnet-4-6": false,
+            "claude-opus-4-6": false,
+            "claude-opus-4-5": false,
+            "claude-haiku-4-5": false,
+            "claude-sonnet-4-5": false,
             "azure/gpt-6.1-terra": true,
             "azure/gpt-6.1-sol": true,
             "azure/gpt-6-sol": true,
@@ -1828,21 +1834,21 @@
             "azure-anthropic/claude-opus-4-5": true,
             "azure-anthropic/claude-haiku-4-5": true,
             "azure-anthropic/claude-sonnet-4-5": true,
-            "gemini-4-neon": true,
-            "gemini-4-hydrogen": true,
-            "gemini-4-carbon": true,
-            "gemini-4-argon": true,
-            "gemini-3.8-flash": true,
-            "gemini-3.7-flash": true,
-            "gemini-3.6-flash": true,
-            "gemini-3.5-flash-lite": true,
-            "gemini-3.5-flash": true,
-            "gemini-3.1-flash-lite": true,
-            "gemini-3.1-pro-preview": true,
-            "gemini-3-flash-preview": true,
-            "gemini-2.5-flash-lite": true,
-            "gemini-2.5-flash": true,
-            "gemini-2.5-pro": true,
+            "gemini-4-neon": false,
+            "gemini-4-hydrogen": false,
+            "gemini-4-carbon": false,
+            "gemini-4-argon": false,
+            "gemini-3.8-flash": false,
+            "gemini-3.7-flash": false,
+            "gemini-3.6-flash": false,
+            "gemini-3.5-flash-lite": false,
+            "gemini-3.5-flash": false,
+            "gemini-3.1-flash-lite": false,
+            "gemini-3.1-pro-preview": false,
+            "gemini-3-flash-preview": false,
+            "gemini-2.5-flash-lite": false,
+            "gemini-2.5-flash": false,
+            "gemini-2.5-pro": false,
             "vertex/gemini-4-neon": false,
             "vertex/gemini-4-hydrogen": false,
             "vertex/gemini-4-carbon": false,
@@ -1857,13 +1863,13 @@
             "deepseek-flash": true,
             "deepseek-v4-pro": true,
             "deepseek-v4-flash": true,
-            "grok-4.7": true,
-            "grok-4.6": true,
-            "grok-4.5": true,
-            "grok-4.3": true,
-            "grok-4.20-0309-reasoning": true,
-            "grok-4.20-0309-non-reasoning": true,
-            "grok-4.20-multi-agent-0309": true,
+            "grok-4.7": false,
+            "grok-4.6": false,
+            "grok-4.5": false,
+            "grok-4.3": false,
+            "grok-4.20-0309-reasoning": false,
+            "grok-4.20-0309-non-reasoning": false,
+            "grok-4.20-multi-agent-0309": false,
             "cerebras/qwen-3.8-27b": true,
             "cerebras/gpt-oss-120b": true,
             "groq/qwen/qwen3.8-27b": true,
@@ -1881,10 +1887,10 @@
             "nvidia/nemotron-3-ultra-550b-a55b": true,
             "muse-spark-1.3": true,
             "muse-spark-1.1": true,
-            "kimi-k3": true,
-            "kimi-k2.7-code": true,
-            "kimi-k2.7-code-highspeed": true,
-            "kimi-k2.6": true,
+            "kimi-k3": false,
+            "kimi-k2.7-code": false,
+            "kimi-k2.7-code-highspeed": false,
+            "kimi-k2.6": false,
             "kie/gpt-6-1-sol": true,
             "kie/claude-sonnet-5-5": true,
             "kie/claude-opus-5-5": true,
@@ -1909,21 +1915,21 @@
             "kie/claude-opus-4-5": true,
             "kie/claude-haiku-4-5": true,
             "kie/claude-sonnet-4-5": true,
-            "glm-5.3-flash": true,
-            "glm-5.3": true,
-            "glm-5.2": true,
-            "glm-5.1": true,
-            "glm-5-turbo": true,
-            "glm-5": true,
-            "glm-4.7": true,
-            "glm-4.7-flashx": true,
-            "glm-4.6": true,
-            "glm-4.5": true,
-            "glm-4.5-air": true,
-            "glm-4.5-x": true,
-            "glm-4.5-airx": true,
-            "glm-4-32b-0414-128k": true,
-            "glm-5.3-flashx": true,
+            "glm-5.3-flash": false,
+            "glm-5.3": false,
+            "glm-5.2": false,
+            "glm-5.1": false,
+            "glm-5-turbo": false,
+            "glm-5": false,
+            "glm-4.7": false,
+            "glm-4.7-flashx": false,
+            "glm-4.6": false,
+            "glm-4.5": false,
+            "glm-4.5-air": false,
+            "glm-4.5-x": false,
+            "glm-4.5-airx": false,
+            "glm-4-32b-0414-128k": false,
+            "glm-5.3-flashx": false,
             "mistral-large-4": true,
             "mistral-large-latest": true,
             "zai-glm-5-3": true,
@@ -1942,10 +1948,10 @@
             "ministral-3b-2512": true,
             "codestral-latest": true,
             "codestral-2508": true,
-            "DeepSeek-V3.1": true,
-            "DeepSeek-R1-Distill-Llama-70B": true,
-            "DeepSeek-V3.2": true,
-            "Meta-Llama-3.3-70B-Instruct": true,
+            "DeepSeek-V3.1": false,
+            "DeepSeek-R1-Distill-Llama-70B": false,
+            "DeepSeek-V3.2": false,
+            "Meta-Llama-3.3-70B-Instruct": false,
             "bedrock/anthropic.claude-fable-5-2": false,
             "bedrock/anthropic.claude-haiku-5-5": false,
             "bedrock/openai.gpt-6.1-sol": false,
@@ -1993,7 +1999,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -2281,7 +2288,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "password": true
         },
@@ -2568,7 +2576,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           }
         },
         {
@@ -2854,7 +2863,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -3142,7 +3152,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true
         },
@@ -3428,7 +3439,8 @@
             "bedrock/mistral.magistral-small-2509": true,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": true,
             "bedrock/cohere.command-r-plus-v1:0": true,
-            "bedrock/cohere.command-r-v1:0": true
+            "bedrock/cohere.command-r-v1:0": true,
+            "sim-auto": false
           },
           "valueDefault": {
             "constant": "access_keys"
@@ -3681,7 +3693,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true,
           "serviceId": "aws",
@@ -3927,7 +3940,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true
         },
@@ -4166,7 +4180,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -4406,7 +4421,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -4694,7 +4710,8 @@
             "bedrock/mistral.magistral-small-2509": true,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": true,
             "bedrock/cohere.command-r-plus-v1:0": true,
-            "bedrock/cohere.command-r-v1:0": true
+            "bedrock/cohere.command-r-v1:0": true,
+            "sim-auto": false
           }
         },
         {
@@ -4981,7 +4998,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true
         },
@@ -5268,7 +5286,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true,
           "language": "json"
@@ -5598,7 +5617,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "dependsOn": {
             "all": [
@@ -5893,7 +5913,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "dependsOn": {
             "all": [
@@ -6188,7 +6209,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "dependsOn": {
             "all": [
@@ -7035,6 +7057,10 @@
             {
               "id": "python",
               "label": "Python"
+            },
+            {
+              "id": "shell",
+              "label": "Shell"
             }
           ],
           "optionsVary": true
@@ -12381,6 +12407,10 @@
             {
               "id": "bedrock/cohere.command-r-v1:0",
               "label": "bedrock/cohere.command-r-v1:0"
+            },
+            {
+              "id": "sim-auto",
+              "label": "Auto"
             }
           ],
           "optionsVary": true
@@ -12667,7 +12697,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true,
           "serviceId": "vertex-ai",
@@ -12958,7 +12989,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true
         },
@@ -12991,53 +13023,53 @@
             "thinkingmachines/inkling-small": true,
             "thinkingmachines/inkling": true,
             "thinkingmachines/inkling-2-small": true,
-            "gpt-6.2-astra": true,
-            "gpt-6.2-sol": true,
-            "gpt-6.1-terra": true,
-            "gpt-6.1-sol": true,
-            "gpt-6-sol": true,
-            "gpt-6-luna": true,
-            "gpt-6-astra": true,
-            "gpt-5.6-sol": true,
-            "gpt-5.6-terra": true,
-            "gpt-5.6-luna": true,
-            "chat-latest": true,
-            "gpt-5.5-pro": true,
-            "gpt-5.5": true,
-            "gpt-5.4-mini": true,
-            "gpt-5.4-nano": true,
-            "gpt-5.4-pro": true,
-            "gpt-5.4": true,
-            "gpt-5.3-codex": true,
-            "gpt-5.2-pro": true,
-            "gpt-5.2": true,
-            "gpt-5.1": true,
-            "gpt-5-pro": true,
-            "gpt-5": true,
-            "gpt-5-mini": true,
-            "gpt-5-nano": true,
-            "o3-pro": true,
-            "o3": true,
-            "gpt-4.1": true,
-            "gpt-4.1-mini": true,
-            "gpt-4o-mini": true,
-            "gpt-4o": true,
-            "gpt-4o-search-preview": true,
-            "claude-fable-5-2": true,
-            "claude-haiku-5-5": true,
-            "claude-sonnet-5-5": true,
-            "claude-opus-5-5": true,
-            "claude-fable-5-1": true,
-            "claude-opus-5": true,
-            "claude-sonnet-5": true,
-            "claude-fable-5": true,
-            "claude-opus-4-8": true,
-            "claude-opus-4-7": true,
-            "claude-sonnet-4-6": true,
-            "claude-opus-4-6": true,
-            "claude-opus-4-5": true,
-            "claude-haiku-4-5": true,
-            "claude-sonnet-4-5": true,
+            "gpt-6.2-astra": false,
+            "gpt-6.2-sol": false,
+            "gpt-6.1-terra": false,
+            "gpt-6.1-sol": false,
+            "gpt-6-sol": false,
+            "gpt-6-luna": false,
+            "gpt-6-astra": false,
+            "gpt-5.6-sol": false,
+            "gpt-5.6-terra": false,
+            "gpt-5.6-luna": false,
+            "chat-latest": false,
+            "gpt-5.5-pro": false,
+            "gpt-5.5": false,
+            "gpt-5.4-mini": false,
+            "gpt-5.4-nano": false,
+            "gpt-5.4-pro": false,
+            "gpt-5.4": false,
+            "gpt-5.3-codex": false,
+            "gpt-5.2-pro": false,
+            "gpt-5.2": false,
+            "gpt-5.1": false,
+            "gpt-5-pro": false,
+            "gpt-5": false,
+            "gpt-5-mini": false,
+            "gpt-5-nano": false,
+            "o3-pro": false,
+            "o3": false,
+            "gpt-4.1": false,
+            "gpt-4.1-mini": false,
+            "gpt-4o-mini": false,
+            "gpt-4o": false,
+            "gpt-4o-search-preview": false,
+            "claude-fable-5-2": false,
+            "claude-haiku-5-5": false,
+            "claude-sonnet-5-5": false,
+            "claude-opus-5-5": false,
+            "claude-fable-5-1": false,
+            "claude-opus-5": false,
+            "claude-sonnet-5": false,
+            "claude-fable-5": false,
+            "claude-opus-4-8": false,
+            "claude-opus-4-7": false,
+            "claude-sonnet-4-6": false,
+            "claude-opus-4-6": false,
+            "claude-opus-4-5": false,
+            "claude-haiku-4-5": false,
+            "claude-sonnet-4-5": false,
             "azure/gpt-6.1-terra": true,
             "azure/gpt-6.1-sol": true,
             "azure/gpt-6-sol": true,
@@ -13077,21 +13109,21 @@
             "azure-anthropic/claude-opus-4-5": true,
             "azure-anthropic/claude-haiku-4-5": true,
             "azure-anthropic/claude-sonnet-4-5": true,
-            "gemini-4-neon": true,
-            "gemini-4-hydrogen": true,
-            "gemini-4-carbon": true,
-            "gemini-4-argon": true,
-            "gemini-3.8-flash": true,
-            "gemini-3.7-flash": true,
-            "gemini-3.6-flash": true,
-            "gemini-3.5-flash-lite": true,
-            "gemini-3.5-flash": true,
-            "gemini-3.1-flash-lite": true,
-            "gemini-3.1-pro-preview": true,
-            "gemini-3-flash-preview": true,
-            "gemini-2.5-flash-lite": true,
-            "gemini-2.5-flash": true,
-            "gemini-2.5-pro": true,
+            "gemini-4-neon": false,
+            "gemini-4-hydrogen": false,
+            "gemini-4-carbon": false,
+            "gemini-4-argon": false,
+            "gemini-3.8-flash": false,
+            "gemini-3.7-flash": false,
+            "gemini-3.6-flash": false,
+            "gemini-3.5-flash-lite": false,
+            "gemini-3.5-flash": false,
+            "gemini-3.1-flash-lite": false,
+            "gemini-3.1-pro-preview": false,
+            "gemini-3-flash-preview": false,
+            "gemini-2.5-flash-lite": false,
+            "gemini-2.5-flash": false,
+            "gemini-2.5-pro": false,
             "vertex/gemini-4-neon": false,
             "vertex/gemini-4-hydrogen": false,
             "vertex/gemini-4-carbon": false,
@@ -13106,13 +13138,13 @@
             "deepseek-flash": true,
             "deepseek-v4-pro": true,
             "deepseek-v4-flash": true,
-            "grok-4.7": true,
-            "grok-4.6": true,
-            "grok-4.5": true,
-            "grok-4.3": true,
-            "grok-4.20-0309-reasoning": true,
-            "grok-4.20-0309-non-reasoning": true,
-            "grok-4.20-multi-agent-0309": true,
+            "grok-4.7": false,
+            "grok-4.6": false,
+            "grok-4.5": false,
+            "grok-4.3": false,
+            "grok-4.20-0309-reasoning": false,
+            "grok-4.20-0309-non-reasoning": false,
+            "grok-4.20-multi-agent-0309": false,
             "cerebras/qwen-3.8-27b": true,
             "cerebras/gpt-oss-120b": true,
             "groq/qwen/qwen3.8-27b": true,
@@ -13130,10 +13162,10 @@
             "nvidia/nemotron-3-ultra-550b-a55b": true,
             "muse-spark-1.3": true,
             "muse-spark-1.1": true,
-            "kimi-k3": true,
-            "kimi-k2.7-code": true,
-            "kimi-k2.7-code-highspeed": true,
-            "kimi-k2.6": true,
+            "kimi-k3": false,
+            "kimi-k2.7-code": false,
+            "kimi-k2.7-code-highspeed": false,
+            "kimi-k2.6": false,
             "kie/gpt-6-1-sol": true,
             "kie/claude-sonnet-5-5": true,
             "kie/claude-opus-5-5": true,
@@ -13158,21 +13190,21 @@
             "kie/claude-opus-4-5": true,
             "kie/claude-haiku-4-5": true,
             "kie/claude-sonnet-4-5": true,
-            "glm-5.3-flash": true,
-            "glm-5.3": true,
-            "glm-5.2": true,
-            "glm-5.1": true,
-            "glm-5-turbo": true,
-            "glm-5": true,
-            "glm-4.7": true,
-            "glm-4.7-flashx": true,
-            "glm-4.6": true,
-            "glm-4.5": true,
-            "glm-4.5-air": true,
-            "glm-4.5-x": true,
-            "glm-4.5-airx": true,
-            "glm-4-32b-0414-128k": true,
-            "glm-5.3-flashx": true,
+            "glm-5.3-flash": false,
+            "glm-5.3": false,
+            "glm-5.2": false,
+            "glm-5.1": false,
+            "glm-5-turbo": false,
+            "glm-5": false,
+            "glm-4.7": false,
+            "glm-4.7-flashx": false,
+            "glm-4.6": false,
+            "glm-4.5": false,
+            "glm-4.5-air": false,
+            "glm-4.5-x": false,
+            "glm-4.5-airx": false,
+            "glm-4-32b-0414-128k": false,
+            "glm-5.3-flashx": false,
             "mistral-large-4": true,
             "mistral-large-latest": true,
             "zai-glm-5-3": true,
@@ -13191,10 +13223,10 @@
             "ministral-3b-2512": true,
             "codestral-latest": true,
             "codestral-2508": true,
-            "DeepSeek-V3.1": true,
-            "DeepSeek-R1-Distill-Llama-70B": true,
-            "DeepSeek-V3.2": true,
-            "Meta-Llama-3.3-70B-Instruct": true,
+            "DeepSeek-V3.1": false,
+            "DeepSeek-R1-Distill-Llama-70B": false,
+            "DeepSeek-V3.2": false,
+            "Meta-Llama-3.3-70B-Instruct": false,
             "bedrock/anthropic.claude-fable-5-2": false,
             "bedrock/anthropic.claude-haiku-5-5": false,
             "bedrock/openai.gpt-6.1-sol": false,
@@ -13242,7 +13274,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -13527,7 +13560,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "password": true
         },
@@ -13811,7 +13845,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           }
         },
         {
@@ -14094,7 +14129,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -14379,7 +14415,8 @@
             "bedrock/mistral.magistral-small-2509": false,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": false,
             "bedrock/cohere.command-r-plus-v1:0": false,
-            "bedrock/cohere.command-r-v1:0": false
+            "bedrock/cohere.command-r-v1:0": false,
+            "sim-auto": false
           },
           "required": true
         },
@@ -14662,7 +14699,8 @@
             "bedrock/mistral.magistral-small-2509": true,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": true,
             "bedrock/cohere.command-r-plus-v1:0": true,
-            "bedrock/cohere.command-r-v1:0": true
+            "bedrock/cohere.command-r-v1:0": true,
+            "sim-auto": false
           },
           "valueDefault": {
             "constant": "access_keys"
@@ -14912,7 +14950,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true,
           "serviceId": "aws",
@@ -15155,7 +15194,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true
         },
@@ -15391,7 +15431,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -15628,7 +15669,8 @@
             "DeepSeek-V3.1": false,
             "DeepSeek-R1-Distill-Llama-70B": false,
             "DeepSeek-V3.2": false,
-            "Meta-Llama-3.3-70B-Instruct": false
+            "Meta-Llama-3.3-70B-Instruct": false,
+            "sim-auto": false
           },
           "required": true,
           "password": true
@@ -15913,7 +15955,8 @@
             "bedrock/mistral.magistral-small-2509": true,
             "bedrock/mistral.mixtral-8x7b-instruct-v0:1": true,
             "bedrock/cohere.command-r-plus-v1:0": true,
-            "bedrock/cohere.command-r-v1:0": true
+            "bedrock/cohere.command-r-v1:0": true,
+            "sim-auto": false
           }
         },
         {
