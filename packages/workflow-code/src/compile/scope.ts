@@ -281,7 +281,7 @@ function checkLookalikeName(ctx: CompileContext, decl: BlockDecl): void {
 }
 
 /** Registers one block declaration, checking its name. */
-function declare(
+function declareBlock(
   ctx: CompileContext,
   scope: Scope,
   call: CallExpression,
@@ -408,7 +408,7 @@ function collectArrowExpressionBody(
   if (expression.type === 'CallExpression') {
     const classified = classifyCall(ctx, scope, expression)
     if (classified.kind === 'builder') {
-      const child = declare(ctx, scope, expression, classified, null, expression)
+      const child = declareBlock(ctx, scope, expression, classified, null, expression)
       if (child) ctx.implied.push({ container, child, body })
       return
     }
@@ -477,7 +477,7 @@ function collectDeclaration(
     refuseValue()
     return
   }
-  declare(ctx, scope, init, classified, { name, node: declarator.id }, statement)
+  declareBlock(ctx, scope, init, classified, { name, node: declarator.id }, statement)
 }
 
 /**
@@ -519,7 +519,7 @@ export function collectBody(
     ) {
       const classified = classifyCall(ctx, scope, statement.expression)
       if (classified.kind === 'builder') {
-        const decl = declare(ctx, scope, statement.expression, classified, null, statement)
+        const decl = declareBlock(ctx, scope, statement.expression, classified, null, statement)
         addItem(
           statement,
           decl && !decl.duplicate ? encodeAnchor({ kind: 'block', block: decl.key }) : null

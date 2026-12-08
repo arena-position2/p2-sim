@@ -161,26 +161,29 @@ interface Bindings {
 function collectBindings(program: Node): Bindings {
   const initial = new Map<string, Expression | null>()
   const writes = new Map<string, Array<{ operator: string; value: Expression | null }>>()
-  const declare = (name: string, value: Expression | null) => {
+  const bindName = (name: string, value: Expression | null) => {
     initial.set(name, initial.has(name) ? null : value)
   }
   walk(program, true, (node) => {
     if (node.type === 'VariableDeclarator') {
       const name = boundName(node.id)
-      if (name !== null) declare(name, node.init ?? null)
-      else for (const child of childNodes(node.id)) walkPatternNames(child, (n) => declare(n, null))
+      if (name !== null) {
+        bindName(name, node.init ?? null)
+      } else {
+        for (const child of childNodes(node.id)) walkPatternNames(child, (n) => bindName(n, null))
+      }
     } else if (
       node.type === 'ImportSpecifier' ||
       node.type === 'ImportDefaultSpecifier' ||
       node.type === 'ImportNamespaceSpecifier'
     ) {
-      declare(node.local.name, null)
+      bindName(node.local.name, null)
     } else if (node.type === 'FunctionDeclaration' && node.id) {
-      declare(node.id.name, null)
+      bindName(node.id.name, null)
     } else if (isFunctionNode(node) && 'params' in node) {
-      for (const param of node.params) walkPatternNames(param, (n) => declare(n, null))
+      for (const param of node.params) walkPatternNames(param, (n) => bindName(n, null))
     } else if (node.type === 'CatchClause' && node.param) {
-      walkPatternNames(node.param, (n) => declare(n, null))
+      walkPatternNames(node.param, (n) => bindName(n, null))
     } else if (node.type === 'AssignmentExpression' && node.left.type === 'Identifier') {
       const list = writes.get(node.left.name) ?? []
       list.push({ operator: node.operator, value: node.right })

@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requestJson } from '@/lib/api/client/request'
 import { getUserSettingsContract, updateUserSettingsContract } from '@/lib/api/contracts/user'
-import { syncThemeToNextThemes } from '@/lib/core/utils/theme'
+import { readArenaThemeQuery, syncThemeToNextThemes } from '@/lib/core/utils/theme'
 import {
   GENERAL_SETTINGS_STALE_TIME,
   type GeneralSettings,
@@ -36,7 +36,7 @@ export async function refreshGeneralSettings(queryClient: QueryClient): Promise<
   try {
     await queryClient.invalidateQueries({ queryKey: generalSettingsKeys.all, refetchType: 'none' })
     const settings = await queryClient.fetchQuery(generalSettingsQuery)
-    syncThemeToNextThemes(settings.theme)
+    if (!readArenaThemeQuery()) syncThemeToNextThemes(settings.theme)
   } catch (error) {
     logger.error('Failed to refresh general settings', { error })
   }
@@ -50,7 +50,9 @@ export function useGeneralSettings() {
   const query = useQuery(generalSettingsQuery)
 
   useEffect(() => {
-    if (query.data?.theme) syncThemeToNextThemes(query.data.theme)
+    if (!query.data?.theme) return
+    if (readArenaThemeQuery()) return
+    syncThemeToNextThemes(query.data.theme)
   }, [query.data?.theme])
 
   return query

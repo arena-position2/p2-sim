@@ -5,11 +5,11 @@ import {
 } from '@/app/_shell/providers/light-forced-segments'
 
 describe('themeFoucScriptSource', () => {
-  it('forces light on auth and landing first segments and the document root', () => {
+  it('forces light on auth first segments and the document root', () => {
     const source = themeFoucScriptSource()
     expect(source).toContain('"login"')
-    expect(source).toContain('"pricing"')
     expect(source).toContain('localStorage.getItem("sim-theme")')
+    expect(source).toContain('URLSearchParams(location.search).get("theme")')
     expect(source).toContain('prefers-color-scheme: dark')
     expect(source).toMatch(/forceLight=\[""/)
   })
