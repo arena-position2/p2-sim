@@ -10,7 +10,10 @@ import {
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, Loader } from '@sim/emcn'
 import { Sparkles } from '@sim/emcn/icons'
-import type { AgentBuilderUiResult } from '@/lib/api/contracts/agent-builder'
+import type {
+  AgentBuilderUiResult,
+  SaveAgentBuilderUiBody,
+} from '@/lib/api/contracts/agent-builder'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import { asRecord, parseWorkflowCurls, splitCurlText } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
@@ -229,7 +232,8 @@ export function UiStep({
         agentId,
         body: {
           workspaceId,
-          spec: settled,
+          // Spec from json-render has no index signature; the save contract uses zod .passthrough().
+          spec: settled as SaveAgentBuilderUiBody['spec'],
           ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
           prompt,
         },
