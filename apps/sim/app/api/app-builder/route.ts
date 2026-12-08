@@ -4,7 +4,9 @@ import {
   describeEndpoint,
   parseWorkflowCurls,
   redactSecrets,
+  replaceSimEmailInText,
   splitCurlText,
+  textHasWorkflowApi,
 } from '@/lib/app-builder/curl'
 import { DEFAULT_MODEL } from '@/lib/app-builder/defaults'
 import { openSpecStream, readSpecText } from '@/lib/app-builder/generate'
@@ -36,8 +38,17 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   const body: unknown = await request.json().catch(() => null)
   const record = isRecord(body) ? body : {}
   const prompt = readText(record.prompt).trim()
-  const prdText = readText(record.prdText).trim()
-  const rawCurls = readText(record.curls).trim()
+  const actorEmail = session.user.email?.trim() ?? ''
+  const prdSource = readText(record.prdText).trim()
+  const curlSource = readText(record.curls).trim()
+  if (textHasWorkflowApi(`${prdSource}\n${curlSource}`) && !actorEmail) {
+    return NextResponse.json(
+      { error: 'A signed-in email is required to call a workflow API.' },
+      { status: 400 }
+    )
+  }
+  const prdText = replaceSimEmailInText(prdSource, actorEmail)
+  const rawCurls = replaceSimEmailInText(curlSource, actorEmail)
   const curlInput = splitCurlText(rawCurls || prdText)
   const repair = readRepairRequest(record.repair)
   const revision = readRevisionRequest(record.revision)
@@ -55,7 +66,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     ? parseWorkflowCurls(curlInput.curls)
     : { ok: true as const, endpoints: [] }
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
-  const endpoints = parsed.endpoints.map(describeEndpoint)
+  const endpoints = parsed.endpoints.map((endpoint) => describeEndpoint(endpoint, actorEmail))
   // The model sees only endpoint descriptors. Form state is not sent, and the app's /form starts empty.
   const state: StateModel = { config: { endpoints } }
 

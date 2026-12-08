@@ -5,16 +5,19 @@ import { createStateStore, type Spec } from '@json-render/core'
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
-import { parseWorkflowCurls, splitCurlText } from '@/lib/app-builder/curl'
+import { parseWorkflowCurls, splitCurlText, withLoggedInWorkflowEmail } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
+import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import { useAgentBuilder, useAgentBuilderUi } from '@/hooks/queries/agent-builder'
 
 export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentId: string }) {
   const agent = useAgentBuilder(workspaceId, agentId)
   const ui = useAgentBuilderUi(workspaceId, agentId)
+  const { data: session } = useSession()
+  const actorEmail = session?.user?.email?.trim() ?? ''
   const saved = ui.data?.result ?? agent.data?.agent.uiResult ?? null
   const [store] = useState(() => createStateStore(INITIAL_STATE))
 
@@ -45,8 +48,18 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     if (!curl) return
     const { curls } = splitCurlText(curl)
     const parsed = parseWorkflowCurls(curls)
-    if (parsed.ok) store.update({ '/config': { endpoints: parsed.endpoints } })
-  }, [agent.data?.agent.deployResult?.curlCommand, store])
+    if (!parsed.ok) return
+    store.update({
+      '/config': {
+        endpoints: parsed.endpoints.map((endpoint) => ({
+          ...endpoint,
+          headers: actorEmail
+            ? withLoggedInWorkflowEmail(endpoint.url, endpoint.headers, actorEmail)
+            : endpoint.headers,
+        })),
+      },
+    })
+  }, [actorEmail, agent.data?.agent.deployResult?.curlCommand, store])
 
   if (agent.isLoading || ui.isLoading) {
     return (

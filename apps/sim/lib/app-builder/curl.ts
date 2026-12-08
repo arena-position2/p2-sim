@@ -17,6 +17,8 @@ export type EndpointDescriptor = {
   inputFields: { key: string; type: InputFieldType }[]
   stream: boolean
   selectedOutputs: string[]
+  /** Present only for workflow calls. The value is the signed-in user, never an API key. */
+  headers?: { 'X-Sim-Email': string }
 }
 
 export type ParseCurlsResult =
@@ -251,11 +253,28 @@ function fieldType(value: unknown): InputFieldType {
   return 'object'
 }
 
-export function describeEndpoint(endpoint: WorkflowEndpoint): EndpointDescriptor {
+const SIM_EMAIL_HEADER = 'x-sim-email'
+
+/** Deployed workflow execute routes require `X-Sim-Email` and bill that user. */
+export function isWorkflowExecuteUrl(url: string): boolean {
+  try {
+    const pathname = new URL(url, 'http://localhost').pathname
+    return /^\/api\/(?:v2\/)?workflows\/[^/]+\/execute\/?$/.test(pathname)
+  } catch {
+    return false
+  }
+}
+
+export function describeEndpoint(endpoint: WorkflowEndpoint, actorEmail = ''): EndpointDescriptor {
   const url = new URL(endpoint.url)
   const selectedOutputs = Array.isArray(endpoint.body.selectedOutputs)
     ? endpoint.body.selectedOutputs.filter((item): item is string => typeof item === 'string')
     : []
+  const email = actorEmail.trim()
+  const needsEmail =
+    email.length > 0 &&
+    (isWorkflowExecuteUrl(endpoint.url) ||
+      Object.keys(endpoint.headers).some((key) => key.toLowerCase() === SIM_EMAIL_HEADER))
   return {
     name: endpoint.name,
     method: endpoint.method,
@@ -266,6 +285,7 @@ export function describeEndpoint(endpoint: WorkflowEndpoint): EndpointDescriptor
     })),
     stream: endpoint.body.stream === true,
     selectedOutputs,
+    ...(needsEmail ? { headers: { 'X-Sim-Email': email } } : {}),
   }
 }
 
@@ -431,12 +451,56 @@ export function splitCurlText(input: string): { curls: string; notes: string } {
   return { curls: blocks.join('\n\n'), notes: notes.join('\n').trim() }
 }
 
+/** True when this call must carry the signed-in email, not the address baked into a saved curl. */
+export function headersNeedActorEmail(url: string, headers: Record<string, string>): boolean {
+  if (isWorkflowExecuteUrl(url)) return true
+  return Object.keys(headers).some((key) => key.toLowerCase() === SIM_EMAIL_HEADER)
+}
+
 /**
- * Hides credentials in text the model will read: API key and identity header values, and any `sk-…` token.
+ * Drops any `X-Sim-Email` from a saved curl and sets the signed-in address.
+ * Workflow execute calls always get the header. Other calls get it only when the curl already had one.
+ */
+export function withLoggedInWorkflowEmail(
+  url: string,
+  headers: Record<string, string>,
+  email: string
+): Record<string, string> {
+  const actor = email.trim()
+  const next: Record<string, string> = {}
+  let present = false
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === SIM_EMAIL_HEADER) {
+      present = true
+      continue
+    }
+    next[key] = value
+  }
+  if ((isWorkflowExecuteUrl(url) || present) && actor) next['X-Sim-Email'] = actor
+  return next
+}
+
+const SIM_EMAIL_VALUE = /((?:x-sim-email)\s*[:=]\s*["']?)[^\s'"`,|]+/gi
+
+/** Rewrites every `X-Sim-Email` value in PRD or curl text to the signed-in address. */
+export function replaceSimEmailInText(text: string, email: string): string {
+  const actor = email.trim()
+  if (!actor || !text) return text
+  return text.replace(SIM_EMAIL_VALUE, (_match, prefix: string) => `${prefix}${actor}`)
+}
+
+/** PRD or curl text that will call a workflow, or that already names the billing header. */
+export function textHasWorkflowApi(text: string): boolean {
+  return /\/api\/(?:v2\/)?workflows\/[^/\s"'`]+\/execute\b/i.test(text) || /x-sim-email/i.test(text)
+}
+
+/**
+ * Hides credentials in text the model will read: API keys, authorization values, and any `sk-…` token.
+ * `X-Sim-Email` stays, already rewritten to the signed-in user, so the model knows which address the call uses.
  * Applied to the prompt, the PRD, and the notes before they leave the server.
  */
 export function redactSecrets(text: string): string {
   return text
-    .replace(/((?:x-api-key|x-sim-email|authorization)\s*[:=]\s*)[^\s'"`,|]+/gi, '$1[REDACTED]')
+    .replace(/((?:x-api-key|authorization)\s*[:=]\s*)[^\s'"`,|]+/gi, '$1[REDACTED]')
     .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, '[REDACTED_KEY]')
 }
