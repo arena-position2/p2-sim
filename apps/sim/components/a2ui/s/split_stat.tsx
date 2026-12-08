@@ -14,13 +14,13 @@ export default function SplitStat({ props }: AtomProps<'split_stat'>) {
 
   return (
     <section
-      className={`flex min-w-0 flex-col items-center gap-6 rounded-2xl border border-slate-800 bg-[#0f172a] p-6 text-slate-100 shadow-lg sm:p-7 ${
+      className={`flex min-w-0 flex-col items-center gap-6 rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] p-6 text-[var(--aurora-text)] shadow-lg sm:p-7 ${
         flip ? 'sm:flex-row-reverse' : 'sm:flex-row'
       }`}
     >
       <div className='flex shrink-0 flex-col items-center px-4 text-center'>
         <div
-          className='font-black text-[clamp(2.75rem,8vw,4.75rem)] text-white tabular-nums leading-none tracking-[-0.03em]'
+          className='font-black text-[clamp(2.75rem,8vw,4.75rem)] text-[var(--aurora-text)] tabular-nums leading-none tracking-[-0.03em]'
           style={{
             textShadow: `0 0 20px ${glow}, 0 0 56px color-mix(in srgb, ${glow} 38%, transparent)`,
           }}
@@ -43,15 +43,15 @@ export default function SplitStat({ props }: AtomProps<'split_stat'>) {
 
       {heading || body ? (
         <div
-          className={`min-w-0 flex-1 border-white/10 border-t pt-5 sm:border-t-0 sm:pt-0 ${
+          className={`min-w-0 flex-1 border-[var(--aurora-line)] border-t pt-5 sm:border-t-0 sm:pt-0 ${
             flip ? 'sm:border-r sm:pr-6' : 'sm:border-l sm:pl-6'
           }`}
         >
           {heading ? (
-            <h3 className='mb-2 font-bold text-[17px] text-slate-50 leading-snug'>{heading}</h3>
+            <h3 className='mb-2 font-bold text-[17px] text-[var(--aurora-text)] leading-snug'>{heading}</h3>
           ) : null}
           {body ? (
-            <Rich value={body} className='text-[14px] text-slate-300 leading-relaxed' />
+            <Rich value={body} className='text-[14px] text-[var(--aurora-text2)] leading-relaxed' />
           ) : null}
         </div>
       ) : null}

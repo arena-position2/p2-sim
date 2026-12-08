@@ -13,7 +13,7 @@ export default function ColorSection({ props, children }: AtomProps<'color_secti
   return (
     <section
       data-a2ui-card=''
-      className='[[data-a2ui-card]_&]:!bg-white/[0.03] flex min-w-0 flex-col gap-4 rounded-2xl border border-[var(--aurora-line)] text-[var(--aurora-text)]'
+      className='[[data-a2ui-card]_&]:!bg-[var(--aurora-panel-2)] flex min-w-0 flex-col gap-4 rounded-2xl border border-[var(--aurora-line)] text-[var(--aurora-text)]'
       style={{ background, padding: length(props.padding, '20px') }}
     >
       <AtomBlocks blocks={props.blocks} />

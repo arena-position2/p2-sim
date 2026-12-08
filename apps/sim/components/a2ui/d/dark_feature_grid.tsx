@@ -27,7 +27,7 @@ export default function DarkFeatureGrid({ props }: AtomProps<'dark_feature_grid'
         return (
           <div
             key={index}
-            className='flex min-w-0 flex-col gap-2.5 rounded-2xl border border-white/10 bg-[#0f1117] p-5 text-white shadow-sm'
+            className='flex min-w-0 flex-col gap-2.5 rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] p-5 text-[var(--aurora-text)] shadow-sm'
           >
             <div
               className='flex size-10 shrink-0 items-center justify-center rounded-xl text-[18px]'
@@ -40,10 +40,10 @@ export default function DarkFeatureGrid({ props }: AtomProps<'dark_feature_grid'
               {icon ? <AtomIcon name={icon} size={18} /> : <span aria-hidden>◆</span>}
             </div>
             {title ? (
-              <div className='font-semibold text-[15px] text-white/90 leading-snug'>{title}</div>
+              <div className='font-semibold text-[15px] text-[var(--aurora-text)] leading-snug'>{title}</div>
             ) : null}
             {description ? (
-              <p className='text-[13px] text-white/55 leading-relaxed'>{description}</p>
+              <p className='text-[13px] text-[var(--aurora-text2)] leading-relaxed'>{description}</p>
             ) : null}
           </div>
         )

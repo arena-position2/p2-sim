@@ -105,7 +105,8 @@ export default function MotionTimeline({ props, children }: AtomProps<'motion_ti
   const posterSec = clamp(num(props.poster, durationSec * 0.6), 0, durationSec)
   const initialProgress = autoplay ? 0 : clamp(posterSec / durationSec, 0, 1)
 
-  const theme = text(props.theme, 'dark').toLowerCase() === 'light' ? 'light' : 'dark'
+  const themeWord = text(props.theme).toLowerCase()
+  const theme = themeWord === 'light' || themeWord === 'dark' ? themeWord : 'site'
   const accent = color(props.accent, '#38bdf8')
   const bgOverride = props.background ? color(props.background, '') : ''
   const backdrop = text(props.backdrop, 'glow').toLowerCase()
@@ -196,7 +197,9 @@ export default function MotionTimeline({ props, children }: AtomProps<'motion_ti
     return 1
   }
 
-  const stageBg = bgOverride || (theme === 'light' ? '#f8fafc' : '#0b1120')
+  const stageBg =
+    bgOverride ||
+    (theme === 'site' ? 'var(--aurora-panel)' : theme === 'light' ? '#f8fafc' : '#0b1120')
   const backdropBg =
     backdrop === 'grid'
       ? `linear-gradient(to right, rgba(148,163,184,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.12) 1px, transparent 1px)`
@@ -313,7 +316,7 @@ export default function MotionTimeline({ props, children }: AtomProps<'motion_ti
           backgroundColor: stageBg,
           backgroundImage: backdropBg,
           backgroundSize: backdrop === 'grid' ? '32px 32px' : undefined,
-          color: theme === 'light' ? '#0f172a' : '#f1f5f9',
+          color: theme === 'site' ? 'var(--aurora-text)' : theme === 'light' ? '#0f172a' : '#f1f5f9',
           perspective: '1000px',
           ['--mt-acc' as string]: accent,
         }}

@@ -34,7 +34,7 @@ export default function SpotlightCursor({ props, children }: AtomProps<'spotligh
       ref={wrapRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={() => setPos(null)}
-      className='relative min-w-0 cursor-crosshair overflow-hidden rounded-2xl border border-slate-800 bg-[#0b1120] text-slate-100'
+      className='relative min-w-0 cursor-crosshair overflow-hidden rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] text-[var(--aurora-text)]'
       style={{ minHeight: height }}
     >
       <div
@@ -52,10 +52,10 @@ export default function SpotlightCursor({ props, children }: AtomProps<'spotligh
         style={{ minHeight: height }}
       >
         {nestedBlocks ? <AtomBlocks blocks={raw.blocks} /> : null}
-        {body ? <Rich value={body} className='text-slate-100' /> : null}
+        {body ? <Rich value={body} className='text-[var(--aurora-text)]' /> : null}
         {children}
         {!nestedBlocks && !body && !children ? (
-          <div className='select-none font-medium text-[13px] text-slate-300 tracking-wide'>
+          <div className='select-none font-medium text-[13px] text-[var(--aurora-text2)] tracking-wide'>
             Move pointer across surface to cast spotlight
           </div>
         ) : null}

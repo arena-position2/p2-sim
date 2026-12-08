@@ -16,7 +16,7 @@ export default function MeteorShower({ props, children }: AtomProps<'meteor_show
   const streakColor = color(props.color, '#38bdf8')
   const speedWord = text(props.speed, 'normal').toLowerCase()
   const base = speedWord === 'slow' ? 220 : speedWord === 'fast' ? 60 : 120
-  const bg = color(props.background, '#0a0f1d')
+  const bg = color(props.background, 'var(--aurora-panel)')
   const title = text(props.title).trim()
   const body = text(props.body).trim()
   const hasContent = Boolean(title || body || children)
@@ -33,7 +33,7 @@ export default function MeteorShower({ props, children }: AtomProps<'meteor_show
   return (
     <section
       data-a2ui-motion
-      className={`relative min-w-0 overflow-hidden rounded-2xl border border-white/10 ${hasContent ? 'px-6 py-9 sm:px-9' : 'py-14'}`}
+      className={`relative min-w-0 overflow-hidden rounded-2xl border border-[var(--aurora-line)] ${hasContent ? 'px-6 py-9 sm:px-9' : 'py-14'}`}
       style={{ backgroundColor: bg, minHeight: hasContent ? 150 : 130 }}
     >
       <MotionStyles />
@@ -63,12 +63,12 @@ export default function MeteorShower({ props, children }: AtomProps<'meteor_show
       {hasContent ? (
         <div className='relative z-10 flex min-w-0 flex-col gap-2'>
           {title ? (
-            <h3 className='font-bold text-[19px] text-slate-100 leading-snug sm:text-[22px]'>
+            <h3 className='font-bold text-[19px] text-[var(--aurora-text)] leading-snug sm:text-[22px]'>
               {title}
             </h3>
           ) : null}
           {body ? (
-            <Rich value={body} className='text-[14px] text-slate-300 leading-relaxed' />
+            <Rich value={body} className='text-[14px] text-[var(--aurora-text2)] leading-relaxed' />
           ) : null}
           {children}
         </div>

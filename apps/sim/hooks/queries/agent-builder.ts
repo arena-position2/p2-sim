@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requestJson } from '@/lib/api/client/request'
 import {
   type AgentBuilderChatBody,
+  type AgentBuilderUiResult,
   type CreateAgentBuilderBody,
   createAgentBuilderContract,
   createAgentBuilderWorkflowContract,
@@ -14,9 +15,12 @@ import {
   getAgentBuilderPrdContract,
   getAgentBuilderTestCasesContract,
   getAgentBuilderToolsContract,
+  getAgentBuilderUiContract,
   getDeployAndTestAgentBuilderContract,
   listAgentBuildersContract,
   postAgentBuilderChatContract,
+  type SaveAgentBuilderUiBody,
+  saveAgentBuilderUiContract,
   type UpdateAgentBuilderBody,
   updateAgentBuilderContract,
   updateAgentBuilderPrdContract,
@@ -37,6 +41,8 @@ const agentBuilderKeys = {
     [...agentBuilderKeys.all, 'deploy-result', workspaceId, agentId] as const,
   testCases: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'test-cases', workspaceId, agentId] as const,
+  ui: (workspaceId: string, agentId: string) =>
+    [...agentBuilderKeys.all, 'ui', workspaceId, agentId] as const,
 }
 
 export function useAgentBuilders(workspaceId: string) {
@@ -296,6 +302,42 @@ export function useGenerateAgentBuilderTestCases() {
         agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
         { result: data }
       )
+    },
+  })
+}
+
+export function useAgentBuilderUi(workspaceId: string, agentId?: string, enabled = true) {
+  return useQuery({
+    queryKey: agentBuilderKeys.ui(workspaceId, agentId ?? ''),
+    queryFn: ({ signal }) =>
+      requestJson(getAgentBuilderUiContract, {
+        params: { agentId: agentId ?? '' },
+        query: { workspaceId },
+        signal,
+      }),
+    enabled: Boolean(workspaceId && agentId && enabled),
+  })
+}
+
+export function useSaveAgentBuilderUi() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      agentId,
+      body,
+    }: {
+      agentId: string
+      body: SaveAgentBuilderUiBody
+    }): Promise<{ result: AgentBuilderUiResult | null }> =>
+      requestJson(saveAgentBuilderUiContract, { params: { agentId }, body }),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(agentBuilderKeys.ui(variables.body.workspaceId, variables.agentId), {
+        result: data.result,
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.body.workspaceId, variables.agentId),
+      })
     },
   })
 }

@@ -13,7 +13,7 @@ export default function GlowingStat({ props }: AtomProps<'glowing_stat'>) {
 
   return (
     <div
-      className='relative flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#070b14] px-5 py-9 text-center'
+      className='relative flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] px-5 py-9 text-center'
       style={
         glow
           ? {
@@ -23,7 +23,7 @@ export default function GlowingStat({ props }: AtomProps<'glowing_stat'>) {
       }
     >
       <div
-        className='max-w-full break-words font-black text-white tabular-nums leading-none tracking-[-0.02em]'
+        className='max-w-full break-words font-black text-[var(--aurora-text)] tabular-nums leading-none tracking-[-0.02em]'
         style={{
           fontSize,
           textShadow: glow
@@ -50,7 +50,7 @@ export default function GlowingStat({ props }: AtomProps<'glowing_stat'>) {
         />
       ) : null}
       {label ? (
-        <div className='mt-3 font-semibold text-[11px] text-white/55 uppercase tracking-[0.14em]'>
+        <div className='mt-3 font-semibold text-[11px] text-[var(--aurora-text3)] uppercase tracking-[0.14em]'>
           {label}
         </div>
       ) : null}
