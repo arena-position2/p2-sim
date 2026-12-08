@@ -1,6 +1,5 @@
 'use client'
 
-import '@/app/app-builder/aurora.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   autoFixSpec,
@@ -11,13 +10,16 @@ import {
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, Loader } from '@sim/emcn'
 import { Sparkles } from '@sim/emcn/icons'
+import type { AgentBuilderUiResult } from '@/lib/api/contracts/agent-builder'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import { asRecord, parseWorkflowCurls, splitCurlText } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
-import { readRevisionLine, type ThemeOverride, themeVars } from '@/lib/app-builder/revise'
+import { readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
 import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
+import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
+import { useSaveAgentBuilderUi } from '@/hooks/queries/agent-builder'
 
 interface DeployResultSummary {
   apiKeyName: string
@@ -28,11 +30,14 @@ interface DeployResultSummary {
 }
 
 interface UiStepProps {
+  workspaceId: string
+  agentId: string
   agentName: string
   agentGoal: string
   prdContent: string | null
   deployResult: DeployResultSummary | null
   testCasesResult: AgentBuilderTestCasesResult | null
+  savedUi?: AgentBuilderUiResult | null
   autoGenerate?: boolean
   onAutoGenerateHandled?: () => void
 }
@@ -54,20 +59,27 @@ function isUsableSpec(spec: Spec | null): spec is Spec {
 }
 
 export function UiStep({
+  workspaceId,
+  agentId,
   agentName,
   agentGoal,
   prdContent,
   deployResult,
   testCasesResult,
+  savedUi = null,
   autoGenerate = false,
   onAutoGenerateHandled,
 }: UiStepProps) {
   const [store] = useState(() => createStateStore(INITIAL_STATE))
   const [spec, setSpec] = useState<Spec | null>(null)
   const [theme, setTheme] = useState<ThemeOverride>({})
+  const themeRef = useRef<ThemeOverride>({})
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const appPath = `/workspace/${workspaceId}/agent-builder/${agentId}/app`
+  const [savedPath, setSavedPath] = useState<string | null>(savedUi ? appPath : null)
   const autoTriggeredRef = useRef(false)
+  const saveUi = useSaveAgentBuilderUi()
 
   const setState = useMemo<SetState>(
     () => (updater) => {
@@ -123,6 +135,8 @@ export function UiStep({
     setIsGenerating(true)
     setError(null)
     setSpec(null)
+    themeRef.current = {}
+    setTheme({})
 
     try {
       const { curls } = splitCurlText(combinedPrdText)
@@ -168,6 +182,7 @@ export function UiStep({
         for (const line of lines) {
           const header = readRevisionLine(line)
           if (header?.kind === 'theme') {
+            themeRef.current = header.theme
             setTheme(header.theme)
           }
         }
@@ -199,6 +214,7 @@ export function UiStep({
       if (buffer.trim()) {
         const header = readRevisionLine(buffer)
         if (header?.kind === 'theme') {
+          themeRef.current = header.theme
           setTheme(header.theme)
         }
       }
@@ -207,13 +223,45 @@ export function UiStep({
       if (!isUsableSpec(finalSpec)) {
         throw new Error('No renderable UI was returned by the app builder.')
       }
-      setSpec(settleSpec(finalSpec))
+      const settled = settleSpec(finalSpec)
+      setSpec(settled)
+      const saved = await saveUi.mutateAsync({
+        agentId,
+        body: {
+          workspaceId,
+          spec: settled,
+          ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
+          prompt,
+        },
+      })
+      if (saved.result) setSavedPath(appPath)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate UI')
     } finally {
       setIsGenerating(false)
     }
-  }, [agentGoal, agentName, combinedPrdText, isGenerating, store])
+  }, [
+    agentGoal,
+    agentId,
+    agentName,
+    appPath,
+    combinedPrdText,
+    isGenerating,
+    saveUi,
+    store,
+    workspaceId,
+  ])
+
+  useEffect(() => {
+    if (autoGenerate || spec || isGenerating || !savedUi) return
+    setSpec(savedUi.spec as Spec)
+    if (savedUi.theme) {
+      const savedTheme = savedUi.theme as ThemeOverride
+      themeRef.current = savedTheme
+      setTheme(savedTheme)
+    }
+    setSavedPath(appPath)
+  }, [agentId, appPath, autoGenerate, isGenerating, savedUi, spec, workspaceId])
 
   useEffect(() => {
     if (autoGenerate && !autoTriggeredRef.current) {
@@ -274,10 +322,17 @@ export function UiStep({
             </span>
           </div>
         ) : isUsableSpec(spec) ? (
-          <div
-            className='aurora h-full min-h-full w-full bg-[var(--bg)] p-6'
-            style={themeVars(theme)}
-          >
+          <AuroraSpecFrame theme={theme}>
+            {savedPath ? (
+              <div className='mb-4 flex justify-end'>
+                <a
+                  href={savedPath}
+                  className='text-[13px] text-[var(--aurora-accent)] underline-offset-2 hover:underline'
+                >
+                  Open app
+                </a>
+              </div>
+            ) : null}
             <JSONUIProvider
               registry={registry}
               store={store}
@@ -286,7 +341,7 @@ export function UiStep({
             >
               <Renderer spec={spec} registry={registry} loading={isGenerating} />
             </JSONUIProvider>
-          </div>
+          </AuroraSpecFrame>
         ) : (
           <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
             <p className='text-[var(--text-muted)] text-small'>

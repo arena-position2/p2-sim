@@ -24,6 +24,21 @@ const listAgentBuildersQuerySchema = z.object({
   workspaceId: workspaceIdSchema,
 })
 
+const agentBuilderUiSpecSchema = z
+  .object({
+    root: z.string().min(1),
+    elements: z.record(z.string(), z.unknown()),
+    state: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough()
+
+const agentBuilderUiResultSchema = z.object({
+  spec: agentBuilderUiSpecSchema,
+  theme: z.record(z.string(), z.string()).optional(),
+  prompt: z.string().optional(),
+  generatedAt: z.string(),
+})
+
 const agentBuilderRecordSchema = z.object({
   id: z.string(),
   agentName: z.string(),
@@ -46,6 +61,7 @@ const agentBuilderRecordSchema = z.object({
     })
     .nullable()
     .optional(),
+  uiResult: agentBuilderUiResultSchema.nullable().optional(),
   userId: z.string(),
   workspaceId: z.string(),
   createdBy: z.string(),
@@ -339,4 +355,34 @@ export const generateAgentBuilderTestCasesContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: generateAgentBuilderTestCasesBodySchema,
   response: { mode: 'json', schema: generateAgentBuilderTestCasesResponseSchema },
+})
+
+const saveAgentBuilderUiBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  spec: agentBuilderUiSpecSchema,
+  theme: z.record(z.string(), z.string()).optional(),
+  prompt: z.string().max(20_000).optional(),
+})
+
+const getAgentBuilderUiResponseSchema = z.object({
+  result: agentBuilderUiResultSchema.nullable(),
+})
+
+export type AgentBuilderUiResult = z.infer<typeof agentBuilderUiResultSchema>
+export type SaveAgentBuilderUiBody = z.input<typeof saveAgentBuilderUiBodySchema>
+
+export const getAgentBuilderUiContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/agent-builder/[agentId]/ui',
+  params: agentBuilderIdParamsSchema,
+  query: listAgentBuildersQuerySchema,
+  response: { mode: 'json', schema: getAgentBuilderUiResponseSchema },
+})
+
+export const saveAgentBuilderUiContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/ui',
+  params: agentBuilderIdParamsSchema,
+  body: saveAgentBuilderUiBodySchema,
+  response: { mode: 'json', schema: getAgentBuilderUiResponseSchema },
 })

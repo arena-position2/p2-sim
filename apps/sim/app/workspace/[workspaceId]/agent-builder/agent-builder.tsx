@@ -99,17 +99,19 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       const status = agent.status
 
       const nextStep =
-        status === 'DEPLOYED' ||
-        stage === 'DEPLOYED' ||
-        status === 'WORKFLOW_CREATED' ||
-        stage === 'WORKFLOW_CREATED' ||
-        Boolean(agent.workflowId)
-          ? 4
-          : status === 'PRD_GENERATED' || stage === 'PRD_GENERATED' || Boolean(agent.prdPath)
-            ? 3
-            : stage === 'CONVERSATION_STARTED' || Boolean(agent.conversationId)
-              ? 2
-              : 1
+        status === 'UI_GENERATED' || stage === 'UI_GENERATED' || Boolean(agent.uiResult)
+          ? 6
+          : status === 'DEPLOYED' ||
+              stage === 'DEPLOYED' ||
+              status === 'WORKFLOW_CREATED' ||
+              stage === 'WORKFLOW_CREATED' ||
+              Boolean(agent.workflowId)
+            ? 4
+            : status === 'PRD_GENERATED' || stage === 'PRD_GENERATED' || Boolean(agent.prdPath)
+              ? 3
+              : stage === 'CONVERSATION_STARTED' || Boolean(agent.conversationId)
+                ? 2
+                : 1
 
       setCurrentStep(nextStep)
       setInitialized(true)
@@ -515,11 +517,14 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       ) : currentStep === 6 && activeAgentId ? (
         <main className='flex min-h-0 flex-1 flex-col overflow-hidden'>
           <UiStep
+            workspaceId={workspaceId}
+            agentId={activeAgentId}
             agentName={agentName || breadcrumbName}
             agentGoal={agentGoal}
             prdContent={generatedPrdResult?.content ?? prdQuery.data?.content ?? null}
             deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
             testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+            savedUi={existingAgent.data?.agent.uiResult ?? null}
             autoGenerate={shouldGenerateUi}
             onAutoGenerateHandled={() => setShouldGenerateUi(false)}
           />
