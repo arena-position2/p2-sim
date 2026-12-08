@@ -5,7 +5,11 @@ import { createStateStore, type Spec } from '@json-render/core'
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
-import { parseWorkflowCurls, splitCurlText, withLoggedInWorkflowEmail } from '@/lib/app-builder/curl'
+import {
+  parseWorkflowCurls,
+  splitCurlText,
+  withLoggedInWorkflowEmail,
+} from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'

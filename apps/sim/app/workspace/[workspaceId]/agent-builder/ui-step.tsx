@@ -340,11 +340,8 @@ export function UiStep({
             </span>
           </div>
         ) : isGenerating && !isUsableSpec(spec) ? (
-          <div className='flex h-full min-h-[320px] items-center justify-center gap-3 px-6'>
-            <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
-            <span className='text-[var(--text-primary)] text-small'>
-              Generating interactive UI from your PRD, API, and test docs...
-            </span>
+          <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
+            <ThinkingStatus variant='ui' isStreaming className='w-full max-w-md bg-[var(--bg)]' />
           </div>
         ) : isUsableSpec(spec) ? (
           <AuroraSpecFrame theme={theme}>
