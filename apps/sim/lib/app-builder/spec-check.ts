@@ -636,7 +636,7 @@ function withoutPageVisible(element: Element): Element {
     if (key === 'visible') continue
     copy[key] = value
   }
-  return copy as Element
+  return copy as unknown as Element
 }
 
 /**

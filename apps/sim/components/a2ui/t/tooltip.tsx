@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import {
   TooltipContent,
   TooltipProvider,
@@ -14,17 +13,14 @@ export default function Tooltip({ props }: AtomProps<'tooltip'>) {
   const trigger = pick(raw, 'trigger_text', 'target', 'trigger', 'label')
   const content = pick(raw, 'tooltip_content', 'text', 'content', 'body')
 
-  const [open, setOpen] = useState(false)
-
   if (!trigger && !content) return null
 
   return (
     <TooltipProvider delayDuration={150}>
-      <UiTooltip open={open} onOpenChange={setOpen}>
+      <UiTooltip>
         <TooltipTrigger asChild>
           <button
             type='button'
-            onClick={() => setOpen((prev) => !prev)}
             className='inline-flex cursor-help items-center border-[var(--aurora-accent)] border-b border-dashed bg-transparent p-0 font-medium text-[14px] text-[var(--aurora-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)]'
           >
             {trigger || 'Info'}

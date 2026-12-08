@@ -22,5 +22,10 @@ export type AtomPropsOf<K extends A2uiAtomName> = z.infer<(typeof A2UI_CATALOG)[
 /** The context one atom's component receives. */
 export type AtomProps<K extends A2uiAtomName> = AtomContext<AtomPropsOf<K>>
 
-/** A letter folder's demo payloads, checked against each atom's schema at compile time. */
-export type A2uiDemos = { [K in A2uiAtomName]?: z.input<(typeof A2UI_CATALOG)[K]['props']> }
+/**
+ * A letter folder's demo payloads. Partial because gallery demos omit runtime defaults that the
+ * generated schema still marks required via `any()`.
+ */
+export type A2uiDemos = {
+  [K in A2uiAtomName]?: Partial<z.input<(typeof A2UI_CATALOG)[K]['props']>>
+}

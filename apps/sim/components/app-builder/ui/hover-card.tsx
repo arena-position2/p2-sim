@@ -8,10 +8,20 @@ interface HoverCardProps {
   children: React.ReactNode
   openDelay?: number
   closeDelay?: number
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function HoverCard({ children, openDelay = 120, closeDelay = 100 }: HoverCardProps) {
-  const [open, setOpen] = React.useState(false)
+export function HoverCard({
+  children,
+  openDelay = 120,
+  closeDelay = 100,
+  open: openProp,
+  onOpenChange,
+}: HoverCardProps) {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
+  const open = openProp ?? uncontrolledOpen
+  const setOpen = onOpenChange ?? setUncontrolledOpen
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const schedule = (next: boolean, delay: number) => {
