@@ -5,11 +5,11 @@ describe('dataStoreEndpoints', () => {
   it('lists every database endpoint @sim/db may open: primary, every pool, and process-role replicas', () => {
     expect(
       dataStoreEndpoints({
-        DATABASE_URL: 'postgresql://u:p@primary.internal:5432/sim',
-        DATABASE_REPLICA_URL: 'postgresql://u:p@replica.internal/sim',
-        DATABASE_URL_SEARCH: 'postgresql://u:p@search-bouncer.internal:6432/sim',
-        DATABASE_URL_AUTH: 'postgresql://u:p@auth-bouncer.internal:6432/sim',
-        DATABASE_REPLICA_URL_TRIGGER: 'postgresql://u:p@[fd00::7]:5433/sim',
+        DATABASE_URL: 'postgresql://primary.internal:5432/sim',
+        DATABASE_REPLICA_URL: 'postgresql://replica.internal/sim',
+        DATABASE_URL_SEARCH: 'postgresql://search-bouncer.internal:6432/sim',
+        DATABASE_URL_AUTH: 'postgresql://auth-bouncer.internal:6432/sim',
+        DATABASE_REPLICA_URL_TRIGGER: 'postgresql://[fd00::7]:5433/sim',
         REDIS_URL: 'rediss://cache.internal:6380',
       })
     ).toEqual(
@@ -27,8 +27,8 @@ describe('dataStoreEndpoints', () => {
   it('ignores a replica override for a pool @sim/db never reads one for', () => {
     expect(
       dataStoreEndpoints({
-        DATABASE_URL: 'postgresql://u:p@db.internal/sim',
-        DATABASE_REPLICA_URL_EXEC: 'postgresql://u:p@unused.internal/sim',
+        DATABASE_URL: 'postgresql://db.internal/sim',
+        DATABASE_REPLICA_URL_EXEC: 'postgresql://unused.internal/sim',
       })
     ).toEqual([{ kind: 'database', host: 'db.internal', port: 5432 }])
   })
@@ -36,9 +36,9 @@ describe('dataStoreEndpoints', () => {
   it('lists an endpoint shared by several variables once', () => {
     expect(
       dataStoreEndpoints({
-        DATABASE_URL: 'postgresql://u:p@db.internal:5432/sim',
-        DATABASE_URL_WEB: 'postgresql://other:p@db.internal/sim_web',
-        DATABASE_REPLICA_URL: 'postgresql://u:p@db.internal:5432/sim',
+        DATABASE_URL: 'postgresql://db.internal:5432/sim',
+        DATABASE_URL_WEB: 'postgresql://db.internal/sim_web',
+        DATABASE_REPLICA_URL: 'postgresql://db.internal:5432/sim',
       })
     ).toEqual([{ kind: 'database', host: 'db.internal', port: 5432 }])
   })
