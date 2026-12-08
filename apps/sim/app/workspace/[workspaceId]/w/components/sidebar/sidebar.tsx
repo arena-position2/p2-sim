@@ -35,6 +35,7 @@ import {
   Rss,
   Search,
   ShieldCheck,
+  Sparkles,
   Table,
   Task,
   Workflow,
@@ -769,6 +770,14 @@ export const Sidebar = memo(function Sidebar({
   const topNavItems = useMemo(
     () =>
       [
+        {
+          id: 'agent-builder',
+          label: 'Agent Builder',
+          icon: Sparkles,
+          href: `/workspace/${workspaceId}/agent-builder`,
+          hidden: false,
+          restricted: false,
+        },
         {
           id: 'home',
           label: chatEnabled ? 'New chat' : 'New workflow',

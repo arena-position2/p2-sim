@@ -1,0 +1,425 @@
+import { db } from '@sim/db'
+import { agentBuilder, workflow } from '@sim/db/schema'
+import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
+import type { WorkflowState } from '@sim/workflow-types/workflow'
+import { and, eq } from 'drizzle-orm'
+import { type NextRequest, NextResponse } from 'next/server'
+import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
+import { parseRequest } from '@/lib/api/server'
+import { getSession } from '@/lib/auth'
+import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/workspace-file-folder-manager'
+import {
+  fetchWorkspaceFileBuffer,
+  getWorkspaceFileByName,
+} from '@/lib/uploads/contexts/workspace/workspace-file-manager'
+import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-lifecycle'
+import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
+import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
+import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
+import type { LocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
+import { applyWorkflowPatch } from '@/local-copilot/lib/patches/apply'
+import { getMessages } from '@/local-copilot/lib/persistence/store'
+import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
+
+const logger = createLogger('AgentBuilderWorkflowAPI')
+
+const MAX_PRD_BYTES = 2 * 1024 * 1024
+const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'vertex-gemini-3.8-flash'
+
+function formatSSE(payload: Record<string, unknown>): string {
+  return `data: ${JSON.stringify(payload)}\n\n`
+}
+
+async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string | null> {
+  if (!prdPath) return null
+  try {
+    const segments = prdPath.split('/').filter(Boolean)
+    const fileName = segments.pop()
+    if (!fileName) return null
+    const folderId =
+      segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
+    const fileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
+      folderId: folderId ?? null,
+    })
+    if (!fileRecord) return null
+    const buffer = await fetchWorkspaceFileBuffer(fileRecord, { maxBytes: MAX_PRD_BYTES })
+    return buffer.toString('utf-8')
+  } catch (error) {
+    logger.warn('Could not load PRD file for workflow creation', {
+      workspaceId,
+      prdPath,
+      error: getErrorMessage(error),
+    })
+    return null
+  }
+}
+
+async function applyProposedPatch(params: {
+  patchId: string
+  userId: string
+  workspaceId: string
+  workflowId: string
+}) {
+  const currentState = await loadWorkflowFromNormalizedTables(params.workflowId)
+  if (!currentState) return
+
+  const [workflowMeta] = await db
+    .select({ variables: workflow.variables })
+    .from(workflow)
+    .where(eq(workflow.id, params.workflowId))
+    .limit(1)
+
+  const workflowState: WorkflowState = {
+    blocks: currentState.blocks,
+    edges: currentState.edges,
+    loops: currentState.loops,
+    parallels: currentState.parallels,
+    variables: (workflowMeta?.variables ?? {}) as WorkflowState['variables'],
+  }
+
+  const result = await applyWorkflowPatch({
+    patchId: params.patchId,
+    userId: params.userId,
+    workflowId: params.workflowId,
+    workspaceId: params.workspaceId,
+    currentState: workflowState,
+  })
+
+  logger.info('Auto-applied copilot patch for agent builder workflow', {
+    patchId: params.patchId,
+    workflowId: params.workflowId,
+    success: result.success,
+    errors: result.errors,
+  })
+}
+
+export const POST = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(createAgentBuilderWorkflowContract, request, context)
+    if (!parsed.success) {
+      return parsed.response
+    }
+
+    const { agentId } = parsed.data.params
+    const { workspaceId } = parsed.data.body
+    const userId = session.user.id
+
+    const access = await checkWorkspaceAccess(workspaceId, userId)
+    if (!access.hasAccess || (!access.canWrite && !access.canAdmin)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const userPermission = access.canAdmin ? 'admin' : 'write'
+
+    const [agent] = await db
+      .select()
+      .from(agentBuilder)
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .limit(1)
+
+    if (!agent) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
+
+    if (agent.workflowId) {
+      const existingPayload = {
+        workflowId: agent.workflowId,
+        workflowName: agent.agentName,
+        status: agent.status ?? 'WORKFLOW_CREATED',
+        currentStage: agent.currentStage ?? 'WORKFLOW_CREATED',
+        summary: `Workflow "${agent.agentName}" is already created.`,
+      }
+      if (wantsStream) {
+        const encoder = new TextEncoder()
+        const doneStream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(formatSSE({ type: 'done', ...existingPayload })))
+            controller.close()
+          },
+        })
+        return new Response(doneStream, {
+          headers: {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache, no-transform',
+            Connection: 'keep-alive',
+          },
+        })
+      }
+      return NextResponse.json(existingPayload)
+    }
+
+    const created = await performCreateWorkflow({
+      userId,
+      workspaceId,
+      name: agent.agentName,
+      description: agent.goals,
+      deduplicate: true,
+    })
+
+    if (!created.success || !created.workflow) {
+      return NextResponse.json(
+        { error: created.error ?? 'Failed to create workflow' },
+        { status: 500 }
+      )
+    }
+
+    const workflowId = created.workflow.id
+    const workflowName = created.workflow.name
+
+    await db
+      .update(agentBuilder)
+      .set({
+        workflowId,
+        status: 'WORKFLOW_CREATED',
+        currentStage: 'WORKFLOW_CREATED',
+      })
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+
+    const historyRows = agent.conversationId ? await getMessages(agent.conversationId) : []
+    const transcript = historyRows
+      .filter((row) => row.role === 'user' || row.role === 'assistant')
+      .map((row) => {
+        const content = row.content as LocalCopilotMessageContent
+        return `${row.role.toUpperCase()}: ${content.text ?? ''}`
+      })
+      .join('\n\n')
+
+    const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
+
+    const buildPrompt = [
+      `Build the complete, runnable Sim workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
+      `Goal: ${agent.goals}`,
+      prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+      transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
+      '\nInstructions:',
+      '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
+      '- Include all external tool/integration blocks specified in the PRD and conversation (e.g. Exa, Google Docs, Slack, Gmail, etc.) along with Agent/LLM blocks and Response blocks.',
+      '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
+      '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
+      '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
+      '- Apply the workflow changes directly so the canvas is complete and ready to run.',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    const catalogId =
+      (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
+      DEFAULT_COPILOT_CATALOG_ID
+
+    if (wantsStream) {
+      let streamClosed = false
+      const stream = new ReadableStream({
+        async start(controller) {
+          const encoder = new TextEncoder()
+          let summary = ''
+          let thinking = ''
+          const proposedPatchIds: string[] = []
+          let copilotError: string | null = null
+
+          const send = (payload: Record<string, unknown>) => {
+            if (streamClosed) return
+            try {
+              controller.enqueue(encoder.encode(formatSSE(payload)))
+            } catch {
+              streamClosed = true
+            }
+          }
+
+          try {
+            send({
+              type: 'step',
+              label: `Created workflow "${workflowName}"`,
+            })
+            send({
+              type: 'step',
+              label: 'Reading PRD, inputs schema, and conversation...',
+            })
+
+            const formatToolStep = (toolName: string): string => {
+              switch (toolName) {
+                case 'get_workflow':
+                case 'get_workflow_state':
+                case 'read_workflow':
+                  return 'Inspecting workflow canvas...'
+                case 'edit_workflow':
+                case 'update_workflow':
+                  return 'Designing blocks, inputs, and connections...'
+                case 'list_blocks':
+                case 'get_block':
+                case 'search_blocks':
+                  return 'Checking available blocks and schemas...'
+                default:
+                  return `Running ${toolName.replaceAll('_', ' ')}...`
+              }
+            }
+
+            for await (const event of runLocalCopilotAgent({
+              userId,
+              workspaceId,
+              workflowId,
+              message: buildPrompt,
+              userPermission,
+              catalogId,
+            })) {
+              if (event.type === 'thinking_delta' && event.content) {
+                thinking += event.content
+                send({ type: 'thinking', content: event.content })
+              } else if (event.type === 'tool_start') {
+                send({ type: 'step', label: formatToolStep(event.toolName) })
+              } else if (event.type === 'text' && event.content) {
+                summary += event.content
+                send({ type: 'text', content: event.content })
+              } else if (event.type === 'patch_proposed' && event.patchId) {
+                proposedPatchIds.push(event.patchId)
+                send({ type: 'step', label: 'Applying workflow updates to canvas...' })
+              } else if (event.type === 'error') {
+                copilotError = event.message ?? 'Local Copilot failed to generate workflow'
+                logger.error('Local Copilot emitted error while building workflow', {
+                  agentId,
+                  workflowId,
+                  error: copilotError,
+                })
+              }
+            }
+
+            if (proposedPatchIds.length > 0) {
+              send({ type: 'step', label: 'Saving finalized workflow to workspace...' })
+            }
+
+            for (const patchId of proposedPatchIds) {
+              await applyProposedPatch({
+                patchId,
+                userId,
+                workspaceId,
+                workflowId,
+              })
+            }
+
+            if (copilotError && !summary && proposedPatchIds.length === 0) {
+              send({ type: 'error', message: copilotError })
+              return
+            }
+
+            logger.info('Created workflow for agent builder', {
+              agentId,
+              workflowId,
+              workspaceId,
+              userId,
+              appliedPatches: proposedPatchIds.length,
+            })
+
+            send({
+              type: 'done',
+              workflowId,
+              workflowName,
+              status: 'WORKFLOW_CREATED',
+              currentStage: 'WORKFLOW_CREATED',
+              summary: summary.trim() || `Workflow "${workflowName}" created successfully.`,
+              thinking: thinking.trim() || undefined,
+            })
+          } catch (error) {
+            const msg = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
+            logger.error('Copilot workflow build stream encountered an error', {
+              agentId,
+              workflowId,
+              error: msg,
+            })
+            send({ type: 'error', message: msg })
+          } finally {
+            if (!streamClosed) {
+              try {
+                controller.close()
+              } catch {
+                streamClosed = true
+              }
+            }
+          }
+        },
+        cancel() {
+          streamClosed = true
+        },
+      })
+
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        },
+      })
+    }
+
+    let summary = ''
+    const proposedPatchIds: string[] = []
+    let copilotError: string | null = null
+
+    try {
+      for await (const event of runLocalCopilotAgent({
+        userId,
+        workspaceId,
+        workflowId,
+        message: buildPrompt,
+        userPermission,
+        catalogId,
+      })) {
+        if (event.type === 'text' && event.content) {
+          summary += event.content
+        } else if (event.type === 'patch_proposed' && event.patchId) {
+          proposedPatchIds.push(event.patchId)
+        } else if (event.type === 'error') {
+          copilotError = event.message ?? 'Local Copilot failed to generate workflow'
+          logger.error('Local Copilot emitted error while building workflow', {
+            agentId,
+            workflowId,
+            error: copilotError,
+          })
+        }
+      }
+
+      for (const patchId of proposedPatchIds) {
+        await applyProposedPatch({
+          patchId,
+          userId,
+          workspaceId,
+          workflowId,
+        })
+      }
+    } catch (error) {
+      copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
+      logger.error('Copilot workflow build step encountered an error', {
+        agentId,
+        workflowId,
+        error: copilotError,
+      })
+    }
+
+    if (copilotError && !summary && proposedPatchIds.length === 0) {
+      return NextResponse.json({ error: copilotError }, { status: 500 })
+    }
+
+    logger.info('Created workflow for agent builder', {
+      agentId,
+      workflowId,
+      workspaceId,
+      userId,
+      appliedPatches: proposedPatchIds.length,
+    })
+
+    return NextResponse.json({
+      workflowId,
+      workflowName,
+      status: 'WORKFLOW_CREATED',
+      currentStage: 'WORKFLOW_CREATED',
+      summary: summary.trim() || `Workflow "${workflowName}" created successfully.`,
+    })
+  }
+)

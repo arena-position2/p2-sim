@@ -10502,3 +10502,57 @@ export const copilotServiceUsage = pgTable(
     index('copilot_service_usage_pending_idx').on(t.nextAttemptAt).where(sql`delivered_at IS NULL`),
   ]
 )
+
+export const agentBuilder = pgTable(
+  'agent_builder',
+  {
+    id: text('id').primaryKey(),
+    agentName: text('agent_name').notNull(),
+    goals: text('goals').notNull(),
+    status: text('status').notNull().default('DRAFT'),
+    currentStage: text('current_stage').notNull().default('STAGE_1_COMPLETED'),
+    conversationId: text('conversation_id'),
+    prdPath: text('prd_path'),
+    workflowId: text('workflow_id'),
+    requiredTools: jsonb('required_tools').$type<string[]>(),
+    deployResult: jsonb('deploy_result').$type<{
+      apiKeyId: string
+      apiKeyName: string
+      deploymentVersion: number | null
+      curlCommand: string
+      executeStatus: number
+      responseFilePath: string
+      responseFileName: string
+    }>(),
+    testCasesResult: jsonb('test_cases_result').$type<{
+      docFilePath: string
+      docFileName: string
+      docContent: string
+      testCases: Array<{
+        index: number
+        title: string
+        description: string
+        inputPayload: string
+        statusCode: number
+        outputBody: string
+        inputFilePath: string
+        outputFilePath: string
+      }>
+    }>(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdTs: timestamp('created_ts', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('agent_builder_workspace_id_idx').on(table.workspaceId),
+    index('agent_builder_user_id_idx').on(table.userId),
+  ]
+)

@@ -298,7 +298,10 @@ export type LocalCopilotStreamEvent =
 
 export interface LocalCopilotMessageContent {
   text: string
+  thinking?: string
   patchId?: string
   recommendations?: string[]
   toolCalls?: LocalCopilotToolCallRecord[]
+  questions?: string[]
+  readyForPrd?: boolean
 }

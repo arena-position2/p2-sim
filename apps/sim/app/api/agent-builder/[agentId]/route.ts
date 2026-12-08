@@ -1,0 +1,185 @@
+import { db } from '@sim/db'
+import { agentBuilder } from '@sim/db/schema'
+import { createLogger } from '@sim/logger'
+import { and, eq, isNull } from 'drizzle-orm'
+import { type NextRequest, NextResponse } from 'next/server'
+import {
+  deleteAgentBuilderContract,
+  getAgentBuilderContract,
+  updateAgentBuilderContract,
+} from '@/lib/api/contracts/agent-builder'
+import { parseRequest } from '@/lib/api/server'
+import { getSession } from '@/lib/auth'
+import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
+
+const logger = createLogger('AgentBuilderDetailAPI')
+
+export const GET = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(getAgentBuilderContract, request, context)
+    if (!parsed.success) {
+      return parsed.response
+    }
+
+    const { agentId } = parsed.data.params
+    const { workspaceId } = parsed.data.query
+
+    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
+    if (!permission) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const [row] = await db
+      .select()
+      .from(agentBuilder)
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
+      .limit(1)
+
+    if (!row) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    return NextResponse.json({
+      agent: {
+        id: row.id,
+        agentName: row.agentName,
+        goals: row.goals,
+        status: row.status ?? 'DRAFT',
+        currentStage: row.currentStage ?? 'STAGE_1_COMPLETED',
+        conversationId: row.conversationId ?? null,
+        prdPath: row.prdPath ?? null,
+        workflowId: row.workflowId ?? null,
+        requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
+        deployResult: row.deployResult ?? null,
+        userId: row.userId,
+        workspaceId: row.workspaceId,
+        createdBy: row.createdBy,
+        createdTs: row.createdTs.toISOString(),
+      },
+    })
+  }
+)
+
+export const PATCH = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(updateAgentBuilderContract, request, context)
+    if (!parsed.success) {
+      return parsed.response
+    }
+
+    const { agentId } = parsed.data.params
+    const { workspaceId, agentName, goals } = parsed.data.body
+
+    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
+    if (!permission) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const [updated] = await db
+      .update(agentBuilder)
+      .set({ agentName, goals })
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
+      .returning()
+
+    if (!updated) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    logger.info('Updated agent builder entry', {
+      id: agentId,
+      workspaceId,
+      userId: session.user.id,
+    })
+
+    return NextResponse.json({
+      agent: {
+        id: updated.id,
+        agentName: updated.agentName,
+        goals: updated.goals,
+        status: updated.status ?? 'DRAFT',
+        currentStage: updated.currentStage ?? 'STAGE_1_COMPLETED',
+        conversationId: updated.conversationId ?? null,
+        prdPath: updated.prdPath ?? null,
+        workflowId: updated.workflowId ?? null,
+        requiredTools: Array.isArray(updated.requiredTools) ? updated.requiredTools : null,
+        deployResult: updated.deployResult ?? null,
+        userId: updated.userId,
+        workspaceId: updated.workspaceId,
+        createdBy: updated.createdBy,
+        createdTs: updated.createdTs.toISOString(),
+      },
+    })
+  }
+)
+
+export const DELETE = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(deleteAgentBuilderContract, request, context)
+    if (!parsed.success) {
+      return parsed.response
+    }
+
+    const { agentId } = parsed.data.params
+    const { workspaceId } = parsed.data.query
+
+    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
+    if (!permission) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const [deleted] = await db
+      .update(agentBuilder)
+      .set({ deletedAt: new Date() })
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
+      .returning({ id: agentBuilder.id })
+
+    if (!deleted) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    logger.info('Soft-deleted agent builder entry', {
+      id: agentId,
+      workspaceId,
+      userId: session.user.id,
+    })
+
+    return NextResponse.json({
+      deleted: true,
+      id: deleted.id,
+    })
+  }
+)
