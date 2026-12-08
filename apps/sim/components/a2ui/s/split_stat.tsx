@@ -48,7 +48,9 @@ export default function SplitStat({ props }: AtomProps<'split_stat'>) {
           }`}
         >
           {heading ? (
-            <h3 className='mb-2 font-bold text-[17px] text-[var(--aurora-text)] leading-snug'>{heading}</h3>
+            <h3 className='mb-2 font-bold text-[17px] text-[var(--aurora-text)] leading-snug'>
+              {heading}
+            </h3>
           ) : null}
           {body ? (
             <Rich value={body} className='text-[14px] text-[var(--aurora-text2)] leading-relaxed' />

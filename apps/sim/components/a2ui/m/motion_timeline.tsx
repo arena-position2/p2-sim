@@ -316,7 +316,8 @@ export default function MotionTimeline({ props, children }: AtomProps<'motion_ti
           backgroundColor: stageBg,
           backgroundImage: backdropBg,
           backgroundSize: backdrop === 'grid' ? '32px 32px' : undefined,
-          color: theme === 'site' ? 'var(--aurora-text)' : theme === 'light' ? '#0f172a' : '#f1f5f9',
+          color:
+            theme === 'site' ? 'var(--aurora-text)' : theme === 'light' ? '#0f172a' : '#f1f5f9',
           perspective: '1000px',
           ['--mt-acc' as string]: accent,
         }}

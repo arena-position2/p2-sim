@@ -10,7 +10,6 @@ import {
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, Loader } from '@sim/emcn'
 import { Sparkles } from '@sim/emcn/icons'
-import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import type { AgentBuilderUiResult } from '@/lib/api/contracts/agent-builder'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import { asRecord, parseWorkflowCurls, splitCurlText } from '@/lib/app-builder/curl'
@@ -20,6 +19,7 @@ import { readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
 import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
+import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useSaveAgentBuilderUi } from '@/hooks/queries/agent-builder'
 
 interface DeployResultSummary {

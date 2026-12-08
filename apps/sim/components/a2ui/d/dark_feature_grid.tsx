@@ -40,10 +40,14 @@ export default function DarkFeatureGrid({ props }: AtomProps<'dark_feature_grid'
               {icon ? <AtomIcon name={icon} size={18} /> : <span aria-hidden>◆</span>}
             </div>
             {title ? (
-              <div className='font-semibold text-[15px] text-[var(--aurora-text)] leading-snug'>{title}</div>
+              <div className='font-semibold text-[15px] text-[var(--aurora-text)] leading-snug'>
+                {title}
+              </div>
             ) : null}
             {description ? (
-              <p className='text-[13px] text-[var(--aurora-text2)] leading-relaxed'>{description}</p>
+              <p className='text-[13px] text-[var(--aurora-text2)] leading-relaxed'>
+                {description}
+              </p>
             ) : null}
           </div>
         )
