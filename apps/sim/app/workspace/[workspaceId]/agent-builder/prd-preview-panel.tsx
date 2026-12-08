@@ -272,11 +272,7 @@ export function PrdPreviewPanel({
               </div>
             </div>
 
-            <ThinkingStatus
-              variant='prd'
-              thinking={streamingThinking}
-              isStreaming={isGenerating}
-            />
+            <ThinkingStatus variant='prd' thinking={streamingThinking} isStreaming={isGenerating} />
 
             {streamingContent ? (
               <article className='flex flex-col gap-0.5'>

@@ -468,7 +468,10 @@ html.dark [data-aurora-listing] .aurora-shell-backdrop,
 }
 
 /* Native fields follow the listing palette in both themes, including inside drawers. */
-[data-aurora-listing] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="search"]),
+[data-aurora-listing]
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(
+    [type="search"]
+  ),
 [data-aurora-listing] textarea,
 [data-aurora-listing] select {
   background-color: var(--aurora-inset);

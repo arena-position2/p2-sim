@@ -68,13 +68,7 @@ export function TestStep({
     if (autoStartedForWorkflowRef.current === workflowId) return
     autoStartedForWorkflowRef.current = workflowId
     onGenerateTestCases()
-  }, [
-    workflowId,
-    isLoadingExisting,
-    isGeneratingTestCases,
-    testCasesResult,
-    onGenerateTestCases,
-  ])
+  }, [workflowId, isLoadingExisting, isGeneratingTestCases, testCasesResult, onGenerateTestCases])
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
     const url = URL.createObjectURL(blob)

@@ -125,10 +125,7 @@ export function ThinkingStatus({
 
   return (
     <div
-      className={cn(
-        'rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/60',
-        className
-      )}
+      className={cn('rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/60', className)}
     >
       {hasThinking ? (
         <button

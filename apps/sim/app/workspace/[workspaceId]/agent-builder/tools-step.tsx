@@ -81,8 +81,8 @@ export function ToolsStep({
                 Analyzing your PRD for required tools...
               </p>
               <p className='text-[var(--text-muted)] text-caption'>
-                Matching your agent requirements against available Agentic AI integrations and checking
-                connections.
+                Matching your agent requirements against available Agentic AI integrations and
+                checking connections.
               </p>
             </div>
           </div>

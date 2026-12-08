@@ -291,9 +291,7 @@ export function ClarifyChat({
                       <Sparkles className='size-[14px]' />
                     </div>
                     <div className='flex min-w-0 flex-1 flex-col gap-3 text-[var(--text-body)] text-sm leading-relaxed'>
-                      {msg.thinking && (
-                        <ThinkingStatus variant='clarify' thinking={msg.thinking} />
-                      )}
+                      {msg.thinking && <ThinkingStatus variant='clarify' thinking={msg.thinking} />}
                       <div>{renderFormattedText(msg.text)}</div>
                       {msg.questions && msg.questions.length > 0 && (
                         <ol className='flex flex-col gap-2.5'>
