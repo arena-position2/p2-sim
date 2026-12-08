@@ -29,6 +29,7 @@ import {
 } from '@/lib/api/contracts/workspace-usage'
 import type { UsageLogSource } from '@/lib/billing/core/usage-log'
 import { COPILOT_USAGE_SOURCES } from '@/lib/billing/core/usage-log'
+import { dollarsToCredits } from '@/lib/billing/credits/conversion'
 import {
   normalizeBucketKey,
   parseDecimal,
@@ -276,9 +277,28 @@ function adGeneratorByAgentConditions(params: ExternalApiUsageQuery) {
   )
 }
 
+/**
+ * Workspace names (trimmed, case-insensitive) whose workflows are hidden from the
+ * By Agent table. Display-only: their spend stays in billing, totals, and the chart.
+ */
+const BY_AGENT_HIDDEN_WORKSPACE_NAMES = ['Arena Admin']
+
+/** By Agent rows displaying fewer credits than this (0 or 1) are hidden. */
+const BY_AGENT_MIN_VISIBLE_CREDITS = 2
+
+function byAgentVisibleWorkspaceCondition() {
+  return sql`lower(trim(coalesce(${workspace.name}, ''))) not in (${sql.join(
+    BY_AGENT_HIDDEN_WORKSPACE_NAMES.map((name) => sql`${name.trim().toLowerCase()}`),
+    sql`, `
+  )})`
+}
+
 /** By Agent table: classic cross-org API agents OR Ad Generator (Ad Gen only). */
 function externalApiRunConditions(params: ExternalApiUsageQuery) {
-  return or(classicExternalApiRunConditions(params), adGeneratorByAgentConditions(params))
+  return and(
+    or(classicExternalApiRunConditions(params), adGeneratorByAgentConditions(params)),
+    byAgentVisibleWorkspaceCondition()
+  )
 }
 
 function externalApiExecutionJoin() {
@@ -296,6 +316,9 @@ function externalApiExecutionJoin() {
  * `payerCondition` selects which billed rows the viewer may see. For classic rows,
  * the workflow org must differ from the billed org; `homeOrganizationIds` drops
  * home-org workflows from that classic path only.
+ *
+ * Rows from {@link BY_AGENT_HIDDEN_WORKSPACE_NAMES} workspaces, and rows that
+ * display fewer than {@link BY_AGENT_MIN_VISIBLE_CREDITS} credits, are left out.
  */
 export async function listExternalApiUsage(
   params: ExternalApiUsageQuery
@@ -330,6 +353,9 @@ export async function listExternalApiUsage(
   return sortByBillableCostDesc(
     rows.flatMap((row) => {
       if (!row.organizationId || !row.workspaceId || !row.workflowId) return []
+      if (dollarsToCredits(parseDecimal(row.billableCost)) < BY_AGENT_MIN_VISIBLE_CREDITS) {
+        return []
+      }
       return [
         {
           organizationId: row.organizationId,
