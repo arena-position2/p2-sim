@@ -9,14 +9,35 @@ import {
   pick,
   safeUrl,
   text,
+  useAtomValue,
   type AtomProps,
+  type Rec,
 } from "../shared";
 
-export default function ChipGroup({ props, emit }: AtomProps<"chip_group">) {
+function chipValue(chip: Rec, index: number): string {
+  if (chip.value !== undefined && chip.value !== null) return text(chip.value);
+  return pick(chip, "id", "label", "title", "name", "text") || String(index);
+}
+
+export default function ChipGroup({ props, emit, bindings }: AtomProps<"chip_group">) {
+  const raw = props as Rec;
   const chips = itemsOf(props, "chips");
   const label = text(props.label);
   const scroll = text(props.layout, "wrap").toLowerCase() === "scroll";
   const sameTab = bool(props.same_tab, false);
+  const singleSelect = raw.value !== undefined || Boolean(bindings?.value);
+
+  const initialSelected = (() => {
+    const preselected = chips.find((chip) => bool(chip.active));
+    if (preselected) return chipValue(preselected, chips.indexOf(preselected));
+    return chips[0] ? chipValue(chips[0], 0) : "";
+  })();
+
+  const [selectedValue, setSelectedValue] = useAtomValue<string>(
+    typeof raw.value === "string" ? raw.value : undefined,
+    bindings?.value,
+    initialSelected,
+  );
 
   const [activeSet, setActiveSet] = useState<Record<number, boolean>>(() => {
     const initial: Record<number, boolean> = {};
@@ -41,7 +62,8 @@ export default function ChipGroup({ props, emit }: AtomProps<"chip_group">) {
         {chips.map((chip, index) => {
           const chipLabel = pick(chip, "label", "title", "name", "text");
           if (!chipLabel) return null;
-          const isActive = Boolean(activeSet[index]);
+          const val = chipValue(chip, index);
+          const isActive = singleSelect ? selectedValue === val : Boolean(activeSet[index]);
           const customColor = text(chip.color) ? color(chip.color) : undefined;
           const href = safeUrl(chip.url ?? chip.href);
 
@@ -87,7 +109,12 @@ export default function ChipGroup({ props, emit }: AtomProps<"chip_group">) {
               className={`${baseClasses} ${toneClasses} cursor-pointer`}
               style={style}
               onClick={() => {
-                setActiveSet((prev) => ({ ...prev, [index]: !prev[index] }));
+                if (singleSelect) {
+                  setSelectedValue(val);
+                  emit("change");
+                } else {
+                  setActiveSet((prev) => ({ ...prev, [index]: !prev[index] }));
+                }
                 emit("press");
               }}
             >

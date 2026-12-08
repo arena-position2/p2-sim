@@ -41,7 +41,7 @@ export const TONE: Record<Tone, { text: string; bg: string; border: string; dot:
   },
   accent: {
     text: "text-[var(--aurora-accent)]",
-    bg: "bg-[var(--aurora-selected)]",
+    bg: "bg-[var(--aurora-accent-tint)]",
     border: "border-[var(--aurora-accent)]/30",
     dot: "bg-[var(--aurora-accent)]",
     solid: "var(--aurora-accent)",

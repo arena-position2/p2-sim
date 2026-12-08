@@ -40,7 +40,8 @@ function isLightHex(value: string): boolean {
 
 export default function RippleButton({ props, emit }: AtomProps<"ripple_button">) {
   const raw = rec(props);
-  const label = pick(raw, "label", "text", "title") || "Click me";
+  const hasLabelKey = ["label", "text", "title"].some((key) => raw[key] !== undefined);
+  const label = pick(raw, "label", "text", "title") || (hasLabelKey ? "" : "Click me");
   const href = safeUrl(props.url ?? raw.href);
   const external = href ? /^https:/i.test(href) : false;
   const variant = text(raw.variant, "primary").toLowerCase();

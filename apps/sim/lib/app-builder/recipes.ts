@@ -13,14 +13,21 @@ type Element = Record<string, unknown>;
 function recipe(
   description: string,
   elements: Record<string, Element>,
+  state?: Record<string, unknown>,
 ): string {
   const [rootKey] = Object.keys(elements);
+  const stateLines = state
+    ? Object.entries(state).map(([path, value]) =>
+        JSON.stringify({ op: "add", path: `/state/${path}`, value }),
+      )
+    : [];
   return [
     description,
     JSON.stringify({ op: "add", path: "/root", value: rootKey }),
     ...Object.entries(elements).map(([key, value]) =>
       JSON.stringify({ op: "add", path: `/elements/${key}`, value }),
     ),
+    ...stateLines,
   ].join("\n");
 }
 
@@ -788,7 +795,7 @@ function shopProduct(props: Record<string, unknown>): Element {
 }
 
 const SHOP_STOREFRONT = recipe(
-  "Recipe 9, ecommerce shop storefront: browse products, filter a catalog, manage a cart, apply a coupon, and check out with dummy data. Use for shops, carts, product pages, checkout, coupons, and wishlists:",
+  "Recipe 8, ecommerce shop storefront: browse products, filter a catalog, manage a cart, apply a coupon, and check out with dummy data. Use for shops, carts, product pages, checkout, coupons, and wishlists:",
   {
     page: {
       type: "columns",
@@ -1842,7 +1849,7 @@ const SHOP_STOREFRONT = recipe(
 );
 
 const MULTI_PAGE_AGENT = recipe(
-  "Recipe 8, multi-page agent workspace: top nav switches between Submit, Results and Policies pages via /ui/page, and clicking Analyze navigates straight to Results. Use for AI agents, support resolvers, analyzers, copy generators and any app with a form, rich results, and reference docs:",
+  "Recipe 11, multi-page workspace: top nav switches between Submit, Results and Policies pages via /ui/page, and clicking Analyze navigates straight to Results. Use for multi-view apps with a form, rich results, and reference docs:",
   {
     page: {
       type: "columns",
@@ -2050,15 +2057,523 @@ const MULTI_PAGE_AGENT = recipe(
   },
 );
 
-/** App recipes: entry logs, ledgers, ops rooms, calculators, wizards, option builders, reports, a shop storefront, and multi-page workspaces. */
-export const A2UI_RECIPES = [
-  ENTRY_LOG,
-  EXPENSE_LEDGER,
-  INCIDENT_ROOM,
-  ORDER_CALCULATOR,
-  BUDGET_WIZARD,
-  PLAN_BUILDER,
-  REPORT_BRIEF,
-  SHOP_STOREFRONT,
-  MULTI_PAGE_AGENT,
+const MASTER_DETAIL_DOCUMENT = recipe(
+  'Recipe 9, master-detail document workspace (AI assistant / ChatGPT / copilot): generic columns layout "master-detail" with two "panel" panes. Left panel pins header + New button and search above a compact date-grouped conversation_list (hide_avatar: true). Right panel pins a clean chat_header (hide_avatar: true) and stacked chat_composer (with model) around a full-width markdown chat_sequence (style: "document") filtered by /ui/activeConversation:',
+  {
+    page: {
+      type: "columns",
+      props: {
+        items: [],
+        layout: "master-detail",
+        height: "min(760px, calc(100dvh - 6.5rem))",
+        align: "stretch",
+        gap: "1rem",
+      },
+      children: ["sidebar", "thread"],
+    },
+    sidebar: {
+      type: "columns",
+      props: { items: [], layout: "panel", pin_head: 2, pad: "inset" },
+      children: ["sidebar-top", "sidebar-search", "history-list"],
+    },
+    "sidebar-top": {
+      type: "columns",
+      props: { items: [], layout: "row", justify: "between", align: "center", gap: "0.5rem" },
+      children: ["sidebar-title", "new-chat-btn"],
+    },
+    "sidebar-title": {
+      type: "heading",
+      props: { text: "Assistant", level: 3 },
+    },
+    "new-chat-btn": {
+      type: "ripple_button",
+      props: { label: "New chat", icon: "plus", variant: "secondary" },
+      on: {
+        press: [
+          {
+            action: "pushState",
+            params: {
+              statePath: "/data/conversations",
+              value: {
+                id: { $id: "chat" },
+                name: "New conversation",
+                subtitle: "Claude Sonnet · Today",
+                last_message: "Start a new prompt…",
+                group: "Today",
+              },
+            },
+          },
+        ],
+      },
+    },
+    "sidebar-search": {
+      type: "form_input",
+      props: {
+        name: "search",
+        placeholder: "Search history",
+        value: { $bindState: "/filters/search" },
+      },
+    },
+    "history-list": {
+      type: "conversation_list",
+      props: {
+        framed: false,
+        compact: true,
+        hide_avatar: true,
+        empty_text: "No matching chats",
+        value: { $bindState: "/ui/activeConversation" },
+        items: {
+          $computed: "filterRows",
+          args: {
+            rows: { $state: "/data/conversations" },
+            search: { $state: "/filters/search" },
+            searchFields: ["name", "last_message"],
+          },
+        },
+      },
+    },
+    thread: {
+      type: "columns",
+      props: { items: [], layout: "panel", pin_head: 1, pin_foot: 1 },
+      children: ["thread-header", "thread-messages", "thread-composer"],
+    },
+    "thread-header": {
+      type: "chat_header",
+      props: {
+        hide_avatar: true,
+        kind: "assistant",
+        name: {
+          $computed: "findRow",
+          args: {
+            rows: { $state: "/data/conversations" },
+            where: { id: { $state: "/ui/activeConversation" } },
+            field: "name",
+            fallback: "New conversation",
+          },
+        },
+        subtitle: {
+          $computed: "findRow",
+          args: {
+            rows: { $state: "/data/conversations" },
+            where: { id: { $state: "/ui/activeConversation" } },
+            field: "subtitle",
+            fallback: "Claude Sonnet",
+          },
+        },
+        actions: ["search", "more"],
+      },
+    },
+    "thread-messages": {
+      type: "chat_sequence",
+      props: {
+        style: "document",
+        messages: {
+          $computed: "filterRows",
+          args: {
+            rows: { $state: "/data/messages" },
+            where: { conversationId: { $state: "/ui/activeConversation" } },
+          },
+        },
+      },
+    },
+    "thread-composer": {
+      type: "chat_composer",
+      props: {
+        placeholder: "Ask anything…",
+        model: "Claude Sonnet",
+        value: { $bindState: "/ui/draft" },
+      },
+      on: {
+        send: [
+          {
+            action: "pushState",
+            params: {
+              statePath: "/data/messages",
+              value: {
+                id: { $id: "msg" },
+                conversationId: { $state: "/ui/activeConversation" },
+                role: "user",
+                sender: "You",
+                text: { $state: "/ui/draft" },
+                time: "Just now",
+              },
+              clearStatePath: "/ui/draft",
+            },
+          },
+        ],
+      },
+    },
+  },
+  {
+    ui: { activeConversation: "chat-1", draft: "" },
+    filters: { search: "" },
+    data: {
+      conversations: [
+        {
+          id: "chat-1",
+          name: "React Server Components guide",
+          subtitle: "Today · Claude Sonnet",
+          last_message: "Here is how RSC streaming works…",
+          group: "Today",
+        },
+        {
+          id: "chat-2",
+          name: "SQL query indexing review",
+          subtitle: "Yesterday · Claude Sonnet",
+          last_message: "Add a composite index on (tenant_id, created_at).",
+          group: "Yesterday",
+        },
+      ],
+      messages: [
+        {
+          id: "m-1",
+          conversationId: "chat-1",
+          role: "user",
+          sender: "You",
+          text: "Explain when to use React Server Components vs Client Components.",
+        },
+        {
+          id: "m-2",
+          conversationId: "chat-1",
+          role: "assistant",
+          sender: "Assistant",
+          text: "### Default to Server Components\n\nKeep data fetching, secret access, and heavy formatting on the server so zero client bundle is shipped.\n\n- **Server Components:** DB queries, auth checks, static markup\n- **Client Components:** `useState`, event handlers, browser APIs\n\n```tsx\nexport default async function Page() {\n  const rows = await loadRows();\n  return <DataView rows={rows} />;\n}\n```",
+          meta: { model: "Claude Sonnet", tokens: 184, latency_ms: 920 },
+        },
+        {
+          id: "m-3",
+          conversationId: "chat-2",
+          role: "user",
+          sender: "You",
+          text: "Why is my filtered orders query doing a sequential scan?",
+        },
+        {
+          id: "m-4",
+          conversationId: "chat-2",
+          role: "assistant",
+          sender: "Assistant",
+          text: "Create a composite B-tree index matching your equality filter first and sort column second:\n\n```sql\nCREATE INDEX CONCURRENTLY idx_orders_tenant_created\n  ON orders (tenant_id, created_at DESC);\n```",
+          meta: { model: "Claude Sonnet", tokens: 126, latency_ms: 680 },
+        },
+      ],
+    },
+  },
+);
+
+const MASTER_DETAIL_INBOX = recipe(
+  'Recipe 10, master-detail filtered inbox (messaging / WhatsApp / Slack / team chat): generic columns layout "master-detail" with two "panel" panes. Left panel pins title, search, and bound chip_group filter pills (All/Direct/Groups/Archived) driving filterRows over conversation_list. Right panel pins chat_header and single-row chat_composer around chat_sequence (style: "bubbles"):',
+  {
+    page: {
+      type: "columns",
+      props: {
+        items: [],
+        layout: "master-detail",
+        height: "min(760px, calc(100dvh - 6.5rem))",
+        align: "stretch",
+        gap: "1rem",
+      },
+      children: ["inbox-pane", "thread-pane"],
+    },
+    "inbox-pane": {
+      type: "columns",
+      props: { items: [], layout: "panel", pin_head: 3, pad: "inset" },
+      children: ["inbox-top", "inbox-search", "inbox-filters", "inbox-list"],
+    },
+    "inbox-top": {
+      type: "columns",
+      props: { items: [], layout: "row", justify: "between", align: "center", gap: "0.5rem" },
+      children: ["inbox-title"],
+    },
+    "inbox-title": {
+      type: "heading",
+      props: { text: "Messages", level: 3 },
+    },
+    "inbox-search": {
+      type: "form_input",
+      props: {
+        name: "search",
+        placeholder: "Search conversations",
+        value: { $bindState: "/filters/search" },
+      },
+    },
+    "inbox-filters": {
+      type: "chip_group",
+      props: {
+        layout: "scroll",
+        value: { $bindState: "/filters/kind" },
+        chips: [
+          { value: "", label: "All", active: true },
+          { value: "direct", label: "Direct" },
+          { value: "group", label: "Groups" },
+          { value: "archived", label: "Archived" },
+        ],
+      },
+    },
+    "inbox-list": {
+      type: "conversation_list",
+      props: {
+        framed: false,
+        empty_text: "No matching conversations",
+        value: { $bindState: "/ui/activeConversation" },
+        items: {
+          $computed: "filterRows",
+          args: {
+            rows: { $state: "/data/conversations" },
+            where: { kind: { $state: "/filters/kind" } },
+            search: { $state: "/filters/search" },
+            searchFields: ["name", "last_message"],
+          },
+        },
+      },
+    },
+    "thread-pane": {
+      type: "columns",
+      props: { items: [], layout: "panel", pin_head: 1, pin_foot: 1 },
+      children: ["thread-header", "thread-messages", "thread-composer"],
+    },
+    "thread-header": {
+      type: "chat_header",
+      props: {
+        name: {
+          $computed: "findRow",
+          args: {
+            rows: { $state: "/data/conversations" },
+            where: { id: { $state: "/ui/activeConversation" } },
+            field: "name",
+            fallback: "Select a conversation",
+          },
+        },
+        subtitle: {
+          $computed: "findRow",
+          args: {
+            rows: { $state: "/data/conversations" },
+            where: { id: { $state: "/ui/activeConversation" } },
+            field: "subtitle",
+            fallback: "",
+          },
+        },
+        status: {
+          $computed: "findRow",
+          args: {
+            rows: { $state: "/data/conversations" },
+            where: { id: { $state: "/ui/activeConversation" } },
+            field: "status",
+            fallback: "offline",
+          },
+        },
+        kind: {
+          $computed: "findRow",
+          args: {
+            rows: { $state: "/data/conversations" },
+            where: { id: { $state: "/ui/activeConversation" } },
+            field: "kind",
+            fallback: "direct",
+          },
+        },
+        actions: ["search", "call", "info"],
+      },
+    },
+    "thread-messages": {
+      type: "chat_sequence",
+      props: {
+        style: "bubbles",
+        messages: {
+          $computed: "filterRows",
+          args: {
+            rows: { $state: "/data/messages" },
+            where: { conversationId: { $state: "/ui/activeConversation" } },
+          },
+        },
+      },
+    },
+    "thread-composer": {
+      type: "chat_composer",
+      props: {
+        placeholder: "Type a message",
+        value: { $bindState: "/ui/draft" },
+      },
+      on: {
+        send: [
+          {
+            action: "pushState",
+            params: {
+              statePath: "/data/messages",
+              value: {
+                id: { $id: "msg" },
+                conversationId: { $state: "/ui/activeConversation" },
+                role: "user",
+                sender: "Alex Morgan",
+                text: { $state: "/ui/draft" },
+                time: "Just now",
+                day: "Today",
+                status: "sent",
+              },
+              clearStatePath: "/ui/draft",
+            },
+          },
+        ],
+      },
+    },
+  },
+  {
+    ui: { activeConversation: "conv-1", draft: "" },
+    filters: { search: "", kind: "" },
+    data: {
+      conversations: [
+        {
+          id: "conv-1",
+          name: "Sarah Wilson",
+          subtitle: "Online · Active now",
+          last_message: "Are you free for a quick call today?",
+          time: "2m",
+          unread: 2,
+          status: "online",
+          kind: "direct",
+          pinned: true,
+        },
+        {
+          id: "conv-2",
+          name: "Product Team",
+          subtitle: "5 members · 3 online",
+          last_message: "Roadmap is ready for Q3 review.",
+          time: "15m",
+          unread: 0,
+          status: "online",
+          kind: "group",
+        },
+        {
+          id: "conv-3",
+          name: "Q2 Launch Archive",
+          subtitle: "Archived channel",
+          last_message: "Retrospective notes posted.",
+          time: "2w",
+          unread: 0,
+          status: "offline",
+          kind: "archived",
+        },
+      ],
+      messages: [
+        {
+          id: "m-1",
+          conversationId: "conv-1",
+          role: "other",
+          sender: "Sarah Wilson",
+          text: "Hey! Are you free for a quick call today?",
+          time: "10:02 AM",
+          day: "Today",
+        },
+        {
+          id: "m-2",
+          conversationId: "conv-1",
+          role: "user",
+          sender: "Alex Morgan",
+          text: "Sure, anytime after 3 PM works for me.",
+          time: "10:05 AM",
+          day: "Today",
+          status: "read",
+          reactions: { "👍": 1 },
+        },
+        {
+          id: "m-3",
+          conversationId: "conv-2",
+          role: "system",
+          sender: "System",
+          text: "Alex Morgan created the group Product Team",
+          day: "Yesterday",
+        },
+        {
+          id: "m-4",
+          conversationId: "conv-2",
+          role: "other",
+          sender: "Emily Davis",
+          text: "Roadmap is ready for Q3 review.",
+          time: "9:15 AM",
+          day: "Today",
+        },
+      ],
+    },
+  },
+);
+
+export type RecipeMeta = {
+  id: string;
+  shape: string;
+  intents: string[];
+  antiIntents?: string[];
+  recipe: string;
+};
+
+/** Structured recipe catalog for shape- and intent-based selection. */
+export const A2UI_RECIPE_META: readonly RecipeMeta[] = [
+  {
+    id: "entry-log",
+    shape: "list-plus-create",
+    intents: ["standup", "todo", "to-do", "task", "tasks", "ticket", "tickets", "log", "entry", "requests", "list", "crud"],
+    recipe: ENTRY_LOG,
+  },
+  {
+    id: "expense-ledger",
+    shape: "searchable-crud-table",
+    intents: ["expense", "expenses", "ledger", "order", "orders", "inventory", "crm", "leads", "table", "search", "filter", "csv", "tracker"],
+    recipe: EXPENSE_LEDGER,
+  },
+  {
+    id: "incident-room",
+    shape: "ops-dashboard",
+    intents: ["incident", "status", "monitoring", "ops", "operations", "dashboard", "metrics", "alerts", "kpi", "analytics"],
+    recipe: INCIDENT_ROOM,
+  },
+  {
+    id: "order-calculator",
+    shape: "calculator",
+    intents: ["calculator", "quote", "quotes", "pricing", "estimate", "estimates", "slider", "compute"],
+    recipe: ORDER_CALCULATOR,
+  },
+  {
+    id: "budget-wizard",
+    shape: "wizard",
+    intents: ["wizard", "step", "steps", "approval", "approvals", "booking", "bookings", "onboarding", "confirm"],
+    recipe: BUDGET_WIZARD,
+  },
+  {
+    id: "plan-builder",
+    shape: "configurator",
+    intents: ["plan", "plans", "configurator", "settings", "preferences", "add-ons", "toggle", "subscription"],
+    recipe: PLAN_BUILDER,
+  },
+  {
+    id: "report-brief",
+    shape: "run-then-report",
+    intents: ["report", "brief", "research", "audit", "analysis", "analyzer", "summary", "takeaways"],
+    recipe: REPORT_BRIEF,
+  },
+  {
+    id: "shop-storefront",
+    shape: "storefront",
+    intents: ["shop", "store", "storefront", "ecommerce", "cart", "checkout", "product", "products", "catalog", "coupon", "wishlist"],
+    recipe: SHOP_STOREFRONT,
+  },
+  {
+    id: "master-detail-document",
+    shape: "master-detail-document",
+    intents: ["chatgpt", "claude", "ai assistant", "ai chat", "copilot", "llm", "prompt", "assistant", "chatbot", "ask ai", "chat history", "ai conversation"],
+    antiIntents: ["whatsapp", "slack", "discord", "sms", "direct messages", "group chat", "contacts", "team inbox"],
+    recipe: MASTER_DETAIL_DOCUMENT,
+  },
+  {
+    id: "master-detail-inbox",
+    shape: "master-detail-inbox",
+    intents: ["whatsapp", "slack", "discord", "messaging", "messenger", "direct messages", "dm", "dms", "team chat", "group chat", "channels", "contacts", "inbox", "unread", "conversations"],
+    antiIntents: ["chatgpt", "claude", "ai assistant", "copilot", "llm", "prompt"],
+    recipe: MASTER_DETAIL_INBOX,
+  },
+  {
+    id: "multi-page-agent",
+    shape: "multi-page",
+    intents: ["multi-page", "multiple pages", "tabs", "workspace", "policies", "resolver", "workflow", "portal"],
+    recipe: MULTI_PAGE_AGENT,
+  },
 ];
+
+/** App recipes: entry logs, ledgers, ops rooms, calculators, wizards, option builders, reports, storefronts, master-detail workspaces, and multi-page workspaces. */
+export const A2UI_RECIPES = A2UI_RECIPE_META.map((entry) => entry.recipe);

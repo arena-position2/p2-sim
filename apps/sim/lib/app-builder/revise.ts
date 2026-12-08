@@ -26,6 +26,8 @@ export type BuilderSession = {
   theme: ThemeOverride;
   prompt: string;
   prdText: string;
+  /** Live state store snapshot, so list data and chat history survive a reload. */
+  state: Record<string, unknown>;
 };
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -150,6 +152,7 @@ export function readStoredSession(raw: string | null): BuilderSession | null {
       theme: readThemeOverride(parsed.theme),
       prompt: typeof parsed.prompt === "string" ? parsed.prompt : "",
       prdText: typeof parsed.prdText === "string" ? parsed.prdText : "",
+      state: isRecord(parsed.state) ? parsed.state : {},
     };
   } catch {
     return null;

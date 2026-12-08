@@ -85,12 +85,62 @@ function matchesCriterion(cell: unknown, expected: unknown): boolean {
     if (active.length === 0) return true;
     return active.some((v) => matchesCriterion(cell, v));
   }
+  if (typeof expected === "boolean") {
+    return Boolean(cell) === expected;
+  }
+  if (typeof expected === "object") {
+    const ops = expected as Record<string, unknown>;
+    const num = toFiniteNumber(cell);
+    if ("truthy" in ops && Boolean(cell) !== Boolean(ops.truthy)) return false;
+    if ("neq" in ops && matchesCriterion(cell, ops.neq)) return false;
+    if ("gt" in ops) {
+      const bound = toFiniteNumber(ops.gt);
+      if (num === null || bound === null || !(num > bound)) return false;
+    }
+    if ("gte" in ops) {
+      const bound = toFiniteNumber(ops.gte);
+      if (num === null || bound === null || !(num >= bound)) return false;
+    }
+    if ("lt" in ops) {
+      const bound = toFiniteNumber(ops.lt);
+      if (num === null || bound === null || !(num < bound)) return false;
+    }
+    if ("lte" in ops) {
+      const bound = toFiniteNumber(ops.lte);
+      if (num === null || bound === null || !(num <= bound)) return false;
+    }
+    return true;
+  }
   if (typeof expected === "string") {
     const target = expected.trim().toLowerCase();
     if (!target) return true;
     return String(cell ?? "").trim().toLowerCase() === target;
   }
   return cell === expected;
+}
+
+/**
+ * Finds the first row matching `where` and returns `field` from it (or the whole row when `field` is omitted).
+ * Falls back to `fallback` when no row matches or the field is undefined.
+ */
+function findRow({ rows, where, field, fallback }: Record<string, unknown>): unknown {
+  if (!Array.isArray(rows)) return fallback;
+  const criteria =
+    where !== null && typeof where === "object" && !Array.isArray(where)
+      ? Object.entries(where as Record<string, unknown>)
+      : [];
+  if (criteria.length === 0) return fallback;
+  const match = rows.find((row) => {
+    if (row === null || typeof row !== "object" || Array.isArray(row)) return false;
+    const record = row as Record<string, unknown>;
+    return criteria.every(([key, expected]) => matchesCriterion(readPath(record, key), expected));
+  });
+  if (!match) return fallback;
+  if (typeof field === "string" && field.length > 0) {
+    const value = readPath(match, field);
+    return value !== undefined ? value : fallback;
+  }
+  return match;
 }
 
 /**
@@ -138,6 +188,7 @@ export const auroraComputedFunctions: Record<string, ComputedFunction> = {
     typeof path === "string" ? readPath(source, path) : undefined,
   count: ({ value }) => (Array.isArray(value) ? value.length : 0),
   filterRows,
+  findRow,
   formatNumber,
   formatCurrency,
   formatDate,
