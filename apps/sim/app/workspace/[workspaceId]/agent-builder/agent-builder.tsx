@@ -10,6 +10,7 @@ import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify
 import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
 import { TestStep } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ToolsStep } from '@/app/workspace/[workspaceId]/agent-builder/tools-step'
+import { UiStep } from '@/app/workspace/[workspaceId]/agent-builder/ui-step'
 import {
   useAgentBuilder,
   useAgentBuilderDeployResult,
@@ -28,6 +29,7 @@ const AGENT_BUILDER_STEPS = [
   { id: 3, label: 'Tools' },
   { id: 4, label: 'Agent' },
   { id: 5, label: 'Test' },
+  { id: 6, label: 'UI' },
 ] as const
 
 interface AgentBuilderProps {
@@ -44,6 +46,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const [activeAgentId, setActiveAgentId] = useState<string | undefined>(agentId)
   const [initialized, setInitialized] = useState(!agentId)
   const [shouldStartChat, setShouldStartChat] = useState(false)
+  const [shouldGenerateUi, setShouldGenerateUi] = useState(false)
   const [isGeneratingPrd, setIsGeneratingPrd] = useState(false)
   const [streamingPrdThinking, setStreamingPrdThinking] = useState('')
   const [streamingPrdContent, setStreamingPrdContent] = useState('')
@@ -624,8 +627,19 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
                 onGenerateTestCases={handleGenerateTestCases}
                 onGenerateUi={() => {
-                  if (workflowId) handleOpenWorkflow(workflowId)
+                  setShouldGenerateUi(true)
+                  setCurrentStep(6)
                 }}
+              />
+            ) : currentStep === 6 && activeAgentId ? (
+              <UiStep
+                agentName={agentName || breadcrumbName}
+                agentGoal={agentGoal}
+                prdContent={generatedPrdResult?.content ?? prdQuery.data?.content ?? null}
+                deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
+                testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+                autoGenerate={shouldGenerateUi}
+                onAutoGenerateHandled={() => setShouldGenerateUi(false)}
               />
             ) : (
               <div className='flex flex-col gap-2'>
