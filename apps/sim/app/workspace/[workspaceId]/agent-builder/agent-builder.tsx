@@ -453,26 +453,28 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
         </button>
       </header>
 
-      <div className='flex items-center justify-between border-[var(--border)] border-b px-7 py-2.5'>
-        <div className='flex items-center gap-1.5 text-caption'>
-          <button
-            type='button'
-            onClick={() => router.push(`/workspace/${workspaceId}/agent-builder`)}
-            className='text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]'
-          >
-            Agents
-          </button>
-          <ChevronRight className='size-3 text-[var(--text-muted)]' />
-          <span className='font-medium text-[var(--text-primary)]'>{breadcrumbName}</span>
-        </div>
+      {currentStep !== 6 && (
+        <div className='flex items-center justify-between border-[var(--border)] border-b px-7 py-2.5'>
+          <div className='flex items-center gap-1.5 text-caption'>
+            <button
+              type='button'
+              onClick={() => router.push(`/workspace/${workspaceId}/agent-builder`)}
+              className='text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]'
+            >
+              Agents
+            </button>
+            <ChevronRight className='size-3 text-[var(--text-muted)]' />
+            <span className='font-medium text-[var(--text-primary)]'>{breadcrumbName}</span>
+          </div>
 
-        <div className='h-1 w-32 overflow-hidden rounded-full bg-[var(--surface-5)]'>
-          <div
-            className='h-full rounded-full bg-[var(--border)] transition-all'
-            style={{ width: `${(currentStep / AGENT_BUILDER_STEPS.length) * 100}%` }}
-          />
+          <div className='h-1 w-32 overflow-hidden rounded-full bg-[var(--surface-5)]'>
+            <div
+              className='h-full rounded-full bg-[var(--border)] transition-all'
+              style={{ width: `${(currentStep / AGENT_BUILDER_STEPS.length) * 100}%` }}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {currentStep === 2 && activeAgentId ? (
         <div className='flex min-h-0 flex-1 overflow-hidden'>
@@ -510,6 +512,18 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             </div>
           )}
         </div>
+      ) : currentStep === 6 && activeAgentId ? (
+        <main className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+          <UiStep
+            agentName={agentName || breadcrumbName}
+            agentGoal={agentGoal}
+            prdContent={generatedPrdResult?.content ?? prdQuery.data?.content ?? null}
+            deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
+            testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+            autoGenerate={shouldGenerateUi}
+            onAutoGenerateHandled={() => setShouldGenerateUi(false)}
+          />
+        </main>
       ) : (
         <main className='flex-1 overflow-y-auto px-7 py-10'>
           <div
@@ -630,16 +644,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   setShouldGenerateUi(true)
                   setCurrentStep(6)
                 }}
-              />
-            ) : currentStep === 6 && activeAgentId ? (
-              <UiStep
-                agentName={agentName || breadcrumbName}
-                agentGoal={agentGoal}
-                prdContent={generatedPrdResult?.content ?? prdQuery.data?.content ?? null}
-                deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
-                testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
-                autoGenerate={shouldGenerateUi}
-                onAutoGenerateHandled={() => setShouldGenerateUi(false)}
               />
             ) : (
               <div className='flex flex-col gap-2'>

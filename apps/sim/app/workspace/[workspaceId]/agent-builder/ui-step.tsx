@@ -224,14 +224,14 @@ export function UiStep({
   }, [autoGenerate, generateUi, onAutoGenerateHandled])
 
   return (
-    <div className='flex flex-col gap-5'>
-      <div className='flex items-center justify-between gap-4'>
-        <div>
-          <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>
+    <div className='flex h-full min-h-0 flex-col'>
+      <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b px-6 py-3'>
+        <div className='min-w-0'>
+          <h1 className='truncate text-[var(--text-primary)] text-base tracking-tight'>
             <span className='font-semibold'>UI</span>{' '}
             <span className='font-normal'>for {agentName || 'your agent'}</span>
           </h1>
-          <p className='mt-1 text-[var(--text-muted)] text-sm'>
+          <p className='truncate text-[var(--text-muted)] text-caption'>
             Interactive agent UI generated from your PRD, deployed workflow API, and test cases.
           </p>
         </div>
@@ -257,7 +257,7 @@ export function UiStep({
       </div>
 
       {error && (
-        <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-4'>
+        <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3'>
           <p className='text-[var(--text-error)] text-small'>{error}</p>
           <Button variant='primary' onClick={() => void generateUi()} className='shrink-0'>
             Retry
@@ -265,30 +265,36 @@ export function UiStep({
         </div>
       )}
 
-      {isGenerating && !isUsableSpec(spec) && (
-        <div className='flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-6'>
-          <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
-          <span className='text-[var(--text-primary)] text-small'>
-            Generating interactive UI from your PRD, API, and test docs...
-          </span>
-        </div>
-      )}
-
-      {isUsableSpec(spec) && (
-        <div
-          className='aurora overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] p-6'
-          style={themeVars(theme)}
-        >
-          <JSONUIProvider
-            registry={registry}
-            store={store}
-            handlers={actionHandlers}
-            functions={auroraComputedFunctions}
+      <div className='min-h-0 flex-1 overflow-y-auto'>
+        {isGenerating && !isUsableSpec(spec) ? (
+          <div className='flex h-full min-h-[320px] items-center justify-center gap-3 px-6'>
+            <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
+            <span className='text-[var(--text-primary)] text-small'>
+              Generating interactive UI from your PRD, API, and test docs...
+            </span>
+          </div>
+        ) : isUsableSpec(spec) ? (
+          <div
+            className='aurora h-full min-h-full w-full bg-[var(--bg)] p-6'
+            style={themeVars(theme)}
           >
-            <Renderer spec={spec} registry={registry} loading={isGenerating} />
-          </JSONUIProvider>
-        </div>
-      )}
+            <JSONUIProvider
+              registry={registry}
+              store={store}
+              handlers={actionHandlers}
+              functions={auroraComputedFunctions}
+            >
+              <Renderer spec={spec} registry={registry} loading={isGenerating} />
+            </JSONUIProvider>
+          </div>
+        ) : (
+          <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
+            <p className='text-[var(--text-muted)] text-small'>
+              Click Generate UI to create your interactive agent interface.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
