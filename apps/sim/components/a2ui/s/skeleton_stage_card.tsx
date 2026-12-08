@@ -3,7 +3,8 @@
 import { type AtomProps, animation, clamp, MotionStyles, num, text } from '../shared'
 
 const SHIMMER_STYLE: React.CSSProperties = {
-  backgroundImage: 'linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%)',
+  backgroundImage:
+    'linear-gradient(90deg, var(--aurora-inset) 25%, var(--aurora-glass3) 50%, var(--aurora-inset) 75%)',
   backgroundSize: '200% 100%',
   animation: animation('a2ui-shimmer', 1800, 0, 'linear infinite'),
 }
@@ -20,11 +21,11 @@ export default function SkeletonStageCard({ props }: AtomProps<'skeleton_stage_c
   const renderVariant = () => {
     if (variant === 'list') {
       return (
-        <div className='rounded-2xl border border-slate-800 bg-slate-950 p-3.5'>
+        <div className='rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] p-3.5'>
           {Array.from({ length: lines }).map((_, idx) => (
             <div
               key={idx}
-              className='flex items-center gap-3 border-slate-800/80 border-b py-2.5 first:pt-0 last:border-b-0 last:pb-0'
+              className='flex items-center gap-3 border-[var(--aurora-line)] border-b py-2.5 first:pt-0 last:border-b-0 last:pb-0'
             >
               <ShimmerBar className='size-8 shrink-0 rounded-full' />
               <div className='flex min-w-0 flex-1 flex-col gap-1.5'>
@@ -39,7 +40,7 @@ export default function SkeletonStageCard({ props }: AtomProps<'skeleton_stage_c
 
     if (variant === 'media') {
       return (
-        <div className='overflow-hidden rounded-2xl border border-slate-800 bg-slate-950'>
+        <div className='overflow-hidden rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)]'>
           <ShimmerBar className='h-44 w-full rounded-none' />
           <div className='flex flex-col gap-2 p-4'>
             <ShimmerBar className='h-3 w-2/3' />
@@ -51,7 +52,7 @@ export default function SkeletonStageCard({ props }: AtomProps<'skeleton_stage_c
 
     if (variant === 'chat') {
       return (
-        <div className='flex flex-col gap-2.5 rounded-2xl border border-slate-800 bg-slate-950 p-4'>
+        <div className='flex flex-col gap-2.5 rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] p-4'>
           {Array.from({ length: lines }).map((_, idx) => {
             const isRight = idx % 2 === 1
             return (
@@ -69,7 +70,7 @@ export default function SkeletonStageCard({ props }: AtomProps<'skeleton_stage_c
     }
 
     return (
-      <div className='rounded-2xl border border-slate-800 bg-slate-950 p-4'>
+      <div className='rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-panel)] p-4'>
         <div className='mb-3.5 flex items-center gap-3'>
           <ShimmerBar className='size-10 shrink-0 rounded-full' />
           <div className='flex min-w-0 flex-1 flex-col gap-2'>

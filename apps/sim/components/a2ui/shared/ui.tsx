@@ -36,7 +36,7 @@ export function AtomCard({
     <Tag
       data-a2ui-card=''
       className={cn(
-        'aurora-g !rounded-2xl [[data-a2ui-card]_&]:!bg-white/[0.03] [[data-a2ui-card]_&]:!shadow-none min-w-0 p-4 sm:p-5',
+        'aurora-g !rounded-2xl [[data-a2ui-card]_&]:!bg-[var(--aurora-panel-2)] [[data-a2ui-card]_&]:!shadow-none min-w-0 p-4 sm:p-5',
         className
       )}
       style={style}

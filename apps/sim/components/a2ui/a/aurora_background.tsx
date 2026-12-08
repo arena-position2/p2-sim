@@ -34,14 +34,14 @@ export default function AuroraBackground({ props, children }: AtomProps<'aurora_
   const [d1, d2, d3] = SPEED_DURATIONS[speedKey] ?? SPEED_DURATIONS.slow
 
   const opacity = clamp(num(props.opacity, 0.5), 0, 1)
-  const background = color(props.background, '#0a0f1d')
+  const background = color(props.background, 'var(--aurora-panel)')
   const title = text(props.title)
   const body = pick(raw, 'body', 'text', 'content')
 
   return (
     <section
       data-a2ui-motion
-      className='relative min-h-[140px] min-w-0 overflow-hidden rounded-2xl border border-white/10 p-7 sm:p-9'
+      className='relative min-h-[140px] min-w-0 overflow-hidden rounded-2xl border border-[var(--aurora-line)] p-7 sm:p-9'
       style={{ backgroundColor: background }}
     >
       <MotionStyles />
@@ -79,12 +79,12 @@ export default function AuroraBackground({ props, children }: AtomProps<'aurora_
 
       <div className='relative z-10 flex min-w-0 flex-col gap-2'>
         {title ? (
-          <h2 className='m-0 font-bold text-[22px] text-slate-50 leading-tight tracking-[-0.02em] sm:text-[26px]'>
+          <h2 className='m-0 font-bold text-[22px] text-[var(--aurora-text)] leading-tight tracking-[-0.02em] sm:text-[26px]'>
             {title}
           </h2>
         ) : null}
         {body ? (
-          <Rich value={body} className='text-[14px] text-slate-200/90 leading-relaxed' />
+          <Rich value={body} className='text-[14px] text-[var(--aurora-text2)] leading-relaxed' />
         ) : null}
         {children}
       </div>

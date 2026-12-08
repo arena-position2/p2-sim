@@ -521,7 +521,7 @@ export default function AppBuilderPocPage() {
     return (
       <div
         data-aurora-listing=''
-        className='dark flex h-dvh w-full flex-col bg-[var(--aurora-bg)] text-[var(--aurora-text)]'
+        className='flex h-dvh w-full flex-col bg-[var(--aurora-bg)] text-[var(--aurora-text)]'
       >
         <div className='aurora-detail flex flex-col md:flex-row' style={{ overflow: 'hidden' }}>
           {source === 'generated' ? (
@@ -607,7 +607,7 @@ export default function AppBuilderPocPage() {
   return (
     <div
       data-aurora-listing=''
-      className='dark flex min-h-dvh w-full flex-col bg-[var(--aurora-bg)] text-[var(--aurora-text)]'
+      className='flex min-h-dvh w-full flex-col bg-[var(--aurora-bg)] text-[var(--aurora-text)]'
     >
       <div className='aurora-detail'>
         <div className='mx-auto flex w-full min-w-0 max-w-[820px] flex-col gap-5 px-5 py-6 sm:px-8'>

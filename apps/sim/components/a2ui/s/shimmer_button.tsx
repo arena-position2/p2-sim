@@ -23,13 +23,13 @@ export default function ShimmerButton({ props, emit }: AtomProps<'shimmer_button
   const description = text(props.description)
 
   const accent = color(props.accent, '#38bdf8')
-  const bg = color(props.background, '#1e293b')
+  const bg = color(props.background, 'var(--aurora-panel)')
   const sizeClass = SIZE_CLASSES[sizeKey] ?? SIZE_CLASSES.md
   const durationMs = SPEED_MS[speedKey] ?? SPEED_MS.normal
 
   const shimmerBg = `linear-gradient(105deg, ${bg} 36%, color-mix(in srgb, ${accent} 55%, transparent) 50%, ${bg} 64%)`
 
-  const commonClass = `inline-flex cursor-pointer items-center justify-center rounded-xl border border-white/15 font-semibold tracking-[0.01em] text-slate-50 shadow-sm transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)] focus-visible:ring-offset-2 ${sizeClass}`
+  const commonClass = `inline-flex cursor-pointer items-center justify-center rounded-xl border border-[var(--aurora-line)] font-semibold tracking-[0.01em] text-[var(--aurora-text)] shadow-sm transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)] focus-visible:ring-offset-2 ${sizeClass}`
 
   const style: React.CSSProperties = {
     backgroundImage: shimmerBg,

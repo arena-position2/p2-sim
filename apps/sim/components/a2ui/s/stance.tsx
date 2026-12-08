@@ -20,7 +20,7 @@ export default function Stance({ props, emit }: AtomProps<'stance'>) {
   const because = text(props.because).trim().slice(0, 300)
   const unless = text(props.unless).trim().slice(0, 300)
   const voice = VOICE_FONT[text(props.voice, 'display').toLowerCase()] ?? VOICE_FONT.display
-  const theme = text(props.theme, 'dark').toLowerCase() === 'light' ? 'light' : 'dark'
+  const theme = text(props.theme).toLowerCase() === 'dark' ? 'dark' : 'site'
   const accent = color(props.accent, '#38bdf8')
   const interactive = bool(props.interactive, true)
 
