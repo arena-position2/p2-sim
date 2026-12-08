@@ -36,7 +36,6 @@ interface DeployResultSummary {
   apiKeyName?: string
   curlCommand: string
   executeStatus: number
-  responseBody: string
   responseBody?: string
 }
 
