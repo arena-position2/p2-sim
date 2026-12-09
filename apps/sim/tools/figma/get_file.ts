@@ -1,6 +1,5 @@
 import type { ToolConfig } from '@/tools/types'
 import type { GetFileParams, GetFileResponse } from './types'
-import { formatFigmaDesignContent, normalizeNodeIds, resolveFigmaTarget } from './utils'
 
 export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
   id: 'get_file',
@@ -59,61 +58,49 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
     },
   },
   request: {
-    url: (params) => {
-      const { fileKey } = resolveFigmaTarget(params)
-      // Only explicit node IDs narrow the file; the node a link points at does not.
-      const ids = normalizeNodeIds(params.ids)
-
-      const queryParams = new URLSearchParams()
-      if (params.version) queryParams.append('version', params.version)
-      if (ids.length > 0) queryParams.append('ids', ids.join(','))
-      if (params.depth) queryParams.append('depth', params.depth.toString())
-      if (params.geometry) queryParams.append('geometry', params.geometry)
-      if (params.plugin_data) queryParams.append('plugin_data', params.plugin_data)
-      if (params.branch_data !== undefined)
-        queryParams.append('branch_data', params.branch_data.toString())
-
-      return `https://api.figma.com/v1/files/${fileKey}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`
-    },
-    method: 'GET',
+    // Fetch via an internal route so the large Figma JSON never crosses the
+    // tool runner's 10MB response cap. The route returns only the outline.
+    url: '/api/tools/figma/get-file',
+    method: 'POST',
     headers: () => ({
-      'X-Figma-Token': process.env.FIGMA_API_KEY || '',
+      'Content-Type': 'application/json',
+    }),
+    timeout: 300_000,
+    body: (params) => ({
+      figmaUrl: params.figmaUrl,
+      fileKey: params.fileKey,
+      version: params.version,
+      ids: params.ids,
+      depth: params.depth,
+      geometry: params.geometry,
+      plugin_data: params.plugin_data,
+      branch_data: params.branch_data,
     }),
   },
-  transformResponse: async (response, params) => {
+  transformResponse: async (response) => {
+    const data = (await response.json().catch(() => ({}))) as {
+      error?: string
+      content?: string
+      metadata?: GetFileResponse['output']['metadata']
+    }
+
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}))
       throw new Error(
-        `Figma API error: ${response.status} ${response.statusText}. ${
-          errorData.message || 'Unknown error'
-        }`
+        typeof data.error === 'string' && data.error.trim()
+          ? data.error
+          : `Figma API error: ${response.status} ${response.statusText}`
       )
     }
 
-    const data = await response.json()
-    const fileKey = params ? resolveFigmaTarget(params).fileKey : ''
+    if (!data.content || !data.metadata?.file) {
+      throw new Error('Figma get file returned no outline')
+    }
 
-    // Keep only the layer outline in the tool response. Returning the full
-    // Figma document JSON blows past the 10MB workflow payload limit on large files.
     return {
       success: true,
       output: {
-        content: formatFigmaDesignContent(
-          `Successfully retrieved Figma file "${data.name}"`,
-          data.document ? [data.document] : []
-        ),
-        metadata: {
-          file: {
-            key: data.key || fileKey,
-            name: data.name,
-            lastModified: data.lastModified,
-            thumbnailUrl: data.thumbnailUrl || '',
-            version: data.version || '1',
-            role: data.role || 'viewer',
-            editorType: data.editorType || 'figma',
-            linkAccess: data.linkAccess || 'private',
-          },
-        },
+        content: data.content,
+        metadata: data.metadata,
       },
     }
   },
