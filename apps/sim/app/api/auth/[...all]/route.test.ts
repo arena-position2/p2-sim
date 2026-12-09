@@ -318,9 +318,9 @@ describe('OAuth provider client endpoints', () => {
       setEnvFlags({ isAuthDisabled: authDisabled })
       const request = createMockRequest(
         'POST',
-        { providerId: 'google-email', callbackURL: 'http://localhost:3000/workspace' },
+        { provider: 'google-email', callbackURL: 'http://localhost:3000/workspace' },
         { cookie: 'better-auth.session_token=existing-session' },
-        'http://localhost:3000/api/auth/oauth2/link'
+        'http://localhost:3000/api/auth/link-social'
       )
 
       const response = await POST(request)

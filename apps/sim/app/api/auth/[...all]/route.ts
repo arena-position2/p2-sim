@@ -136,15 +136,12 @@ function isBlockedSsoMutationPath(path: string): boolean {
  * granting or revoking it, never by editing the row.
  *
  * Deny-by-default, like the SSO block above, so a future plugin version cannot
- * introduce another unshadowed mutation endpoint. `oauth2/link` and
- * `oauth2/callback/` belong to the existing generic OAuth connector client.
+ * introduce another unshadowed mutation endpoint. Connector linking is
+ * `/link-social` (not under `/oauth2/`). `oauth2/callback/` remains the
+ * generic OAuth connector callback.
  */
 function isBlockedOAuthProviderMutationPath(path: string): boolean {
-  if (
-    !path.startsWith('oauth2/') ||
-    path === 'oauth2/link' ||
-    path.startsWith('oauth2/callback/')
-  ) {
+  if (!path.startsWith('oauth2/') || path.startsWith('oauth2/callback/')) {
     return false
   }
   return !OAUTH_PROVIDER_PROTOCOL_POST_PATHS.has(path)

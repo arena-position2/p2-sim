@@ -51,7 +51,7 @@ export interface ArenaV3ParentOAuthNavigateMessage {
  * When `from=arena_v3` and {@linkcode ARENA_V3_IFRAME_CALLBACK_URL_QUERY_PARAM} is present with a valid `http:` / `https:` URL,
  * returns that URL for OAuth `callbackURL`. Otherwise returns `fallbackCallbackURL` unchanged.
  *
- * The resolved origin must appear in Better Auth `trustedOrigins` (see `ARENA_V3_OAUTH_CALLBACK_ORIGINS` / dev defaults in `lib/auth/auth.ts`) or the `/api/auth/oauth2/link` request returns 403.
+ * The resolved origin must appear in Better Auth `trustedOrigins` (see `ARENA_V3_OAUTH_CALLBACK_ORIGINS` / dev defaults in `lib/auth/auth.ts`) or the `/api/auth/link-social` request returns 403.
  */
 export function resolveOAuthCallbackURLForArenaV3Embed(fallbackCallbackURL: string): string {
   if (typeof window === 'undefined') return fallbackCallbackURL
@@ -91,11 +91,11 @@ async function fetchOAuth2LinkAuthorizeUrl(
   callbackURL: string
 ): Promise<string> {
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  const response = await fetch(`${origin}/api/auth/oauth2/link`, {
+  const response = await fetch(`${origin}/api/auth/link-social`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ providerId, callbackURL }),
+    body: JSON.stringify({ provider: providerId, callbackURL, disableRedirect: true }),
   })
 
   if (!response.ok) {
@@ -357,8 +357,8 @@ export function useConnectOAuthService() {
       }
 
       const scopes = getPerRequestOAuthLinkScopes(providerId)
-      await client.oauth2.link({
-        providerId,
+      await client.linkSocial({
+        provider: providerId,
         callbackURL: stateCallbackUrl.toString(),
         ...(scopes && { scopes }),
       })

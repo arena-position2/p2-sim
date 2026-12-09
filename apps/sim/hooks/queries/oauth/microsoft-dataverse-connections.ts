@@ -84,7 +84,11 @@ export function useConnectMicrosoftDataverseOAuthService() {
       assertMicrosoftDataverseWebOAuthAvailable()
       const request = buildMicrosoftDataverseOAuthLinkRequest(params)
 
-      const result = await client.oauth2.link(request)
+      const result = await client.linkSocial({
+        provider: request.providerId,
+        callbackURL: request.callbackURL,
+        scopes: request.scopes,
+      })
       if (result.error) {
         throw new Error(
           getErrorMessage(

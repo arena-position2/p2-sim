@@ -196,11 +196,11 @@ describe('reconnecting a credential onto an account another credential uses', ()
     const startedFrom = `${ORIGIN}/workspace/${workspaceId}/integrations/connected/${workCredentialId}`
 
     const link = await auth.handler(
-      new Request(`${ORIGIN}/api/auth/oauth2/link`, {
+      new Request(`${ORIGIN}/api/auth/link-social`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: sessionCookie },
         body: JSON.stringify({
-          providerId: PROVIDER_ID,
+          provider: PROVIDER_ID,
           callbackURL: `${startedFrom}?credentialDraftId=${draftId}`,
         }),
       })

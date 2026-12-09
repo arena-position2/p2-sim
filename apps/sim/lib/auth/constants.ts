@@ -5,7 +5,7 @@
  * Only first-party login providers that verify email ownership belong here.
  * Integration connectors (Salesforce, Jira, the Microsoft/Google work
  * connectors, etc.) are deliberately excluded: they are connected exclusively
- * through the authenticated `/oauth2/link` flow, which binds the new account to
+ * through the authenticated `/link-social` flow, which binds the new account to
  * the current session user and never mints a session. Allowing a connector to
  * reach the sign-in endpoints enables nOAuth-style account takeover, where a
  * multi-tenant IdP asserting an attacker-controlled, unverified email mints a
@@ -13,6 +13,9 @@
  * endpoint and is unaffected by this list.
  */
 export const SIGN_IN_PROVIDER_IDS = ['google', 'github', 'microsoft'] as const
+
+/** Authenticated connector account-link endpoint. */
+export const CONNECTOR_OAUTH_LINK_PATH = '/link-social' as const
 
 const signInProviderIdSet: ReadonlySet<string> = new Set(SIGN_IN_PROVIDER_IDS)
 

@@ -44,6 +44,7 @@ import { stableExternalAccountId } from '@/lib/auth/connectors/account-id'
 import { buildConnectorProviders } from '@/lib/auth/connectors/providers'
 import {
   applyRegistrationGate,
+  CONNECTOR_OAUTH_LINK_PATH,
   getRequestedSignInProviderId,
   isSignInProviderAllowed,
 } from '@/lib/auth/constants'
@@ -887,7 +888,7 @@ export const auth = betterAuth({
       /**
        * Only providers that verify email ownership may auto-link to an existing
        * account during sign-in. Integration connectors are deliberately absent:
-       * they connect through the authenticated `/oauth2/link` flow, which binds
+       * they connect through the authenticated `/link-social` flow, which binds
        * to the current session user and never consults this list. `microsoft` is
        * also excluded because it authenticates against the multi-tenant
        * `/common/` endpoint where the email claim is attacker-controllable;
@@ -1098,9 +1099,7 @@ export const auth = betterAuth({
       try {
         /** Refuse provider calls when user authentication is disabled without blocking connector OAuth. */
         if (
-          ((ctx.path.startsWith('/oauth2/') &&
-            ctx.path !== '/oauth2/link' &&
-            !ctx.path.startsWith('/oauth2/callback/')) ||
+          ((ctx.path.startsWith('/oauth2/') && !ctx.path.startsWith('/oauth2/callback/')) ||
             ctx.path === '/.well-known/oauth-authorization-server') &&
           isAuthDisabled
         ) {
@@ -1122,7 +1121,7 @@ export const auth = betterAuth({
          * `salesforce`, `jira`, and the rest are reachable through
          * `/sign-in/social` and `/sign-in/oauth2` and can mint a session for any
          * user by email (nOAuth account takeover). Connectors are connected only
-         * through the authenticated `/oauth2/link` flow, which is unaffected.
+         * through the authenticated `/link-social` flow, which is unaffected.
          */
         if (ctx.path === '/sign-in/social' || ctx.path === '/sign-in/oauth2') {
           const requestedProviderId = getRequestedSignInProviderId(ctx.path, ctx.body)
@@ -1168,8 +1167,8 @@ export const auth = betterAuth({
         }
 
         if (
-          ctx.path === '/oauth2/link' &&
-          ctx.body?.providerId === MICROSOFT_DATAVERSE_PROVIDER_ID
+          ctx.path === CONNECTOR_OAUTH_LINK_PATH &&
+          ctx.body?.provider === MICROSOFT_DATAVERSE_PROVIDER_ID
         ) {
           try {
             assertMicrosoftDataverseOAuthLinkRequest(
@@ -1344,7 +1343,7 @@ export const auth = betterAuth({
         }
       }
 
-      if (ctx.path === '/oauth2/link' && ctx.body?.providerId === 'apollo') {
+      if (ctx.path === CONNECTOR_OAUTH_LINK_PATH && ctx.body?.provider === 'apollo') {
         const returned = ctx.context.returned
         if (isRecordLike(returned) && typeof returned.url === 'string') {
           ctx.context.returned = { ...returned, url: formatApolloAuthorizationUrl(returned.url) }
