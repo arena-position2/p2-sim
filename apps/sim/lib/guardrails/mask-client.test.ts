@@ -1,7 +1,11 @@
 import { resetUrlsMock, urlsMockFns } from '@sim/testing'
+import { createRouteContext } from '@sim/testing/helpers/http'
 import { authInternalMock, authInternalMockFns } from '@sim/testing/mocks/auth-internal.mock'
+import { resetEnvMock, setEnv } from '@sim/testing/mocks/env.mock'
+import { hybridAuthMockFns } from '@sim/testing/mocks/hybrid-auth.mock'
 import { utilsHelpersMock, utilsHelpersMockFns } from '@sim/testing/mocks/utils-helpers.mock'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 afterAll(resetUrlsMock)
 
@@ -13,6 +17,7 @@ vi.mock('@/lib/auth/internal', () => authInternalMock)
 vi.mock('@sim/utils/helpers', () => utilsHelpersMock)
 
 import { maskPIIBatchViaHttp } from '@/lib/guardrails/mask-client'
+import { POST as maskBatchRoute } from '@/app/api/guardrails/mask-batch/route'
 
 const mockSleep = utilsHelpersMockFns.mockSleep
 
@@ -65,8 +70,8 @@ describe('maskPIIBatchViaHttp', () => {
     fetchMock.mockImplementation(async () => new Response('down', { status: 503 }))
 
     await expect(maskPIIBatchViaHttp(['a'], [])).rejects.toThrow(/mask-batch request failed/)
-    expect(fetchMock).toHaveBeenCalledTimes(8)
-    expect(mockSleep).toHaveBeenCalledTimes(7)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(mockSleep).toHaveBeenCalledTimes(2)
   })
 
   describe('with a failed-chunk placeholder', () => {
@@ -118,5 +123,82 @@ describe('maskPIIBatchViaHttp', () => {
     await expect(maskPIIBatchViaHttp(['a'], [])).rejects.toThrow(/unexpected result/)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(mockSleep).not.toHaveBeenCalled()
+  })
+
+  describe('through the real mask-batch route', () => {
+    let presidioTexts: string[][]
+
+    beforeEach(() => {
+      presidioTexts = []
+      hybridAuthMockFns.mockCheckInternalAuth.mockResolvedValue({ success: true })
+      fetchMock.mockImplementation(
+        async (url: string, init: { body: string; headers: Record<string, string> }) => {
+          if (url.startsWith('http://app.internal:3000')) {
+            return maskBatchRoute(
+              new NextRequest(url, { method: 'POST', body: init.body, headers: init.headers }),
+              createRouteContext({})
+            )
+          }
+          const { texts } = JSON.parse(init.body) as { texts: string[] }
+          presidioTexts.push(texts)
+          return Response.json({
+            texts: texts.map((t) => t.replace('ada@example.com', '<EMAIL>')),
+          })
+        }
+      )
+    })
+
+    it('masks a chunk whose strings carry a NUL instead of failing the whole chunk', async () => {
+      const { masked, scrubbedCount } = await maskPIIBatchViaHttp(
+        ['mail ada@example.com\u0000end', 'plain text'],
+        ['EMAIL_ADDRESS'],
+        undefined,
+        undefined,
+        { failedChunkPlaceholder: '[FAILED]' }
+      )
+
+      expect(scrubbedCount).toBe(0)
+      expect(masked).toEqual(['mail <EMAIL>\uFFFDend', 'plain text'])
+    })
+
+    it('sends text without a NUL to Presidio unchanged', async () => {
+      const text = 'mail ada@example.com \u{1F600} done'
+
+      const { masked } = await maskPIIBatchViaHttp([text], ['EMAIL_ADDRESS'])
+
+      expect(presidioTexts).toEqual([[text]])
+      expect(masked).toEqual(['mail <EMAIL> \u{1F600} done'])
+    })
+  })
+})
+
+describe('maskPIIBatchViaHttp with PII_MASK_CHUNK_CONCURRENCY set', () => {
+  afterEach(() => {
+    resetEnvMock()
+    vi.resetModules()
+  })
+
+  it('masks when the deployment sets the chunk concurrency (env values arrive as strings)', async () => {
+    mockToken.mockResolvedValue('tok')
+    mockBaseUrl.mockReturnValue('http://app.internal:3000')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: { body: string }) => {
+        const { texts } = JSON.parse(init.body) as { texts: string[] }
+        return new Response(JSON.stringify({ masked: texts.map((t) => `M(${t})`) }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+    )
+    setEnv({ PII_MASK_CHUNK_CONCURRENCY: '8' })
+    vi.resetModules()
+    const { maskPIIBatchViaHttp: maskWithConfiguredConcurrency } = await import(
+      '@/lib/guardrails/mask-client'
+    )
+
+    const { masked } = await maskWithConfiguredConcurrency(['a', 'b'], [])
+
+    expect(masked).toEqual(['M(a)', 'M(b)'])
   })
 })

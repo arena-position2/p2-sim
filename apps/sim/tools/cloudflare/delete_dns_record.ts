@@ -2,7 +2,9 @@ import type {
   CloudflareDeleteDnsRecordParams,
   CloudflareDeleteDnsRecordResponse,
 } from '@/tools/cloudflare/types'
+import { CLOUDFLARE_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const deleteDnsRecordTool: ToolConfig<
   CloudflareDeleteDnsRecordParams,
@@ -12,6 +14,7 @@ export const deleteDnsRecordTool: ToolConfig<
   name: 'Cloudflare Delete DNS Record',
   description: 'Deletes a DNS record from a zone.',
   version: '1.0.0',
+  oauth: CLOUDFLARE_CREDENTIAL_OAUTH,
 
   params: {
     zoneId: {
@@ -36,7 +39,7 @@ export const deleteDnsRecordTool: ToolConfig<
 
   request: {
     url: (params) =>
-      `https://api.cloudflare.com/client/v4/zones/${params.zoneId.trim()}/dns_records/${params.recordId.trim()}`,
+      `https://api.cloudflare.com/client/v4/zones/${safeUrlPathSegment(params.zoneId, 'zoneId')}/dns_records/${safeUrlPathSegment(params.recordId, 'recordId')}`,
     method: 'DELETE',
     headers: (params) => ({
       Authorization: `Bearer ${params.apiKey}`,
@@ -56,7 +59,7 @@ export const deleteDnsRecordTool: ToolConfig<
      * body if Cloudflare ever starts sending the full envelope here.
      * https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/delete/
      */
-    if (data.success === false) {
+    if (!response.ok || data.success === false || !data.result) {
       return {
         success: false,
         output: { id: '' },

@@ -11,7 +11,7 @@ import { parseRequest } from '@/lib/api/server'
 import { checkInternalAuth } from '@/lib/auth/hybrid'
 import { verifyInternalDelegationToken } from '@/lib/auth/internal'
 import { checkMothershipUsageLimits } from '@/lib/billing/calculations/usage-monitor'
-import { requireBillingAttributionHeader } from '@/lib/billing/core/billing-attribution'
+import { requireBillingAttributionHeader } from '@/lib/billing/core/attribution'
 import { acceptsMediaType } from '@/lib/core/utils/media-types'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getPersonalAndWorkspaceEnv } from '@/lib/environment/utils'
@@ -384,7 +384,7 @@ export const POST = withRouteHandler(async (req: NextRequest) => {
         executionId,
         copilotBackend,
         simRequestId: requestId,
-        goRoute: '/api/mothership/execute',
+        workerRoute: '/api/mothership/execute',
         autoExecuteTools: true,
         mcpBlockId: delegation.mcpBlockId,
         executorDelegationOrigin: delegation,

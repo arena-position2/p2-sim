@@ -5,7 +5,7 @@ import { getWorkspaceWithOwner } from '@/lib/workspaces/permissions/utils'
 /**
  * Copilot-side resolver for the viewer's block-visibility projection.
  *
- * A single mothership turn fans out into many Go→Sim tool callbacks; resolving
+ * A single mothership turn fans out into many worker → Sim tool callbacks; resolving
  * visibility per callback would repeat the workspace→org lookup (and, for
  * admin-gated rules, a replica read) N times. This memoizes the resolved state
  * per (userId, workspaceId) for a short TTL matching the AppConfig cache
@@ -45,16 +45,4 @@ export function getBlockVisibilityForCopilot(
     visibilityCache.set(key, promise)
   }
   return promise
-}
-
-/**
- * Stable signature of a visibility state, for keying caches whose contents
- * depend on the gated projection (e.g. the integration tool-schema LRU).
- */
-export function visibilitySignature(vis: BlockVisibilityState): string {
-  return JSON.stringify([
-    [...vis.revealed].sort(),
-    [...vis.disabled].sort(),
-    [...vis.previewTagged].sort(),
-  ])
 }

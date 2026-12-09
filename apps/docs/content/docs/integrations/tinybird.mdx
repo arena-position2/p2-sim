@@ -1,25 +1,21 @@
 ---
 title: Tinybird
 description: Send events, query data, and manage Data Sources with Tinybird
+integration:
+  type: "tinybird_v2"
+  color: "#2EF598"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="tinybird"
-  color="#2EF598"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 [Tinybird](https://www.tinybird.co/) ingests data and exposes query results through APIs. Send JSON or NDJSON events, run SQL queries, or call a published Pipe by name with its parameters. The integration also manages data sources and checks asynchronous task status.
 {/* MANUAL-CONTENT-END */}
 
-
-## Usage Instructions
+## Use the block [#usage-instructions]
 
 Interact with Tinybird: stream JSON or NDJSON events with the Events API, run SQL with the Query API, call published Pipe API Endpoints by name with dynamic parameters, manage Data Sources by appending from a URL, truncating, or deleting rows by condition, and poll the status of asynchronous jobs.
-
-
 
 ## Actions
 
@@ -27,17 +23,17 @@ Interact with Tinybird: stream JSON or NDJSON events with the Events API, run SQ
 
 Send events to a Tinybird Data Source using the Events API. Supports JSON and NDJSON formats with optional gzip compression.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `base_url` | string | Yes | Tinybird API base URL \(e.g., https://api.tinybird.co or https://api.us-east.tinybird.co) |
 | `datasource` | string | Yes | Name of the Tinybird Data Source to send events to. Example: "events_raw", "user_analytics" |
 | `data` | string | Yes | Data to send as NDJSON \(newline-delimited JSON\) or JSON string. Each event should be a valid JSON object. Example NDJSON: \{"user_id": 1, "event": "click"\}\n\{"user_id": 2, "event": "view"\} |
 | `wait` | boolean | No | Wait for database acknowledgment before responding. Enables safer retries but introduces latency. Defaults to false. |
 | `format` | string | No | Format of the events data: "ndjson" \(default\) or "json" |
 | `compression` | string | No | Compression format: "none" \(default\) or "gzip" |
-| `token` | string | Yes | Tinybird API Token with DATASOURCES:APPEND or DATASOURCES:CREATE scope |
 
 #### Output
 
@@ -46,18 +42,20 @@ Send events to a Tinybird Data Source using the Events API. Supports JSON and ND
 | `successful_rows` | number | Number of rows successfully ingested |
 | `quarantined_rows` | number | Number of rows quarantined \(failed validation\) |
 
+</ReferenceDetails>
+
 ### Tinybird Query
 
 Execute SQL queries against Tinybird Pipes and Data Sources using the Query API.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `base_url` | string | Yes | Tinybird API base URL \(e.g., https://api.tinybird.co) |
 | `query` | string | Yes | SQL query to execute. Specify your desired output format \(e.g., FORMAT JSON, FORMAT CSV, FORMAT TSV\). JSON format provides structured data, while other formats return raw text. Example: "SELECT * FROM my_datasource LIMIT 100 FORMAT JSON" |
 | `pipeline` | string | No | Optional pipe name. When provided, enables SELECT * FROM _ syntax. Example: "my_pipe", "analytics_pipe" |
-| `token` | string | Yes | Tinybird API Token with PIPES:READ scope |
 
 #### Output
 
@@ -71,19 +69,21 @@ Execute SQL queries against Tinybird Pipes and Data Sources using the Query API.
 | `rows_before_limit_at_least` | number | Minimum number of rows there would be without a LIMIT clause \(only available with FORMAT JSON\) |
 | `statistics` | json | Query execution statistics - elapsed time, rows read, bytes read \(only available with FORMAT JSON\) |
 
+</ReferenceDetails>
+
 ### Tinybird Query Pipe
 
 Call a published Tinybird Pipe API Endpoint by name, passing dynamic parameters and receiving structured JSON results.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `base_url` | string | Yes | Tinybird API base URL \(e.g., https://api.tinybird.co) |
 | `pipe` | string | Yes | Name of the published Pipe API Endpoint to call. Example: "top_pages" |
 | `parameters` | json | No | Dynamic Pipe parameters as a JSON object, sent as query-string arguments. Example: \{"start_date": "2024-01-01", "limit": 10\} |
 | `q` | string | No | Optional SQL to run on top of the Pipe result. Use "_" to reference the Pipe. Example: "SELECT count\(\) FROM _" |
-| `token` | string | Yes | Tinybird API Token with PIPES:READ scope |
 
 #### Output
 
@@ -100,19 +100,21 @@ Call a published Tinybird Pipe API Endpoint by name, passing dynamic parameters 
 |   ↳ `rows_read` | number | Number of rows processed |
 |   ↳ `bytes_read` | number | Number of bytes processed |
 
+</ReferenceDetails>
+
 ### Tinybird Append Data Source
 
 Append data to a Tinybird Data Source from a remote file URL (CSV, NDJSON, Parquet).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `base_url` | string | Yes | Tinybird API base URL \(e.g., https://api.tinybird.co) |
 | `datasource` | string | Yes | Name of the existing Data Source to append to. Example: "events_raw" |
 | `url` | string | Yes | Publicly accessible URL of the file to append. Example: "https://example.com/data.csv" |
 | `format` | string | No | Format of the source file: "csv" \(default\), "ndjson", or "parquet" |
-| `token` | string | Yes | Tinybird API Token with DATASOURCES:APPEND or DATASOURCES:CREATE scope |
 
 #### Output
 
@@ -126,17 +128,19 @@ Append data to a Tinybird Data Source from a remote file URL (CSV, NDJSON, Parqu
 | `job` | json | Full import job details \(kind, id, status, created_at, datasource, ...\) |
 | `datasource` | json | Target Data Source metadata \(id, name, ...\) |
 
+</ReferenceDetails>
+
 ### Tinybird Truncate Data Source
 
 Delete all rows from a Tinybird Data Source.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `base_url` | string | Yes | Tinybird API base URL \(e.g., https://api.tinybird.co) |
 | `datasource` | string | Yes | Name of the Data Source to truncate. Example: "events_raw" |
-| `token` | string | Yes | Tinybird API Token with DATASOURCES:CREATE scope |
 
 #### Output
 
@@ -145,19 +149,21 @@ Delete all rows from a Tinybird Data Source.
 | `truncated` | boolean | Whether the Data Source was truncated successfully |
 | `result` | json | Raw response body from the truncate endpoint, if any |
 
+</ReferenceDetails>
+
 ### Tinybird Delete Data Source Rows
 
 Delete rows from a Tinybird Data Source matching a SQL condition.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `base_url` | string | Yes | Tinybird API base URL \(e.g., https://api.tinybird.co) |
 | `datasource` | string | Yes | Name of the Data Source to delete rows from. Example: "events_raw" |
 | `delete_condition` | string | Yes | SQL WHERE-clause condition selecting the rows to delete. Example: "country = 'ES'" or "event_date &lt; '2024-01-01'" |
 | `dry_run` | boolean | No | When true, returns how many rows would be deleted without deleting them. Defaults to false. |
-| `token` | string | Yes | Tinybird API Token with DATASOURCES:CREATE scope |
 
 #### Output
 
@@ -170,17 +176,19 @@ Delete rows from a Tinybird Data Source matching a SQL condition.
 | `status` | string | Current job status \(e.g., "waiting", "done"\) |
 | `job` | json | Full delete job details \(kind, id, status, delete_condition, rows_affected, ...\) |
 
+</ReferenceDetails>
+
 ### Tinybird Get Job
 
 Check the status of an asynchronous Tinybird job (import, delete, etc.) by ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `base_url` | string | Yes | Tinybird API base URL \(e.g., https://api.tinybird.co) |
 | `job_id` | string | Yes | ID of the job to check, as returned by an append or delete operation |
-| `token` | string | Yes | Tinybird API Token with ADMIN scope, or the token that started the job |
 
 #### Output
 
@@ -197,5 +205,7 @@ Check the status of an asynchronous Tinybird job (import, delete, etc.) by ID.
 | `is_cancellable` | boolean | Whether the job can still be cancelled |
 | `error` | string | Error message, present only when status is "error" |
 | `job` | json | Full raw job details, including kind-specific fields \(statistics, datasource, delete_condition, etc.\) |
+
+</ReferenceDetails>
 
 

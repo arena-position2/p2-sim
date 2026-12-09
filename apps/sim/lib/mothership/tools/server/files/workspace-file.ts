@@ -19,8 +19,15 @@ import {
   type BaseServerTool,
   type ServerToolContext,
 } from '@/lib/mothership/tools/server/base-tool'
-import { DocCompileUserError } from '@/lib/mothership/tools/server/files/doc-compile-error'
-import type { WorkspaceFileRecord } from '@/lib/uploads/contexts/workspace/workspace-file-manager'
+import type { WorkspaceFileRecord } from '@/lib/uploads/contexts/workspace/file-manager'
+import {
+  compileDoc,
+  DOCXJS_SOURCE_MIME,
+  getE2BDocFormat,
+  PPTXGENJS_SOURCE_MIME,
+} from '@/lib/uploads/documents/compile'
+import { DocCompileUserError } from '@/lib/uploads/documents/compile-error'
+import { storeCompiledDoc } from '@/lib/uploads/documents/compiled-store'
 import {
   admitCreateWorkspaceFile,
   createWorkspaceFile,
@@ -31,18 +38,11 @@ import { readWorkspaceFileContent } from '@/lib/workspace-files/application/read
 import { readWorkspaceFileMetadata } from '@/lib/workspace-files/application/read-workspace-file-metadata'
 import { renameWorkspaceFile } from '@/lib/workspace-files/application/rename-workspace-file'
 import { parseOwnedFileReference } from '@/lib/workspace-files/owned-files'
-import type { SandboxTaskId } from '@/sandbox-tasks/registry'
-import {
-  compileDoc,
-  DOCXJS_SOURCE_MIME,
-  getE2BDocFormat,
-  PPTXGENJS_SOURCE_MIME,
-} from './doc-compile'
-import { storeCompiledDoc } from './doc-compiled-store'
+import type { SandboxTaskId } from '@/sandboxes/registry'
 import { buildEmbeddedImageRefWarning } from './embedded-image-refs'
-import { ensureCopilotFileFolderPath } from './file-folder-application'
-import { storeFileIntent } from './file-intent-store'
+import { ensureCopilotFileFolderPath } from './folder-application'
 import { rejectHtmlFullUpdate } from './html-edit-size-guards'
+import { storeFileIntent } from './intent-store'
 import { validateSearchReplaceForPatch } from './patch-search-replace'
 
 const logger = createLogger('WorkspaceFileServerTool')
@@ -316,12 +316,19 @@ export async function compileDocForWrite(args: {
     return { ok: true, sourceMime: e2bFmt.sourceMime }
   }
 
-  if (docInfo.isDoc) {
+  if (
+    docInfo.isDoc &&
+    docInfo.taskId &&
+    docInfo.ext &&
+    docInfo.binaryContentType &&
+    docInfo.sourceMime &&
+    docInfo.formatName
+  ) {
     try {
       const compiled = await runSandboxTask(
-        docInfo.taskId!,
+        docInfo.taskId,
         { code: source, workspaceId },
-        { ownerKey, signal }
+        { ownerKey, signal, filePrincipal: principal }
       )
       if (!Buffer.isBuffer(compiled) || compiled.length === 0) {
         return {
@@ -329,22 +336,16 @@ export async function compileDocForWrite(args: {
           message: `${docInfo.formatName} generation produced an empty file. Add content (e.g. pptx.addSlide() / pdf.addPage()) and retry.`,
         }
       }
-      // Serve/preview load this artifact — without it, E2B-enabled serve returns 409
-      // forever and download paths may resolve to 0 bytes.
-      await storeCompiledDoc(
-        workspaceId,
-        source,
-        docInfo.ext!,
-        docInfo.binaryContentType!,
-        compiled
-      )
+      // Serve and download load this artifact. Without it, an E2B-enabled read
+      // recompiles JavaScript pdf-lib source as Python and the file will not open.
+      await storeCompiledDoc(workspaceId, source, docInfo.ext, docInfo.binaryContentType, compiled)
     } catch (err) {
       return {
         ok: false,
         message: `${docInfo.formatName} generation failed: ${toError(err).message}. Fix the code and retry.`,
       }
     }
-    return { ok: true, sourceMime: docInfo.sourceMime! }
+    return { ok: true, sourceMime: docInfo.sourceMime }
   }
 
   return { ok: true, sourceMime: fallbackMime }

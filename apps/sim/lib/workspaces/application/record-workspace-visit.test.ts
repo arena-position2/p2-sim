@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
 }))
 vi.mock('@sim/platform-authz/workspace', () => workspaceAuthzMock)
-vi.mock('@/lib/workspaces/application/workspace-context', () => workspaceContextMock)
+vi.mock('@/lib/workspaces/application/context', () => workspaceContextMock)
 vi.mock('@/lib/workspaces/visits', () => ({ recordWorkspaceVisitRecord: mocks.record }))
 
 import { NoWorkspaceAccessError } from '@/lib/core/application'
@@ -36,7 +36,7 @@ describe('recordWorkspaceVisit', () => {
   })
 
   it('rejects API-key principals before loading the workspace', async () => {
-    const apiKey = { kind: 'personal_api_key', keyId: 'key-1', userId: 'user-1' }
+    const apiKey = { kind: 'personal_api_key', keyId: 'key-1', access: 'write', userId: 'user-1' }
 
     await expect(
       recordWorkspaceVisit.execute({

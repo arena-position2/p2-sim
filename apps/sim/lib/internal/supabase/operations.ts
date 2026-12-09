@@ -1,5 +1,6 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import { validateSupabaseProjectId } from '@/lib/core/security/input-validation'
 import {
   assertKnownSizeWithinLimit,
@@ -8,8 +9,8 @@ import {
 } from '@/lib/core/utils/stream-limits'
 import type { SupabaseStorageUploadInput } from '@/lib/internal/supabase/schema'
 import { MAX_BUFFERED_TRANSFER_BYTES } from '@/lib/uploads/shared/types'
-import { processSingleFileToUserFile } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file-utils.server'
+import { processSingleFileToUserFile } from '@/lib/uploads/utils/file'
+import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file.server'
 import { docNotReadyResponse } from '@/lib/uploads/utils/servable-file-response'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import { encodeStoragePath, encodeStorageSegment } from '@/tools/supabase/utils'
@@ -136,7 +137,7 @@ export async function executeSupabaseStorageUpload(
     }
     if (input.upsert) headers['x-upsert'] = 'true'
 
-    const response = await fetch(`${baseUrl}/${encodedBucket}/${encodedPath}`, {
+    const response = await outboundFetch(`${baseUrl}/${encodedBucket}/${encodedPath}`, {
       method: 'POST',
       headers,
       body: new Uint8Array(upload.body),

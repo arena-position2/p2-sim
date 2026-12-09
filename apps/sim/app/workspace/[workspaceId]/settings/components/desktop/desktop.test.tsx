@@ -8,6 +8,9 @@ import { nextNavigationMock } from '@sim/testing/mocks/next-navigation.mock'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('@/hooks/queries/computer-use', () => ({
+  useComputerUseAvailability: () => ({ data: false }),
+}))
 vi.mock('@sim/emcn', () => ({
   ...emcnMock,
   Label: ({ children, htmlFor }: { children?: ReactNode; htmlFor?: string }) => (
@@ -29,6 +32,7 @@ vi.mock(
   })
 )
 
+import { FeatureFlagsProvider } from '@/app/workspace/[workspaceId]/providers/feature-flags-provider'
 import { Desktop } from '@/app/workspace/[workspaceId]/settings/components/desktop/desktop'
 
 const PREFERENCES = {
@@ -56,7 +60,22 @@ async function render(device: { deviceId: string } | null) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  await act(async () => root?.render(<Desktop />))
+  await act(async () =>
+    root?.render(
+      <FeatureFlagsProvider
+        flags={{
+          dashboards: false,
+          'workflow-tests': false,
+          'workflow-code': false,
+          changelog: false,
+          'mothership-model-selector': false,
+          'mothership-plan-mode': false,
+        }}
+      >
+        <Desktop />
+      </FeatureFlagsProvider>
+    )
+  )
   return container
 }
 

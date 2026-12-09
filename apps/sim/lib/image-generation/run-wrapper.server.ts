@@ -8,6 +8,7 @@ import {
   applyNanoBananaPromptImageParams,
   normalizeOptionalString,
 } from '@/lib/image-generation/nano-banana-inputs'
+import { promptForOutputImage } from '@/lib/image-generation/output-prompt'
 import { resolveImageGenerationCount } from '@/lib/image-generation/resolve-image-count.server'
 import type { InternalToolOperationContext } from '@/lib/internal/tool-operations/types'
 import type { ExecutionContext } from '@/executor/types'
@@ -20,15 +21,6 @@ export const INLINE_IMAGE_PAYLOAD_ERROR =
 
 /** Maximum concurrent base-tool executions per wrapper request. */
 const MAX_CONCURRENT_GENERATIONS = 2
-
-/**
- * One provider call paints every variation into a single frame.
- * When the prompt asks for several images, each call must be one variation.
- */
-function promptForOutputImage(prompt: string, index: number, imageCount: number): string {
-  if (imageCount <= 1) return prompt
-  return `Generate exactly one image. This is variation ${index + 1} of ${imageCount}. Do not combine multiple variations, panels, or scenes into one image.\n\n${prompt}`
-}
 
 const ImageGenerationWrapperSchema = z.object({
   baseToolId: z.enum(['openai_image', 'google_imagen', 'google_nano_banana', 'image_generate']),

@@ -1,6 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import {
   secureFetchWithPinnedIP,
   validateUrlWithDNS,
@@ -13,8 +14,8 @@ import {
 } from '@/lib/core/utils/stream-limits'
 import type { AshbyUploadInput } from '@/lib/internal/ashby/schema'
 import { MAX_BUFFERED_TRANSFER_BYTES } from '@/lib/uploads/shared/types'
-import { processFilesToUserFiles } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file-utils.server'
+import { processFilesToUserFiles } from '@/lib/uploads/utils/file'
+import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file.server'
 import { docNotReadyResponse } from '@/lib/uploads/utils/servable-file-response'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import { ashbyAuthHeaders, ashbyErrorMessage, mapCandidate } from '@/tools/ashby/utils'
@@ -40,7 +41,7 @@ async function ashbyPost(
   onBehalfOfUserId: string | null | undefined,
   signal?: AbortSignal
 ): Promise<unknown> {
-  const response = await fetch(`https://api.ashbyhq.com/${path}`, {
+  const response = await outboundFetch(`https://api.ashbyhq.com/${path}`, {
     method: 'POST',
     headers: ashbyAuthHeaders(apiKey, onBehalfOfUserId ?? undefined),
     body: JSON.stringify(body),
@@ -161,7 +162,8 @@ export async function executeAshbyUpload(
     context.signal?.throwIfAborted()
     const notReady = docNotReadyResponse(error)
     if (notReady) return notReady
-    logger.error(`[${context.requestId}] Ashby candidate file upload failed`, {
+    logger.error('Ashby candidate file upload failed', {
+      requestId: context.requestId,
       error: getErrorMessage(error),
     })
     return failure(

@@ -1,13 +1,25 @@
 import type { CopilotAsyncToolStatus, CopilotToolPermissionDecision } from '@sim/db/schema'
-import {
-  MothershipStreamV1AsyncToolRecordStatus,
-  MothershipStreamV1ToolOutcome,
-} from '@/lib/mothership/generated/mothership-stream-v1'
+import { MothershipStreamV1ToolOutcome } from '@/lib/mothership/generated/mothership-stream-v1'
 
-/** Recorded on every run the current code admits; older values mark runs from earlier protocols. */
-export const SIM_TOOL_EXECUTION_VERSION = 2
+/** Version 3 binds execution to the persisted invocation and supports reviewed argument edits. */
+export const SIM_TOOL_EXECUTION_VERSION = 3
 
-export const ASYNC_TOOL_STATUS = MothershipStreamV1AsyncToolRecordStatus
+/** Version 2 retains its existing lease/Stop semantics while older runs drain during rollout. */
+export const SUPPORTED_SIM_TOOL_EXECUTION_VERSIONS = [2, SIM_TOOL_EXECUTION_VERSION] as const
+
+export function supportsSimToolExecution(version: number | undefined): boolean {
+  return SUPPORTED_SIM_TOOL_EXECUTION_VERSIONS.some((supported) => supported === version)
+}
+
+/** The async tool record lifecycle, Sim's own `copilot_async_tool_status` column; not a wire field. */
+export const ASYNC_TOOL_STATUS = {
+  pending: 'pending',
+  running: 'running',
+  completed: 'completed',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  delivered: 'delivered',
+} as const satisfies { [K in CopilotAsyncToolStatus]: K }
 
 export const EXECUTABLE_TOOL_PERMISSION_DECISIONS = [
   'allow',
@@ -16,6 +28,7 @@ export const EXECUTABLE_TOOL_PERMISSION_DECISIONS = [
 ] as const satisfies readonly CopilotToolPermissionDecision[]
 
 export const DESKTOP_TOOL_CLAIM_OWNER = {
+  computer: 'desktop-computer',
   browser: 'desktop-browser',
   terminal: 'desktop-terminal',
   files: 'desktop-files',

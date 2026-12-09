@@ -12,6 +12,80 @@ import type {
  * Used by the OAuth Required Modal and available for any UI that needs to display scope info.
  */
 export const SCOPE_DESCRIPTIONS: Record<string, string> = {
+  read_user_profile: 'View your Apollo profile',
+  mixed_people_api_search: 'Search Apollo people',
+  people_match: 'Enrich a person in Apollo',
+  people_bulk_match: 'Enrich people in bulk in Apollo',
+  mixed_companies_search: 'Search Apollo companies',
+  organizations_enrich: 'Enrich an Apollo organization',
+  organizations_bulk_enrich: 'Enrich organizations in bulk in Apollo',
+  contact_write: 'Create Apollo contacts',
+  contact_update: 'Update Apollo contacts',
+  contacts_search: 'Search Apollo contacts',
+  contacts_bulk_create: 'Create Apollo contacts in bulk',
+  contacts_bulk_update: 'Update Apollo contacts in bulk',
+  account_write: 'Create Apollo accounts',
+  account_update: 'Update Apollo accounts',
+  accounts_search: 'Search Apollo accounts',
+  account_bulk_create: 'Create Apollo accounts in bulk',
+  account_stages_update: 'Update Apollo account stages',
+  opportunity_write: 'Create Apollo deals',
+  opportunities_list: 'List Apollo deals',
+  opportunity_read: 'View Apollo deals',
+  opportunity_update: 'Update Apollo deals',
+  emailer_campaigns_search: 'Search Apollo sequences',
+  emailer_campaigns_add_contact_ids: 'Add contacts to Apollo sequences',
+  tasks_create: 'Create Apollo tasks',
+  tasks_list: 'Search Apollo tasks',
+  email_accounts_list: 'View Apollo email accounts',
+  'harvest:application_stages:list': 'View Greenhouse application stages',
+  'harvest:applications:convert_to_candidate':
+    'Convert prospects to candidates for Greenhouse applications',
+  'harvest:applications:create': 'Create Greenhouse applications',
+  'harvest:applications:destroy': 'Delete Greenhouse applications',
+  'harvest:applications:hire': 'Mark Greenhouse applications as hired',
+  'harvest:applications:list': 'View Greenhouse applications',
+  'harvest:applications:move': 'Move Greenhouse applications between stages or jobs',
+  'harvest:applications:reject': 'Reject Greenhouse applications',
+  'harvest:applications:unreject': 'Reverse Greenhouse application rejections',
+  'harvest:applications:update': 'Update Greenhouse applications',
+  'harvest:applied_candidate_tags:create': 'Apply Greenhouse tags to candidates',
+  'harvest:applied_candidate_tags:destroy': 'Remove Greenhouse tags from candidates',
+  'harvest:applied_candidate_tags:list': 'View Greenhouse applied candidate tags',
+  'harvest:attachments:create': 'Create Greenhouse attachments',
+  'harvest:attachments:destroy': 'Delete Greenhouse attachments',
+  'harvest:attachments:list': 'View Greenhouse attachments',
+  'harvest:candidate_educations:list': 'View Greenhouse candidate education histories',
+  'harvest:candidate_employments:list': 'View Greenhouse candidate employment histories',
+  'harvest:candidate_tags:create': 'Create Greenhouse candidate tags',
+  'harvest:candidate_tags:list': 'View Greenhouse candidate tags',
+  'harvest:candidates:create': 'Create Greenhouse candidates',
+  'harvest:candidates:destroy': 'Delete Greenhouse candidates',
+  'harvest:candidates:list': 'View Greenhouse candidates',
+  'harvest:candidates:update': 'Update Greenhouse candidates',
+  'harvest:close_reasons:list': 'View Greenhouse close reasons',
+  'harvest:custom_field_options:list': 'View Greenhouse custom field options',
+  'harvest:custom_fields:list': 'View Greenhouse custom fields',
+  'harvest:departments:list': 'View Greenhouse departments',
+  'harvest:email_templates:list': 'View Greenhouse email templates',
+  'harvest:interviews:list': 'View Greenhouse interviews',
+  'harvest:job_hiring_managers:list': 'View Greenhouse job hiring managers',
+  'harvest:job_interview_stages:list': 'View Greenhouse job interview stages',
+  'harvest:job_owners:list': 'View Greenhouse job owners',
+  'harvest:jobs:list': 'View Greenhouse jobs',
+  'harvest:notes:create': 'Create Greenhouse notes',
+  'harvest:notes:list': 'View Greenhouse notes',
+  'harvest:offers:list': 'View Greenhouse offers',
+  'harvest:offices:list': 'View Greenhouse offices',
+  'harvest:openings:list': 'View Greenhouse openings',
+  'harvest:prospect_pool_stages:list': 'View Greenhouse prospect pool stages',
+  'harvest:prospect_pools:list': 'View Greenhouse prospect pools',
+  'harvest:referrers:list': 'View Greenhouse referrers',
+  'harvest:rejection_reasons:list': 'View Greenhouse rejection reasons',
+  'harvest:scorecards:list': 'View Greenhouse scorecards',
+  'harvest:sources:list': 'View Greenhouse sources',
+  'harvest:users:list': 'View Greenhouse users',
+
   'business:read': 'View Ramp business details and balances',
   'transactions:read': 'View Ramp transactions',
   'cards:read': 'View Ramp physical and virtual card details',
@@ -39,8 +113,16 @@ export const SCOPE_DESCRIPTIONS: Record<string, string> = {
   'bookmarks:write': 'Add, edit, and remove Slack channel bookmarks',
   'bookmarks:read': 'View Slack channel bookmarks',
   // Zoho Desk scopes
+  'Desk.tickets.CREATE': 'Create support tickets',
+  'Desk.contacts.CREATE': 'Create contacts',
+  'Desk.contacts.UPDATE': 'Update contacts',
+  'Desk.accounts.READ': 'View customer accounts',
+  'Desk.accounts.CREATE': 'Create customer accounts',
+  'Desk.accounts.UPDATE': 'Update customer accounts',
+  'Desk.search.READ': 'Search tickets, contacts, and accounts',
+  'Desk.departments.READ': 'View departments',
   'Desk.tickets.READ': 'View tickets, threads, comments, and attachments',
-  'Desk.tickets.UPDATE': 'Update tickets and add comments',
+  'Desk.tickets.UPDATE': 'Update tickets, send replies, and manage comments',
   'Desk.contacts.READ': 'View contacts',
   'Desk.articles.READ': 'View knowledge base articles',
   'Desk.organization.READ': 'View organization details',
@@ -206,6 +288,7 @@ export const SCOPE_DESCRIPTIONS: Record<string, string> = {
   'webhook:manage': 'Create, view, and delete base webhooks and read their payloads',
 
   // Jira scopes
+  'write:sprint:jira-software': 'Create and update Jira Software sprints',
   'read:jira-user': 'View Jira user profiles, including email addresses',
   'read:jira-work': 'View Jira projects and issues, and search issues',
   'write:jira-work': 'Create, edit, and delete Jira issues, comments, and worklogs',
@@ -792,6 +875,12 @@ export function getCanonicalScopesForProvider(providerId: string): string[] {
   return service?.scopes ? [...service.scopes] : []
 }
 
+/** Scope requirements for tools without their own declaration, independent of consent expansion. */
+export function getDefaultToolScopesForProvider(providerId: string): string[] {
+  const service = getServiceConfigByProviderId(providerId)
+  return [...(service?.defaultToolScopes ?? service?.scopes ?? [])]
+}
+
 /**
  * Scopes to validate a stored credential against. Uses the credential OAuth provider
  * (e.g. `zoom-admin`) when present; otherwise falls back to block/tool `requiredScopes`.
@@ -889,9 +978,17 @@ export function getMissingRequiredScopes(
  * `drive.readonly`, and a read-only grant never satisfies a write scope.
  */
 export function isScopeSatisfiedBy(required: string, granted: ReadonlySet<string>): boolean {
+  const readWrite = readWriteScopeOf(required)
+  return readWrite !== undefined && granted.has(readWrite)
+}
+
+/**
+ * The read-write scope that subsumes a `.readonly` scope (`drive` for
+ * `drive.readonly`), or undefined for a scope that is not read-only.
+ */
+export function readWriteScopeOf(scope: string): string | undefined {
   const readonlySuffix = '.readonly'
-  if (!required.endsWith(readonlySuffix)) return false
-  return granted.has(required.slice(0, -readonlySuffix.length))
+  return scope.endsWith(readonlySuffix) ? scope.slice(0, -readonlySuffix.length) : undefined
 }
 
 /**

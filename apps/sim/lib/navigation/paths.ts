@@ -41,8 +41,15 @@ export function organizationRoutes(organizationId: string) {
     root,
     home: `${root}/home`,
     search: `${root}/search`,
+    searchChat: (chatId: string) => `${root}/search/chat/${chatId}`,
     integrations: `${root}/integrations`,
+    accountToolPermissions: (credentialId: string) =>
+      `${root}/integrations/accounts/${encodeURIComponent(credentialId)}`,
+    benchmark: `${root}/benchmark`,
     memberSecrets: `${root}/integrations/secrets`,
+    simLinks: `${root}/links`,
+    people: `${root}/people`,
+    person: (memberId: string) => `${root}/people/${encodeURIComponent(memberId)}`,
     organizationSecrets: `${root}/settings/integrations/secrets`,
     skills: `${root}/skills`,
     settings: `${root}/settings`,
@@ -53,6 +60,16 @@ export function organizationRoutes(organizationId: string) {
     settingsSection: (section: string) => `${root}/settings/${section}`,
     chat: (chatId: string) => `${root}/chat/${chatId}`,
   } as const
+}
+
+/** Where `sim/<name>/<values…>` resolves in this app: the address a member types, kept verbatim. */
+export function simLinkPath(...segments: string[]): string {
+  return ['/sim', ...segments.map(encodeURIComponent)].join('/')
+}
+
+/** The full address of `sim/<name>` on `origin`, which opens it with or without the extension. */
+export function simLinkUrl(origin: string, name: string): string {
+  return new URL(simLinkPath(name), origin).href
 }
 
 /** Whether `pathname` is `root` itself or a route beneath it. */
@@ -75,17 +92,17 @@ export function isAppSurfacePath(pathname: string): boolean {
 /**
  * Non-app routes that must never appear in search results: deployed chats,
  * paused-run resume links, invitations, unsubscribe links, shared files, the
- * legacy `/w` redirects, the design playground, and account, self-host, and
- * upgrade utility pages.
+ * legacy `/w` redirects, and account, self-host, and upgrade utility pages.
  */
 const NOINDEX_PATH_ROOTS = [
+  '/sim',
   '/chat',
+  '/extension',
   '/resume',
   '/invite',
   '/unsubscribe',
   '/f',
   '/w',
-  '/playground',
   '/account',
   '/selfhost',
   '/upgrade',

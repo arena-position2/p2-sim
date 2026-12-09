@@ -1,9 +1,17 @@
+import { SERVICE_TOKEN_OUTPUTS } from '@/tools/cloudflare/outputs'
 import type {
   CloudflareAccessServiceTokenResponse,
   CloudflareRevokeAccessServiceTokenParams,
 } from '@/tools/cloudflare/types'
-import { cloudflareErrorMessage, cloudflareHeaders } from '@/tools/cloudflare/utils'
+import {
+  cloudflareErrorMessage,
+  cloudflareHeaders,
+  mapCloudflareFields,
+  readCloudflareResponse,
+} from '@/tools/cloudflare/utils'
+import { CLOUDFLARE_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const revokeAccessServiceTokenTool: ToolConfig<
   CloudflareRevokeAccessServiceTokenParams,
@@ -14,6 +22,7 @@ export const revokeAccessServiceTokenTool: ToolConfig<
   description:
     'Permanently deletes a Cloudflare Access (Zero Trust) service token, revoking it. Every machine or integration still presenting that client ID and secret is locked out of the Access-protected applications immediately, and the secret cannot be recovered. This cannot be undone. Requires an API token with Account Access: Service Tokens Edit.',
   version: '1.0.0',
+  oauth: CLOUDFLARE_CREDENTIAL_OAUTH,
 
   params: {
     accountId: {
@@ -38,62 +47,21 @@ export const revokeAccessServiceTokenTool: ToolConfig<
 
   request: {
     url: (params) =>
-      `https://api.cloudflare.com/client/v4/accounts/${params.accountId.trim()}/access/service_tokens/${params.serviceTokenId.trim()}`,
+      `https://api.cloudflare.com/client/v4/accounts/${safeUrlPathSegment(params.accountId, 'accountId')}/access/service_tokens/${safeUrlPathSegment(params.serviceTokenId, 'serviceTokenId')}`,
     method: 'DELETE',
     headers: (params) => cloudflareHeaders(params.apiKey),
   },
 
   transformResponse: async (response: Response) => {
-    const data = await response.json()
-
-    if (!data.success) {
-      return {
-        success: false,
-        output: {
-          id: '',
-          name: null,
-          client_id: null,
-          duration: null,
-          enabled: null,
-          expires_at: null,
-          last_seen_at: null,
-          created_at: null,
-          updated_at: null,
-        },
-        error: cloudflareErrorMessage(data, 'Failed to revoke Access service token'),
-      }
-    }
-
-    const token = data.result
+    const data = await readCloudflareResponse(response)
+    const success = response.ok && data.success === true
     return {
-      success: true,
-      output: {
-        id: token?.id ?? '',
-        name: token?.name ?? null,
-        client_id: token?.client_id ?? null,
-        duration: token?.duration ?? null,
-        enabled: token?.enabled ?? null,
-        expires_at: token?.expires_at ?? null,
-        last_seen_at: token?.last_seen_at ?? null,
-        created_at: token?.created_at ?? null,
-        updated_at: token?.updated_at ?? null,
-      },
+      success,
+      output: mapCloudflareFields(data.result, SERVICE_TOKEN_OUTPUTS),
+      ...(!success
+        ? { error: cloudflareErrorMessage(data, 'Failed to revoke access service token') }
+        : {}),
     }
   },
-
-  outputs: {
-    id: { type: 'string', description: 'Identifier of the revoked service token' },
-    name: { type: 'string', description: 'Service token name', optional: true },
-    client_id: {
-      type: 'string',
-      description: 'Client ID that is no longer accepted',
-      optional: true,
-    },
-    duration: { type: 'string', description: 'Configured token lifetime', optional: true },
-    enabled: { type: 'boolean', description: 'Whether the token was active', optional: true },
-    expires_at: { type: 'string', description: 'Expiry timestamp', optional: true },
-    last_seen_at: { type: 'string', description: 'When the token was last used', optional: true },
-    created_at: { type: 'string', description: 'Creation timestamp', optional: true },
-    updated_at: { type: 'string', description: 'Last update timestamp', optional: true },
-  },
+  outputs: SERVICE_TOKEN_OUTPUTS,
 }

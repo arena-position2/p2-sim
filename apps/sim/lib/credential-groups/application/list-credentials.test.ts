@@ -32,7 +32,7 @@ vi.mock('@/lib/credential-groups/scoped-availability', () => credentialGroupsAva
 vi.mock('@/lib/resource-policies/repository', () => resourcePolicyRepositoryMock)
 vi.mock('@/lib/credential-groups/credentials', () => credentialGroupsCredentialsMock)
 
-vi.mock('@/lib/workspaces/application/workspace-context', () => workspaceContextMock)
+vi.mock('@/lib/workspaces/application/context', () => workspaceContextMock)
 
 vi.mock('@sim/platform-authz/workspace', () => workspaceAuthzMock)
 
@@ -173,6 +173,7 @@ describe('listCredentialGroupCredentials', () => {
       kind: 'workspace_api_key',
       workspaceId: 'workspace-1',
       keyId: 'workspace-key-1',
+      access: 'write',
     }
 
     await listCredentialGroupCredentials.execute({ principal, input })

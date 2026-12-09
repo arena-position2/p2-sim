@@ -1,4 +1,5 @@
 import type { CreateProjectParams, ProjectResponse } from '@/tools/github/types'
+import { GITHUB_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
 
 export const createProjectTool: ToolConfig<CreateProjectParams, ProjectResponse> = {
@@ -7,6 +8,7 @@ export const createProjectTool: ToolConfig<CreateProjectParams, ProjectResponse>
   description:
     'Create a new GitHub Project V2. Requires the owner Node ID (not login name). Returns the created project with ID, title, and URL.',
   version: '1.0.0',
+  oauth: GITHUB_CREDENTIAL_OAUTH,
 
   params: {
     owner_id: {
@@ -14,7 +16,7 @@ export const createProjectTool: ToolConfig<CreateProjectParams, ProjectResponse>
       required: true,
       visibility: 'user-or-llm',
       description:
-        'Owner Node ID (format: PVT_... or MDQ6...). Use GitHub GraphQL API to get this ID from organization or user login.',
+        'Node ID of the owning user or organization, not a project ID or login name. Retrieve the owner id through the GitHub GraphQL API.',
     },
     title: {
       type: 'string',

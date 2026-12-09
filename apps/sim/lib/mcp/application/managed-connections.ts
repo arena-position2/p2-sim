@@ -16,6 +16,7 @@ import {
 import { isScopedCredentialGroupsAvailable } from '@/lib/credential-groups/scoped-availability'
 import { resolveMcpWorkspaceContext } from '@/lib/mcp/application/context'
 import { mcpServerOperations } from '@/lib/mcp/application/operations'
+import { readMcpToolOutputSchema } from '@/lib/mcp/output-schema'
 import type { McpToolSchema } from '@/lib/mcp/types'
 import { requireResourcePolicy } from '@/lib/resource-policies/repository'
 
@@ -32,6 +33,12 @@ function requireMcpToolSchema(inputSchema: unknown): McpToolSchema {
     throw new Error('Managed MCP tool snapshot must have an object input schema')
   }
   return inputSchema as McpToolSchema
+}
+
+/** Names the person, plus the account once a connection knows it, so a person's two read apart. */
+function connectionName(row: { serverName: string; email: string; accountLabel: string }) {
+  const known = row.accountLabel !== row.serverName && row.accountLabel !== row.email
+  return `${row.serverName} — ${row.email}${known ? ` · ${row.accountLabel}` : ''}`
 }
 
 export const listManagedMcpConnectionsUseCase = defineAuthorizedWorkspaceUseCase({
@@ -95,6 +102,7 @@ export const listManagedMcpConnectionsUseCase = defineAuthorizedWorkspaceUseCase
         serverDescription: mcpServers.description,
         managedConnectorId: mcpServers.managedConnectorId,
         email: credentialGroupEnrollment.email,
+        accountLabel: credential.displayName,
         toolSnapshotBytes:
           sql<number>`COALESCE(octet_length(${credential.mcpTools}::text), 0)`.mapWith(Number),
         createdAt: credential.createdAt,
@@ -176,7 +184,7 @@ export const listManagedMcpConnectionsUseCase = defineAuthorizedWorkspaceUseCase
         canonicalServerId: row.serverId,
         canonicalServerName: row.serverName,
         workspaceId: context.workspaceId,
-        name: `${row.serverName} — ${row.email}`,
+        name: connectionName(row),
         ...(row.serverDescription ? { description: row.serverDescription } : {}),
         transport: 'streamable-http' as const,
         authType: 'oauth' as const,
@@ -188,15 +196,19 @@ export const listManagedMcpConnectionsUseCase = defineAuthorizedWorkspaceUseCase
         updatedAt: row.updatedAt.toISOString(),
       })),
       tools: rows.flatMap((row) => {
-        return row.tools.map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          inputSchema: requireMcpToolSchema(tool.inputSchema),
-          serverId: row.id,
-          canonicalServerId: row.serverId,
-          serverName: `${row.serverName} — ${row.email}`,
-          managedConnectorId: row.managedConnectorId,
-        }))
+        return row.tools.map((tool) => {
+          const outputSchema = readMcpToolOutputSchema(tool.outputSchema)
+          return {
+            name: tool.name,
+            description: tool.description,
+            inputSchema: requireMcpToolSchema(tool.inputSchema),
+            ...(outputSchema ? { outputSchema } : {}),
+            serverId: row.id,
+            canonicalServerId: row.serverId,
+            serverName: connectionName(row),
+            managedConnectorId: row.managedConnectorId,
+          }
+        })
       }),
     }
   },

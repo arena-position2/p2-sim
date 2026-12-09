@@ -1,25 +1,21 @@
 ---
 title: Cursor
 description: Launch and manage Cursor cloud agents to work on GitHub repositories
+integration:
+  type: "cursor_v3"
+  color: "#1E1E1E"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="cursor_v2"
-  color="#1E1E1E"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Cursor](https://www.cursor.so) to launch Cloud Agents on GitHub repositories, send follow-up instructions, and inspect their status, conversations, and artifacts. The actions below also cover stopping and deleting agents and listing available models and repositories.
 {/* MANUAL-CONTENT-END */}
 
-
-## Usage Instructions
+## Use the block [#usage-instructions]
 
 Interact with Cursor Cloud Agents API to launch AI agents that can work on your GitHub repositories. Supports launching agents, adding follow-up instructions, checking status, viewing conversations, and managing agent lifecycle.
-
-
 
 ## Actions
 
@@ -27,11 +23,12 @@ Interact with Cursor Cloud Agents API to launch AI agents that can work on your 
 
 List all cloud agents for the authenticated user with optional pagination. Returns API-aligned fields only.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `limit` | number | No | Number of agents to return \(default: 20, max: 100\) |
 | `cursor` | string | No | Pagination cursor from previous response |
 | `prUrl` | string | No | Filter agents by pull request URL |
@@ -43,15 +40,18 @@ List all cloud agents for the authenticated user with optional pagination. Retur
 | `agents` | array | Array of agent objects |
 | `nextCursor` | string | Pagination cursor for next page |
 
+</ReferenceDetails>
+
 ### Cursor Get Agent
 
 Retrieve the current status and results of a cloud agent. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `agentId` | string | Yes | Unique identifier for the cloud agent \(e.g., bc_abc123\) |
 
 #### Output
@@ -66,15 +66,18 @@ Retrieve the current status and results of a cloud agent. Returns API-aligned fi
 | `summary` | string | Agent summary |
 | `createdAt` | string | Creation timestamp |
 
+</ReferenceDetails>
+
 ### Cursor Get Conversation
 
 Retrieve the conversation history of a cloud agent, including all user prompts and assistant responses. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `agentId` | string | Yes | Unique identifier for the cloud agent \(e.g., bc_abc123\) |
 
 #### Output
@@ -84,15 +87,18 @@ Retrieve the conversation history of a cloud agent, including all user prompts a
 | `id` | string | Agent ID |
 | `messages` | array | Array of conversation messages |
 
+</ReferenceDetails>
+
 ### Cursor Launch Agent
 
 Start a new cloud agent to work on a GitHub repository with the given instructions. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `repository` | string | Yes | GitHub repository URL \(e.g., https://github.com/your-org/your-repo) |
 | `ref` | string | No | Branch, tag, or commit to work from \(defaults to default branch\) |
 | `promptText` | string | Yes | The instruction text for the agent |
@@ -110,15 +116,18 @@ Start a new cloud agent to work on a GitHub repository with the given instructio
 | `id` | string | Agent ID |
 | `url` | string | Agent URL |
 
+</ReferenceDetails>
+
 ### Cursor Add Follow-up
 
 Add a follow-up instruction to an existing cloud agent. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `agentId` | string | Yes | Unique identifier for the cloud agent \(e.g., bc_abc123\) |
 | `followupPromptText` | string | Yes | The follow-up instruction text for the agent |
 | `promptImages` | string | No | JSON array of image objects with base64 data and dimensions \(max 5\) |
@@ -129,15 +138,18 @@ Add a follow-up instruction to an existing cloud agent. Returns API-aligned fiel
 | --------- | ---- | ----------- |
 | `id` | string | Agent ID |
 
+</ReferenceDetails>
+
 ### Cursor Stop Agent
 
 Stop a running cloud agent. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `agentId` | string | Yes | Unique identifier for the cloud agent \(e.g., bc_abc123\) |
 
 #### Output
@@ -145,16 +157,19 @@ Stop a running cloud agent. Returns API-aligned fields only.
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `id` | string | Agent ID |
+
+</ReferenceDetails>
 
 ### Cursor Delete Agent
 
 Permanently delete a cloud agent. Returns API-aligned fields only.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `agentId` | string | Yes | Unique identifier for the cloud agent \(e.g., bc_abc123\) |
 
 #### Output
@@ -163,15 +178,18 @@ Permanently delete a cloud agent. Returns API-aligned fields only.
 | --------- | ---- | ----------- |
 | `id` | string | Agent ID |
 
+</ReferenceDetails>
+
 ### Cursor List Artifacts
 
-List generated artifact files for a cloud agent. Returns API-aligned fields only.
+List generated artifact files for a cloud agent. Returns the API fields plus `path` and `size` aliases.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `agentId` | string | Yes | Unique identifier for the cloud agent \(e.g., bc_abc123\) |
 
 #### Output
@@ -179,20 +197,26 @@ List generated artifact files for a cloud agent. Returns API-aligned fields only
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `artifacts` | array | List of artifact files |
-|   ↳ `path` | string | Artifact file path |
-|   ↳ `size` | number | File size in bytes |
+|   ↳ `absolutePath` | string | Absolute artifact path on the agent filesystem; pass it to Download Artifact |
+|   ↳ `sizeBytes` | number | File size in bytes |
+|   ↳ `updatedAt` | string | ISO 8601 time the artifact was last updated |
+|   ↳ `path` | string | Artifact file path \(same as absolutePath\) |
+|   ↳ `size` | number | File size in bytes \(same as sizeBytes\) |
+
+</ReferenceDetails>
 
 ### Cursor Download Artifact
 
 Download a generated artifact file from a cloud agent. Returns the file for execution storage.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 | `agentId` | string | Yes | Unique identifier for the cloud agent \(e.g., bc_abc123\) |
-| `path` | string | Yes | Absolute path of the artifact to download \(e.g., /src/index.ts\) |
+| `path` | string | Yes | Absolute artifact path from List Artifacts \(e.g., /opt/cursor/artifacts/screenshot.png\) |
 
 #### Output
 
@@ -200,15 +224,18 @@ Download a generated artifact file from a cloud agent. Returns the file for exec
 | --------- | ---- | ----------- |
 | `file` | file | Downloaded artifact file stored in execution files |
 
+</ReferenceDetails>
+
 ### Cursor List Models
 
 List the models available for launching cloud agents. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 
 #### Output
 
@@ -216,15 +243,18 @@ List the models available for launching cloud agents. Returns API-aligned fields
 | --------- | ---- | ----------- |
 | `models` | array | Array of available model names |
 
+</ReferenceDetails>
+
 ### Cursor List Repositories
 
 List the GitHub repositories accessible to the authenticated user. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 
 #### Output
 
@@ -235,15 +265,18 @@ List the GitHub repositories accessible to the authenticated user. Returns API-a
 |   ↳ `name` | string | Repository name |
 |   ↳ `repository` | string | Repository URL |
 
+</ReferenceDetails>
+
 ### Cursor Get API Key Info
 
 Retrieve details about the API key currently in use. Returns API-aligned fields only.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Cursor API key |
 
 #### Output
 
@@ -252,5 +285,7 @@ Retrieve details about the API key currently in use. Returns API-aligned fields 
 | `apiKeyName` | string | Name of the API key |
 | `createdAt` | string | API key creation timestamp |
 | `userEmail` | string | Email of the key owner |
+
+</ReferenceDetails>
 
 

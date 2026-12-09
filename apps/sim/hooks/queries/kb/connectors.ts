@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+import { generateId } from '@sim/utils/id'
 import {
   keepPreviousData,
   type QueryClient,
@@ -36,11 +38,13 @@ import type {
 } from '@/lib/api/contracts/knowledge/connectors'
 import {
   type ConnectorDocumentsQuery,
+  createConnectorBodySchema,
   type PrepareSearchSourceBody,
   prepareSearchSourceContract,
   readSearchIndexContract,
   type SearchConnectionOAuthQuery,
   type SearchSourcePage,
+  updateConnectorBodySchema,
 } from '@/lib/api/contracts/knowledge/connectors'
 import {
   type ResourceScope,
@@ -48,10 +52,14 @@ import {
   resourceScopeFromOwner,
   resourceScopeKey,
 } from '@/lib/core/resource-scope'
+import { connectCredentialGroupInPopup } from '@/lib/credential-groups/oauth-popup'
+import { isDesktopApp } from '@/lib/desktop'
+import { connectDesktopSource } from '@/lib/desktop/source-connect'
 import { MAX_KNOWLEDGE_CONNECTOR_DOCUMENT_PAGE_SIZE } from '@/lib/knowledge/constants'
-import { organizationAccountsKeys } from '@/hooks/queries/organization-accounts'
+import { getGitLabUploadSizeError } from '@/connectors/gitlab/permission-config/request-size'
 import { credentialGroupKeys } from '@/hooks/queries/utils/credential-group-queries'
 import { knowledgeKeys } from '@/hooks/queries/utils/knowledge-keys'
+import { organizationAccountsKeys } from '@/hooks/queries/utils/organization-accounts-keys'
 import { searchIntegrationKeys } from '@/hooks/queries/utils/search-integration-keys'
 import { searchSourceKeys } from '@/hooks/queries/utils/search-source-keys'
 
@@ -271,9 +279,12 @@ async function createConnector({
   knowledgeBaseId,
   ...body
 }: CreateConnectorParams): Promise<ConnectorData> {
+  const payload = createConnectorBodySchema.parse(body)
+  const uploadError = payload.permissionConfig?.mode === 'csv' && getGitLabUploadSizeError(payload)
+  if (uploadError) throw new Error(uploadError)
   const result = await requestJson(createKnowledgeConnectorContract, {
     params: { id: knowledgeBaseId },
-    body,
+    body: payload,
   })
 
   return result.data
@@ -318,9 +329,12 @@ async function updateConnector({
   connectorId,
   updates,
 }: UpdateConnectorParams): Promise<ConnectorData> {
+  const payload = updateConnectorBodySchema.parse(updates)
+  const uploadError = payload.permissionConfig?.mode === 'csv' && getGitLabUploadSizeError(payload)
+  if (uploadError) throw new Error(uploadError)
   const result = await requestJson(updateKnowledgeConnectorContract, {
     params: { id: knowledgeBaseId, connectorId },
-    body: updates,
+    body: payload,
   })
 
   return result.data
@@ -388,16 +402,19 @@ async function updateConnectorAccess({
 interface StartConnectorMemberEnrollmentParams extends SearchConnectionOAuthQuery {
   knowledgeBaseId: string
   connectorId: string
+  signal?: AbortSignal
 }
 
 async function startConnectorMemberEnrollment({
   knowledgeBaseId,
   connectorId,
   oauthCompletionId,
+  signal,
 }: StartConnectorMemberEnrollmentParams): Promise<StartKnowledgeConnectorMemberEnrollmentData> {
   const response = await requestJson(startKnowledgeConnectorMemberEnrollmentContract, {
     params: { id: knowledgeBaseId, connectorId },
     query: { oauthCompletionId },
+    signal,
   })
   return response.data
 }
@@ -464,17 +481,94 @@ export function useSearchSources(
   })
 }
 
-/** Mints the viewer's enrollment link for a per-member connector; the caller navigates to it. */
+interface ConnectMemberAccountParams {
+  knowledgeBaseId: string
+  connectorId: string
+  /** Search sources only: the server opens provider OAuth directly and reports its completion. */
+  directOAuth: boolean
+}
+
+/**
+ * Connects the viewer's own account to a per-member connector. Desktop and
+ * direct OAuth settle when the connection completes. An ordinary knowledge
+ * base hands the viewer an invitation page in a new tab that reports nothing
+ * back, so it refreshes each time the viewer returns to this tab until the
+ * viewer's membership reads `connected`. The listener belongs to the attempt's
+ * abort signal, so a newer attempt or unmount removes it.
+ */
 export function useStartConnectorMemberEnrollment() {
   const queryClient = useQueryClient()
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+  const refresh = (knowledgeBaseId: string) =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: connectorKeys.lists(knowledgeBaseId) }),
+      queryClient.invalidateQueries({ queryKey: credentialGroupKeys.details() }),
+      queryClient.invalidateQueries({ queryKey: searchSourceKeys.lists() }),
+      queryClient.invalidateQueries({ queryKey: searchIntegrationKeys.lists() }),
+    ])
   return useMutation({
-    mutationFn: startConnectorMemberEnrollment,
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: credentialGroupKeys.details() }),
-        queryClient.invalidateQueries({ queryKey: searchSourceKeys.lists() }),
-        queryClient.invalidateQueries({ queryKey: searchIntegrationKeys.lists() }),
-      ]),
+    mutationFn: async ({
+      knowledgeBaseId,
+      connectorId,
+      directOAuth,
+    }: ConnectMemberAccountParams) => {
+      pending.current?.abort()
+      const controller = new AbortController()
+      pending.current = controller
+      const params = { id: knowledgeBaseId, connectorId }
+      const completionId = directOAuth ? generateId() : undefined
+      if (isDesktopApp()) {
+        await connectDesktopSource(
+          { kind: 'member-enrollment', params, completionId },
+          controller.signal
+        )
+        return true
+      }
+      if (completionId) {
+        await connectCredentialGroupInPopup(
+          completionId,
+          async (signal) => ({
+            invitationLink: (
+              await startConnectorMemberEnrollment({
+                knowledgeBaseId,
+                connectorId,
+                oauthCompletionId: completionId,
+                signal,
+              })
+            ).url,
+          }),
+          controller.signal
+        )
+        return true
+      }
+      const tab = window.open('about:blank', '_blank')
+      if (tab) tab.opener = null
+      try {
+        const { url } = await startConnectorMemberEnrollment({
+          knowledgeBaseId,
+          connectorId,
+          signal: controller.signal,
+        })
+        if (tab) tab.location.replace(url)
+        else window.location.assign(url)
+      } catch (error) {
+        tab?.close()
+        throw error
+      }
+      const refreshUntilConnected = async () => {
+        if (document.visibilityState !== 'visible') return
+        await refresh(knowledgeBaseId)
+        const connector = getCachedConnector(queryClient, knowledgeBaseId, connectorId)
+        if (connector?.viewerMembership === 'connected') controller.abort()
+      }
+      document.addEventListener('visibilitychange', () => void refreshUntilConnected(), {
+        signal: controller.signal,
+      })
+      return false
+    },
+    onSettled: (completed, _error, { knowledgeBaseId }) =>
+      completed === false ? undefined : refresh(knowledgeBaseId),
   })
 }
 

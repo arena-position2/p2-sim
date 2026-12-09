@@ -1,35 +1,21 @@
 ---
 title: GitLab
 description: Interact with GitLab projects, issues, merge requests, and pipelines
+integration:
+  type: "gitlab_v2"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="gitlab"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[GitLab](https://gitlab.com/) is a comprehensive DevOps platform that allows teams to manage, collaborate on, and automate their software development lifecycle. With GitLab, you can effortlessly handle source code management, CI/CD, reviews, and collaboration in a single application.
-
-With GitLab in Sim, you can:
-
-- **Manage projects and repositories**: List and retrieve your GitLab projects, access details, and organize your repositories
-- **Work with issues**: List, create, and comment on issues to track work and collaborate effectively
-- **Handle merge requests**: Review, create, and manage merge requests for code changes and peer reviews
-- **Automate CI/CD pipelines**: Trigger, monitor, and interact with GitLab pipelines as part of your automation flows
-- **Collaborate with comments**: Add comments to issues or merge requests for efficient communication within your team
-
-Using Sim’s GitLab integration, your agents can programmatically interact with your GitLab projects. Automate project management, issue tracking, code reviews, and pipeline operations seamlessly in your workflows, optimizing your software development process and enhancing collaboration across your team.
+Use [GitLab](https://gitlab.com/) to inspect projects and repositories, manage issues and merge requests, add comments, and run or monitor CI/CD pipelines. Additional actions manage project and group membership, invitations, access requests, SAML group links, and instance users. Availability depends on the connected account's permissions and the GitLab instance.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate GitLab into the workflow. Can manage projects, issues, merge requests, pipelines, and add comments, plus project/group membership, invitations, access requests, SAML group links, and instance user administration. Supports all core GitLab DevOps operations.
-
-
+Manage projects, issues, merge requests, pipelines, and add comments, plus project/group membership, invitations, access requests, SAML group links, and instance user administration. Additional operations depend on the connected account and instance permissions.
 
 ## Actions
 
@@ -37,11 +23,12 @@ Integrate GitLab into the workflow. Can manage projects, issues, merge requests,
 
 List GitLab projects accessible to the authenticated user
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `owned` | boolean | No | Limit to projects owned by the current user |
 | `membership` | boolean | No | Limit to projects the current user is a member of |
 | `search` | string | No | Search projects by name |
@@ -58,15 +45,18 @@ List GitLab projects accessible to the authenticated user
 | `projects` | array | List of GitLab projects |
 | `total` | number | Total number of projects |
 
+</ReferenceDetails>
+
 ### GitLab Get Project
 
 Get details of a specific GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) \(e.g., "namespace/project"\) |
 
 #### Output
@@ -75,15 +65,18 @@ Get details of a specific GitLab project
 | --------- | ---- | ----------- |
 | `project` | object | The GitLab project details |
 
+</ReferenceDetails>
+
 ### GitLab List Groups
 
 List GitLab groups accessible to the authenticated user
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `owned` | boolean | No | Limit to groups owned by the current user |
 | `search` | string | No | Search groups by name or path |
 | `topLevelOnly` | boolean | No | Limit to top-level groups, excluding subgroups |
@@ -102,15 +95,18 @@ List GitLab groups accessible to the authenticated user
 | `groups` | array | List of GitLab groups |
 | `total` | number | Total number of groups |
 
+</ReferenceDetails>
+
 ### GitLab Get Group
 
 Get details of a specific GitLab group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `groupId` | string | Yes | Group ID or path \(e.g. mygroup or parent/subgroup\) |
 
 #### Output
@@ -119,15 +115,18 @@ Get details of a specific GitLab group
 | --------- | ---- | ----------- |
 | `group` | object | The GitLab group details |
 
+</ReferenceDetails>
+
 ### GitLab List User Memberships
 
 List a user's project and group memberships. Requires an administrator access token (GET /users/:id/memberships is admin-only). For a non-admin path, iterate List Members on each project or group instead.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | string | Yes | The ID of the user whose memberships to list |
 | `membershipType` | string | No | Filter by source: 'Project' or 'Namespace' \(group\). Omit for all memberships. |
 | `perPage` | number | No | Number of results per page \(default 20, max 100\) |
@@ -140,15 +139,18 @@ List a user's project and group memberships. Requires an administrator access to
 | `memberships` | array | The user's project and group memberships |
 | `total` | number | Total number of memberships |
 
+</ReferenceDetails>
+
 ### GitLab List Issues
 
 List issues in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `state` | string | No | Filter by state \(opened, closed, all\) |
 | `labels` | string | No | Comma-separated list of label names |
@@ -167,15 +169,18 @@ List issues in a GitLab project
 | `issues` | array | List of GitLab issues |
 | `total` | number | Total number of issues |
 
+</ReferenceDetails>
+
 ### GitLab Get Issue
 
 Get details of a specific GitLab issue
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `issueIid` | number | Yes | Issue number within the project \(the # shown in GitLab UI\) |
 
@@ -185,15 +190,18 @@ Get details of a specific GitLab issue
 | --------- | ---- | ----------- |
 | `issue` | object | The GitLab issue details |
 
+</ReferenceDetails>
+
 ### GitLab Create Issue
 
 Create a new issue in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `title` | string | Yes | Issue title |
 | `description` | string | No | Issue description \(Markdown supported\) |
@@ -209,15 +217,18 @@ Create a new issue in a GitLab project
 | --------- | ---- | ----------- |
 | `issue` | object | The created GitLab issue |
 
+</ReferenceDetails>
+
 ### GitLab Update Issue
 
 Update an existing issue in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `issueIid` | number | Yes | Issue internal ID \(IID\) |
 | `title` | string | No | New issue title |
@@ -235,15 +246,18 @@ Update an existing issue in a GitLab project
 | --------- | ---- | ----------- |
 | `issue` | object | The updated GitLab issue |
 
+</ReferenceDetails>
+
 ### GitLab Delete Issue
 
 Delete an issue from a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `issueIid` | number | Yes | Issue internal ID \(IID\) |
 
@@ -253,15 +267,18 @@ Delete an issue from a GitLab project
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the issue was deleted successfully |
 
+</ReferenceDetails>
+
 ### GitLab Create Issue Comment
 
 Add a comment to a GitLab issue
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `issueIid` | number | Yes | Issue internal ID \(IID\) |
 | `body` | string | Yes | Comment body \(Markdown supported\) |
@@ -273,15 +290,18 @@ Add a comment to a GitLab issue
 | --------- | ---- | ----------- |
 | `note` | object | The created comment |
 
+</ReferenceDetails>
+
 ### GitLab List Merge Requests
 
 List merge requests in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `state` | string | No | Filter by state \(opened, closed, locked, merged, all\) |
 | `labels` | string | No | Comma-separated list of label names |
@@ -299,15 +319,18 @@ List merge requests in a GitLab project
 | `mergeRequests` | array | List of GitLab merge requests |
 | `total` | number | Total number of merge requests |
 
+</ReferenceDetails>
+
 ### GitLab Get Merge Request
 
 Get details of a specific GitLab merge request
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `mergeRequestIid` | number | Yes | Merge request internal ID \(IID\) |
 
@@ -317,15 +340,18 @@ Get details of a specific GitLab merge request
 | --------- | ---- | ----------- |
 | `mergeRequest` | object | The GitLab merge request details |
 
+</ReferenceDetails>
+
 ### GitLab Create Merge Request
 
 Create a new merge request in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `sourceBranch` | string | Yes | Source branch name |
 | `targetBranch` | string | Yes | Target branch name |
@@ -344,15 +370,18 @@ Create a new merge request in a GitLab project
 | --------- | ---- | ----------- |
 | `mergeRequest` | object | The created GitLab merge request |
 
+</ReferenceDetails>
+
 ### GitLab Update Merge Request
 
 Update an existing merge request in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `mergeRequestIid` | number | Yes | Merge request internal ID \(IID\) |
 | `title` | string | No | New merge request title |
@@ -372,15 +401,18 @@ Update an existing merge request in a GitLab project
 | --------- | ---- | ----------- |
 | `mergeRequest` | object | The updated GitLab merge request |
 
+</ReferenceDetails>
+
 ### GitLab Merge Merge Request
 
 Merge a merge request in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `mergeRequestIid` | number | Yes | Merge request internal ID \(IID\) |
 | `mergeCommitMessage` | string | No | Custom merge commit message |
@@ -388,6 +420,7 @@ Merge a merge request in a GitLab project
 | `squash` | boolean | No | Squash commits before merging |
 | `shouldRemoveSourceBranch` | boolean | No | Delete source branch after merge |
 | `mergeWhenPipelineSucceeds` | boolean | No | Merge when pipeline succeeds |
+| `sha` | string | No | HEAD SHA of the source branch; the merge fails if it does not match. Required when the group or instance requires a commit SHA on the merge requests API. |
 
 #### Output
 
@@ -395,15 +428,18 @@ Merge a merge request in a GitLab project
 | --------- | ---- | ----------- |
 | `mergeRequest` | object | The merged GitLab merge request |
 
+</ReferenceDetails>
+
 ### GitLab Create Merge Request Comment
 
 Add a comment to a GitLab merge request
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `mergeRequestIid` | number | Yes | Merge request internal ID \(IID\) |
 | `body` | string | Yes | Comment body \(Markdown supported\) |
@@ -415,15 +451,18 @@ Add a comment to a GitLab merge request
 | --------- | ---- | ----------- |
 | `note` | object | The created comment |
 
+</ReferenceDetails>
+
 ### GitLab List Pipelines
 
 List pipelines in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `ref` | string | No | Filter by ref \(branch or tag\) |
 | `status` | string | No | Filter by status \(created, waiting_for_resource, preparing, pending, running, success, failed, canceling, canceled, skipped, manual, scheduled, waiting_for_callback\) |
@@ -439,15 +478,18 @@ List pipelines in a GitLab project
 | `pipelines` | array | List of GitLab pipelines |
 | `total` | number | Total number of pipelines |
 
+</ReferenceDetails>
+
 ### GitLab Get Pipeline
 
 Get details of a specific GitLab pipeline
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `pipelineId` | number | Yes | Pipeline ID |
 
@@ -457,15 +499,18 @@ Get details of a specific GitLab pipeline
 | --------- | ---- | ----------- |
 | `pipeline` | object | The GitLab pipeline details |
 
+</ReferenceDetails>
+
 ### GitLab Create Pipeline
 
 Trigger a new pipeline in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `ref` | string | Yes | Branch or tag to run the pipeline on |
 | `variables` | array | No | Array of variables for the pipeline \(each with key, value, and optional variable_type\) |
@@ -477,15 +522,18 @@ Trigger a new pipeline in a GitLab project
 | --------- | ---- | ----------- |
 | `pipeline` | object | The created GitLab pipeline |
 
+</ReferenceDetails>
+
 ### GitLab Retry Pipeline
 
 Retry a failed GitLab pipeline
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `pipelineId` | number | Yes | Pipeline ID |
 
@@ -495,15 +543,18 @@ Retry a failed GitLab pipeline
 | --------- | ---- | ----------- |
 | `pipeline` | object | The retried GitLab pipeline |
 
+</ReferenceDetails>
+
 ### GitLab Cancel Pipeline
 
 Cancel a running GitLab pipeline
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `pipelineId` | number | Yes | Pipeline ID |
 
@@ -513,15 +564,18 @@ Cancel a running GitLab pipeline
 | --------- | ---- | ----------- |
 | `pipeline` | object | The cancelled GitLab pipeline |
 
+</ReferenceDetails>
+
 ### GitLab List Repository Tree
 
 List files and directories in a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `path` | string | No | Path inside the repository to list |
 | `ref` | string | No | Branch, tag, or commit SHA to list from |
@@ -536,15 +590,18 @@ List files and directories in a GitLab project repository
 | `tree` | array | List of repository tree entries |
 | `total` | number | Total number of tree entries |
 
+</ReferenceDetails>
+
 ### GitLab Get File
 
 Get the contents of a file from a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `filePath` | string | Yes | Path to the file in the repository |
 | `ref` | string | Yes | Branch, tag, or commit SHA |
@@ -562,15 +619,18 @@ Get the contents of a file from a GitLab project repository
 | `content` | string | The decoded file content, truncated to 1M characters |
 | `truncated` | boolean | Whether the content was truncated |
 
+</ReferenceDetails>
+
 ### GitLab Create File
 
 Create a new file in a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `filePath` | string | Yes | Path to the file in the repository |
 | `branch` | string | Yes | Branch to commit the new file to |
@@ -588,15 +648,18 @@ Create a new file in a GitLab project repository
 | `filePath` | string | The created file path |
 | `branch` | string | The branch the file was committed to |
 
+</ReferenceDetails>
+
 ### GitLab Update File
 
 Update an existing file in a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `filePath` | string | Yes | Path to the file in the repository |
 | `branch` | string | Yes | Branch to commit the update to |
@@ -615,15 +678,18 @@ Update an existing file in a GitLab project repository
 | `filePath` | string | The updated file path |
 | `branch` | string | The branch the update was committed to |
 
+</ReferenceDetails>
+
 ### GitLab Create Branch
 
 Create a new branch in a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `branch` | string | Yes | Name of the new branch |
 | `ref` | string | Yes | Source branch/tag/SHA |
@@ -637,15 +703,18 @@ Create a new branch in a GitLab project repository
 | `protected` | boolean | Whether the branch is protected |
 | `commit` | object | The commit the branch points to |
 
+</ReferenceDetails>
+
 ### GitLab Delete Branch
 
 Delete a branch from a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `branch` | string | Yes | Name of the branch to delete |
 
@@ -655,15 +724,18 @@ Delete a branch from a GitLab project repository
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the branch was deleted successfully |
 
+</ReferenceDetails>
+
 ### GitLab Compare Branches
 
 Compare two branches, tags, or commits in a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `from` | string | Yes | Commit SHA or branch/tag name to compare from |
 | `to` | string | Yes | Commit SHA or branch/tag name to compare to |
@@ -682,15 +754,18 @@ Compare two branches, tags, or commits in a GitLab project repository
 | `compareSameRef` | boolean | Whether both references point to the same commit |
 | `webUrl` | string | The web URL for viewing the comparison |
 
+</ReferenceDetails>
+
 ### GitLab List Branches
 
 List branches in a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `search` | string | No | Filter branches by name |
 | `perPage` | number | No | Number of results per page \(default 20, max 100\) |
@@ -703,15 +778,18 @@ List branches in a GitLab project repository
 | `branches` | array | List of branches |
 | `total` | number | Total number of branches |
 
+</ReferenceDetails>
+
 ### GitLab List Commits
 
 List commits in a GitLab project repository
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `refName` | string | No | Branch, tag, or revision range to list commits from |
 | `since` | string | No | Only commits after this ISO 8601 date |
@@ -728,15 +806,18 @@ List commits in a GitLab project repository
 | `commits` | array | List of commits |
 | `total` | number | Number of commits returned on this page \(GitLab does not report a grand total for commits\) |
 
+</ReferenceDetails>
+
 ### GitLab Get Merge Request Changes
 
 Get the file changes (diffs) of a GitLab merge request
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `mergeRequestIid` | number | Yes | Merge request internal ID \(IID\) |
 
@@ -749,15 +830,18 @@ Get the file changes (diffs) of a GitLab merge request
 | `changesCount` | number | Number of changed files returned \(first 100\) |
 | `hasMore` | boolean | Whether the merge request has more than 100 changed files \(results truncated\) |
 
+</ReferenceDetails>
+
 ### GitLab Approve Merge Request
 
 Approve a GitLab merge request
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `mergeRequestIid` | number | Yes | Merge request internal ID \(IID\) |
 | `sha` | string | No | HEAD SHA of the merge request to approve |
@@ -770,15 +854,18 @@ Approve a GitLab merge request
 | `approvalsLeft` | number | Number of approvals still needed |
 | `approvedBy` | array | List of approvers |
 
+</ReferenceDetails>
+
 ### GitLab List Pipeline Jobs
 
 List jobs for a GitLab pipeline
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `pipelineId` | number | Yes | Pipeline ID |
 | `scope` | string | No | Filter jobs by scope \(e.g. created, running, success, failed\) |
@@ -793,15 +880,18 @@ List jobs for a GitLab pipeline
 | `jobs` | array | List of pipeline jobs |
 | `total` | number | Total number of jobs |
 
+</ReferenceDetails>
+
 ### GitLab Get Job Log
 
 Get the log (trace) of a GitLab job
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `jobId` | number | Yes | Job ID |
 
@@ -812,15 +902,18 @@ Get the log (trace) of a GitLab job
 | `log` | string | The job log \(trace\) output, truncated to 200k characters |
 | `truncated` | boolean | Whether the log was truncated |
 
+</ReferenceDetails>
+
 ### GitLab Play Job
 
 Trigger (play) a manual GitLab job
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `jobId` | number | Yes | Job ID |
 | `jobVariables` | array | No | Variables for the manual job \(array of objects with key and value\) |
@@ -834,15 +927,18 @@ Trigger (play) a manual GitLab job
 | `status` | string | The job status |
 | `webUrl` | string | The web URL of the job |
 
+</ReferenceDetails>
+
 ### GitLab List Releases
 
 List releases in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `orderBy` | string | No | Order by field \(released_at, created_at\) |
 | `sort` | string | No | Sort direction \(asc, desc\) |
@@ -856,15 +952,18 @@ List releases in a GitLab project
 | `releases` | array | List of GitLab releases |
 | `total` | number | Total number of releases |
 
+</ReferenceDetails>
+
 ### GitLab Create Release
 
 Create a new release in a GitLab project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `projectId` | string | Yes | Project ID or path \(e.g. mygroup/myproject\) |
 | `tagName` | string | Yes | The Git tag for the release |
 | `name` | string | No | The release name |
@@ -881,15 +980,18 @@ Create a new release in a GitLab project
 | --------- | ---- | ----------- |
 | `release` | object | The created GitLab release |
 
+</ReferenceDetails>
+
 ### GitLab List Members
 
 List members of a GitLab project or group. Includes members inherited from ancestor groups by default.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `directOnly` | boolean | No | When true, returns only direct members. Defaults to false, which also returns members inherited from ancestor groups. |
@@ -907,20 +1009,23 @@ List members of a GitLab project or group. Includes members inherited from ances
 | `members` | array | List of project or group members |
 | `total` | number | Total number of members |
 
+</ReferenceDetails>
+
 ### GitLab Add Member
 
 Add an existing GitLab user to a project or group at a given access level
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `userId` | number | No | The ID of the user to add. Provide either userId or username. |
 | `username` | string | No | The username of the user to add. Provide either userId or username. |
-| `accessLevel` | number | Yes | Access level: 0 \(No access\), 5 \(Minimal\), 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\) |
+| `accessLevel` | number | Yes | Access level: 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\). 5 \(Minimal access\) is also valid for a top-level group on Premium and Ultimate. |
 | `expiresAt` | string | No | Access expiration date in YYYY-MM-DD format |
 | `memberRoleId` | number | No | Custom member role ID \(GitLab Ultimate only\) |
 
@@ -931,19 +1036,22 @@ Add an existing GitLab user to a project or group at a given access level
 | `member` | object | The added member |
 | `alreadyMember` | boolean | Whether the user was already a member \(add was a no-op\) |
 
+</ReferenceDetails>
+
 ### GitLab Update Member
 
 Update a member's access level in a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `userId` | number | Yes | The ID of the member to update |
-| `accessLevel` | number | Yes | New access level: 0 \(No access\), 5 \(Minimal\), 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\) |
+| `accessLevel` | number | Yes | New access level: 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\). 5 \(Minimal access\) is also valid for a top-level group on Premium and Ultimate. |
 | `expiresAt` | string | No | Access expiration date in YYYY-MM-DD format. Pass an empty string to clear an existing expiration. |
 | `memberRoleId` | number | No | Custom member role ID \(GitLab Ultimate only\). Warning: when omitted, GitLab removes any custom role the member currently holds. |
 
@@ -953,15 +1061,18 @@ Update a member's access level in a GitLab project or group
 | --------- | ---- | ----------- |
 | `member` | object | The updated member |
 
+</ReferenceDetails>
+
 ### GitLab Remove Member
 
 Remove a member from a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `userId` | number | Yes | The ID of the member to remove |
@@ -974,19 +1085,22 @@ Remove a member from a GitLab project or group
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the member was removed successfully |
 
+</ReferenceDetails>
+
 ### GitLab Invite Member
 
 Invite a person to a GitLab project or group by email address
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `email` | string | Yes | Email address to invite \(comma-separated for multiple\) |
-| `accessLevel` | number | Yes | Access level: 0 \(No access\), 5 \(Minimal\), 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\) |
+| `accessLevel` | number | Yes | Access level: 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\). 5 \(Minimal access\) is also valid for a top-level group on Premium and Ultimate. |
 | `expiresAt` | string | No | Access expiration date in YYYY-MM-DD format |
 | `memberRoleId` | number | No | Custom member role ID \(GitLab Ultimate only\) |
 | `inviteSource` | string | No | Identifier recorded as the source of the invitation \(for attribution\) |
@@ -998,15 +1112,18 @@ Invite a person to a GitLab project or group by email address
 | `status` | string | Invitation status returned by GitLab |
 | `message` | object | Per-email result detail, if any |
 
+</ReferenceDetails>
+
 ### GitLab List Invitations
 
 List pending email invitations for a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `query` | string | No | Filter invitations by invited email |
@@ -1020,15 +1137,18 @@ List pending email invitations for a GitLab project or group
 | `invitations` | array | List of pending invitations |
 | `total` | number | Total number of invitations |
 
+</ReferenceDetails>
+
 ### GitLab Update Invitation
 
 Update a pending invitation to a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `email` | string | Yes | Email address of the invitation to update |
@@ -1041,15 +1161,18 @@ Update a pending invitation to a GitLab project or group
 | --------- | ---- | ----------- |
 | `invitation` | object | The updated invitation |
 
+</ReferenceDetails>
+
 ### GitLab Revoke Invitation
 
 Revoke a pending email invitation to a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `email` | string | Yes | Email address of the invitation to revoke |
@@ -1060,15 +1183,18 @@ Revoke a pending email invitation to a GitLab project or group
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the invitation was revoked successfully |
 
+</ReferenceDetails>
+
 ### GitLab List Access Requests
 
 List pending access requests for a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `perPage` | number | No | Number of results per page \(default 20, max 100\) |
@@ -1081,15 +1207,18 @@ List pending access requests for a GitLab project or group
 | `accessRequests` | array | List of pending access requests |
 | `total` | number | Total number of access requests |
 
+</ReferenceDetails>
+
 ### GitLab Approve Access Request
 
 Approve a pending access request for a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `userId` | number | Yes | The user ID of the access requester |
@@ -1101,15 +1230,18 @@ Approve a pending access request for a GitLab project or group
 | --------- | ---- | ----------- |
 | `accessRequest` | object | The approved access request |
 
+</ReferenceDetails>
+
 ### GitLab Deny Access Request
 
 Deny (delete) a pending access request for a GitLab project or group
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `resourceType` | string | Yes | Whether the resource is a 'project' or a 'group' |
 | `resourceId` | string | Yes | Project or group ID or path \(e.g. mygroup/myproject\) |
 | `userId` | number | Yes | The user ID of the access requester |
@@ -1120,15 +1252,18 @@ Deny (delete) a pending access request for a GitLab project or group
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the access request was denied successfully |
 
+</ReferenceDetails>
+
 ### GitLab List SAML Group Links
 
 List SAML group links for a GitLab group. Use this to detect whether a group is governed by SAML group sync before provisioning members.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `groupId` | string | Yes | Group ID or path \(e.g. my-org/my-group\) |
 
 #### Output
@@ -1138,15 +1273,18 @@ List SAML group links for a GitLab group. Use this to detect whether a group is 
 | `samlGroupLinks` | array | List of SAML group links |
 | `total` | number | Number of SAML group links |
 
+</ReferenceDetails>
+
 ### GitLab Search Users
 
 Search for GitLab users by name, username, or email. Email matches must be exact; private emails match only with an admin token. Use this to resolve an email to a user ID before adding a member.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `search` | string | Yes | Name, username, or email to search for |
 | `perPage` | number | No | Number of results per page \(default 20, max 100\) |
 | `page` | number | No | Page number for pagination |
@@ -1158,15 +1296,18 @@ Search for GitLab users by name, username, or email. Email matches must be exact
 | `users` | array | List of matching users |
 | `total` | number | Total number of matching users |
 
+</ReferenceDetails>
+
 ### GitLab Create User
 
 Create a new GitLab user. Requires an administrator token with admin_mode on the instance.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `email` | string | Yes | The user's email address |
 | `username` | string | Yes | The user's username |
 | `name` | string | Yes | The user's display name |
@@ -1182,15 +1323,18 @@ Create a new GitLab user. Requires an administrator token with admin_mode on the
 | --------- | ---- | ----------- |
 | `user` | object | The created user |
 
+</ReferenceDetails>
+
 ### GitLab Update User
 
 Modify an existing GitLab user. Requires an administrator token with admin_mode on the instance.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to modify |
 | `email` | string | No | The user's new email address \(GitLab only allows changing to one of the user's existing verified secondary emails\) |
 | `username` | string | No | The user's new username |
@@ -1203,15 +1347,18 @@ Modify an existing GitLab user. Requires an administrator token with admin_mode 
 | --------- | ---- | ----------- |
 | `user` | object | The updated user |
 
+</ReferenceDetails>
+
 ### GitLab Delete User
 
 Delete a GitLab user. Requires an administrator token with admin_mode on the instance.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to delete |
 | `hardDelete` | boolean | No | When true, contributions, personal projects, AND groups owned solely by this user are deleted rather than moved to a Ghost User |
 
@@ -1221,15 +1368,18 @@ Delete a GitLab user. Requires an administrator token with admin_mode on the ins
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the user was deleted successfully |
 
+</ReferenceDetails>
+
 ### GitLab Block User
 
 Block a GitLab user, preventing them from signing in or accessing the instance
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1294,16 +1444,19 @@ Block a GitLab user, preventing them from signing in or accessing the instance
 | `total` | number | Total number of items available across all pages |
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
+
+</ReferenceDetails>
 
 ### GitLab Unblock User
 
 Unblock a previously blocked GitLab user
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1368,16 +1521,19 @@ Unblock a previously blocked GitLab user
 | `total` | number | Total number of items available across all pages |
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
+
+</ReferenceDetails>
 
 ### GitLab Deactivate User
 
 Deactivate a dormant GitLab user
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1442,16 +1598,19 @@ Deactivate a dormant GitLab user
 | `total` | number | Total number of items available across all pages |
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
+
+</ReferenceDetails>
 
 ### GitLab Activate User
 
 Reactivate a deactivated GitLab user
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1516,16 +1675,19 @@ Reactivate a deactivated GitLab user
 | `total` | number | Total number of items available across all pages |
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
+
+</ReferenceDetails>
 
 ### GitLab Ban User
 
 Ban a GitLab user
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1590,16 +1752,19 @@ Ban a GitLab user
 | `total` | number | Total number of items available across all pages |
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
+
+</ReferenceDetails>
 
 ### GitLab Unban User
 
 Unban a previously banned GitLab user
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1664,16 +1829,19 @@ Unban a previously banned GitLab user
 | `total` | number | Total number of items available across all pages |
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
+
+</ReferenceDetails>
 
 ### GitLab Approve User
 
 Approve a GitLab user whose signup is pending administrator approval
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1738,16 +1906,19 @@ Approve a GitLab user whose signup is pending administrator approval
 | `total` | number | Total number of items available across all pages |
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
+
+</ReferenceDetails>
 
 ### GitLab Reject User
 
 Reject a GitLab user whose signup is pending administrator approval
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user to act on |
 
 #### Output
@@ -1813,15 +1984,18 @@ Reject a GitLab user whose signup is pending administrator approval
 | `truncated` | boolean | Whether returned content \(file content or job log\) was truncated |
 | `success` | boolean | Operation success status |
 
+</ReferenceDetails>
+
 ### GitLab Delete User Identity
 
 Delete a user's authentication identity (e.g. SAML or LDAP). Requires an administrator token with admin_mode on the instance.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `userId` | number | Yes | The ID of the user |
 | `provider` | string | Yes | The external identity provider name \(e.g. saml, ldapmain\) |
 
@@ -1831,18 +2005,21 @@ Delete a user's authentication identity (e.g. SAML or LDAP). Requires an adminis
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the identity was deleted successfully |
 
+</ReferenceDetails>
+
 ### GitLab Add SAML Group Link
 
 Add a SAML group link that maps an identity-provider group to a GitLab group at a given access level (GitLab Premium/Ultimate)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `groupId` | string | Yes | Group ID or path \(e.g. my-org/my-group\) |
 | `samlGroupName` | string | Yes | The name of the SAML group as sent by the identity provider |
-| `accessLevel` | number | Yes | Access level granted to members of the SAML group: 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\) |
+| `accessLevel` | number | Yes | Access level granted to members of the SAML group: 10 \(Guest\), 15 \(Planner\), 20 \(Reporter\), 25 \(Security Manager\), 30 \(Developer\), 40 \(Maintainer\), 50 \(Owner\). 5 \(Minimal access\) is also valid for a top-level group. |
 | `memberRoleId` | number | No | Custom member role ID \(GitLab Ultimate only\) |
 | `provider` | string | No | Unique provider name that must match for this group link to be applied \(GitLab 18.2+\) |
 
@@ -1852,15 +2029,18 @@ Add a SAML group link that maps an identity-provider group to a GitLab group at 
 | --------- | ---- | ----------- |
 | `samlGroupLink` | object | The created SAML group link |
 
+</ReferenceDetails>
+
 ### GitLab Delete SAML Group Link
 
 Delete a SAML group link from a GitLab group (GitLab Premium/Ultimate)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `host` | string | No | Self-managed GitLab host \(e.g. gitlab.example.com\). Defaults to gitlab.com. |
 | `groupId` | string | Yes | Group ID or path \(e.g. my-org/my-group\) |
 | `samlGroupName` | string | Yes | The name of the SAML group link to delete |
 | `provider` | string | No | Provider name of the link to delete. Required when multiple links share the same SAML group name. |
@@ -1871,15 +2051,19 @@ Delete a SAML group link from a GitLab group (GitLab Premium/Ultimate)
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the SAML group link was deleted successfully |
 
+</ReferenceDetails>
+
 
 
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
 ### GitLab Comment
 
 Trigger workflow when a comment is added on a commit, merge request, or issue
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -1895,28 +2079,29 @@ Trigger workflow when a comment is added on a commit, merge request, or issue
 | --------- | ---- | ----------- |
 | `object_kind` | string | Event kind \(note\) |
 | `event_type` | string | GitLab event type from the X-Gitlab-Event header |
-| `user` | object | user output from the tool |
+| `user` | object |  |
 |   ↳ `id` | number | User ID |
 |   ↳ `name` | string | User display name |
 |   ↳ `username` | string | Username |
-| `project` | object | project output from the tool |
+| `project` | object |  |
 |   ↳ `id` | number | Project ID |
 |   ↳ `name` | string | Project name |
 |   ↳ `web_url` | string | Project web URL |
 |   ↳ `path_with_namespace` | string | Full path \(namespace/project\) |
-| `object_attributes` | object | object_attributes output from the tool |
+| `object_attributes` | object |  |
 |   ↳ `id` | number | Comment ID |
 |   ↳ `note` | string | Comment body |
 |   ↳ `noteable_type` | string | What the comment is on \(Commit, MergeRequest, Issue, Snippet\) |
 |   ↳ `action` | string | Action \(create, update\) |
 |   ↳ `url` | string | Comment URL |
 
-
----
+</ReferenceDetails>
 
 ### GitLab Event
 
 Trigger workflow from any GitLab webhook event
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -1933,19 +2118,20 @@ Trigger workflow from any GitLab webhook event
 | `object_kind` | string | Event kind \(push, merge_request, issue, etc.\) |
 | `event_type` | string | GitLab event type from the X-Gitlab-Event header |
 | `user` | json | Actor that triggered the event \(when present\) |
-| `project` | object | project output from the tool |
+| `project` | object |  |
 |   ↳ `id` | number | Project ID |
 |   ↳ `name` | string | Project name |
 |   ↳ `web_url` | string | Project web URL |
 |   ↳ `path_with_namespace` | string | Full path \(namespace/project\) |
 | `object_attributes` | json | Event-specific attributes \(varies by object_kind\) |
 
-
----
+</ReferenceDetails>
 
 ### GitLab Issue
 
 Trigger workflow when an issue is opened, updated, or closed in GitLab
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -1961,16 +2147,16 @@ Trigger workflow when an issue is opened, updated, or closed in GitLab
 | --------- | ---- | ----------- |
 | `object_kind` | string | Event kind \(issue\) |
 | `event_type` | string | GitLab event type from the X-Gitlab-Event header |
-| `user` | object | user output from the tool |
+| `user` | object |  |
 |   ↳ `id` | number | User ID |
 |   ↳ `name` | string | User display name |
 |   ↳ `username` | string | Username |
-| `project` | object | project output from the tool |
+| `project` | object |  |
 |   ↳ `id` | number | Project ID |
 |   ↳ `name` | string | Project name |
 |   ↳ `web_url` | string | Project web URL |
 |   ↳ `path_with_namespace` | string | Full path \(namespace/project\) |
-| `object_attributes` | object | object_attributes output from the tool |
+| `object_attributes` | object |  |
 |   ↳ `id` | number | Global issue ID |
 |   ↳ `iid` | number | Project-scoped issue number |
 |   ↳ `title` | string | Issue title |
@@ -1981,12 +2167,13 @@ Trigger workflow when an issue is opened, updated, or closed in GitLab
 |   ↳ `url` | string | Issue URL |
 |   ↳ `work_item_type` | string | Work item type \(e.g. Issue, Incident, Task\); GitLab 17.2+ only |
 
-
----
+</ReferenceDetails>
 
 ### GitLab Merge Request
 
 Trigger workflow when a merge request is opened, updated, or merged in GitLab
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -2002,16 +2189,16 @@ Trigger workflow when a merge request is opened, updated, or merged in GitLab
 | --------- | ---- | ----------- |
 | `object_kind` | string | Event kind \(merge_request\) |
 | `event_type` | string | GitLab event type from the X-Gitlab-Event header |
-| `user` | object | user output from the tool |
+| `user` | object |  |
 |   ↳ `id` | number | User ID |
 |   ↳ `name` | string | User display name |
 |   ↳ `username` | string | Username |
-| `project` | object | project output from the tool |
+| `project` | object |  |
 |   ↳ `id` | number | Project ID |
 |   ↳ `name` | string | Project name |
 |   ↳ `web_url` | string | Project web URL |
 |   ↳ `path_with_namespace` | string | Full path \(namespace/project\) |
-| `object_attributes` | object | object_attributes output from the tool |
+| `object_attributes` | object |  |
 |   ↳ `id` | number | Global merge request ID |
 |   ↳ `iid` | number | Project-scoped merge request number |
 |   ↳ `title` | string | Merge request title |
@@ -2024,12 +2211,13 @@ Trigger workflow when a merge request is opened, updated, or merged in GitLab
 |   ↳ `draft` | boolean | Whether the merge request is a draft |
 |   ↳ `url` | string | Merge request URL |
 
-
----
+</ReferenceDetails>
 
 ### GitLab Pipeline
 
 Trigger workflow when a pipeline status changes in GitLab
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -2045,16 +2233,16 @@ Trigger workflow when a pipeline status changes in GitLab
 | --------- | ---- | ----------- |
 | `object_kind` | string | Event kind \(pipeline\) |
 | `event_type` | string | GitLab event type from the X-Gitlab-Event header |
-| `user` | object | user output from the tool |
+| `user` | object |  |
 |   ↳ `id` | number | User ID |
 |   ↳ `name` | string | User display name |
 |   ↳ `username` | string | Username |
-| `project` | object | project output from the tool |
+| `project` | object |  |
 |   ↳ `id` | number | Project ID |
 |   ↳ `name` | string | Project name |
 |   ↳ `web_url` | string | Project web URL |
 |   ↳ `path_with_namespace` | string | Full path \(namespace/project\) |
-| `object_attributes` | object | object_attributes output from the tool |
+| `object_attributes` | object |  |
 |   ↳ `id` | number | Pipeline ID |
 |   ↳ `status` | string | Pipeline status \(success, failed, running, etc.\) |
 |   ↳ `detailed_status` | string | Detailed pipeline status |
@@ -2064,12 +2252,13 @@ Trigger workflow when a pipeline status changes in GitLab
 |   ↳ `duration` | number | Pipeline duration in seconds |
 |   ↳ `url` | string | Pipeline URL |
 
-
----
+</ReferenceDetails>
 
 ### GitLab Push
 
 Trigger workflow when commits are pushed to a GitLab project
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -2094,10 +2283,12 @@ Trigger workflow when commits are pushed to a GitLab project
 | `user_name` | string | Display name of the pusher |
 | `user_email` | string | Email of the pusher |
 | `total_commits_count` | number | Number of commits in the push |
-| `project` | object | project output from the tool |
+| `project` | object |  |
 |   ↳ `id` | number | Project ID |
 |   ↳ `name` | string | Project name |
 |   ↳ `web_url` | string | Project web URL |
 |   ↳ `path_with_namespace` | string | Full path \(namespace/project\) |
 | `commits` | json | Array of commit objects included in this push |
+
+</ReferenceDetails>
 

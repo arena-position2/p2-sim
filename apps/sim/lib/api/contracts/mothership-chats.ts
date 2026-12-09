@@ -1,7 +1,10 @@
 import { z } from 'zod'
-import { addCopilotChatResourceBodySchema } from '@/lib/api/contracts/copilot'
-import { mothershipResourceSchema } from '@/lib/api/contracts/mothership-resources'
-import { workspaceIdSchema } from '@/lib/api/contracts/primitives'
+import { persistedContentBlockSchema } from '@/lib/api/contracts/copilot-messages'
+import {
+  mothershipResourceRemovalSchema,
+  mothershipResourceSchema,
+} from '@/lib/api/contracts/mothership-resources'
+import { requiredFieldSchema } from '@/lib/api/contracts/primitives'
 import { scheduleContextSchema } from '@/lib/api/contracts/schedules'
 import {
   mountedSecretNamesSchema,
@@ -181,15 +184,6 @@ export type MothershipExecuteBody = z.input<typeof mothershipExecuteBodySchema>
 
 export const mothershipEventsQuerySchema = mothershipChatOwnerSchema
 
-export const mothershipChatGetQuerySchema = z
-  .object({
-    workflowId: z.string().optional(),
-    workspaceId: z.string().optional(),
-    organizationId: z.string().optional(),
-    chatId: z.string().optional(),
-  })
-  .passthrough()
-
 export const mothershipChatPostEnvelopeSchema = z
   .object({
     message: z.string().max(MAX_CHAT_MESSAGE_LENGTH).optional(),
@@ -199,37 +193,6 @@ export const mothershipChatPostEnvelopeSchema = z
     workspaceId: z.string().optional(),
     organizationId: z.string().optional(),
   })
-  .passthrough()
-
-export const mothershipChatStopEnvelopeSchema = z
-  .object({
-    chatId: z.string().optional(),
-    streamId: z.string().optional(),
-    content: z.string().optional(),
-    contentBlocks: z.array(z.unknown()).optional(),
-    requestId: z.string().optional(),
-  })
-  .passthrough()
-
-export const mothershipChatAbortEnvelopeSchema = z
-  .object({
-    streamId: z.string().optional(),
-    chatId: z.string().optional(),
-    workspaceId: z.string().min(1).optional(),
-  })
-  .passthrough()
-
-export const mothershipChatStreamQuerySchema = z
-  .object({
-    streamId: z.string().optional(),
-    after: z.string().optional(),
-    batch: z.string().optional(),
-    source: z.enum(['ring', 'log']).optional(),
-  })
-  .passthrough()
-
-export const mothershipChatResourceEnvelopeSchema = z
-  .object({ chatId: z.string().optional() })
   .passthrough()
 
 export const adminMothershipQuerySchema = z
@@ -248,7 +211,29 @@ const mothershipChatResourcesResponseSchema = z.object({
   resources: z.array(mothershipResourceSchema),
 })
 
-export const addMothershipChatResourceBodySchema = addCopilotChatResourceBodySchema
+export const addMothershipChatResourceBodySchema = z
+  .object({
+    chatId: requiredFieldSchema('chatId cannot be empty'),
+    resource: mothershipResourceSchema,
+    clearViewId: z.literal(true).optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (body.clearViewId !== true) return
+    if (body.resource.type !== 'table') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['clearViewId'],
+        message: 'clearViewId is only valid for table resources',
+      })
+    }
+    if (body.resource.viewId !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['resource', 'viewId'],
+        message: 'viewId must be omitted when clearViewId is true',
+      })
+    }
+  })
 export type AddMothershipChatResourceBody = z.input<typeof addMothershipChatResourceBodySchema>
 
 const reorderMothershipChatResourcesBodySchema = z.object({
@@ -256,11 +241,8 @@ const reorderMothershipChatResourcesBodySchema = z.object({
   resources: z.array(mothershipResourceSchema),
 })
 
-const removeMothershipChatResourceBodySchema = z.object({
-  workspaceId: workspaceIdSchema.optional(),
+const removeMothershipChatResourceBodySchema = mothershipResourceRemovalSchema.safeExtend({
   chatId: z.string().min(1),
-  resourceType: mothershipResourceSchema.shape.type,
-  resourceId: z.string().min(1),
 })
 
 export const addMothershipChatResourceContract = defineRouteContract({
@@ -290,6 +272,75 @@ export const removeMothershipChatResourceContract = defineRouteContract({
   response: {
     mode: 'json',
     schema: mothershipChatResourcesResponseSchema,
+  },
+})
+
+const mothershipChatStreamQuerySchema = z.object({
+  streamId: z.string().optional().default(''),
+  after: z.string().optional().default(''),
+  batch: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+  /** `log` once the reader was re-synced from the worker log: its cursor is a log position. */
+  source: z.enum(['ring', 'log']).optional(),
+})
+
+/** Re-attaches to a chat run's event stream from a cursor, or returns one batch of it. */
+export const mothershipChatStreamContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/mothership/chat/stream',
+  query: mothershipChatStreamQuerySchema,
+  response: { mode: 'stream' },
+})
+
+export const mothershipChatStopBodySchema = z.object({
+  chatId: z.string(),
+  streamId: z.string(),
+  /**
+   * Partial assistant content to persist. Optional: the worker backend persists partials
+   * itself, so a Stop with nothing client-buffered is valid — requiring this made bare
+   * stops 400 and left the turn running detached.
+   */
+  content: z.string().default(''),
+  contentBlocks: z.array(persistedContentBlockSchema).optional(),
+  requestId: z.string().optional(),
+})
+export type MothershipChatStopBody = z.input<typeof mothershipChatStopBodySchema>
+
+export const mothershipChatStopContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/mothership/chat/stop',
+  body: mothershipChatStopBodySchema,
+  response: { mode: 'json', schema: z.object({ success: z.literal(true) }) },
+})
+
+const mothershipChatAbortBodySchema = z
+  .object({
+    streamId: z.string().min(1, 'streamId is required'),
+    chatId: z.string().optional(),
+    workspaceId: z.string().min(1).optional(),
+    organizationId: z.string().min(1).optional(),
+  })
+  .refine((body) => !(body.workspaceId && body.organizationId), {
+    message: 'Choose either workspaceId or organizationId, not both',
+    path: ['organizationId'],
+  })
+export type MothershipChatAbortBody = z.input<typeof mothershipChatAbortBodySchema>
+
+export const mothershipChatAbortContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/mothership/chat/abort',
+  headers: z.object({ traceparent: z.string().max(512).optional() }),
+  body: mothershipChatAbortBodySchema,
+  response: {
+    mode: 'json',
+    schema: z.object({
+      aborted: z.boolean(),
+      /** Execution ended, or admission was durably cancelled before execution could start. */
+      settled: z.boolean(),
+      forceReleased: z.boolean().optional(),
+    }),
   },
 })
 
@@ -441,6 +492,10 @@ export const getMothershipChatResponseSchema = z.object({
       createdAt: z.union([z.string(), z.date()]).nullable().optional(),
       updatedAt: z.union([z.string(), z.date()]).nullable().optional(),
       streamSnapshot: mothershipChatStreamSnapshotSchema.optional(),
+      /** Where the messages before this window end; null or absent when the window starts the chat. */
+      olderCursor: z.string().nullable().optional(),
+      /** This window's first message, for a reload that extends it with newer messages. */
+      windowStartCursor: z.string().nullable().optional(),
     })
     .passthrough(),
 })
@@ -474,13 +529,41 @@ export const mothershipExecuteContract = defineRouteContract({
   },
 })
 
+const transcriptCursorSchema = z.string().min(1).max(512)
+
+/**
+ * Which messages a chat read returns: `window=latest` for the newest messages, `from` for every
+ * message at or after a cursor; neither returns the whole transcript.
+ */
+const getMothershipChatQuerySchema = z.object({
+  window: z.literal('latest').optional(),
+  from: transcriptCursorSchema.optional(),
+})
+
 export const getMothershipChatContract = defineRouteContract({
   method: 'GET',
   path: '/api/mothership/chats/[chatId]',
   params: mothershipChatParamsSchema,
+  query: getMothershipChatQuerySchema,
   response: {
     mode: 'json',
     schema: getMothershipChatResponseSchema,
+  },
+})
+
+/** A page of the messages before `before` in a chat, oldest first. */
+export const listMothershipChatOlderMessagesContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/mothership/chats/[chatId]/messages',
+  params: mothershipChatParamsSchema,
+  query: z.object({ before: transcriptCursorSchema }),
+  response: {
+    mode: 'json',
+    schema: z.object({
+      success: z.literal(true),
+      messages: z.array(z.unknown()),
+      olderCursor: z.string().nullable(),
+    }),
   },
 })
 

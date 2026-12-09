@@ -73,6 +73,11 @@ export const HTML_EDIT_WRITE_SUPPRESSED_TOOLS = new Set([
 
 export type HtmlEditToolSuppressMode = 'none' | 'search' | 'write'
 
+/** Loop assignments narrow the binding to `'none'` before later rounds set `'write'`. */
+export function htmlEditSuppressModeIsWrite(mode: HtmlEditToolSuppressMode): boolean {
+  return mode === 'write'
+}
+
 const FILE_INSPECTION_TOOL_NAMES = new Set(['read', 'grep', 'glob', 'load_copilot_artifact'])
 
 /**

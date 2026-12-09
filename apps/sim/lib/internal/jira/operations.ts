@@ -6,12 +6,14 @@ import { createJiraClient, type JiraClient } from '@/lib/internal/jira/client'
 import { JiraOperationError } from '@/lib/internal/jira/errors'
 import type {
   JiraAddAttachmentInput,
+  JiraCreateSprintInput,
   JiraUpdateInput,
   JiraWriteInput,
 } from '@/lib/internal/jira/input'
+import { jiraSprintResponseSchema } from '@/lib/internal/jira/input'
 import { MAX_BUFFERED_TRANSFER_BYTES } from '@/lib/uploads/shared/types'
-import { processFilesToUserFiles } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file-utils.server'
+import { processFilesToUserFiles } from '@/lib/uploads/utils/file'
+import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file.server'
 import { docNotReadyResponse } from '@/lib/uploads/utils/servable-file-response'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import { parseAtlassianErrorMessage, toAdf } from '@/tools/jira/utils'
@@ -98,6 +100,27 @@ function putOptionalIssueFields(
   }
 }
 
+function toParentReference(parent: NonNullable<JiraWriteInput['parent']>): unknown {
+  if (typeof parent !== 'string') return parent
+  return /^\d+$/.test(parent) ? { id: parent } : { key: parent }
+}
+
+/**
+ * Merges `customFields` under the explicit fields. `reserved` names fields an explicit
+ * param sets outside this body (the create flow assigns after creation), which
+ * `customFields` must not override either.
+ */
+function putAdditionalFields(
+  fields: JsonObject,
+  customFields: JsonObject | undefined,
+  reserved: string[] = []
+): void {
+  if (!customFields) return
+  for (const [fieldId, value] of Object.entries(customFields)) {
+    if (!(fieldId in fields) && !reserved.includes(fieldId)) fields[fieldId] = value
+  }
+}
+
 async function assignCreatedIssue(
   client: JiraClient,
   issueKey: string,
@@ -105,20 +128,26 @@ async function assignCreatedIssue(
   signal?: AbortSignal
 ): Promise<boolean> {
   signal?.throwIfAborted()
-  const response = await client.request(
-    client.issuePath(`/${issueKey}/assignee`),
-    {
-      method: 'PUT',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountId: assignee }),
-    },
-    signal
-  )
-  if (!response.ok) {
-    logger.warn('Failed to assign issue after successful creation', {
-      status: response.status,
-      error: response.text,
-    })
+  try {
+    const response = await client.request(
+      client.issuePath(`/${issueKey}/assignee`),
+      {
+        method: 'PUT',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: assignee }),
+      },
+      signal
+    )
+    if (!response.ok) {
+      logger.warn('Failed to assign issue after successful creation', {
+        status: response.status,
+        error: response.text,
+      })
+      return false
+    }
+  } catch (error) {
+    signal?.throwIfAborted()
+    logger.warn('Issue created, but assignment outcome could not be confirmed', { issueKey, error })
     return false
   }
   return true
@@ -141,15 +170,9 @@ export async function executeJiraWrite(input: JiraWriteInput, context: JiraOpera
     summary: input.summary,
   }
   putOptionalIssueFields(fields, input, false)
-  if (input.parent) {
-    fields.parent =
-      typeof input.parent === 'string'
-        ? /^\d+$/.test(input.parent)
-          ? { id: input.parent }
-          : { key: input.parent }
-        : input.parent
-  }
+  if (input.parent) fields.parent = toParentReference(input.parent)
   if (input.reporter) fields.reporter = { accountId: input.reporter }
+  putAdditionalFields(fields, input.customFields, input.assignee ? ['assignee'] : [])
 
   const response = await client.request(
     client.issuePath(),
@@ -181,6 +204,11 @@ export async function executeJiraWrite(input: JiraWriteInput, context: JiraOpera
       success: true,
       url: `https://${input.domain}/browse/${issueKey}`,
       ...(assigneeId ? { assigneeId } : {}),
+      ...(input.assignee && !assigneeId
+        ? {
+            warning: `Issue ${issueKey} was created, but assignment to ${input.assignee} was not confirmed. Do not recreate the issue.`,
+          }
+        : {}),
     },
   }
 }
@@ -199,6 +227,8 @@ export async function executeJiraUpdate(input: JiraUpdateInput, context: JiraOpe
   const fields: JsonObject = {}
   if (input.summary) fields.summary = input.summary
   putOptionalIssueFields(fields, input, true)
+  if (input.parent) fields.parent = toParentReference(input.parent)
+  putAdditionalFields(fields, input.customFields)
   const notifyParam =
     input.notifyUsers === false
       ? '?notifyUsers=false'
@@ -329,5 +359,39 @@ export async function executeJiraAddAttachment(
       attachmentIds: attachments.map((attachment) => attachment.id).filter(Boolean),
       files: userFiles,
     },
+  }
+}
+
+/** Creates a future sprint using Jira Software's native operation. */
+export async function executeJiraCreateSprint(
+  input: JiraCreateSprintInput,
+  context: JiraOperationContext
+) {
+  const client = await createJiraClient(input, { signal: context.signal, validateCloudId: true })
+  const response = await client.request(
+    `https://api.atlassian.com/ex/jira/${client.cloudId}/rest/agile/1.0/sprint`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: input.name,
+        originBoardId: input.originBoardId,
+        goal: input.goal,
+        startDate: input.startDate,
+        endDate: input.endDate,
+      }),
+    },
+    context.signal
+  )
+  if (!response.ok) throw providerError(response, false)
+  const sprint = jiraSprintResponseSchema.safeParse(optionalObject(response.text))
+  return {
+    success: true,
+    output: sprint.success
+      ? { sprint: sprint.data }
+      : {
+          warning:
+            'Jira confirmed sprint creation, but its details could not be read. Check the board to find the sprint. Do not recreate the sprint.',
+        },
   }
 }

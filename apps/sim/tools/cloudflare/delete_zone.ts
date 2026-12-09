@@ -2,7 +2,9 @@ import type {
   CloudflareDeleteZoneParams,
   CloudflareDeleteZoneResponse,
 } from '@/tools/cloudflare/types'
+import { CLOUDFLARE_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const deleteZoneTool: ToolConfig<CloudflareDeleteZoneParams, CloudflareDeleteZoneResponse> =
   {
@@ -10,6 +12,7 @@ export const deleteZoneTool: ToolConfig<CloudflareDeleteZoneParams, CloudflareDe
     name: 'Cloudflare Delete Zone',
     description: 'Deletes a zone (domain) from the Cloudflare account.',
     version: '1.0.0',
+    oauth: CLOUDFLARE_CREDENTIAL_OAUTH,
 
     params: {
       zoneId: {
@@ -27,7 +30,8 @@ export const deleteZoneTool: ToolConfig<CloudflareDeleteZoneParams, CloudflareDe
     },
 
     request: {
-      url: (params) => `https://api.cloudflare.com/client/v4/zones/${params.zoneId.trim()}`,
+      url: (params) =>
+        `https://api.cloudflare.com/client/v4/zones/${safeUrlPathSegment(params.zoneId, 'zoneId')}`,
       method: 'DELETE',
       headers: (params) => ({
         Authorization: `Bearer ${params.apiKey}`,
@@ -38,7 +42,7 @@ export const deleteZoneTool: ToolConfig<CloudflareDeleteZoneParams, CloudflareDe
     transformResponse: async (response: Response) => {
       const data = await response.json()
 
-      if (!data.success) {
+      if (!response.ok || data.success !== true) {
         return {
           success: false,
           output: { id: '' },

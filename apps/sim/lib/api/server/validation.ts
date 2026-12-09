@@ -23,10 +23,11 @@ import {
 /**
  * Next.js buffers the client body for the proxy and *silently truncates* anything
  * past `experimental.proxyClientMaxBodySize` (default 10 MB), and `apps/sim/proxy.ts`
- * matches `/api/:path*`. A larger body therefore reaches the handler as a truncated
- * prefix, which fails JSON parsing — so an oversized request has to be rejected on
- * its declared size before it is read, or the truncation gets misreported as a
- * malformed body.
+ * matches every `/api` route except the few its matcher excludes (see
+ * {@link ParseRequestOptions.bypassesProxy}). A larger body therefore reaches the
+ * handler as a truncated prefix, which fails JSON parsing — so an oversized request
+ * has to be rejected on its declared size before it is read, or the truncation gets
+ * misreported as a malformed body.
  */
 const PROXY_CLIENT_MAX_BODY_BYTES = 10 * 1024 * 1024
 
@@ -61,10 +62,11 @@ export const DEFAULT_MAX_JSON_BODY_BYTES = Math.min(
  * stays unreachable until `experimental.proxyClientMaxBodySize` is raised in
  * `apps/sim/next.config.ts`. Raising it changes the memory profile of every
  * `/api` route, so it is a separate decision — this clamp only makes the limit
- * that is actually in force report itself correctly.
+ * that is actually in force report itself correctly. A route the proxy matcher
+ * excludes is never buffered, so it declares `bypassesProxy` and keeps its own cap.
  */
-function clampToProxyLimit(maxBytes: number): number {
-  return Math.min(maxBytes, PROXY_CLIENT_MAX_BODY_BYTES)
+function clampToProxyLimit(maxBytes: number, bypassesProxy = false): number {
+  return bypassesProxy ? maxBytes : Math.min(maxBytes, PROXY_CLIENT_MAX_BODY_BYTES)
 }
 
 export interface ValidationErrorBody {
@@ -89,8 +91,16 @@ interface RouteContextWithParams {
     | Record<string, string | string[] | undefined>
 }
 
+/** The request part a validation failure came from, named as OpenAPI's parameter `in`. */
+export type RequestSlice = 'path' | 'query' | 'header' | 'body'
+
 export interface ParseRequestOptions {
   validationErrorResponse?: (error: z.ZodError) => NextResponse<unknown>
+  /**
+   * Like `validationErrorResponse`, but also told which request part failed, so
+   * the renderer can name it. Takes precedence when both are set.
+   */
+  validationErrorResponseBySlice?: (error: z.ZodError, slice: RequestSlice) => NextResponse<unknown>
   invalidJsonResponse?: () => NextResponse<unknown>
   payloadTooLargeResponse?: () => NextResponse<unknown>
   invalidJson?: 'response' | 'throw'
@@ -101,6 +111,11 @@ export interface ParseRequestOptions {
    * a value above what the proxy forwards is clamped — see {@link clampToProxyLimit}.
    */
   maxBodyBytes?: number
+  /**
+   * The route is excluded from the `apps/sim/proxy.ts` matcher, so Next never buffers or
+   * truncates its body and {@link maxBodyBytes} applies unclamped.
+   */
+  bypassesProxy?: boolean
   /** Treat an absent or whitespace-only body as `undefined` before contract validation. */
   optionalJsonBody?: boolean
   /**
@@ -176,7 +191,8 @@ async function readJsonBodyWithLimit(request: Request, maxBytes: number): Promis
 export async function parseJsonBody(
   request: Request,
   invalidJson: ParseRequestOptions['invalidJson'] = 'response',
-  maxBytes: number = DEFAULT_MAX_JSON_BODY_BYTES
+  maxBytes: number = DEFAULT_MAX_JSON_BODY_BYTES,
+  bypassesProxy = false
 ): Promise<
   | { success: true; data: unknown }
   | {
@@ -185,7 +201,7 @@ export async function parseJsonBody(
       response: NextResponse<{ error: string }>
     }
 > {
-  const limit = clampToProxyLimit(maxBytes)
+  const limit = clampToProxyLimit(maxBytes, bypassesProxy)
   try {
     return { success: true, data: await readJsonBodyWithLimit(request, limit) }
   } catch (error) {
@@ -217,7 +233,8 @@ export async function parseJsonBody(
  */
 export async function parseOptionalJsonBody(
   request: Request,
-  maxBytes: number = DEFAULT_MAX_JSON_BODY_BYTES
+  maxBytes: number = DEFAULT_MAX_JSON_BODY_BYTES,
+  bypassesProxy = false
 ): Promise<
   | { success: true; data: unknown }
   | {
@@ -226,7 +243,7 @@ export async function parseOptionalJsonBody(
       response: NextResponse<{ error: string }>
     }
 > {
-  const limit = clampToProxyLimit(maxBytes)
+  const limit = clampToProxyLimit(maxBytes, bypassesProxy)
   try {
     assertContentLengthWithinLimit(request.headers, limit, REQUEST_BODY_LABEL)
 
@@ -308,8 +325,13 @@ export async function parseRequest<C extends AnyApiRouteContract, TContext>(
   let body: unknown
   if (shouldReadJsonBody(contract)) {
     const parsedBody = options?.optionalJsonBody
-      ? await parseOptionalJsonBody(request, options.maxBodyBytes)
-      : await parseJsonBody(request, options?.invalidJson, options?.maxBodyBytes)
+      ? await parseOptionalJsonBody(request, options.maxBodyBytes, options.bypassesProxy)
+      : await parseJsonBody(
+          request,
+          options?.invalidJson,
+          options?.maxBodyBytes,
+          options?.bypassesProxy
+        )
     if (!parsedBody.success) {
       if (
         options?.invalidJsonResponse &&
@@ -333,39 +355,44 @@ export async function parseRequest<C extends AnyApiRouteContract, TContext>(
   if (options?.rejectDuplicateQueryValues) {
     const duplicated = duplicateQueryValueValidationError(rawQuery)
     if (duplicated) {
-      return { success: false, response: projectValidationError(duplicated, options) }
+      return {
+        success: false,
+        response: projectValidationError(duplicated, 'query', options),
+      }
     }
   }
 
   if (options?.rejectBlankQueryValues) {
     const blank = blankQueryValueValidationError(rawQuery)
     if (blank) {
-      return { success: false, response: projectValidationError(blank, options) }
+      return { success: false, response: projectValidationError(blank, 'query', options) }
     }
   }
 
   const params = contract.params
-    ? validateRequestSchema(contract.params, rawParams, options)
+    ? validateRequestSchema(contract.params, rawParams, 'path', options)
     : undefined
   if (params && !params.success) return params
 
   const query = contract.query
-    ? validateRequestSchema(contract.query, rawQuery, options)
+    ? validateRequestSchema(contract.query, rawQuery, 'query', options)
     : undefined
   if (query && !query.success) return query
 
   const headers = contract.headers
-    ? validateRequestSchema(contract.headers, rawHeaders, options)
+    ? validateRequestSchema(contract.headers, rawHeaders, 'header', options)
     : undefined
   if (headers && !headers.success) return headers
 
-  const parsedBody = contract.body ? validateRequestSchema(contract.body, body, options) : undefined
+  const parsedBody = contract.body
+    ? validateRequestSchema(contract.body, body, 'body', options)
+    : undefined
   if (parsedBody && !parsedBody.success) return parsedBody
 
   const nulBytes =
-    rejectNulBytes(params?.data, options) ??
-    rejectNulBytes(query?.data, options) ??
-    rejectNulBytes(parsedBody?.data, options)
+    rejectNulBytes(params?.data, 'path', options) ??
+    rejectNulBytes(query?.data, 'query', options) ??
+    rejectNulBytes(parsedBody?.data, 'body', options)
   if (nulBytes) return nulBytes
 
   return {
@@ -386,18 +413,23 @@ export async function parseRequest<C extends AnyApiRouteContract, TContext>(
  */
 function rejectNulBytes(
   data: unknown,
+  slice: RequestSlice,
   options?: ParseRequestOptions
 ): { success: false; response: NextResponse<unknown> } | null {
   const error = nulByteValidationError(data)
   if (!error) return null
-  return { success: false, response: projectValidationError(error, options) }
+  return { success: false, response: projectValidationError(error, slice, options) }
 }
 
 /** Renders a validation failure through the caller's envelope when it supplies one. */
 function projectValidationError(
   error: z.ZodError,
+  slice: RequestSlice,
   options?: ParseRequestOptions
 ): NextResponse<unknown> {
+  if (options?.validationErrorResponseBySlice) {
+    return options.validationErrorResponseBySlice(error, slice)
+  }
   return options?.validationErrorResponse
     ? options.validationErrorResponse(error)
     : validationErrorResponse(error)
@@ -406,13 +438,14 @@ function projectValidationError(
 function validateRequestSchema<S extends ApiSchema>(
   schema: S,
   data: unknown,
+  slice: RequestSlice,
   options?: ParseRequestOptions
 ): ValidationResult<S> {
   const result = schema.safeParse(data)
   if (!result.success) {
     return {
       success: false,
-      response: projectValidationError(result.error, options),
+      response: projectValidationError(result.error, slice, options),
       error: result.error,
     }
   }

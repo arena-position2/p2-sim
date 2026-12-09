@@ -1,6 +1,7 @@
 // GENERATED — do not edit. Source of truth: mothership worker packages/contracts/src/protocol.ts
 // Regenerate with `bun run contracts:sync` in the worker.
 
+import { FileOwnerContext } from "./file-owner";
 /**
  * The sim⇄worker wire protocol surface — THE shared source of truth (P3, S31).
  *
@@ -18,6 +19,7 @@
 import { z } from "zod";
 import { AssistantImage, AssistantSearch, AssistantSearchLevel } from "./assistant";
 import { IntegrationCatalogContext } from "./integration-catalog";
+import { ResourceAddress } from "./resources";
 import { SimConnection } from "./sim-transport";
 
 export const PROTOCOL_VERSION = 2;
@@ -70,7 +72,9 @@ const WorkspaceInventorySchema = z.object({
   tables: z.array(InventoryNamed),
   knowledgeBases: z.array(InventoryNamed),
   files: z.array(z.object({ path: z.string(), size: z.number().optional() })),
-  skills: z.array(z.object({ name: z.string() })),
+  skills: z.array(
+    z.object({ id: z.string().optional(), name: z.string(), description: z.string().optional() }),
+  ),
   customTools: z.array(z.object({ id: z.string(), title: z.string() })),
   mcpServers: z.array(InventoryNamed),
   credentials: z.array(
@@ -103,6 +107,8 @@ export type ModelSelection = z.infer<typeof ModelSelectionSchema>;
 /** Desktop capabilities and bounded session hints, supplied by Sim for this turn. */
 export const DesktopContextSchema = z.object({
   localFiles: z.boolean().optional(),
+  computerUse: z.boolean().default(false),
+  computerUseAppCommands: z.boolean().default(false),
   browser: z.boolean().default(false),
   terminal: z.boolean().default(false),
   terminals: z
@@ -137,9 +143,20 @@ export type DesktopContext = z.infer<typeof DesktopContextSchema>;
  * the list travels in a forgeable payload. The wire accepts any name, so Sim can add one
  * before the worker learns it.
  */
-export const ENTITLEMENTS = { dashboards: "dashboards", tests: "tests", changelog: "changelog" } as const;
+export const ENTITLEMENTS = {
+  dashboards: "dashboards",
+  tests: "tests",
+  changelog: "changelog",
+  workflowCode: "workflow-code",
+} as const;
 export type Entitlement = (typeof ENTITLEMENTS)[keyof typeof ENTITLEMENTS];
 export const Entitlements = z.array(z.string().min(1).max(64)).max(32);
+
+/** What opened a turn when no person typed it: "task", Sim's wake for a background-task
+ * notification (21-background-tasks.md); "job", Sim's schedule for one occurrence of a scheduled
+ * job (D92), its message the job brief. Absent on a person's turn. */
+export const TurnOrigin = z.enum(["task", "job"]);
+export type TurnOrigin = z.infer<typeof TurnOrigin>;
 
 export const ChatPayloadSchema = z
   .strictObject({
@@ -156,6 +173,7 @@ export const ChatPayloadSchema = z
     workspaceId: z.uuid().optional(),
     organizationId: z.string().min(1).max(200).optional(),
     mode: z.enum(["agent", "assistant", "plan"]).optional(),
+    benchmark: z.literal(true).optional(),
     assistantSearch: AssistantSearch.optional(),
     assistantFast: z.boolean().optional(),
     assistantSearchLevel: AssistantSearchLevel.optional(),
@@ -178,6 +196,7 @@ export const ChatPayloadSchema = z
           content: z.string(),
           tag: z.string().optional(),
           path: z.string().optional(),
+          resource: ResourceAddress.optional(),
         }),
       )
       .default([]),
@@ -185,16 +204,40 @@ export const ChatPayloadSchema = z
     /** Explicit client-executor declaration (see contracts ChatRequest.clientCapabilities);
      * the worker accepts and ignores it — dispatch semantics live on the sim side. */
     clientCapabilities: z.array(z.string()).default([]),
-    /** "task": sim opened this turn for a background-task notification, not for a typed
-     * message (21-background-tasks.md); recorded on the turn's user_message event. */
-    origin: z.enum(["task"]).optional(),
+    /** Recorded on the turn's user_message event. */
+    origin: TurnOrigin.optional(),
     /** Per-turn effort dial (user-selected in the composer); absent = deployment default. */
     effort: z.enum(["none", "low", "medium", "high", "xhigh", "max"]).optional(),
     modelSelection: ModelSelectionSchema.optional(),
     /** Workspace orientation (contracts ChatRequest.inventory): names and ids per world. */
     inventory: WorkspaceInventorySchema.optional(),
+    fileOwnerProtocolVersion: FileOwnerContext.shape.fileOwnerProtocolVersion.optional(),
+    project: FileOwnerContext.shape.project,
+    fileOwnerCapabilities: FileOwnerContext.shape.fileOwnerCapabilities.optional(),
   })
   .superRefine((value, ctx) => {
+    if (
+      value.benchmark &&
+      (value.mode !== "plan" ||
+        !value.organizationId ||
+        !value.chatId ||
+        !value.messageId ||
+        value.context.length > 0 ||
+        value.inventory ||
+        value.desktop ||
+        value.integrationCatalog ||
+        value.assistantSearch ||
+        value.assistantSearchLevel ||
+        value.assistantFast !== undefined ||
+        value.assistantImages ||
+        value.workflowId ||
+        value.origin ||
+        value.message.length > 20_000)
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Benchmark requires a fresh organization Plan request with only a bounded task brief",
+      });
     if (value.effort === "none" && value.modelSelection?.model !== "gpt-6-sol")
       ctx.addIssue({
         code: "custom",
@@ -250,8 +293,72 @@ export interface StreamToolReplay {
   workspaceId?: string | undefined;
 }
 
+/**
+ * How long the worker waits for one handed tool call's result, measured from the hand-off.
+ * Sim converts it to an absolute deadline on receipt, persists it with the call (a takeover
+ * re-run inherits what remains) and settles the call, cancellation included, by
+ * `deadlineMs - TOOL_DEADLINE_SETTLE_MARGIN_MS`: approval wait, pickup, execution and lease
+ * extensions all fit inside it. Sim policy may only end a call sooner. Absent = the
+ * receiver's own bounds.
+ */
+export interface StreamToolDeadline {
+  deadlineMs?: number | undefined;
+  /**
+   * For a workflow tool (`run_workflow`, `run_workflow_until_block`, `run_from_block`,
+   * `run_block`) on a Sim that declares {@link WORKFLOW_TOOL_WAIT_TIMEOUT_CAPABILITY}: how long
+   * Sim waits for the call's run to settle once it starts waiting on it. A run still going then
+   * keeps going and the call settles with a {@link WorkflowToolRunningResult}. Absent = held
+   * until the run settles.
+   */
+  waitTimeoutMs?: number | undefined;
+}
+
+/**
+ * Room between Sim settling a call and the worker's own bound for it: Sim's resume-gate
+ * grace plus the time its result takes to reach the worker.
+ */
+export const TOOL_DEADLINE_SETTLE_MARGIN_MS = 90_000;
+
+/** The `clientCapabilities` token a Sim sends when it honors `StreamToolDeadline`. */
+export const TOOL_DEADLINE_CAPABILITY = "tool-deadline";
+
+/**
+ * The `clientCapabilities` token a Sim sends when this turn may copy files within or between
+ * workspaces it can reach (`files copy`) without negotiated file owners, so also where Projects
+ * are off.
+ */
+export const WORKSPACE_FILE_COPY_CAPABILITY = "workspace-file-copy";
+
+/**
+ * The `clientCapabilities` token a Sim sends when its CLI's synchronous `workflows run` takes
+ * `--wait-timeout`: a run still going then continues in the background and the command prints
+ * its run record and exits 4, so the worker waits on it in slices.
+ */
+export const WORKFLOW_RUN_WAIT_TIMEOUT_CAPABILITY = "workflow-run-wait-timeout";
+
+/**
+ * The `clientCapabilities` token a Sim sends when it honors `StreamToolDeadline.waitTimeoutMs`
+ * on a workflow tool call: a run that outlasts it continues and the call settles with a
+ * {@link WorkflowToolRunningResult}, so the worker waits on the run in slices.
+ */
+export const WORKFLOW_TOOL_WAIT_TIMEOUT_CAPABILITY = "workflow-tool-wait-timeout";
+
+/**
+ * A workflow tool call's output when its run outlasted the call's `waitTimeoutMs`: the run is
+ * still going under `executionId`, readable as a run of `workflowId` (`workflows runs wait`).
+ */
+export interface WorkflowToolRunningResult {
+  status: "running";
+  executionId: string;
+  workflowId: string;
+  message?: string | undefined;
+}
+
 /** POST /api/mothership — the chat request sim sends. */
 export interface ChatRequest extends StreamResponseReceipt {
+  fileOwnerProtocolVersion?: 1 | undefined;
+  project?: FileOwnerContext["project"] | undefined;
+  fileOwnerCapabilities?: FileOwnerContext["fileOwnerCapabilities"] | undefined;
   desktop?: DesktopContext | undefined;
   effort?: "none" | "low" | "medium" | "high" | "xhigh" | "max" | undefined;
   modelSelection?: ModelSelection | undefined;
@@ -266,6 +373,8 @@ export interface ChatRequest extends StreamResponseReceipt {
   workspaceId?: string | undefined;
   organizationId?: string | undefined;
   mode?: "agent" | "assistant" | "plan" | undefined;
+  /** Restricted discovery run with isolated memory; only the benchmark runner sets this. */
+  benchmark?: true | undefined;
   assistantSearch?: AssistantSearch | undefined;
   assistantFast?: boolean | undefined;
   assistantSearchLevel?: AssistantSearchLevel | undefined;
@@ -289,14 +398,18 @@ export interface ChatRequest extends StreamResponseReceipt {
    * empty array means "I pick up nothing", so sim-side dispatch must skip client-pickup
    * grace windows and run tools server-side immediately. ABSENT = older/unknown caller —
    * dispatch keeps its conservative grace (deploy-skew safe: a stale tab that predates
-   * this field still gets waited on). Known capability: "workflow-tool-pickup".
+   * this field still gets waited on). Known capability: "workflow-tool-pickup". Sim also
+   * declares its own {@link TOOL_DEADLINE_CAPABILITY}, {@link WORKSPACE_FILE_COPY_CAPABILITY},
+   * {@link WORKFLOW_RUN_WAIT_TIMEOUT_CAPABILITY} and {@link WORKFLOW_TOOL_WAIT_TIMEOUT_CAPABILITY}
+   * here.
    */
   clientCapabilities?: string[] | undefined;
   /**
    * What exists in the workspace, by name and id, so the agent orients without a round
    * of listings per world (an orientation turn on dev spent nine tool rounds and ~20K
-   * tokens learning this). Names and ids only — never a tree, never contents — and each
-   * world capped; a capped world is named in `truncated` so the agent lists it itself.
+   * tokens learning this). Names, ids and skill descriptions — never a tree, never
+   * contents — and each world capped; a capped world is named in `truncated` so the agent
+   * lists it itself.
    * Rendered as a request-local trailing message, never into the transcript.
    */
   inventory?: WorkspaceInventory | undefined;
@@ -309,7 +422,11 @@ export interface WorkspaceInventory {
   knowledgeBases: { id: string; name: string }[];
   /** `files/...` paths as the CLI prints them. */
   files: { path: string; size?: number | undefined }[];
-  skills: { name: string }[];
+  /**
+   * The skill catalog: the agent loads a matching skill with `skills get <id>`. `id` and
+   * `description` are optional so either side can ship first.
+   */
+  skills: { id?: string | undefined; name: string; description?: string | undefined }[];
   customTools: { id: string; title: string }[];
   mcpServers: { id: string; name: string }[];
   credentials: { id: string; name: string; provider?: string | undefined; type?: string | undefined }[];
@@ -324,6 +441,8 @@ export interface ChatContextItem {
   content: string;
   tag?: string | undefined;
   path?: string | undefined;
+  /** Requested resource identity; Sim authorizes access independently on every read. */
+  resource?: ResourceAddress | undefined;
 }
 
 /** POST /api/tools/resume — deferred tool results. */
@@ -398,6 +517,85 @@ export interface SteerRequest {
   content: string;
 }
 
+/**
+ * The images one run takes in steers over its whole life. With a turn's own five they stay
+ * under the twenty image and document blocks a model request holds.
+ */
+export const MAX_RUN_STEERED_IMAGES = 10;
+
+/** The most attachments and mentions one steer carries: Sim's MAX_CHAT_CONTEXTS for a turn. */
+export const MAX_STEER_CONTEXTS = 100;
+
+/**
+ * POST /api/streams/steer/v2: steer the live run `messageId` with one immutable input, answered
+ * with its durable disposition, which a retry of the same body reads back. Only `not_applied`
+ * (or a 422) lets the caller send the input as a new turn, with the steeringId as its
+ * messageId; a turn for an input a run applied is refused. Refusals keep nothing:
+ * - 400: an invalid body, or images outside an organization chat (`steering_scope`).
+ * - 404 `steering_target_missing`: no such run (or not admitted yet).
+ * - 409 `steering_conflict`: a different input under this steeringId.
+ * - 422 `steering_image_limit`: past MAX_RUN_STEERED_IMAGES, applied images included. Final
+ *   for the run: send the input as the next turn once the run ends.
+ * - 429 `steering_capacity`: the pending queue is full; retryable once the run applies it.
+ */
+export const SteerV2Request = z.strictObject({
+  messageId: z.uuid(),
+  steeringId: z.uuid(),
+  content: z.string().min(1).max(1_048_576),
+  /** Attachments and @-mentions, rendered into the steer the way a turn renders its own. */
+  context: ChatPayloadSchema.shape.context.unwrap().max(MAX_STEER_CONTEXTS).default([]),
+  /** Only an organization chat accepts images, as for a turn (400 otherwise). */
+  assistantImages: ChatPayloadSchema.shape.assistantImages,
+});
+export type SteerV2Request = z.infer<typeof SteerV2Request>;
+
+/**
+ * - `queued`: accepted; the run applies it at its next model step, or ends first and then
+ *   reports `not_applied`.
+ * - `applied`: logged into the run's model input, which its next model request carries (as
+ *   v1's frame means). `eventSeq` is its steering_input event in the chat
+ *   log and `textOffset` the main answer's length when it applied (UTF-16 code units), the
+ *   same values the `steering_applied` frame carries.
+ * - `not_applied`: the run ended, or was stopped, before applying it, and never will. A run
+ *   that would apply it only by exceeding its usage limit, or one whose input the request
+ *   supplies (an execution, a structured response), ends instead and reports this.
+ *
+ * A steeringId belongs to the run of the chat that first accepted it: a retry naming another
+ * run of the chat reads that run's disposition.
+ */
+export const SteerV2Response = z.discriminatedUnion("status", [
+  z.strictObject({ steeringId: z.string(), status: z.literal("queued") }),
+  z.strictObject({
+    steeringId: z.string(),
+    status: z.literal("applied"),
+    eventSeq: z.number().int().positive(),
+    textOffset: z.number().int().nonnegative(),
+  }),
+  z.strictObject({ steeringId: z.string(), status: z.literal("not_applied") }),
+]);
+export type SteerV2Response = z.infer<typeof SteerV2Response>;
+
+/**
+ * POST /api/streams/steer/v2/disposition: what became of the input `steeringId`, read without
+ * sending it. It never queues, renders or claims anything. An input the chat holds answers as
+ * a retry of it on /api/streams/steer/v2 would (the chat-wide identity included). One it does
+ * not hold answers `not_applied` once the run `messageId` has ended or stopped, since no
+ * steer could reach it any more, and `unknown` while the run is live: nothing was delivered,
+ * and sending it is still the caller's choice. A run that does not exist (or another
+ * tenant's) is a 404 `steering_target_missing`, as for a steer.
+ */
+export const SteerDispositionRequest = z.strictObject({
+  messageId: z.uuid(),
+  steeringId: z.uuid(),
+});
+export type SteerDispositionRequest = z.infer<typeof SteerDispositionRequest>;
+
+export const SteerDispositionResponse = z.discriminatedUnion("status", [
+  ...SteerV2Response.options,
+  z.strictObject({ steeringId: z.string(), status: z.literal("unknown") }),
+]);
+export type SteerDispositionResponse = z.infer<typeof SteerDispositionResponse>;
+
 /** POST /api/chats/fork — copy a selected conversation snapshot, never live execution. */
 export const ForkChatRequest = z
   .strictObject({
@@ -437,13 +635,6 @@ export const TitleRequest = z.strictObject({
 });
 export type TitleRequest = z.infer<typeof TitleRequest>;
 
-/** The 409 body for a duplicate send while a sibling instance streams (S32). */
-export interface ActiveStreamConflict {
-  error: "active_stream";
-  streamId: string;
-  status: string;
-}
-
 /** The 426 body for protocol version skew (S43). */
 export interface ProtocolMismatch {
   error: "protocol_version_mismatch";
@@ -455,10 +646,24 @@ export interface ProtocolMismatch {
 /**
  * POST /api/mothership/execute — headless execution, with optional conversation replay.
  * The caller supplies the conversation and authorized catalog selectors. The worker
- * runs one bounded loop and streams mothership-stream-v1 frames. No skills or CLI;
- * discovery and execution resolve selected operations through Sim.
+ * runs one loop and streams mothership-stream-v1 frames. Ordinary executions resolve
+ * selected integrations through Sim; benchmark profiles expose only their stage's reads.
  */
+/** Restricted, fresh-conversation benchmark stages; the supplied spec never enters the prompt wholesale. */
+export const BenchmarkExecution = z.discriminatedUnion("stage", [
+  z.strictObject({ stage: z.literal("distill") }),
+  z.strictObject({ stage: z.literal("reconstruct"), spec: z.string().min(1) }),
+  z.strictObject({ stage: z.literal("resolve"), spec: z.string().min(1) }),
+]);
+export type BenchmarkExecution = z.infer<typeof BenchmarkExecution>;
+
 export interface ExecuteRequest extends StreamResponseReceipt {
+  /** Organization Plan scope is reserved for reference-resolving benchmark executions. */
+  organizationId?: string | undefined;
+  mode?: "plan" | undefined;
+  benchmark?: BenchmarkExecution | undefined;
+  /** Optional per-call output bound for stateless structured stages (1–32768 tokens). */
+  maxOutputTokens?: number | undefined;
   simConnection?: SimConnection | undefined;
   effort?: ChatRequest["effort"];
   modelSelection?: ModelSelection | undefined;
@@ -481,32 +686,4 @@ export interface ExecuteRequest extends StreamResponseReceipt {
 export interface ExecuteMessage {
   role: "system" | "user" | "assistant";
   content: string;
-}
-
-/**
- * The response half of the wire: every SSE `data:` line is one StreamEnvelope (the
- * mothership-stream-v1 shape), terminated by a literal `data: [DONE]` line per leg. The
- * worker's emitter is compile-locked to this; sim's parser adopts it at the client rework.
- */
-export interface StreamEnvelope {
-  v: 1;
-  type: "session" | "text" | "tool" | "span" | "run" | "resource" | "error" | "complete";
-  seq: number;
-  /** ISO timestamp. */
-  ts: string;
-  stream: { streamId: string; chatId?: string | undefined; cursor?: string | undefined };
-  trace?: { requestId?: string | undefined } | undefined;
-  /** Subagent-lane attribution (mothership-stream-v1 scope): frames carrying it render
-   * inside the named root-level lane instead of the main transcript. */
-  scope?: StreamScope | undefined;
-  payload: Record<string, unknown>;
-}
-
-/** One subagent lane: keyed by the delegating tool call; agentId/spanId identify the lane. */
-export interface StreamScope {
-  lane: "subagent";
-  agentId?: string | undefined;
-  parentToolCallId?: string | undefined;
-  spanId?: string | undefined;
-  parentSpanId?: string | undefined;
 }

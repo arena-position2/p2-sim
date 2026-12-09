@@ -1,7 +1,7 @@
 import { normalizeTablePredicate } from '@/lib/table/query-builder/predicate'
 import { validatePredicateShape } from '@/lib/table/query-builder/validate'
 import { enrichTableToolSchema } from '@/tools/schema-enrichers'
-import { TABLE_ID_PARAM } from '@/tools/table/params'
+import { TABLE_COLUMNS_PARAM, TABLE_ID_PARAM } from '@/tools/table/params'
 import { tableSuccess } from '@/tools/table/response'
 import type { TableQueryV2Response, TableRowQueryV2Params } from '@/tools/table/types'
 import type { InternalToolConfig } from '@/tools/types'
@@ -20,15 +20,14 @@ export const tableQueryRowsV2Tool: InternalToolConfig<TableRowQueryV2Params, Tab
       'Use `all` (AND) or `any` (OR) groups for multiple or nested conditions. Operators: eq, ne, gt, gte, lt, lte, in, nin, like, ilike, ' +
       'nlike, nilike, contains, ncontains, startsWith, endsWith, isNull, isNotNull, isEmpty, isNotEmpty. ' +
       'Order is a sort spec, e.g. `[{"field":"wins","direction":"desc"}]`. Omit limit to return the entire result — ' +
-      'the query fails if it exceeds the 5MB budget (narrow with a filter or set a limit). With a limit, ' +
+      'the query fails if it exceeds the fixed 5 MiB row-data budget (narrow with a filter or set a limit). With a limit, ' +
       'a page can end early at the byte budget: a non-null nextCursor means more rows exist — pass it back ' +
       'as cursor to continue; never infer completion from page size.',
     version: '1.0.0',
 
     /**
      * Without this the model never sees the table's real column names and has
-     * to guess field values for the predicate. Every other table tool enriches;
-     * v2's query shipped without it.
+     * to guess field values for the predicate.
      */
     toolEnrichment: {
       dependsOn: 'tableId',
@@ -45,14 +44,7 @@ export const tableQueryRowsV2Tool: InternalToolConfig<TableRowQueryV2Params, Tab
           'Predicate condition, e.g. `{"field":"wins","op":"gte","value":10}`. Use `all` or `any` for multiple conditions; omit to match all rows.',
         visibility: 'user-or-llm',
       },
-      columns: {
-        type: 'array',
-        required: false,
-        items: { type: 'string' },
-        description:
-          'Stable column IDs or table column names to include in each row data object. Omit or pass an empty array to return all columns. A reference that matches no column is ignored.',
-        visibility: 'user-or-llm',
-      },
+      columns: TABLE_COLUMNS_PARAM,
       order: {
         type: 'json',
         required: false,
@@ -63,7 +55,7 @@ export const tableQueryRowsV2Tool: InternalToolConfig<TableRowQueryV2Params, Tab
         type: 'number',
         required: false,
         description:
-          'Maximum rows per page. Omit to return the entire matching result — fails if it exceeds the 5MB budget. With a limit, pages may byte-cut early and set nextCursor when more remain.',
+          'Maximum rows per page. Omit to return the entire matching result — fails if it exceeds the fixed 5 MiB row-data budget. With a limit, pages may byte-cut early and set nextCursor when more remain.',
         visibility: 'user-or-llm',
       },
       cursor: {
@@ -118,6 +110,7 @@ export const tableQueryRowsV2Tool: InternalToolConfig<TableRowQueryV2Params, Tab
       limit: { type: 'number', description: 'Limit used in the query' },
       nextCursor: {
         type: 'string',
+        nullable: true,
         description: 'Cursor to fetch the next page, or null on the last page',
       },
     },

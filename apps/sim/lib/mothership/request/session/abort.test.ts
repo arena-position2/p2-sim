@@ -16,11 +16,26 @@ vi.mock('@/lib/mothership/request/session/buffer', () => ({
 vi.mock('@/lib/mothership/request/otel', () => mothershipOtelMock)
 
 import {
+  abortActiveStream,
   acquirePendingChatStream,
   getChatStreamLockOwners,
+  registerActiveStream,
   releasePendingChatStream,
   startAbortPoller,
 } from '@/lib/mothership/request/session/abort'
+
+describe('abortActiveStream', () => {
+  it('stops this process’s controller even when the abort marker cannot be written', async () => {
+    const controller = new AbortController()
+    registerActiveStream('stream-marker-down', controller)
+    mockWriteAbortMarker.mockRejectedValueOnce(new Error('redis unavailable'))
+
+    await expect(abortActiveStream('stream-marker-down')).rejects.toThrow('redis unavailable')
+
+    expect(controller.signal.aborted).toBe(true)
+    expect(await abortActiveStream('stream-marker-down')).toBe(false)
+  })
+})
 
 describe('startAbortPoller heartbeat', () => {
   beforeEach(() => {
@@ -101,6 +116,59 @@ describe('startAbortPoller heartbeat', () => {
     }
   })
 
+  it('stops the controller once its lock lapsed while every renewal failed', async () => {
+    const controller = new AbortController()
+    const streamId = 'stream-partitioned'
+    const chatId = 'chat-partitioned'
+    redisConfigMockFns.mockExtendLock.mockRejectedValue(new Error('redis unreachable'))
+
+    const interval = startAbortPoller(streamId, controller, {
+      chatId,
+      lease: { key: `copilot:chat-stream-lock:${chatId}`, value: `${streamId}\ncontroller-1` },
+    })
+
+    try {
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(controller.signal.aborted).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(controller.signal.aborted).toBe(true)
+      expect(controller.signal.reason.name).toBe('StreamControllerSupersededError')
+      const attempts = redisConfigMockFns.mockExtendLock.mock.calls.length
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(redisConfigMockFns.mockExtendLock).toHaveBeenCalledTimes(attempts)
+    } finally {
+      clearInterval(interval)
+    }
+  })
+
+  it('times the lapse from when the lock was taken, not from when polling started', async () => {
+    const controller = new AbortController()
+    const streamId = 'stream-slow-setup'
+    const chatId = 'chat-slow-setup'
+    redisConfigMockFns.mockExtendLock.mockRejectedValue(new Error('redis unreachable'))
+
+    const interval = startAbortPoller(streamId, controller, {
+      chatId,
+      lease: {
+        key: `copilot:chat-stream-lock:${chatId}`,
+        value: `${streamId}\ncontroller-1`,
+        acquiredAt: Date.now() - 50_000,
+      },
+    })
+
+    try {
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(controller.signal.aborted).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(controller.signal.aborted).toBe(true)
+      expect(controller.signal.reason.name).toBe('StreamControllerSupersededError')
+    } finally {
+      clearInterval(interval)
+    }
+  })
+
   it('aborts the controller before clearing the marker so the marker is never observable as cleared while the signal is still unaborted', async () => {
     const controller = new AbortController()
     const streamId = 'stream-order-1'
@@ -169,10 +237,6 @@ describe('startAbortPoller heartbeat', () => {
 })
 
 describe('getChatStreamLockOwners', () => {
-  beforeEach(() => {
-    redisConfigMockFns.mockGetRedisClient.mockReturnValue(null)
-  })
-
   it('returns a verified empty owner map when no chat ids are provided', async () => {
     const result = await getChatStreamLockOwners([])
     expect(result.status).toBe('verified')
@@ -211,7 +275,8 @@ describe('getChatStreamLockOwners', () => {
 
   it('trusts verified Redis null over a process-local pending stream', async () => {
     const mget = vi.fn().mockResolvedValue([null])
-    redisConfigMockFns.mockGetRedisClient.mockReturnValue({ mget } as never)
+    const get = vi.fn().mockResolvedValue(null)
+    redisConfigMockFns.mockGetRedisClient.mockReturnValue({ mget, get } as never)
     await acquirePendingChatStream('chat-local', 'stream-local')
 
     try {
@@ -224,16 +289,10 @@ describe('getChatStreamLockOwners', () => {
     }
   })
 
-  it('returns unknown status when Redis is unavailable', async () => {
-    redisConfigMockFns.mockGetRedisClient.mockReturnValue(null)
-
-    const result = await getChatStreamLockOwners(['chat-1', 'chat-2'])
-
-    expect(result.status).toBe('unknown')
-    expect(result.ownersByChatId.size).toBe(0)
-  })
-
-  it('preserves local pending stream owners when Redis is unavailable', async () => {
+  it('preserves local pending stream owners when mget rejects', async () => {
+    const mget = vi.fn().mockRejectedValue(new Error('redis down'))
+    const get = vi.fn().mockResolvedValue(null)
+    redisConfigMockFns.mockGetRedisClient.mockReturnValue({ mget, get } as never)
     await acquirePendingChatStream('chat-local', 'stream-local')
 
     try {

@@ -4,7 +4,7 @@
  * AGENT_MEMORY_TEST_LIVE=1 uses configured OpenAI/Anthropic credentials and synthetic PDFs.
  * Otherwise only provider HTTP responses are simulated; storage, SQL, hydration, dispatch,
  * SDK request construction, response parsing, and memory persistence execute real code.
- * Account policy/key lookup use fixtures, Redis uses the in-memory fallback, and no API route runs.
+ * Account policy/key lookup use fixtures, Redis is the integration test instance, and no API route runs.
  * AGENT_MEMORY_TEST_REPORT optionally writes SQL snapshots and outgoing attachment hashes.
  */
 
@@ -30,8 +30,8 @@ const fixture = vi.hoisted(() => ({
   uploads: '',
 }))
 
-vi.mock('@sim/db', () => ({
-  db: new Proxy(
+vi.mock('@sim/db', () => {
+  const db = new Proxy(
     {},
     {
       get(_target, property) {
@@ -40,8 +40,9 @@ vi.mock('@sim/db', () => ({
         return typeof value === 'function' ? value.bind(fixture.database) : value
       },
     }
-  ),
-}))
+  )
+  return { db, dbFor: () => db }
+})
 vi.mock('@/lib/uploads/core/setup.server', () => ({
   get UPLOAD_DIR_SERVER() {
     return fixture.uploads
@@ -75,15 +76,15 @@ import {
 } from '@sim/db/schema'
 import { hashDurableSecretProvenanceValue } from '@/lib/execution/durable-secret-provenance'
 import { StorageService } from '@/lib/uploads'
-import { uploadExecutionFile } from '@/lib/uploads/contexts/execution/execution-file-manager'
+import { uploadExecutionFile } from '@/lib/uploads/contexts/execution/file-manager'
 import {
   EXACT_EMPTY_WORKSPACE_FILE_SECRET_PROVENANCE,
   initializeWorkspaceFileSecretProvenanceInTx,
-} from '@/lib/uploads/contexts/workspace/workspace-file-secret-provenance'
+} from '@/lib/uploads/contexts/workspace/file-secret-provenance'
 import { deleteFile, uploadFile } from '@/lib/uploads/core/storage-service'
 import { insertImmutableFileMetadata } from '@/lib/uploads/server/metadata'
-import { readWorkspaceFileRecordByKey } from '@/lib/workspace-files/application/read-workspace-file-content-by-key'
-import { AgentBlockHandler } from '@/executor/handlers/agent/agent-handler'
+import { readWorkspaceFileRecordByKey } from '@/lib/workspace-files/application/read-workspace-file-record-by-key'
+import { AgentBlockHandler } from '@/executor/handlers/agent/handler'
 import type { AgentInputs, Message } from '@/executor/handlers/agent/types'
 import type { ExecutionContext, StreamingExecution, UserFile } from '@/executor/types'
 import { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
@@ -495,6 +496,7 @@ describe('Agent memory through PostgreSQL, storage, and provider transports', ()
           kind: 'workspace_api_key',
           workspaceId: scope.workspaceId,
           keyId: 'harness-key',
+          access: 'write',
         },
         input: { key, assertedWorkspaceId: scope.workspaceId },
       })

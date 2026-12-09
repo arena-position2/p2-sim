@@ -12,7 +12,6 @@ import {
   FOLDER_TREE_TOO_LARGE,
   FULL_SET_LIST,
   HEAD_MIRRORS_GET,
-  HEAD_OMITS_PAYLOAD_HEADERS,
   RATE_LIMIT_HEADERS,
   RESOURCE_CONFLICT_ERRORS,
   RESOURCE_ERRORS,
@@ -27,9 +26,13 @@ import {
   WORKSPACE_ERRORS,
   withRequestBodyErrors,
 } from '@/lib/api/contracts/v2/openapi/shared'
+import { sourceResourcesOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/source-resources'
+import { workflowSourceOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/workflow-source'
+import { workspaceSourceOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/workspace-source'
 import { workspaceSyncOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/workspace-sync'
 import {
   EXECUTE_OPTION_CONSTRAINTS,
+  V2_MAX_PAUSED_RUN_POINTS_PER_PAGE,
   v2ActivateWorkflowVersionContract,
   v2ApplyWorkflowOperationsContract,
   v2ApplyWorkflowVariablesContract,
@@ -48,14 +51,18 @@ import {
   v2ExportWorkflowContract,
   v2GetWorkflowContract,
   v2GetWorkflowDeploymentContract,
+  v2GetWorkflowOutlineContract,
   v2GetWorkflowRunContract,
   v2GetWorkflowStateContract,
   v2GetWorkflowVersionContract,
   v2ImportWorkflowContract,
+  v2ListPausedRunsContract,
   v2ListWorkflowFoldersContract,
   v2ListWorkflowRunsContract,
   v2ListWorkflowsContract,
+  v2ListWorkflowTriggersContract,
   v2ListWorkflowVersionsContract,
+  v2ListWorkspaceSchedulesContract,
   v2MoveWorkflowsContract,
   v2RelocateWorkflowFolderContract,
   v2ReplaceWorkflowStateContract,
@@ -68,6 +75,7 @@ import {
   v2UndeployWorkflowContract,
   v2UpdateWorkflowContract,
   v2UpdateWorkflowPublicApiContract,
+  v2UpdateWorkflowTriggerContract,
   v2UpdateWorkflowVersionContract,
 } from '@/lib/api/contracts/v2/workflows'
 import {
@@ -97,6 +105,21 @@ const WORKFLOW_EXAMPLE = {
   updatedAt: '2026-08-09T18:04:11.000Z',
 } as const
 
+const WORKFLOW_TRIGGER_EXAMPLE = {
+  blockId: 'blk_01J8ZK3QW4M6X2R9T7B5C0V4',
+  kind: 'schedule',
+  provider: null,
+  enabled: false,
+  status: 'disabled',
+  failedCount: 100,
+  lastFailedAt: '2026-08-09T18:04:11.000Z',
+  nextRunAt: null,
+  lastRanAt: '2026-08-09T18:04:00.000Z',
+  cronExpression: '0 * * * *',
+  timezone: 'UTC',
+  url: null,
+} as const
+
 const WORKFLOW_FOLDER_EXAMPLE = {
   name: 'Operations',
   path: '/Operations',
@@ -117,6 +140,7 @@ const EMPTY_LINT_EXAMPLE = {
   fieldIssues: [],
   unresolvedReferences: [],
   tableFieldIssues: [],
+  manualRunIssue: null,
   notes: [],
 } as const
 
@@ -217,15 +241,15 @@ const executeSyncResponseSchema = documentedSchema(
   'ExecuteWorkflowSyncResponse',
   'Synchronous workflow execution response',
   'Completed, failed, paused, or cancelled synchronous workflow run.',
-  [RUN_RESULT_EXAMPLE]
+  [{ data: { ...RUN_RESULT_EXAMPLE.data, executionTimeoutSeconds: 3_000 } }]
 )
 
 const executeQueuedResponseSchema = documentedSchema(
   v2ExecuteWorkflowQueuedResponseSchema,
   'ExecuteWorkflowQueuedResponse',
   'Queued workflow execution response',
-  'Receipt returned for an asynchronous workflow run.',
-  [QUEUED_RUN_EXAMPLE]
+  'Receipt returned for an asynchronous workflow run, or for a synchronous run still running when `waitTimeoutSeconds` elapsed.',
+  [{ data: { ...QUEUED_RUN_EXAMPLE.data, executionTimeoutSeconds: 5_400 } }]
 )
 
 const resumeSyncResponseSchema = documentedSchema(
@@ -250,8 +274,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.list,
       operationId: 'listWorkflows',
-      summary: 'List Workflows',
-      description: `List active workflows in a workspace. Use \`scope=archived\` to find workflows available for restoration. Supports folder and deployment filters, search, sorting, and cursor pagination. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'List workflows',
+      description: 'List active workflows in a workspace. Requires workspace read access.',
+      descriptionDetails: `Use \`scope=archived\` to find workflows available for restoration. Filter by folder, deployment, or name; sort and page with the returned cursor. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...WORKSPACE_ERRORS, 'NotFound', 'PayloadTooLarge'],
       success: jsonSuccess('A page of workflows.'),
     }),
@@ -271,8 +296,10 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.create,
       operationId: 'createWorkflowV2',
-      summary: 'Create Workflow',
-      description: `Create a workflow at the workspace root or in a workflow folder. The response includes seeded blocks and their IDs for attaching edges. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Create workflow',
+      description:
+        'Create an undeployed workflow at the workspace root or in a workflow folder. Requires workspace write access.',
+      descriptionDetails: `The response includes the seeded start block and its ID for connecting other blocks. A name already used in the destination folder returns \`409\`. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...WORKSPACE_ERRORS, 'NotFound', 'Conflict', 'Locked', 'PayloadTooLarge'],
       success: jsonSuccess('The created workflow.'),
     }),
@@ -304,9 +331,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.read,
       operationId: 'getWorkflowState',
-      summary: 'Get Workflow State',
+      summary: 'Get workflow state',
       description:
-        'Get the editable draft graph, including blocks, edges, loop and parallel containers, and variables. Use this state with Replace Workflow State to preserve workspace bindings; Export Workflow removes those bindings for portability. This read records no audit event, and `HEAD` mirrors `GET`.',
+        'Read the saved editable draft, including blocks, edges, loop and parallel containers, and variables. Requires workspace read access. Configured values are included; use this state with Replace workflow state for same-workspace editing, or Export workflow for portable data with registered credential fields cleared. This read records no audit event; `HEAD` mirrors `GET`.',
       /**
        * No `413`: unlike the workflow reads beside it this one resolves no
        * folder path, so it never materializes the workspace's folder tree, and
@@ -329,12 +356,54 @@ const declaredRoutes = [
     }
   ),
   defineOpenApiRoute(
+    v2GetWorkflowOutlineContract,
+    workflowOperation({
+      applicationOperation: workflowOperations.read,
+      operationId: 'getWorkflowOutline',
+      summary: 'Get workflow outline',
+      description:
+        'Read the saved draft as a compact outline: connections embedded in their source blocks, loop and parallel children nested under their container, and null values omitted. Fields hidden from agents are omitted too, some of them real configuration, as are blocks whose parent container no longer exists; compare with Get workflow state for the full configuration. Requires workspace read access, and reveals nothing Get workflow state does not: its derived fields, such as `triggerWebhookUrl`, are computed from values that state already returns. The outline is read-only: it adds those derived fields and omits positions and edge handles, so never send it to Replace workflow state; edit with Apply workflow operations or a full state from Get workflow state. This read records no audit event; `HEAD` mirrors `GET`.',
+      errors: RESOURCE_ERRORS,
+      success: jsonSuccess('The workflow draft outline.'),
+    }),
+    {
+      params: v2GetWorkflowOutlineContract.params,
+      query: v2GetWorkflowOutlineContract.query,
+      response: documentedSchema(
+        v2GetWorkflowOutlineContract.response.schema,
+        'WorkflowOutlineResponse',
+        'Workflow outline response',
+        'The compact read-only outline of a workflow draft.',
+        [
+          {
+            data: {
+              blocks: {
+                'start-1': {
+                  type: 'starter',
+                  name: 'Start',
+                  enabled: true,
+                  connections: { source: 'agent-1' },
+                },
+                'agent-1': {
+                  type: 'agent',
+                  name: 'Agent 1',
+                  enabled: true,
+                  inputs: { systemPrompt: 'Route the ticket to the right team.' },
+                },
+              },
+            },
+          },
+        ]
+      ),
+    }
+  ),
+  defineOpenApiRoute(
     v2ReplaceWorkflowStateContract,
     workflowOperation({
       applicationOperation: workflowOperations.replaceState,
       operationId: 'replaceWorkflowState',
-      summary: 'Replace Workflow State',
-      description: `Atomically replace the draft graph; row-locked concurrent writes are last-write-wins. Block, edge, or subflow IDs owned by another workflow return \`409\`. Deployments remain immutable snapshots; schedules and webhook registrations are unchanged. Deploy to publish edits. Lint is advisory. Use \`dryRun=true\` to validate without writing. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Replace workflow state',
+      description: `Replace the draft graph in one write. Requires workspace write access. Concurrent row-locked writes are last-write-wins; IDs owned by another workflow return \`409\`. Deployments, schedules, and webhook registrations are unchanged. Deploy to serve the edits.\n\nLint is advisory. Use \`dryRun=true\` to validate without saving, auditing, or notifying collaborators. ${WORKSPACE_API_KEY_DENIED}`,
       errors: RESOURCE_MUTATION_ERRORS,
       success: jsonSuccess('The draft graph was replaced.'),
     }),
@@ -371,8 +440,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.applyOperations,
       operationId: 'applyWorkflowOperations',
-      summary: 'Apply Workflow Operations',
-      description: `Edit the draft graph and block enablement in one write. Inspect \`skipped\` for failures; do not retry \`deferred\` edges. With \`atomic=true\`, skipped operations or dropped inputs return \`409\` (\`OPERATIONS_NOT_APPLIED\`) without saving. \`mintedBlockIds\` maps labels to generated IDs. Lint is advisory; \`dryRun=true\` validates without saving, auditing, or notifying. The live deployment is unchanged. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Apply workflow operations',
+      description: `Apply draft edits and block enablement changes in one write. Requires workspace write access. The live deployment is unchanged; lint is advisory.\n\nInspect \`skipped\` and \`inputValidationErrors\` for edits that did not apply. Deferred edges apply when their targets exist; do not resubmit them. With \`atomic=true\`, declined operations or dropped inputs return \`409\` (\`OPERATIONS_NOT_APPLIED\`) without saving. A \`409\` with code \`CONFLICT\` means the workflow changed after the batch read it and nothing was saved; re-read the workflow and retry. Use returned \`mintedBlockIds\` in later requests. \`dryRun=true\` evaluates without saving, auditing, or notifying. ${WORKSPACE_API_KEY_DENIED}`,
       errors: RESOURCE_MUTATION_ERRORS,
       success: jsonSuccess('The batch was applied.'),
     }),
@@ -398,17 +467,29 @@ const declaredRoutes = [
               skipped: [],
               deferred: [],
               inputValidationErrors: [],
-              mintedBlockIds: { triage: 'a3f1c0b2-7a44-4c1d-9d3a-2b8e5f0a1c77' },
+              mintedBlockIds: { 'agent-1': 'a3f1c0b2-7a44-4c1d-9d3a-2b8e5f0a1c77' },
               lint: {
-                sources: [],
-                sinks: [],
+                sources: [
+                  {
+                    blockId: 'start-1',
+                    blockName: 'Start',
+                    blockType: 'start_trigger',
+                  },
+                ],
+                sinks: [
+                  {
+                    blockId: 'a3f1c0b2-7a44-4c1d-9d3a-2b8e5f0a1c77',
+                    blockName: 'Triage',
+                    blockType: 'agent',
+                  },
+                ],
                 orphanBlocks: [],
                 emptyOutgoingPorts: [],
                 invalidBranchPorts: [],
                 invalidConnectionTargets: [],
                 fieldIssues: [
                   {
-                    blockId: 'agent-1',
+                    blockId: 'a3f1c0b2-7a44-4c1d-9d3a-2b8e5f0a1c77',
                     blockName: 'Triage',
                     blockType: 'agent',
                     missingRequiredFields: ['systemPrompt'],
@@ -417,9 +498,12 @@ const declaredRoutes = [
                 ],
                 unresolvedReferences: [],
                 tableFieldIssues: [],
+                manualRunIssue: null,
                 notes: [],
               },
-              warnings: [],
+              warnings: [
+                'Workflow lint found issues (Blocks missing required fields: 1). The findings are in `lint`.',
+              ],
               needsRedeployment: true,
               dryRun: false,
             },
@@ -433,9 +517,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.applyVariableOperations,
       operationId: 'applyWorkflowVariables',
-      summary: 'Update Workflow Variables',
+      summary: 'Update workflow variables',
       description:
-        'Add, edit, or delete variables by name, applying operations in order. Values are coerced to their declared type when possible; otherwise they are stored as supplied. A batch with no changes returns `200` with `changed: false`. Read current variables with Get Workflow.',
+        'Add, edit, or delete variables by name with workspace write access. Operations run in order. Values are coerced to their declared type when possible and otherwise stored as supplied. A no-op batch returns `changed: false`; read current values with Get workflow.',
       errors: RESOURCE_MUTATION_ERRORS,
       success: jsonSuccess('The variable set after the batch.'),
     }),
@@ -457,8 +541,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.duplicate,
       operationId: 'duplicateWorkflow',
-      summary: 'Duplicate Workflow',
-      description: `Copy a workflow's graph and variables into the same workspace. Omit \`name\` to reuse the source name; name collisions in the destination folder are resolved automatically. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Duplicate workflow',
+      description: `Create an undeployed copy of a workflow's graph and variables in the same workspace. Requires workspace write access. The destination folder and name default to the source; name collisions in the destination are resolved automatically. ${FOLDER_TREE_TOO_LARGE}`,
       errors: RESOURCE_MUTATION_ERRORS,
       success: jsonSuccess('The created copy.'),
     }),
@@ -491,8 +575,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.restore,
       operationId: 'restoreWorkflow',
-      summary: 'Restore Workflow',
-      description: `Restore an archived workflow and the schedules, webhooks, MCP tools, and chats archived with it. An active workflow returns \`409\`. If its folder is archived, the workflow returns to the workspace root. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Restore workflow',
+      description: `Restore an archived workflow and its archived schedules, webhooks, MCP tools, and hosted chat. Requires workspace write access. An active workflow returns \`409\`. If its folder is archived, the workflow returns to the workspace root. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...RESOURCE_MUTATION_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The restored workflow.'),
     }),
@@ -513,8 +597,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.moveBulk,
       operationId: 'moveWorkflows',
-      summary: 'Move Workflows',
-      description: `Move up to 100 workflows into one folder. Moves succeed or fail independently; missing, archived, or locked workflows appear in \`failed\`. Duplicate IDs are ignored. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Move workflows',
+      description: `Move up to 100 workflows to one folder with workspace write access. Each move succeeds or fails independently; missing, archived, or locked workflows appear in \`failed\`. Duplicate IDs are ignored. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...WORKSPACE_ERRORS, 'NotFound'],
       success: jsonSuccess('Which workflows moved and which did not.'),
     }),
@@ -535,8 +619,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.read,
       operationId: 'getWorkflow',
-      summary: 'Get Workflow',
-      description: `Get a workflow with its variables and deployed API-trigger inputs. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Get workflow',
+      description: `Get workflow metadata, variables, and trigger input fields from the saved draft. Requires workspace read access. Input fields may differ from the live deployment; \`inputSchema\` describes the \`input\` an API run of the active deployment accepts. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...RESOURCE_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The requested workflow.'),
     }),
@@ -548,7 +632,20 @@ const declaredRoutes = [
         'WorkflowDetailResponse',
         'Workflow detail response',
         'Detailed workflow metadata, variables, and trigger inputs.',
-        [{ data: { ...WORKFLOW_EXAMPLE, variables: {}, inputs: [] } }]
+        [
+          {
+            data: {
+              ...WORKFLOW_EXAMPLE,
+              variables: {},
+              inputs: [{ name: 'ticket', type: 'string' }],
+              inputSchema: {
+                type: 'object',
+                properties: { ticket: { type: 'string' } },
+                required: ['ticket'],
+              },
+            },
+          },
+        ]
       ),
     }
   ),
@@ -557,8 +654,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.update,
       operationId: 'updateWorkflowV2',
-      summary: 'Update Workflow',
-      description: `Update a workflow's name, description, or folder path. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Update workflow',
+      description: `Update a workflow's name, description, or folder path with workspace write access. Omitted fields remain unchanged; \`description: null\` clears the description. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...RESOURCE_MUTATION_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The updated workflow.'),
     }),
@@ -580,9 +677,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.delete,
       operationId: 'deleteWorkflowV2',
-      summary: 'Delete Workflow',
+      summary: 'Delete workflow',
       description:
-        'Archive a workflow and stop its schedules, webhooks, MCP tools, and chats. Use List Workflows with `scope=archived` to find it and Restore Workflow to recover it and its archived resources. Both `deleted` and `archived` acknowledge archival.',
+        'Archive a workflow and stop its schedules, webhooks, MCP tools, and hosted chat. Requires workspace write access. Find it with List workflows (`scope=archived`) and recover it with Restore workflow. Both `deleted` and `archived` acknowledge archival.',
       errors: [...RESOURCE_ERRORS, 'Locked'],
       success: jsonSuccess('The workflow was archived.'),
     }),
@@ -603,8 +700,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.listVersions,
       operationId: 'listWorkflowVersionsV2',
-      summary: 'List Workflow Versions',
-      description: 'List immutable deployment versions of a workflow, newest first.',
+      summary: 'List workflow versions',
+      description:
+        'List saved deployment versions, newest first, with workspace read access. Each version pins an immutable graph; its name and release note can be updated.',
       errors: RESOURCE_ERRORS,
       success: jsonSuccess('A page of deployment versions.'),
     }),
@@ -625,9 +723,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.compareVersions,
       operationId: 'compareWorkflowVersionsV2',
-      summary: 'Compare Workflow Versions',
+      summary: 'Compare workflow versions',
       description:
-        'Compare two deployment versions of the same workflow. Reports semantic changes, excluding canvas layout; credential-bearing values are withheld while their changes remain visible. Connections include stable block and port identifiers. The combined snapshots and the comparison result must each fit within 16 MiB.',
+        'Compare two deployment versions of the same workflow with workspace read access. The comparison excludes layout changes and withholds credential-bearing values while reporting their changes. Connections include stable block and port IDs. The combined snapshots and the comparison result must each fit within 16 MiB.',
       errors: [...RESOURCE_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('Changes from the base deployment to the target deployment.'),
     }),
@@ -674,8 +772,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.readVersion,
       operationId: 'getWorkflowVersionV2',
-      summary: 'Get Workflow Version',
-      description: 'Get an immutable deployment version and its pinned workflow graph snapshot.',
+      summary: 'Get workflow version',
+      description:
+        'Get a deployment version and its pinned graph with workspace read access. Registered credential fields and opaque table/tool values are cleared. Environment references and ordinary workflow variables remain included; review other configuration before sharing.',
       errors: RESOURCE_ERRORS,
       success: jsonSuccess('The requested deployment version.'),
     }),
@@ -708,9 +807,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.updateVersion,
       operationId: 'updateWorkflowVersionV2',
-      summary: 'Update Workflow Version',
+      summary: 'Update workflow version',
       description:
-        "Update a deployment version's name or release note. Omitted fields remain unchanged; `description: null` clears the note. The graph and live version remain unchanged. Use Activate Workflow Version to make this version live.",
+        "Update a deployment version's name or release note with workspace write access. Omitted fields remain unchanged; `description: null` clears the note. The graph and live version are unchanged. Use Activate workflow version to serve it.",
       errors: RESOURCE_ERRORS,
       success: jsonSuccess('The updated version metadata.'),
     }),
@@ -740,8 +839,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.activateVersion,
       operationId: 'activateWorkflowVersion',
-      summary: 'Activate Workflow Version',
-      description: `Asynchronously activate a specific deployment version, including when the workflow is not currently deployed. The draft remains unchanged. Read Get Workflow Deployment for \`isDeployed\` and \`latestDeploymentAttempt\`. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Activate workflow version',
+      description: `Activate a specific deployment version asynchronously. Requires workspace Admin access and works when the workflow is undeployed. The draft is unchanged. Poll Get workflow deployment for the accepted \`latestDeploymentAttempt\`; \`isDeployed\` alone can describe an older live version. ${WORKSPACE_API_KEY_DENIED}`,
       errors: [...RESOURCE_ERRORS, 'Conflict', 'PayloadTooLarge', 'Locked'],
       success: jsonSuccess('The accepted activation attempt.'),
     }),
@@ -786,8 +885,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.revertVersion,
       operationId: 'revertWorkflowVersion',
-      summary: 'Revert Workflow To Version',
-      description: `Replace the editable draft with a deployment version, discarding current draft edits. Use \`active\` for the live version. The live deployment remains unchanged; Activate Workflow Version or Rollback Workflow changes it. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Revert workflow to version',
+      description: `Overwrite the editable draft with a deployment version, discarding current draft edits. Requires workspace Admin access. Use \`active\` for the live version. The live deployment is unchanged; use Activate workflow version or Rollback workflow to change it. ${WORKSPACE_API_KEY_DENIED}`,
       errors: [...RESOURCE_ERRORS, 'Conflict', 'PayloadTooLarge', 'Locked'],
       success: jsonSuccess('The draft after it was overwritten.'),
     }),
@@ -809,8 +908,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.read,
       operationId: 'getWorkflowDeployment',
-      summary: 'Get Workflow Deployment',
-      description: `Read live status, deployment time, latest attempt readiness and failure, draft divergence (\`needsRedeployment\`), anonymous execution access (\`isPublicApi\`), and registered webhook URLs. This read exposes public API access and webhook URLs; see their field descriptions for security and delivery details.\n\n${WORKFLOW_DEPLOYMENT_VS_CHAT}`,
+      summary: 'Get workflow deployment',
+      description: `Read live deployment status, the latest attempt's readiness or failure, and draft divergence (\`needsRedeployment\`). Requires workspace read access. \`isPublicApi\` reports anonymous billed execution; \`webhooks\` lists registered delivery URLs.\n\n${WORKFLOW_DEPLOYMENT_VS_CHAT}`,
       errors: RESOURCE_ERRORS,
       success: jsonSuccess('The current deployment state.'),
     }),
@@ -866,8 +965,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.updatePublicApi,
       operationId: 'updateWorkflowPublicApi',
-      summary: 'Update Workflow Public API Access',
-      description: `Enable or disable unauthenticated execution of the deployed workflow. Enabling allows anyone with the execution URL to consume billed usage. Organization sharing restrictions return \`403\` with \`PUBLIC_SHARING_NOT_ALLOWED\`. Hosted chat is managed separately. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Update workflow public API access',
+      description: `Enable or disable unauthenticated execution of the deployed workflow. Requires workspace Admin access. Enabling lets anyone with the execution URL consume billed usage. Organization sharing restrictions return \`403\` with \`PUBLIC_SHARING_NOT_ALLOWED\`. Hosted chat is managed separately. ${WORKSPACE_API_KEY_DENIED}`,
       errors: [...RESOURCE_ERRORS, 'PayloadTooLarge', 'Locked'],
       success: jsonSuccess('The updated public API setting.'),
     }),
@@ -885,12 +984,108 @@ const declaredRoutes = [
     }
   ),
   defineOpenApiRoute(
+    v2ListWorkflowTriggersContract,
+    workflowOperation({
+      applicationOperation: workflowOperations.readTriggers,
+      operationId: 'listWorkflowTriggers',
+      summary: 'List workflow triggers',
+      description: `List the schedules, polling triggers, internal-event triggers, and webhooks the live deployment serves, including disabled ones, with their failure counts. Requires workspace read access. Schedules and polling triggers disable themselves after 100 consecutive failures; a \`webhook\` trigger's failures happen at the sender, so its \`failedCount\` stays 0. Empty while the workflow is not deployed. ${FULL_SET_LIST}`,
+      errors: RESOURCE_ERRORS,
+      success: jsonSuccess("The live deployment's triggers."),
+    }),
+    {
+      query: v2ListWorkflowTriggersContract.query,
+      params: v2ListWorkflowTriggersContract.params,
+      response: documentedSchema(
+        v2ListWorkflowTriggersContract.response.schema,
+        'WorkflowTriggerListResponse',
+        'Workflow trigger list response',
+        'Every trigger the live deployment serves.',
+        [{ data: [WORKFLOW_TRIGGER_EXAMPLE], nextCursor: null }]
+      ),
+    }
+  ),
+  defineOpenApiRoute(
+    v2UpdateWorkflowTriggerContract,
+    workflowOperation({
+      applicationOperation: workflowOperations.setTriggerEnabled,
+      operationId: 'updateWorkflowTrigger',
+      summary: 'Update workflow trigger',
+      description: `Enable or disable one trigger of the live deployment without redeploying. Requires workspace write access. Enabling resets \`failedCount\`, schedules the next run, and clears any polling backoff; a schedule whose cron expression is invalid or has no future runs returns \`400\`. A permission group that blocks webhook triggers returns \`403\` when a member it governs enables a polling, internal-event, or webhook trigger; a workspace API key is not governed by permission groups, as with every other capability. Disabling a completed schedule marks it disabled. A block with several live rows switches them together. Requesting the current state changes nothing.\n\nDisabling only stops Sim from accepting the trigger; nothing is removed at the provider. A disable lasts until the next deploy or version activation, which re-enables every trigger, the same way it clears a trigger that disabled itself after repeated failures. Deliveries to a disabled webhook receive \`404\`, and some providers disable their subscription after repeated failures, which requires a redeploy to restore.\n\nA schedule's cron expression and timezone cannot be changed here: deploy computes them from the schedule block, and a deployed version is never edited. Change the block's schedule fields in the draft with Apply workflow operations, then deploy.`,
+      errors: [...RESOURCE_MUTATION_ERRORS, 'PayloadTooLarge'],
+      success: jsonSuccess('The trigger after the update.'),
+    }),
+    {
+      query: v2UpdateWorkflowTriggerContract.query,
+      params: v2UpdateWorkflowTriggerContract.params,
+      body: v2UpdateWorkflowTriggerContract.body,
+      response: documentedSchema(
+        v2UpdateWorkflowTriggerContract.response.schema,
+        'UpdateWorkflowTriggerResponse',
+        'Update workflow trigger response',
+        'The trigger after the update.',
+        [
+          {
+            data: {
+              ...WORKFLOW_TRIGGER_EXAMPLE,
+              enabled: true,
+              status: 'active',
+              failedCount: 0,
+              nextRunAt: '2026-08-10T09:00:00.000Z',
+            },
+          },
+        ]
+      ),
+    }
+  ),
+  defineOpenApiRoute(
+    v2ListWorkspaceSchedulesContract,
+    workflowOperation({
+      applicationOperation: workflowOperations.readTriggers,
+      operationId: 'listWorkspaceSchedules',
+      summary: 'List workspace schedules',
+      description:
+        "List the schedules every deployed workflow in a workspace runs, including disabled ones, with their timing and failure counts. Requires workspace read access. These are the same schedules List workflow triggers reports for each workflow; a workflow that is not deployed has none. To change a schedule's timing, edit its schedule block in the draft and deploy; to pause or resume one, use Update workflow trigger.",
+      errors: [...WORKSPACE_ERRORS, 'NotFound'],
+      success: jsonSuccess('A page of schedules.'),
+    }),
+    {
+      query: v2ListWorkspaceSchedulesContract.query,
+      response: documentedSchema(
+        v2ListWorkspaceSchedulesContract.response.schema,
+        'WorkspaceScheduleListResponse',
+        'Workspace schedule list response',
+        'A cursor-paginated page of the schedules deployed workflows run.',
+        [
+          {
+            data: [
+              {
+                workflowId: WORKFLOW_ID,
+                workflowName: WORKFLOW_EXAMPLE.name,
+                blockId: WORKFLOW_TRIGGER_EXAMPLE.blockId,
+                enabled: true,
+                status: 'active',
+                failedCount: 0,
+                lastFailedAt: null,
+                nextRunAt: '2026-08-10T09:00:00.000Z',
+                lastRanAt: '2026-08-10T08:00:00.000Z',
+                cronExpression: '0 * * * *',
+                timezone: 'UTC',
+              },
+            ],
+            nextCursor: null,
+          },
+        ]
+      ),
+    }
+  ),
+  defineOpenApiRoute(
     v2DeployWorkflowContract,
     workflowOperation({
       applicationOperation: workflowOperations.deploy,
       operationId: 'deployWorkflow',
-      summary: 'Deploy Workflow',
-      description: `Create and asynchronously activate a deployment version. Every call creates a new version; retrying after a timeout can create a duplicate. Read Get Workflow Deployment to check activation. \`lint\` reports advisory findings for the published version; they never block the deploy. A conflicting webhook path returns \`409\`. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Deploy workflow',
+      description: `Create a deployment version and activate it asynchronously. Requires workspace Admin access. Each accepted deploy creates a new version; retrying after a timeout can create a duplicate. Poll Get workflow deployment for the accepted \`latestDeploymentAttempt\` before treating the version as live.\n\n\`lint\` reports advisory findings for this version and never blocks deployment. A conflicting webhook path returns \`409\`. ${WORKSPACE_API_KEY_DENIED}`,
       errors: [...RESOURCE_ERRORS, 'Conflict', 'PayloadTooLarge', 'Locked'],
       success: jsonSuccess('The accepted deployment attempt.'),
     }),
@@ -936,8 +1131,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.undeploy,
       operationId: 'undeployWorkflow',
-      summary: 'Undeploy Workflow',
-      description: `Deactivate the currently serving workflow version. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Undeploy workflow',
+      description: `Deactivate the live workflow version and stop its scheduled and webhook triggers. Requires workspace Admin access and a deployed workflow. Deployed MCP tools become inactive; \`archivedMcpTools\` identifies them. ${WORKSPACE_API_KEY_DENIED}`,
       errors: [...RESOURCE_ERRORS, 'Locked'],
       success: jsonSuccess('The workflow was undeployed.'),
     }),
@@ -970,8 +1165,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.activateVersion,
       operationId: 'rollbackWorkflow',
-      summary: 'Rollback Workflow',
-      description: `Asynchronously activate a previous deployment version, defaulting to the preceding active version. Requires a deployed workflow and leaves the draft unchanged. Use Activate Workflow Version to select a version when the workflow is undeployed. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Rollback workflow',
+      description: `Activate a previous deployment version asynchronously, defaulting to the preceding active version. Requires workspace Admin access and a deployed workflow. The draft is unchanged. Poll the accepted \`latestDeploymentAttempt\`. To select a version while undeployed, use Activate workflow version. ${WORKSPACE_API_KEY_DENIED}`,
       errors: [...RESOURCE_ERRORS, 'Conflict', 'PayloadTooLarge', 'Locked'],
       success: jsonSuccess('The accepted rollback attempt.'),
     }),
@@ -1016,8 +1211,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.export,
       operationId: 'exportWorkflow',
-      summary: 'Export Workflow',
-      description: `Export a portable, secret-sanitized workflow. Use includeReferences=true for non-secret source identities and field occurrences used by mapped imports. Use includeWorkspaceBindings=true to retain non-secret workspace bindings for a same-workspace round trip; default exports clear those bindings. Credentials and secrets are cleared either way. Exporting records an audit event. ${HEAD_MIRRORS_GET} ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Export workflow',
+      description: `Export the saved draft as portable workflow data with workspace read access. Registered credential fields and opaque table/tool values are cleared; environment references and ordinary workflow variables remain included. Review other configuration before sharing.\n\nDefault exports clear workspace bindings. Use \`includeWorkspaceBindings=true\` to retain non-secret bindings for a same-workspace import, or \`includeReferences=true\` for source identities and field occurrences used by mapped imports. Exporting records an audit event. ${HEAD_MIRRORS_GET} ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...RESOURCE_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The workflow export payload.'),
     }),
@@ -1028,7 +1223,7 @@ const declaredRoutes = [
         v2ExportWorkflowContract.response.schema,
         'ExportWorkflowResponse',
         'Export workflow response',
-        'Portable, secret-sanitized workflow data.',
+        'Portable workflow data with registered credential fields cleared.',
         [
           {
             data: {
@@ -1053,8 +1248,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.import,
       operationId: 'importWorkflow',
-      summary: 'Import Workflow',
-      description: `Create an undeployed workflow from a portable export object, bare state, or JSON string. Mapping options require a preview fingerprint and stable request ID; unresolved required configuration creates nothing. Mapped imports return source-to-imported block IDs and an operation receipt. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Import workflow',
+      description: `Create an undeployed workflow from a portable export object, bare draft state, or JSON string. Requires workspace write access. The empty-state example creates a draft that needs runnable blocks before execution.\n\nMapped imports require a preview with the same choices, its \`previewFingerprint\`, and a stable \`requestId\`. Unresolved required configuration creates nothing. Identical retries return the committed result; reusing the ID with changed inputs returns \`409\`. The result includes regenerated graph IDs and an operation receipt. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...RESOURCE_MUTATION_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The imported workflow.'),
     }),
@@ -1064,7 +1259,8 @@ const declaredRoutes = [
         v2ImportWorkflowContract.body,
         'ImportWorkflowBody',
         'Import workflow input',
-        'Workflow document, destination, and optional reviewed mappings.'
+        'Workflow document, destination, and optional reviewed mappings. This example creates an empty draft.',
+        [{ workspaceId: WORKSPACE_ID, name: 'Support draft', workflow: { blocks: {}, edges: [] } }]
       ),
       response: documentedSchema(
         v2ImportWorkflowContract.response.schema,
@@ -1099,9 +1295,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: chatDeploymentOperations.list,
       operationId: 'listChatDeployments',
-      summary: 'List Chat Deployments',
+      summary: 'List chat deployments',
       description:
-        "List hosted chats and their public URLs with cursor pagination. Filter by `workflowId` for one workflow's chat. The list requires workspace read access; Get Workflow Chat Deployment requires admin access and includes visitor access settings and customizations. Passwords are never returned.",
+        "List hosted chats and their URLs with workspace read access and cursor pagination. Filter by `workflowId` for one workflow's chat. The admin-only detail read also includes visitor access settings and customizations. Passwords are never returned; organization permission groups can restrict chat deployment access.",
       errors: RESOURCE_ERRORS,
       success: jsonSuccess('A page of chat deployments.'),
     }),
@@ -1121,8 +1317,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: chatDeploymentOperations.read,
       operationId: 'getWorkflowChatDeployment',
-      summary: 'Get Workflow Chat Deployment',
-      description: `Get a workflow's hosted chat and visitor access settings. Requires workspace admin access; a missing chat returns \`404\`. Passwords are never returned; \`hasPassword\` indicates whether one is set. Hosted chat and workflow API deployment are managed separately. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Get workflow chat deployment',
+      description: `Get a workflow's hosted chat and visitor access settings with workspace Admin access. A missing chat returns \`404\`. Passwords are never returned; \`hasPassword\` reports whether one is set. Hosted chat and workflow API deployment are managed separately. ${WORKSPACE_API_KEY_DENIED}`,
       errors: RESOURCE_ERRORS,
       success: jsonSuccess("The workflow's chat deployment."),
     }),
@@ -1143,10 +1339,10 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: chatDeploymentOperations.replace,
       operationId: 'replaceWorkflowChatDeployment',
-      summary: 'Create or Replace Workflow Chat Deployment',
-      description: `Create or replace a workflow's hosted chat and deploy its draft. Omitted fields reset to defaults except per-field customizations. Password authentication requires \`password\`; email or SSO requires non-empty \`allowedEmails\`. Public authentication allows anyone with the chat URL to use it. A duplicate identifier or pending deployment returns \`409\`. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Create or replace workflow chat deployment',
+      description: `Create or replace a workflow's hosted chat and deploy its saved draft. Requires workspace Admin access. Omitted fields use defaults; customization exceptions are described on their fields.\n\nPassword authentication requires \`password\`; email or SSO requires non-empty \`allowedEmails\`. Public authentication lets anyone with the chat URL run it. A duplicate identifier or pending deployment returns \`409\`. ${WORKSPACE_API_KEY_DENIED}`,
       errors: [...RESOURCE_ERRORS, 'Conflict', 'PayloadTooLarge', 'Locked'],
-      success: jsonSuccess('The published chat deployment.'),
+      success: jsonSuccess('The saved chat deployment.'),
     }),
     {
       query: v2ReplaceWorkflowChatDeploymentContract.query,
@@ -1166,8 +1362,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: chatDeploymentOperations.delete,
       operationId: 'deleteWorkflowChatDeployment',
-      summary: 'Delete Workflow Chat Deployment',
-      description: `Remove a workflow's hosted chat and release its URL identifier. The workflow API deployment remains active; use Undeploy Workflow to stop it. ${WORKSPACE_API_KEY_DENIED}`,
+      summary: 'Delete workflow chat deployment',
+      description: `Remove the hosted chat and release its URL identifier with workspace Admin access. The workflow API deployment remains active; use Undeploy workflow to stop it. ${WORKSPACE_API_KEY_DENIED}`,
       errors: RESOURCE_ERRORS,
       success: jsonSuccess('The chat deployment was removed.'),
     }),
@@ -1188,8 +1384,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.execute,
       operationId: 'executeWorkflowV2',
-      summary: 'Execute Workflow',
-      description: `Execute a deployment or use \`run.source: "manual"\` for the draft. Manual runs require personal or OAuth write access and reject async. Public deployments allow anonymous sync or streaming. Request \`application/x-ndjson\` for heartbeats and the final result. Timeouts return \`200\` with failed status and \`TIMEOUT\`. Supply \`X-Run-Id\` to prevent duplicate execution; reuse returns \`409\`, never a replay. ${EXECUTE_OPTION_CONSTRAINTS}`,
+      summary: 'Execute workflow',
+      description: `Run the active deployment, set \`run: { source: "deployment", version }\` to run an earlier deployment version, or set \`run.source: "manual"\` to run the saved draft. Deployed execution requires workspace read access and OAuth \`api:write\` scope or a full-access API key; public deployments also allow anonymous synchronous or streamed runs. Running a chosen version requires workspace write access and a full-access API key or OAuth \`api:write\` scope; an unknown version returns \`404\`. Manual runs require a full-access personal API key or OAuth \`api:write\` scope, and workspace write access; workspace API keys are refused, and manual runs cannot be async.\n\nUse \`async: true\` for a queue receipt, or \`stream: true\` for SSE. For a synchronous run with both flags false, send \`Accept: application/x-ndjson\` for heartbeat frames and a final frame containing \`data\`. With \`waitTimeoutSeconds\`, a synchronous run still going when the wait elapses continues in the background and answers with its run receipt instead: \`202\` on a JSON response, or a closing \`detached\` frame on an NDJSON stream, which keeps its \`200\`. Timeouts return \`200\` with \`status: "failed"\` and \`error.code: "TIMEOUT"\`; inspect run status. See [Streaming](/workflows/deployment/api#streaming) for event formats. ${EXECUTE_OPTION_CONSTRAINTS}\n\nSupply \`X-Run-Id\` to prevent duplicate execution. Reuse returns \`409\`, without replaying results. A \`503\` with \`error.details.code: "ASYNC_ENQUEUE_AMBIGUOUS"\` omits \`Retry-After\` because the run may already have started. Reconcile using the returned run ID; do not start another run with a new or omitted ID.`,
       errors: [
         'BadRequest',
         'Unauthorized',
@@ -1213,7 +1409,8 @@ const declaredRoutes = [
             additionalContentTypes: ['application/x-ndjson', 'text/event-stream'],
           },
           202: {
-            description: 'The asynchronous run was queued.',
+            description:
+              'The asynchronous run was queued, or the synchronous run was still running when `waitTimeoutSeconds` elapsed and continues in the background.',
             headers: ['X-Run-Id', ...RATE_LIMIT_HEADERS],
           },
         },
@@ -1233,8 +1430,8 @@ const declaredRoutes = [
     workflowRunOperation({
       applicationOperation: workflowOperations.listRuns,
       operationId: 'listWorkflowRunsV2',
-      summary: 'List Workflow Runs',
-      description: `List recorded runs of a workflow with filtering and opaque cursor pagination. ${RUN_RETENTION}`,
+      summary: 'List workflow runs',
+      description: `List recorded workflow runs with workspace read access, filters, and cursor pagination. Cost can be hidden by organization permission groups. ${RUN_RETENTION}`,
       errors: RESOURCE_ERRORS,
       success: jsonSuccess('A page of workflow runs.'),
     }),
@@ -1267,12 +1464,63 @@ const declaredRoutes = [
     }
   ),
   defineOpenApiRoute(
+    v2ListPausedRunsContract,
+    workflowRunOperation({
+      applicationOperation: workflowOperations.listPausedRuns,
+      operationId: 'listPausedWorkflowRunsV2',
+      summary: 'List paused workflow runs',
+      description: `List a workspace's runs waiting on human input, with workspace read access. Each run lists the human pause points it still waits at, exactly as Get workflow run shows them; resume one with Resume workflow run. Request each point's reviewer content with \`includeOutput\`. Organization permission groups can hide pause fields. A page ends early, with a cursor, once it holds ${V2_MAX_PAUSED_RUN_POINTS_PER_PAGE} pause points.`,
+      errors: RESOURCE_ERRORS,
+      success: jsonSuccess('A page of paused workflow runs.'),
+    }),
+    {
+      query: v2ListPausedRunsContract.query,
+      response: documentedSchema(
+        v2ListPausedRunsContract.response.schema,
+        'PausedRunListResponse',
+        'Paused run list response',
+        'A cursor-paginated page of runs waiting on human input.',
+        [
+          {
+            data: [
+              {
+                runId: RUN_ID,
+                workflowId: WORKFLOW_ID,
+                workflowName: 'Customer support triage',
+                pausedAt: '2026-08-09T18:04:11.000Z',
+                points: [
+                  {
+                    contextId: 'blk_approval',
+                    blockId: 'blk_approval',
+                    blockName: 'Manager approval',
+                    kind: 'human',
+                    status: 'paused',
+                    registeredAt: '2026-08-09T18:04:11.000Z',
+                    resumeAt: null,
+                    parallel: null,
+                    loop: null,
+                    inputFields: [
+                      { name: 'approved', label: 'Approved', type: 'boolean', required: true },
+                    ],
+                    display: null,
+                    queuePosition: null,
+                  },
+                ],
+              },
+            ],
+            nextCursor: null,
+          },
+        ]
+      ),
+    }
+  ),
+  defineOpenApiRoute(
     v2GetWorkflowRunContract,
     workflowRunOperation({
       applicationOperation: workflowOperations.readRun,
       operationId: 'getWorkflowRunV2',
-      summary: 'Get Workflow Run',
-      description: `Get current run state with optional final and block outputs. With \`includeOutput\`, \`files\` includes download paths; \`includeFileBase64\` inlines file bytes and returns \`413\` with the download path when one file or the total exceeds 16 MiB. ${HEAD_MIRRORS_GET}`,
+      summary: 'Get workflow run',
+      description: `Read current run state with workspace read access. Request final output and files with \`includeOutput\`, or block outputs with \`selectedOutputs\`. Organization permission groups can hide output, files, or cost. A paused run lists every pause point in \`paused.points\`, with the fields a human pause asks for and its content with resolved secrets redacted; resume one with Resume workflow run.\n\n\`includeFileBase64\` inlines file bytes. A file or the total above 16 MiB returns \`413\` naming a download path; download large files individually. ${HEAD_MIRRORS_GET}`,
       errors: [...RESOURCE_CONFLICT_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The workflow run status.'),
     }),
@@ -1294,6 +1542,7 @@ const declaredRoutes = [
               startedAt: '2026-08-09T18:04:10.000Z',
               endedAt: '2026-08-09T18:04:11.000Z',
               durationMs: 1_000,
+              version: 3,
               paused: null,
               cost: { total: 12 },
               error: null,
@@ -1320,8 +1569,8 @@ const declaredRoutes = [
     workflowRunOperation({
       applicationOperation: workflowOperations.downloadRunFile,
       operationId: 'downloadWorkflowRunFileV2',
-      summary: 'Download Workflow Run File',
-      description: `Download one run-produced file by ID. Downloads record an audit event. ${RUN_RETENTION} ${HEAD_MIRRORS_GET} ${HEAD_OMITS_PAYLOAD_HEADERS}`,
+      summary: 'Download workflow run file',
+      description: `Download one run-produced file by its reported ID with workspace read access. Downloads record an audit event. ${RUN_RETENTION} ${HEAD_MIRRORS_GET} \`HEAD\` does not provide byte length; use the file's size in Get workflow run when available.`,
       errors: [...RESOURCE_CONFLICT_ERRORS],
       success: {
         description: 'The run file bytes.',
@@ -1339,9 +1588,9 @@ const declaredRoutes = [
     workflowRunOperation({
       applicationOperation: workflowOperations.resumeRun,
       operationId: 'resumeWorkflowRunV2',
-      summary: 'Resume Workflow Run',
+      summary: 'Resume workflow run',
       description:
-        'Resume one human-in-the-loop pause. The resumed attempt receives a new run ID and returns either a synchronous result or a queue receipt.',
+        "Resume one human-in-the-loop pause with workspace write access, naming a `contextId` from the run's `paused.points`. The resumed attempt receives a new run ID and returns a synchronous result or queue receipt. A run that originally streamed resumes asynchronously through v2; this endpoint returns no SSE stream.",
       errors: [...RESOURCE_ERRORS, 'UsageLimitExceeded', 'Conflict', 'PayloadTooLarge'],
       success: {
         byStatus: {
@@ -1369,9 +1618,9 @@ const declaredRoutes = [
     workflowRunOperation({
       applicationOperation: workflowOperations.cancelRun,
       operationId: 'cancelRunV2',
-      summary: 'Cancel Workflow Run',
+      summary: 'Cancel workflow run',
       description:
-        'Request cancellation of a running, queued, or paused workflow run. Cancelling a run already in a terminal state is a `200` no-op answered with `success: false` and an `already_*` reason. A run produced by a table workflow group is a `409` when its cell can no longer accept the cancellation.',
+        'Request cancellation of a running, queued, or paused workflow run with workspace write access. Cancellation is best effort; inspect the outcome flags and `reason`. A terminal run returns `200` with `success: false` and an `already_*` reason. A table workflow-group run returns `409` when its cell can no longer accept cancellation.',
       errors: RESOURCE_CONFLICT_ERRORS,
       success: jsonSuccess('The cancellation outcome.'),
     }),
@@ -1404,8 +1653,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.listFolders,
       operationId: 'listWorkflowsFolders',
-      summary: 'List Workflow Folders',
-      description: `List workflow folders in a workspace. ${FULL_SET_LIST} ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'List workflow folders',
+      description: `List workflow folders with workspace read access, optional parent/name filters, and sorting. ${FULL_SET_LIST} ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...WORKSPACE_ERRORS, 'NotFound', 'PayloadTooLarge'],
       success: jsonSuccess('A list of workflow folders.'),
     }),
@@ -1430,8 +1679,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.createFolder,
       operationId: 'createWorkflowsFolder',
-      summary: 'Create Workflow Folder',
-      description: `Create a workflow folder in a workspace. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Create workflow folder',
+      description: `Create a workflow folder at a non-root path with workspace write access. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...RESOURCE_MUTATION_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The created workflow folder.'),
     }),
@@ -1458,8 +1707,8 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.relocateFolder,
       operationId: 'relocateWorkflowsFolder',
-      summary: 'Rename or Move Workflow Folder',
-      description: `Rename or move a workflow folder and update all descendant paths. ${FOLDER_TREE_TOO_LARGE}`,
+      summary: 'Rename or move workflow folder',
+      description: `Rename or move a workflow folder and update descendant paths with workspace write access. An existing destination receives the folder as a child; otherwise the destination is its new full path. ${FOLDER_TREE_TOO_LARGE}`,
       errors: [...RESOURCE_MUTATION_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The relocated workflow folder.'),
     }),
@@ -1492,9 +1741,9 @@ const declaredRoutes = [
     workflowOperation({
       applicationOperation: workflowOperations.deleteFolder,
       operationId: 'deleteWorkflowsFolder',
-      summary: 'Delete Workflow Folder',
+      summary: 'Delete workflow folder',
       description:
-        'Archive an empty workflow folder, or set `recursive=true` to archive its subfolders and workflows. Use Restore Workflow to recover workflows.',
+        "Archive an empty workflow folder with workspace write access. `recursive=true` also archives its subfolders and workflows, stopping the archived workflows' triggers and hosted surfaces. Use Restore workflow to recover workflows.",
       errors: [...RESOURCE_MUTATION_ERRORS, 'PayloadTooLarge'],
       success: jsonSuccess('The workflow folder was deleted.'),
     }),
@@ -1524,8 +1773,6 @@ const declaredRoutes = [
     }
   ),
 ] as const
-
-const routes = declaredRoutes.map(withRequestBodyErrors)
 
 export const workflowsOpenApiDocument = defineOpenApiDocument({
   output: 'apps/docs/openapi-v2-workflows.json',
@@ -1566,5 +1813,11 @@ export const workflowsOpenApiDocument = defineOpenApiDocument({
   headers: { ...V2_BINARY_DOWNLOAD_HEADERS, ...V2_COMMON_HEADERS },
   errorSchema: V2_ERROR_SCHEMA,
   errorResponses: ERROR_RESPONSES,
-  routes: [...routes, ...workspaceSyncOpenApiRoutes],
+  routes: [
+    ...declaredRoutes,
+    ...workflowSourceOpenApiRoutes,
+    ...sourceResourcesOpenApiRoutes,
+    ...workspaceSyncOpenApiRoutes,
+    ...workspaceSourceOpenApiRoutes,
+  ].map(withRequestBodyErrors),
 })

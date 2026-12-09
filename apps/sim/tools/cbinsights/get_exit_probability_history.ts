@@ -1,5 +1,6 @@
 import type { CbInsightsOrgParams } from '@/tools/cbinsights/types'
 import { createInternalToolOperationInput } from '@/tools/operation-input'
+import { CBINSIGHTS_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { InternalToolConfig, ToolResponse } from '@/tools/types'
 
 export interface CbInsightsExitProbabilityHistoryParams extends CbInsightsOrgParams {
@@ -16,6 +17,7 @@ export const cbinsightsGetExitProbabilityHistoryTool: InternalToolConfig<
   description:
     "Retrieve an organization's historical two-year IPO and M&A exit probabilities, each alongside the mean for comparable companies.",
   version: '1.0.0',
+  oauth: CBINSIGHTS_CREDENTIAL_OAUTH,
 
   params: {
     clientId: {
@@ -35,7 +37,7 @@ export const cbinsightsGetExitProbabilityHistoryTool: InternalToolConfig<
       required: true,
       visibility: 'user-or-llm',
       description:
-        'CB Insights organization ID. Resolve a name or website to one with Look Up Organizations, which never charges credits.',
+        'CB Insights organization ID. Resolve a name or website to one with Look Up Organizations, before requesting company data; confirm current credit terms with CB Insights.',
     },
     startDate: {
       type: 'string',

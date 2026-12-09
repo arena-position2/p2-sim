@@ -19,6 +19,7 @@ import {
   genieSpacePath,
   mapGenieMessage,
 } from '@/tools/databricks/utils'
+import { DATABRICKS_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
 
 const logger = createLogger('DatabricksGenieAskTool')
@@ -32,6 +33,11 @@ const EMPTY_QUERY_RESULT = {
   data: null,
   totalRows: null,
   truncated: null,
+  totalChunks: null,
+  chunkIndex: null,
+  rowOffset: null,
+  nextChunkIndex: null,
+  nextChunkInternalLink: null,
 } as const
 
 export const genieAskTool: ToolConfig<DatabricksGenieAskParams, DatabricksGenieAskResponse> = {
@@ -40,6 +46,7 @@ export const genieAskTool: ToolConfig<DatabricksGenieAskParams, DatabricksGenieA
   description:
     'Ask a Databricks Genie space a question in natural language and wait for the answer. Starts a new conversation, or continues an existing one when a conversation ID is given. Returns the text answer, the SQL Genie generated, and the query result rows.',
   version: '1.0.0',
+  oauth: DATABRICKS_CREDENTIAL_OAUTH,
 
   params: {
     ...GENIE_SPACE_PARAMS,
@@ -204,6 +211,11 @@ export const genieAskTool: ToolConfig<DatabricksGenieAskParams, DatabricksGenieA
           data: queryResult.output.data,
           totalRows: queryResult.output.totalRows,
           truncated: queryResult.output.truncated,
+          totalChunks: queryResult.output.totalChunks,
+          chunkIndex: queryResult.output.chunkIndex,
+          rowOffset: queryResult.output.rowOffset,
+          nextChunkIndex: queryResult.output.nextChunkIndex,
+          nextChunkInternalLink: queryResult.output.nextChunkInternalLink,
         },
       }
     } catch (error) {
@@ -222,5 +234,11 @@ export const genieAskTool: ToolConfig<DatabricksGenieAskParams, DatabricksGenieA
   outputs: {
     ...GENIE_MESSAGE_OUTPUT_PROPERTIES,
     ...STATEMENT_RESULT_OUTPUT_PROPERTIES,
+    truncated: {
+      type: 'boolean',
+      nullable: true,
+      description: 'Whether the result set was truncated; null when no query result was retrieved',
+    },
+    rowCount: GENIE_MESSAGE_OUTPUT_PROPERTIES.rowCount,
   },
 }

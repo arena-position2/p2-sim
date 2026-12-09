@@ -1,14 +1,13 @@
 ---
 title: Snowflake
 description: Query data, ask Cortex Analyst, and manage warehouses and tasks in Snowflake
+integration:
+  type: "snowflake"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="snowflake"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 [Snowflake](https://www.snowflake.com/) stores data in databases and schemas and uses virtual warehouses to run queries. Sim connects over the SQL API with a programmatic access token.
@@ -24,12 +23,11 @@ Use the block to execute SQL, synchronize rows, move staged data, manage warehou
 - Snowflake now recommends Cortex Agents for new builds; Cortex Analyst remains available.
 {/* MANUAL-CONTENT-END */}
 
+Connection guides: [Snowflake connections](/integrations/snowflake-service-account).
 
-## Usage Instructions
+## Use the block [#usage-instructions]
 
 Connect with a Snowflake programmatic access token to execute SQL, synchronize structured rows, load and unload staged data, browse databases and schemas, size and control warehouses, run and schedule tasks, review query and load history, inspect schemas, and call stored procedures. Ask Cortex Analyst questions in natural language against a semantic view or model to get generated SQL and, optionally, its results, with multi-turn follow-ups.
-
-
 
 ## Actions
 
@@ -37,11 +35,13 @@ Connect with a Snowflake programmatic access token to execute SQL, synchronize s
 
 Execute one parameterized SQL statement through the Snowflake SQL API.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -72,7 +72,7 @@ Execute one parameterized SQL statement through the Snowflake SQL API.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -80,15 +80,19 @@ Execute one parameterized SQL statement through the Snowflake SQL API.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Get Statement
 
 Check a running or completed statement and retrieve exactly one result partition. Canceled or failed statements are returned as errors.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `statementHandle` | string | Yes | Statement handle returned by Snowflake |
 | `partition` | number | No | Zero-based result partition to retrieve; defaults to 0 |
 | `partitionCount` | number | No | Total number of result partitions, taken from the partitionCount of the first partition. Snowflake omits metadata from every later partition response, so supply this when fetching partition 1 or higher to keep truncated and nextPartition accurate |
@@ -113,7 +117,7 @@ Check a running or completed statement and retrieve exactly one result partition
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -121,15 +125,19 @@ Check a running or completed statement and retrieve exactly one result partition
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Cancel Statement
 
 Cancel a running Snowflake SQL API statement.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `statementHandle` | string | Yes | Statement handle returned by Snowflake |
 
 #### Output
@@ -152,23 +160,27 @@ Cancel a running Snowflake SQL API statement.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Insert Rows
 
 Insert structured JSON rows using bound values.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -197,23 +209,27 @@ Insert structured JSON rows using bound values.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Update Rows
 
 Update matching rows with a bound MERGE statement without inserting new rows.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -243,23 +259,27 @@ Update matching rows with a bound MERGE statement without inserting new rows.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Upsert Rows
 
 Update matching rows and insert unmatched rows with a bound MERGE statement.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -289,7 +309,7 @@ Update matching rows and insert unmatched rows with a bound MERGE statement.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -297,15 +317,19 @@ Update matching rows and insert unmatched rows with a bound MERGE statement.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Delete Rows
 
 Delete rows matching a required set of bound column filters.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -334,7 +358,7 @@ Delete rows matching a required set of bound column filters.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -342,15 +366,19 @@ Delete rows matching a required set of bound column filters.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Load Data
 
 Load files from an existing Snowflake stage with COPY INTO.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -386,7 +414,7 @@ Load files from an existing Snowflake stage with COPY INTO.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -394,15 +422,19 @@ Load files from an existing Snowflake stage with COPY INTO.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Unload Data
 
 Export a Snowflake table to files in a stage with COPY INTO.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -437,7 +469,7 @@ Export a Snowflake table to files in a stage with COPY INTO.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -445,15 +477,19 @@ Export a Snowflake table to files in a stage with COPY INTO.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Databases
 
 List the databases the credential can access.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `nameLike` | string | No | Optional SQL LIKE pattern for object names |
@@ -479,7 +515,7 @@ List the databases the credential can access.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -487,15 +523,19 @@ List the databases the credential can access.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Schemas
 
 List the schemas in a Snowflake database.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `database` | string | Yes | Database name |
@@ -522,7 +562,7 @@ List the schemas in a Snowflake database.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -530,15 +570,19 @@ List the schemas in a Snowflake database.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Tables
 
 List the tables in a Snowflake schema.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `database` | string | Yes | Database name |
@@ -566,7 +610,7 @@ List the tables in a Snowflake schema.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -574,15 +618,19 @@ List the tables in a Snowflake schema.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Warehouses
 
 List warehouses visible to the active Snowflake role.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `maxRows` | number | No | Maximum result rows; defaults to 1000 with a Sim safety limit of 10000 |
@@ -608,23 +656,27 @@ List warehouses visible to the active Snowflake role.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Get Warehouse
 
 Get the full details for a Snowflake virtual warehouse.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouseName` | string | Yes | Warehouse name |
@@ -649,23 +701,27 @@ Get the full details for a Snowflake virtual warehouse.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Resume Warehouse
 
 Resume a Snowflake virtual warehouse if it is suspended.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouseName` | string | Yes | Warehouse name |
@@ -690,23 +746,27 @@ Resume a Snowflake virtual warehouse if it is suspended.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Suspend Warehouse
 
 Suspend a Snowflake virtual warehouse.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouseName` | string | Yes | Warehouse name |
@@ -731,7 +791,7 @@ Suspend a Snowflake virtual warehouse.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -739,15 +799,19 @@ Suspend a Snowflake virtual warehouse.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Alter Warehouse
 
 Resize a Snowflake warehouse or change its auto-suspend and auto-resume settings.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouseName` | string | Yes | Warehouse name |
@@ -775,7 +839,7 @@ Resize a Snowflake warehouse or change its auto-suspend and auto-resume settings
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -783,15 +847,19 @@ Resize a Snowflake warehouse or change its auto-suspend and auto-resume settings
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Tasks
 
 List tasks in a Snowflake schema.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `database` | string | Yes | Database name |
@@ -819,7 +887,7 @@ List tasks in a Snowflake schema.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -827,15 +895,19 @@ List tasks in a Snowflake schema.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Get Task
 
 Describe a Snowflake task.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `database` | string | Yes | Database name |
@@ -862,7 +934,7 @@ Describe a Snowflake task.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -870,15 +942,19 @@ Describe a Snowflake task.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Run Task
 
 Run a Snowflake task immediately, optionally retrying its last failed graph.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `database` | string | Yes | Database name |
@@ -906,23 +982,27 @@ Run a Snowflake task immediately, optionally retrying its last failed graph.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Resume Task
 
 Resume a suspended Snowflake task so its schedule runs again.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `database` | string | Yes | Database name |
@@ -949,23 +1029,27 @@ Resume a suspended Snowflake task so its schedule runs again.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
 |   ↳ `rowsDeleted` | number | Rows deleted by the statement |
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
+
+</ReferenceDetails>
 
 ### Snowflake Suspend Task
 
 Suspend a Snowflake task so its schedule stops triggering runs.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `database` | string | Yes | Database name |
@@ -992,7 +1076,7 @@ Suspend a Snowflake task so its schedule stops triggering runs.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1000,15 +1084,19 @@ Suspend a Snowflake task so its schedule stops triggering runs.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Task Runs
 
 Query up to seven days of Snowflake task history, capped at 10000 rows.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1038,7 +1126,7 @@ Query up to seven days of Snowflake task history, capped at 10000 rows.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1046,15 +1134,19 @@ Query up to seven days of Snowflake task history, capped at 10000 rows.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Get Task Run
 
 Find one task history record by query ID within Snowflake’s seven-day window and 10000 most recent records after optional filters.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1083,7 +1175,7 @@ Find one task history record by query ID within Snowflake’s seven-day window a
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1091,15 +1183,19 @@ Find one task history record by query ID within Snowflake’s seven-day window a
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Cancel Task Query
 
 Cancel one running task query by query ID with SYSTEM$CANCEL_QUERY. Task runs already in flight are unaffected and must be cancelled individually; a cancelled child marks the task graph run failed, so downstream tasks are skipped.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1125,7 +1221,7 @@ Cancel one running task query by query ID with SYSTEM$CANCEL_QUERY. Task runs al
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1133,15 +1229,19 @@ Cancel one running task query by query ID with SYSTEM$CANCEL_QUERY. Task runs al
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Get Task Run Output
 
 Read a task query result with RESULT_SCAN during Snowflake’s 24-hour retention window using the task owner role.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1168,7 +1268,7 @@ Read a task query result with RESULT_SCAN during Snowflake’s 24-hour retention
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1176,15 +1276,19 @@ Read a task query result with RESULT_SCAN during Snowflake’s 24-hour retention
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Query History
 
-List queries that completed in the last seven days, optionally filtered.
+List queries from the last seven days, optionally filtered. Queries still running are included unless an end time is set.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1215,7 +1319,7 @@ List queries that completed in the last seven days, optionally filtered.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1223,15 +1327,19 @@ List queries that completed in the last seven days, optionally filtered.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake List Copy History
 
 List staged-file load results for a table over the last fourteen days.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1262,7 +1370,7 @@ List staged-file load results for a table over the last fourteen days.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1270,15 +1378,19 @@ List staged-file load results for a table over the last fourteen days.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Introspect Schema
 
 Inspect table and column metadata through Snowflake INFORMATION_SCHEMA views.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1308,7 +1420,7 @@ Inspect table and column metadata through Snowflake INFORMATION_SCHEMA views.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1316,15 +1428,19 @@ Inspect table and column metadata through Snowflake INFORMATION_SCHEMA views.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Call Procedure
 
 Call a stored procedure with explicitly typed Snowflake bindings.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `role` | string | No | Snowflake role to use for this statement |
 | `statementTimeoutSeconds` | number | No | Statement timeout in seconds; 0 uses Snowflake maximum of 604800 seconds |
 | `warehouse` | string | No | Warehouse to use for this statement; defaults to the PAT user setting |
@@ -1354,7 +1470,7 @@ Call a stored procedure with explicitly typed Snowflake bindings.
 |   ↳ `currentPartition` | number | Zero-based partition returned |
 |   ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |   ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|   ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 | `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |   ↳ `rowsInserted` | number | Rows inserted by the statement |
 |   ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1362,15 +1478,19 @@ Call a stored procedure with explicitly typed Snowflake bindings.
 |   ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |   ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Cortex Analyst Ask
 
 Ask Snowflake Cortex Analyst a question in natural language against a semantic view or semantic model. Returns its interpretation and the generated SQL, or suggested questions when the question is ambiguous, and can run the SQL to return rows. Pass the returned conversation as history to ask a follow-up.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `question` | string | Yes | The question to ask about your data |
 | `semanticView` | string | No | Fully qualified semantic view name \(for example MY_DB.MY_SCHEMA.MY_VIEW\). Provide exactly one semantic source. |
 | `semanticModelFile` | string | No | Stage path to a semantic model YAML file \(for example @MY_DB.MY_SCHEMA.MY_STAGE/model.yaml\). Provide exactly one semantic source. |
@@ -1426,7 +1546,7 @@ Ask Snowflake Cortex Analyst a question in natural language against a semantic v
 |     ↳ `currentPartition` | number | Zero-based partition returned |
 |     ↳ `partitionCount` | number | Total partitions in the result set. Snowflake reports this only on the first partition, so pass it back to Get Statement when fetching later partitions |
 |     ↳ `nextPartition` | number | Next partition to request with Get Statement, if one exists |
-|     ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
+|     ↳ `truncated` | boolean | Whether more result partitions remain to fetch with Get Statement, or null when Snowflake returned a metadata-less partition response and partitionCount was not supplied. Also true, with nextPartition null, when Snowflake returned code 391908 \(result set too large to return in full\); narrow the query or lower the row limit instead of fetching more partitions. Snowflake does not report when the requested row limit capped the result set, so that cap is never reflected here |
 |   ↳ `dml` | object | Completed DML statistics, or null when the statement has no DML statistics |
 |     ↳ `rowsInserted` | number | Rows inserted by the statement |
 |     ↳ `rowsUpdated` | number | Rows updated by the statement |
@@ -1434,15 +1554,19 @@ Ask Snowflake Cortex Analyst a question in natural language against a semantic v
 |     ↳ `duplicateRowsUpdated` | number | Duplicate rows updated by the statement |
 |     ↳ `rowsAffected` | number | Total inserted, updated, and deleted rows |
 
+</ReferenceDetails>
+
 ### Snowflake Cortex Analyst Feedback
 
 Rate a Cortex Analyst answer thumbs up or down, with an optional comment. Feedback appears in the Snowsight Cortex Analyst monitoring tab.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token\) |
+| `oauthCredential` | string | Yes | Snowflake credential \(account host and programmatic access token, key pair, or keyless sign-in\) |
 | `requestId` | string | Yes | Request ID returned by Cortex Analyst Ask |
 | `positive` | boolean | Yes | true for positive \(thumbs up\) feedback, false for negative \(thumbs down\) |
 | `feedbackMessage` | string | No | Optional feedback comment |
@@ -1452,5 +1576,7 @@ Rate a Cortex Analyst answer thumbs up or down, with an optional comment. Feedba
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the feedback was recorded |
+
+</ReferenceDetails>
 
 

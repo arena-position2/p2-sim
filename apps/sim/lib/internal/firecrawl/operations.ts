@@ -1,5 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
+import { isUnavailableFailure } from '@/lib/core/orchestration/types'
 import {
   DEFAULT_MAX_ERROR_BODY_BYTES,
   isPayloadSizeLimitError,
@@ -11,10 +13,10 @@ import type { FirecrawlParseInput } from '@/lib/internal/firecrawl/schema'
 import {
   isModelSafeWorkspaceFileKey,
   MODEL_UNSAFE_WORKSPACE_FILE_ERROR_MESSAGE,
-} from '@/lib/uploads/contexts/workspace/workspace-file-secret-provenance'
+} from '@/lib/uploads/contexts/workspace/file-secret-provenance'
 import { MAX_BUFFERED_TRANSFER_BYTES } from '@/lib/uploads/shared/types'
-import { processFilesToUserFiles } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file-utils.server'
+import { processFilesToUserFiles } from '@/lib/uploads/utils/file'
+import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file.server'
 import { docNotReadyResponse } from '@/lib/uploads/utils/servable-file-response'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import { hasFirecrawlParseModelInput } from '@/tools/firecrawl/model-input'
@@ -85,7 +87,7 @@ export async function executeFirecrawlParse(
       formData.append('options', JSON.stringify(input.options))
     }
 
-    const response = await fetch('https://api.firecrawl.dev/v2/parse', {
+    const response = await outboundFetch('https://api.firecrawl.dev/v2/parse', {
       method: 'POST',
       headers: { Authorization: `Bearer ${input.apiKey}` },
       body: formData,
@@ -119,9 +121,11 @@ export async function executeFirecrawlParse(
     })
   } catch (error) {
     context.signal?.throwIfAborted()
+    if (isUnavailableFailure(error)) throw error
     const notReady = docNotReadyResponse(error)
     if (notReady) return notReady
-    logger.error(`[${context.requestId}] Firecrawl parse failed`, {
+    logger.error('Firecrawl parse failed', {
+      requestId: context.requestId,
       error: getErrorMessage(error),
     })
     return failureResponse(

@@ -1,10 +1,15 @@
 import { dbFor } from '@sim/db'
 import { workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
-import { describeError, toError } from '@sim/utils/errors'
+import { describeError, getPostgresErrorCode, toError } from '@sim/utils/errors'
 import { and, eq, sql } from 'drizzle-orm'
 import { releaseExecutionSlot } from '@/lib/billing/calculations/usage-reservation'
-import type { BillingAttributionSnapshot } from '@/lib/billing/core/billing-attribution'
+import type { BillingAttributionSnapshot } from '@/lib/billing/core/attribution'
+import { FOREIGN_KEY_VIOLATION } from '@/lib/core/errors/database-query-error'
+import {
+  type ExecutionScope,
+  ExecutionScopeDeletedError,
+} from '@/lib/core/errors/execution-scope-deleted'
 import { isRetryableInfrastructureError } from '@/lib/core/errors/retryable-infrastructure'
 import { RESERVATION_TTL_BUFFER_MS } from '@/lib/core/execution-limits'
 import type { ExecutionActor } from '@/lib/execution/actor-resolution'
@@ -177,6 +182,8 @@ export interface SessionErrorCompleteParams {
   }
   traceSpans?: TraceSpan[]
   skipCost?: boolean
+  /** The input the run started with, once its input stage finished; absent for a run refused before it. */
+  workflowInput?: unknown
   executionState?: SerializableExecutionState
 }
 
@@ -184,6 +191,7 @@ export interface SessionCancelledParams {
   endedAt?: string
   totalDurationMs?: number
   traceSpans?: TraceSpan[]
+  workflowInput?: unknown
   executionState?: SerializableExecutionState
 }
 
@@ -195,21 +203,18 @@ export interface SessionPausedParams {
   executionState?: SerializableExecutionState
 }
 
+/** What a completion was given that its cost-only fallback carries over. */
+type FallbackCompletion = Pick<
+  SessionCompleteParams,
+  'endedAt' | 'totalDurationMs' | 'traceSpans' | 'workflowInput' | 'executionState'
+>
+
 export interface LoggingSessionOptions {
   /**
    * Overrides the per-run fixed charge. Pass `0` for a run whose base charge is
    * already paid by its invoker, so it adds no second execution fee.
    */
   baseExecutionCharge?: number
-}
-
-export interface SessionSkippedParams {
-  endedAt?: string
-  totalDurationMs?: number
-  finalOutput?: any
-  traceSpans?: TraceSpan[]
-  workflowInput?: any
-  finalChatOutput?: string
 }
 
 export class LoggingSession {
@@ -250,6 +255,12 @@ export class LoggingSession {
   private executionDeadlineAt?: Date
   private persistedCompletionStatus: PersistedWorkflowExecutionStatus | null = null
   private lastCompletionError: string | null = null
+  /** Set once the run's workspace or workflow is found deleted; nothing is left to record. */
+  private deletedScope: ExecutionScope | null = null
+  private markLogStarted: () => void = () => {}
+  private readonly logStarted = new Promise<void>((resolve) => {
+    this.markLogStarted = resolve
+  })
 
   constructor(
     workflowId: string,
@@ -323,11 +334,13 @@ export class LoggingSession {
 
   private async projectRawTraceSpans(
     traceSpans: TraceSpan[],
-    registry = this.resolvedSecretTraceRegistry
+    registry = this.resolvedSecretTraceRegistry,
+    phase?: 'live'
   ): Promise<TraceSpan[]> {
     return projectTraceSpansForSecrets(traceSpans, {
       registry,
       store: this.getSecretProjectionStore(),
+      phase,
     })
   }
 
@@ -394,7 +407,8 @@ export class LoggingSession {
             output: envelope,
           },
         ],
-        registry
+        registry,
+        'live'
       )
       const projected = this.readProjectedDisplayContent(projectedSpan?.output)
       return this.shouldClearLiveDisplay(registry)
@@ -457,7 +471,8 @@ export class LoggingSession {
               ...(log.childTraceSpans ? { children: log.childTraceSpans } : {}),
             },
           ],
-          registry
+          registry,
+          'live'
         )
         const display = this.readProjectedDisplayContent(projectedLog?.output)
         displayLogs.push({
@@ -595,8 +610,8 @@ export class LoggingSession {
 
   /**
    * Persist the last-started-block marker. Redis is the primary path; falls back
-   * to the durable jsonb_set UPDATE when Redis is unavailable or the write fails,
-   * so a marker is never dropped.
+   * to the durable jsonb_set UPDATE when the Redis write fails, so a marker is
+   * never dropped.
    */
   private async persistLastStartedBlock(marker: ExecutionLastStartedBlock): Promise<void> {
     const expiresAt = this.executionDeadlineAt
@@ -628,8 +643,8 @@ export class LoggingSession {
 
   /**
    * Persist the last-completed-block marker. Redis is the primary path; falls
-   * back to the durable jsonb_set UPDATE when Redis is unavailable or the write
-   * fails, so a marker is never dropped.
+   * back to the durable jsonb_set UPDATE when the Redis write fails, so a marker
+   * is never dropped.
    */
   private async persistLastCompletedBlock(marker: ExecutionLastCompletedBlock): Promise<void> {
     const expiresAt = this.executionDeadlineAt
@@ -762,6 +777,7 @@ export class LoggingSession {
     )
     const completedLog = await executionLogger.completeWorkflowExecution({
       executionId: this.executionId,
+      workspaceId: this.workspaceId,
       endedAt: params.endedAt,
       totalDurationMs: params.totalDurationMs,
       costSummary: params.costSummary,
@@ -786,13 +802,7 @@ export class LoggingSession {
      * protects the execution.
      */
     if (params.finalizationPath !== 'paused') {
-      try {
-        await releaseExecutionSlot(this.reservationId)
-      } catch (error) {
-        logger.warn(`Failed to release admission reservation for ${this.executionId}:`, {
-          error: toError(error).message,
-        })
-      }
+      await this.releaseAdmissionSlot()
     }
   }
 
@@ -895,12 +905,6 @@ export class LoggingSession {
         workspaceId,
         variables
       )
-      this.workflowState =
-        workflowState ??
-        (deploymentVersionId
-          ? await loadDeployedWorkflowStateForLogging(this.workflowId)
-          : await loadWorkflowStateForExecution(this.workflowId))
-
       // Store chat metadata for later use
       this.chatMetadata = {
         userId,
@@ -910,8 +914,12 @@ export class LoggingSession {
         initialInput,
       }
 
-      // Only create a new log entry if not resuming
       if (!skipLogCreation) {
+        this.workflowState =
+          workflowState ??
+          (deploymentVersionId
+            ? await loadDeployedWorkflowStateForLogging(this.workflowId)
+            : await loadWorkflowStateForExecution(this.workflowId))
         await executionLogger.startWorkflowExecution({
           workflowId: this.workflowId,
           workspaceId: workspaceId || '',
@@ -947,10 +955,68 @@ export class LoggingSession {
           )
       }
     } catch (error) {
+      const deleted = skipLogCreation ? null : await this.findDeletedScope(error, workspaceId)
+      if (deleted) throw deleted
       if (this.requestId) {
-        logger.error(`[${this.requestId}] Failed to start logging:`, error)
+        logger.error('Failed to start logging:', error, { requestId: this.requestId })
       }
       throw error
+    }
+  }
+
+  /**
+   * The run's deleted scope, when a log insert failed on a foreign key. Any other failure, or a
+   * lookup that itself fails, reports nothing so the caller keeps its usual path.
+   */
+  private async findDeletedScope(
+    error: unknown,
+    workspaceId: string
+  ): Promise<ExecutionScopeDeletedError | null> {
+    if (getPostgresErrorCode(error) !== FOREIGN_KEY_VIOLATION) return null
+    try {
+      const scope = await executionLogger.findDeletedExecutionScope({
+        workspaceId,
+        workflowId: this.workflowId,
+      })
+      return scope ? new ExecutionScopeDeletedError(this.executionId, scope) : null
+    } catch (lookupError) {
+      logger.warn(`Could not check whether execution ${this.executionId} lost its scope`, {
+        error: describeError(lookupError),
+      })
+      return null
+    }
+  }
+
+  /**
+   * Ends a run whose scope was deleted, once: logged at info since the owner deleted it, and only
+   * its admission slot released, since no log is left to write.
+   */
+  private async endDeletedScopeRun(error: ExecutionScopeDeletedError): Promise<void> {
+    if (this.deletedScope) return
+    this.deletedScope = error.scope
+    logger.info(`Execution ${this.executionId} ended: its ${error.scope} was deleted`, {
+      requestId: this.requestId,
+      workflowId: this.workflowId,
+      workspaceId: this.workspaceId,
+    })
+    await this.releaseAdmissionSlot()
+  }
+
+  /**
+   * The run's scope found deleted while it ran, or `null`. Once set, the run has no log, cost, or
+   * count left to record, and every later completion is a no-op.
+   */
+  getDeletedScope(): ExecutionScope | null {
+    return this.deletedScope
+  }
+
+  private async releaseAdmissionSlot(): Promise<void> {
+    try {
+      await releaseExecutionSlot(this.reservationId)
+    } catch (error) {
+      logger.warn(`Failed to release admission reservation for ${this.executionId}:`, {
+        error: toError(error).message,
+      })
     }
   }
 
@@ -1028,6 +1094,7 @@ export class LoggingSession {
       }
     } catch (error) {
       this.completing = false
+      if (error instanceof ExecutionScopeDeletedError) throw error
       logger.error(`Failed to complete logging for execution ${this.executionId}:`, {
         requestId: this.requestId,
         workflowId: this.workflowId,
@@ -1117,6 +1184,7 @@ export class LoggingSession {
         costSummary,
         finalOutput: { error: message },
         traceSpans: spans,
+        workflowInput: params.workflowInput,
         executionState: params.executionState,
         finalOutputResolvedSecretTraceProvenance: errorDisplayProvenance,
         level: 'error',
@@ -1156,12 +1224,13 @@ export class LoggingSession {
       }
 
       if (this.requestId) {
-        logger.debug(
-          `[${this.requestId}] Completed error logging for execution ${this.executionId}`
-        )
+        logger.debug(`Completed error logging for execution ${this.executionId}`, {
+          requestId: this.requestId,
+        })
       }
     } catch (enhancedError) {
       this.completing = false
+      if (enhancedError instanceof ExecutionScopeDeletedError) throw enhancedError
       logger.error(`Failed to complete error logging for execution ${this.executionId}:`, {
         requestId: this.requestId,
         workflowId: this.workflowId,
@@ -1197,6 +1266,7 @@ export class LoggingSession {
         costSummary,
         finalOutput: { cancelled: true },
         traceSpans,
+        workflowInput: params.workflowInput,
         executionState: params.executionState,
         finalOutputResolvedSecretTraceProvenance: emptyResolvedSecretTraceProvenance(),
         finalizationPath: 'cancelled',
@@ -1237,12 +1307,13 @@ export class LoggingSession {
       }
 
       if (this.requestId) {
-        logger.debug(
-          `[${this.requestId}] Completed cancelled logging for execution ${this.executionId}`
-        )
+        logger.debug(`Completed cancelled logging for execution ${this.executionId}`, {
+          requestId: this.requestId,
+        })
       }
     } catch (cancelError) {
       this.completing = false
+      if (cancelError instanceof ExecutionScopeDeletedError) throw cancelError
       logger.error(`Failed to complete cancelled logging for execution ${this.executionId}:`, {
         requestId: this.requestId,
         workflowId: this.workflowId,
@@ -1336,12 +1407,13 @@ export class LoggingSession {
       } catch (_e) {}
 
       if (this.requestId) {
-        logger.debug(
-          `[${this.requestId}] Completed paused logging for execution ${this.executionId}`
-        )
+        logger.debug(`Completed paused logging for execution ${this.executionId}`, {
+          requestId: this.requestId,
+        })
       }
     } catch (pauseError) {
       this.completing = false
+      if (pauseError instanceof ExecutionScopeDeletedError) throw pauseError
       logger.error(`Failed to complete paused logging for execution ${this.executionId}:`, {
         requestId: this.requestId,
         workflowId: this.workflowId,
@@ -1353,88 +1425,39 @@ export class LoggingSession {
     }
   }
 
-  async completeAsSkipped(params: SessionSkippedParams = {}): Promise<void> {
-    if (this.completed) {
-      return
-    }
-
-    try {
-      const { endedAt, totalDurationMs, finalOutput, traceSpans, workflowInput, finalChatOutput } =
-        params
-
-      const endTime = endedAt ? new Date(endedAt) : new Date()
-      const durationMs = typeof totalDurationMs === 'number' ? totalDurationMs : 0
-
-      const zeroCostSummary = {
-        totalCost: 0,
-        totalInputCost: 0,
-        totalOutputCost: 0,
-        totalTokens: 0,
-        totalPromptTokens: 0,
-        totalCompletionTokens: 0,
-        baseExecutionCharge: 0,
-        modelCost: 0,
-        models: {},
-      }
-
-      // finalOutput is already enhanced with prompts in execution-core.ts
-      await executionLogger.completeWorkflowExecution({
-        executionId: this.executionId,
-        endedAt: endTime.toISOString(),
-        totalDurationMs: Math.max(1, durationMs),
-        costSummary: zeroCostSummary,
-        finalOutput: finalOutput || { skipped: true },
-        traceSpans: traceSpans || [],
-        workflowInput,
-        finalChatOutput,
-        // Persisted vocabulary has no `skipped`; keep Arena skip semantics via finalOutput.
-        status: 'completed',
-      })
-
-      this.completed = true
-
-      try {
-        const { PlatformEvents } = await import('@/lib/core/telemetry')
-        PlatformEvents.workflowExecuted({
-          workflowId: this.workflowId,
-          durationMs: Math.max(1, durationMs),
-          trigger: this.triggerType,
-          blocksExecuted: 0,
-          hasErrors: false,
-          totalCost: 0,
-          status: 'skipped',
-        })
-      } catch (_e) {
-        // Silently fail
-      }
-
-      if (this.requestId) {
-        logger.debug(
-          `[${this.requestId}] Completed skipped logging for execution ${this.executionId}`
-        )
-      }
-    } catch (skipError) {
-      logger.error(`Failed to complete skipped logging for execution ${this.executionId}:`, {
-        requestId: this.requestId,
-        workflowId: this.workflowId,
-        executionId: this.executionId,
-        error: skipError instanceof Error ? skipError.message : String(skipError),
-        stack: skipError instanceof Error ? skipError.stack : undefined,
-      })
-      throw skipError
-    }
+  /**
+   * Resolves once {@link safeStart} has written the run's log, from which point the run can be
+   * found by its id; never, when no log could be started.
+   */
+  whenLogStarted(): Promise<void> {
+    return this.logStarted
   }
 
+  /**
+   * Starts the run's log, falling back to a minimal log when the full start fails. `false` when
+   * no log could be started; {@link getDeletedScope} then tells whether the run's workspace or
+   * workflow is gone, in which case its admission slot is already released.
+   */
   async safeStart(params: SessionStartParams): Promise<boolean> {
+    const started = await this.startOrFallback(params)
+    if (started) this.markLogStarted()
+    return started
+  }
+
+  private async startOrFallback(params: SessionStartParams): Promise<boolean> {
+    if (this.deletedScope) return false
     try {
       await this.start(params)
       return true
     } catch (error) {
+      if (error instanceof ExecutionScopeDeletedError) {
+        await this.endDeletedScopeRun(error)
+        return false
+      }
       if (this.requestId) {
-        logger.warn(
-          `[${this.requestId}] Logging start failed - falling back to minimal session:`,
-          error
-        )
+        logger.warn('Logging start failed - falling back to minimal session:', error, {
+          requestId: this.requestId,
+        })
       }
 
       // Fallback: create a minimal logging session without full workflow state
@@ -1495,14 +1518,21 @@ export class LoggingSession {
         })
 
         if (this.requestId) {
-          logger.debug(
-            `[${this.requestId}] Started minimal logging for execution ${this.executionId}`
-          )
+          logger.debug(`Started minimal logging for execution ${this.executionId}`, {
+            requestId: this.requestId,
+          })
         }
         return true
       } catch (fallbackError) {
+        const deleted = await this.findDeletedScope(fallbackError, params.workspaceId)
+        if (deleted) {
+          await this.endDeletedScopeRun(deleted)
+          return false
+        }
         if (this.requestId) {
-          logger.error(`[${this.requestId}] Minimal logging start also failed:`, fallbackError)
+          logger.error('Minimal logging start also failed:', fallbackError, {
+            requestId: this.requestId,
+          })
         }
         return false
       }
@@ -1557,6 +1587,7 @@ export class LoggingSession {
     if (this.completionPromise && !this.shouldStartNewCompletionAttempt(attempt)) {
       return this.completionPromise
     }
+    if (this.deletedScope) return Promise.resolve()
 
     this.completionAttempt = attempt
     this.completionAttemptFailed = false
@@ -1580,7 +1611,7 @@ export class LoggingSession {
    * structure with no content rather than unprojected values.
    */
   async projectTraceSpansForLiveDisplay(traceSpans: TraceSpan[]): Promise<TraceSpan[]> {
-    return this.projectRawTraceSpans(traceSpans)
+    return this.projectRawTraceSpans(traceSpans, undefined, 'live')
   }
 
   async safeComplete(params: SessionCompleteParams = {}): Promise<void> {
@@ -1592,20 +1623,17 @@ export class LoggingSession {
       await this.drainPendingProgressWrites()
       await this.complete(params)
     } catch (error) {
+      if (error instanceof ExecutionScopeDeletedError) return this.endDeletedScopeRun(error)
       const errorMsg = toError(error).message
-      logger.warn(
-        `[${this.requestId || 'unknown'}] Complete failed for execution ${this.executionId}, attempting fallback`,
-        { error: errorMsg }
-      )
-      await this.completeWithCostOnlyLog({
-        traceSpans: params.traceSpans,
-        endedAt: params.endedAt,
-        totalDurationMs: params.totalDurationMs,
+      logger.warn(`Complete failed for execution ${this.executionId}, attempting fallback`, {
+        requestId: this.requestId,
+        error: errorMsg,
+      })
+      await this.completeWithCostOnlyLog(params, {
         errorMessage: `Failed to store trace spans: ${errorMsg}`,
         isError: false,
         finalizationPath: 'fallback_completed',
         finalOutput: params.finalOutput || {},
-        executionState: params.executionState,
       })
     }
   }
@@ -1620,15 +1648,13 @@ export class LoggingSession {
       await this.drainPendingProgressWrites()
       await this.completeWithError(params)
     } catch (error) {
+      if (error instanceof ExecutionScopeDeletedError) return this.endDeletedScopeRun(error)
       const errorMsg = toError(error).message
       logger.warn(
-        `[${this.requestId || 'unknown'}] CompleteWithError failed for execution ${this.executionId}, attempting fallback`,
-        { error: errorMsg }
+        `CompleteWithError failed for execution ${this.executionId}, attempting fallback`,
+        { requestId: this.requestId, error: errorMsg }
       )
-      await this.completeWithCostOnlyLog({
-        traceSpans: params?.traceSpans,
-        endedAt: params?.endedAt,
-        totalDurationMs: params?.totalDurationMs,
+      await this.completeWithCostOnlyLog(params, {
         errorMessage:
           params?.error?.message || `Execution failed to store trace spans: ${errorMsg}`,
         isError: true,
@@ -1636,7 +1662,6 @@ export class LoggingSession {
         finalOutput: {
           error: params?.error?.message || `Execution failed to store trace spans: ${errorMsg}`,
         },
-        executionState: params?.executionState,
         status: 'failed',
       })
     }
@@ -1653,20 +1678,17 @@ export class LoggingSession {
       await this.drainPendingProgressWrites()
       await this.completeWithCancellation(params)
     } catch (error) {
+      if (error instanceof ExecutionScopeDeletedError) return this.endDeletedScopeRun(error)
       const errorMsg = toError(error).message
       logger.warn(
-        `[${this.requestId || 'unknown'}] CompleteWithCancellation failed for execution ${this.executionId}, attempting fallback`,
-        { error: errorMsg }
+        `CompleteWithCancellation failed for execution ${this.executionId}, attempting fallback`,
+        { requestId: this.requestId, error: errorMsg }
       )
-      await this.completeWithCostOnlyLog({
-        traceSpans: params?.traceSpans,
-        endedAt: params?.endedAt,
-        totalDurationMs: params?.totalDurationMs,
+      await this.completeWithCostOnlyLog(params, {
         errorMessage: 'Run was cancelled',
         isError: false,
         finalizationPath: 'cancelled',
         finalOutput: { cancelled: true },
-        executionState: params?.executionState,
         status: 'cancelled',
       })
     }
@@ -1681,20 +1703,17 @@ export class LoggingSession {
       await this.drainPendingProgressWrites()
       await this.completeWithPause(params)
     } catch (error) {
+      if (error instanceof ExecutionScopeDeletedError) return this.endDeletedScopeRun(error)
       const errorMsg = toError(error).message
       logger.warn(
-        `[${this.requestId || 'unknown'}] CompleteWithPause failed for execution ${this.executionId}, attempting fallback`,
-        { error: errorMsg }
+        `CompleteWithPause failed for execution ${this.executionId}, attempting fallback`,
+        { requestId: this.requestId, error: errorMsg }
       )
-      await this.completeWithCostOnlyLog({
-        traceSpans: params?.traceSpans,
-        endedAt: params?.endedAt,
-        totalDurationMs: params?.totalDurationMs,
+      await this.completeWithCostOnlyLog(params, {
         errorMessage: 'Run paused but failed to store full trace spans',
         isError: false,
         finalizationPath: 'paused',
         finalOutput: { paused: true },
-        executionState: params?.executionState,
         status: 'pending',
       })
     }
@@ -1707,6 +1726,7 @@ export class LoggingSession {
    */
   async markAsFailed(errorMessage?: string): Promise<void> {
     await this.waitForCompletion()
+    if (this.deletedScope) return
     await this.drainPendingProgressWrites()
     await LoggingSession.markExecutionAsFailed(
       this.executionId,
@@ -1784,7 +1804,7 @@ export class LoggingSession {
 
       if (markers !== null) void clearProgressMarkers(executionId)
 
-      logger.info(`[${requestId || 'unknown'}] Marked execution ${executionId} as failed`)
+      logger.info(`Marked execution ${executionId} as failed`, { requestId })
     } catch (error) {
       logger.error(`Failed to mark execution ${executionId} as failed:`, {
         error: toError(error).message,
@@ -1792,24 +1812,29 @@ export class LoggingSession {
     }
   }
 
-  private async completeWithCostOnlyLog(params: {
-    traceSpans?: TraceSpan[]
-    endedAt?: string
-    totalDurationMs?: number
-    errorMessage: string
-    isError: boolean
-    finalizationPath: ExecutionFinalizationPath
-    finalOutput?: Record<string, unknown>
-    executionState?: SerializableExecutionState
-    status?: 'completed' | 'failed' | 'cancelled' | 'pending'
-  }): Promise<void> {
+  /**
+   * Completes the run with no trace spans, after the full completion failed: `completion` is
+   * what that completion was given (its timing, input and state carry over), `params` what the
+   * fallback records instead.
+   */
+  private async completeWithCostOnlyLog(
+    completion: FallbackCompletion | undefined,
+    params: {
+      errorMessage: string
+      isError: boolean
+      finalizationPath: ExecutionFinalizationPath
+      finalOutput?: Record<string, unknown>
+      status?: 'completed' | 'failed' | 'cancelled' | 'pending'
+    }
+  ): Promise<void> {
     if (this.completed || this.completing) {
       return
     }
     this.completing = true
 
     logger.warn(
-      `[${this.requestId || 'unknown'}] Logging completion failed for execution ${this.executionId} - attempting cost-only fallback`
+      `Logging completion failed for execution ${this.executionId} - attempting cost-only fallback`,
+      { requestId: this.requestId }
     )
 
     try {
@@ -1818,17 +1843,18 @@ export class LoggingSession {
       // from the in-memory trace spans when available (this fallback fires when
       // persisting spans failed, not when computing them did), else just the
       // base execution charge.
-      const costSummary = calculateCostSummary(params.traceSpans, this.costOptions)
+      const costSummary = calculateCostSummary(completion?.traceSpans, this.costOptions)
 
       const finalOutput = params.finalOutput || { _fallback: true, error: params.errorMessage }
 
       await this.completeExecutionWithFinalization({
-        endedAt: params.endedAt || new Date().toISOString(),
-        totalDurationMs: params.totalDurationMs || 0,
+        endedAt: completion?.endedAt || new Date().toISOString(),
+        totalDurationMs: completion?.totalDurationMs || 0,
         costSummary,
         finalOutput,
         traceSpans: [],
-        executionState: params.executionState,
+        workflowInput: completion?.workflowInput,
+        executionState: completion?.executionState,
         finalizationPath: params.finalizationPath,
         completionFailure: params.errorMessage,
         level: params.isError ? 'error' : 'info',
@@ -1837,20 +1863,21 @@ export class LoggingSession {
 
       this.completed = true
 
-      logger.info(
-        `[${this.requestId || 'unknown'}] Cost-only fallback succeeded for execution ${this.executionId}`
-      )
+      logger.info(`Cost-only fallback succeeded for execution ${this.executionId}`, {
+        requestId: this.requestId,
+      })
     } catch (fallbackError) {
       this.completing = false
+      if (fallbackError instanceof ExecutionScopeDeletedError) {
+        return this.endDeletedScopeRun(fallbackError)
+      }
       this.completionAttemptFailed = true
-      logger.error(
-        `[${this.requestId || 'unknown'}] Cost-only fallback also failed for execution ${this.executionId}:`,
-        {
-          error: toError(fallbackError).message,
-          cause: describeError(fallbackError),
-          retryable: isRetryableInfrastructureError(fallbackError),
-        }
-      )
+      logger.error(`Cost-only fallback also failed for execution ${this.executionId}:`, {
+        requestId: this.requestId,
+        error: toError(fallbackError).message,
+        cause: describeError(fallbackError),
+        retryable: isRetryableInfrastructureError(fallbackError),
+      })
     }
   }
 }

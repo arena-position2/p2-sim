@@ -1,5 +1,6 @@
 import type { GitLabListProjectsParams, GitLabListProjectsResponse } from '@/tools/gitlab/types'
 import { getGitLabApiBase } from '@/tools/gitlab/utils'
+import { GITLAB_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
 
 export const gitlabListProjectsTool: ToolConfig<
@@ -7,10 +8,12 @@ export const gitlabListProjectsTool: ToolConfig<
   GitLabListProjectsResponse
 > = {
   id: 'gitlab_list_projects',
+  assistant: { effect: 'read', version: 1 },
   personalToken: { provider: 'gitlab', tokenParam: 'accessToken', hostParam: 'host' },
   name: 'GitLab List Projects',
   description: 'List GitLab projects accessible to the authenticated user',
   version: '1.0.0',
+  oauth: GITLAB_CREDENTIAL_OAUTH,
 
   params: {
     accessToken: {

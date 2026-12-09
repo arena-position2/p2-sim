@@ -1,39 +1,23 @@
 ---
 title: Rocketlane
 description: Manage client onboarding projects, tasks, time tracking, and invoices
+integration:
+  type: "rocketlane_v2"
+  color: "#000000"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="rocketlane"
-  color="#000000"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[Rocketlane](https://www.rocketlane.com/) is a professional-services automation platform for customer onboarding and project delivery. It keeps projects, phases, tasks, templates, time tracking, and billing in one system so services teams and their customers work from the same plan.
+Use [Rocketlane](https://www.rocketlane.com/) to manage projects, members, phases, tasks, assignees, followers, and dependencies. Import project templates and assign their placeholders; configure custom fields and options; and manage time entries, time-off records, spaces, and documents.
 
-With the Rocketlane integration in Sim, you can:
-
-- **Manage projects**: Create, get, list, update, archive, and delete projects, and add or remove project members
-- **Work with templates**: Import a template into a project, then list, assign, and unassign its placeholders
-- **Manage tasks**: Create, get, list, update, and delete tasks, move them between phases, and manage assignees, followers, and dependencies
-- **Structure delivery**: Create, get, list, update, and delete project phases
-- **Configure custom fields**: Create, get, list, update, and delete fields, and add or update their options
-- **Track time**: Create, get, list, search, update, and delete time entries, and list time-entry categories
-- **Handle time-off**: Create, get, list, and delete time-off records
-- **Organize knowledge**: Create, get, list, update, and delete spaces and space documents
-- **Review capacity and billing**: List resource allocations, and retrieve invoices with their line items and payments
-
-In Sim, the Rocketlane integration enables your agents to run onboarding as an automated process. An agent can spin up a project from a signed deal, apply the right template, assign placeholders to real people, keep tasks and phases moving, log time, and pull invoice and allocation data for reporting.
+Reporting actions list resource allocations and retrieve invoices, line items, and payments. For example, create an onboarding project from a signed deal, apply a template, assign its people, and inspect its progress in later workflow runs.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Rocketlane into your workflow. Rocketlane is a professional-services automation platform for client onboarding and project delivery. Create and manage projects, tasks, phases, custom fields, time entries, time-offs, spaces, documents, resource allocations, and invoices.
-
-
+Rocketlane is a professional-services automation platform for client onboarding and project delivery. Create and manage projects, tasks, phases, custom fields, time entries, time-offs, spaces, documents, resource allocations, and invoices.
 
 ## Actions
 
@@ -41,11 +25,12 @@ Integrate Rocketlane into your workflow. Rocketlane is a professional-services a
 
 Create a new Rocketlane project with a customer, owner, dates, team members, templates, financials, and custom fields
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectName` | string | Yes | Name of the project |
 | `customerCompanyName` | string | Yes | Name of the customer company \(case-sensitive exact match; cannot be changed after creation\) |
 | `ownerUserId` | number | No | User ID of the project owner \(either ownerUserId or ownerEmailId must be provided\) |
@@ -187,15 +172,18 @@ Create a new Rocketlane project with a customer, owner, dates, team members, tem
 |   ↳ `customersJoined` | number | Number of customers who joined the project |
 |   ↳ `externalReferenceId` | string | Identifier linking the project to an external system |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Project
 
 Retrieve a Rocketlane project by its unique identifier
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project |
 | `includeFields` | string | No | Comma-separated extra fields to return in the response \(e.g. budgetedHours,progressPercentage\) |
 | `includeAllFields` | boolean | No | Return all fields in the response body |
@@ -307,15 +295,18 @@ Retrieve a Rocketlane project by its unique identifier
 |   ↳ `customersJoined` | number | Number of customers who joined the project |
 |   ↳ `externalReferenceId` | string | Identifier linking the project to an external system |
 
+</ReferenceDetails>
+
 ### Rocketlane List Projects
 
 List Rocketlane projects with optional filters, sorting, and token-based pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `pageSize` | number | No | Maximum number of projects per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous response \(valid for 15 minutes\) |
 | `includeFields` | string | No | Comma-separated extra fields to return in the response \(e.g. budgetedHours,progressPercentage\) |
@@ -450,15 +441,18 @@ List Rocketlane projects with optional filters, sorting, and token-based paginat
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Project
 
 Update a Rocketlane project by ID, including name, dates, visibility, owner, status, and custom fields
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project to update |
 | `projectName` | string | No | New name of the project |
 | `startDate` | string | No | Date on which the project begins \(YYYY-MM-DD\) |
@@ -583,15 +577,18 @@ Update a Rocketlane project by ID, including name, dates, visibility, owner, sta
 |   ↳ `customersJoined` | number | Number of customers who joined the project |
 |   ↳ `externalReferenceId` | string | Identifier linking the project to an external system |
 
+</ReferenceDetails>
+
 ### Rocketlane Archive Project
 
 Archive a Rocketlane project by ID, making it dormant while preserving its details and history
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project to archive |
 
 #### Output
@@ -601,15 +598,18 @@ Archive a Rocketlane project by ID, making it dormant while preserving its detai
 | `archived` | boolean | Whether the project was archived |
 | `projectId` | number | Unique identifier of the archived project |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Project
 
 Permanently delete a Rocketlane project by ID (irreversible; only Admins, Super Users, and Project Owners can delete)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project to delete |
 
 #### Output
@@ -619,15 +619,18 @@ Permanently delete a Rocketlane project by ID (irreversible; only Admins, Super 
 | `deleted` | boolean | Whether the project was deleted |
 | `projectId` | number | Unique identifier of the deleted project |
 
+</ReferenceDetails>
+
 ### Rocketlane Add Project Members
 
 Add team members and customer stakeholders to a Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project |
 | `memberUserIds` | array | No | User IDs of team members from your organization to add |
 | `memberEmailIds` | array | No | Emails of team members from your organization to add |
@@ -741,15 +744,18 @@ Add team members and customer stakeholders to a Rocketlane project
 |   ↳ `customersJoined` | number | Number of customers who joined the project |
 |   ↳ `externalReferenceId` | string | Identifier linking the project to an external system |
 
+</ReferenceDetails>
+
 ### Rocketlane Remove Project Members
 
 Remove team members from a Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project |
 | `memberUserIds` | array | No | User IDs of team members to remove \(at least one of memberUserIds or memberEmailIds is required\) |
 | `memberEmailIds` | array | No | Emails of team members to remove \(at least one of memberUserIds or memberEmailIds is required\) |
@@ -861,15 +867,18 @@ Remove team members from a Rocketlane project
 |   ↳ `customersJoined` | number | Number of customers who joined the project |
 |   ↳ `externalReferenceId` | string | Identifier linking the project to an external system |
 
+</ReferenceDetails>
+
 ### Rocketlane Import Template
 
 Import a project template into an existing Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project to import the template into |
 | `templateId` | number | Yes | Unique identifier of the template to import |
 | `startDate` | string | Yes | Date on which the template goes into effect for the project \(YYYY-MM-DD\) |
@@ -982,15 +991,18 @@ Import a project template into an existing Rocketlane project
 |   ↳ `customersJoined` | number | Number of customers who joined the project |
 |   ↳ `externalReferenceId` | string | Identifier linking the project to an external system |
 
+</ReferenceDetails>
+
 ### Rocketlane List Placeholders
 
 List the placeholders of a Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project |
 
 #### Output
@@ -1015,15 +1027,18 @@ List the placeholders of a Rocketlane project
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Assign Placeholders
 
 Assign a placeholder in a Rocketlane project to a user
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project |
 | `placeholderId` | number | Yes | Unique identifier of the placeholder to assign |
 | `userId` | number | No | User ID of the project member to assign \(either userId or userEmailId must be provided; must be a customer user for CUSTOMER placeholders\) |
@@ -1151,15 +1166,18 @@ Assign a placeholder in a Rocketlane project to a user
 |   ↳ `hourlyBillRate` | number | Latest hourly bill rate for the placeholder |
 |   ↳ `billRateCurrency` | string | Currency for the bill rate |
 
+</ReferenceDetails>
+
 ### Rocketlane Unassign Placeholders
 
 Unassign a placeholder from its user in a Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | Unique identifier of the project |
 | `placeholderId` | number | Yes | Unique identifier of the placeholder to unassign |
 
@@ -1285,15 +1303,18 @@ Unassign a placeholder from its user in a Rocketlane project
 |   ↳ `hourlyBillRate` | number | Latest hourly bill rate for the placeholder |
 |   ↳ `billRateCurrency` | string | Currency for the bill rate |
 
+</ReferenceDetails>
+
 ### Rocketlane Create Task
 
 Create a new task in a Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskName` | string | Yes | Name of the task |
 | `projectId` | number | Yes | ID of the project the task belongs to |
 | `taskDescription` | string | No | Description of the task in HTML format |
@@ -1398,15 +1419,18 @@ Create a new task in a Rocketlane project
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Task
 
 Retrieve detailed information about a Rocketlane task by its unique identifier
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to retrieve |
 | `includeFields` | array | No | Extra fields to include in the response \(startDateActual, dueDateActual, type, phase, assignees, followers, dependencies, billable, csatEnabled, priority, timeEntryCategory, financialsBudget, taskPrivateNote, parent, externalReferenceId\) |
 | `includeAllFields` | boolean | No | Whether all fields should be returned in the response |
@@ -1493,15 +1517,18 @@ Retrieve detailed information about a Rocketlane task by its unique identifier
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane List Tasks
 
 Retrieve all Rocketlane tasks with optional filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `pageSize` | number | No | Number of tasks per page \(defaults to 100\) |
 | `pageToken` | string | No | Token pointing to the next page of results, from a previous response |
 | `includeFields` | array | No | Extra fields to include in the response \(startDateActual, dueDateActual, type, phase, assignees, followers, dependencies, billable, csatEnabled, priority, timeEntryCategory, financialsBudget, taskPrivateNote, parent, externalReferenceId\) |
@@ -1608,15 +1635,18 @@ Retrieve all Rocketlane tasks with optional filters, sorting, and pagination
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Task
 
 Update the properties of an existing Rocketlane task by its unique identifier
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to update |
 | `taskName` | string | No | New name of the task |
 | `taskDescription` | string | No | Description of the task in HTML format |
@@ -1715,15 +1745,18 @@ Update the properties of an existing Rocketlane task by its unique identifier
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Task
 
 Permanently delete a Rocketlane task by its unique identifier
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to delete |
 
 #### Output
@@ -1733,15 +1766,18 @@ Permanently delete a Rocketlane task by its unique identifier
 | `deleted` | boolean | Whether the task was deleted |
 | `taskId` | number | ID of the deleted task |
 
+</ReferenceDetails>
+
 ### Rocketlane Move Task To Phase
 
 Move a Rocketlane task to a given phase, associating the task with that phase
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to move |
 | `phaseId` | number | Yes | Unique identifier of the phase to move the task to |
 
@@ -1827,15 +1863,18 @@ Move a Rocketlane task to a given phase, associating the task with that phase
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Add Task Assignees
 
 Add members as assignees to a Rocketlane task
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to add assignees to |
 | `memberUserIds` | array | No | User IDs of members to add as assignees |
 | `memberEmailIds` | array | No | Email addresses of members to add as assignees |
@@ -1922,15 +1961,18 @@ Add members as assignees to a Rocketlane task
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Remove Task Assignees
 
 Remove assignees from a Rocketlane task
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to remove assignees from |
 | `memberUserIds` | array | No | User IDs of members to remove from the assignees |
 | `memberEmailIds` | array | No | Email addresses of members to remove from the assignees |
@@ -2017,15 +2059,18 @@ Remove assignees from a Rocketlane task
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Add Task Followers
 
 Add members as followers to a Rocketlane task
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to add followers to |
 | `memberUserIds` | array | No | User IDs of members to add as followers |
 | `memberEmailIds` | array | No | Email addresses of members to add as followers |
@@ -2112,15 +2157,18 @@ Add members as followers to a Rocketlane task
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Remove Task Followers
 
 Remove followers from a Rocketlane task
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to remove followers from |
 | `memberUserIds` | array | No | User IDs of members to remove from the followers |
 | `memberEmailIds` | array | No | Email addresses of members to remove from the followers |
@@ -2207,15 +2255,18 @@ Remove followers from a Rocketlane task
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Add Task Dependencies
 
 Add finish-to-start dependencies between a Rocketlane task and other tasks
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to add dependencies to |
 | `dependencyTaskIds` | array | Yes | Task IDs the task should depend on |
 
@@ -2301,15 +2352,18 @@ Add finish-to-start dependencies between a Rocketlane task and other tasks
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Remove Task Dependencies
 
 Remove dependencies from a Rocketlane task
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `taskId` | number | Yes | Unique identifier of the task to remove dependencies from |
 | `dependencyTaskIds` | array | Yes | Task IDs to remove from the task dependencies |
 
@@ -2395,15 +2449,18 @@ Remove dependencies from a Rocketlane task
 |   ↳ `csatEnabled` | boolean | Whether a CSAT survey is sent on completion \(milestone tasks\) |
 |   ↳ `private` | boolean | Whether the task is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Create Phase
 
 Create a new phase in a Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `phaseName` | string | Yes | Name of the phase |
 | `projectId` | number | Yes | ID of the project to create the phase in |
 | `startDate` | string | Yes | Planned start date of the phase \(YYYY-MM-DD\) |
@@ -2444,15 +2501,18 @@ Create a new phase in a Rocketlane project
 |     ↳ `label` | string | Display label of the status |
 |   ↳ `private` | boolean | Whether the phase is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Phase
 
 Retrieve a single Rocketlane phase by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `phaseId` | number | Yes | ID of the phase to retrieve |
 | `includeFields` | string | No | Comma-separated extra phase properties to include in the response \(supported: startDateActual, dueDateActual\) |
 | `includeAllFields` | boolean | No | Whether to return all phase properties in the response |
@@ -2488,15 +2548,18 @@ Retrieve a single Rocketlane phase by ID
 |     ↳ `label` | string | Display label of the status |
 |   ↳ `private` | boolean | Whether the phase is private |
 
+</ReferenceDetails>
+
 ### Rocketlane List Phases
 
 List phases of a Rocketlane project, with optional filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | ID of the project to list phases for |
 | `pageSize` | number | No | Number of phases per page |
 | `pageToken` | string | No | Page token returned by a previous request \(valid for 15 minutes\) |
@@ -2543,15 +2606,18 @@ List phases of a Rocketlane project, with optional filters, sorting, and paginat
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Phase
 
 Update the name, dates, status, or privacy of an existing Rocketlane phase
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `phaseId` | number | Yes | ID of the phase to update |
 | `phaseName` | string | No | New name of the phase |
 | `startDate` | string | No | New planned start date of the phase \(YYYY-MM-DD\) |
@@ -2592,15 +2658,18 @@ Update the name, dates, status, or privacy of an existing Rocketlane phase
 |     ↳ `label` | string | Display label of the status |
 |   ↳ `private` | boolean | Whether the phase is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Phase
 
 Permanently delete a Rocketlane phase by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `phaseId` | number | Yes | ID of the phase to delete |
 
 #### Output
@@ -2610,15 +2679,18 @@ Permanently delete a Rocketlane phase by ID
 | `deleted` | boolean | Whether the phase was deleted |
 | `phaseId` | number | ID of the deleted phase |
 
+</ReferenceDetails>
+
 ### Rocketlane Create Field
 
 Create a custom field in your Rocketlane account, with options for SINGLE_CHOICE and MULTIPLE_CHOICE field types
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `fieldLabel` | string | Yes | Name of the field |
 | `fieldType` | string | Yes | Type of the field \(TEXT, MULTI_LINE_TEXT, YES_OR_NO, DATE, SINGLE_CHOICE, MULTIPLE_CHOICE, SINGLE_USER, MULTIPLE_USER, NUMBER, NOTE, RATING\) |
 | `objectType` | string | Yes | Object the field is associated with \(PROJECT, TASK, or USER\) |
@@ -2660,15 +2732,18 @@ Create a custom field in your Rocketlane account, with options for SINGLE_CHOICE
 |   ↳ `enabled` | boolean | Whether the field is enabled |
 |   ↳ `private` | boolean | Whether the field is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Field
 
 Retrieve a single Rocketlane field by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `fieldId` | number | Yes | ID of the field to retrieve |
 | `includeFields` | string | No | Comma-separated extra field properties to include in the response \(supported: options\) |
 | `includeAllFields` | boolean | No | Whether to return all field properties in the response |
@@ -2703,15 +2778,18 @@ Retrieve a single Rocketlane field by ID
 |   ↳ `enabled` | boolean | Whether the field is enabled |
 |   ↳ `private` | boolean | Whether the field is private |
 
+</ReferenceDetails>
+
 ### Rocketlane List Fields
 
 List fields in your Rocketlane account, with optional filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `pageSize` | number | No | Number of fields per page |
 | `pageToken` | string | No | Page token returned by a previous request \(valid for 15 minutes\) |
 | `includeFields` | string | No | Comma-separated extra field properties to include in the response \(supported: options\) |
@@ -2759,15 +2837,18 @@ List fields in your Rocketlane account, with optional filters, sorting, and pagi
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Field
 
 Update the label, description, enabled state, or privacy of an existing Rocketlane field
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `fieldId` | number | Yes | ID of the field to update |
 | `fieldLabel` | string | No | New name of the field |
 | `fieldDescription` | string | No | New description of the field |
@@ -2806,15 +2887,18 @@ Update the label, description, enabled state, or privacy of an existing Rocketla
 |   ↳ `enabled` | boolean | Whether the field is enabled |
 |   ↳ `private` | boolean | Whether the field is private |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Field
 
 Permanently delete a Rocketlane field by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `fieldId` | number | Yes | ID of the field to delete |
 
 #### Output
@@ -2824,15 +2908,18 @@ Permanently delete a Rocketlane field by ID
 | `deleted` | boolean | Whether the field was deleted |
 | `fieldId` | number | ID of the deleted field |
 
+</ReferenceDetails>
+
 ### Rocketlane Add Field Option
 
 Add a new option to an existing SINGLE_CHOICE or MULTIPLE_CHOICE Rocketlane field
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `fieldId` | number | Yes | ID of the field to add the option to |
 | `optionLabel` | string | Yes | Display label of the new option |
 | `optionColor` | string | Yes | Color of the new option \(RED, YELLOW, GREEN, TEAL, CYAN, BLUE, PURPLE, MAGENTA, GRAY, COOL_GRAY\) |
@@ -2846,15 +2933,18 @@ Add a new option to an existing SINGLE_CHOICE or MULTIPLE_CHOICE Rocketlane fiel
 |   ↳ `optionLabel` | string | Display label of the option |
 |   ↳ `optionColor` | string | Color of the option \(RED, YELLOW, GREEN, TEAL, CYAN, BLUE, PURPLE, MAGENTA, GRAY, COOL_GRAY\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Field Option
 
 Update the label or color of an existing option on a SINGLE_CHOICE or MULTIPLE_CHOICE Rocketlane field
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `fieldId` | number | Yes | ID of the field the option belongs to |
 | `optionValue` | number | Yes | Unique identifier of the option to update |
 | `optionLabel` | string | No | New display label of the option |
@@ -2869,15 +2959,18 @@ Update the label or color of an existing option on a SINGLE_CHOICE or MULTIPLE_C
 |   ↳ `optionLabel` | string | Display label of the option |
 |   ↳ `optionColor` | string | Color of the option \(RED, YELLOW, GREEN, TEAL, CYAN, BLUE, PURPLE, MAGENTA, GRAY, COOL_GRAY\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Create Time Entry
 
 Create a time entry in Rocketlane against an adhoc activity, task, project phase, or project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `date` | string | Yes | Date of the time entry in YYYY-MM-DD format |
 | `minutes` | number | Yes | Duration of the time entry in minutes \(1-1440\) |
 | `activityName` | string | No | Name of the adhoc activity to track time against. Exactly one source is required among activityName, taskId, projectPhaseId, and projectId — providing more than one results in an error |
@@ -2965,15 +3058,18 @@ Create a time entry in Rocketlane against an adhoc activity, task, project phase
 |     ↳ `fieldValue` | json | Value of the field |
 |     ↳ `fieldValueLabel` | string | String representation of the field value |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Time Entry
 
 Get a single Rocketlane time entry by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `timeEntryId` | number | Yes | ID of the time entry to retrieve |
 | `includeFields` | string | No | Comma-separated extra fields to include in the response \(notes, sourceType, deleted, status, submittedBy, submittedAt, approvedBy, approvedAt, rejectedBy, rejectedAt, costRate, billRate\) |
 | `includeAllFields` | boolean | No | Whether all fields should be returned in the response |
@@ -3051,15 +3147,18 @@ Get a single Rocketlane time entry by ID
 |     ↳ `fieldValue` | json | Value of the field |
 |     ↳ `fieldValueLabel` | string | String representation of the field value |
 
+</ReferenceDetails>
+
 ### Rocketlane List Time Entries
 
 List Rocketlane time entries with optional filters, sorting, and cursor-based pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `dateEq` | string | No | Only entries on this exact date \(YYYY-MM-DD\) |
 | `dateGt` | string | No | Only entries after this date \(YYYY-MM-DD\) |
 | `dateGe` | string | No | Only entries on or after this date \(YYYY-MM-DD\) |
@@ -3170,15 +3269,18 @@ List Rocketlane time entries with optional filters, sorting, and cursor-based pa
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Search Time Entries
 
 Search Rocketlane time entries with filters, sorting, and pagination (deprecated by Rocketlane in favor of listing time entries with filters)
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `dateEq` | string | No | Only entries on this exact date \(YYYY-MM-DD\) |
 | `dateGt` | string | No | Only entries after this date \(YYYY-MM-DD\) |
 | `dateGe` | string | No | Only entries on or after this date \(YYYY-MM-DD\) |
@@ -3279,15 +3381,18 @@ Search Rocketlane time entries with filters, sorting, and pagination (deprecated
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Time Entry
 
 Update a Rocketlane time entry by ID. The activityName, notes, billable, and minutes properties can be updated
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `timeEntryId` | number | Yes | ID of the time entry to update |
 | `date` | string | Yes | Date of the time entry in YYYY-MM-DD format \(mandatory so the total time for the date does not exceed 24 hours\) |
 | `minutes` | number | Yes | Duration of the time entry in minutes \(1-1440\) |
@@ -3371,15 +3476,18 @@ Update a Rocketlane time entry by ID. The activityName, notes, billable, and min
 |     ↳ `fieldValue` | json | Value of the field |
 |     ↳ `fieldValueLabel` | string | String representation of the field value |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Time Entry
 
 Permanently delete a Rocketlane time entry by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `timeEntryId` | number | Yes | ID of the time entry to delete |
 
 #### Output
@@ -3389,15 +3497,18 @@ Permanently delete a Rocketlane time entry by ID
 | `deleted` | boolean | Whether the time entry was deleted |
 | `timeEntryId` | number | ID of the deleted time entry |
 
+</ReferenceDetails>
+
 ### Rocketlane List Time Entry Categories
 
 List the time entry categories configured in Rocketlane
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `pageSize` | number | No | Maximum number of categories per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous response for fetching the next page |
 
@@ -3414,15 +3525,18 @@ List the time entry categories configured in Rocketlane
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Create Time-Off
 
 Create a time-off for a team member in Rocketlane. Holidays and weekends within the date range are automatically excluded from the duration.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `userId` | number | No | User ID of the team member taking the time-off \(provide this or the user email\) |
 | `userEmail` | string | No | Email of the team member taking the time-off \(provide this or the user ID\) |
 | `startDate` | string | Yes | Time-off start date in YYYY-MM-DD format |
@@ -3466,15 +3580,18 @@ Create a time-off for a team member in Rocketlane. Holidays and weekends within 
 |     ↳ `lastName` | string | Last name of the user |
 |     ↳ `emailId` | string | Email address of the user |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Time-Off
 
 Retrieve a Rocketlane time-off by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `timeOffId` | number | Yes | Unique identifier of the time-off |
 | `includeFields` | array | No | Optional fields to include in the response: note, notifyUsers |
 | `includeAllFields` | boolean | No | Return all fields in the response |
@@ -3509,15 +3626,18 @@ Retrieve a Rocketlane time-off by its ID
 |     ↳ `lastName` | string | Last name of the user |
 |     ↳ `emailId` | string | Email address of the user |
 
+</ReferenceDetails>
+
 ### Rocketlane List Time-Offs
 
 List time-offs in Rocketlane with optional date, type, and user filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `pageSize` | number | No | Maximum number of time-offs per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous response \(valid for 15 minutes\) |
 | `includeFields` | array | No | Optional fields to include in the response: note, notifyUsers |
@@ -3580,15 +3700,18 @@ List time-offs in Rocketlane with optional date, type, and user filters, sorting
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Time-Off
 
 Permanently delete a Rocketlane time-off by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `timeOffId` | number | Yes | Unique identifier of the time-off to delete |
 
 #### Output
@@ -3598,15 +3721,18 @@ Permanently delete a Rocketlane time-off by its ID
 | `deleted` | boolean | Whether the time-off was deleted |
 | `timeOffId` | number | ID of the deleted time-off |
 
+</ReferenceDetails>
+
 ### Rocketlane Get User
 
 Retrieve a Rocketlane user by their ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `userId` | number | Yes | ID of the user to retrieve |
 | `includeFields` | string | No | Comma-separated extra fields to include: role, company, permission, holidayCalendar, capacityInMinutes, profilePictureUrl |
 | `includeAllFields` | boolean | No | Whether to include all fields in the response |
@@ -3654,15 +3780,18 @@ Retrieve a Rocketlane user by their ID
 |     ↳ `lastName` | string | Last name of the user |
 |     ↳ `emailId` | string | Email address of the user |
 
+</ReferenceDetails>
+
 ### Rocketlane List Users
 
 List users in your Rocketlane account, with optional filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `pageSize` | number | No | Maximum number of users per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous request \(valid for 15 minutes\) |
 | `includeFields` | string | No | Comma-separated extra fields to include: role, company, permission, holidayCalendar, capacityInMinutes, profilePictureUrl |
@@ -3754,15 +3883,18 @@ List users in your Rocketlane account, with optional filters, sorting, and pagin
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Create Space
 
 Create a new space in a Rocketlane project
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | ID of the project the space belongs to |
 | `spaceName` | string | Yes | Name of the space |
 | `private` | boolean | No | Whether the space is private or shared \(defaults to false\) |
@@ -3791,15 +3923,18 @@ Create a new space in a Rocketlane project
 |     ↳ `emailId` | string | Email address of the user |
 |   ↳ `private` | boolean | Whether the space is private or shared |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Space
 
 Retrieve a Rocketlane space by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `spaceId` | number | Yes | ID of the space to retrieve |
 
 #### Output
@@ -3826,15 +3961,18 @@ Retrieve a Rocketlane space by its ID
 |     ↳ `emailId` | string | Email address of the user |
 |   ↳ `private` | boolean | Whether the space is private or shared |
 
+</ReferenceDetails>
+
 ### Rocketlane List Spaces
 
 List spaces in a Rocketlane project, with optional filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | ID of the project whose spaces to list |
 | `pageSize` | number | No | Maximum number of spaces per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous request \(valid for 15 minutes\) |
@@ -3884,15 +4022,18 @@ List spaces in a Rocketlane project, with optional filters, sorting, and paginat
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Space
 
 Update a Rocketlane space by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `spaceId` | number | Yes | ID of the space to update |
 | `spaceName` | string | No | New name of the space |
 
@@ -3920,15 +4061,18 @@ Update a Rocketlane space by its ID
 |     ↳ `emailId` | string | Email address of the user |
 |   ↳ `private` | boolean | Whether the space is private or shared |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Space
 
 Permanently delete a Rocketlane space by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `spaceId` | number | Yes | ID of the space to delete |
 
 #### Output
@@ -3938,15 +4082,18 @@ Permanently delete a Rocketlane space by its ID
 | `deleted` | boolean | Whether the space was deleted |
 | `spaceId` | number | ID of the deleted space |
 
+</ReferenceDetails>
+
 ### Rocketlane Create Space Document
 
 Create a new space document in a Rocketlane space
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `spaceId` | number | Yes | ID of the space the document belongs to |
 | `spaceDocumentType` | string | Yes | Type of the space document: ROCKETLANE_DOCUMENT or EMBEDDED_DOCUMENT |
 | `spaceDocumentName` | string | No | Name of the space document \(defaults to Untitled\) |
@@ -3982,15 +4129,18 @@ Create a new space document in a Rocketlane space
 |     ↳ `emailId` | string | Email address of the user |
 |   ↳ `private` | boolean | Whether the space document is private or shared |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Space Document
 
 Retrieve a Rocketlane space document by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `spaceDocumentId` | number | Yes | ID of the space document to retrieve |
 
 #### Output
@@ -4022,15 +4172,18 @@ Retrieve a Rocketlane space document by its ID
 |     ↳ `emailId` | string | Email address of the user |
 |   ↳ `private` | boolean | Whether the space document is private or shared |
 
+</ReferenceDetails>
+
 ### Rocketlane List Space Documents
 
 List space documents in a Rocketlane project, with optional filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `projectId` | number | Yes | ID of the project whose space documents to list |
 | `pageSize` | number | No | Maximum number of space documents per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous request \(valid for 15 minutes\) |
@@ -4086,15 +4239,18 @@ List space documents in a Rocketlane project, with optional filters, sorting, an
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Update Space Document
 
 Update a Rocketlane space document by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `spaceDocumentId` | number | Yes | ID of the space document to update |
 | `spaceDocumentName` | string | No | New name of the space document |
 | `url` | string | No | New URL to embed in the space document \(for embedded documents\) |
@@ -4128,15 +4284,18 @@ Update a Rocketlane space document by its ID
 |     ↳ `emailId` | string | Email address of the user |
 |   ↳ `private` | boolean | Whether the space document is private or shared |
 
+</ReferenceDetails>
+
 ### Rocketlane Delete Space Document
 
 Permanently delete a Rocketlane space document by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `spaceDocumentId` | number | Yes | ID of the space document to delete |
 
 #### Output
@@ -4146,15 +4305,18 @@ Permanently delete a Rocketlane space document by its ID
 | `deleted` | boolean | Whether the space document was deleted |
 | `spaceDocumentId` | number | ID of the deleted space document |
 
+</ReferenceDetails>
+
 ### Rocketlane List Resource Allocations
 
 List resource allocations in Rocketlane within a date range, with optional member, project, and placeholder filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `startDate` | string | Yes | Return allocations that start on or after this date \(YYYY-MM-DD\) |
 | `endDate` | string | Yes | Return allocations that end on or before this date \(YYYY-MM-DD\) |
 | `pageSize` | number | No | Maximum number of allocations per page \(defaults to 100\) |
@@ -4229,15 +4391,18 @@ List resource allocations in Rocketlane within a date range, with optional membe
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Invoice
 
 Retrieve a Rocketlane invoice by its ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `invoiceId` | number | Yes | Unique identifier of the invoice |
 | `includeFields` | array | No | Optional fields to include in the response: notes, attachments |
 | `includeAllFields` | boolean | No | Return all fields in the response |
@@ -4292,15 +4457,18 @@ Retrieve a Rocketlane invoice by its ID
 |     ↳ `thumbLocation` | string | Thumbnail URL of the attachment |
 |     ↳ `visibility` | boolean | Visibility of the attachment |
 
+</ReferenceDetails>
+
 ### Rocketlane List Invoices
 
 Search invoices in Rocketlane with date, amount, company, invoice-number, and status filters, sorting, and pagination
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `pageSize` | number | No | Maximum number of invoices per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous response \(valid for 15 minutes\) |
 | `includeFields` | array | No | Optional fields to include in the response: notes, attachments |
@@ -4408,15 +4576,18 @@ Search invoices in Rocketlane with date, amount, company, invoice-number, and st
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Invoice Line Items
 
 List line items of a Rocketlane invoice
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `invoiceId` | number | Yes | Unique identifier of the invoice |
 | `pageSize` | number | No | Maximum number of line items per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous response \(valid for 15 minutes\) |
@@ -4450,15 +4621,18 @@ List line items of a Rocketlane invoice
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
 
+</ReferenceDetails>
+
 ### Rocketlane Get Invoice Payments
 
 List payments recorded against a Rocketlane invoice
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rocketlane API key |
 | `invoiceId` | number | Yes | Unique identifier of the invoice |
 | `pageSize` | number | No | Maximum number of payments per page \(defaults to 100\) |
 | `pageToken` | string | No | Page token from a previous response \(valid for 15 minutes\) |
@@ -4479,5 +4653,7 @@ List payments recorded against a Rocketlane invoice
 |   ↳ `hasMore` | boolean | Whether more results are available |
 |   ↳ `totalRecordCount` | number | Total number of records matching the request |
 |   ↳ `nextPageToken` | string | Token for fetching the next page \(valid for 15 minutes\) |
+
+</ReferenceDetails>
 
 

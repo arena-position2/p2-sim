@@ -1,4 +1,7 @@
-import type { WorkflowExecutionDelegatedPrincipal } from '@sim/auth/principal'
+import {
+  resolvePrincipalExecutionActorUserId,
+  type WorkflowExecutionDelegatedPrincipal,
+} from '@sim/auth/principal'
 import type { z } from 'zod'
 import type {
   createChunkBodySchema,
@@ -13,7 +16,7 @@ import {
 } from '@/lib/api/contracts/knowledge/documents'
 import type { KnowledgeSearchBody } from '@/lib/api/contracts/knowledge/search'
 import { AuthType } from '@/lib/auth/hybrid'
-import { resolveBillingAttribution } from '@/lib/billing/core/billing-attribution'
+import { resolveBillingAttribution } from '@/lib/billing/core/attribution'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import {
   internalKnowledgeActorUserId,
@@ -79,13 +82,22 @@ function throwIfAborted(context: KnowledgeOperationContext): void {
 }
 
 /**
+ * The payer for a knowledge tool. A deployment with no Sim subject bills its
+ * compatibility actor, the execution user bound for that purpose, and still
+ * searches as the workspace. A subject, when there is one, remains the payer.
+ */
+function billingActorUserId(principal: WorkflowExecutionDelegatedPrincipal): string {
+  return resolvePrincipalExecutionActorUserId(principal) ?? internalKnowledgeActorUserId(principal)
+}
+
+/**
  * Bills the knowledge-base workspace, not the workflow workspace. The block
  * selector lists every KB the actor can reach; asserting the run workspace
  * made those selections look missing at execute time.
  */
 function billingAttribution(context: KnowledgeOperationContext, workspaceId: string) {
   return resolveBillingAttribution({
-    actorUserId: internalKnowledgeActorUserId(context.principal),
+    actorUserId: billingActorUserId(context.principal),
     workspaceId,
   })
 }

@@ -1,44 +1,54 @@
 ---
 title: Microsoft Intune
 description: Manage devices, application inventory, and compliance with Microsoft Intune
+integration:
+  type: "intune"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="intune"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[Microsoft Intune](https://www.microsoft.com/en-us/security/business/microsoft-intune) helps organizations manage devices, applications, and compliance policies.
+Use [Microsoft Intune](https://www.microsoft.com/en-us/security/business/microsoft-intune) to inspect managed devices, detected applications, compliance policy statuses, and device configuration metadata. Request device sync, restart, remote lock, or retirement; restart, lock, and retirement require explicit confirmation.
 
-With the Microsoft Intune block, you can:
+Connect a Microsoft work or school account with an appropriate Intune role. The tenant needs an active Intune license and administrator consent for the delegated permissions below. To connect through OAuth, self-hosted deployments require `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and the matching `/api/auth/oauth2/callback/microsoft-intune` callback.
 
-- **Review device inventory**: Read managed devices, their owners, operating systems, and compliance states.
-- **Inspect installed apps**: List detected applications and the devices where they were found.
-- **Review policies**: Read compliance and configuration metadata, and inspect compliance policy device statuses.
-- **Request device actions**: Sync, restart, remotely lock, or retire a selected device. Restart, lock, and retirement require explicit confirmation.
+To run as an app registration instead of a signed-in administrator, use a [Microsoft app credential](/integrations/microsoft-app-credentials) with the matching application permissions; every operation supports them.
 
-Connect a Microsoft work or school account with an appropriate Intune role. The tenant needs an active Intune license and administrator consent for the delegated permissions below. Self-hosted deployments use `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` with a matching callback at `/api/auth/oauth2/callback/microsoft-intune`.
-
-List operations return one page at a time. Pass `nextLink` to the same operation and resource to continue. Policy and configuration outputs contain common metadata; platform-specific settings are excluded. An accepted device action means Intune received the request, not that the device completed it.
-
-In Sim, the Microsoft Intune block lets your agents prepare compliance reports, review software inventory, and coordinate approved help desk actions.
+List operations return one page. Pass `nextLink` to the same operation and resource to continue. Policy and configuration outputs contain common metadata and exclude platform-specific settings. An accepted device action confirms that Intune received the request; it does not confirm completion on the device.
 {/* MANUAL-CONTENT-END */}
 
+## OAuth scopes [#oauth-scopes]
 
-## Usage Instructions
+Sim requests these scopes when someone connects a Microsoft Intune account. For a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations and OAuth](/platform/self-hosting/integrations-oauth) for setup.
 
-Read managed device and detected application inventories, inspect compliance policy status and device configuration metadata, and request device sync, restart, remote lock, or retirement. Uses Microsoft Graph v1.0 with a work or school account and an active Intune tenant license. Remote actions depend on device platform and the connected administrator’s Intune permissions.
+| Setting | Value |
+| ------- | ----- |
+| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/microsoft-intune` |
+| Environment variables | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` |
 
+| Scope | Description |
+| ----- | ----------- |
+| `openid` | Standard authentication |
+| `profile` | Access profile information |
+| `email` | Access email address |
+| `DeviceManagementManagedDevices.Read.All` | View Intune managed devices and detected apps |
+| `DeviceManagementConfiguration.Read.All` | View Intune compliance policies, device configurations, and their device statuses |
+| `DeviceManagementManagedDevices.PrivilegedOperations.All` | Perform remote Intune device actions, including syncing, rebooting, locking, and retiring devices |
+| `offline_access` | Access account when not using the application |
 
+## Use the block [#usage-instructions]
+
+Read managed device and detected application inventories, inspect compliance policy status and device configuration metadata, and request device sync, restart, remote lock, or retirement. Uses Microsoft Graph v1.0 with a work or school account, or a Microsoft app credential with application permissions, and an active Intune tenant license. Remote actions depend on device platform and on the connected administrator’s Intune permissions or the app’s application permissions.
 
 ## Actions
 
 ### Microsoft Intune List Devices
 
 Read one page of devices from Microsoft Intune
+
+<ReferenceDetails>
 
 #### Input
 
@@ -57,7 +67,7 @@ Read one page of devices from Microsoft Intune
 |   ↳ `id` | string | Intune managed device ID |
 |   ↳ `deviceName` | string | Device name |
 |   ↳ `managedDeviceOwnerType` | string | Ownership: company, personal, or unknown |
-|   ↳ `managementState` | string | Current device management state |
+|   ↳ `managementState` | string | Device management state; not part of the Graph v1.0 managedDevice resource, so usually null |
 |   ↳ `enrolledDateTime` | string | Enrollment time |
 |   ↳ `lastSyncDateTime` | string | Last check-in time |
 |   ↳ `operatingSystem` | string | Operating system |
@@ -74,10 +84,41 @@ Read one page of devices from Microsoft Intune
 |   ↳ `model` | string | Device model |
 |   ↳ `totalStorageSpaceInBytes` | number | Total storage capacity in bytes |
 |   ↳ `freeStorageSpaceInBytes` | number | Available storage in bytes |
+|   ↳ `managedDeviceName` | string | Intune-generated or administrator-assigned device name |
+|   ↳ `managementAgent` | string | Management channel, such as mdm, eas, easMdm, or configurationManagerClient |
+|   ↳ `deviceEnrollmentType` | string | Enrollment type, such as userEnrollment or windowsAzureADJoin |
+|   ↳ `enrollmentProfileName` | string | Assigned enrollment profile name; empty when none was assigned |
+|   ↳ `deviceRegistrationState` | string | Registration state, such as registered, notRegistered, or revoked |
+|   ↳ `deviceCategoryDisplayName` | string | Device category display name |
+|   ↳ `jailBroken` | string | Whether the device is jailbroken or rooted, as reported by Intune |
+|   ↳ `isSupervised` | boolean | Device supervised status |
+|   ↳ `azureADRegistered` | boolean | Whether the device is Microsoft Entra registered |
+|   ↳ `complianceGracePeriodExpirationDateTime` | string | When the device compliance grace period expires |
+|   ↳ `managementCertificateExpirationDate` | string | Device management certificate expiration date |
+|   ↳ `partnerReportedThreatState` | string | Mobile Threat Defense partner threat state, such as secured or highSeverity |
+|   ↳ `exchangeAccessState` | string | Exchange access state: none, unknown, allowed, blocked, or quarantined |
+|   ↳ `exchangeAccessStateReason` | string | Reason for the Exchange access state |
+|   ↳ `exchangeLastSuccessfulSyncDateTime` | string | Last time the device contacted Exchange |
+|   ↳ `easActivated` | boolean | Whether Exchange ActiveSync is activated |
+|   ↳ `androidSecurityPatchLevel` | string | Android security patch level |
+|   ↳ `imei` | string | Device IMEI |
+|   ↳ `meid` | string | Device MEID |
+|   ↳ `phoneNumber` | string | Device phone number |
+|   ↳ `subscriberCarrier` | string | Subscriber carrier |
+|   ↳ `wiFiMacAddress` | string | Wi-Fi MAC address |
+|   ↳ `deviceActionResults` | array | Status of remote actions requested on the device, such as rebootNow or retire |
+|     ↳ `actionName` | string | Action name |
+|     ↳ `actionState` | string | Action state, such as pending, done, failed, or notSupported |
+|     ↳ `startDateTime` | string | Action start time |
+|     ↳ `lastUpdatedDateTime` | string | Last action state update time |
+
+</ReferenceDetails>
 
 ### Microsoft Intune Get Device
 
 Read device details from Microsoft Intune
+
+<ReferenceDetails>
 
 #### Input
 
@@ -93,7 +134,7 @@ Read device details from Microsoft Intune
 |   ↳ `id` | string | Intune managed device ID |
 |   ↳ `deviceName` | string | Device name |
 |   ↳ `managedDeviceOwnerType` | string | Ownership: company, personal, or unknown |
-|   ↳ `managementState` | string | Current device management state |
+|   ↳ `managementState` | string | Device management state; not part of the Graph v1.0 managedDevice resource, so usually null |
 |   ↳ `enrolledDateTime` | string | Enrollment time |
 |   ↳ `lastSyncDateTime` | string | Last check-in time |
 |   ↳ `operatingSystem` | string | Operating system |
@@ -110,10 +151,41 @@ Read device details from Microsoft Intune
 |   ↳ `model` | string | Device model |
 |   ↳ `totalStorageSpaceInBytes` | number | Total storage capacity in bytes |
 |   ↳ `freeStorageSpaceInBytes` | number | Available storage in bytes |
+|   ↳ `managedDeviceName` | string | Intune-generated or administrator-assigned device name |
+|   ↳ `managementAgent` | string | Management channel, such as mdm, eas, easMdm, or configurationManagerClient |
+|   ↳ `deviceEnrollmentType` | string | Enrollment type, such as userEnrollment or windowsAzureADJoin |
+|   ↳ `enrollmentProfileName` | string | Assigned enrollment profile name; empty when none was assigned |
+|   ↳ `deviceRegistrationState` | string | Registration state, such as registered, notRegistered, or revoked |
+|   ↳ `deviceCategoryDisplayName` | string | Device category display name |
+|   ↳ `jailBroken` | string | Whether the device is jailbroken or rooted, as reported by Intune |
+|   ↳ `isSupervised` | boolean | Device supervised status |
+|   ↳ `azureADRegistered` | boolean | Whether the device is Microsoft Entra registered |
+|   ↳ `complianceGracePeriodExpirationDateTime` | string | When the device compliance grace period expires |
+|   ↳ `managementCertificateExpirationDate` | string | Device management certificate expiration date |
+|   ↳ `partnerReportedThreatState` | string | Mobile Threat Defense partner threat state, such as secured or highSeverity |
+|   ↳ `exchangeAccessState` | string | Exchange access state: none, unknown, allowed, blocked, or quarantined |
+|   ↳ `exchangeAccessStateReason` | string | Reason for the Exchange access state |
+|   ↳ `exchangeLastSuccessfulSyncDateTime` | string | Last time the device contacted Exchange |
+|   ↳ `easActivated` | boolean | Whether Exchange ActiveSync is activated |
+|   ↳ `androidSecurityPatchLevel` | string | Android security patch level |
+|   ↳ `imei` | string | Device IMEI |
+|   ↳ `meid` | string | Device MEID |
+|   ↳ `phoneNumber` | string | Device phone number |
+|   ↳ `subscriberCarrier` | string | Subscriber carrier |
+|   ↳ `wiFiMacAddress` | string | Wi-Fi MAC address |
+|   ↳ `deviceActionResults` | array | Status of remote actions requested on the device, such as rebootNow or retire |
+|     ↳ `actionName` | string | Action name |
+|     ↳ `actionState` | string | Action state, such as pending, done, failed, or notSupported |
+|     ↳ `startDateTime` | string | Action start time |
+|     ↳ `lastUpdatedDateTime` | string | Last action state update time |
+
+</ReferenceDetails>
 
 ### Microsoft Intune List Detected Apps
 
 Read one page of detected apps from Microsoft Intune
+
+<ReferenceDetails>
 
 #### Input
 
@@ -136,9 +208,13 @@ Read one page of detected apps from Microsoft Intune
 |   ↳ `publisher` | string | Application publisher |
 |   ↳ `platform` | string | Application platform |
 
+</ReferenceDetails>
+
 ### Microsoft Intune Get Detected App
 
 Read detected app details from Microsoft Intune
+
+<ReferenceDetails>
 
 #### Input
 
@@ -159,9 +235,13 @@ Read detected app details from Microsoft Intune
 |   ↳ `publisher` | string | Application publisher |
 |   ↳ `platform` | string | Application platform |
 
+</ReferenceDetails>
+
 ### Microsoft Intune List App Devices
 
 Read one page of managed devices that have a detected application installed
+
+<ReferenceDetails>
 
 #### Input
 
@@ -180,7 +260,7 @@ Read one page of managed devices that have a detected application installed
 |   ↳ `id` | string | Intune managed device ID |
 |   ↳ `deviceName` | string | Device name |
 |   ↳ `managedDeviceOwnerType` | string | Ownership: company, personal, or unknown |
-|   ↳ `managementState` | string | Current device management state |
+|   ↳ `managementState` | string | Device management state; not part of the Graph v1.0 managedDevice resource, so usually null |
 |   ↳ `enrolledDateTime` | string | Enrollment time |
 |   ↳ `lastSyncDateTime` | string | Last check-in time |
 |   ↳ `operatingSystem` | string | Operating system |
@@ -197,10 +277,41 @@ Read one page of managed devices that have a detected application installed
 |   ↳ `model` | string | Device model |
 |   ↳ `totalStorageSpaceInBytes` | number | Total storage capacity in bytes |
 |   ↳ `freeStorageSpaceInBytes` | number | Available storage in bytes |
+|   ↳ `managedDeviceName` | string | Intune-generated or administrator-assigned device name |
+|   ↳ `managementAgent` | string | Management channel, such as mdm, eas, easMdm, or configurationManagerClient |
+|   ↳ `deviceEnrollmentType` | string | Enrollment type, such as userEnrollment or windowsAzureADJoin |
+|   ↳ `enrollmentProfileName` | string | Assigned enrollment profile name; empty when none was assigned |
+|   ↳ `deviceRegistrationState` | string | Registration state, such as registered, notRegistered, or revoked |
+|   ↳ `deviceCategoryDisplayName` | string | Device category display name |
+|   ↳ `jailBroken` | string | Whether the device is jailbroken or rooted, as reported by Intune |
+|   ↳ `isSupervised` | boolean | Device supervised status |
+|   ↳ `azureADRegistered` | boolean | Whether the device is Microsoft Entra registered |
+|   ↳ `complianceGracePeriodExpirationDateTime` | string | When the device compliance grace period expires |
+|   ↳ `managementCertificateExpirationDate` | string | Device management certificate expiration date |
+|   ↳ `partnerReportedThreatState` | string | Mobile Threat Defense partner threat state, such as secured or highSeverity |
+|   ↳ `exchangeAccessState` | string | Exchange access state: none, unknown, allowed, blocked, or quarantined |
+|   ↳ `exchangeAccessStateReason` | string | Reason for the Exchange access state |
+|   ↳ `exchangeLastSuccessfulSyncDateTime` | string | Last time the device contacted Exchange |
+|   ↳ `easActivated` | boolean | Whether Exchange ActiveSync is activated |
+|   ↳ `androidSecurityPatchLevel` | string | Android security patch level |
+|   ↳ `imei` | string | Device IMEI |
+|   ↳ `meid` | string | Device MEID |
+|   ↳ `phoneNumber` | string | Device phone number |
+|   ↳ `subscriberCarrier` | string | Subscriber carrier |
+|   ↳ `wiFiMacAddress` | string | Wi-Fi MAC address |
+|   ↳ `deviceActionResults` | array | Status of remote actions requested on the device, such as rebootNow or retire |
+|     ↳ `actionName` | string | Action name |
+|     ↳ `actionState` | string | Action state, such as pending, done, failed, or notSupported |
+|     ↳ `startDateTime` | string | Action start time |
+|     ↳ `lastUpdatedDateTime` | string | Last action state update time |
+
+</ReferenceDetails>
 
 ### Microsoft Intune List Compliance Policies
 
 Read one page of compliance policies from Microsoft Intune
+
+<ReferenceDetails>
 
 #### Input
 
@@ -221,10 +332,15 @@ Read one page of compliance policies from Microsoft Intune
 |   ↳ `createdDateTime` | string | Creation time |
 |   ↳ `lastModifiedDateTime` | string | Last modification time |
 |   ↳ `version` | number | Policy or configuration version |
+|   ↳ `odataType` | string | Graph @odata.type naming the platform-specific policy type, such as #microsoft.graph.windows10CompliancePolicy |
+
+</ReferenceDetails>
 
 ### Microsoft Intune Get Compliance Policy
 
 Read common metadata for an Intune compliance policy
+
+<ReferenceDetails>
 
 #### Input
 
@@ -243,10 +359,15 @@ Read common metadata for an Intune compliance policy
 |   ↳ `createdDateTime` | string | Creation time |
 |   ↳ `lastModifiedDateTime` | string | Last modification time |
 |   ↳ `version` | number | Policy or configuration version |
+|   ↳ `odataType` | string | Graph @odata.type naming the platform-specific policy type, such as #microsoft.graph.windows10CompliancePolicy |
+
+</ReferenceDetails>
 
 ### Microsoft Intune List Compliance Policy Device Statuses
 
 Read one page of compliance policy device statuses from Microsoft Intune
+
+<ReferenceDetails>
 
 #### Input
 
@@ -271,9 +392,13 @@ Read one page of compliance policy device statuses from Microsoft Intune
 |   ↳ `userPrincipalName` | string | User principal name |
 |   ↳ `complianceGracePeriodExpirationDateTime` | string | Compliance grace period expiration |
 
+</ReferenceDetails>
+
 ### Microsoft Intune List Device Configurations
 
 Read one page of device configurations from Microsoft Intune
+
+<ReferenceDetails>
 
 #### Input
 
@@ -294,10 +419,15 @@ Read one page of device configurations from Microsoft Intune
 |   ↳ `createdDateTime` | string | Creation time |
 |   ↳ `lastModifiedDateTime` | string | Last modification time |
 |   ↳ `version` | number | Policy or configuration version |
+|   ↳ `odataType` | string | Graph @odata.type naming the platform-specific policy type, such as #microsoft.graph.windows10CompliancePolicy |
+
+</ReferenceDetails>
 
 ### Microsoft Intune Get Device Configuration
 
 Read common metadata for an Intune device configuration
+
+<ReferenceDetails>
 
 #### Input
 
@@ -316,11 +446,16 @@ Read common metadata for an Intune device configuration
 |   ↳ `createdDateTime` | string | Creation time |
 |   ↳ `lastModifiedDateTime` | string | Last modification time |
 |   ↳ `version` | number | Policy or configuration version |
+|   ↳ `odataType` | string | Graph @odata.type naming the platform-specific policy type, such as #microsoft.graph.windows10CompliancePolicy |
+
+</ReferenceDetails>
 
 ### Microsoft Intune Sync Device
 
 Request a device check-in to receive pending Intune policies and actions
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
@@ -332,11 +467,15 @@ Request a device check-in to receive pending Intune policies and actions
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `accepted` | boolean | Microsoft Intune accepted the request; device completion is asynchronous |
+
+</ReferenceDetails>
 
 ### Microsoft Intune Reboot Device
 
 Request a device restart after explicit confirmation; may interrupt the signed-in user
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
@@ -349,11 +488,15 @@ Request a device restart after explicit confirmation; may interrupt the signed-i
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `accepted` | boolean | Microsoft Intune accepted the request; device completion is asynchronous |
+
+</ReferenceDetails>
 
 ### Microsoft Intune Remote Lock Device
 
 Request a remote device lock after explicit confirmation on supported platforms
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
@@ -366,11 +509,15 @@ Request a remote device lock after explicit confirmation on supported platforms
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `accepted` | boolean | Microsoft Intune accepted the request; device completion is asynchronous |
+
+</ReferenceDetails>
 
 ### Microsoft Intune Retire Device
 
 Retire a device after explicit confirmation, removing company data and management
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
@@ -384,23 +531,6 @@ Retire a device after explicit confirmation, removing company data and managemen
 | --------- | ---- | ----------- |
 | `accepted` | boolean | Microsoft Intune accepted the request; device completion is asynchronous |
 
-## OAuth Scopes
-
-Sim requests these scopes when someone connects a Microsoft Intune account. On a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations & OAuth](/platform/self-hosting/integrations-oauth) for the full setup.
-
-| Setting | Value |
-| ------- | ----- |
-| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/microsoft-intune` |
-| Environment variables | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` |
-
-| Scope | Description |
-| ----- | ----------- |
-| `openid` | Standard authentication |
-| `profile` | Access profile information |
-| `email` | Access email address |
-| `DeviceManagementManagedDevices.Read.All` | View Intune managed devices and detected apps |
-| `DeviceManagementConfiguration.Read.All` | View Intune compliance policies, device configurations, and their device statuses |
-| `DeviceManagementManagedDevices.PrivilegedOperations.All` | Perform remote Intune device actions, including syncing, rebooting, locking, and retiring devices |
-| `offline_access` | Access account when not using the application |
+</ReferenceDetails>
 
 

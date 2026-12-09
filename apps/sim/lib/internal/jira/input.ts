@@ -26,6 +26,7 @@ export const jiraWriteInputSchema = z.object({
   customFieldValue: z.string().optional(),
   components: z.array(z.string()).optional(),
   fixVersions: z.array(z.string()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
 })
 
 export const jiraUpdateInputSchema = z.object({
@@ -45,6 +46,8 @@ export const jiraUpdateInputSchema = z.object({
   customFieldValue: z.string().optional(),
   notifyUsers: z.boolean().optional(),
   cloudId: z.string().optional(),
+  parent: jiraParentReferenceSchema.optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
 })
 
 export const jiraAddAttachmentInputSchema = z.object({
@@ -58,3 +61,31 @@ export const jiraAddAttachmentInputSchema = z.object({
 export type JiraWriteInput = z.output<typeof jiraWriteInputSchema>
 export type JiraUpdateInput = z.output<typeof jiraUpdateInputSchema>
 export type JiraAddAttachmentInput = z.output<typeof jiraAddAttachmentInputSchema>
+
+export const jiraCreateSprintInputSchema = z
+  .object({
+    accessToken: z.string().min(1),
+    domain: z.string().min(1),
+    originBoardId: z.number().int().positive(),
+    name: z.string().trim().min(1),
+    goal: z.string().optional(),
+    startDate: z.iso.datetime({ offset: true }).optional(),
+    endDate: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine(
+    (input) =>
+      !input.startDate || !input.endDate || Date.parse(input.endDate) > Date.parse(input.startDate),
+    { message: 'End date must be after the start date', path: ['endDate'] }
+  )
+
+export const jiraSprintResponseSchema = z.object({
+  id: z.number().int(),
+  self: z.string(),
+  state: z.string(),
+  name: z.string(),
+  originBoardId: z.number().int(),
+  goal: z.string().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+})
+export type JiraCreateSprintInput = z.output<typeof jiraCreateSprintInputSchema>

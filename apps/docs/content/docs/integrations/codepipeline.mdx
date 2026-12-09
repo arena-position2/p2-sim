@@ -1,25 +1,21 @@
 ---
 title: CodePipeline
 description: Run, monitor, and approve AWS CodePipeline pipelines
+integration:
+  type: "codepipeline_v2"
+  color: "linear-gradient(45deg, #2E27AD 0%, #527FFF 100%)"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="codepipeline"
-  color="linear-gradient(45deg, #2E27AD 0%, #527FFF 100%)"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-Use [AWS CodePipeline](https://aws.amazon.com/codepipeline/) to inspect release pipelines and execution history, start or stop runs, retry stages, and approve or reject manual approval actions. Stage transitions can be disabled or re-enabled to control pipeline flow.
+Use [AWS CodePipeline](https://aws.amazon.com/codepipeline/) to inspect release pipelines and execution history, start or stop runs, retry stages, and approve or reject manual approval actions. Stage transitions can be disabled or re-enabled to control pipeline flow. Connect with a saved [AWS credential](/integrations/aws-credentials).
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate AWS CodePipeline into workflows. Start, stop, and monitor pipeline executions, retry failed stages, and approve or reject manual approval actions. Requires AWS access key and secret access key.
-
-
+Start, stop, and monitor pipeline executions, retry failed stages, and approve or reject manual approval actions.
 
 ## Actions
 
@@ -27,13 +23,13 @@ Integrate AWS CodePipeline into workflows. Start, stop, and monitor pipeline exe
 
 List all CodePipeline pipelines in an AWS account and region
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `maxResults` | number | No | Maximum number of pipelines to return \(1-1000\) |
 | `nextToken` | string | No | Pagination token from a previous call |
 
@@ -50,17 +46,19 @@ List all CodePipeline pipelines in an AWS account and region
 |   ↳ `updated` | number | Epoch ms when the pipeline was last updated |
 | `nextToken` | string | Pagination token for the next page of results |
 
+</ReferenceDetails>
+
 ### CodePipeline Get Pipeline
 
 Get the structure of a CodePipeline pipeline, including its stages, actions, and variables
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `version` | number | No | Pipeline version to retrieve \(defaults to the current version\) |
 
@@ -86,17 +84,19 @@ Get the structure of a CodePipeline pipeline, including its stages, actions, and
 | `created` | number | Epoch ms when the pipeline was created |
 | `updated` | number | Epoch ms when the pipeline was last updated |
 
+</ReferenceDetails>
+
 ### CodePipeline Get Pipeline State
 
 Get the current state of a CodePipeline pipeline, including stage and action status and pending approval tokens
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 
 #### Output
@@ -114,17 +114,19 @@ Get the current state of a CodePipeline pipeline, including stage and action sta
 |   ↳ `inboundTransitionEnabled` | boolean | Whether the inbound transition into the stage is enabled |
 |   ↳ `actionStates` | array | Per-action state with status, summary, error details, and approval token \(for pending manual approvals\) |
 
+</ReferenceDetails>
+
 ### CodePipeline Get Pipeline Execution
 
 Get details of a CodePipeline execution, including status, trigger, source revisions, and resolved variables
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `pipelineExecutionId` | string | Yes | ID of the pipeline execution |
 
@@ -151,17 +153,19 @@ Get details of a CodePipeline execution, including status, trigger, source revis
 |   ↳ `name` | string | Variable name |
 |   ↳ `resolvedValue` | string | Resolved variable value |
 
+</ReferenceDetails>
+
 ### CodePipeline List Pipeline Executions
 
 List recent executions of a CodePipeline pipeline with status and source revisions
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `maxResults` | number | No | Maximum number of executions to return \(1-100, default 100\) |
 | `nextToken` | string | No | Pagination token from a previous call |
@@ -186,17 +190,19 @@ List recent executions of a CodePipeline pipeline with status and source revisio
 |   ↳ `sourceRevisions` | array | Source revisions \(commit IDs, summaries, URLs\) for the execution |
 | `nextToken` | string | Pagination token for the next page of results |
 
+</ReferenceDetails>
+
 ### CodePipeline List Action Executions
 
 List action-level execution history for a CodePipeline pipeline, including per-action status, timing, and error details
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `pipelineExecutionId` | string | No | Only return action executions for this pipeline execution |
 | `maxResults` | number | No | Maximum number of action executions to return \(1-100, default 100\) |
@@ -223,17 +229,19 @@ List action-level execution history for a CodePipeline pipeline, including per-a
 |   ↳ `errorMessage` | string | Error message if the action failed |
 | `nextToken` | string | Pagination token for the next page of results |
 
+</ReferenceDetails>
+
 ### CodePipeline Start Execution
 
 Start a CodePipeline pipeline execution, optionally overriding pipeline variables
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline to start |
 | `clientRequestToken` | string | No | Idempotency token to identify a unique execution request |
 | `variables` | json | No | Pipeline variable overrides as an array of \{ name, value \} objects |
@@ -244,17 +252,19 @@ Start a CodePipeline pipeline execution, optionally overriding pipeline variable
 | --------- | ---- | ----------- |
 | `pipelineExecutionId` | string | ID of the pipeline execution that was started |
 
+</ReferenceDetails>
+
 ### CodePipeline Stop Execution
 
 Stop a CodePipeline pipeline execution, either finishing in-progress actions or abandoning them
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `pipelineExecutionId` | string | Yes | ID of the pipeline execution to stop |
 | `abandon` | boolean | No | Abandon in-progress actions instead of letting them finish \(default false\) |
@@ -266,17 +276,19 @@ Stop a CodePipeline pipeline execution, either finishing in-progress actions or 
 | --------- | ---- | ----------- |
 | `pipelineExecutionId` | string | ID of the pipeline execution that was stopped |
 
+</ReferenceDetails>
+
 ### CodePipeline Retry Stage Execution
 
 Retry the failed actions (or all actions) of a failed CodePipeline stage
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `stageName` | string | Yes | Name of the failed stage to retry |
 | `pipelineExecutionId` | string | Yes | ID of the pipeline execution in the failed stage |
@@ -288,17 +300,19 @@ Retry the failed actions (or all actions) of a failed CodePipeline stage
 | --------- | ---- | ----------- |
 | `pipelineExecutionId` | string | ID of the pipeline execution with the retried stage |
 
+</ReferenceDetails>
+
 ### CodePipeline Put Approval Result
 
 Approve or reject a pending CodePipeline manual approval action. The approval token is available from Get Pipeline State on the pending approval action
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `stageName` | string | Yes | Name of the stage containing the approval action |
 | `actionName` | string | Yes | Name of the manual approval action |
@@ -313,17 +327,19 @@ Approve or reject a pending CodePipeline manual approval action. The approval to
 | `approvedAt` | number | Epoch ms when the approval or rejection was submitted |
 | `status` | string | The submitted approval decision \(Approved or Rejected\) |
 
+</ReferenceDetails>
+
 ### CodePipeline Disable Stage Transition
 
 Prevent artifacts from transitioning into or out of a CodePipeline stage, freezing the pipeline at that point
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `stageName` | string | Yes | Name of the stage to disable the transition for |
 | `transitionType` | string | Yes | Inbound to block artifacts entering the stage, Outbound to block artifacts leaving it |
@@ -337,17 +353,19 @@ Prevent artifacts from transitioning into or out of a CodePipeline stage, freezi
 | `stageName` | string | Stage whose transition was disabled |
 | `transitionType` | string | Transition type that was disabled \(Inbound or Outbound\) |
 
+</ReferenceDetails>
+
 ### CodePipeline Enable Stage Transition
 
 Re-enable artifacts transitioning into or out of a CodePipeline stage after it was disabled
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `awsRegion` | string | Yes | AWS region \(e.g., us-east-1\) |
-| `awsAccessKeyId` | string | Yes | AWS access key ID |
-| `awsSecretAccessKey` | string | Yes | AWS secret access key |
 | `pipelineName` | string | Yes | Name of the pipeline |
 | `stageName` | string | Yes | Name of the stage to enable the transition for |
 | `transitionType` | string | Yes | Inbound to allow artifacts entering the stage, Outbound to allow artifacts leaving it |
@@ -359,5 +377,7 @@ Re-enable artifacts transitioning into or out of a CodePipeline stage after it w
 | `pipelineName` | string | Pipeline name |
 | `stageName` | string | Stage whose transition was enabled |
 | `transitionType` | string | Transition type that was enabled \(Inbound or Outbound\) |
+
+</ReferenceDetails>
 
 

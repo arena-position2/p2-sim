@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/app/api/files/authorization', () => filesAuthorizationMock)
 
-vi.mock('@/lib/uploads/utils/file-utils.server', () => fileUtilsServerMock)
+vi.mock('@/lib/uploads/utils/file.server', () => fileUtilsServerMock)
 
 import { executeSquareCreateCatalogImage } from '@/lib/internal/square/operations'
 
@@ -64,5 +64,27 @@ describe('executeSquareCreateCatalogImage', () => {
       idempotency_key: 'stable-key',
       object_id: 'item-1',
     })
+    expect(formData.get('image_file')).toBeInstanceOf(Blob)
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://connect.squareup.com/v2/catalog/images')
+  })
+
+  it('uploads with a sandbox credential to the Square sandbox', async () => {
+    const response = await executeSquareCreateCatalogImage(
+      {
+        accessToken: 'sandbox-token',
+        environment: 'sandbox',
+        file: FILE,
+        fileName: null,
+        objectId: null,
+        caption: null,
+        idempotencyKey: 'stable-key',
+      },
+      { userId: 'user-1', requestId: 'request-1' }
+    )
+
+    expect(response.status).toBe(200)
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(
+      'https://connect.squareupsandbox.com/v2/catalog/images'
+    )
   })
 })

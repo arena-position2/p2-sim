@@ -44,7 +44,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@sim/audit', () => auditMock)
 vi.mock('@sim/platform-authz/workspace', () => workspaceAuthzMock)
-vi.mock('@/lib/workspaces/application/workspace-context', () => workspaceContextMock)
+vi.mock('@/lib/workspaces/application/context', () => workspaceContextMock)
 vi.mock('@/lib/workflows/application/context', () => workflowContextMock)
 vi.mock('@/lib/chat-deployments/queries', () => ({
   listWorkspaceChatDeployments: vi.fn(),
@@ -307,7 +307,7 @@ describe('/api/v2/workflows/[workflowId]/deployments/chat', () => {
 
       expect(response.status).toBe(400)
       expect((await response.json()).error.message).toBe(
-        'password is required when authType is "password"'
+        'body.password: password is required when authType is "password"'
       )
       expect(mockPerformChatDeploy).not.toHaveBeenCalled()
     })

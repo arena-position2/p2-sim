@@ -1,31 +1,29 @@
 ---
 title: ElevenLabs
 description: Generate and transform audio with ElevenLabs
+integration:
+  type: "elevenlabs_v2"
+  color: "#181C1E"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="elevenlabs"
-  color="#181C1E"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 [ElevenLabs](https://elevenlabs.io/) generates and transforms audio. Use this integration for text-to-speech, sound effects, speech-to-speech, and audio isolation. You can also list voices and models, inspect or change voice settings, and read account information.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate ElevenLabs into the workflow. Convert text to speech, generate sound effects, transform voices, isolate audio, and manage voices, models, and account settings.
-
-
+Convert text to speech, generate sound effects, transform voices, isolate audio, and manage voices, models, and account settings.
 
 ## Actions
 
 ### ElevenLabs TTS
 
 Convert text to speech using ElevenLabs voices
+
+<ReferenceDetails>
 
 #### Input
 
@@ -36,7 +34,6 @@ Convert text to speech using ElevenLabs voices
 | `modelId` | string | No | The ID of the model to use \(e.g., "eleven_multilingual_v2", "eleven_turbo_v2"\). Defaults to eleven_monolingual_v1 |
 | `stability` | number | No | Voice stability setting from 0.0 to 1.0 \(e.g., 0.5 for balanced, 0.75 for more stable\). Higher values produce more consistent output |
 | `similarityBoost` | number | No | Similarity boost setting from 0.0 to 1.0 \(e.g., 0.75 for natural, 1.0 for maximum similarity\). Higher values make the voice more similar to the original |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 
 #### Output
 
@@ -45,15 +42,18 @@ Convert text to speech using ElevenLabs voices
 | `audioUrl` | string | The URL of the generated audio |
 | `audioFile` | file | The generated audio file |
 
+</ReferenceDetails>
+
 ### ElevenLabs Sound Effects
 
 Generate a sound effect from a text prompt using ElevenLabs
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 | `text` | string | Yes | The prompt describing the sound effect \(e.g., "thunder rumbling in the distance"\) |
 | `modelId` | string | No | The model to use \(defaults to eleven_text_to_sound_v2\) |
 | `durationSeconds` | number | No | Length of the sound in seconds \(0.5-30\). Omit to auto-determine |
@@ -67,15 +67,18 @@ Generate a sound effect from a text prompt using ElevenLabs
 | `audioUrl` | string | URL of the generated sound effect |
 | `audioFile` | file | The generated sound effect file |
 
+</ReferenceDetails>
+
 ### ElevenLabs Speech to Speech
 
 Convert audio into a chosen ElevenLabs voice while preserving content and emotion
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 | `voiceId` | string | Yes | The ID of the target voice to convert the audio into |
 | `audioFile` | file | Yes | The source audio file to convert \(e.g., MP3, WAV, M4A\) |
 | `modelId` | string | No | The model to use \(defaults to eleven_english_sts_v2\) |
@@ -88,15 +91,18 @@ Convert audio into a chosen ElevenLabs voice while preserving content and emotio
 | `audioUrl` | string | URL of the converted audio |
 | `audioFile` | file | The converted audio file |
 
+</ReferenceDetails>
+
 ### ElevenLabs Audio Isolation
 
 Remove background noise from an audio file, isolating the speech using ElevenLabs
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 | `audioFile` | file | Yes | The audio file to isolate speech from \(e.g., MP3, WAV, M4A\) |
 
 #### Output
@@ -106,15 +112,18 @@ Remove background noise from an audio file, isolating the speech using ElevenLab
 | `audioUrl` | string | URL of the isolated audio |
 | `audioFile` | file | The isolated audio file |
 
+</ReferenceDetails>
+
 ### ElevenLabs List Voices
 
 List the voices available in your ElevenLabs account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 | `search` | string | No | Search term to filter voices by name, description, labels, or category |
 | `category` | string | No | Filter by category: premade, cloned, generated, or professional |
 | `pageSize` | number | No | Number of voices to return \(1-100, default 10\) |
@@ -136,15 +145,18 @@ List the voices available in your ElevenLabs account
 | `hasMore` | boolean | Whether more voices are available |
 | `nextPageToken` | string | Token to fetch the next page |
 
+</ReferenceDetails>
+
 ### ElevenLabs Get Voice
 
 Get metadata and settings for a specific ElevenLabs voice
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 | `voiceId` | string | Yes | The ID of the voice to retrieve \(e.g., "21m00Tcm4TlvDq8ikWAM"\) |
 
 #### Output
@@ -162,15 +174,18 @@ Get metadata and settings for a specific ElevenLabs voice
 | `highQualityBaseModelIds` | array | Model IDs that support high-quality output for this voice |
 | `isOwner` | boolean | Whether the current user owns this voice |
 
+</ReferenceDetails>
+
 ### ElevenLabs Get Voice Settings
 
 Get the configured settings for a specific ElevenLabs voice
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 | `voiceId` | string | Yes | The ID of the voice whose settings to retrieve |
 
 #### Output
@@ -183,15 +198,18 @@ Get the configured settings for a specific ElevenLabs voice
 | `useSpeakerBoost` | boolean | Whether speaker boost is enabled |
 | `speed` | number | Speech speed \(1.0 = normal\) |
 
+</ReferenceDetails>
+
 ### ElevenLabs Edit Voice Settings
 
 Update the settings for a specific ElevenLabs voice
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 | `voiceId` | string | Yes | The ID of the voice to update |
 | `stability` | number | No | Voice stability from 0.0 to 1.0 \(default 0.5\) |
 | `similarityBoost` | number | No | Similarity boost from 0.0 to 1.0 \(default 0.75\) |
@@ -205,15 +223,18 @@ Update the settings for a specific ElevenLabs voice
 | --------- | ---- | ----------- |
 | `status` | string | Request outcome \("ok" on success\) |
 
+</ReferenceDetails>
+
 ### ElevenLabs List Models
 
 List the models available in ElevenLabs
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 
 #### Output
 
@@ -231,15 +252,18 @@ List the models available in ElevenLabs
 |     ↳ `languageId` | string | Language code |
 |     ↳ `name` | string | Language name |
 
+</ReferenceDetails>
+
 ### ElevenLabs Get User
 
 Get account and subscription information for the ElevenLabs user
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Your ElevenLabs API key |
 
 #### Output
 
@@ -254,5 +278,7 @@ Get account and subscription information for the ElevenLabs user
 |   ↳ `canExtendCharacterLimit` | boolean | Whether the character limit can be extended |
 |   ↳ `status` | string | Subscription status |
 |   ↳ `nextCharacterCountResetUnix` | number | Unix timestamp when the character count resets |
+
+</ReferenceDetails>
 
 

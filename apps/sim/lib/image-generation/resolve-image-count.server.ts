@@ -89,7 +89,7 @@ function impliesSingleCombinedOutput(prompt: string, explicitCount: number): boo
   return true
 }
 
-function extractExplicitOutputCount(prompt: string): number | undefined {
+export function extractExplicitOutputCount(prompt: string): number | undefined {
   const explicitCount = extractExplicitVariationCount(prompt)
   if (explicitCount === undefined) {
     return undefined

@@ -2,6 +2,7 @@ import type {
   JupyterDeleteSessionParams,
   JupyterDeleteSessionResponse,
 } from '@/tools/jupyter/types'
+import { JUPYTER_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { InternalToolConfig } from '@/tools/types'
 
 export const jupyterDeleteSessionTool: InternalToolConfig<
@@ -10,8 +11,9 @@ export const jupyterDeleteSessionTool: InternalToolConfig<
 > = {
   id: 'jupyter_delete_session',
   name: 'Jupyter Delete Session',
-  description: 'Delete a session on a Jupyter server (does not shut down its kernel)',
+  description: 'Delete a session and shut down its associated kernel on a Jupyter server',
   version: '1.0.0',
+  oauth: JUPYTER_CREDENTIAL_OAUTH,
 
   params: {
     serverUrl: {

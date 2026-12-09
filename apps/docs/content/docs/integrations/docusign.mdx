@@ -1,31 +1,47 @@
 ---
 title: DocuSign
 description: Send documents for e-signature via DocuSign
+integration:
+  type: "docusign"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="docusign"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [DocuSign](https://www.docusign.com) to send envelopes for e-signature, create them from templates, inspect recipients and signing status, and download completed documents. Pending envelopes can be voided with a reason.
+
+Connect a DocuSign account through OAuth, or an integration key that acts as one user through [JWT Grant](/integrations/docusign-service-account).
 {/* MANUAL-CONTENT-END */}
 
+Connection guides: [JWT Grant](/integrations/docusign-service-account).
 
-## Usage Instructions
+## OAuth scopes [#oauth-scopes]
+
+Sim requests these scopes when someone connects a DocuSign account. For a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations and OAuth](/platform/self-hosting/integrations-oauth) for setup.
+
+| Setting | Value |
+| ------- | ----- |
+| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/docusign` |
+| Environment variables | `DOCUSIGN_CLIENT_ID`, `DOCUSIGN_CLIENT_SECRET` |
+
+| Scope | Description |
+| ----- | ----------- |
+| `signature` | Send, track, and manage envelopes with the eSignature API |
+| `extended` | Keep access active by extending the refresh token lifetime |
+
+## Use the block [#usage-instructions]
 
 Create and send envelopes for e-signature, use templates, check signing status, download signed documents, and manage recipients with DocuSign.
-
-
 
 ## Actions
 
 ### Send DocuSign Envelope
 
 Create and send a DocuSign envelope with a document for e-signature
+
+<ReferenceDetails>
 
 #### Input
 
@@ -37,7 +53,7 @@ Create and send a DocuSign envelope with a document for e-signature
 | `signerName` | string | Yes | Full name of the signer |
 | `ccEmail` | string | No | Email address of carbon copy recipient |
 | `ccName` | string | No | Full name of carbon copy recipient |
-| `file` | file | No | Document file to send for signature |
+| `file` | file | No | Document file to send for signature. Text "/sig1/" and "/date1/" in the document anchor the signature and date fields; without them the signer places fields freely, unless the DocuSign account disables freeform signing |
 | `status` | string | No | Envelope status: "sent" to send immediately, "created" for draft \(default: "sent"\) |
 
 #### Output
@@ -49,9 +65,13 @@ Create and send a DocuSign envelope with a document for e-signature
 | `statusDateTime` | string | Status change datetime |
 | `uri` | string | Envelope URI |
 
+</ReferenceDetails>
+
 ### Send from DocuSign Template
 
 Create and send a DocuSign envelope using a pre-built template
+
+<ReferenceDetails>
 
 #### Input
 
@@ -72,9 +92,13 @@ Create and send a DocuSign envelope using a pre-built template
 | `statusDateTime` | string | Status change datetime |
 | `uri` | string | Envelope URI |
 
+</ReferenceDetails>
+
 ### Get DocuSign Envelope
 
 Get the details and status of a DocuSign envelope
+
+<ReferenceDetails>
 
 #### Input
 
@@ -97,9 +121,13 @@ Get the details and status of a DocuSign envelope
 | `signerCount` | number | Number of signers |
 | `documentCount` | number | Number of documents |
 
+</ReferenceDetails>
+
 ### List DocuSign Envelopes
 
 List envelopes from your DocuSign account with optional filters
+
+<ReferenceDetails>
 
 #### Input
 
@@ -109,7 +137,8 @@ List envelopes from your DocuSign account with optional filters
 | `toDate` | string | No | End date filter \(ISO 8601\) |
 | `envelopeStatus` | string | No | Filter by status: created, sent, delivered, completed, declined, voided |
 | `searchText` | string | No | Search text to filter envelopes |
-| `count` | string | No | Maximum number of envelopes to return \(default: 25\) |
+| `count` | string | No | Maximum number of envelopes to return \(max 1000\) |
+| `startPosition` | string | No | Zero-based index of the first result to return, for paging through envelopes \(default: 0\) |
 
 #### Output
 
@@ -125,10 +154,17 @@ List envelopes from your DocuSign account with optional filters
 |   ↳ `statusChangedDateTime` | string | ISO 8601 datetime of last status change |
 | `totalSetSize` | number | Total number of matching envelopes |
 | `resultSetSize` | number | Number of envelopes returned in this response |
+| `startPosition` | number | Zero-based index of the first result in this page |
+| `endPosition` | number | Zero-based index of the last result in this page |
+| `nextUri` | string | URI of the next page of results; null on the last page |
+
+</ReferenceDetails>
 
 ### Void DocuSign Envelope
 
 Void (cancel) a sent DocuSign envelope that has not yet been completed
+
+<ReferenceDetails>
 
 #### Input
 
@@ -144,9 +180,13 @@ Void (cancel) a sent DocuSign envelope that has not yet been completed
 | `envelopeId` | string | Voided envelope ID |
 | `status` | string | Envelope status \(voided\) |
 
+</ReferenceDetails>
+
 ### Download DocuSign Document
 
 Download a signed document from a completed DocuSign envelope
+
+<ReferenceDetails>
 
 #### Input
 
@@ -164,16 +204,21 @@ Download a signed document from a completed DocuSign envelope
 | `mimeType` | string | MIME type of the document |
 | `fileName` | string | Original file name |
 
+</ReferenceDetails>
+
 ### List DocuSign Templates
 
 List available templates in your DocuSign account
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `searchText` | string | No | Search text to filter templates by name |
-| `count` | string | No | Maximum number of templates to return |
+| `count` | string | No | Maximum number of templates to return \(DocuSign returns up to 2000 when omitted\) |
+| `startPosition` | string | No | Zero-based index of the first result to return, for paging through templates \(default: 0\) |
 
 #### Output
 
@@ -188,10 +233,17 @@ List available templates in your DocuSign account
 |   ↳ `lastModified` | string | ISO 8601 last modified date |
 | `totalSetSize` | number | Total number of matching templates |
 | `resultSetSize` | number | Number of templates returned in this response |
+| `startPosition` | number | Zero-based index of the first result in this page |
+| `endPosition` | number | Zero-based index of the last result in this page |
+| `nextUri` | string | URI of the next page of results; null on the last page |
+
+</ReferenceDetails>
 
 ### List DocuSign Recipients
 
 Get the recipient status details for a DocuSign envelope
+
+<ReferenceDetails>
 
 #### Input
 
@@ -216,18 +268,6 @@ Get the recipient status details for a DocuSign envelope
 |   ↳ `email` | string | Recipient email |
 |   ↳ `status` | string | Recipient status |
 
-## OAuth Scopes
-
-Sim requests these scopes when someone connects a DocuSign account. On a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations & OAuth](/platform/self-hosting/integrations-oauth) for the full setup.
-
-| Setting | Value |
-| ------- | ----- |
-| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/docusign` |
-| Environment variables | `DOCUSIGN_CLIENT_ID`, `DOCUSIGN_CLIENT_SECRET` |
-
-| Scope | Description |
-| ----- | ----------- |
-| `signature` | Send, track, and manage envelopes with the eSignature API |
-| `extended` | Keep access active by extending the refresh token lifetime |
+</ReferenceDetails>
 
 

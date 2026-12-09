@@ -31,12 +31,12 @@ import { TriangleAlert } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { GeneratedPasswordInput } from '@/components/ui'
-import { useSession } from '@/lib/auth/auth-client'
+import { useSession } from '@/lib/auth/client'
 import { buildChatDeploymentUrl } from '@/lib/chat-deployments/urls'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { validateAllowlistEntry } from '@/lib/messaging/email/validation'
-import { isGenericAgentsWorkspace } from '@/lib/workspaces/is-generic-agents-workspace'
 import { formatInternalOutputSelector } from '@/lib/workflows/streaming/output-selector'
+import { isGenericAgentsWorkspace } from '@/lib/workspaces/is-generic-agents-workspace'
 import { OutputSelect } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/chat/components/output-select/output-select'
 import {
   type AuthType,
@@ -345,9 +345,7 @@ export function ChatDeploy({
       const specificUsersRaw = Array.isArray(existingChat.specificUsers)
         ? existingChat.specificUsers
         : []
-      const uniqueSpecificUsers = dedupeStrings(
-        specificUsersRaw.map((e) => e.toLowerCase().trim())
-      )
+      const uniqueSpecificUsers = dedupeStrings(specificUsersRaw.map((e) => e.toLowerCase().trim()))
       setFormData({
         identifier: existingChat.identifier || workflowId || '',
         title: existingChat.title || '',
@@ -730,7 +728,9 @@ export function ChatDeploy({
             onPasswordChange={(password) => updateField('password', password)}
             onEmailsChange={(emails) => updateField('emails', emails)}
             onSpecificUsersChange={(specificUsers) => updateField('specificUsers', specificUsers)}
-            onShowToAllUsersChange={(showToAllUsers) => updateField('showToAllUsers', showToAllUsers)}
+            onShowToAllUsersChange={(showToAllUsers) =>
+              updateField('showToAllUsers', showToAllUsers)
+            }
             onPrivateModeChange={(privateMode) => updateField('private', privateMode)}
             disabled={chatSubmitting}
             hasExistingPassword={existingPassword}
@@ -977,13 +977,7 @@ function AuthSelector({
     if (authType !== 'public') {
       onAuthTypeChange('public')
     }
-  }, [
-    showAudienceVisibilityControls,
-    showToAllUsers,
-    privateMode,
-    authType,
-    onAuthTypeChange,
-  ])
+  }, [showAudienceVisibilityControls, showToAllUsers, privateMode, authType, onAuthTypeChange])
 
   /**
    * Arena: keep emails + specificUsers drafts across audience/visibility switches.

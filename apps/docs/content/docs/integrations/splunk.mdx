@@ -1,35 +1,25 @@
 ---
 title: Splunk
 description: Run SPL searches and manage saved searches and alerts in Splunk
+integration:
+  type: "splunk_v2"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="splunk"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[Splunk](https://www.splunk.com/) indexes machine data — logs, metrics, and events — and makes it searchable with SPL, its search processing language. Teams use it for operational monitoring, incident investigation, and security analytics, with saved searches and alerts watching for conditions on a schedule.
+Use [Splunk](https://www.splunk.com/) with an authentication token or a username and password to search logs, metrics, and events in Splunk Enterprise or Splunk Cloud. **Run Search** returns a synchronous result; for longer searches, create a job, inspect its status, page through its results, and cancel it when needed.
 
-With the Splunk integration in Sim, you can:
+Saved-search actions list, read, and dispatch existing searches. Alert actions inspect fired alerts and their instances. Index and app lookups help identify the data and configuration available to the credential.
 
-- **Run searches**: Execute an SPL search synchronously and get its results in a single call
-- **Run long searches as jobs**: Create a search job, check its status, page through its results, and cancel it
-- **Use saved searches**: List and get saved searches, and dispatch one on demand
-- **Inspect alerts**: List fired alerts and get the fired instances of a specific alert
-- **Explore the instance**: List indexes and installed apps
-
-In Sim, the Splunk integration enables your agents to investigate and act on operational data. An agent can run a search when an incident opens, dispatch a saved search to reproduce a known query, page through a large job's results, and read fired alerts to decide what to escalate. It works against both Splunk Enterprise and Splunk Cloud, authenticating with a bearer token.
+Connect Splunk once as a Splunk credential, and enter the management URL with its port, such as `https://splunk.example.com:8089`. To sign in with a token, create an authentication token in Splunk Web under **Settings > Tokens** (token authentication must be turned on) and leave the username blank. Token authentication is off by default on Splunk Enterprise, so you can instead enter a username and its password, which Sim sends with HTTP Basic authentication. Sim checks either sign-in by reading the user it authenticates as. The management URL must be reachable from Sim over https with a certificate from a public certificate authority; Sim never skips certificate verification, so a management port serving Splunk's default self-signed certificate cannot be saved. Workflows built with the earlier Splunk block keep the URL, token, or username and password they entered in the block.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Splunk Enterprise or Splunk Cloud into workflows. Run SPL searches synchronously or as asynchronous jobs, fetch results, dispatch saved searches, and inspect fired alerts and indexes.
-
-
+Run SPL searches synchronously or as asynchronous jobs, fetch results, dispatch saved searches, and inspect fired alerts and indexes.
 
 ## Actions
 
@@ -37,14 +27,12 @@ Integrate Splunk Enterprise or Splunk Cloud into workflows. Run SPL searches syn
 
 Run an SPL search synchronously and return its results in a single call (oneshot mode). A oneshot search buffers the whole result set in one response with no paging, so use it for short searches; for anything large use Create Search Job with Get Search Results, which defaults to 100 rows and pages with offset.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `search` | string | Yes | SPL search string \(e.g. index=main error \| stats count by host\). The leading "search" command is added automatically when omitted. |
@@ -66,18 +54,18 @@ Run an SPL search synchronously and return its results in a single call (oneshot
 |   ↳ `type` | string | Message severity |
 |   ↳ `text` | string | Message text |
 
+</ReferenceDetails>
+
 ### Splunk Create Search Job
 
 Start a Splunk search job and return its search ID (sid). The search runs asynchronously — poll its status and fetch results separately.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `search` | string | Yes | SPL search string \(e.g. index=main sourcetype=access_combined \| timechart count\). The leading "search" command is added automatically when omitted. |
@@ -99,18 +87,18 @@ Start a Splunk search job and return its search ID (sid). The search runs asynch
 | --------- | ---- | ----------- |
 | `sid` | string | Search ID of the created job, used to poll status and fetch results |
 
+</ReferenceDetails>
+
 ### Splunk Get Search Job
 
 Get the status and progress of a Splunk search job by search ID, including dispatch state, completion progress, and event/result counts.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `sid` | string | Yes | Search ID of the job to inspect \(e.g. 1457683115.100\) |
@@ -145,18 +133,18 @@ Get the status and progress of a Splunk search job by search ID, including dispa
 | `searchLatestTime` | number | Latest time as specified in the search command itself, as an epoch timestamp. Unlike latestTime, which the job entry renders as an ISO string, this pair is documented as bare numbers. |
 | `messages` | json | Errors and debug messages recorded for the job |
 
+</ReferenceDetails>
+
 ### Splunk Get Search Results
 
 Fetch the transformed results of a completed Splunk search job by search ID, with pagination.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `sid` | string | Yes | Search ID of the job whose results to fetch \(e.g. 1457683115.100\) |
@@ -177,18 +165,18 @@ Fetch the transformed results of a completed Splunk search job by search ID, wit
 |   ↳ `type` | string | Message severity |
 |   ↳ `text` | string | Message text |
 
+</ReferenceDetails>
+
 ### Splunk Cancel Search Job
 
 Cancel a running Splunk search job and delete its result cache.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `sid` | string | Yes | Search ID of the job to cancel \(e.g. 1457683115.100\) |
@@ -202,18 +190,18 @@ Cancel a running Splunk search job and delete its result cache.
 |   ↳ `type` | string | Message severity \(INFO, WARN, ERROR, DEBUG\) |
 |   ↳ `text` | string | Message text |
 
+</ReferenceDetails>
+
 ### Splunk List Saved Searches
 
 List saved searches and reports configured in Splunk, including their SPL, schedule, and alert configuration.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `search` | string | No | Filter saved searches. A bare term matches as a substring across fields \(e.g. Errors\); field_name=field_value matches one field \(e.g. is_scheduled=1\). |
@@ -243,18 +231,18 @@ List saved searches and reports configured in Splunk, including their SPL, sched
 | `total` | number | Total number of entries matching the request, from the response paging envelope. Compare with offset to decide whether another page remains. |
 | `offset` | number | Offset of the first entry in this page, echoed from the response paging envelope |
 
+</ReferenceDetails>
+
 ### Splunk Get Saved Search
 
 Get the configuration of a single Splunk saved search by name, including its SPL, schedule, and alert settings.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `name` | string | Yes | Name of the saved search \(e.g. Errors in the last 24 hours\) |
@@ -279,18 +267,18 @@ Get the configuration of a single Splunk saved search by name, including its SPL
 | `dispatchEarliestTime` | string | Earliest time bound used when the search is dispatched |
 | `dispatchLatestTime` | string | Latest time bound used when the search is dispatched |
 
+</ReferenceDetails>
+
 ### Splunk Dispatch Saved Search
 
 Run a Splunk saved search immediately and return the search ID (sid) of the dispatched job.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `name` | string | Yes | Name of the saved search to run \(e.g. Errors in the last 24 hours\) |
@@ -308,18 +296,18 @@ Run a Splunk saved search immediately and return the search ID (sid) of the disp
 | --------- | ---- | ----------- |
 | `sid` | string | Search ID of the dispatched job, used to poll status and fetch results |
 
+</ReferenceDetails>
+
 ### Splunk List Fired Alerts
 
 List the saved searches with currently triggered (unexpired) Splunk alerts and how many times each has fired.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `count` | number | No | Maximum number of entries to return \(e.g. 50\). 0 returns all. |
@@ -337,18 +325,18 @@ List the saved searches with currently triggered (unexpired) Splunk alerts and h
 | `total` | number | Total number of entries matching the request, from the response paging envelope. Compare with offset to decide whether another page remains. |
 | `offset` | number | Offset of the first entry in this page, echoed from the response paging envelope |
 
+</ReferenceDetails>
+
 ### Splunk Get Fired Alerts
 
 List the unexpired triggered instances of a Splunk alert by saved search name, including severity, trigger time, and the search ID of each firing.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `name` | string | Yes | Name of the alerting saved search \(e.g. Errors in the last 24 hours\). Use - to return the fired alerts of every saved search — this endpoint documents "Request parameters: None", so there is no count or offset to bound that with. Name one saved search unless you really want all of them. |
@@ -371,18 +359,18 @@ List the unexpired triggered instances of a Splunk alert by saved search name, i
 |   ↳ `triggeredAlerts` | number | Number of alerts included in this triggered instance |
 |   ↳ `actions` | string | Additional alert actions triggered by this alert |
 
+</ReferenceDetails>
+
 ### Splunk List Indexes
 
 List the indexes configured on the Splunk instance with their size, event count, and retention settings.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `datatype` | string | No | Filter indexes by type: all, event, or metric. Splunk defaults to event, so pass all to include metric indexes. |
@@ -412,18 +400,18 @@ List the indexes configured on the Splunk instance with their size, event count,
 | `total` | number | Total number of entries matching the request, from the response paging envelope. Compare with offset to decide whether another page remains. |
 | `offset` | number | Offset of the first entry in this page, echoed from the response paging envelope |
 
+</ReferenceDetails>
+
 ### Splunk List Apps
 
 List the apps installed on the Splunk instance with their label, version, author, and enabled state.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `baseUrl` | string | Yes | Splunk management URL including the management port \(e.g. https://splunk.example.com:8089) |
-| `authToken` | string | No | Splunk authentication token, sent as a bearer token. Preferred over a password. |
-| `username` | string | No | Splunk username, used for basic authentication when no token is supplied |
-| `password` | string | No | Splunk password, used for basic authentication when no token is supplied |
 | `owner` | string | No | Namespace owner for /servicesNS requests \(e.g. admin, or nobody for app-shared objects\). Leave both this and the app empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `app` | string | No | Namespace app context for /servicesNS requests \(e.g. search\). Leave both this and the owner empty to use the authenticated user context; set only one and the other becomes the - wildcard. |
 | `count` | number | No | Maximum number of apps to return \(e.g. 50\). 0 returns all. |
@@ -449,5 +437,7 @@ List the apps installed on the Splunk instance with their label, version, author
 |   ↳ `stateChangeRequiresRestart` | boolean | Whether changing the app state requires a restart |
 | `total` | number | Total number of entries matching the request, from the response paging envelope. Compare with offset to decide whether another page remains. |
 | `offset` | number | Offset of the first entry in this page, echoed from the response paging envelope |
+
+</ReferenceDetails>
 
 

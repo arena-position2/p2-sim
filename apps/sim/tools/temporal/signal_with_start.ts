@@ -13,6 +13,7 @@ import {
   toDurationString,
 } from '@/tools/temporal/utils'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const signalWithStartTool: ToolConfig<
   TemporalSignalWithStartParams,
@@ -21,7 +22,7 @@ export const signalWithStartTool: ToolConfig<
   id: 'temporal_signal_with_start',
   name: 'Temporal Signal With Start',
   description:
-    'Atomically signal a Temporal workflow, starting it first if it is not already running, so the signal is never lost.',
+    'Atomically signal a Temporal workflow execution, starting it first if it is not already running.',
   version: '1.0.0',
 
   params: {
@@ -130,7 +131,7 @@ export const signalWithStartTool: ToolConfig<
 
   request: {
     url: (params) =>
-      `${temporalWorkflowUrl(params.serverUrl, params.namespace, params.workflowId)}/signal-with-start/${encodeURIComponent(params.signalName.trim())}`,
+      `${temporalWorkflowUrl(params.serverUrl, params.namespace, params.workflowId)}/signal-with-start/${safeUrlPathSegment(params.signalName, 'signalName', { allowSeparators: true })}`,
     method: 'POST',
     headers: (params) => temporalRequestHeaders(params),
     body: (params) => {

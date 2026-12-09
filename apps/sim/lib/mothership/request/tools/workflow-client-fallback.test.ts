@@ -78,6 +78,40 @@ describe('raceWorkflowToolClientPickup', () => {
     expect(params.runOnServer).not.toHaveBeenCalled()
   })
 
+  it('returns a browser result that lands while the grace extension is still being checked', async () => {
+    let finish!: (completion: unknown) => void
+    waitForWorkflowToolCompletion.mockImplementation(
+      () => new Promise((resolve) => (finish = resolve))
+    )
+    const params = baseParams({ graceMs: 5_000, extendGrace: () => new Promise(() => {}) })
+
+    const promise = raceWorkflowToolClientPickup(params as never)
+    await vi.advanceTimersByTimeAsync(5_000)
+    finish({ status: 'success', data: { ok: true } })
+    const outcome = await promise
+
+    expect(outcome.winner).toBe('client')
+    expect(outcome.completion).toEqual({ status: 'success', data: { ok: true } })
+    expect(claimWorkflowToolExecution).not.toHaveBeenCalled()
+  })
+
+  it('counts a slow extension check toward the extension', async () => {
+    pendingUntilAborted()
+    claimWorkflowToolExecution.mockResolvedValue({ toolCallId: 'tool-1' })
+    const params = baseParams({
+      graceMs: 5_000,
+      extendGrace: () => new Promise((resolve) => setTimeout(() => resolve(25_000), 4_000)),
+    })
+
+    const promise = raceWorkflowToolClientPickup(params as never)
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(claimWorkflowToolExecution).toHaveBeenCalledTimes(0)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await promise
+
+    expect(claimWorkflowToolExecution).toHaveBeenCalledTimes(1)
+  })
+
   it('runs the tool server-side when the grace elapses and the claim is won', async () => {
     pendingUntilAborted()
     claimWorkflowToolExecution.mockResolvedValue({ toolCallId: 'tool-1' })
@@ -100,6 +134,29 @@ describe('raceWorkflowToolClientPickup', () => {
     // The client waiter must be torn down before the server runs, or the sim
     // path's own confirmation would wake it and emit a duplicate result.
     expect(waiterSignals.at(0)?.aborted).toBe(true)
+  })
+
+  it('does not take a call over on the server once its deadline has passed', async () => {
+    waitForWorkflowToolCompletion.mockResolvedValue(null)
+    claimWorkflowToolExecution.mockResolvedValue({ toolCallId: 'tool-1' })
+    const params = baseParams({ timeoutMs: 0, deadlineAt: Date.now() })
+
+    const outcome = await raceWorkflowToolClientPickup(params as never)
+
+    expect(outcome).toEqual({ winner: 'client', completion: null })
+    expect(claimWorkflowToolExecution).not.toHaveBeenCalled()
+    expect(params.runOnServer).not.toHaveBeenCalled()
+  })
+
+  it('does not take a call over with less than a minute of its deadline left', async () => {
+    waitForWorkflowToolCompletion.mockResolvedValue(null)
+    claimWorkflowToolExecution.mockResolvedValue({ toolCallId: 'tool-1' })
+    const params = baseParams({ timeoutMs: 0, deadlineAt: Date.now() + 30_000 })
+
+    await raceWorkflowToolClientPickup(params as never)
+
+    expect(claimWorkflowToolExecution).not.toHaveBeenCalled()
+    expect(params.runOnServer).not.toHaveBeenCalled()
   })
 
   it('claims immediately when the caller declared no client pickup (graceMs 0)', async () => {
