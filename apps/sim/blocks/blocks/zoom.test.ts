@@ -43,7 +43,16 @@ describe('ZoomBlock', () => {
     )
 
     expect(credential?.title).toBe('Zoom account')
-    expect(credential?.required).toBe(true)
+    expect(credential?.condition).toEqual({
+      field: 'operation',
+      value: ['zoom_get_summary'],
+      not: true,
+    })
+    expect(credential?.required).toEqual({
+      field: 'operation',
+      value: ['zoom_get_summary'],
+      not: true,
+    })
     expect(credential?.additionalConnectOptions).toEqual([
       {
         label: 'Connect Zoom admin account',
@@ -53,7 +62,11 @@ describe('ZoomBlock', () => {
     expect(credential?.placeholder).toBe('Select or connect Zoom account')
 
     expect(manualCredential?.title).toBe('Zoom account')
-    expect(manualCredential?.required).toBe(true)
+    expect(manualCredential?.required).toEqual({
+      field: 'operation',
+      value: ['zoom_get_summary'],
+      not: true,
+    })
     expect(manualCredential?.placeholder).toBe('Zoom credential ID')
 
     expect(adminCredential).toBeUndefined()
@@ -80,6 +93,7 @@ describe('ZoomBlock', () => {
     const optionIds = options?.map((option) => option.id) ?? []
     expect(optionIds).not.toContain('zoom_list_account_recordings')
     expect(optionIds).not.toContain('zoom_get_account_recordings_with_transcript')
+    expect(optionIds).toContain('zoom_get_summary')
     expect(optionIds).toContain('zoom_list_recordings')
   })
 
@@ -95,6 +109,8 @@ describe('ZoomBlock', () => {
     const optionIds = options?.map((option) => option.id) ?? []
     expect(optionIds).toContain('zoom_list_account_recordings')
     expect(optionIds).toContain('zoom_get_account_recordings_with_transcript')
+    const recordingsIndex = optionIds.indexOf('zoom_get_meeting_recordings')
+    expect(optionIds[recordingsIndex + 1]).toBe('zoom_get_summary')
   })
 
   it('allows account recording operations when Zoom Admin access is allowed', () => {
@@ -123,6 +139,18 @@ function toolCall(args: Record<string, unknown>, operation: string) {
 }
 
 describe('Zoom tool calls', () => {
+  it('reads a stored summary by meeting id without a Zoom credential', () => {
+    const sent = toolCall({ summaryMeetingId: '85746065432' }, 'zoom_get_summary')
+    expect(sent.meetingId).toBe('85746065432')
+    expect(sent.credential).toBeUndefined()
+  })
+
+  it('reads a stored summary by meeting title when no meeting id is set', () => {
+    const sent = toolCall({ summaryMeetingTopic: 'Weekly standup' }, 'zoom_get_summary')
+    expect(sent.meetingTopic).toBe('Weekly standup')
+    expect(sent.meetingId).toBeUndefined()
+  })
+
   it('sends a stored From/To Date range on List Recordings', () => {
     const sent = toolCall(
       { userId: 'me', fromDate: '2026-10-01', toDate: '2026-10-31' },
