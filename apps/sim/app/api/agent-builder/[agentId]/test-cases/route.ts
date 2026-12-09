@@ -12,6 +12,7 @@ import {
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { getSession } from '@/lib/auth'
+import { getBaseUrl, getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import {
   ensureWorkspaceFileFolderPath,
@@ -248,8 +249,8 @@ export const POST = withRouteHandler(
     }
 
     const plainApiKey = apiKeyResult.key.key
-    const origin = request.nextUrl.origin
-    const executeUrl = `${origin}/api/workflows/${workflowId}/execute`
+    const executeUrl = `${getBaseUrl()}/api/workflows/${workflowId}/execute`
+    const internalExecuteUrl = `${getInternalApiBaseUrl()}/api/workflows/${workflowId}/execute`
     const userEmail = session.user.email ?? ''
 
     const agentSlug = toAgentSlug(agent.agentName)
@@ -290,7 +291,7 @@ export const POST = withRouteHandler(
       let outputBody = ''
       try {
         // boundary-raw-fetch: invoke deployed workflow execute endpoint for test case execution
-        const execRes = await fetch(executeUrl, {
+        const execRes = await fetch(internalExecuteUrl, {
           method: 'POST',
           headers: {
             'X-API-Key': plainApiKey,

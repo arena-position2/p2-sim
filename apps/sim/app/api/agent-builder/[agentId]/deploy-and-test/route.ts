@@ -12,6 +12,7 @@ import {
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { getSession } from '@/lib/auth'
+import { getBaseUrl, getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import {
   ensureWorkspaceFileFolderPath,
@@ -285,7 +286,10 @@ export const POST = withRouteHandler(
     }
 
     const plainApiKey = apiKeyResult.key.key
-    const origin = request.nextUrl.origin
+    // The browser origin can be https while this process listens on http.
+    // Self-calls use the internal base URL so they do not open a TLS handshake against that port.
+    const internalOrigin = getInternalApiBaseUrl()
+    const publicOrigin = getBaseUrl()
     const cookieHeader = request.headers.get('cookie') ?? ''
 
     // Sanitize any invalid Start trigger inputFormat types (e.g. "json" -> "object") before deploying
@@ -294,7 +298,7 @@ export const POST = withRouteHandler(
     // Deploy the workflow via the official Deploy API endpoint
     let deploymentVersion: number | null = null
     // boundary-raw-fetch: invoke internal workflow deploy API with caller session cookie
-    const deployApiResponse = await fetch(`${origin}/api/workflows/${workflowId}/deploy`, {
+    const deployApiResponse = await fetch(`${internalOrigin}/api/workflows/${workflowId}/deploy`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -335,7 +339,7 @@ export const POST = withRouteHandler(
     // Poll deployment status briefly so async outbox activation completes before calling /execute
     for (let attempt = 0; attempt < 16; attempt++) {
       // boundary-raw-fetch: poll internal workflow deployment status until active
-      const statusRes = await fetch(`${origin}/api/workflows/${workflowId}/deploy`, {
+      const statusRes = await fetch(`${internalOrigin}/api/workflows/${workflowId}/deploy`, {
         method: 'GET',
         headers: cookieHeader ? { cookie: cookieHeader } : undefined,
       })
@@ -365,7 +369,8 @@ export const POST = withRouteHandler(
       await sleep(500)
     }
 
-    const executeUrl = `${origin}/api/workflows/${workflowId}/execute`
+    const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
+    const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
     const userEmail = session.user.email ?? ''
     const payload = {
       input: `Initial test run for ${agent.agentName}: ${agent.goals}`,
@@ -383,7 +388,7 @@ export const POST = withRouteHandler(
     let responseBody = ''
     try {
       // boundary-raw-fetch: invoke deployed workflow execute endpoint with newly created workspace API key
-      const execResponse = await fetch(executeUrl, {
+      const execResponse = await fetch(internalExecuteUrl, {
         method: 'POST',
         headers: {
           'X-API-Key': plainApiKey,
