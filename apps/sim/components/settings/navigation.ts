@@ -583,15 +583,15 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
   {
     label: 'Teammates',
     icon: Users,
-    // Hidden from the sidebar — Access owns the Teammates/Workspace tabs.
-    // Route `/settings/teammates` still resolves for deep links.
+    unified: {
+      id: 'teammates',
+      description: 'Manage your teammates in this workspace.',
+      // Lives under the General heading (account), not Configuration (workspace).
+      group: 'account',
+      order: 1,
+    },
     planes: {
-      workspace: {
-        id: 'teammates',
-        description: 'Manage your teammates in this workspace.',
-        group: 'workspace',
-        order: 0,
-      },
+      workspace: { id: 'teammates', group: 'workspace', order: 0 },
     },
   },
   {

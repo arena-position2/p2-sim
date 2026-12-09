@@ -60,8 +60,6 @@ const GENERAL_SETTINGS_ITEM = ACCOUNT_SETTINGS_ITEMS.find((item) => item.id === 
 const SECTION_ALIASES: Readonly<Record<string, SettingsSection>> = {
   subscription: 'billing',
   team: 'organization',
-  /** Teammates moved under Access (Workspace tab). */
-  teammates: 'access',
   'credential-groups': 'connected-accounts',
   'api-keys': 'apikeys',
   /** Verified domains moved into the SSO page. */

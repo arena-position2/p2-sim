@@ -47,7 +47,9 @@ describe('unified settings navigation', () => {
         .sort((left, right) => left.order - right.order)
         .map(({ id }) => id)
 
-    expect(idsForSection('account')).toEqual(expect.arrayContaining(['access', 'recently-deleted']))
+    expect(idsForSection('account')).toEqual(
+      expect.arrayContaining(['access', 'teammates', 'recently-deleted'])
+    )
     expect(idsForSection('account')).not.toContain('general')
     expect(idsForSection('help')).toEqual(['docs'])
     expect(idsForSection('platform')).toEqual(expect.arrayContaining(['admin', 'skill-share']))
