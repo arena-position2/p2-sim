@@ -93,6 +93,8 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
     const data = await response.json()
     const fileKey = params ? resolveFigmaTarget(params).fileKey : ''
 
+    // Keep only the layer outline in the tool response. Returning the full
+    // Figma document JSON blows past the 10MB workflow payload limit on large files.
     return {
       success: true,
       output: {
@@ -111,7 +113,6 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
             editorType: data.editorType || 'figma',
             linkAccess: data.linkAccess || 'private',
           },
-          document: data.document || {},
         },
       },
     }
@@ -124,7 +125,7 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
     },
     metadata: {
       type: 'object',
-      description: 'File metadata',
+      description: 'File metadata (name, key, version). The full document tree is not returned.',
       properties: {
         file: {
           type: 'object',
@@ -138,10 +139,6 @@ export const getFileTool: ToolConfig<GetFileParams, GetFileResponse> = {
             editorType: { type: 'string', description: 'Editor type' },
             linkAccess: { type: 'string', description: 'Link access level' },
           },
-        },
-        document: {
-          type: 'object',
-          description: 'Document structure',
         },
       },
     },

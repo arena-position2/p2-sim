@@ -304,7 +304,6 @@ export interface GetFileResponse extends ToolResponse {
     content: string
     metadata: {
       file: FigmaFileMetadata
-      document: FigmaNodeMetadata
     }
   }
 }
