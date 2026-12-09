@@ -131,6 +131,7 @@ export type UnifiedSettingsSection =
   | 'arena-billing'
   | 'arena-usage'
   | 'usage'
+  | 'access'
   | 'teammates'
   | 'organization'
   | 'oauth-apps'
@@ -569,17 +570,28 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
   arenaAgentsBilling,
   arenaAgentsUsage,
   {
-    label: 'Teammates',
+    label: 'Access',
     icon: Users,
     unified: {
-      id: 'teammates',
-      description: 'Manage your teammates in this workspace.',
+      id: 'access',
+      description: 'Manage your teammates and what they can access in each workspace.',
       // Lives under the General heading (account), not Configuration (workspace).
       group: 'account',
       order: 0,
     },
+  },
+  {
+    label: 'Teammates',
+    icon: Users,
+    // Hidden from the sidebar — Access owns the Teammates/Workspace tabs.
+    // Route `/settings/teammates` still resolves for deep links.
     planes: {
-      workspace: { id: 'teammates', group: 'workspace', order: 0 },
+      workspace: {
+        id: 'teammates',
+        description: 'Manage your teammates in this workspace.',
+        group: 'workspace',
+        order: 0,
+      },
     },
   },
   {

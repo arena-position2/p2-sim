@@ -88,7 +88,7 @@ describe('settings navigation boundaries', () => {
       'billing',
       'arena-billing',
       'arena-usage',
-      'teammates',
+      'access',
       'organization',
       'usage',
       'oauth-apps',
@@ -318,7 +318,6 @@ describe('settings navigation boundaries', () => {
 
   it('maps every workspace projection from its unified section', () => {
     expect(UNIFIED_TO_WORKSPACE_SECTION).toEqual({
-      teammates: 'teammates',
       secrets: 'secrets',
       sandboxes: 'sandboxes',
       'custom-tools': 'custom-tools',

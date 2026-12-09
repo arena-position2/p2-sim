@@ -103,6 +103,11 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
         return false
       }
 
+      // Access replaces Members in the sidebar; `/settings/organization` still resolves.
+      if (item.id === 'organization') {
+        return false
+      }
+
       if (item.requiresSelfHosted && (isHosted || hosted)) {
         return false
       }

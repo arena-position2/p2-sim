@@ -151,10 +151,9 @@ export function SettingsSidebar({
       if (item.id === 'requests') {
         return Boolean(hostContext.hostOrganizationId)
       }
+      // Access replaces Members in the sidebar; `/settings/organization` still resolves.
       if (item.id === 'organization') {
-        return Boolean(
-          hostContext.hostOrganizationId && hostContext.viewer.isHostOrganizationMember
-        )
+        return false
       }
       if (item.requiresSelfHosted && hosted) {
         return false
