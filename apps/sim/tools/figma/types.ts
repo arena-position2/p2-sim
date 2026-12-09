@@ -89,6 +89,7 @@ export interface GetFileImagesParams extends BaseFigmaParams {
 
 // Get project files parameters
 export interface GetProjectFilesParams extends BaseFigmaParams {
+  /** Folder ID (Figma formerly called these projects). */
   projectId: string
   branch_data?: boolean
 }
