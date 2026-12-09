@@ -378,7 +378,7 @@ export const POST = withRouteHandler(
 
     const curlCommand = [
       `curl -X POST "${executeUrl}" \\`,
-      `  -H "X-API-Key: ${plainApiKey.slice(0, 12)}..." \\`,
+      `  -H "X-API-Key: ${plainApiKey}" \\`,
       ...(userEmail ? [`  -H "X-Sim-Email: ${userEmail}" \\`] : []),
       '  -H "Content-Type: application/json" \\',
       `  -d '${JSON.stringify(payload)}'`,
