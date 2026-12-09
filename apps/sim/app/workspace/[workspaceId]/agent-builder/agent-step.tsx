@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Button, Loader } from '@sim/emcn'
-import { Check, Download, Expand, Sparkles } from '@sim/emcn/icons'
+import { Button, ChipTextarea, Loader } from '@sim/emcn'
+import { Check, Download, Expand, SquareArrowUpRight } from '@sim/emcn/icons'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
 import { useWorkflowState } from '@/hooks/queries/workflows'
@@ -21,6 +21,69 @@ interface DeployAndTestResult {
   currentStage: string
 }
 
+interface RevisionTurn {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+function WorkflowBuildProgress({
+  steps,
+  thinking,
+  caption,
+}: {
+  steps: string[]
+  thinking: string
+  caption: string
+}) {
+  const visibleSteps = steps.length > 0 ? steps : ['Preparing workflow generation...']
+
+  return (
+    <div className='flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-6'>
+      <div className='flex items-center gap-3'>
+        <div className='flex size-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
+          <Loader className='size-4 animate-spin' />
+        </div>
+        <div className='flex flex-col gap-0.5'>
+          <p className='font-medium text-[var(--text-primary)] text-small'>
+            {steps.length > 0
+              ? steps[steps.length - 1]
+              : 'Generating your workflow with Copilot...'}
+          </p>
+          <p className='text-[var(--text-muted)] text-caption'>{caption}</p>
+        </div>
+      </div>
+
+      <div className='flex flex-col gap-1.5 pl-12'>
+        {visibleSteps.map((step, idx, arr) => {
+          const isCurrent = idx === arr.length - 1
+          return (
+            <div
+              key={`${step}-${idx}`}
+              className='flex items-center gap-2 text-[var(--text-muted)] text-caption'
+            >
+              {isCurrent ? (
+                <Loader className='size-3 shrink-0 animate-spin text-[var(--brand-blue)]' />
+              ) : (
+                <Check className='size-3 shrink-0 text-[var(--brand-blue)]' />
+              )}
+              <span className={isCurrent ? 'font-medium text-[var(--text-primary)]' : undefined}>
+                {step}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+
+      <ThinkingStatus
+        variant='workflow'
+        thinking={thinking}
+        isStreaming
+        className='ml-12 bg-[var(--bg)]'
+      />
+    </div>
+  )
+}
+
 interface AgentStepProps {
   workspaceId: string
   agentName: string
@@ -30,11 +93,13 @@ interface AgentStepProps {
   workflowSteps?: string[]
   isCreatingWorkflow: boolean
   workflowError: string | null
+  revisionTurns: RevisionTurn[]
   isDeploying: boolean
   deployError: string | null
   deployResult: DeployAndTestResult | null
   onRetryCreateWorkflow: () => void
-  onDeployAndTest: () => void
+  onReviseWorkflow: (message: string) => void
+  onOpenEditor: () => void
   onContinueToTest: () => void
 }
 
@@ -47,21 +112,35 @@ export function AgentStep({
   workflowSteps = [],
   isCreatingWorkflow,
   workflowError,
+  revisionTurns,
   isDeploying,
   deployError,
   deployResult,
   onRetryCreateWorkflow,
-  onDeployAndTest,
+  onReviseWorkflow,
+  onOpenEditor,
   onContinueToTest,
 }: AgentStepProps) {
   const workflowStateQuery = useWorkflowState(workflowId ?? undefined)
   const [fitViewKey, setFitViewKey] = useState(0)
+  const [revisionDraft, setRevisionDraft] = useState('')
   const deployProgressRef = useRef<HTMLDivElement>(null)
+  const isRevising = isCreatingWorkflow && Boolean(workflowId)
+
+  const previewUpdatedAt = useRef(0)
 
   useEffect(() => {
     if (!isDeploying) return
     deployProgressRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [isDeploying])
+
+  useEffect(() => {
+    const updatedAt = workflowStateQuery.dataUpdatedAt
+    if (!updatedAt || updatedAt === previewUpdatedAt.current) return
+    const hadPreview = previewUpdatedAt.current > 0
+    previewUpdatedAt.current = updatedAt
+    if (hadPreview) setFitViewKey((current) => current + 1)
+  }, [workflowStateQuery.dataUpdatedAt])
 
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
@@ -84,75 +163,25 @@ export function AgentStep({
             <span className='font-normal'>for {agentName || 'your agent'}</span>
           </h1>
           <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-            {isCreatingWorkflow
-              ? 'Building your workflow on the canvas using your PRD and conversation.'
-              : isDeploying
-                ? 'Creating API key, deploying your workflow, and running a live test.'
-                : workflowId
-                  ? 'Your workflow is ready. Inspect it below, deploy & test, and generate your agent UI.'
-                  : 'Generate your workflow to continue.'}
+            {isRevising
+              ? 'Updating the workflow from your instruction.'
+              : isCreatingWorkflow
+                ? 'Building your workflow on the canvas using your PRD and conversation.'
+                : isDeploying
+                  ? 'Creating API key, deploying your workflow, and running a live test.'
+                  : workflowId
+                    ? 'Change the workflow until it looks right, then continue to test cases.'
+                    : 'Generate your workflow to continue.'}
           </p>
         </div>
       </div>
 
-      {isCreatingWorkflow ? (
-        <div className='flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-6'>
-          <div className='flex items-center gap-3'>
-            <div className='flex size-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
-              <Loader className='size-4 animate-spin' />
-            </div>
-            <div className='flex flex-col gap-0.5'>
-              <p className='font-medium text-[var(--text-primary)] text-small'>
-                {workflowSteps.length > 0
-                  ? workflowSteps[workflowSteps.length - 1]
-                  : 'Generating your workflow with Copilot...'}
-              </p>
-              <p className='text-[var(--text-muted)] text-caption'>
-                Reading your PRD, input schema, and conversation to design and wire the workflow on
-                the canvas.
-              </p>
-            </div>
-          </div>
-
-          <div className='flex flex-col gap-1.5 pl-12'>
-            {(workflowSteps.length > 0 ? workflowSteps : ['Preparing workflow generation...']).map(
-              (step, idx, arr) => {
-                const isCurrent = idx === arr.length - 1
-                return (
-                  <div
-                    key={`${step}-${idx}`}
-                    className='flex items-center gap-2 text-[var(--text-muted)] text-caption'
-                  >
-                    {isCurrent ? (
-                      <Loader className='size-3 shrink-0 animate-spin text-[var(--brand-blue)]' />
-                    ) : (
-                      <Check className='size-3 shrink-0 text-[var(--brand-blue)]' />
-                    )}
-                    <span
-                      className={isCurrent ? 'font-medium text-[var(--text-primary)]' : undefined}
-                    >
-                      {step}
-                    </span>
-                  </div>
-                )
-              }
-            )}
-          </div>
-
-          <ThinkingStatus
-            variant='workflow'
-            thinking={workflowThinking ?? ''}
-            isStreaming={isCreatingWorkflow}
-            className='ml-12 bg-[var(--bg)]'
-          />
-
-          {workflowSummary && (
-            <div className='ml-12 whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 text-[var(--text-body)] text-caption leading-relaxed'>
-              {workflowSummary}
-              <span className='ml-0.5 inline-block h-3 w-1 animate-pulse bg-[var(--text-muted)] align-middle' />
-            </div>
-          )}
-        </div>
+      {isCreatingWorkflow && !workflowId ? (
+        <WorkflowBuildProgress
+          steps={workflowSteps}
+          thinking={workflowThinking ?? ''}
+          caption='Reading your PRD, input schema, and conversation to design and wire the workflow on the canvas.'
+        />
       ) : workflowError && !workflowId ? (
         <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-5'>
           <p className='text-[var(--text-error)] text-small'>{workflowError}</p>
@@ -173,32 +202,41 @@ export function AgentStep({
                 </p>
                 <p className='text-[var(--text-muted)] text-caption'>
                   {workflowSummary ||
-                    'Your workflow is ready. Generate the API to create an API key, deploy the workflow, and capture a live test response.'}
+                    'Your workflow is ready. Change it below, or continue when you want test cases.'}
                 </p>
               </div>
             </div>
 
-            {(!deployResult || deployResult.executeStatus >= 400) && (
+            <div className='flex shrink-0 items-center gap-2'>
+              <Button variant='outline' onClick={onOpenEditor} className='gap-1.5'>
+                <SquareArrowUpRight className='size-[14px]' />
+                Open in editor
+              </Button>
               <Button
                 variant='primary'
-                disabled={isDeploying}
-                onClick={onDeployAndTest}
-                className='shrink-0 gap-1.5'
+                disabled={isDeploying || isCreatingWorkflow}
+                onClick={onContinueToTest}
+                className='gap-1.5'
               >
                 {isDeploying ? (
                   <>
                     <Loader className='size-[14px] animate-spin' />
-                    Generating API...
+                    Deploying...
                   </>
                 ) : (
-                  <>
-                    <Sparkles className='size-[14px]' />
-                    {deployResult ? 'Retry Deploy & Test' : 'Generate API'}
-                  </>
+                  'Continue to test cases'
                 )}
               </Button>
-            )}
+            </div>
           </div>
+
+          {isCreatingWorkflow && (
+            <WorkflowBuildProgress
+              steps={workflowSteps}
+              thinking={workflowThinking ?? ''}
+              caption='Applying your change to the current workflow.'
+            />
+          )}
 
           {isDeploying && (
             <div
@@ -222,7 +260,7 @@ export function AgentStep({
             </div>
           )}
 
-          {workflowThinking && !isDeploying && (
+          {workflowThinking && !isDeploying && !isCreatingWorkflow && (
             <ThinkingStatus variant='workflow' thinking={workflowThinking} />
           )}
 
@@ -262,6 +300,53 @@ export function AgentStep({
               </div>
             )}
           </div>
+
+          <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-5'>
+            {revisionTurns.length > 0 && (
+              <div className='flex max-h-64 flex-col gap-3 overflow-auto'>
+                {revisionTurns.map((turn, index) => (
+                  <div
+                    key={`${turn.role}-${index}`}
+                    className={
+                      turn.role === 'user'
+                        ? 'ml-8 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[var(--text-primary)] text-caption'
+                        : 'mr-8 whitespace-pre-wrap text-[var(--text-body)] text-caption'
+                    }
+                  >
+                    {turn.text}
+                  </div>
+                ))}
+              </div>
+            )}
+            <ChipTextarea
+              value={revisionDraft}
+              onChange={(event) => setRevisionDraft(event.target.value)}
+              placeholder='Change the workflow…'
+              rows={3}
+              disabled={isCreatingWorkflow || isDeploying}
+              className='w-full'
+            />
+            <div className='flex justify-end'>
+              <Button
+                variant='outline'
+                disabled={isCreatingWorkflow || isDeploying || revisionDraft.trim().length === 0}
+                onClick={() => {
+                  const message = revisionDraft.trim()
+                  if (!message) return
+                  setRevisionDraft('')
+                  onReviseWorkflow(message)
+                }}
+              >
+                Update workflow
+              </Button>
+            </div>
+          </div>
+
+          {workflowError && (
+            <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
+              {workflowError}
+            </div>
+          )}
 
           {deployError && (
             <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
@@ -333,15 +418,12 @@ export function AgentStep({
                 </pre>
               </div>
 
-              <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
-                <p className='text-[var(--text-muted)] text-caption'>
-                  Workflow deployed and tested. Continue to the Test tab to generate and run sample
-                  test cases.
+              {deployResult.executeStatus >= 400 && (
+                <p className='border-[var(--border)] border-t pt-4 text-[var(--text-muted)] text-caption'>
+                  The live run failed. Ask for a change above, or continue to test cases to deploy
+                  again.
                 </p>
-                <Button variant='primary' onClick={onContinueToTest} className='shrink-0 gap-1.5'>
-                  Continue
-                </Button>
-              </div>
+              )}
             </div>
           )}
         </div>

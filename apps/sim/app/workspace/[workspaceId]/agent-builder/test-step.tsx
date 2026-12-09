@@ -32,6 +32,9 @@ interface TestStepProps {
   agentName: string
   workflowId: string | null
   isLoadingExisting?: boolean
+  /** Set after Continue deploys a new curl. Cleared once generation starts. */
+  generationRequest?: number
+  onGenerationRequestHandled?: () => void
   isGeneratingTestCases: boolean
   testCasesError: string | null
   testCasesResult: AgentBuilderTestCasesResult | null
@@ -43,6 +46,8 @@ export function TestStep({
   agentName,
   workflowId,
   isLoadingExisting = false,
+  generationRequest = 0,
+  onGenerationRequestHandled,
   isGeneratingTestCases,
   testCasesError,
   testCasesResult,
@@ -64,11 +69,28 @@ export function TestStep({
   }, [isGeneratingTestCases])
 
   useEffect(() => {
-    if (!workflowId || isLoadingExisting || isGeneratingTestCases || testCasesResult) return
+    if (!workflowId || isGeneratingTestCases) return
+    if (generationRequest > 0) {
+      const token = `${workflowId}:continue:${generationRequest}`
+      if (autoStartedForWorkflowRef.current === token) return
+      autoStartedForWorkflowRef.current = token
+      onGenerateTestCases()
+      onGenerationRequestHandled?.()
+      return
+    }
+    if (isLoadingExisting || testCasesResult) return
     if (autoStartedForWorkflowRef.current === workflowId) return
     autoStartedForWorkflowRef.current = workflowId
     onGenerateTestCases()
-  }, [workflowId, isLoadingExisting, isGeneratingTestCases, testCasesResult, onGenerateTestCases])
+  }, [
+    workflowId,
+    isLoadingExisting,
+    isGeneratingTestCases,
+    testCasesResult,
+    onGenerateTestCases,
+    generationRequest,
+    onGenerationRequestHandled,
+  ])
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
     const url = URL.createObjectURL(blob)

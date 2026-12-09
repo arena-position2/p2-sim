@@ -22,6 +22,7 @@ import {
   useUpdateAgentBuilder,
   useUpdateAgentBuilderPrd,
 } from '@/hooks/queries/agent-builder'
+import { workflowKeys } from '@/hooks/queries/workflows'
 
 const AGENT_BUILDER_STEPS = [
   { id: 1, label: 'Purpose' },
@@ -67,6 +68,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     summary: string
     thinking?: string
   } | null>(null)
+  const [revisionTurns, setRevisionTurns] = useState<
+    Array<{ role: 'user' | 'assistant'; text: string }>
+  >([])
+  const [testGenerationRequest, setTestGenerationRequest] = useState(0)
 
   const existingAgent = useAgentBuilder(workspaceId, agentId)
   const createAgentBuilder = useCreateAgentBuilder()
@@ -261,7 +266,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }))
   }
 
-  const handleCreateWorkflow = async () => {
+  const streamWorkflow = async (message?: string) => {
     if (!activeAgentId || isCreatingWorkflow) return
     setCurrentStep(4)
     setIsCreatingWorkflow(true)
@@ -277,7 +282,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
         },
-        body: JSON.stringify({ workspaceId }),
+        body: JSON.stringify(message ? { workspaceId, message } : { workspaceId }),
       })
 
       if (!response.ok || !response.body) {
@@ -328,11 +333,20 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               return [...prev, label]
             })
           } else if (event.type === 'done' && event.workflowId) {
+            const summary =
+              event.summary ??
+              (message ? 'Updated the workflow.' : 'Workflow created successfully.')
             setCreatedWorkflowResult({
               workflowId: event.workflowId,
               status: event.status ?? 'WORKFLOW_CREATED',
-              summary: event.summary ?? 'Workflow created successfully.',
+              summary,
               thinking: event.thinking ?? (fullThinking.trim() || undefined),
+            })
+            if (message) {
+              setRevisionTurns((prev) => [...prev, { role: 'assistant', text: summary }])
+            }
+            void queryClient.invalidateQueries({
+              queryKey: workflowKeys.state(event.workflowId),
             })
             void queryClient.invalidateQueries({
               queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
@@ -355,16 +369,30 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }
   }
 
+  const handleCreateWorkflow = () => {
+    void streamWorkflow()
+  }
+
+  const handleReviseWorkflow = (message: string) => {
+    setRevisionTurns((prev) => [...prev, { role: 'user', text: message }])
+    void streamWorkflow(message)
+  }
+
   const handleDeployAndTest = () => {
-    if (!activeAgentId || deployAndTest.isPending) return
+    const agentId = activeAgentId
+    if (!agentId || deployAndTest.isPending) return
     setCurrentStep(4)
     deployAndTest.mutate(
-      { agentId: activeAgentId, workspaceId },
+      { agentId, workspaceId },
       {
         onSuccess: (data) => {
-          if (data.executeStatus < 400) {
-            setCurrentStep(5)
-          }
+          if (data.executeStatus >= 400) return
+          generateTestCases.reset()
+          void queryClient.removeQueries({
+            queryKey: ['agent-builder', 'test-cases', workspaceId, agentId],
+          })
+          setTestGenerationRequest((current) => current + 1)
+          setCurrentStep(5)
         },
       }
     )
@@ -665,18 +693,24 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 workflowSteps={streamingWorkflowSteps}
                 isCreatingWorkflow={isCreatingWorkflow}
                 workflowError={workflowStreamError}
+                revisionTurns={revisionTurns}
                 isDeploying={deployAndTest.isPending}
                 deployError={deployAndTest.error?.message ?? null}
                 deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
-                onRetryCreateWorkflow={() => void handleCreateWorkflow()}
-                onDeployAndTest={handleDeployAndTest}
-                onContinueToTest={() => setCurrentStep(5)}
+                onRetryCreateWorkflow={handleCreateWorkflow}
+                onReviseWorkflow={handleReviseWorkflow}
+                onOpenEditor={() => {
+                  if (workflowId) handleOpenWorkflow(workflowId)
+                }}
+                onContinueToTest={handleDeployAndTest}
               />
             ) : currentStep === 5 && activeAgentId ? (
               <TestStep
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
                 isLoadingExisting={testCasesQuery.isLoading}
+                generationRequest={testGenerationRequest}
+                onGenerationRequestHandled={() => setTestGenerationRequest(0)}
                 isGeneratingTestCases={generateTestCases.isPending}
                 testCasesError={generateTestCases.error?.message ?? null}
                 testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}

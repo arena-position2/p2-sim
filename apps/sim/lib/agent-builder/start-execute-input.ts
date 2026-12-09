@@ -31,7 +31,16 @@ export async function loadStartInputFormat(workflowId: string): Promise<unknown>
 }
 
 function namedFields(inputFormatValue: unknown): InputFormatField[] {
-  return normalizeInputFormatValue(inputFormatValue).filter(
+  let value = inputFormatValue
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(value)
+      if (Array.isArray(parsed)) value = parsed
+    } catch {
+      // Stored text that is not a field list stays unmatched.
+    }
+  }
+  return normalizeInputFormatValue(value).filter(
     (field) => typeof field.name === 'string' && field.name.trim().length > 0
   )
 }
@@ -68,11 +77,25 @@ function sampleValue(field: InputFormatField): unknown {
   }
 }
 
-function fieldValue(field: InputFormatField): unknown {
-  if (!hasStoredDefault(field.value)) return sampleValue(field)
+function fieldValue(field: InputFormatField, goalSentence: string): unknown {
+  if (!hasStoredDefault(field.value)) {
+    if (field.name?.trim() === 'input') return goalSentence
+    return sampleValue(field)
+  }
   const type = canonicalInputFormatFieldType(field.type)
   const coerceType = type === 'file[]' ? 'array' : (type ?? field.type)
   return coerceValue(coerceType, field.value)
+}
+
+/**
+ * A Start block whose only field is the reserved string `input` is called with
+ * one sentence. Any other field list is a structured `input` object.
+ */
+function isSingleStringInput(fields: InputFormatField[]): boolean {
+  if (fields.length !== 1) return false
+  const field = fields[0]
+  const type = canonicalInputFormatFieldType(field?.type)
+  return field?.name?.trim() === 'input' && (type === 'string' || type === null)
 }
 
 /**
@@ -87,9 +110,7 @@ export function buildStartExecuteBody(
   goalSentence: string
 ): Record<string, unknown> {
   const fields = namedFields(inputFormatValue)
-  const sole = fields.length === 1 ? fields[0] : undefined
-  const soleType = canonicalInputFormatFieldType(sole?.type)
-  if (!sole || (sole.name?.trim() === 'input' && (soleType === 'string' || soleType === null))) {
+  if (fields.length === 0 || isSingleStringInput(fields)) {
     return { input: goalSentence }
   }
 
@@ -97,7 +118,7 @@ export function buildStartExecuteBody(
   for (const field of fields) {
     const name = field.name?.trim()
     if (!name) continue
-    values[name] = fieldValue(field)
+    values[name] = fieldValue(field, goalSentence)
   }
   return { input: values }
 }

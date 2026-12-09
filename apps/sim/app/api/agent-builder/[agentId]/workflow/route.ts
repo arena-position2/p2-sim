@@ -109,8 +109,9 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId } = parsed.data.body
+    const { workspaceId, message: revisionMessage } = parsed.data.body
     const userId = session.user.id
+    const chatId = `agent-builder-workflow:${agentId}`
 
     const access = await checkWorkspaceAccess(workspaceId, userId)
     if (!access.hasAccess || (!access.canWrite && !access.canAdmin)) {
@@ -131,7 +132,7 @@ export const POST = withRouteHandler(
 
     const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
 
-    if (agent.workflowId) {
+    if (agent.workflowId && !revisionMessage) {
       const existingPayload = {
         workflowId: agent.workflowId,
         workflowName: agent.agentName,
@@ -158,60 +159,82 @@ export const POST = withRouteHandler(
       return NextResponse.json(existingPayload)
     }
 
-    const created = await performCreateWorkflow({
-      userId,
-      workspaceId,
-      name: agent.agentName,
-      description: agent.goals,
-      deduplicate: true,
-    })
+    let workflowId = agent.workflowId ?? ''
+    let workflowName = agent.agentName
+    let buildPrompt: string
 
-    if (!created.success || !created.workflow) {
-      return NextResponse.json(
-        { error: created.error ?? 'Failed to create workflow' },
-        { status: 500 }
-      )
+    if (revisionMessage && agent.workflowId) {
+      buildPrompt = [
+        `Revise the existing Sim workflow for "${agent.agentName}" (workflowId: ${workflowId}).`,
+        'Do not create a new workflow. Edit the current canvas only.',
+        'Change Start inputFormat fields only when the user asks to add, remove, or rename inputs.',
+        '',
+        'User request:',
+        revisionMessage,
+        '',
+        'Instructions:',
+        '- Inspect the current workflow and use edit_workflow to apply the requested changes.',
+        '- Leave blocks, connections, and credentials the user did not mention in place.',
+        '- Apply the changes so the canvas is ready to run.',
+      ].join('\n')
+    } else {
+      const created = await performCreateWorkflow({
+        userId,
+        workspaceId,
+        name: agent.agentName,
+        description: agent.goals,
+        deduplicate: true,
+      })
+
+      if (!created.success || !created.workflow) {
+        return NextResponse.json(
+          { error: created.error ?? 'Failed to create workflow' },
+          { status: 500 }
+        )
+      }
+
+      workflowId = created.workflow.id
+      workflowName = created.workflow.name
+
+      await db
+        .update(agentBuilder)
+        .set({
+          workflowId,
+          status: 'WORKFLOW_CREATED',
+          currentStage: 'WORKFLOW_CREATED',
+        })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+
+      const historyRows = agent.conversationId ? await getMessages(agent.conversationId) : []
+      const transcript = historyRows
+        .filter((row) => row.role === 'user' || row.role === 'assistant')
+        .map((row) => {
+          const content = row.content as LocalCopilotMessageContent
+          return `${row.role.toUpperCase()}: ${content.text ?? ''}`
+        })
+        .join('\n\n')
+
+      const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
+
+      buildPrompt = [
+        `Build the complete, runnable Sim workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
+        `Goal: ${agent.goals}`,
+        prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+        transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
+        '\nInstructions:',
+        '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
+        '- Include all external tool/integration blocks specified in the PRD and conversation (e.g. Exa, Google Docs, Slack, Gmail, etc.) along with Agent/LLM blocks and Response blocks.',
+        '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
+        '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
+        '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
+        "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
+        '- Apply the workflow changes directly so the canvas is complete and ready to run.',
+      ]
+        .filter(Boolean)
+        .join('\n')
     }
 
-    const workflowId = created.workflow.id
-    const workflowName = created.workflow.name
-
-    await db
-      .update(agentBuilder)
-      .set({
-        workflowId,
-        status: 'WORKFLOW_CREATED',
-        currentStage: 'WORKFLOW_CREATED',
-      })
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
-
-    const historyRows = agent.conversationId ? await getMessages(agent.conversationId) : []
-    const transcript = historyRows
-      .filter((row) => row.role === 'user' || row.role === 'assistant')
-      .map((row) => {
-        const content = row.content as LocalCopilotMessageContent
-        return `${row.role.toUpperCase()}: ${content.text ?? ''}`
-      })
-      .join('\n\n')
-
-    const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
-
-    const buildPrompt = [
-      `Build the complete, runnable Sim workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
-      `Goal: ${agent.goals}`,
-      prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
-      transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
-      '\nInstructions:',
-      '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
-      '- Include all external tool/integration blocks specified in the PRD and conversation (e.g. Exa, Google Docs, Slack, Gmail, etc.) along with Agent/LLM blocks and Response blocks.',
-      '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
-      '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
-      '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
-      "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
-      '- Apply the workflow changes directly so the canvas is complete and ready to run.',
-    ]
-      .filter(Boolean)
-      .join('\n')
+    const isRevision = Boolean(revisionMessage && agent.workflowId)
 
     const catalogId =
       (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
@@ -237,15 +260,19 @@ export const POST = withRouteHandler(
           }
 
           try {
-            send({
-              type: 'step',
-              label: `Created workflow "${workflowName}"`,
-            })
-            send({
-              type: 'step',
-              label: 'Reading PRD, inputs schema, and conversation...',
-            })
-            let lastStepLabel = 'Reading PRD, inputs schema, and conversation...'
+            const openingLabel = isRevision
+              ? 'Reading your change request...'
+              : `Created workflow "${workflowName}"`
+            send({ type: 'step', label: openingLabel })
+            if (!isRevision) {
+              send({
+                type: 'step',
+                label: 'Reading PRD, inputs schema, and conversation...',
+              })
+            }
+            let lastStepLabel = isRevision
+              ? openingLabel
+              : 'Reading PRD, inputs schema, and conversation...'
 
             const formatToolStep = (toolName: string): string => {
               switch (toolName) {
@@ -279,6 +306,7 @@ export const POST = withRouteHandler(
               userId,
               workspaceId,
               workflowId,
+              chatId,
               message: buildPrompt,
               userPermission,
               catalogId,
@@ -335,11 +363,12 @@ export const POST = withRouteHandler(
               return
             }
 
-            logger.info('Created workflow for agent builder', {
+            logger.info('Updated workflow for agent builder', {
               agentId,
               workflowId,
               workspaceId,
               userId,
+              revision: isRevision,
               appliedPatches: proposedPatchIds.length,
             })
 
@@ -349,7 +378,11 @@ export const POST = withRouteHandler(
               workflowName,
               status: 'WORKFLOW_CREATED',
               currentStage: 'WORKFLOW_CREATED',
-              summary: summary.trim() || `Workflow "${workflowName}" created successfully.`,
+              summary:
+                summary.trim() ||
+                (isRevision
+                  ? `Updated workflow "${workflowName}".`
+                  : `Workflow "${workflowName}" created successfully.`),
               thinking: thinking.trim() || undefined,
             })
           } catch (error) {
@@ -393,6 +426,7 @@ export const POST = withRouteHandler(
         userId,
         workspaceId,
         workflowId,
+        chatId,
         message: buildPrompt,
         userPermission,
         catalogId,
@@ -436,11 +470,12 @@ export const POST = withRouteHandler(
       return NextResponse.json({ error: copilotError }, { status: 500 })
     }
 
-    logger.info('Created workflow for agent builder', {
+    logger.info('Updated workflow for agent builder', {
       agentId,
       workflowId,
       workspaceId,
       userId,
+      revision: isRevision,
       appliedPatches: proposedPatchIds.length,
     })
 
@@ -449,7 +484,11 @@ export const POST = withRouteHandler(
       workflowName,
       status: 'WORKFLOW_CREATED',
       currentStage: 'WORKFLOW_CREATED',
-      summary: summary.trim() || `Workflow "${workflowName}" created successfully.`,
+      summary:
+        summary.trim() ||
+        (isRevision
+          ? `Updated workflow "${workflowName}".`
+          : `Workflow "${workflowName}" created successfully.`),
     })
   }
 )

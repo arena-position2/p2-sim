@@ -226,6 +226,8 @@ export const updateAgentBuilderPrdContract = defineRouteContract({
 
 const createAgentBuilderWorkflowBodySchema = z.object({
   workspaceId: workspaceIdSchema,
+  /** Follow-up instruction. Absent on the first build; present when revising the existing workflow. */
+  message: z.string().trim().min(1).max(10_000).optional(),
 })
 
 const createAgentBuilderWorkflowResponseSchema = z.object({

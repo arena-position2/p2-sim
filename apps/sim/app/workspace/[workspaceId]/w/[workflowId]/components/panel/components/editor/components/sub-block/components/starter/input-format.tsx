@@ -119,6 +119,22 @@ const validateFieldName = (name: string): string => name.replace(/[\x00-\x1F"\\]
 
 const jsonHighlight = (code: string): string => highlight(code, languages.json, 'json')
 
+/**
+ * Stored input values are text. Agent Builder sometimes persists an object,
+ * array, or number, and the Start editor still has to open that workflow.
+ */
+function inputFormatFieldText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value == null) return ''
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  try {
+    const serialized = JSON.stringify(value, null, 2)
+    return typeof serialized === 'string' ? serialized : ''
+  } catch {
+    return ''
+  }
+}
+
 export function FieldFormat({
   blockId,
   subBlockId,
@@ -483,7 +499,7 @@ export function FieldFormat({
       )
     }
 
-    const fieldValue = field.value ?? ''
+    const fieldValue = inputFormatFieldText(field.value)
     const fieldIndex = fields.findIndex((candidate) => candidate.id === field.id)
     const workflowSearchHighlight = getActiveWorkflowSearchHighlight({
       activeSearchTarget,
