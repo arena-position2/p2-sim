@@ -5,6 +5,7 @@ import { getErrorMessage } from '@sim/utils/errors'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
@@ -206,6 +207,7 @@ export const POST = withRouteHandler(
       '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
       '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
       '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
+      "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
       '- Apply the workflow changes directly so the canvas is complete and ready to run.',
     ]
       .filter(Boolean)
@@ -324,6 +326,10 @@ export const POST = withRouteHandler(
               })
             }
 
+            if (proposedPatchIds.length > 0) {
+              await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+            }
+
             if (copilotError && !summary && proposedPatchIds.length === 0) {
               send({ type: 'error', message: copilotError })
               return
@@ -412,6 +418,10 @@ export const POST = withRouteHandler(
           workspaceId,
           workflowId,
         })
+      }
+
+      if (proposedPatchIds.length > 0) {
+        await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
       }
     } catch (error) {
       copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')

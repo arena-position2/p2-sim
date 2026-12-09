@@ -24,6 +24,11 @@ describe('controlValueToFiles', () => {
 })
 
 describe('defaultFileFieldMode', () => {
+  it.concurrent('treats a non-string stored value as JSON instead of throwing', () => {
+    expect(defaultFileFieldMode({ name: 'notes.txt' })).toBe('json')
+    expect(defaultFileFieldMode(0)).toBe('json')
+  })
+
   it.concurrent('falls back to json for legacy free-form values (no data loss)', () => {
     expect(defaultFileFieldMode('C:/Users/x/budget.xlsx')).toBe('json')
     expect(defaultFileFieldMode('[{"data":"<base64>","name":"x.pdf"}]')).toBe('json')

@@ -54,15 +54,31 @@ export function serializeInputFormatFiles(files: InputFormatFile[]): string {
 }
 
 /**
+ * Stored file-field values are text. Generated workflows sometimes persist an object,
+ * array, or number instead, and those still have to open in the editor.
+ */
+function fileFieldText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value == null) return ''
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return ''
+  }
+}
+
+/**
  * Default editor mode for a file field: the uploader, unless the stored value is
  * legacy free-form content (raw text or a non-file array) that only the JSON
  * editor can represent without data loss.
  */
-export function defaultFileFieldMode(value: string | undefined): 'upload' | 'json' {
-  if (!value || !value.trim()) return 'upload'
+export function defaultFileFieldMode(value: unknown): 'upload' | 'json' {
+  const text = fileFieldText(value)
+  if (!text.trim()) return 'upload'
   let parsed: unknown
   try {
-    parsed = JSON.parse(value)
+    parsed = JSON.parse(text)
   } catch {
     return 'json'
   }

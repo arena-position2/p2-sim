@@ -6,6 +6,10 @@ import { sleep } from '@sim/utils/helpers'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import {
+  buildStartExecuteBody,
+  loadStartInputFormat,
+} from '@/lib/agent-builder/start-execute-input'
+import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
 } from '@/lib/api/contracts/agent-builder'
@@ -372,16 +376,18 @@ export const POST = withRouteHandler(
     const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
     const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
     const userEmail = session.user.email ?? ''
-    const payload = {
-      input: `Initial test run for ${agent.agentName}: ${agent.goals}`,
-    }
+    const inputFormat = await loadStartInputFormat(workflowId)
+    const payload = buildStartExecuteBody(
+      inputFormat,
+      `Initial test run for ${agent.agentName}: ${agent.goals}`
+    )
 
     const curlCommand = [
       `curl -X POST "${executeUrl}" \\`,
       `  -H "X-API-Key: ${plainApiKey}" \\`,
       ...(userEmail ? [`  -H "X-Sim-Email: ${userEmail}" \\`] : []),
       '  -H "Content-Type: application/json" \\',
-      `  -d '${JSON.stringify(payload)}'`,
+      `  -d '${JSON.stringify(payload).replaceAll("'", `'\\''`)}'`,
     ].join('\n')
 
     let executeStatus = 200

@@ -6,6 +6,11 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
+  buildStartExecuteBody,
+  describeStartFields,
+  loadStartInputFormat,
+} from '@/lib/agent-builder/start-execute-input'
+import {
   generateAgentBuilderTestCasesContract,
   getAgentBuilderTestCasesContract,
 } from '@/lib/api/contracts/agent-builder'
@@ -63,26 +68,56 @@ async function loadPrdContent(workspaceId: string, prdPath: string | null): Prom
   }
 }
 
+function varyExecuteBody(
+  body: Record<string, unknown>,
+  agentName: string,
+  goals: string
+): Record<string, unknown> {
+  if (typeof body.input === 'string') {
+    return { input: `Edge case for ${agentName}: ${goals}` }
+  }
+  if (body.input && typeof body.input === 'object' && !Array.isArray(body.input)) {
+    const next: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(body.input)) {
+      next[key] = typeof value === 'string' ? `Edge: ${value}` : value
+    }
+    return { input: next }
+  }
+  return body
+}
+
+/**
+ * Generated cases sometimes put Start fields at the top of `input` and
+ * sometimes nest them under `input.input`. The execute call needs the same
+ * envelope as the deploy curl: `{ input: <field object or goal sentence> }`.
+ */
+function asExecuteBody(
+  input: Record<string, unknown>,
+  example: Record<string, unknown>
+): Record<string, unknown> {
+  if ('input' in input) return input
+  if (example.input && typeof example.input === 'object') return { input }
+  return input
+}
+
 async function generateTwoSampleTestCases(params: {
   agentName: string
   goals: string
   prdContent: string
   curlCommand: string
+  executeBodyExample: Record<string, unknown>
+  fieldList: string
 }): Promise<GeneratedSampleCase[]> {
   const fallback: GeneratedSampleCase[] = [
     {
       title: 'Standard Happy Path Input',
       description: `Validates core end-to-end execution of ${params.agentName} with a typical realistic request.`,
-      input: {
-        input: `Run ${params.agentName} for a standard scenario: ${params.goals}`,
-      },
+      input: params.executeBodyExample,
     },
     {
       title: 'Edge Case / Targeted Input',
       description: `Validates ${params.agentName} with a narrower, high-specificity request and constraints.`,
-      input: {
-        input: `Run ${params.agentName} with strict focus and concise output for: ${params.goals}`,
-      },
+      input: varyExecuteBody(params.executeBodyExample, params.agentName, params.goals),
     },
   ]
 
@@ -98,9 +133,11 @@ async function generateTwoSampleTestCases(params: {
           role: 'system',
           content: [
             'You are a QA engineer designing API test cases for a Sim workflow agent.',
-            'Given the Agent PRD (especially Section 3: Inputs & Input Types) and the workflow cURL request, generate EXACTLY 2 distinct, realistic sample test cases with different kinds of inputs matching the exact input field names and data types defined in the PRD.',
+            'Given the Start block fields, the Agent PRD, and the workflow cURL, generate EXACTLY 2 distinct, realistic sample test cases.',
+            'Each case "input" is the full JSON request body. It must be an object whose "input" property is an object keyed by the Start field names, with values matching each field type.',
+            'When the only Start field is the reserved string named input, "input" is a string instead of an object.',
             'Respond ONLY with a valid JSON array of 2 objects matching this exact shape:',
-            '[{"title": "string", "description": "string", "input": { ...exact input fields from the PRD/cURL... }}]',
+            '[{"title": "string", "description": "string", "input": { "input": { "<start field>": "<value>" } }}]',
             'Do not wrap in markdown fences or add any explanation.',
           ].join('\n'),
         },
@@ -109,6 +146,8 @@ async function generateTwoSampleTestCases(params: {
           content: [
             `Agent Name: ${params.agentName}`,
             `Goals: ${params.goals}`,
+            `\nStart fields:\n${params.fieldList}`,
+            `\nExample request body:\n${JSON.stringify(params.executeBodyExample)}`,
             params.curlCommand ? `\nWorkflow cURL:\n${params.curlCommand}` : '',
             params.prdContent ? `\nAgent PRD:\n${params.prdContent.slice(0, 6000)}` : '',
           ]
@@ -129,15 +168,34 @@ async function generateTwoSampleTestCases(params: {
     if (!Array.isArray(parsed)) return fallback
 
     const valid = parsed
-      .filter(
-        (item): item is GeneratedSampleCase =>
-          typeof item === 'object' &&
-          item !== null &&
-          typeof (item as { title?: unknown }).title === 'string' &&
-          typeof (item as { description?: unknown }).description === 'string' &&
-          typeof (item as { input?: unknown }).input === 'object' &&
-          (item as { input?: unknown }).input !== null
-      )
+      .flatMap((item): GeneratedSampleCase[] => {
+        if (typeof item !== 'object' || item === null) return []
+        const record = item as { title?: unknown; description?: unknown; input?: unknown }
+        if (typeof record.title !== 'string' || typeof record.description !== 'string') return []
+        if (typeof record.input === 'string') {
+          return [
+            {
+              title: record.title,
+              description: record.description,
+              input: { input: record.input },
+            },
+          ]
+        }
+        if (
+          typeof record.input === 'object' &&
+          record.input !== null &&
+          !Array.isArray(record.input)
+        ) {
+          return [
+            {
+              title: record.title,
+              description: record.description,
+              input: record.input as Record<string, unknown>,
+            },
+          ]
+        }
+        return []
+      })
       .slice(0, 2)
 
     return valid.length === 2 ? valid : fallback
@@ -226,12 +284,19 @@ export const POST = withRouteHandler(
     const workflowId = agent.workflowId
     const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
     const curlCommand = agent.deployResult?.curlCommand ?? ''
+    const inputFormat = await loadStartInputFormat(workflowId)
+    const executeBodyExample = buildStartExecuteBody(
+      inputFormat,
+      `Initial test run for ${agent.agentName}: ${agent.goals}`
+    )
 
     const sampleCases = await generateTwoSampleTestCases({
       agentName: agent.agentName,
       goals: agent.goals,
       prdContent,
       curlCommand,
+      executeBodyExample,
+      fieldList: describeStartFields(inputFormat),
     })
 
     const keyName = `${agent.agentName} Test Cases Key (${Date.now().toString(36)})`
@@ -275,7 +340,8 @@ export const POST = withRouteHandler(
     for (let i = 0; i < sampleCases.length; i++) {
       const sample = sampleCases[i]
       const tcNum = i + 1
-      const inputJson = JSON.stringify(sample.input, null, 2)
+      const executeBody = asExecuteBody(sample.input, executeBodyExample)
+      const inputJson = JSON.stringify(executeBody, null, 2)
 
       const uploadedInput = await uploadWorkspaceFile(
         workspaceId,
@@ -298,7 +364,7 @@ export const POST = withRouteHandler(
             ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(sample.input),
+          body: JSON.stringify(executeBody),
         })
         statusCode = execRes.status
         const rawText = await execRes.text()
