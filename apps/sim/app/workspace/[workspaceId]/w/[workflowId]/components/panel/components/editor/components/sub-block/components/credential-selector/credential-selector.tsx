@@ -30,6 +30,7 @@ import type { SubBlockConfig } from '@/blocks/types'
 import { useWorkspaceCredential, useWorkspaceCredentials } from '@/hooks/queries/credentials'
 import { useIntegrationAvailability } from '@/hooks/queries/integration-availability'
 import { useOAuthCredentials } from '@/hooks/queries/oauth/credentials'
+import { useCanUseZoomAdmin } from '@/hooks/queries/workspace'
 import { useCredentialRefreshTriggers } from '@/hooks/use-credential-refresh-triggers'
 import { useIntegrationAccess } from '@/hooks/use-integration-access'
 import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
@@ -55,6 +56,10 @@ export function CredentialSelector({
   const activeSearchTarget = useActiveSearchTarget()
   const { workspaceId } = useWorkflowScope()
   const [showConnectModal, setShowConnectModal] = useState(false)
+  const [additionalConnect, setAdditionalConnect] = useState<{
+    provider: OAuthProvider
+    serviceId: string
+  } | null>(null)
   const [showOAuthModal, setShowOAuthModal] = useState(false)
   const [showSetupModal, setShowSetupModal] = useState(false)
   const [editingValue, setEditingValue] = useState('')
@@ -65,6 +70,13 @@ export function CredentialSelector({
 
   const label = subBlock.placeholder || 'Select credential'
   const serviceId = subBlock.serviceId || ''
+  const { canUseZoomAdmin } = useCanUseZoomAdmin(
+    subBlock.additionalConnectOptions?.length ? workspaceId : null
+  )
+  const additionalConnectOptions = useMemo(() => {
+    const options = subBlock.additionalConnectOptions ?? []
+    return canUseZoomAdmin ? options : []
+  }, [subBlock.additionalConnectOptions, canUseZoomAdmin])
   const isAllCredentials = !serviceId
   const effectiveProviderId = getProviderIdFromServiceId(serviceId) as OAuthProvider
 
@@ -314,6 +326,14 @@ export function CredentialSelector({
       })
     }
 
+    for (const option of additionalConnectOptions) {
+      options.push({
+        label: option.label,
+        value: `__connect_account__:${option.serviceId}`,
+        iconElement: <SquareArrowUpRight className='size-3' />,
+      })
+    }
+
     return options
   }, [
     isAllCredentials,
@@ -328,6 +348,7 @@ export function CredentialSelector({
     provider,
     getProviderIcon,
     getProviderName,
+    additionalConnectOptions,
   ])
 
   const comboboxGroups = useMemo<ComboboxOptionGroup[] | undefined>(() => {
@@ -437,6 +458,19 @@ export function CredentialSelector({
         handleAddCredential()
         return
       }
+      if (value.startsWith('__connect_account__:')) {
+        const targetServiceId = value.slice('__connect_account__:'.length)
+        const target = additionalConnectOptions.find(
+          (option) => option.serviceId === targetServiceId
+        )
+        if (target) {
+          setAdditionalConnect({
+            provider: getProviderIdFromServiceId(target.serviceId) as OAuthProvider,
+            serviceId: target.serviceId,
+          })
+        }
+        return
+      }
       if (value === '__connect_service_account__') {
         setShowSetupModal(true)
         return
@@ -455,7 +489,14 @@ export function CredentialSelector({
       setIsEditing(true)
       setEditingValue(value)
     },
-    [isAllCredentials, allWorkspaceCredentials, credentials, handleAddCredential, handleSelect]
+    [
+      additionalConnectOptions,
+      isAllCredentials,
+      allWorkspaceCredentials,
+      credentials,
+      handleAddCredential,
+      handleSelect,
+    ]
   )
 
   return (
@@ -566,6 +607,23 @@ export function CredentialSelector({
           }}
           requireDataverseEnvironment={dataversePolicy.applies}
           dataverseEnvironmentUrl={dataversePolicy.environmentUrl}
+        />
+      )}
+
+      {additionalConnect && (
+        <ConnectOAuthModal
+          mode='connect'
+          origin='workflow'
+          open
+          onOpenChange={(open) => {
+            if (!open) setAdditionalConnect(null)
+          }}
+          provider={additionalConnect.provider}
+          serviceId={additionalConnect.serviceId}
+          providerId={additionalConnect.provider}
+          requiredScopes={getCanonicalScopesForProvider(additionalConnect.provider)}
+          workspaceId={workspaceId}
+          workflowId={activeWorkflowId || ''}
         />
       )}
 
