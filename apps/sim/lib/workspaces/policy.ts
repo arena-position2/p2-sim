@@ -12,7 +12,14 @@ import {
   getUserOrganization,
 } from '@/lib/billing/organizations/membership'
 import type { PlanCategory } from '@/lib/billing/plan-helpers'
-import { getPlanType, isEnterprise, isMaxTier, isPro, isTeam } from '@/lib/billing/plan-helpers'
+import {
+  getPlanType,
+  hasOrganizationSeatEntitlement,
+  isEnterprise,
+  isMaxTier,
+  isPro,
+  isTeam,
+} from '@/lib/billing/plan-helpers'
 import { hasUsableSubscriptionStatus } from '@/lib/billing/subscriptions/utils'
 import { isBillingEnabled } from '@/lib/core/config/env-flags'
 import type { DbOrTx, DbTransaction } from '@/lib/db/types'
@@ -405,6 +412,15 @@ async function resolveBilledPlanCategory(
  * subscription. Exposed so bulk callers can batch by unique organization id.
  * Returns `'free'` when there is no usable subscription so lapsed orgs are
  * blocked consistently with accept-time provisioning.
+ *
+ * Arena seam (re-apply on upstream sync of this file): active Arena Starter
+ * (`plan: 'starter'`) is not a Stripe paid plan name — {@link getPlanType}
+ * maps it to `'free'`, which would otherwise block Teammates Invite with
+ * "Upgrade to invite more members". Starter still carries seat entitlement
+ * via {@link hasOrganizationSeatEntitlement}; when that is true, return
+ * `'team'` (elastic seats, same as Team) so owners can invite for the
+ * Starter window. Do not drop this branch when taking upstream's
+ * free/paid invite gate.
  */
 export async function getInvitePlanCategoryForOrganization(
   organizationId: string,
@@ -413,7 +429,11 @@ export async function getInvitePlanCategoryForOrganization(
   try {
     const orgSub = await getOrganizationSubscription(organizationId, { executor })
     if (!orgSub || !hasUsableSubscriptionStatus(orgSub.status)) return 'free'
-    return getPlanType(orgSub.plan)
+    const planType = getPlanType(orgSub.plan)
+    if (planType !== 'free') return planType
+    // Arena: Starter → free by plan name, but still entitled to invite teammates.
+    if (hasOrganizationSeatEntitlement(orgSub)) return 'team'
+    return 'free'
   } catch (error) {
     logger.error('Failed to resolve organization subscription for invite policy', {
       organizationId,
