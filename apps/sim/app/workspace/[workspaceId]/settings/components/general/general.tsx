@@ -20,14 +20,14 @@ import {
 } from '@sim/emcn'
 import { Camera, Check, CircleInfo, Pencil } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
+import { getBrowserTimezone, getTimezoneOptions } from '@sim/utils/timezone'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useQueryState } from 'nuqs'
-import { useSession } from '@/lib/auth/auth-client'
+import { useSession } from '@/lib/auth/client'
 import { signOutAndRedirect } from '@/lib/auth/sign-out'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
-import { getBrowserTimezone, getTimezoneOptions } from '@/lib/core/utils/timezone'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import { DeleteAccountModal } from '@/app/workspace/[workspaceId]/settings/components/general/components/delete-account-modal'
 import { PrivacyView } from '@/app/workspace/[workspaceId]/settings/components/general/components/privacy-view'
@@ -57,6 +57,14 @@ const AuthorizedApps = dynamic(
     import(
       '@/app/workspace/[workspaceId]/settings/components/authorized-apps/authorized-apps'
     ).then((module) => module.AuthorizedApps),
+  { loading: () => null }
+)
+
+const OrganizationAccounts = dynamic(
+  () =>
+    import(
+      '@/app/workspace/[workspaceId]/settings/components/organization-accounts/organization-accounts'
+    ).then((module) => module.OrganizationAccounts),
   { loading: () => null }
 )
 
@@ -278,6 +286,10 @@ export function General({ hideProfile = false }: GeneralProps) {
 
   if (view === 'authorized-apps' && !isAuthDisabled) {
     return <AuthorizedApps onBack={() => setView(null, { history: 'replace' })} />
+  }
+
+  if (view === 'organization-accounts' && !isAuthDisabled) {
+    return <OrganizationAccounts onBack={() => setView(null, { history: 'replace' })} />
   }
 
   const actions: SettingsAction[] = [
@@ -606,6 +618,10 @@ export function General({ hideProfile = false }: GeneralProps) {
               <div className='flex items-center justify-between'>
                 <Label>Authorized apps</Label>
                 <Chip onClick={() => setView('authorized-apps')}>Manage</Chip>
+              </div>
+              <div className='flex items-center justify-between'>
+                <Label>Connected organization accounts</Label>
+                <Chip onClick={() => setView('organization-accounts')}>Manage</Chip>
               </div>
               <div className='flex items-center justify-between'>
                 <Label>Delete account</Label>

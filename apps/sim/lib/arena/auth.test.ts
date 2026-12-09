@@ -1,8 +1,10 @@
 /**
  * @vitest-environment node
  */
-import { describe, expect, it } from 'vitest'
+import { resetEnvMock, setEnv } from '@sim/testing'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
+  getAutomationArenaHeaders,
   getHumanArenaHeaders,
   isAutomationTrigger,
   resolveArenaAuthMode,
@@ -48,6 +50,40 @@ describe('withArenaAutomationQuery', () => {
     expect(withArenaAutomationQuery(arenaUrl, undefined, 'exec-1')).toBe(arenaUrl)
     const slackUrl = 'http://localhost:3000/api/tools/slack/send?workflowId=wf-1'
     expect(withArenaAutomationQuery(slackUrl, 'schedule', 'exec-1')).toBe(slackUrl)
+  })
+})
+
+describe('getAutomationArenaHeaders', () => {
+  afterEach(() => {
+    resetEnvMock()
+  })
+
+  it('refuses automation headers when the service key or acting user is missing', () => {
+    setEnv({ ARENA_SERVICE_KEY: undefined })
+    expect(() => getAutomationArenaHeaders({ actingUserSysId: 'sys-1' })).toThrow(
+      'ARENA_SERVICE_KEY is not configured'
+    )
+    setEnv({ ARENA_SERVICE_KEY: 'service-key' })
+    expect(() => getAutomationArenaHeaders({ actingUserSysId: '   ' })).toThrow(
+      'X-Acting-User-Id requires a non-empty Arena sysId'
+    )
+  })
+
+  it('sends the service key and acting user and never a human authorisation header', () => {
+    setEnv({ ARENA_SERVICE_KEY: 'service-key' })
+    expect(
+      getAutomationArenaHeaders({
+        actingUserSysId: 'sys-1',
+        workflowId: 'wf-1',
+        executionId: 'exec-1',
+      })
+    ).toEqual({
+      'X-Arena-Service-Key': 'service-key',
+      'X-Acting-User-Id': 'sys-1',
+      Accept: 'application/json',
+      'X-Sim-Workflow-Id': 'wf-1',
+      'X-Sim-Execution-Id': 'exec-1',
+    })
   })
 })
 

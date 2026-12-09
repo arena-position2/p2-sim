@@ -6,15 +6,12 @@ import { assertKnownSizeWithinLimit } from '@/lib/core/utils/stream-limits'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import { assertGeminiImageModel } from '@/lib/image-generation/block-model-config'
 import { IMAGE_GENERATION_PROVIDER_TIMEOUT_MS } from '@/lib/image-generation/constants'
+import { getImageModel } from '@/lib/media/image-catalog'
 import { buildImageBillingMetadata } from '@/lib/tools/image-pricing'
 import type { StorageContext } from '@/lib/uploads'
 import { S3_AGENT_GENERATED_IMAGES_CONFIG } from '@/lib/uploads/config'
 import { downloadFile } from '@/lib/uploads/core/storage-service'
-import {
-  extractStorageKey,
-  inferContextFromKey,
-  isInternalFileUrl,
-} from '@/lib/uploads/utils/file-utils'
+import { extractStorageKey, inferContextFromKey, isInternalFileUrl } from '@/lib/uploads/utils/file'
 import { saveGeneratedImage } from '@/lib/uploads/utils/image-storage.server'
 import type { ToolResponse } from '@/tools/types'
 
@@ -500,6 +497,31 @@ export const buildGenerateContentUrl = (model: string): string => {
   return url
 }
 
+async function inlineImageFromDataUrl(
+  value: string,
+  mimeOverride?: string
+): Promise<InlineImageData | null> {
+  const match = value.trim().match(/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i)
+  if (!match?.[2]) return null
+  const mimeType = mimeOverride || match[1]?.toLowerCase() || 'image/png'
+  return ensureSupportedMime(Buffer.from(match[2].replace(/\s/g, ''), 'base64'), mimeType)
+}
+
+/**
+ * Selected chat images often arrive as a data URL or `dataUrl`/`base64` field
+ * rather than a storage key. Those are still valid reference images.
+ */
+function alternateImageReference(record: Record<string, unknown>): string | undefined {
+  for (const key of ['dataUrl', 'src', 'imageUrl', 'remoteUrl', 'fileUrl', 'base64'] as const) {
+    const value = record[key]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  if (typeof record.url === 'string' && record.url.trim().startsWith('data:')) {
+    return record.url.trim()
+  }
+  return undefined
+}
+
 /**
  * Convert an input image reference into inline data accepted by Gemini.
  *
@@ -524,6 +546,8 @@ export const resolveInlineImageData = async (
 
   if (typeof inputImage === 'string') {
     const str = inputImage.trim()
+    const dataUrlImage = await inlineImageFromDataUrl(str, inputImageMimeType)
+    if (dataUrlImage) return dataUrlImage
     if (isInternalFileUrl(str)) {
       try {
         const s3Key = extractStorageKey(str)
@@ -642,6 +666,11 @@ export const resolveInlineImageData = async (
     }
   }
 
+  const alternate = alternateImageReference(inputImage as Record<string, unknown>)
+  if (alternate) {
+    return resolveInlineImageData(alternate, obj.type || inputImageMimeType)
+  }
+
   throw new Error('Invalid input image format')
 }
 
@@ -655,7 +684,7 @@ async function resolveInternalImageViaProviderUrl(
     ? internalReference
     : `${getBaseUrl()}${internalReference.startsWith('/') ? internalReference : `/${internalReference}`}`
 
-  const { resolveInternalFileUrl } = await import('@/lib/uploads/utils/file-utils.server')
+  const { resolveInternalFileUrl } = await import('@/lib/uploads/utils/file.server')
   const resolution = await resolveInternalFileUrl(absoluteUrl, userId, requestId, logger)
   if (resolution.error || !resolution.fileUrl) {
     throw new Error(resolution.error?.message ?? 'Failed to resolve provider image URL')
@@ -693,6 +722,8 @@ export const resolveProviderInlineImageData = async (
 
   if (typeof inputImage === 'string') {
     const str = inputImage.trim()
+    const dataUrlImage = await inlineImageFromDataUrl(str, inputImageMimeType)
+    if (dataUrlImage) return dataUrlImage
     if (isInternalFileUrl(str)) {
       return resolveInternalImageViaProviderUrl(str, inputImageMimeType, userId, requestId)
     }
@@ -757,6 +788,16 @@ export const resolveProviderInlineImageData = async (
 
   if (obj.url && (obj.url.startsWith('http://') || obj.url.startsWith('https://'))) {
     return fetchImageUrlForInlineData(obj.url, obj.type || inputImageMimeType)
+  }
+
+  const alternate = alternateImageReference(inputImage as Record<string, unknown>)
+  if (alternate) {
+    return resolveProviderInlineImageData(
+      alternate,
+      obj.type || inputImageMimeType,
+      userId,
+      requestId
+    )
   }
 
   throw new Error('Invalid input image format')
@@ -838,8 +879,15 @@ export const buildNanoBananaRequestBody = async (params: {
     },
   ]
 
-  if (Array.isArray(params.inputImages) && params.inputImages.length > 0) {
-    const inlineImages = await resolveInlineImageDataArray(params.inputImages)
+  const referenceImages =
+    Array.isArray(params.inputImages) && params.inputImages.length > 0
+      ? params.inputImages
+      : Array.isArray(params.inputImage)
+        ? params.inputImage
+        : null
+
+  if (referenceImages && referenceImages.length > 0) {
+    const inlineImages = await resolveInlineImageDataArray(referenceImages)
     for (const inlineImage of inlineImages) {
       parts.push({ inlineData: inlineImage })
     }
@@ -895,6 +943,21 @@ export interface NanoBananaGenerationResult {
 }
 
 /**
+ * Keeps a model the legacy allowlist already accepts. Catalog-only ids, such as
+ * gemini-3.1-flash-image, are sent under their catalog id.
+ */
+function resolveGeminiImageModel(modelId: string): string {
+  try {
+    assertGeminiImageModel(modelId)
+    return modelId.trim()
+  } catch (error) {
+    const catalogModel = getImageModel('gemini', modelId.trim())
+    if (catalogModel) return catalogModel.id
+    throw error
+  }
+}
+
+/**
  * Generate a Nano Banana image in-process (avoids nested internal HTTP calls that can deadlock dev servers).
  */
 export async function generateNanoBananaImage(
@@ -922,8 +985,9 @@ export async function generateNanoBananaImage(
     }
   }
 
+  let resolvedModel = model
   try {
-    assertGeminiImageModel(model)
+    resolvedModel = resolveGeminiImageModel(model)
   } catch (error) {
     return {
       toolResponse: {
@@ -937,7 +1001,7 @@ export async function generateNanoBananaImage(
 
   try {
     const apiKey = resolveGoogleGenerativeLanguageApiKey(params.apiKey)
-    const url = buildGenerateContentUrl(model)
+    const url = buildGenerateContentUrl(resolvedModel)
     const requestBody = await buildNanoBananaRequestBody({
       prompt,
       aspectRatio,
@@ -949,7 +1013,7 @@ export async function generateNanoBananaImage(
 
     const imageCount = inputImages?.length ?? (inputImage ? 1 : 0)
     logger.info('Sending Nano Banana request', {
-      model,
+      model: resolvedModel,
       aspectRatio,
       imageCount,
     })
@@ -1006,7 +1070,7 @@ export async function generateNanoBananaImage(
 
     const userId = _context?.sessionUserId ?? _context?.userId
     const toolResponse = await buildNanoBananaToolResponse(data, {
-      model,
+      model: resolvedModel,
       aspectRatio,
       imageSize,
       inputImage,

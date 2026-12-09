@@ -11,6 +11,9 @@ export const AuditAction = {
   AUTH_SESSIONS_REVOKED: 'auth.sessions_revoked',
   AUDIT_LOGS_EXPORTED: 'audit_logs.exported',
 
+  AWS_MARKETPLACE_LICENSE_LINKED: 'aws_marketplace_license.linked',
+  AWS_MARKETPLACE_LICENSE_REGISTERED: 'aws_marketplace_license.registered',
+
   API_KEY_CREATED: 'api_key.created',
   API_KEY_UPDATED: 'api_key.updated',
   API_KEY_REVOKED: 'api_key.revoked',
@@ -26,6 +29,7 @@ export const AuditAction = {
 
   CHAT_DEPLOYED: 'chat.deployed',
   CHAT_UPDATED: 'chat.updated',
+  ASSISTANT_ACTION_REVIEWED: 'assistant_action.reviewed',
   CHAT_DELETED: 'chat.deleted',
   CHAT_PASSWORD_VIEWED: 'chat.password_viewed',
 
@@ -130,6 +134,7 @@ export const AuditAction = {
   KNOWLEDGE_BASE_DELETED: 'knowledge_base.deleted',
   KNOWLEDGE_BASE_RESTORED: 'knowledge_base.restored',
   KNOWLEDGE_BASE_EXPORTED: 'knowledge_base.exported',
+  KNOWLEDGE_BASE_IMPORT_STARTED: 'knowledge_base.import_started',
 
   MCP_SERVER_ADDED: 'mcp_server.added',
   MCP_SERVER_UPDATED: 'mcp_server.updated',
@@ -151,6 +156,8 @@ export const AuditAction = {
   CREDENTIAL_MEMBER_REMOVED: 'credential_member.removed',
   CREDENTIAL_MEMBER_ROLE_CHANGED: 'credential_member.role_changed',
   CREDENTIAL_GROUP_UPDATED: 'credential_group.updated',
+  CREDENTIAL_KEY_BOUND: 'credential_key.bound',
+  CREDENTIAL_KEY_RELEASED: 'credential_key.released',
 
   PASSWORD_RESET_REQUESTED: 'password.reset_requested',
   PASSWORD_RESET: 'password.reset',
@@ -172,6 +179,11 @@ export const AuditAction = {
   ORG_MEMBER_REMOVED: 'org_member.removed',
   ORG_MEMBER_ROLE_CHANGED: 'org_member.role_changed',
   ORG_MEMBER_USAGE_LIMIT_CHANGED: 'org_member.usage_limit_changed',
+  ORG_MEMBER_PROFILE_UPDATED: 'org_member.profile_updated',
+  ORG_PEOPLE_IMPORTED: 'org_people.imported',
+  ORG_PEOPLE_SYNC_CONFIGURED: 'org_people.sync_configured',
+  ORG_PEOPLE_SYNC_REQUESTED: 'org_people.sync_requested',
+  ORG_PEOPLE_SYNC_DISCONNECTED: 'org_people.sync_disconnected',
   ORG_INVITATION_CREATED: 'org_invitation.created',
   ORG_INVITATION_UPDATED: 'org_invitation.updated',
   ORG_INVITATION_ACCEPTED: 'org_invitation.accepted',
@@ -212,6 +224,9 @@ export const AuditAction = {
   SCHEDULE_CREATED: 'schedule.created',
   SCHEDULE_UPDATED: 'schedule.updated',
   SCHEDULE_DELETED: 'schedule.deleted',
+  SIM_LINK_CREATED: 'sim_link.created',
+  SIM_LINK_UPDATED: 'sim_link.updated',
+  SIM_LINK_DELETED: 'sim_link.deleted',
 
   TABLE_CREATED: 'table.created',
   TABLE_UPDATED: 'table.updated',
@@ -221,6 +236,7 @@ export const AuditAction = {
 
   WEBHOOK_CREATED: 'webhook.created',
   WEBHOOK_DELETED: 'webhook.deleted',
+  WEBHOOK_UPDATED: 'webhook.updated',
 
   WORKFLOW_CREATED: 'workflow.created',
   WORKFLOW_UPDATED: 'workflow.updated',
@@ -275,6 +291,7 @@ export type AuditActionType = (typeof AuditAction)[keyof typeof AuditAction]
 export const AuditResourceType = {
   ACCOUNT: 'account',
   API_KEY: 'api_key',
+  AWS_MARKETPLACE_LICENSE: 'aws_marketplace_license',
   BILLING: 'billing',
   BYOK_KEY: 'byok_key',
   CHANGELOG_RELEASE: 'changelog_release',
@@ -306,6 +323,7 @@ export const AuditResourceType = {
   SCIM_GROUP: 'scim_group',
   /** Not a stored resource: the workspace's secrets, as the thing put at risk. */
   SECRET_PROVENANCE: 'secret_provenance',
+  SIM_LINK: 'sim_link',
   SKILL: 'skill',
   SUBSCRIPTION: 'subscription',
   TABLE: 'table',

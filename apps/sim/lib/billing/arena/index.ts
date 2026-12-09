@@ -26,8 +26,22 @@ export {
   STARTER_PLAN,
   STARTER_USAGE_LIMIT_DOLLARS,
 } from '@/lib/billing/arena/constants'
+export {
+  buildArenaBillingHref,
+  buildCreditsBannerPresentation,
+  type CreditsBannerAction,
+  type CreditsBannerPresentation,
+  type CreditsBannerReason,
+  classifyCreditsBannerReason,
+  pickOrgBillingWorkspaceId,
+} from '@/lib/billing/arena/credits-banner'
 export { isDailyRefreshEnabled } from '@/lib/billing/arena/daily-refresh-policy'
 export { isArenaBilling } from '@/lib/billing/arena/env'
+export {
+  type ExpireStarterSubscriptionsResult,
+  expireStarterSubscriptions,
+} from '@/lib/billing/arena/expire-starter'
+export { getArenaCreditsBanner } from '@/lib/billing/arena/get-credits-banner'
 export {
   getFlatOrgPriceDollars,
   getFlatOrgSubscriptionAmount,

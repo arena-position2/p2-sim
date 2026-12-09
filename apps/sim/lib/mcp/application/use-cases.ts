@@ -31,6 +31,7 @@ import {
   deleteMcpServer,
   type PerformMcpServerResult,
   updateMcpServer as updateMcpServerRecord,
+  validateMcpServerUrl,
 } from '@/lib/mcp/orchestration'
 import {
   getMcpServerIdState,
@@ -65,6 +66,17 @@ function requireSuccessfulResult(
     default:
       throw new Error(fallback)
   }
+}
+
+/**
+ * Refuses an MCP server URL that creating a server at it, or moving one to it, would refuse,
+ * without writing: off the domain allowlist or resolving where egress forbids (forbidden), or a
+ * hostname that does not resolve (validation). A caller that writes several resources in one
+ * operation checks every URL up front, so it never stops after the first writes on one of these.
+ */
+export async function assertMcpServerUrlAccepted(url: string): Promise<void> {
+  const validation = await validateMcpServerUrl(url)
+  if (!validation.ok) requireSuccessfulResult(validation.result, 'The MCP server URL is refused')
 }
 
 const authorizationOptions = { delegation: mcpServerDelegationPolicy }
@@ -143,6 +155,8 @@ export interface DiscoverMcpServerToolsInput {
   refresh?: boolean
   signal?: AbortSignal
   requireComplete?: boolean
+  /** Discovery nobody asked for: reads the server's shared health state but never writes it. */
+  bestEffort?: boolean
 }
 
 /**
@@ -192,14 +206,18 @@ export const discoverMcpServerToolsUseCase = defineAuthorizedWorkspaceUseCase({
     })
     const refresh = input.refresh ? 'skip-cache' : 'cache-aside'
     const tools =
-      input.signal || input.requireComplete
+      input.signal || input.requireComplete || input.bestEffort
         ? await mcpService.discoverServerTools(
             userId,
             context.server.id,
             context.workspaceId,
             refresh,
             undefined,
-            { signal: input.signal, requireComplete: input.requireComplete }
+            {
+              signal: input.signal,
+              requireComplete: input.requireComplete,
+              bestEffort: input.bestEffort,
+            }
           )
         : await mcpService.discoverServerTools(
             userId,

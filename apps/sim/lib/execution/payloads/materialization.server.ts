@@ -2,6 +2,7 @@ import type { Principal } from '@sim/auth/principal'
 import { createLogger, type Logger } from '@sim/logger'
 import { toError } from '@sim/utils/errors'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
+import { generateRequestId } from '@/lib/core/utils/request'
 import { isPayloadSizeLimitError } from '@/lib/core/utils/stream-limits'
 import { isUserFileWithMetadata } from '@/lib/core/utils/user-file'
 import { getExecutionKeyParts } from '@/lib/execution/payloads/access-keys'
@@ -21,14 +22,14 @@ import {
 import { ExecutionResourceLimitError } from '@/lib/execution/resource-errors'
 import { createKnowledgeAccessProvider } from '@/lib/knowledge/access/scope'
 import type { StorageContext } from '@/lib/uploads'
-import type { WorkspaceFileSecretProvenanceIdentity } from '@/lib/uploads/contexts/workspace/workspace-file-secret-provenance'
+import type { WorkspaceFileSecretProvenanceIdentity } from '@/lib/uploads/contexts/workspace/file-secret-provenance'
 import {
   bufferToBase64,
   inferContextFromKey,
   isGeneratedDocumentSourceType,
   isPublicStorageContext,
-} from '@/lib/uploads/utils/file-utils'
-import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file-utils.server'
+} from '@/lib/uploads/utils/file'
+import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file.server'
 import { rebindWorkspaceFileDelegatedPrincipal } from '@/lib/workspace-files/application/delegated-principal'
 import {
   readStoredWorkspaceFileRecordByKey,
@@ -149,10 +150,14 @@ export function assertLargeValueRefAccess(
   }
 }
 
+/**
+ * Downloads and parses a durable large value. Callers admit reads by the declared `ref.size`, so
+ * the stored bytes may never exceed it; `bytes` is the measured length for cache accounting.
+ */
 export async function readLargeValueRefFromStorage(
   ref: LargeValueRef,
   options: MaterializeLargeValueOptions = {}
-): Promise<unknown | undefined> {
+): Promise<{ value: unknown; bytes: number } | undefined> {
   const log = getLogger(options)
   if (!isLargeValueRef(ref) || !ref.key || !isValidLargeValueKey(ref)) {
     return undefined
@@ -160,7 +165,7 @@ export async function readLargeValueRefFromStorage(
 
   assertLargeValueRefAccess(ref, options)
   assertInlineMaterializationSize(ref.size, options.maxBytes)
-  const maxBytes = options.maxBytes ?? MAX_INLINE_MATERIALIZATION_BYTES
+  const maxBytes = ref.size
 
   try {
     const { StorageService } = await import('@/lib/uploads')
@@ -176,7 +181,7 @@ export async function readLargeValueRefFromStorage(
         limitBytes: maxBytes,
       })
     }
-    return JSON.parse(buffer.toString('utf8'))
+    return { value: JSON.parse(buffer.toString('utf8')), bytes: buffer.length }
   } catch (error) {
     if (isPayloadSizeLimitError(error)) {
       throw new ExecutionResourceLimitError({
@@ -398,11 +403,12 @@ export async function readUserFileContentWithContributors(
   let contributingFiles: readonly WorkspaceFileSecretProvenanceIdentity[] | undefined
   let renderedContributingFiles: readonly WorkspaceFileSecretProvenanceIdentity[] | undefined
   const log = getLogger(options)
-  const requestId = options.requestId ?? 'unknown'
+  const requestId = options.requestId ?? generateRequestId()
 
   try {
     const servable = await downloadServableFileFromStorage(file, requestId, log, {
       maxBytes: maxSourceBytes,
+      ...(options.principal ? { filePrincipal: options.principal } : {}),
     })
     buffer = servable.buffer
     renderedContributingFiles = servable.contributingFiles

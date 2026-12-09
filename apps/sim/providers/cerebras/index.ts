@@ -18,11 +18,16 @@ import { getProviderDefaultModel, getProviderModels } from '@/providers/models'
 import { createOpenAICompatAssistantHistory } from '@/providers/openai-compat/assistant-history'
 import { getChatCompletionConversationUsage } from '@/providers/openai-compat/conversation-usage'
 import { createOpenAICompatibleAgentEventStream } from '@/providers/openai-compat/stream-events'
+import { createChatCompletionUsageMeter } from '@/providers/openai-compat/usage-meter'
 import { buildJsonSchemaResponseFormat } from '@/providers/response-format'
 import { executeProviderTool } from '@/providers/runtime-context'
 import { createSettledAgentEventStream } from '@/providers/stream-events'
 import { createStreamingExecution } from '@/providers/streaming-execution'
-import { isAbortError, parseToolArguments } from '@/providers/streaming-tool-loop-shared'
+import {
+  isAbortError,
+  parseToolArguments,
+  providerFailureLogLevel,
+} from '@/providers/streaming-tool-loop-shared'
 import { adaptOpenAIChatToolSchema } from '@/providers/tool-schema-adapter'
 import { enrichLastModelSegmentFromChatCompletions } from '@/providers/trace-enrichment'
 import { openAICompatTransport } from '@/providers/transport'
@@ -34,7 +39,6 @@ import type {
 } from '@/providers/types'
 import { ProviderError } from '@/providers/types'
 import {
-  calculateCost,
   isFunctionToolCall,
   prepareToolExecution,
   prepareToolsWithUsageControl,
@@ -63,6 +67,9 @@ export const cerebrasProvider: ProviderConfig = {
     const providerStartTimeISO = new Date(providerStartTime).toISOString()
 
     try {
+      // Not routed through the organization gateway: this SDK's default transport is node-fetch
+      // on a keep-alive agent it stretches to the 600s header budget, and any custom `fetch`
+      // replaces both with the global fetch, cutting that budget for every organization.
       const client = new Cerebras({
         apiKey: request.apiKey,
         ...openAICompatTransport(),
@@ -153,22 +160,10 @@ export const cerebrasProvider: ProviderConfig = {
               request,
               onComplete: ({ content, usage }) => {
                 output.content = content
-                output.tokens = {
-                  input: usage.prompt_tokens,
-                  output: usage.completion_tokens,
-                  total: usage.total_tokens,
-                }
-
-                const costResult = calculateCost(
-                  request.model,
-                  usage.prompt_tokens,
-                  usage.completion_tokens
-                )
-                output.cost = {
-                  input: costResult.input,
-                  output: costResult.output,
-                  total: costResult.total,
-                }
+                const streamUsage = createChatCompletionUsageMeter(request.model)
+                streamUsage.record(usage)
+                output.tokens = { ...streamUsage.tokens }
+                output.cost = streamUsage.cost()
               },
             }),
         })
@@ -192,11 +187,8 @@ export const cerebrasProvider: ProviderConfig = {
       const firstResponseTime = Date.now() - initialCallTime
 
       let content = currentResponse.choices[0]?.message?.content || ''
-      const tokens = {
-        input: currentResponse.usage?.prompt_tokens || 0,
-        output: currentResponse.usage?.completion_tokens || 0,
-        total: currentResponse.usage?.total_tokens || 0,
-      }
+      const usageMeter = createChatCompletionUsageMeter(request.model)
+      usageMeter.record(currentResponse.usage)
       const toolCalls = []
       const toolResults: Record<string, unknown>[] = []
       const currentMessages = [...formattedMessages]
@@ -469,11 +461,7 @@ export const cerebrasProvider: ProviderConfig = {
             if (currentResponse.choices[0]?.message?.content) {
               content = currentResponse.choices[0].message.content
             }
-            if (currentResponse.usage) {
-              tokens.input += currentResponse.usage.prompt_tokens || 0
-              tokens.output += currentResponse.usage.completion_tokens || 0
-              tokens.total += currentResponse.usage.total_tokens || 0
-            }
+            usageMeter.record(currentResponse.usage)
 
             enrichLastModelSegmentFromChatCompletions(
               timeSegments,
@@ -518,11 +506,7 @@ export const cerebrasProvider: ProviderConfig = {
             })
 
             modelTime += thisModelTime
-            if (currentResponse.usage) {
-              tokens.input += currentResponse.usage.prompt_tokens || 0
-              tokens.output += currentResponse.usage.completion_tokens || 0
-              tokens.total += currentResponse.usage.total_tokens || 0
-            }
+            usageMeter.record(currentResponse.usage)
 
             iterationCount++
           }
@@ -570,11 +554,7 @@ export const cerebrasProvider: ProviderConfig = {
           if (currentResponse.choices[0]?.message?.content) {
             content = currentResponse.choices[0].message.content
           }
-          if (currentResponse.usage) {
-            tokens.input += currentResponse.usage.prompt_tokens || 0
-            tokens.output += currentResponse.usage.completion_tokens || 0
-            tokens.total += currentResponse.usage.total_tokens || 0
-          }
+          usageMeter.record(currentResponse.usage)
 
           enrichLastModelSegmentFromChatCompletions(
             timeSegments,
@@ -585,7 +565,10 @@ export const cerebrasProvider: ProviderConfig = {
           iterationCount++
         }
       } catch (error) {
-        logger.error('Error in Cerebras tool processing:', { error })
+        logger[providerFailureLogLevel(error, request.abortSignal)](
+          'Error in Cerebras tool processing:',
+          { error }
+        )
         throw error
       }
 
@@ -594,8 +577,7 @@ export const cerebrasProvider: ProviderConfig = {
       const totalDuration = providerEndTime - providerStartTime
 
       if (request.stream) {
-        const accumulatedCost = calculateCost(request.model, tokens.input, tokens.output)
-        const toolCost = sumToolCosts(toolResults)
+        const accumulatedCost = usageMeter.cost(sumToolCosts(toolResults))
 
         const streamingResult = createStreamingExecution({
           model: request.model,
@@ -609,17 +591,8 @@ export const cerebrasProvider: ProviderConfig = {
             iterations: iterationCount + 1,
             timeSegments,
           },
-          initialTokens: {
-            input: tokens.input,
-            output: tokens.output,
-            total: tokens.total,
-          },
-          initialCost: {
-            input: accumulatedCost.input,
-            output: accumulatedCost.output,
-            toolCost: toolCost || undefined,
-            total: accumulatedCost.total + toolCost,
-          },
+          initialTokens: { ...usageMeter.tokens },
+          initialCost: accumulatedCost,
           toolCalls:
             toolCalls.length > 0
               ? {
@@ -642,7 +615,8 @@ export const cerebrasProvider: ProviderConfig = {
       return {
         content,
         model: request.model,
-        tokens,
+        tokens: { ...usageMeter.tokens },
+        cost: usageMeter.cost(),
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
         toolResults: toolResults.length > 0 ? toolResults : undefined,
         timing: {
@@ -661,7 +635,7 @@ export const cerebrasProvider: ProviderConfig = {
       const providerEndTimeISO = new Date(providerEndTime).toISOString()
       const totalDuration = providerEndTime - providerStartTime
 
-      logger.error('Error in Cerebras request:', {
+      logger[providerFailureLogLevel(error, request.abortSignal)]('Error in Cerebras request:', {
         error,
         duration: totalDuration,
       })

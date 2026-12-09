@@ -1,0 +1,66 @@
+import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
+import { isArenaBilling } from '@/lib/billing/arena/env'
+import { getCreditBalanceForEntity } from '@/lib/billing/credits/balance'
+import { isFree } from '@/lib/billing/plan-helpers'
+import type { UsageUpgradePayer } from '@/lib/billing/usage-upgrade'
+import { isBillingEnabled, isHosted } from '@/lib/core/config/env-flags'
+
+const logger = createLogger('PaidAccess')
+
+interface PaidAccessOptions {
+  /**
+   * The verdict for a free payer whose credit balance cannot be read. Chat admits, because a
+   * database blip must not lock a paying customer out and every turn is bounded by the usage
+   * check that follows. A hosted key denies, because nothing after acquisition bounds it.
+   */
+  onBalanceUnavailable: 'admit' | 'deny'
+}
+
+/**
+ * Whether a payer may use a feature a hosted deployment reserves for paying payers: Chat, and
+ * Sim's hosted provider keys. A hosted deployment that bills withholds these from a payer on the
+ * free plan, unless that payer holds prepaid credits, which an admin grants to customers billed
+ * outside a subscription.
+ *
+ * The plan is the payer's entitled subscription (active or past due), so a canceled
+ * plan reads as free; a blocked payer is refused by the usage check every caller runs next.
+ */
+export async function payerHasPaidAccess(
+  payer: UsageUpgradePayer,
+  options: PaidAccessOptions
+): Promise<boolean> {
+  if (!isHosted || !isBillingEnabled) return true
+  if (!isFree(payer.payerSubscription?.plan)) return true
+  try {
+    const balance = await getCreditBalanceForEntity(
+      payer.billingEntity.type,
+      payer.billingEntity.id
+    )
+    return balance > 0
+  } catch (error) {
+    logger.warn('Credit balance unavailable for a free payer', {
+      billingEntity: payer.billingEntity,
+      verdict: options.onBalanceUnavailable,
+      error: getErrorMessage(error),
+    })
+    return options.onBalanceUnavailable === 'admit'
+  }
+}
+
+/**
+ * Whether a payer may use Chat.
+ *
+ * Arena billing does not withhold Chat for a free plan. Included credits are the usage
+ * allowance, and the usage check that follows this verdict refuses a turn once that allowance
+ * is used up. A deployment that is not on Arena billing uses {@link payerHasPaidAccess}: a
+ * hosted free plan needs prepaid credits, and a balance that cannot be read still admits.
+ *
+ * This is the single verdict behind every Chat plan gate: run admission, chat titles, scheduled
+ * job dispatch, Copilot key admission, and the workspace host context the composer reads, so the
+ * composer never offers a send that admission will refuse.
+ */
+export function payerHasChatAccess(payer: UsageUpgradePayer): Promise<boolean> {
+  if (isArenaBilling()) return Promise.resolve(true)
+  return payerHasPaidAccess(payer, { onBalanceUnavailable: 'admit' })
+}

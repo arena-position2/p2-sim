@@ -97,6 +97,11 @@ export const mcpToolSchema = z.object({
   name: z.string(),
   description: z.string().optional(),
   inputSchema: mcpToolInputSchema,
+  /** Server-authored below the `object` wrapper; passed through as discovered. */
+  outputSchema: z
+    .object({ type: z.literal('object') })
+    .passthrough()
+    .optional(),
   serverId: z.string(),
   canonicalServerId: z.string().optional(),
   serverName: z.string(),
@@ -175,8 +180,8 @@ export const mcpServerIdParamsSchema = z.object({
 
 export const createMcpServerBodySchema = z
   .object({
-    name: z.string().min(1),
-    description: z.string().optional(),
+    name: z.string().min(1).max(255, 'name must be at most 255 characters'),
+    description: z.string().max(2000, 'description must be at most 2000 characters').optional(),
     transport: mcpTransportSchema,
     url: z.string().optional(),
     authType: mcpAuthTypeSchema.optional(),

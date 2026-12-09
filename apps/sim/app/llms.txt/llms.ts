@@ -1,5 +1,6 @@
+import { INTEGRATION_REACH } from '@sim/deployment-config/integration-claims'
 import { SITE_URL, toSiteUrl } from '@/lib/core/utils/urls'
-import { INTEGRATION_COUNT_LABEL } from '@/lib/landing/constants'
+import { DOCS_URL } from '@/lib/help-links'
 import type { NavMenu } from '@/app/(landing)/components/navbar/components/nav-menu-chip'
 import { COMPLIANCE_PAGE_DESCRIPTION } from '@/app/(landing)/solutions/compliance/compliance'
 import { ENGINEERING_PAGE_DESCRIPTION } from '@/app/(landing)/solutions/engineering/engineering'
@@ -10,10 +11,10 @@ import { SALES_PAGE_DESCRIPTION } from '@/app/(landing)/solutions/sales/sales'
 
 /** Shared building blocks for `/llms.txt` and `/llms-full.txt` (https://llmstxt.org). */
 
-const SIM_SUMMARY = `Arena is the open-source AI workspace where teams build, deploy, and manage AI agents. Connect ${INTEGRATION_COUNT_LABEL} integrations and every major LLM to create agents that automate real work — visually, conversationally, or with code.`
+const SIM_SUMMARY = `Sim is the open-source AI workspace where teams build, deploy, and manage AI agents. Connect ${INTEGRATION_REACH} and every major LLM to create agents that automate real work — visually, conversationally, or with code.`
 
 /** The H1 and blockquote summary every llms.txt variant opens with. */
-export const LLMS_HEADER = `# Arena\n\n> ${SIM_SUMMARY}`
+export const LLMS_HEADER = `# Sim\n\n> ${SIM_SUMMARY}`
 
 const SOLUTIONS = [
   {
@@ -36,8 +37,53 @@ const SOLUTIONS = [
   { title: 'AI agents for sales', path: '/solutions/sales', description: SALES_PAGE_DESCRIPTION },
 ] as const
 
+/** Link lines both `/llms.txt` and the homepage's Markdown (`/index.md`) list. */
+export const PRICING_LINE = linkLine('Pricing', '/pricing', 'Free, Pro, Max, and Enterprise plans')
+export const DOCS_LINE = linkLine('Documentation', DOCS_URL, 'Guides, CLI, and API reference')
+export const GITHUB_LINE = linkLine(
+  'GitHub',
+  'https://github.com/simstudioai/sim',
+  'Open-source codebase'
+)
+export const SITEMAP_LINE = linkLine(
+  'Sitemap',
+  '/sitemap.xml',
+  'Every public URL, including each integration and model'
+)
+
 /** One llms.txt entry per `/solutions/*` page. */
 export const SOLUTION_LINES = SOLUTIONS.map((s) => linkLine(s.title, s.path, s.description))
+
+/** Compliance and enterprise identity controls, which buyers check before shortlisting. */
+export const SECURITY_LINES = [
+  linkLine(
+    'Trust Center',
+    'https://trust.sim.ai/',
+    'SOC 2 Type II, ISO 27001, and GDPR: reports, policies, and subprocessors'
+  ),
+  linkLine(
+    'Single sign-on',
+    `${DOCS_URL}/platform/enterprise/sso`,
+    'SAML 2.0 and OIDC, with setup guides for Okta, Microsoft Entra ID, Google Workspace, and AD FS'
+  ),
+  linkLine(
+    'Directory provisioning',
+    `${DOCS_URL}/platform/enterprise/scim`,
+    'SCIM 2.0 member and group sync from Microsoft Entra ID or Okta'
+  ),
+  linkLine(
+    'Audit logs',
+    `${DOCS_URL}/platform/enterprise/audit-logs`,
+    'Actor, time, and resource for configuration and security events, with CSV export and data drains'
+  ),
+  linkLine(
+    'Permission groups',
+    `${DOCS_URL}/platform/enterprise/access-control`,
+    'Restrict features, models, blocks, and tools by workspace and member'
+  ),
+  '',
+  'On Sim Cloud, single sign-on, directory provisioning, audit logs, and permission groups are part of the Enterprise plan.',
+]
 
 /** One llms.txt list entry: `- [title](url): description`. */
 export function linkLine(title: string, href: string, description?: string): string {

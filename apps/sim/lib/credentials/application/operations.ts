@@ -36,6 +36,11 @@ const HUMAN_AND_COPILOT_PRINCIPALS = {
   delegatedServices: ['copilot'],
 } as const
 
+/** Who applies workspace source, and so binds its credential keys. */
+const SOURCE_KEY_PRINCIPALS = {
+  principalKinds: ['session', 'personal_api_key', 'oauth_access_token', 'workspace_api_key'],
+} as const
+
 export const credentialOperations = {
   resolvePersonalToken: defineCredentialOperation(
     defineWorkspaceOperation({
@@ -44,6 +49,7 @@ export const credentialOperations = {
       minimumRole: 'read',
       workspaceApiKey: 'deny',
       capability: 'integrations.manage',
+      contentDelivery: 'none',
       ...HUMAN_AND_COPILOT_PRINCIPALS,
     }),
     'member'
@@ -61,6 +67,7 @@ export const credentialOperations = {
     minimumRole: 'read',
     workspaceApiKey: 'deny',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     ...HUMAN_AND_COPILOT_PRINCIPALS,
   }),
   authorizePersonal: defineWorkspaceOperation({
@@ -69,6 +76,7 @@ export const credentialOperations = {
     minimumRole: 'read',
     workspaceApiKey: 'deny',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     ...HUMAN_AND_COPILOT_PRINCIPALS,
   }),
   listInternal: defineWorkspaceOperation({
@@ -84,6 +92,7 @@ export const credentialOperations = {
     minimumRole: 'read',
     workspaceApiKey: 'allow',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     principalKinds: [
       'session',
       'personal_api_key',
@@ -99,6 +108,7 @@ export const credentialOperations = {
     minimumRole: 'read',
     workspaceApiKey: 'allow',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     principalKinds: [
       'session',
       'personal_api_key',
@@ -125,6 +135,7 @@ export const credentialOperations = {
     minimumRole: 'write',
     workspaceApiKey: 'deny',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     principalKinds: ['session', 'personal_api_key', 'oauth_access_token', 'delegated'],
     delegatedServices: ['copilot'],
   }),
@@ -133,8 +144,23 @@ export const credentialOperations = {
     minimumRole: 'write',
     workspaceApiKey: 'deny',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     principalKinds: ['delegated'],
     delegatedServices: ['copilot'],
+  }),
+  /**
+   * Issues a signed workload-identity subject for a new keyless credential. The
+   * proof is bound to the person who asked for it, so only principals that
+   * carry a person qualify: never a workspace API key, and never a delegated
+   * service acting for one.
+   */
+  prepareWorkloadIdentity: defineWorkspaceOperation({
+    id: 'credentials.workload_identity.prepare',
+    oauthScope: 'api:write',
+    minimumRole: 'write',
+    workspaceApiKey: 'deny',
+    capability: 'integrations.manage',
+    principalKinds: ['session', 'personal_api_key', 'oauth_access_token'],
   }),
   createServiceAccount: defineWorkspaceOperation({
     id: 'credentials.service_accounts.create',
@@ -142,6 +168,7 @@ export const credentialOperations = {
     minimumRole: 'write',
     workspaceApiKey: 'deny',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     ...HUMAN_AND_COPILOT_PRINCIPALS,
   }),
   read: defineCredentialOperation(
@@ -168,6 +195,7 @@ export const credentialOperations = {
       minimumRole: 'read',
       workspaceApiKey: 'deny',
       capability: 'integrations.manage',
+      contentDelivery: 'none',
       ...HUMAN_AND_COPILOT_PRINCIPALS,
     }),
     'admin'
@@ -179,6 +207,7 @@ export const credentialOperations = {
       minimumRole: 'read',
       workspaceApiKey: 'deny',
       capability: 'integrations.manage',
+      contentDelivery: 'none',
       ...HUMAN_AND_COPILOT_PRINCIPALS,
     }),
     'admin'
@@ -196,6 +225,7 @@ export const credentialOperations = {
     minimumRole: 'read',
     workspaceApiKey: 'deny',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     ...HUMAN_AND_COPILOT_PRINCIPALS,
   }),
   upsertMember: defineCredentialOperation(
@@ -205,6 +235,7 @@ export const credentialOperations = {
       minimumRole: 'read',
       workspaceApiKey: 'deny',
       capability: 'integrations.manage',
+      contentDelivery: 'none',
       ...HUMAN_AND_COPILOT_PRINCIPALS,
     }),
     'admin'
@@ -216,6 +247,7 @@ export const credentialOperations = {
       minimumRole: 'read',
       workspaceApiKey: 'deny',
       capability: 'integrations.manage',
+      contentDelivery: 'none',
       ...HUMAN_AND_COPILOT_PRINCIPALS,
     }),
     'admin'
@@ -234,11 +266,34 @@ export const credentialOperations = {
     capability: 'integrations.manage',
     principalKinds: ['session'],
   }),
+  /**
+   * Binds a workspace source key (`credential('slack')`) to a credential the caller can see, or
+   * releases one. No credential changes, but which credential every workflow naming the key uses
+   * from the next apply on does, so it takes write. A workspace API key binds the shared
+   * connections its listing shows. Workspace source only: not offered to Copilot.
+   */
+  bindKey: defineWorkspaceOperation({
+    id: 'credentials.keys.bind',
+    oauthScope: 'api:write',
+    minimumRole: 'write',
+    workspaceApiKey: 'allow',
+    capability: 'integrations.manage',
+    ...SOURCE_KEY_PRINCIPALS,
+  }),
+  releaseKey: defineWorkspaceOperation({
+    id: 'credentials.keys.release',
+    oauthScope: 'api:write',
+    minimumRole: 'write',
+    workspaceApiKey: 'allow',
+    capability: 'integrations.manage',
+    ...SOURCE_KEY_PRINCIPALS,
+  }),
   useManagedOAuth: defineWorkspaceOperation({
     id: 'credentials.managed_oauth.use',
     minimumRole: 'read',
     workspaceApiKey: 'deny',
     capability: 'integrations.manage',
+    contentDelivery: 'none',
     principalKinds: ['delegated'],
     delegatedServices: ['executor', 'copilot'],
     resourcePolicy: {
@@ -251,6 +306,7 @@ export const credentialOperations = {
     minimumRole: 'read',
     workspaceApiKey: 'deny',
     capability: 'mcp_tools.use',
+    contentDelivery: 'none',
     principalKinds: ['delegated'],
     delegatedServices: ['executor', 'copilot'],
     resourcePolicy: {

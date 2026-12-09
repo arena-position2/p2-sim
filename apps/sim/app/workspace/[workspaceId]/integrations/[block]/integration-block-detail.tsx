@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Chip, ChipDropdown, ChipLink, cn } from '@sim/emcn'
 import { ArrowLeft, Plus } from '@sim/emcn/icons'
 import { useRouter } from 'next/navigation'
 import { useQueryState } from 'nuqs'
+import { EmptyState } from '@/components/empty-state/empty-state'
 import { HEADER_ACTION_CLUSTER, PAGE_HEADER_BAR } from '@/components/page-header-bar'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import {
@@ -13,9 +14,11 @@ import {
   resolveCredentialDisplay,
   resolveOAuthServiceForIntegration,
 } from '@/lib/integrations'
+import { isIntegrationPermitted } from '@/lib/integrations/access'
 import { credentialProviderMatchesService } from '@/lib/oauth'
 import { ConnectOAuthModal } from '@/app/workspace/[workspaceId]/components/connect-oauth-modal'
 import { RESOURCE_TILE_BASE } from '@/app/workspace/[workspaceId]/components/resource-tile'
+import { IntegrationBlockDetailFallback } from '@/app/workspace/[workspaceId]/integrations/[block]/integration-block-detail-fallback'
 import { IntegrationSkillsSection } from '@/app/workspace/[workspaceId]/integrations/[block]/integration-skills-section'
 import { connectParam } from '@/app/workspace/[workspaceId]/integrations/[block]/search-params'
 import { ConnectPersonalTokenModal } from '@/app/workspace/[workspaceId]/integrations/components/connect-personal-token-modal'
@@ -42,7 +45,10 @@ import {
   getTemplatesForBlock,
   type ScopedBlockTemplate,
 } from '@/blocks/registry'
+import { useWorkspaceAccessRequestFeatures } from '@/ee/access-requests/components/permission-access-boundary'
+import { RequestAccessAction } from '@/ee/access-requests/components/request-access-action'
 import { useWorkspaceCredentials } from '@/hooks/queries/credentials'
+import { useIntegrationAccess } from '@/hooks/use-integration-access'
 import { useOAuthReturnRouter } from '@/hooks/use-oauth-return'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
 
@@ -60,7 +66,100 @@ interface IntegrationBlockDetailProps {
   workspaceId: string
 }
 
+/**
+ * Shows integration content only when the viewer's resolved policy permits it.
+ * Restricted integrations show access and request status, with loading and retry
+ * states while that status is being checked.
+ */
 export function IntegrationBlockDetail({ integration, workspaceId }: IntegrationBlockDetailProps) {
+  const { getAccess, availabilityError, refetchAvailability } = useIntegrationAccess(workspaceId)
+  const accessRequests = useWorkspaceAccessRequestFeatures()
+  const access = getAccess(integration.type)
+
+  if (availabilityError) {
+    return (
+      <IntegrationAccessNotice
+        workspaceId={workspaceId}
+        title='Unable to check access'
+        description={availabilityError.message}
+        action={<Chip onClick={() => void refetchAvailability()}>Try again</Chip>}
+      />
+    )
+  }
+  if (access === undefined) return <IntegrationBlockDetailFallback workspaceId={workspaceId} />
+  if (isIntegrationPermitted(access)) {
+    return <IntegrationBlockDetailContent integration={integration} workspaceId={workspaceId} />
+  }
+
+  if (access === 'requestable') {
+    if (accessRequests.isError) {
+      return (
+        <IntegrationAccessNotice
+          workspaceId={workspaceId}
+          title='Unable to check access'
+          description={accessRequests.error.message}
+          action={<Chip onClick={() => void accessRequests.refetch()}>Try again</Chip>}
+        />
+      )
+    }
+    if (!accessRequests.data) {
+      return <IntegrationBlockDetailFallback workspaceId={workspaceId} />
+    }
+  }
+
+  const requestable = access === 'requestable' && accessRequests.data?.enabled === true
+
+  return (
+    <IntegrationAccessNotice
+      workspaceId={workspaceId}
+      title='Access required'
+      description={
+        requestable
+          ? 'Ask an administrator for access.'
+          : access === 'requestable' && accessRequests.data?.enabled === false
+            ? 'Access requests are paused for your organization.'
+            : 'Your organization restricts this integration.'
+      }
+      action={
+        requestable ? (
+          <RequestAccessAction
+            scope={{ kind: 'workspace', workspaceId }}
+            target={{ kind: 'integration', id: integration.type }}
+            label={integration.name}
+            variant='primary'
+          />
+        ) : undefined
+      }
+    />
+  )
+}
+
+interface IntegrationAccessNoticeProps {
+  workspaceId: string
+  title: string
+  description: string
+  action?: ReactNode
+}
+
+function IntegrationAccessNotice({
+  workspaceId,
+  title,
+  description,
+  action,
+}: IntegrationAccessNoticeProps) {
+  return (
+    <div className='flex h-full flex-col bg-[var(--bg)]'>
+      <div className={PAGE_HEADER_BAR}>
+        <ChipLink href={`/workspace/${workspaceId}/integrations`} leftIcon={ArrowLeft}>
+          Integrations
+        </ChipLink>
+      </div>
+      <EmptyState title={title} description={description} action={action} />
+    </div>
+  )
+}
+
+function IntegrationBlockDetailContent({ integration, workspaceId }: IntegrationBlockDetailProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   useOAuthReturnRouter()
   const router = useRouter()
@@ -75,9 +174,9 @@ export function IntegrationBlockDetail({ integration, workspaceId }: Integration
   const oauthAvailable = Boolean(oauthService) && (availability?.oauthAvailable ?? true)
   const [oauthOpen, setOAuthOpen] = useState(false)
   const [personalTokenOpen, setPersonalTokenOpen] = useState(false)
-  const personalTokenAvailable =
-    integration.type === 'gitlab' &&
-    (availability?.state === 'ready' || availability?.state === 'limited')
+  const isGitLab = integration.slug === 'gitlab'
+  const deploymentAvailable = availability?.state === 'ready' || availability?.state === 'limited'
+  const personalTokenAvailable = isGitLab && deploymentAvailable
 
   const { data: credentials = [], isPending: credentialsLoading } = useWorkspaceCredentials({
     workspaceId,
@@ -91,29 +190,29 @@ export function IntegrationBlockDetail({ integration, workspaceId }: Integration
    * credential lists on every product it powers. Comparing resolved
    * `providerId`s instead hides it from all of them.
    */
-  const connectedCredentials = useMemo(() => {
-    if (integration.type === 'gitlab')
-      return credentials.filter((c) => c.type === 'personal_token' && c.providerId === 'gitlab')
-    if (!oauthService) return []
-    return credentials.filter(
-      (c) =>
-        (c.type === 'oauth' || c.type === 'service_account') &&
-        c.providerId &&
-        credentialProviderMatchesService(c.providerId, oauthService)
-    )
-  }, [credentials, oauthService, integration.type])
+  const serviceCredentials = oauthService
+    ? credentials.filter(
+        (c) =>
+          (c.type === 'oauth' || c.type === 'service_account') &&
+          c.providerId &&
+          credentialProviderMatchesService(c.providerId, oauthService)
+      )
+    : []
+  // GitLab also has personal tokens, which Copilot acts with on the person's behalf.
+  const connectedCredentials = isGitLab
+    ? [
+        ...credentials.filter((c) => c.type === 'personal_token' && c.providerId === 'gitlab'),
+        ...serviceCredentials,
+      ]
+    : serviceCredentials
   const [serviceAccountOpen, setServiceAccountOpen] = useState(false)
   const serviceAccountTarget = useServiceAccountConnectTarget({
     serviceAccountProviderId: oauthService?.serviceAccountProviderId,
     serviceName: oauthService?.serviceName,
     serviceIcon: oauthService?.serviceIcon,
   })
-  const serviceAccountDeploymentAvailable =
-    availability?.state === 'ready' || availability?.state === 'limited'
   const hasServiceAccount =
-    serviceAccountDeploymentAvailable &&
-    Boolean(serviceAccountTarget) &&
-    !serviceAccountTarget?.hidden
+    deploymentAvailable && Boolean(serviceAccountTarget) && !serviceAccountTarget?.hidden
   const serviceAccountConnectLabel = serviceAccountTarget?.label ?? 'Add service account'
   const hasHandledConnectQueryRef = useRef(false)
 
@@ -147,32 +246,42 @@ export function IntegrationBlockDetail({ integration, workspaceId }: Integration
     setConnectMode,
   ])
 
-  const connectOptions = oauthService
-    ? [
-        ...(oauthAvailable
-          ? [
-              {
-                value: CONNECT_MODE.oauth,
-                label: 'Connect with OAuth',
-                icon: oauthService.serviceIcon,
-              },
-            ]
-          : []),
-        ...(hasServiceAccount
-          ? [
-              {
-                value: CONNECT_MODE.serviceAccount,
-                label: serviceAccountConnectLabel,
-                icon: serviceAccountTarget?.serviceIcon ?? oauthService.serviceIcon,
-              },
-            ]
-          : []),
-      ]
-    : []
+  const connectOptions = [
+    ...(personalTokenAvailable
+      ? [
+          {
+            value: CONNECT_MODE.personalToken,
+            label: 'Add personal token',
+            icon: oauthService?.serviceIcon ?? Icon,
+          },
+        ]
+      : []),
+    ...(oauthService && oauthAvailable
+      ? [
+          {
+            value: CONNECT_MODE.oauth,
+            label: 'Connect with OAuth',
+            icon: oauthService.serviceIcon,
+          },
+        ]
+      : []),
+    ...(oauthService && hasServiceAccount
+      ? [
+          {
+            value: CONNECT_MODE.serviceAccount,
+            label: serviceAccountConnectLabel,
+            icon: serviceAccountTarget?.serviceIcon ?? oauthService.serviceIcon,
+          },
+        ]
+      : []),
+  ]
+
+  const singleConnectOption = connectOptions.length === 1 ? connectOptions[0] : undefined
 
   const handleSelectConnectOption = (value: string) => {
     if (value === CONNECT_MODE.oauth) setOAuthOpen(true)
     else if (value === CONNECT_MODE.serviceAccount) setServiceAccountOpen(true)
+    else if (value === CONNECT_MODE.personalToken) setPersonalTokenOpen(true)
   }
 
   const handleAddInChat = () => {
@@ -187,32 +296,28 @@ export function IntegrationBlockDetail({ integration, workspaceId }: Integration
           Integrations
         </ChipLink>
         <div className={cn('ml-auto', HEADER_ACTION_CLUSTER)}>
-          {personalTokenAvailable ? (
-            <Chip variant='primary' leftIcon={Plus} onClick={() => setPersonalTokenOpen(true)}>
-              Add personal token
+          {connectOptions.length > 1 ? (
+            <ChipDropdown
+              variant='primary'
+              leftIcon={Plus}
+              placeholder='Add to Arena'
+              showSelectedCheck={false}
+              options={connectOptions}
+              onChange={handleSelectConnectOption}
+              matchTriggerWidth={false}
+            />
+          ) : singleConnectOption ? (
+            <Chip
+              variant='primary'
+              leftIcon={Plus}
+              onClick={() => handleSelectConnectOption(singleConnectOption.value)}
+            >
+              {singleConnectOption.value === CONNECT_MODE.oauth
+                ? 'Add to Arena'
+                : singleConnectOption.label}
             </Chip>
           ) : oauthService ? (
-            connectOptions.length > 1 ? (
-              <ChipDropdown
-                variant='primary'
-                leftIcon={Plus}
-                placeholder='Add to Arena'
-                showSelectedCheck={false}
-                options={connectOptions}
-                onChange={handleSelectConnectOption}
-                matchTriggerWidth={false}
-              />
-            ) : oauthAvailable ? (
-              <Chip variant='primary' leftIcon={Plus} onClick={() => setOAuthOpen(true)}>
-                Add to Arena
-              </Chip>
-            ) : hasServiceAccount ? (
-              <Chip variant='primary' leftIcon={Plus} onClick={() => setServiceAccountOpen(true)}>
-                {serviceAccountConnectLabel}
-              </Chip>
-            ) : (
-              <Chip disabled>Unavailable</Chip>
-            )
+            <Chip disabled>Unavailable</Chip>
           ) : chatEnabled ? (
             <Chip variant='primary' leftIcon={Plus} onClick={handleAddInChat}>
               Add to Arena
@@ -250,6 +355,7 @@ export function IntegrationBlockDetail({ integration, workspaceId }: Integration
           atlassianProduct={oauthService?.providerId === 'confluence' ? 'confluence' : 'jira'}
           serviceName={serviceAccountTarget.serviceName}
           serviceIcon={serviceAccountTarget.serviceIcon}
+          oauthServiceId={oauthService?.providerId}
         />
       )}
       <div

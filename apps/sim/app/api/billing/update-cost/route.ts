@@ -24,8 +24,9 @@ import {
   requireBillingCallbackAttribution,
   resolveLegacyV0BillingAttribution,
   toBillingContext,
-} from '@/lib/billing/core/billing-attribution'
+} from '@/lib/billing/core/attribution'
 import {
+  isFreeRunPayer,
   type MidRunUsageVerdict,
   readMidRunAccountUsageVerdict,
   readMidRunUsageVerdict,
@@ -34,6 +35,7 @@ import { resolveMothershipChatAttributionFromMessageId } from '@/lib/billing/cor
 import {
   type CumulativeUsageContextField,
   CumulativeUsageContextMismatchError,
+  CumulativeUsageInFlightError,
   CumulativeUsagePeriodClosedError,
   recordCumulativeUsage,
 } from '@/lib/billing/core/usage-log'
@@ -47,19 +49,21 @@ import { isBillingEnabled, isHosted } from '@/lib/core/config/env-flags'
 import { withinDeadline } from '@/lib/core/utils/deadline'
 import { generateRequestId } from '@/lib/core/utils/request'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import { BillingInFlightCode } from '@/lib/mothership/generated/billing'
 import { BILLING_CALLBACK_OUTCOME } from '@/lib/mothership/generated/billing-protocol-v1'
-import { BillingRouteOutcome } from '@/lib/mothership/generated/trace-attribute-values-v1'
-import { TraceAttr } from '@/lib/mothership/generated/trace-attributes-v1'
-import { TraceSpan } from '@/lib/mothership/generated/trace-spans-v1'
+import { recordJobRunSpend } from '@/lib/mothership/jobs/budget'
+import { BillingRouteOutcome } from '@/lib/mothership/observability/trace-attribute-values'
+import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
+import { TraceSpan } from '@/lib/mothership/observability/trace-spans'
 import { checkInternalApiKey } from '@/lib/mothership/request/http'
-import { withIncomingGoSpan } from '@/lib/mothership/request/otel'
+import { withIncomingWorkerSpan } from '@/lib/mothership/request/otel'
 
 const logger = createLogger('BillingUpdateCostAPI')
 /**
  * How long a cost callback waits on the payer's standing. The worker gives up on the whole
- * callback after 5 s, and a cold gate read can wait on the ledger far longer; past this the
- * callback answers not-exceeded. The abandoned read keeps running and caches its admission, and
- * the next step or re-check reads a refusal again.
+ * callback after 15 s, and a cold gate read can wait on the ledger far longer; past this a free
+ * payer's callback answers exceeded and a paid payer's not-exceeded. The abandoned read keeps
+ * running, and the next step or re-check reads a refusal again.
  */
 const USAGE_STANDING_TIMEOUT_MS = 1000
 
@@ -85,42 +89,79 @@ function invalidBillingProtocolResponse(requestId: string, span: Span): NextResp
  * Reads the run payer's standing after a cost callback, so a long run stops at its next step
  * once it crosses the limit instead of at its next admission, with the card the worker writes
  * to its log. The payer is the attributed run's, or the one a direct-v1 run was admitted with.
- * A duplicate callback answers too: it is often a retry whose first answer was lost. An
- * admission is cached per payer and actor for the gate TTL and a refusal is always re-read, so
- * steady-state steps cost no ledger read. The charge is
- * already recorded when this runs; a gate that cannot answer reports not-exceeded and leaves the
- * refusal to the next step or re-check rather than ending a paying run on a database blip,
- * and so does a verdict read that outlasts {@link USAGE_STANDING_TIMEOUT_MS}. An exceeded
- * verdict always pauses the run.
+ * A duplicate callback answers too: it is often a retry whose first answer was lost. The charge
+ * is already recorded when this runs.
+ *
+ * A free payer's spend past its limit is never billed, so its standing is read from the ledger
+ * on every callback, and a standing that cannot be read (a gate that cannot answer, or a read
+ * that outlasts {@link USAGE_STANDING_TIMEOUT_MS}) pauses the run. A paid payer's admission is
+ * cached per payer and actor (briefly once near the limit) and a refusal is always re-read, so
+ * most steps cost no ledger read; a standing that cannot be read answers not-exceeded and leaves
+ * the refusal to the next step or re-check rather than ending a paying run on a database blip.
+ * An exceeded verdict always pauses the run.
  */
 async function readUsageStanding(
   userId: string,
   billingAttribution: BillingAttributionSnapshot | undefined,
   accountDecision: AccountBillingDecision | undefined
 ): Promise<BillingUsageVerdict> {
+  const readOptions = { uncachedForFreePayer: true }
+  const payer = billingAttribution ?? accountDecision
   const readVerdict = billingAttribution
-    ? () => readMidRunUsageVerdict(billingAttribution)
+    ? () => readMidRunUsageVerdict(billingAttribution, 0, readOptions)
     : accountDecision
-      ? () => readMidRunAccountUsageVerdict(accountDecision)
+      ? () => readMidRunAccountUsageVerdict(accountDecision, readOptions)
       : null
-  if (!isHosted || !readVerdict) return { usageExceeded: false }
+  if (!isHosted || !payer || !readVerdict) return { usageExceeded: false }
+  const freePayer = isFreeRunPayer(payer)
   let verdict: MidRunUsageVerdict
   try {
     verdict = await withinDeadline(readVerdict, Date.now() + USAGE_STANDING_TIMEOUT_MS)
   } catch {
-    logger.warn('Usage standing read outlasted the callback budget; answering not exceeded')
-    return { usageExceeded: false }
+    logger.warn('Usage standing read outlasted the callback budget', { freePayer })
+    verdict = { status: 'unknown' }
   }
-  // Only a spent limit pauses the run. A blocked account is refused at the run's next
-  // continuation or re-check, with blocked-account copy rather than the upgrade card.
-  if (verdict.status !== 'exceeded') return { usageExceeded: false }
+  if (verdict.status === 'exceeded') {
+    return {
+      usageExceeded: true,
+      usageUpgrade: await resolveUsageUpgradePayload(
+        userId,
+        billingAttribution ?? verdict.payer,
+        verdict.scope
+      ),
+    }
+  }
+  // A blocked account is refused at the run's next continuation or re-check, with
+  // blocked-account copy rather than the upgrade card.
+  if (verdict.status !== 'unknown' || !freePayer) return { usageExceeded: false }
   return {
     usageExceeded: true,
-    usageUpgrade: await resolveUsageUpgradePayload(
-      userId,
-      billingAttribution ?? verdict.payer,
-      verdict.scope
-    ),
+    usageUpgrade: await resolveUsageUpgradePayload(userId, {
+      billingEntity: payer.billingEntity,
+      payerSubscription: null,
+    }),
+  }
+}
+
+/**
+ * Adds a scheduled job run's own spend cap to the payer's standing. A payer over its plan limit
+ * keeps the plan card; otherwise a job run at its cap pauses with the job's card. A cap that
+ * cannot be read answers as the payer's standing alone, like a standing read that fails.
+ */
+async function withJobRunBudget(
+  verdict: BillingUsageVerdict,
+  billingRequestId: string | undefined,
+  cumulativeCostUsd: number
+): Promise<BillingUsageVerdict> {
+  if (verdict.usageExceeded || !billingRequestId) return verdict
+  try {
+    const card = await recordJobRunSpend(billingRequestId, cumulativeCostUsd)
+    return card ? { usageExceeded: true, usageUpgrade: card } : verdict
+  } catch (error) {
+    logger.warn('Job run spend could not be recorded; answering the payer standing alone', {
+      error: toError(error).message,
+    })
+    return verdict
   }
 }
 
@@ -183,13 +224,13 @@ async function resolveAttributableRunId(
  * POST /api/billing/update-cost
  * Update user cost with a pre-calculated cost value (internal API key auth required)
  *
- * Parented under the Go-side `sim.update_cost` span via W3C traceparent
- * propagation. Every mothership request that bills should therefore show
- * the Go client span AND this Sim server span sharing one trace, with
+ * Parented under the worker's span via W3C traceparent propagation. Every
+ * mothership request that bills should therefore show the worker's span AND
+ * this Sim server span sharing one trace, with
  * the actual usage/overage work nested below.
  */
 export const POST = withRouteHandler((req: NextRequest) =>
-  withIncomingGoSpan(
+  withIncomingWorkerSpan(
     req.headers,
     TraceSpan.CopilotBillingUpdateCost,
     {
@@ -205,12 +246,12 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
   const startTime = Date.now()
 
   try {
-    logger.info(`[${requestId}] Update cost request started`)
+    logger.debug('Update cost request started')
 
     // Check authentication (internal API key)
     const authResult = checkInternalApiKey(req)
     if (!authResult.success) {
-      logger.warn(`[${requestId}] Authentication failed: ${authResult.error}`)
+      logger.warn(`Authentication failed: ${authResult.error}`)
       span.setAttribute(TraceAttr.BillingOutcome, BillingRouteOutcome.AuthFailed)
       span.setAttribute(TraceAttr.HttpStatusCode, 401)
       return NextResponse.json(
@@ -243,7 +284,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
       {},
       {
         validationErrorResponse: (error) => {
-          logger.warn(`[${requestId}] Invalid request body`, {
+          logger.warn('Invalid request body', {
             errors: error.issues,
           })
           span.setAttribute(TraceAttr.BillingOutcome, BillingRouteOutcome.InvalidBody)
@@ -336,7 +377,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
       ...(idempotencyKey ? { [TraceAttr.BillingIdempotencyKey]: idempotencyKey } : {}),
     })
 
-    logger.info(`[${requestId}] Processing cost update`, {
+    logger.debug('Processing cost update', {
       userId,
       cost,
       model,
@@ -440,7 +481,8 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
       if (resolved) {
         if (!attributedChatId) {
           attributedChatId = resolved.chatId
-          logger.info(`[${requestId}] Resolved chat attribution from message/stream id`, {
+          logger.info('Resolved chat attribution from message/stream id', {
+            requestId,
             messageId,
             chatId: resolved.chatId,
             resolvedVia: resolved.resolvedVia,
@@ -455,7 +497,8 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
     /** Copilot callbacks are user-triggered, so stamp actor lineage explicitly. */
     const executionActor = { actorUserId: userId, actorType: 'user' as const }
 
-    logger.info(`[${requestId}] Billing payer resolved`, {
+    logger.info('Billing payer resolved', {
+      requestId,
       userId,
       billingProtocol: protocol,
       billingResolution: getBillingResolution(isMarkerlessLegacy, billingAttribution),
@@ -464,7 +507,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
     })
 
     /**
-     * Go sends cumulative cost across partial, terminal, and retry flushes.
+     * The worker sends cumulative cost across partial, terminal, and retry flushes.
      * Every accepted callback has a stable key, so the maximum cumulative cost
      * converges on one ledger event without underbilling or double-billing.
      */
@@ -497,9 +540,12 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
       ...(rolloverSubscriptionId ? { payerSubscriptionId: rolloverSubscriptionId } : {}),
     })
     const billed = result.billed
-    logger.info(`[${requestId}] Cumulative cost top-up`, {
+    logger.info('Cumulative cost top-up', {
       userId,
+      billingPayer: billingContext?.billingEntity ?? { type: 'user', id: userId },
+      workspaceId: resolvedWorkspaceId,
       source,
+      model,
       cumulativeCost: cost,
       billedDelta: result.delta,
       newTotal: result.total,
@@ -509,7 +555,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
 
     // Reconcile the payer's ledger-backed threshold after every cumulative
     // callback, including duplicate retries after a prior settlement failure.
-    // Strict error handling lets Go retry until the committed usage is settled.
+    // Strict error handling lets the worker retry until the committed usage is settled.
     if (billingContext) {
       try {
         await checkAndBillPayerOverageThreshold(billingContext.billingEntity, {
@@ -529,7 +575,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
         ) {
           throw error
         }
-        logger.info(`[${requestId}] Charge landed in a period that has since rolled over`, {
+        logger.info('Charge landed in a period that has since rolled over', {
           billingPeriodEnd: result.billingPeriod.end.toISOString(),
         })
       }
@@ -537,13 +583,17 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
       await checkAndBillOverageThreshold(userId, undefined, { onError: 'throw' })
     }
 
-    const usageVerdict = await readUsageStanding(userId, billingAttribution, accountDecision)
+    const usageVerdict = await withJobRunBudget(
+      await readUsageStanding(userId, billingAttribution, accountDecision),
+      billingRequestId,
+      cost
+    )
     const duration = Date.now() - startTime
 
     // Same-or-lower cumulative than already recorded: nothing new to bill.
-    // Reconciliation has completed, so preserve Go's established 409 outcome.
+    // Reconciliation has completed, so return the 409 the worker reads as already settled.
     if (!billed) {
-      logger.info(`[${requestId}] Duplicate/non-increasing cumulative cost; no new charge`, {
+      logger.info('Duplicate/non-increasing cumulative cost; no new charge', {
         idempotencyKey,
         userId,
         cost,
@@ -563,7 +613,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
       )
     }
 
-    logger.info(`[${requestId}] Cost update completed successfully`, {
+    logger.info('Cost update completed successfully', {
       userId,
       duration,
       cost,
@@ -590,7 +640,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
 
     const isMarkerlessLegacy = !req.headers.get(COPILOT_BILLING_PROTOCOL_HEADER)
     if (error instanceof CumulativeUsageContextMismatchError && !isMarkerlessLegacy) {
-      logger.error(`[${requestId}] Billing context mismatch`, {
+      logger.error('Billing context mismatch', {
         eventKey: error.eventKey,
         mismatchedFields: error.mismatchedFields,
         duration,
@@ -609,6 +659,32 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
       )
     }
 
+    /**
+     * Another attempt of this request is still being recorded, so this one's outcome is unknown:
+     * the caller resends later, and the monotonic top-up applies the higher cumulative once.
+     */
+    if (error instanceof CumulativeUsageInFlightError) {
+      logger.info('Cost update already in flight for this request', {
+        eventKey: error.eventKey,
+        duration,
+      })
+      // The closed outcome set has no in-flight value, so the span matches the retryable settlement
+      // 503; the body's BILLING_REQUEST_IN_FLIGHT code and the INFO line above tell them apart.
+      span.setAttribute(TraceAttr.BillingOutcome, BillingRouteOutcome.InternalError)
+      span.setAttribute(TraceAttr.HttpStatusCode, 503)
+      span.setAttribute(TraceAttr.BillingDurationMs, duration)
+      return NextResponse.json(
+        {
+          success: false,
+          code: BillingInFlightCode,
+          error: 'Billing request already in flight',
+          retryable: true,
+          requestId,
+        },
+        { status: 503, headers: { 'Retry-After': '5' } }
+      )
+    }
+
     const pgCode = getPostgresErrorCode(error)
     const pgConstraint = getPostgresConstraintName(error)
     const reconciliationOutcome =
@@ -621,7 +697,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
 
     /** Old markerless clients treat every 409 as a successful duplicate. */
     if (reconciliationOutcome && !isMarkerlessLegacy) {
-      logger.warn(`[${requestId}] Billing callback requires reconciliation`, {
+      logger.warn('Billing callback requires reconciliation', {
         code: reconciliationOutcome.code,
         duration,
         billingProtocol:
@@ -643,7 +719,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
     }
 
     if (error instanceof ThresholdSettlementError) {
-      logger.error(`[${requestId}] Retryable threshold settlement failure`, {
+      logger.error('Retryable threshold settlement failure', {
         settlementErrorCode: error.code,
         retryable: error.retryable,
         duration,
@@ -671,7 +747,7 @@ async function updateCostInner(req: NextRequest, span: Span): Promise<NextRespon
     // lock timeout) — Drizzle's "Failed query" wrapper alone cannot
     // distinguish them, which made the dead-workspace incident undiagnosable
     // from logs.
-    logger.error(`[${requestId}] Cost update failed`, {
+    logger.error('Cost update failed', {
       error: toError(error).message,
       ...(pgCode && { pgCode }),
       ...(pgConstraint && { pgConstraint }),

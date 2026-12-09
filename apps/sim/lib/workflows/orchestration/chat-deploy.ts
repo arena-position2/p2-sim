@@ -12,6 +12,7 @@ import { encryptSecret } from '@/lib/core/security/encryption'
 import { checkNeedsRedeployment } from '@/lib/workflows/deployment-status'
 import {
   getWorkflowDeploymentSummary,
+  type PerformFullDeployParams,
   performFullDeploy,
 } from '@/lib/workflows/orchestration/deploy'
 
@@ -33,6 +34,9 @@ export interface ChatDeployPayload {
   authType?: 'public' | 'password' | 'email' | 'sso'
   password?: string | null
   allowedEmails?: string[]
+  specificUsers?: string[]
+  showToAllUsers?: boolean
+  private?: boolean
   outputConfigs?: Array<{ blockId: string; path: string }>
   deploymentType?: 'chat' | 'app'
   redirectUrl?: string | null
@@ -49,6 +53,8 @@ export interface ChatDeployPayload {
   captureDeploymentAnalytics?: false
   projectLegacyAudit?: boolean
   captureLegacyTelemetry?: boolean
+  /** Checks the draft a redeploy this chat write needs would publish (see `performFullDeploy`). */
+  admitDraft?: PerformFullDeployParams['admitDraft']
 }
 
 export interface PerformChatDeployResult {
@@ -134,6 +140,10 @@ export async function performChatDeploy(
     params.description !== undefined ? params.description : (existingDeployment?.description ?? '')
   const allowedEmails =
     params.allowedEmails ?? (existingDeployment?.allowedEmails as string[] | null) ?? []
+  const specificUsers =
+    params.specificUsers ?? (existingDeployment?.specificUsers as string[] | null) ?? []
+  const showToAllUsers = params.showToAllUsers ?? existingDeployment?.showToAllUsers ?? true
+  const isPrivate = params.private ?? existingDeployment?.private ?? false
   const outputConfigs =
     params.outputConfigs ??
     (existingDeployment?.outputConfigs as Array<{ blockId: string; path: string }> | null) ??
@@ -215,6 +225,7 @@ export async function performChatDeploy(
       versionName: params.versionName,
       idempotencyKey: params.idempotencyKey,
       captureAnalytics: params.captureDeploymentAnalytics,
+      ...(params.admitDraft ? { admitDraft: params.admitDraft } : {}),
     })
     if (!deployResult.success) {
       return {
@@ -280,7 +291,7 @@ export async function performChatDeploy(
       passwordToStore = null
     }
 
-    await db
+    const [updated] = await db
       .update(chat)
       .set({
         identifier,
@@ -292,14 +303,24 @@ export async function performChatDeploy(
         authType,
         password: passwordToStore,
         allowedEmails: authType === 'email' || authType === 'sso' ? allowedEmails : [],
+        specificUsers,
+        showToAllUsers,
+        private: isPrivate,
         outputConfigs,
         deploymentType,
         redirectUrl: redirectUrlValue,
         includeThinking,
         includeToolCalls,
+        // Deploying is the explicit re-enable for a chat restored with its archive's `isActive: false`.
+        isActive: true,
         updatedAt: new Date(),
       })
-      .where(eq(chat.id, chatId))
+      // An archive landing during the deploy above must not be undone by this write.
+      .where(and(eq(chat.id, chatId), isNull(chat.archivedAt)))
+      .returning({ id: chat.id })
+    if (!updated) {
+      return { success: false, error: 'Chat deployment not found', errorCode: 'not_found' }
+    }
 
     logger.info('Updated existing chat deployment', {
       chatId,
@@ -323,6 +344,9 @@ export async function performChatDeploy(
       authType,
       password: encryptedPassword,
       allowedEmails: authType === 'email' || authType === 'sso' ? allowedEmails : [],
+      specificUsers,
+      showToAllUsers,
+      private: isPrivate,
       outputConfigs,
       deploymentType,
       redirectUrl: redirectUrlValue,

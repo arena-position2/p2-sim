@@ -4,6 +4,7 @@ import type {
   QuickBooksAddAttachmentBody,
   QuickBooksDownloadDocumentBody,
 } from '@/lib/api/contracts/tools/quickbooks'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import { createSsrfGuardedFetchWithDispatcher } from '@/lib/core/security/input-validation.server'
 import {
   assertContentLengthWithinLimit,
@@ -13,8 +14,8 @@ import {
 } from '@/lib/core/utils/stream-limits'
 import { uploadCopilotFile } from '@/lib/uploads/contexts/copilot'
 import { uploadExecutionFile } from '@/lib/uploads/contexts/execution'
-import { processFilesToUserFiles } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file-utils.server'
+import { processFilesToUserFiles } from '@/lib/uploads/utils/file'
+import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file.server'
 import { docNotReadyResponse } from '@/lib/uploads/utils/servable-file-response'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import { buildQuickBooksCompanyUrl, buildQuickBooksHeaders } from '@/tools/quickbooks/client'
@@ -28,7 +29,7 @@ import {
   QUICKBOOKS_DOCUMENT_METADATA_TIMEOUT_MS,
   QUICKBOOKS_DOCUMENT_TRANSFER_TIMEOUT_MS,
   QUICKBOOKS_MAX_ATTACHMENT_BYTES,
-  QUICKBOOKS_TEMP_URL_MAX_BYTES,
+  QUICKBOOKS_URL_MAX_BYTES,
   quickBooksDocumentSignal,
   sanitizeQuickBooksFileName,
   validateQuickBooksAttachmentFileType,
@@ -93,7 +94,7 @@ async function downloadQuickBooksAttachment(
     body.quickBooksEnvironment
   )
   const metadataSignal = quickBooksDocumentSignal(signal, QUICKBOOKS_DOCUMENT_METADATA_TIMEOUT_MS)
-  const downloadUrlResponse = await fetch(downloadUrl, {
+  const downloadUrlResponse = await outboundFetch(downloadUrl, {
     method: 'GET',
     headers: { ...buildQuickBooksHeaders(body.accessToken), Accept: '*/*' },
     signal: metadataSignal,
@@ -105,7 +106,7 @@ async function downloadQuickBooksAttachment(
     throw await getQuickBooksDocumentError(downloadUrlResponse, metadataSignal)
   }
   const temporaryUrlText = await readResponseTextWithLimit(downloadUrlResponse, {
-    maxBytes: QUICKBOOKS_TEMP_URL_MAX_BYTES,
+    maxBytes: QUICKBOOKS_URL_MAX_BYTES,
     label: 'QuickBooks attachment temporary URL response',
     signal: metadataSignal,
   })
@@ -183,7 +184,7 @@ async function downloadQuickBooksTransactionPdf(
     body.quickBooksEnvironment
   )
   const transferSignal = quickBooksDocumentSignal(signal, QUICKBOOKS_DOCUMENT_TRANSFER_TIMEOUT_MS)
-  const response = await fetch(url, {
+  const response = await outboundFetch(url, {
     method: 'GET',
     headers: { ...buildQuickBooksHeaders(body.accessToken), Accept: 'application/pdf' },
     signal: transferSignal,
@@ -221,7 +222,7 @@ export async function executeQuickBooksAddAttachment(
     const metadata = buildQuickBooksAttachableMetadata(data.targetType, data.targetId, {
       note: data.note!,
     })
-    response = await fetch(url, {
+    response = await outboundFetch(url, {
       method: 'POST',
       headers: {
         ...buildQuickBooksHeaders(data.accessToken),
@@ -301,7 +302,7 @@ export async function executeQuickBooksAddAttachment(
       ),
       resolvedName
     )
-    response = await fetch(url, {
+    response = await outboundFetch(url, {
       method: 'POST',
       headers: buildQuickBooksHeaders(data.accessToken),
       body: formData,

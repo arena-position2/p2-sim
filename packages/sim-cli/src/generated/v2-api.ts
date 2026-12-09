@@ -112,15 +112,68 @@ export type AbortKnowledgeDocumentUploadResponse = {
   data: AbortKnowledgeDocumentUploadResponseRef1
 }
 
+/** `DELETE /api/v2/projects/[projectId]/files/uploads/[uploadId]` */
+export type AbortProjectFileUploadParams = {
+  projectId: string
+  uploadId: string
+}
+
+export type AbortProjectFileUploadQuery = Record<string, never>
+
+export type AbortProjectFileUploadHeaders = {
+  'upload-token': string
+}
+
+type AbortProjectFileUploadResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+type AbortProjectFileUploadResponseRef1 = {
+  id: string
+  status:
+    | 'uploading'
+    | 'completing'
+    | 'finalizing'
+    | 'completed'
+    | 'failed'
+    | 'aborting'
+    | 'aborted'
+    | 'expired'
+  name: string
+  contentType: string
+  size: number
+  expiresAt: string
+  error: string | null
+  file: AbortProjectFileUploadResponseRef0 | null
+}
+
+export type AbortProjectFileUploadResponse = {
+  data: AbortProjectFileUploadResponseRef1
+}
+
 /** `POST /api/v2/workflows/[workflowId]/versions/[version]/activate` */
 export type ActivateWorkflowVersionParams = {
   version: number
   workflowId: string
 }
 
-export type ActivateWorkflowVersionQuery = Record<string, unknown>
+export type ActivateWorkflowVersionQuery = Record<string, never>
 
-export type ActivateWorkflowVersionBody = Record<string, unknown>
+export type ActivateWorkflowVersionBody = Record<string, never>
 
 type ActivateWorkflowVersionResponseRef0 = {
   deploymentVersionId: string
@@ -174,7 +227,7 @@ export type AddOrganizationDomainParams = {
   organizationId: string
 }
 
-export type AddOrganizationDomainQuery = Record<string, unknown>
+export type AddOrganizationDomainQuery = Record<string, never>
 
 export type AddOrganizationDomainBody = {
   domain: string
@@ -197,7 +250,7 @@ export type AddPermissionGroupMemberParams = {
   groupId: string
 }
 
-export type AddPermissionGroupMemberQuery = Record<string, unknown>
+export type AddPermissionGroupMemberQuery = Record<string, never>
 
 export type AddPermissionGroupMemberBody = {
   userId: string
@@ -221,7 +274,7 @@ export type AddTableColumnParams = {
   tableId: string
 }
 
-export type AddTableColumnQuery = Record<string, unknown>
+export type AddTableColumnQuery = Record<string, never>
 
 export type AddTableColumnBody = {
   workspaceId: string
@@ -267,7 +320,7 @@ export type AddWorkflowGroupParams = {
   tableId: string
 }
 
-export type AddWorkflowGroupQuery = Record<string, unknown>
+export type AddWorkflowGroupQuery = Record<string, never>
 
 export type AddWorkflowGroupBody = {
   workspaceId: string
@@ -352,7 +405,7 @@ export type AddWorkspaceFilesToKnowledgeBaseParams = {
   knowledgeBaseId: string
 }
 
-export type AddWorkspaceFilesToKnowledgeBaseQuery = Record<string, unknown>
+export type AddWorkspaceFilesToKnowledgeBaseQuery = Record<string, never>
 
 export type AddWorkspaceFilesToKnowledgeBaseBody = {
   workspaceId: string
@@ -394,7 +447,9 @@ type ApplyWorkflowOperationsBodyRef0 =
         name: string
         inputs?: {
           tools?: ApplyWorkflowOperationsBodyRef1
+          [key: string]: unknown
         } & Record<string, unknown>
+        [key: string]: unknown
       }
     }
   | {
@@ -403,7 +458,9 @@ type ApplyWorkflowOperationsBodyRef0 =
       params: {
         inputs?: {
           tools?: ApplyWorkflowOperationsBodyRef1
+          [key: string]: unknown
         } & Record<string, unknown>
+        [key: string]: unknown
       } & Record<string, unknown>
     }
   | {
@@ -419,7 +476,9 @@ type ApplyWorkflowOperationsBodyRef0 =
         name: string
         inputs?: {
           tools?: ApplyWorkflowOperationsBodyRef1
+          [key: string]: unknown
         } & Record<string, unknown>
+        [key: string]: unknown
       }
     }
   | {
@@ -427,6 +486,7 @@ type ApplyWorkflowOperationsBodyRef0 =
       block_id: string
       params: {
         subflowId: string
+        [key: string]: unknown
       }
     }
 
@@ -444,6 +504,7 @@ type ApplyWorkflowOperationsBodyRef3 = {
   usageControl?: 'auto' | 'force' | 'none'
   usageControlExpression?: string
   params?: Record<string, unknown>
+  [key: string]: unknown
 }
 
 type ApplyWorkflowOperationsBodyRef4 =
@@ -452,6 +513,7 @@ type ApplyWorkflowOperationsBodyRef4 =
       customToolId: string
       usageControl?: 'auto' | 'force' | 'none'
       usageControlExpression?: string
+      [key: string]: unknown
     }
   | {
       type: 'custom-tool'
@@ -461,11 +523,14 @@ type ApplyWorkflowOperationsBodyRef4 =
           name: string
           description?: string
           parameters: Record<string, unknown>
+          [key: string]: unknown
         }
+        [key: string]: unknown
       }
       code: string
       usageControl?: 'auto' | 'force' | 'none'
       usageControlExpression?: string
+      [key: string]: unknown
     }
 
 type ApplyWorkflowOperationsBodyRef5 = {
@@ -473,9 +538,11 @@ type ApplyWorkflowOperationsBodyRef5 = {
   params: {
     serverId: string
     toolName: string
+    [key: string]: unknown
   } & Record<string, unknown>
   usageControl?: 'auto' | 'force' | 'none'
   usageControlExpression?: string
+  [key: string]: unknown
 }
 
 type ApplyWorkflowOperationsBodyRef6 = {
@@ -497,6 +564,7 @@ type ApplyWorkflowOperationsBodyRef6 = {
   }
   usageControl?: 'auto' | 'force' | 'none'
   usageControlExpression?: string
+  [key: string]: unknown
 }
 
 export type ApplyWorkflowOperationsBody = {
@@ -522,6 +590,7 @@ type ApplyWorkflowOperationsResponseRef0 = {
     | 'invalid_edge_scope'
     | 'invalid_source_handle'
     | 'invalid_target_handle'
+    | 'edge_cycle'
     | 'invalid_subblock_field'
     | 'missing_required_params'
     | 'invalid_subflow_parent'
@@ -600,7 +669,14 @@ type ApplyWorkflowOperationsResponseRef2 = {
     blockType: string | null
     field: string
     value: string | Array<string>
-    kind: 'credential' | 'resource' | 'custom-tool' | 'mcp-tool' | 'skill' | 'block-output'
+    kind:
+      | 'credential'
+      | 'resource'
+      | 'custom-tool'
+      | 'mcp-tool'
+      | 'skill'
+      | 'block-output'
+      | 'child-result'
     reason: string
   }>
   tableFieldIssues: Array<{
@@ -610,6 +686,13 @@ type ApplyWorkflowOperationsResponseRef2 = {
     field: string
     tableName: string
   }>
+  manualRunIssue: {
+    reason: 'no-trigger' | 'multiple-api-triggers' | 'trigger-not-connected'
+    message: string
+    blockId: string | null
+    blockName: string | null
+    blockType: string | null
+  } | null
   notes: Array<string>
 }
 
@@ -631,12 +714,342 @@ export type ApplyWorkflowOperationsResponse = {
   data: ApplyWorkflowOperationsResponseRef3
 }
 
+/** `POST /api/v2/workflows/[workflowId]/source` */
+export type ApplyWorkflowSourceParams = {
+  workflowId: string
+}
+
+export type ApplyWorkflowSourceQuery = {
+  dryRun?: boolean
+  allowDelete?: boolean
+}
+
+export type ApplyWorkflowSourceBody = {
+  files: Record<string, string>
+  lock: {
+    version: 1
+    blocks: Record<
+      string,
+      {
+        id: string
+        parent: string | null
+        branches?: Record<string, string>
+        items?: Record<
+          string,
+          Array<{
+            name: string
+            id: string
+          }>
+        >
+        ident: string
+        order: number
+        layout?: {
+          x: number
+          y: number
+          w?: number
+          h?: number
+          height?: number
+          horizontalHandles?: boolean
+          [key: string]: unknown
+        }
+        codeFile?: string
+        [key: string]: unknown
+      }
+    >
+    variables: Record<string, string>
+    [key: string]: unknown
+  }
+  base: {
+    version?: 1
+    workflowId: string
+    workspaceId: string
+    fingerprint: string
+    catalogHash: string
+    [key: string]: unknown
+  }
+  provenance?: {
+    client: 'cli' | 'copilot' | 'canvas' | 'api'
+    gitSha?: string
+    repo?: string
+  }
+}
+
+export type ApplyWorkflowSourceResponse = {
+  data: {
+    workflowId: string
+    workspaceId: string
+    dryRun: boolean
+    applied: boolean
+    diff: {
+      noop: boolean
+      meta?: Array<'name' | 'description'>
+      blocks: {
+        added: Array<{
+          id: string
+          key: string
+          type: string
+        }>
+        removed: Array<{
+          id: string
+          key: string
+          type: string
+        }>
+        renamed: Array<{
+          id: string
+          from: string
+          to: string
+        }>
+        modified: Array<{
+          id: string
+          key: string
+          fields: Array<string>
+          reparented?: boolean
+        }>
+      }
+      edges: {
+        added: number
+        removed: number
+      }
+      variables: {
+        added: Array<string>
+        removed: Array<string>
+        renamed: Array<{
+          from: string
+          to: string
+        }>
+        modified: Array<string>
+      }
+    }
+    diagnostics: Array<{
+      code:
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_STALE'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_NAME_TAKEN'
+        | 'E_WORKFLOW_META_INVALID'
+      severity: 'error' | 'warning' | 'info'
+      message: string
+      hint?: string
+      blockKey?: string
+      param?: string
+      file?: string
+      line?: number
+      column?: number
+      endLine?: number
+      endColumn?: number
+      frame?: string
+      blockId?: string
+      path?: string
+    }>
+    files: Record<string, string>
+    lock: {
+      version: 1
+      blocks: Record<
+        string,
+        {
+          id: string
+          parent: string | null
+          branches?: Record<string, string>
+          items?: Record<
+            string,
+            Array<{
+              name: string
+              id: string
+            }>
+          >
+          ident: string
+          order: number
+          layout?: {
+            x: number
+            y: number
+            w?: number
+            h?: number
+            height?: number
+            horizontalHandles?: boolean
+            [key: string]: unknown
+          }
+          codeFile?: string
+          [key: string]: unknown
+        }
+      >
+      variables: Record<string, string>
+      [key: string]: unknown
+    }
+    base: {
+      version: 1
+      workflowId: string
+      workspaceId: string
+      fingerprint: string
+      catalogHash: string
+      [key: string]: unknown
+    }
+    mintedIds: Record<string, string>
+    notes: Array<string>
+    needsRedeployment: boolean
+  }
+}
+
 /** `PATCH /api/v2/workflows/[workflowId]/variables` */
 export type ApplyWorkflowVariablesParams = {
   workflowId: string
 }
 
-export type ApplyWorkflowVariablesQuery = Record<string, unknown>
+export type ApplyWorkflowVariablesQuery = Record<string, never>
 
 export type ApplyWorkflowVariablesBody = {
   operations: Array<
@@ -669,13 +1082,754 @@ export type ApplyWorkflowVariablesResponse = {
   data: ApplyWorkflowVariablesResponseRef0
 }
 
+/** `POST /api/v2/workspaces/[workspaceId]/source` */
+export type ApplyWorkspaceSourceParams = {
+  workspaceId: string
+}
+
+export type ApplyWorkspaceSourceQuery = {
+  dryRun?: boolean
+}
+
+export type ApplyWorkspaceSourceBody = {
+  files: Record<string, string>
+  blobs?: Array<{
+    path: string
+    sha256: string
+    size: number
+  }>
+  base?: {
+    version: 1
+    workspaceId: string
+    resources: Record<
+      string,
+      {
+        id: string
+        fingerprint?: string
+        columns?: Record<
+          string,
+          {
+            id: string
+            options?: Record<string, string>
+          }
+        >
+        blobs?: Record<
+          string,
+          {
+            id: string
+            rev: number | string
+            sha256: string
+          }
+        >
+        rows?: {
+          fingerprint: string
+          version: number
+          [key: string]: unknown
+        }
+        [key: string]: unknown
+      }
+    >
+    [key: string]: unknown
+  }
+  kinds: Array<
+    | 'secret'
+    | 'credential'
+    | 'custom-tool'
+    | 'skill'
+    | 'mcp-server'
+    | 'table'
+    | 'knowledge-base'
+    | 'file'
+    | 'workflow'
+    | 'deployment'
+  >
+  options?: {
+    allowDelete?: boolean
+    only?: Array<
+      | 'secret'
+      | 'credential'
+      | 'custom-tool'
+      | 'skill'
+      | 'mcp-server'
+      | 'table'
+      | 'knowledge-base'
+      | 'file'
+      | 'workflow'
+      | 'deployment'
+    >
+  }
+  provenance?: {
+    client: 'cli' | 'api'
+    gitSha?: string
+    repo?: string
+  }
+}
+
+export type ApplyWorkspaceSourceResponse = {
+  data: {
+    workspaceId: string
+    dryRun: boolean
+    plan: Array<{
+      kind:
+        | 'secret'
+        | 'credential'
+        | 'custom-tool'
+        | 'skill'
+        | 'mcp-server'
+        | 'table'
+        | 'knowledge-base'
+        | 'file'
+        | 'workflow'
+        | 'deployment'
+      key: string
+      action: 'create' | 'update' | 'adopt' | 'delete' | 'noop'
+      fields?: Array<string>
+      destructive?: {
+        what: string
+        counts: Record<string, number>
+      }
+      id?: string
+      held?: true
+    }>
+    refuses?: boolean
+    applied: Array<{
+      kind:
+        | 'secret'
+        | 'credential'
+        | 'custom-tool'
+        | 'skill'
+        | 'mcp-server'
+        | 'table'
+        | 'knowledge-base'
+        | 'file'
+        | 'workflow'
+        | 'deployment'
+      key: string
+      action: 'create' | 'update' | 'adopt' | 'delete' | 'noop'
+      fields?: Array<string>
+      destructive?: {
+        what: string
+        counts: Record<string, number>
+      }
+      id?: string
+      held?: true
+    }>
+    failed?: {
+      kind:
+        | 'secret'
+        | 'credential'
+        | 'custom-tool'
+        | 'skill'
+        | 'mcp-server'
+        | 'table'
+        | 'knowledge-base'
+        | 'file'
+        | 'workflow'
+        | 'deployment'
+      key: string
+      code:
+        | 'E_DECL_SYNTAX'
+        | 'E_DECL_HEADER'
+        | 'E_DECL_IMPORT'
+        | 'E_DECL_EXPORT'
+        | 'E_DECL_UNSUPPORTED'
+        | 'E_DECL_DUPLICATE_KEY'
+        | 'E_DECL_SHAPE'
+        | 'E_DECL_UNKNOWN_FIELD'
+        | 'E_DECL_UNKNOWN_FILE'
+        | 'W_PATH_NOT_SENT'
+        | 'E_BLOB_MANIFEST'
+        | 'E_BLOB_MISSING'
+        | 'E_KEY_INVALID'
+        | 'W_DECL_SUSPICIOUS_CHARACTER'
+        | 'E_BASE_JSON'
+        | 'E_BASE_VERSION'
+        | 'E_BASE_SHAPE'
+        | 'E_BASE_UNKNOWN_FIELD'
+        | 'E_SECRET_NAME'
+        | 'E_SECRET_MISSING'
+        | 'W_SECRET_MISSING'
+        | 'E_CREDENTIAL_MISSING'
+        | 'E_CREDENTIAL_AMBIGUOUS'
+        | 'W_CREDENTIAL_MISSING'
+        | 'W_CREDENTIAL_AMBIGUOUS'
+        | 'E_TABLE_COLUMN_NAME'
+        | 'E_TABLE_DUPLICATE_COLUMN'
+        | 'E_TABLE_TOO_MANY_COLUMNS'
+        | 'E_TABLE_OPTIONS'
+        | 'E_TABLE_TYPE_CONVERSION'
+        | 'E_TABLE_FOLDER'
+        | 'E_TABLE_ROWS'
+        | 'I_TABLE_SEED_SKIPPED'
+        | 'I_TABLE_ROWS_UNKEYED'
+        | 'W_LIKELY_RENAME'
+        | 'E_TOOL_SCHEMA'
+        | 'E_TOOL_CODE'
+        | 'E_TOOL_STORED_MISSING'
+        | 'W_TOOL_LITERAL_SECRET'
+        | 'E_SKILL_FRONTMATTER'
+        | 'E_MCP_LITERAL_SECRET'
+        | 'E_MCP_STORED_MISSING'
+        | 'E_MCP_TOOL_UNKNOWN'
+        | 'W_MCP_REPLACE'
+        | 'W_MCP_TOOLS_UNCHECKED'
+        | 'E_FILE_PATH'
+        | 'E_FILE_PATH_COLLISION'
+        | 'E_FILE_NAME'
+        | 'E_FILE_TOO_LARGE'
+        | 'E_FILE_CONTENT'
+        | 'E_KB_EMBEDDING_IMMUTABLE'
+        | 'E_KB_EMBEDDING_MODEL'
+        | 'E_KB_DOC_AMBIGUOUS'
+        | 'E_KB_DOC_NAME'
+        | 'E_KB_DOC_EMPTY'
+        | 'E_KB_CHUNKING'
+        | 'E_KB_FOLDER'
+        | 'W_KB_DOC_UNCHECKED'
+        | 'W_KB_DOC_FAILED'
+        | 'I_KB_REEMBED'
+        | 'I_KB_CHUNKING'
+        | 'I_KB_PROCESSING'
+        | 'I_KB_DOCS_UNHASHED'
+        | 'I_KB_UNMANAGED_DOCS'
+        | 'I_KB_REPLACE_UNFINISHED'
+        | 'E_DEPLOY_WORKFLOW'
+        | 'E_DEPLOY_SECRET'
+        | 'E_DEPLOY_CHAT_OUTPUT'
+        | 'E_DEPLOY_CHAT_IDENTIFIER'
+        | 'E_DEPLOY_PINNED_CHAT'
+        | 'W_DEPLOYED_DRAFT_CHANGED'
+        | 'W_DEPLOY_DRAFT_NOT_SOURCE'
+        | 'E_DEPLOY_DRAFT_NOT_SOURCE_CHAT'
+        | 'I_DEPLOY_DRAFT_NOT_LIVE'
+        | 'E_APPLY_NO_BASE'
+        | 'E_APPLY_FORBIDDEN'
+        | 'E_APPLY_DELETE_NOT_ALLOWED'
+        | 'E_APPLY_LOCKED'
+        | 'E_APPLY_REFUSED'
+        | 'E_APPLY_FAILED'
+        | 'E_PLAN_TOO_LARGE'
+        | 'E_PLAN_REF_DELETED'
+        | 'E_PLAN_REF_HELD'
+        | 'W_RESOURCE_IN_USE'
+        | 'W_TABLE_COLUMN_RENAMED_IN_USE'
+        | 'E_WORKFLOW_FILES_MISSING'
+        | 'E_WORKFLOW_FOLDER_COPIED'
+        | 'W_UNDECLARED'
+        | 'W_BASE_OTHER_WORKSPACE'
+        | 'W_PROMOTE_TARGET_DELETED'
+        | 'W_PROMOTE_DELETES_TARGET_ONLY'
+        | 'W_SERVER_CHANGED'
+        | 'W_SERVER_DELETED'
+        | 'W_SERVER_MOVED'
+        | 'I_KEY_REBOUND'
+        | 'E_KEY_RENAMED'
+        | 'E_APPLY_STALE'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_NAME_TAKEN'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_WORKFLOW_META_INVALID'
+      message: string
+    }
+    needBlobs: Array<string>
+    applyId?: string
+    files: Record<string, string>
+    base: {
+      version: 1
+      workspaceId: string
+      resources: Record<
+        string,
+        {
+          id: string
+          fingerprint?: string
+          columns?: Record<
+            string,
+            {
+              id: string
+              options?: Record<string, string>
+            }
+          >
+          blobs?: Record<
+            string,
+            {
+              id: string
+              rev: number | string
+              sha256: string
+            }
+          >
+          rows?: {
+            fingerprint: string
+            version: number
+            [key: string]: unknown
+          }
+          [key: string]: unknown
+        }
+      >
+      [key: string]: unknown
+    }
+    diagnostics: Array<{
+      code:
+        | 'E_DECL_SYNTAX'
+        | 'E_DECL_HEADER'
+        | 'E_DECL_IMPORT'
+        | 'E_DECL_EXPORT'
+        | 'E_DECL_UNSUPPORTED'
+        | 'E_DECL_DUPLICATE_KEY'
+        | 'E_DECL_SHAPE'
+        | 'E_DECL_UNKNOWN_FIELD'
+        | 'E_DECL_UNKNOWN_FILE'
+        | 'W_PATH_NOT_SENT'
+        | 'E_BLOB_MANIFEST'
+        | 'E_BLOB_MISSING'
+        | 'E_KEY_INVALID'
+        | 'W_DECL_SUSPICIOUS_CHARACTER'
+        | 'E_BASE_JSON'
+        | 'E_BASE_VERSION'
+        | 'E_BASE_SHAPE'
+        | 'E_BASE_UNKNOWN_FIELD'
+        | 'E_SECRET_NAME'
+        | 'E_SECRET_MISSING'
+        | 'W_SECRET_MISSING'
+        | 'E_CREDENTIAL_MISSING'
+        | 'E_CREDENTIAL_AMBIGUOUS'
+        | 'W_CREDENTIAL_MISSING'
+        | 'W_CREDENTIAL_AMBIGUOUS'
+        | 'E_TABLE_COLUMN_NAME'
+        | 'E_TABLE_DUPLICATE_COLUMN'
+        | 'E_TABLE_TOO_MANY_COLUMNS'
+        | 'E_TABLE_OPTIONS'
+        | 'E_TABLE_TYPE_CONVERSION'
+        | 'E_TABLE_FOLDER'
+        | 'E_TABLE_ROWS'
+        | 'I_TABLE_SEED_SKIPPED'
+        | 'I_TABLE_ROWS_UNKEYED'
+        | 'W_LIKELY_RENAME'
+        | 'E_TOOL_SCHEMA'
+        | 'E_TOOL_CODE'
+        | 'E_TOOL_STORED_MISSING'
+        | 'W_TOOL_LITERAL_SECRET'
+        | 'E_SKILL_FRONTMATTER'
+        | 'E_MCP_LITERAL_SECRET'
+        | 'E_MCP_STORED_MISSING'
+        | 'E_MCP_TOOL_UNKNOWN'
+        | 'W_MCP_REPLACE'
+        | 'W_MCP_TOOLS_UNCHECKED'
+        | 'E_FILE_PATH'
+        | 'E_FILE_PATH_COLLISION'
+        | 'E_FILE_NAME'
+        | 'E_FILE_TOO_LARGE'
+        | 'E_FILE_CONTENT'
+        | 'E_KB_EMBEDDING_IMMUTABLE'
+        | 'E_KB_EMBEDDING_MODEL'
+        | 'E_KB_DOC_AMBIGUOUS'
+        | 'E_KB_DOC_NAME'
+        | 'E_KB_DOC_EMPTY'
+        | 'E_KB_CHUNKING'
+        | 'E_KB_FOLDER'
+        | 'W_KB_DOC_UNCHECKED'
+        | 'W_KB_DOC_FAILED'
+        | 'I_KB_REEMBED'
+        | 'I_KB_CHUNKING'
+        | 'I_KB_PROCESSING'
+        | 'I_KB_DOCS_UNHASHED'
+        | 'I_KB_UNMANAGED_DOCS'
+        | 'I_KB_REPLACE_UNFINISHED'
+        | 'E_DEPLOY_WORKFLOW'
+        | 'E_DEPLOY_SECRET'
+        | 'E_DEPLOY_CHAT_OUTPUT'
+        | 'E_DEPLOY_CHAT_IDENTIFIER'
+        | 'E_DEPLOY_PINNED_CHAT'
+        | 'W_DEPLOYED_DRAFT_CHANGED'
+        | 'W_DEPLOY_DRAFT_NOT_SOURCE'
+        | 'E_DEPLOY_DRAFT_NOT_SOURCE_CHAT'
+        | 'I_DEPLOY_DRAFT_NOT_LIVE'
+        | 'E_APPLY_NO_BASE'
+        | 'E_APPLY_FORBIDDEN'
+        | 'E_APPLY_DELETE_NOT_ALLOWED'
+        | 'E_APPLY_LOCKED'
+        | 'E_APPLY_REFUSED'
+        | 'E_APPLY_FAILED'
+        | 'E_PLAN_TOO_LARGE'
+        | 'E_PLAN_REF_DELETED'
+        | 'E_PLAN_REF_HELD'
+        | 'W_RESOURCE_IN_USE'
+        | 'W_TABLE_COLUMN_RENAMED_IN_USE'
+        | 'E_WORKFLOW_FILES_MISSING'
+        | 'E_WORKFLOW_FOLDER_COPIED'
+        | 'W_UNDECLARED'
+        | 'W_BASE_OTHER_WORKSPACE'
+        | 'W_PROMOTE_TARGET_DELETED'
+        | 'W_PROMOTE_DELETES_TARGET_ONLY'
+        | 'W_SERVER_CHANGED'
+        | 'W_SERVER_DELETED'
+        | 'W_SERVER_MOVED'
+        | 'I_KEY_REBOUND'
+        | 'E_KEY_RENAMED'
+        | 'E_APPLY_STALE'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_NAME_TAKEN'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_WORKFLOW_META_INVALID'
+      severity: 'error' | 'warning' | 'info'
+      message: string
+      hint?: string
+      file?: string
+      line?: number
+      column?: number
+      endLine?: number
+      endColumn?: number
+      frame?: string
+      path?: string
+      kind?: string
+      key?: string
+      blockKey?: string
+      param?: string
+    }>
+  }
+}
+
+/** `POST /api/v2/projects/[projectId]/files/archive` */
+export type ArchiveProjectFileItemsParams = {
+  projectId: string
+}
+
+export type ArchiveProjectFileItemsQuery = Record<string, never>
+
+export type ArchiveProjectFileItemsBody = {
+  fileIds?: Array<string>
+  folderIds?: Array<string>
+}
+
+export type ArchiveProjectFileItemsResponse = {
+  data: {
+    deletedItems: {
+      files: number
+      folders: number
+    }
+    affectedIds: {
+      fileIds: Array<string>
+      folderIds: Array<string>
+    }
+  }
+}
+
 /** `POST /api/v2/organizations/[organizationId]/permission-groups/[groupId]/members/bulk` */
 export type BulkAddPermissionGroupMembersParams = {
   organizationId: string
   groupId: string
 }
 
-export type BulkAddPermissionGroupMembersQuery = Record<string, unknown>
+export type BulkAddPermissionGroupMembersQuery = Record<string, never>
 
 export type BulkAddPermissionGroupMembersBody = {
   userIds?: Array<string>
@@ -692,7 +1846,7 @@ export type BulkAddPermissionGroupMembersResponse = {
 }
 
 /** `POST /api/v2/files/bulk-delete` */
-export type BulkDeleteFilesQuery = Record<string, unknown>
+export type BulkDeleteFilesQuery = Record<string, never>
 
 export type BulkDeleteFilesBody = {
   workspaceId: string
@@ -710,7 +1864,7 @@ export type BulkDeleteFilesResponse = {
 }
 
 /** `POST /api/v2/tables/bulk-delete` */
-export type BulkDeleteTablesQuery = Record<string, unknown>
+export type BulkDeleteTablesQuery = Record<string, never>
 
 type BulkDeleteTablesBodyRef0 = string
 
@@ -766,7 +1920,7 @@ export type BulkSaveKnowledgeTagDefinitionsParams = {
   knowledgeBaseId: string
 }
 
-export type BulkSaveKnowledgeTagDefinitionsQuery = Record<string, unknown>
+export type BulkSaveKnowledgeTagDefinitionsQuery = Record<string, never>
 
 type BulkSaveKnowledgeTagDefinitionsBodyRef0 = {
   tagSlot:
@@ -820,7 +1974,7 @@ export type BulkUpdateKnowledgeChunksParams = {
   knowledgeBaseId: string
 }
 
-export type BulkUpdateKnowledgeChunksQuery = Record<string, unknown>
+export type BulkUpdateKnowledgeChunksQuery = Record<string, never>
 
 export type BulkUpdateKnowledgeChunksBody = {
   workspaceId: string
@@ -843,7 +1997,7 @@ export type BulkUpdateKnowledgeDocumentsParams = {
   knowledgeBaseId: string
 }
 
-export type BulkUpdateKnowledgeDocumentsQuery = Record<string, unknown>
+export type BulkUpdateKnowledgeDocumentsQuery = Record<string, never>
 
 export type BulkUpdateKnowledgeDocumentsBody = {
   workspaceId: string
@@ -868,7 +2022,7 @@ export type BulkUpdateTableRowsParams = {
   tableId: string
 }
 
-export type BulkUpdateTableRowsQuery = Record<string, unknown>
+export type BulkUpdateTableRowsQuery = Record<string, never>
 
 type BulkUpdateTableRowsBodyRef0 = Record<string, unknown>
 
@@ -889,13 +2043,51 @@ export type BulkUpdateTableRowsResponse = {
   data: BulkUpdateTableRowsResponseRef0
 }
 
+/** `DELETE /api/v2/knowledge/imports/[importId]` */
+export type CancelKnowledgeImportParams = {
+  importId: string
+}
+
+export type CancelKnowledgeImportQuery = {
+  workspaceId: string
+}
+
+export type CancelKnowledgeImportHeaders = {
+  'upload-token'?: string
+}
+
+type CancelKnowledgeImportResponseRef0 = {
+  filename: string
+  message: string
+}
+
+type CancelKnowledgeImportResponseRef1 = {
+  id: string
+  workspaceId: string
+  status: 'uploading' | 'processing' | 'completed' | 'failed' | 'canceled' | 'expired'
+  knowledgeBaseId: string | null
+  documentsTotal: number
+  documentsImported: number
+  documentsFailed: number
+  vectorsReused: boolean
+  failures: Array<CancelKnowledgeImportResponseRef0>
+  error: string | null
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+}
+
+export type CancelKnowledgeImportResponse = {
+  data: CancelKnowledgeImportResponseRef1
+}
+
 /** `POST /api/v2/organizations/[organizationId]/access-requests/[requestId]/cancel` */
 export type CancelOrganizationAccessRequestParams = {
   organizationId: string
   requestId: string
 }
 
-export type CancelOrganizationAccessRequestQuery = Record<string, unknown>
+export type CancelOrganizationAccessRequestQuery = Record<string, never>
 
 type CancelOrganizationAccessRequestResponseRef0 = {
   id: string
@@ -940,6 +2132,7 @@ type CancelOrganizationAccessRequestResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -1124,7 +2317,7 @@ export type CancelTableRunsParams = {
   tableId: string
 }
 
-export type CancelTableRunsQuery = Record<string, unknown>
+export type CancelTableRunsQuery = Record<string, never>
 
 type CancelTableRunsBodyRef0 =
   | {
@@ -1235,7 +2428,7 @@ export type CancelWorkflowRunParams = {
   runId: string
 }
 
-export type CancelWorkflowRunQuery = Record<string, unknown>
+export type CancelWorkflowRunQuery = Record<string, never>
 
 type CancelWorkflowRunResponseRef0 = {
   success: boolean
@@ -1268,7 +2461,7 @@ export type CancelWorkspaceAccessRequestParams = {
   requestId: string
 }
 
-export type CancelWorkspaceAccessRequestQuery = Record<string, unknown>
+export type CancelWorkspaceAccessRequestQuery = Record<string, never>
 
 type CancelWorkspaceAccessRequestResponseRef0 = {
   id: string
@@ -1313,6 +2506,7 @@ type CancelWorkspaceAccessRequestResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -1365,7 +2559,7 @@ export type CancelWorkspaceAccessRequestResponse = {
 }
 
 /** `POST /api/v2/chat` */
-export type ChatQuery = Record<string, unknown>
+export type ChatQuery = Record<string, never>
 
 export type ChatBody = {
   workspaceId: string
@@ -1625,6 +2819,114 @@ export type CompleteKnowledgeDocumentUploadResponse = {
   data: CompleteKnowledgeDocumentUploadResponseRef1
 }
 
+/** `POST /api/v2/knowledge/imports/[importId]/complete` */
+export type CompleteKnowledgeImportParams = {
+  importId: string
+}
+
+export type CompleteKnowledgeImportQuery = {
+  workspaceId: string
+}
+
+export type CompleteKnowledgeImportHeaders = {
+  'upload-token': string
+}
+
+type CompleteKnowledgeImportResponseRef0 = {
+  filename: string
+  message: string
+}
+
+type CompleteKnowledgeImportResponseRef1 = {
+  id: string
+  workspaceId: string
+  status: 'uploading' | 'processing' | 'completed' | 'failed' | 'canceled' | 'expired'
+  knowledgeBaseId: string | null
+  documentsTotal: number
+  documentsImported: number
+  documentsFailed: number
+  vectorsReused: boolean
+  failures: Array<CompleteKnowledgeImportResponseRef0>
+  error: string | null
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+}
+
+export type CompleteKnowledgeImportResponse = {
+  data: CompleteKnowledgeImportResponseRef1
+}
+
+/** `POST /api/v2/projects/[projectId]/files/uploads/[uploadId]/complete` */
+export type CompleteProjectFileUploadParams = {
+  projectId: string
+  uploadId: string
+}
+
+export type CompleteProjectFileUploadQuery = Record<string, never>
+
+export type CompleteProjectFileUploadHeaders = {
+  'upload-token': string
+}
+
+type CompleteProjectFileUploadResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+type CompleteProjectFileUploadResponseRef1 = {
+  id: string
+  status:
+    | 'uploading'
+    | 'completing'
+    | 'finalizing'
+    | 'completed'
+    | 'failed'
+    | 'aborting'
+    | 'aborted'
+    | 'expired'
+  name: string
+  contentType: string
+  size: number
+  expiresAt: string
+  error: string | null
+  file: CompleteProjectFileUploadResponseRef0 | null
+}
+
+export type CompleteProjectFileUploadResponse = {
+  data: CompleteProjectFileUploadResponseRef1
+}
+
+/** `POST /api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions/imports/[importId]/complete` */
+export type CompleteSourcePermissionImportParams = {
+  organizationId: string
+  sourceId: string
+  importId: string
+}
+
+export type CompleteSourcePermissionImportQuery = Record<string, never>
+
+export type CompleteSourcePermissionImportBody = Record<string, never>
+
+export type CompleteSourcePermissionImportResponse = {
+  data: {
+    revision: number
+  }
+}
+
 /** `POST /api/v2/tables/imports/[importId]/complete` */
 export type CompleteTableImportParams = {
   importId: string
@@ -1689,8 +2991,69 @@ export type CompleteTableImportResponse = {
   data: CompleteTableImportResponseRef4
 }
 
+/** `POST /api/v2/files/copy` */
+export type CopyFileItemsQuery = Record<string, never>
+
+export type CopyFileItemsBody = {
+  source: {
+    owner: {
+      entityType: 'workspace' | 'project'
+      entityId: string
+    }
+    fileIds?: Array<string>
+    folderIds?: Array<string>
+  }
+  destination: {
+    owner: {
+      entityType: 'workspace' | 'project'
+      entityId: string
+    }
+    folderId?: string | null
+  }
+}
+
+export type CopyFileItemsResponse = {
+  data: {
+    files: Array<{
+      id: string
+      name: string
+      size: number
+      type: string
+      width?: number | null
+      height?: number | null
+      uploadedBy: string
+      folderId: string | null
+      folderPath?: string | null
+      deletedAt: string | null
+      uploadedAt: string
+      updatedAt: string
+      contentUpdatedAt: string | null
+      revision: string
+      owner: {
+        entityType: 'workspace' | 'project'
+        entityId: string
+      }
+    }>
+    folders: Array<{
+      id: string
+      userId: string
+      name: string
+      parentId: string | null
+      path: string
+      sortOrder: number
+      deletedAt: string | null
+      createdAt: string
+      updatedAt: string
+      owner: {
+        entityType: 'workspace' | 'project'
+        entityId: string
+      }
+    }>
+  }
+}
+
 /** `POST /api/v2/credentials/connections` */
-export type CreateCredentialConnectionQuery = Record<string, unknown>
+export type CreateCredentialConnectionQuery = Record<string, never>
 
 export type CreateCredentialConnectionBody =
   | {
@@ -1708,6 +3071,7 @@ export type CreateCredentialConnectionBody =
       workspaceId: string
       displayName: string
       providerId:
+        | 'greenhouse'
         | 'github-repositories'
         | 'google-email'
         | 'google-drive'
@@ -1760,7 +3124,9 @@ export type CreateCredentialConnectionBody =
         | 'docusign'
         | 'pipedrive'
         | 'ramp'
+        | 'helpscout'
         | 'hubspot'
+        | 'apollo'
         | 'linkedin'
         | 'instagram'
         | 'salesforce'
@@ -1783,6 +3149,7 @@ export type CreateCredentialConnectionBody =
 
 type CreateCredentialConnectionResponseRef0 = {
   authorizationUrl: string
+  draftId: string
   expiresAt: string
 }
 
@@ -1790,8 +3157,43 @@ export type CreateCredentialConnectionResponse = {
   data: CreateCredentialConnectionResponseRef0
 }
 
+/** `POST /api/v2/credentials/workload-identity/subjects` */
+export type CreateCredentialWorkloadIdentitySubjectQuery = Record<string, never>
+
+export type CreateCredentialWorkloadIdentitySubjectBody = {
+  workspaceId: string
+  providerId:
+    | 'aws-service-account'
+    | 'databricks-service-account'
+    | 'snowflake-service-account'
+    | 'microsoft-app-service-account'
+    | 'google-service-account'
+  subject?: string
+}
+
+type CreateCredentialWorkloadIdentitySubjectResponseRef0 = {
+  issuer: string
+  audience?: string
+  subject: string
+  subjectProof: string
+  expiresAt: string
+  subjectIssuedAt: string
+  subjectHeldUntil: string
+  keylessConfig: {
+    authType: string
+    subject: string
+    subjectProof: string
+  }
+  requiredConfigFields: Array<string>
+  optionalConfigFields: Array<string>
+}
+
+export type CreateCredentialWorkloadIdentitySubjectResponse = {
+  data: CreateCredentialWorkloadIdentitySubjectResponseRef0
+}
+
 /** `POST /api/v2/custom-tools` */
-export type CreateCustomToolQuery = Record<string, unknown>
+export type CreateCustomToolQuery = Record<string, never>
 
 export type CreateCustomToolBody = {
   workspaceId: string
@@ -1805,8 +3207,11 @@ export type CreateCustomToolBody = {
         type: string
         properties: Record<string, unknown>
         required?: Array<string>
+        [key: string]: unknown
       }
+      [key: string]: unknown
     }
+    [key: string]: unknown
   }
   code: string
 }
@@ -1823,8 +3228,11 @@ type CreateCustomToolResponseRef0 = {
         type: string
         properties: Record<string, unknown>
         required?: Array<string>
+        [key: string]: unknown
       }
+      [key: string]: unknown
     }
+    [key: string]: unknown
   }
   code: string
   createdAt: string
@@ -1836,7 +3244,7 @@ export type CreateCustomToolResponse = {
 }
 
 /** `POST /api/v2/files` */
-export type CreateFileQuery = Record<string, unknown>
+export type CreateFileQuery = Record<string, never>
 
 type CreateFileBodyRef0 = string
 
@@ -1869,7 +3277,7 @@ export type CreateFileResponse = {
 }
 
 /** `POST /api/v2/files/folders` */
-export type CreateFileFolderQuery = Record<string, unknown>
+export type CreateFileFolderQuery = Record<string, never>
 
 type CreateFileFolderBodyRef0 = string
 
@@ -1891,7 +3299,7 @@ export type CreateFileFolderResponse = {
 }
 
 /** `POST /api/v2/files/uploads` */
-export type CreateFileUploadQuery = Record<string, unknown>
+export type CreateFileUploadQuery = Record<string, never>
 
 type CreateFileUploadBodyRef0 = string
 
@@ -1992,7 +3400,7 @@ export type CreateFileUploadPartUrlsResponse = {
 }
 
 /** `POST /api/v2/knowledge` */
-export type CreateKnowledgeBaseQuery = Record<string, unknown>
+export type CreateKnowledgeBaseQuery = Record<string, never>
 
 type CreateKnowledgeBaseBodyRef0 = {
   maxSize?: number
@@ -2028,6 +3436,7 @@ type CreateKnowledgeBaseResponseRef0 = {
     recipe?: 'plain' | 'markdown' | 'code'
     strictBoundaries?: boolean
   }
+  [key: string]: unknown
 }
 
 type CreateKnowledgeBaseResponseRef1 = {
@@ -2058,7 +3467,7 @@ export type CreateKnowledgeChunkParams = {
   knowledgeBaseId: string
 }
 
-export type CreateKnowledgeChunkQuery = Record<string, unknown>
+export type CreateKnowledgeChunkQuery = Record<string, never>
 
 export type CreateKnowledgeChunkBody = {
   workspaceId: string
@@ -2095,7 +3504,7 @@ export type CreateKnowledgeConnectorParams = {
   knowledgeBaseId: string
 }
 
-export type CreateKnowledgeConnectorQuery = Record<string, unknown>
+export type CreateKnowledgeConnectorQuery = Record<string, never>
 
 export type CreateKnowledgeConnectorBody = {
   workspaceId: string
@@ -2133,7 +3542,7 @@ export type CreateKnowledgeDocumentUploadParams = {
   knowledgeBaseId: string
 }
 
-export type CreateKnowledgeDocumentUploadQuery = Record<string, unknown>
+export type CreateKnowledgeDocumentUploadQuery = Record<string, never>
 
 export type CreateKnowledgeDocumentUploadBody = {
   workspaceId: string
@@ -2248,7 +3657,7 @@ export type CreateKnowledgeDocumentUploadPartUrlsResponse = {
 }
 
 /** `POST /api/v2/knowledge/folders` */
-export type CreateKnowledgeFolderQuery = Record<string, unknown>
+export type CreateKnowledgeFolderQuery = Record<string, never>
 
 type CreateKnowledgeFolderBodyRef0 = string
 
@@ -2269,12 +3678,104 @@ export type CreateKnowledgeFolderResponse = {
   data: CreateKnowledgeFolderResponseRef0
 }
 
+/** `POST /api/v2/knowledge/imports` */
+export type CreateKnowledgeImportQuery = Record<string, never>
+
+type CreateKnowledgeImportBodyRef0 = {
+  type: 'upload'
+  name: string
+  contentType: string
+  size: number
+}
+
+export type CreateKnowledgeImportBody = {
+  workspaceId: string
+  name?: string
+  source: CreateKnowledgeImportBodyRef0
+}
+
+type CreateKnowledgeImportResponseRef0 = {
+  filename: string
+  message: string
+}
+
+type CreateKnowledgeImportResponseRef1 = {
+  id: string
+  workspaceId: string
+  status: 'uploading' | 'processing' | 'completed' | 'failed' | 'canceled' | 'expired'
+  knowledgeBaseId: string | null
+  documentsTotal: number
+  documentsImported: number
+  documentsFailed: number
+  vectorsReused: boolean
+  failures: Array<CreateKnowledgeImportResponseRef0>
+  error: string | null
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+}
+
+type CreateKnowledgeImportResponseRef2 = {
+  method: 'put'
+  url: string
+  headers: Record<string, string>
+  expiresAt: string
+}
+
+type CreateKnowledgeImportResponseRef3 = {
+  method: 'multipart'
+  partSize: number
+  partCount: number
+}
+
+type CreateKnowledgeImportResponseRef4 = {
+  session: CreateKnowledgeImportResponseRef1
+  uploadToken: string
+  transfer: CreateKnowledgeImportResponseRef2 | CreateKnowledgeImportResponseRef3
+}
+
+export type CreateKnowledgeImportResponse = {
+  data: CreateKnowledgeImportResponseRef4
+}
+
+/** `POST /api/v2/knowledge/imports/[importId]/parts` */
+export type CreateKnowledgeImportPartUrlsParams = {
+  importId: string
+}
+
+export type CreateKnowledgeImportPartUrlsQuery = {
+  workspaceId: string
+}
+
+export type CreateKnowledgeImportPartUrlsBody = {
+  partNumbers: Array<number>
+}
+
+export type CreateKnowledgeImportPartUrlsHeaders = {
+  'upload-token': string
+}
+
+type CreateKnowledgeImportPartUrlsResponseRef0 = {
+  partNumber: number
+  url: string
+  headers: Record<string, string>
+  expiresAt: string
+}
+
+type CreateKnowledgeImportPartUrlsResponseRef1 = {
+  parts: Array<CreateKnowledgeImportPartUrlsResponseRef0>
+}
+
+export type CreateKnowledgeImportPartUrlsResponse = {
+  data: CreateKnowledgeImportPartUrlsResponseRef1
+}
+
 /** `POST /api/v2/knowledge/[knowledgeBaseId]/tags` */
 export type CreateKnowledgeTagParams = {
   knowledgeBaseId: string
 }
 
-export type CreateKnowledgeTagQuery = Record<string, unknown>
+export type CreateKnowledgeTagQuery = Record<string, never>
 
 export type CreateKnowledgeTagBody = {
   workspaceId: string
@@ -2312,7 +3813,7 @@ export type CreateKnowledgeTagResponse = {
 }
 
 /** `POST /api/v2/mcp-servers` */
-export type CreateMcpServerQuery = Record<string, unknown>
+export type CreateMcpServerQuery = Record<string, never>
 
 export type CreateMcpServerBody = {
   workspaceId: string
@@ -2361,7 +3862,7 @@ export type CreateOrganizationAccessRequestParams = {
   organizationId: string
 }
 
-export type CreateOrganizationAccessRequestQuery = Record<string, unknown>
+export type CreateOrganizationAccessRequestQuery = Record<string, never>
 
 export type CreateOrganizationAccessRequestBody = {
   target:
@@ -2403,6 +3904,7 @@ export type CreateOrganizationAccessRequestBody = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -2482,6 +3984,7 @@ type CreateOrganizationAccessRequestResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -2538,7 +4041,7 @@ export type CreateOrganizationInvitationParams = {
   organizationId: string
 }
 
-export type CreateOrganizationInvitationQuery = Record<string, unknown>
+export type CreateOrganizationInvitationQuery = Record<string, never>
 
 export type CreateOrganizationInvitationBody = {
   email: string
@@ -2566,7 +4069,7 @@ export type CreatePermissionGroupParams = {
   organizationId: string
 }
 
-export type CreatePermissionGroupQuery = Record<string, unknown>
+export type CreatePermissionGroupQuery = Record<string, never>
 
 export type CreatePermissionGroupBody = {
   name: string
@@ -2616,6 +4119,8 @@ export type CreatePermissionGroupBody = {
     disableKnowledgeBaseExport?: boolean
     deniedPartialAccessProjectIssues?: Array<string>
     defaultAgentModel?: string | null
+    deniedAccessRequests?: Array<string>
+    disableComputerUse?: boolean
   }
   isDefault?: boolean
   workspaceIds?: Array<string>
@@ -2671,6 +4176,8 @@ type CreatePermissionGroupResponseRef0 = {
     disableKnowledgeBaseExport: boolean
     deniedPartialAccessProjectIssues: Array<string>
     defaultAgentModel: string | null
+    deniedAccessRequests: Array<string>
+    disableComputerUse: boolean
   }
   isDefault: boolean
   membershipMode: string
@@ -2684,8 +4191,154 @@ export type CreatePermissionGroupResponse = {
   data: CreatePermissionGroupResponseRef0
 }
 
+/** `POST /api/v2/projects/[projectId]/files` */
+export type CreateProjectFileParams = {
+  projectId: string
+}
+
+export type CreateProjectFileQuery = Record<string, never>
+
+type CreateProjectFileBodyRef0 = string
+
+export type CreateProjectFileBody = {
+  name: string
+  contentType?: string
+  content?: string
+  encoding?: 'utf-8' | 'base64'
+  folderPath?: CreateProjectFileBodyRef0
+}
+
+type CreateProjectFileResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+export type CreateProjectFileResponse = {
+  data: CreateProjectFileResponseRef0
+}
+
+/** `POST /api/v2/projects/[projectId]/files/folders` */
+export type CreateProjectFileFolderParams = {
+  projectId: string
+}
+
+export type CreateProjectFileFolderQuery = Record<string, never>
+
+export type CreateProjectFileFolderBody = {
+  name: string
+  parentId?: string | null
+}
+
+export type CreateProjectFileFolderResponse = {
+  data: {
+    id: string
+    userId: string
+    name: string
+    parentId: string | null
+    path: string
+    sortOrder: number
+    deletedAt: string | null
+    createdAt: string
+    updatedAt: string
+    owner: {
+      entityType: 'project'
+      entityId: string
+    }
+  }
+}
+
+/** `POST /api/v2/projects/[projectId]/files/uploads` */
+export type CreateProjectFileUploadParams = {
+  projectId: string
+}
+
+export type CreateProjectFileUploadQuery = Record<string, never>
+
+type CreateProjectFileUploadBodyRef0 = string
+
+export type CreateProjectFileUploadBody = {
+  name: string
+  contentType: string
+  size: number
+  folderPath?: CreateProjectFileUploadBodyRef0
+  folderId?: string | null
+}
+
+type CreateProjectFileUploadResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+type CreateProjectFileUploadResponseRef1 = {
+  id: string
+  status:
+    | 'uploading'
+    | 'completing'
+    | 'finalizing'
+    | 'completed'
+    | 'failed'
+    | 'aborting'
+    | 'aborted'
+    | 'expired'
+  name: string
+  contentType: string
+  size: number
+  expiresAt: string
+  error: string | null
+  file: CreateProjectFileUploadResponseRef0 | null
+}
+
+type CreateProjectFileUploadResponseRef2 = {
+  method: 'put'
+  url: string
+  headers: Record<string, string>
+  expiresAt: string
+}
+
+type CreateProjectFileUploadResponseRef3 = {
+  method: 'multipart'
+  partSize: number
+  partCount: number
+}
+
+type CreateProjectFileUploadResponseRef4 = {
+  session: CreateProjectFileUploadResponseRef1
+  uploadToken: string
+  transfer: CreateProjectFileUploadResponseRef2 | CreateProjectFileUploadResponseRef3
+}
+
+export type CreateProjectFileUploadResponse = {
+  data: CreateProjectFileUploadResponseRef4
+}
+
 /** `POST /api/v2/sandboxes` */
-export type CreateSandboxQuery = Record<string, unknown>
+export type CreateSandboxQuery = Record<string, never>
 
 export type CreateSandboxBody = {
   workspaceId: string
@@ -2766,8 +4419,65 @@ export type CreateSandboxResponse = {
   data: CreateSandboxResponseRef0
 }
 
+/** `POST /api/v2/organizations/[organizationId]/search/sources` */
+export type CreateSearchSourceParams = {
+  organizationId: string
+}
+
+export type CreateSearchSourceQuery = Record<string, never>
+
+export type CreateSearchSourceBody = {
+  connectorType: string
+  credentialId?: string
+  apiKey?: string
+  sourceConfig: Record<string, unknown>
+  accessMode?: 'admin' | 'members'
+  permissionConfig?: {
+    provider: 'gitlab'
+    mode: 'administrator' | 'csv'
+    expectedRevision?: number
+    userMapping?: {
+      filename: string
+      content: string
+    }
+    projectPermissions?: {
+      filename: string
+      content: string
+    }
+  }
+}
+
+export type CreateSearchSourceResponse = {
+  data: {
+    id: string
+    connectorType: string
+    credentialId: string | null
+    sourceConfig: Record<string, unknown>
+    status: 'active' | 'paused' | 'pending' | 'syncing' | 'error' | 'disabled'
+    createdAt: string
+    updatedAt: string
+    accessMode: 'admin' | 'members'
+    approved: boolean
+    permissionConfig: {
+      provider: 'gitlab'
+      mode: 'administrator' | 'csv'
+      revision: number
+      userMapping: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+      projectPermissions: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+    } | null
+  }
+}
+
 /** `POST /api/v2/credentials` */
-export type CreateServiceAccountCredentialQuery = Record<string, unknown>
+export type CreateServiceAccountCredentialQuery = Record<string, never>
 
 export type CreateServiceAccountCredentialBody = {
   workspaceId: string
@@ -2797,7 +4507,7 @@ export type CreateServiceAccountCredentialResponse = {
 }
 
 /** `POST /api/v2/skills` */
-export type CreateSkillQuery = Record<string, unknown>
+export type CreateSkillQuery = Record<string, never>
 
 export type CreateSkillBody = {
   workspaceId: string
@@ -2820,8 +4530,38 @@ export type CreateSkillResponse = {
   data: CreateSkillResponseRef0
 }
 
+/** `POST /api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions/imports` */
+export type CreateSourcePermissionImportParams = {
+  organizationId: string
+  sourceId: string
+}
+
+export type CreateSourcePermissionImportQuery = Record<string, never>
+
+export type CreateSourcePermissionImportBody = {
+  provider: 'gitlab'
+  expectedRevision: number
+  userMapping: {
+    filename: string
+    parts: number
+    rowCount: number
+  }
+  projectPermissions: {
+    filename: string
+    parts: number
+    rowCount: number
+  }
+}
+
+export type CreateSourcePermissionImportResponse = {
+  data: {
+    id: string
+    expiresAt: string
+  }
+}
+
 /** `POST /api/v2/tables` */
-export type CreateTableQuery = Record<string, unknown>
+export type CreateTableQuery = Record<string, never>
 
 type CreateTableBodyRef0 = string
 
@@ -2900,7 +4640,7 @@ export type CreateTableDispatchParams = {
   tableId: string
 }
 
-export type CreateTableDispatchQuery = Record<string, unknown>
+export type CreateTableDispatchQuery = Record<string, never>
 
 type CreateTableDispatchBodyRef0 =
   | {
@@ -3015,7 +4755,7 @@ export type CreateTableExportParams = {
   tableId: string
 }
 
-export type CreateTableExportQuery = Record<string, unknown>
+export type CreateTableExportQuery = Record<string, never>
 
 export type CreateTableExportBody = {
   workspaceId: string
@@ -3040,7 +4780,7 @@ export type CreateTableExportResponse = {
 }
 
 /** `POST /api/v2/tables/folders` */
-export type CreateTableFolderQuery = Record<string, unknown>
+export type CreateTableFolderQuery = Record<string, never>
 
 type CreateTableFolderBodyRef0 = string
 
@@ -3062,7 +4802,7 @@ export type CreateTableFolderResponse = {
 }
 
 /** `POST /api/v2/tables/imports` */
-export type CreateTableImportQuery = Record<string, unknown>
+export type CreateTableImportQuery = Record<string, never>
 
 type CreateTableImportBodyRef0 = {
   type: 'upload'
@@ -3237,7 +4977,7 @@ export type CreateTableRowsParams = {
   tableId: string
 }
 
-export type CreateTableRowsQuery = Record<string, unknown>
+export type CreateTableRowsQuery = Record<string, never>
 
 type CreateTableRowsBodyRef0 = Record<string, unknown>
 
@@ -3293,7 +5033,7 @@ export type CreateTableViewParams = {
   tableId: string
 }
 
-export type CreateTableViewQuery = Record<string, unknown>
+export type CreateTableViewQuery = Record<string, never>
 
 type CreateTableViewBodyRef0 =
   | {
@@ -3426,7 +5166,7 @@ export type CreateTableViewResponse = {
 }
 
 /** `POST /api/v2/workflows` */
-export type CreateWorkflowQuery = Record<string, unknown>
+export type CreateWorkflowQuery = Record<string, never>
 
 type CreateWorkflowBodyRef0 = string
 
@@ -3464,7 +5204,7 @@ export type CreateWorkflowResponse = {
 }
 
 /** `POST /api/v2/workflows/folders` */
-export type CreateWorkflowFolderQuery = Record<string, unknown>
+export type CreateWorkflowFolderQuery = Record<string, never>
 
 type CreateWorkflowFolderBodyRef0 = string
 
@@ -3486,8 +5226,302 @@ export type CreateWorkflowFolderResponse = {
   data: CreateWorkflowFolderResponseRef0
 }
 
+/** `POST /api/v2/workspaces/[workspaceId]/workflows/source` */
+export type CreateWorkflowFromSourceParams = {
+  workspaceId: string
+}
+
+export type CreateWorkflowFromSourceQuery = {
+  dryRun?: boolean
+  allowDelete?: boolean
+}
+
+type CreateWorkflowFromSourceBodyRef0 = string
+
+export type CreateWorkflowFromSourceBody = {
+  files: Record<string, string>
+  name?: string
+  description?: string | null
+  folderPath?: CreateWorkflowFromSourceBodyRef0
+  provenance?: {
+    client: 'cli' | 'copilot' | 'canvas' | 'api'
+    gitSha?: string
+    repo?: string
+  }
+}
+
+export type CreateWorkflowFromSourceResponse = {
+  data: {
+    workflowId: string
+    workspaceId: string
+    dryRun: boolean
+    applied: boolean
+    diff: {
+      noop: boolean
+      meta?: Array<'name' | 'description'>
+      blocks: {
+        added: Array<{
+          id: string
+          key: string
+          type: string
+        }>
+        removed: Array<{
+          id: string
+          key: string
+          type: string
+        }>
+        renamed: Array<{
+          id: string
+          from: string
+          to: string
+        }>
+        modified: Array<{
+          id: string
+          key: string
+          fields: Array<string>
+          reparented?: boolean
+        }>
+      }
+      edges: {
+        added: number
+        removed: number
+      }
+      variables: {
+        added: Array<string>
+        removed: Array<string>
+        renamed: Array<{
+          from: string
+          to: string
+        }>
+        modified: Array<string>
+      }
+    }
+    diagnostics: Array<{
+      code:
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_STALE'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_NAME_TAKEN'
+        | 'E_WORKFLOW_META_INVALID'
+      severity: 'error' | 'warning' | 'info'
+      message: string
+      hint?: string
+      blockKey?: string
+      param?: string
+      file?: string
+      line?: number
+      column?: number
+      endLine?: number
+      endColumn?: number
+      frame?: string
+      blockId?: string
+      path?: string
+    }>
+    files: Record<string, string>
+    lock: {
+      version: 1
+      blocks: Record<
+        string,
+        {
+          id: string
+          parent: string | null
+          branches?: Record<string, string>
+          items?: Record<
+            string,
+            Array<{
+              name: string
+              id: string
+            }>
+          >
+          ident: string
+          order: number
+          layout?: {
+            x: number
+            y: number
+            w?: number
+            h?: number
+            height?: number
+            horizontalHandles?: boolean
+            [key: string]: unknown
+          }
+          codeFile?: string
+          [key: string]: unknown
+        }
+      >
+      variables: Record<string, string>
+      [key: string]: unknown
+    }
+    base: {
+      version: 1
+      workflowId: string
+      workspaceId: string
+      fingerprint: string
+      catalogHash: string
+      [key: string]: unknown
+    }
+    mintedIds: Record<string, string>
+    notes: Array<string>
+    needsRedeployment: boolean
+  }
+}
+
 /** `POST /api/v2/workflow-mcp-servers` */
-export type CreateWorkflowMcpServerQuery = Record<string, unknown>
+export type CreateWorkflowMcpServerQuery = Record<string, never>
 
 export type CreateWorkflowMcpServerBody = {
   workspaceId: string
@@ -3516,7 +5550,7 @@ export type CreateWorkspaceAccessRequestParams = {
   workspaceId: string
 }
 
-export type CreateWorkspaceAccessRequestQuery = Record<string, unknown>
+export type CreateWorkspaceAccessRequestQuery = Record<string, never>
 
 export type CreateWorkspaceAccessRequestBody = {
   target:
@@ -3558,6 +5592,7 @@ export type CreateWorkspaceAccessRequestBody = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -3637,6 +5672,7 @@ type CreateWorkspaceAccessRequestResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -3693,7 +5729,7 @@ export type CreateWorkspaceInvitationsParams = {
   workspaceId: string
 }
 
-export type CreateWorkspaceInvitationsQuery = Record<string, unknown>
+export type CreateWorkspaceInvitationsQuery = Record<string, never>
 
 export type CreateWorkspaceInvitationsBody = {
   emails: Array<string>
@@ -4009,7 +6045,7 @@ export type DeletePermissionGroupParams = {
   groupId: string
 }
 
-export type DeletePermissionGroupQuery = Record<string, unknown>
+export type DeletePermissionGroupQuery = Record<string, never>
 
 type DeletePermissionGroupResponseRef0 = {
   id: string
@@ -4018,6 +6054,23 @@ type DeletePermissionGroupResponseRef0 = {
 
 export type DeletePermissionGroupResponse = {
   data: DeletePermissionGroupResponseRef0
+}
+
+/** `DELETE /api/v2/projects/[projectId]/files/[fileId]/versions/[version]` */
+export type DeleteProjectFileVersionParams = {
+  projectId: string
+  fileId: string
+  version: number
+}
+
+export type DeleteProjectFileVersionQuery = Record<string, never>
+
+export type DeleteProjectFileVersionResponse = {
+  data: {
+    fileId: string
+    version: number
+    deleted: true
+  }
 }
 
 /** `DELETE /api/v2/sandboxes/[sandboxId]` */
@@ -4036,6 +6089,21 @@ type DeleteSandboxResponseRef0 = {
 
 export type DeleteSandboxResponse = {
   data: DeleteSandboxResponseRef0
+}
+
+/** `DELETE /api/v2/organizations/[organizationId]/search/sources/[sourceId]` */
+export type DeleteSearchSourceParams = {
+  organizationId: string
+  sourceId: string
+}
+
+export type DeleteSearchSourceQuery = Record<string, never>
+
+export type DeleteSearchSourceResponse = {
+  data: {
+    id: string
+    deleted: true
+  }
 }
 
 /** `DELETE /api/v2/secrets/[name]` */
@@ -4082,7 +6150,7 @@ export type DeleteSsoProviderParams = {
   providerId: string
 }
 
-export type DeleteSsoProviderQuery = Record<string, unknown>
+export type DeleteSsoProviderQuery = Record<string, never>
 
 export type DeleteSsoProviderResponse = {
   data: {
@@ -4114,7 +6182,7 @@ export type DeleteTableColumnParams = {
   tableId: string
 }
 
-export type DeleteTableColumnQuery = Record<string, unknown>
+export type DeleteTableColumnQuery = Record<string, never>
 
 export type DeleteTableColumnBody = {
   workspaceId: string
@@ -4200,7 +6268,7 @@ export type DeleteTableRowsParams = {
   tableId: string
 }
 
-export type DeleteTableRowsQuery = Record<string, unknown>
+export type DeleteTableRowsQuery = Record<string, never>
 
 type DeleteTableRowsBodyRef0 =
   | {
@@ -4331,7 +6399,7 @@ export type DeleteWorkflowParams = {
   workflowId: string
 }
 
-export type DeleteWorkflowQuery = Record<string, unknown>
+export type DeleteWorkflowQuery = Record<string, never>
 
 type DeleteWorkflowResponseRef0 = {
   id: string
@@ -4348,7 +6416,7 @@ export type DeleteWorkflowChatDeploymentParams = {
   workflowId: string
 }
 
-export type DeleteWorkflowChatDeploymentQuery = Record<string, unknown>
+export type DeleteWorkflowChatDeploymentQuery = Record<string, never>
 
 type DeleteWorkflowChatDeploymentResponseRef0 = {
   id: string
@@ -4398,7 +6466,7 @@ export type DeleteWorkflowGroupParams = {
   tableId: string
 }
 
-export type DeleteWorkflowGroupQuery = Record<string, unknown>
+export type DeleteWorkflowGroupQuery = Record<string, never>
 
 export type DeleteWorkflowGroupBody = {
   workspaceId: string
@@ -4433,7 +6501,7 @@ export type DeleteWorkflowMcpServerParams = {
   serverId: string
 }
 
-export type DeleteWorkflowMcpServerQuery = Record<string, unknown>
+export type DeleteWorkflowMcpServerQuery = Record<string, never>
 
 type DeleteWorkflowMcpServerResponseRef0 = {
   id: string
@@ -4449,11 +6517,12 @@ export type DeployWorkflowParams = {
   workflowId: string
 }
 
-export type DeployWorkflowQuery = Record<string, unknown>
+export type DeployWorkflowQuery = Record<string, never>
 
 export type DeployWorkflowBody = {
   name?: string
   description?: string | null
+  expectedDraftFingerprint?: string
 }
 
 type DeployWorkflowResponseRef0 = {
@@ -4542,7 +6611,14 @@ type DeployWorkflowResponseRef4 = {
     blockType: string | null
     field: string
     value: string | Array<string>
-    kind: 'credential' | 'resource' | 'custom-tool' | 'mcp-tool' | 'skill' | 'block-output'
+    kind:
+      | 'credential'
+      | 'resource'
+      | 'custom-tool'
+      | 'mcp-tool'
+      | 'skill'
+      | 'block-output'
+      | 'child-result'
     reason: string
   }>
   tableFieldIssues: Array<{
@@ -4552,6 +6628,13 @@ type DeployWorkflowResponseRef4 = {
     field: string
     tableName: string
   }>
+  manualRunIssue: {
+    reason: 'no-trigger' | 'multiple-api-triggers' | 'trigger-not-connected'
+    message: string
+    blockId: string | null
+    blockName: string | null
+    blockType: string | null
+  } | null
   notes: Array<string>
 }
 
@@ -4575,7 +6658,7 @@ export type DeployWorkflowMcpToolParams = {
   serverId: string
 }
 
-export type DeployWorkflowMcpToolQuery = Record<string, unknown>
+export type DeployWorkflowMcpToolQuery = Record<string, never>
 
 export type DeployWorkflowMcpToolBody = {
   workflowId: string
@@ -4668,6 +6751,7 @@ type DiscoverOrganizationAccessRequestsResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -4776,6 +6860,7 @@ type DiscoverWorkspaceAccessRequestsResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -4845,6 +6930,32 @@ export type DownloadFileVersionQuery = {
 /** Non-JSON response (`binary`). */
 export type DownloadFileVersionResponse = never
 
+/** `GET /api/v2/knowledge/[knowledgeBaseId]/documents/[documentId]/content` */
+export type DownloadKnowledgeDocumentParams = {
+  documentId: string
+  knowledgeBaseId: string
+}
+
+export type DownloadKnowledgeDocumentQuery = {
+  workspaceId: string
+}
+
+/** Non-JSON response (`binary`). */
+export type DownloadKnowledgeDocumentResponse = never
+
+/** `GET /api/v2/projects/[projectId]/files/bulk-download` */
+export type DownloadProjectFileItemsParams = {
+  projectId: string
+}
+
+export type DownloadProjectFileItemsQuery = {
+  fileIds?: string
+  folderIds?: string
+}
+
+/** Non-JSON response (`binary`). */
+export type DownloadProjectFileItemsResponse = never
+
 /** `GET /api/v2/workflows/[workflowId]/runs/[runId]/files/[fileId]` */
 export type DownloadRunFileParams = {
   workflowId: string
@@ -4852,7 +6963,7 @@ export type DownloadRunFileParams = {
   fileId: string
 }
 
-export type DownloadRunFileQuery = Record<string, unknown>
+export type DownloadRunFileQuery = Record<string, never>
 
 /** Non-JSON response (`binary`). */
 export type DownloadRunFileResponse = never
@@ -4862,7 +6973,7 @@ export type DuplicateWorkflowParams = {
   workflowId: string
 }
 
-export type DuplicateWorkflowQuery = Record<string, unknown>
+export type DuplicateWorkflowQuery = Record<string, never>
 
 type DuplicateWorkflowBodyRef0 = string
 
@@ -4895,7 +7006,7 @@ export type EditFileContentParams = {
   fileId: string
 }
 
-export type EditFileContentQuery = Record<string, unknown>
+export type EditFileContentQuery = Record<string, never>
 
 export type EditFileContentBody = {
   workspaceId: string
@@ -4957,7 +7068,7 @@ export type ExecuteToolParams = {
   toolId: string
 }
 
-export type ExecuteToolQuery = Record<string, unknown>
+export type ExecuteToolQuery = Record<string, never>
 
 export type ExecuteToolBody = {
   workspaceId: string
@@ -4984,13 +7095,14 @@ export type ExecuteWorkflowParams = {
   workflowId: string
 }
 
-export type ExecuteWorkflowQuery = Record<string, unknown>
+export type ExecuteWorkflowQuery = Record<string, never>
 
 export type ExecuteWorkflowBody = {
   input?: Record<string, unknown>
   run?:
     | {
         source: 'deployment'
+        version?: number
       }
     | {
         source: 'manual'
@@ -5009,6 +7121,7 @@ export type ExecuteWorkflowBody = {
       }
   async?: boolean
   executionTimeoutSeconds?: number
+  waitTimeoutSeconds?: number
   stream?: boolean
   selectedOutputs?: Array<string>
   includeThinking?: boolean
@@ -5020,6 +7133,7 @@ export type ExecuteWorkflowBody = {
 export type ExecuteWorkflowHeaders = {
   'x-run-id'?: string
   'x-sim-via'?: string
+  'x-sim-email': string
 }
 
 type ExecuteWorkflowResponseRef0 = {
@@ -5047,11 +7161,13 @@ type ExecuteWorkflowResponseRef1 = {
   startedAt?: string
   endedAt?: string
   durationMs?: number
+  executionTimeoutSeconds: number | null
 }
 
 type ExecuteWorkflowResponseRef2 = {
   runId: string
   statusUrl: string
+  executionTimeoutSeconds: number | null
 }
 
 export type ExecuteWorkflowResponse =
@@ -5074,6 +7190,21 @@ export type ExportKnowledgeBaseQuery = {
 
 /** Non-JSON response (`binary`). */
 export type ExportKnowledgeBaseResponse = never
+
+/** `POST /api/v2/projects/[projectId]/files/[fileId]/export` */
+export type ExportProjectFileSnapshotParams = {
+  projectId: string
+  fileId: string
+}
+
+export type ExportProjectFileSnapshotQuery = Record<string, never>
+
+export type ExportProjectFileSnapshotBody = {
+  content: string
+}
+
+/** Non-JSON response (`binary`). */
+export type ExportProjectFileSnapshotResponse = never
 
 /** `GET /api/v2/workflows/[workflowId]/export` */
 export type ExportWorkflowParams = {
@@ -5130,12 +7261,33 @@ export type ExportWorkflowResponse = {
   data: ExportWorkflowResponseRef0
 }
 
+/** `POST /api/v2/workspaces/[workspaceId]/source/blobs/missing` */
+export type FindMissingWorkspaceSourceBlobsParams = {
+  workspaceId: string
+}
+
+export type FindMissingWorkspaceSourceBlobsQuery = Record<string, never>
+
+export type FindMissingWorkspaceSourceBlobsBody = {
+  blobs: Array<{
+    sha256: string
+    size: number
+  }>
+}
+
+export type FindMissingWorkspaceSourceBlobsResponse = {
+  data: {
+    workspaceId: string
+    missing: Array<string>
+  }
+}
+
 /** `POST /api/v2/workspaces/[workspaceId]/fork` */
 export type ForkWorkspaceParams = {
   workspaceId: string
 }
 
-export type ForkWorkspaceQuery = Record<string, unknown>
+export type ForkWorkspaceQuery = Record<string, never>
 
 export type ForkWorkspaceBody = {
   name?: string
@@ -5248,6 +7400,11 @@ type GetBillingStatusResponseRef0 = {
     limitBytes: number
     percentUsed: number
   } | null
+  limits: {
+    maxSyncExecutionTimeoutSeconds: number | null
+    maxAsyncExecutionTimeoutSeconds: number | null
+    maxConcurrentExecutions: number | null
+  }
 }
 
 export type GetBillingStatusResponse = {
@@ -5266,6 +7423,7 @@ export type GetBlockQuery = {
 type GetBlockResponseRef0 = {
   id: string
   type: string
+  valueType?: 'string' | 'number' | 'boolean' | 'json' | 'array' | 'file'
   title?: string
   required?: boolean
   requiredWhen?: GetBlockResponseRef1
@@ -5273,10 +7431,18 @@ type GetBlockResponseRef0 = {
   placeholder?: string
   mode?: string
   hidden?: boolean
+  reactiveCondition?: {
+    watchFields: Array<string>
+    requiredType: 'oauth' | 'service_account'
+  }
   condition?: GetBlockResponseRef1
   options?: Array<{
     id: string
     label?: string
+    reactiveCondition?: {
+      watchFields: Array<string>
+      requiredType: 'oauth' | 'service_account'
+    }
     hasIcon?: boolean
     hosted?: boolean
   }>
@@ -5435,7 +7601,15 @@ type GetBlockResponseRef6 = {
         options?: Array<{
           id: string
           label: string
+          reactiveCondition?: {
+            watchFields: Array<string>
+            requiredType: 'oauth' | 'service_account'
+          }
         }>
+        reactiveCondition?: {
+          watchFields: Array<string>
+          requiredType: 'oauth' | 'service_account'
+        }
         condition?: GetBlockResponseRef1
       }
     >
@@ -5474,8 +7648,11 @@ type GetCustomToolResponseRef0 = {
         type: string
         properties: Record<string, unknown>
         required?: Array<string>
+        [key: string]: unknown
       }
+      [key: string]: unknown
     }
+    [key: string]: unknown
   }
   code: string
   createdAt: string
@@ -5655,6 +7832,7 @@ type GetKnowledgeBaseResponseRef0 = {
     recipe?: 'plain' | 'markdown' | 'code'
     strictBoundaries?: boolean
   }
+  [key: string]: unknown
 }
 
 type GetKnowledgeBaseResponseRef1 = {
@@ -5797,6 +7975,44 @@ export type GetKnowledgeDocumentResponse = {
   data: GetKnowledgeDocumentResponseRef0
 }
 
+/** `GET /api/v2/knowledge/imports/[importId]` */
+export type GetKnowledgeImportParams = {
+  importId: string
+}
+
+export type GetKnowledgeImportQuery = {
+  workspaceId: string
+}
+
+export type GetKnowledgeImportHeaders = {
+  'upload-token'?: string
+}
+
+type GetKnowledgeImportResponseRef0 = {
+  filename: string
+  message: string
+}
+
+type GetKnowledgeImportResponseRef1 = {
+  id: string
+  workspaceId: string
+  status: 'uploading' | 'processing' | 'completed' | 'failed' | 'canceled' | 'expired'
+  knowledgeBaseId: string | null
+  documentsTotal: number
+  documentsImported: number
+  documentsFailed: number
+  vectorsReused: boolean
+  failures: Array<GetKnowledgeImportResponseRef0>
+  error: string | null
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+}
+
+export type GetKnowledgeImportResponse = {
+  data: GetKnowledgeImportResponseRef1
+}
+
 /** `GET /api/v2/logs/[runId]` */
 export type GetLogParams = {
   runId: string
@@ -5843,6 +8059,7 @@ type GetLogResponseRef1 = {
     toolCost?: number
   }
   relativeStartMs?: number
+  contentWithheld?: true
   toolCalls?: Array<{
     id?: string
     name?: string
@@ -5852,8 +8069,10 @@ type GetLogResponseRef1 = {
     startTime?: string
     endTime?: string
     duration?: number
+    [key: string]: unknown
   }>
   children?: Array<GetLogResponseRef1>
+  [key: string]: unknown
 }
 
 type GetLogResponseRef2 = {
@@ -5998,12 +8217,21 @@ export type GetMcpServerResponse = {
 }
 
 /** `GET /api/v2/meta` */
-export type GetMetaQuery = Record<string, unknown>
+export type GetMetaQuery = Record<string, never>
 
 type GetMetaResponseRef0 = {
   v2Enabled: boolean
   keyType: 'personal' | 'workspace' | 'oauth_access_token'
   expiresAt: string | null
+  scopes: Array<'api:read' | 'api:write' | 'search:read'>
+  keyId: string | null
+  userId: string | null
+  workspaceId: string | null
+  links: {
+    openapi: string
+    docs: string
+    mcp: string
+  }
 }
 
 export type GetMetaResponse = {
@@ -6037,7 +8265,7 @@ export type GetOrganizationParams = {
   organizationId: string
 }
 
-export type GetOrganizationQuery = Record<string, unknown>
+export type GetOrganizationQuery = Record<string, never>
 
 type GetOrganizationResponseRef0 = {
   id: string
@@ -6057,7 +8285,7 @@ export type GetOrganizationAccessRequestSettingsParams = {
   organizationId: string
 }
 
-export type GetOrganizationAccessRequestSettingsQuery = Record<string, unknown>
+export type GetOrganizationAccessRequestSettingsQuery = Record<string, never>
 
 type GetOrganizationAccessRequestSettingsResponseRef0 = {
   allowRequests: boolean
@@ -6073,7 +8301,7 @@ export type GetOrganizationInvitationParams = {
   invitationId: string
 }
 
-export type GetOrganizationInvitationQuery = Record<string, unknown>
+export type GetOrganizationInvitationQuery = Record<string, never>
 
 type GetOrganizationInvitationResponseRef0 = {
   id: string
@@ -6097,7 +8325,7 @@ export type GetOrganizationMemberUsageLimitParams = {
   userId: string
 }
 
-export type GetOrganizationMemberUsageLimitQuery = Record<string, unknown>
+export type GetOrganizationMemberUsageLimitQuery = Record<string, never>
 
 type GetOrganizationMemberUsageLimitResponseRef0 = {
   creditsUsed: number
@@ -6191,7 +8419,7 @@ export type GetPermissionGroupParams = {
   groupId: string
 }
 
-export type GetPermissionGroupQuery = Record<string, unknown>
+export type GetPermissionGroupQuery = Record<string, never>
 
 type GetPermissionGroupResponseRef0 = {
   id: string
@@ -6243,6 +8471,8 @@ type GetPermissionGroupResponseRef0 = {
     disableKnowledgeBaseExport: boolean
     deniedPartialAccessProjectIssues: Array<string>
     defaultAgentModel: string | null
+    deniedAccessRequests: Array<string>
+    disableComputerUse: boolean
   }
   isDefault: boolean
   membershipMode: string
@@ -6254,6 +8484,176 @@ type GetPermissionGroupResponseRef0 = {
 
 export type GetPermissionGroupResponse = {
   data: GetPermissionGroupResponseRef0
+}
+
+/** `GET /api/v2/projects/[projectId]/files/[fileId]/metadata` */
+export type GetProjectFileMetadataParams = {
+  projectId: string
+  fileId: string
+}
+
+export type GetProjectFileMetadataQuery = Record<string, never>
+
+type GetProjectFileMetadataResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+export type GetProjectFileMetadataResponse = {
+  data: GetProjectFileMetadataResponseRef0
+}
+
+/** `GET /api/v2/projects/[projectId]/files/[fileId]/share` */
+export type GetProjectFileShareParams = {
+  projectId: string
+  fileId: string
+}
+
+export type GetProjectFileShareQuery = Record<string, never>
+
+type GetProjectFileShareResponseRef0 = {
+  id: string
+  token: string
+  url: string
+  isActive: boolean
+  resourceType: 'file' | 'folder'
+  resourceId: string
+  authType: 'public' | 'password' | 'email' | 'sso'
+  hasPassword: boolean
+  allowedEmails: Array<string>
+}
+
+export type GetProjectFileShareResponse = {
+  data: GetProjectFileShareResponseRef0 | null
+}
+
+/** `GET /api/v2/projects/[projectId]/files/uploads/[uploadId]` */
+export type GetProjectFileUploadParams = {
+  projectId: string
+  uploadId: string
+}
+
+export type GetProjectFileUploadQuery = Record<string, never>
+
+export type GetProjectFileUploadHeaders = {
+  'upload-token': string
+}
+
+type GetProjectFileUploadResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+type GetProjectFileUploadResponseRef1 = {
+  id: string
+  status:
+    | 'uploading'
+    | 'completing'
+    | 'finalizing'
+    | 'completed'
+    | 'failed'
+    | 'aborting'
+    | 'aborted'
+    | 'expired'
+  name: string
+  contentType: string
+  size: number
+  expiresAt: string
+  error: string | null
+  file: GetProjectFileUploadResponseRef0 | null
+}
+
+export type GetProjectFileUploadResponse = {
+  data: GetProjectFileUploadResponseRef1
+}
+
+/** `POST /api/v2/projects/[projectId]/files/uploads/[uploadId]/parts` */
+export type GetProjectFileUploadPartUrlsParams = {
+  projectId: string
+  uploadId: string
+}
+
+export type GetProjectFileUploadPartUrlsQuery = Record<string, never>
+
+export type GetProjectFileUploadPartUrlsBody = {
+  partNumbers: Array<number>
+}
+
+export type GetProjectFileUploadPartUrlsHeaders = {
+  'upload-token': string
+}
+
+type GetProjectFileUploadPartUrlsResponseRef0 = {
+  partNumber: number
+  url: string
+  headers: Record<string, string>
+  expiresAt: string
+}
+
+type GetProjectFileUploadPartUrlsResponseRef1 = {
+  parts: Array<GetProjectFileUploadPartUrlsResponseRef0>
+}
+
+export type GetProjectFileUploadPartUrlsResponse = {
+  data: GetProjectFileUploadPartUrlsResponseRef1
+}
+
+/** `GET /api/v2/projects/[projectId]/files/[fileId]/versions/[version]` */
+export type GetProjectFileVersionParams = {
+  projectId: string
+  fileId: string
+  version: number
+}
+
+export type GetProjectFileVersionQuery = Record<string, never>
+
+type GetProjectFileVersionResponseRef0 = GetProjectFileVersionResponseRef1
+
+type GetProjectFileVersionResponseRef1 = {
+  fileId: string
+  version: number
+  isCurrent: boolean
+  size: number
+  contentType: string
+  source: 'upload' | 'user' | 'api' | 'copilot' | 'workflow' | 'collab' | 'revert' | 'unknown'
+  authors: Array<{
+    id: string
+    email: string | null
+  }>
+  restoredFromVersion: number | null
+  createdAt: string
+  updatedAt: string
+  supersededAt: string | null
+}
+
+export type GetProjectFileVersionResponse = {
+  data: GetProjectFileVersionResponseRef0
 }
 
 /** `GET /api/v2/tables/[tableId]/rows/[rowId]/enrichment/[groupId]` */
@@ -6364,8 +8764,61 @@ export type GetSandboxResponse = {
   data: GetSandboxResponseRef0
 }
 
+/** `GET /api/v2/organizations/[organizationId]/search/sources/[sourceId]` */
+export type GetSearchSourceParams = {
+  organizationId: string
+  sourceId: string
+}
+
+export type GetSearchSourceQuery = Record<string, never>
+
+export type GetSearchSourceResponse = {
+  data: {
+    id: string
+    connectorType: string
+    credentialId: string | null
+    sourceConfig: Record<string, unknown>
+    status: 'active' | 'paused' | 'pending' | 'syncing' | 'error' | 'disabled'
+    createdAt: string
+    updatedAt: string
+    accessMode: 'admin' | 'members'
+    approved: boolean
+    permissionConfig: {
+      provider: 'gitlab'
+      mode: 'administrator' | 'csv'
+      revision: number
+      userMapping: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+      projectPermissions: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+    } | null
+  }
+}
+
+/** `GET /api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions` */
+export type GetSearchSourcePermissionsParams = {
+  organizationId: string
+  sourceId: string
+}
+
+export type GetSearchSourcePermissionsQuery = Record<string, never>
+
+type GetSearchSourcePermissionsResponseRef0 = {
+  revision: number
+}
+
+export type GetSearchSourcePermissionsResponse = {
+  data: GetSearchSourcePermissionsResponseRef0
+}
+
 /** `POST /api/v2/selectors/get` */
-export type GetSelectorQuery = Record<string, unknown>
+export type GetSelectorQuery = Record<string, never>
 
 export type GetSelectorBody = {
   workspaceId: string
@@ -6398,6 +8851,12 @@ export type GetSelectorBody = {
     | 'confluence.spacesById'
     | 'confluence.pages'
     | 'google.tasks.lists'
+    | 'gauge.organizations'
+    | 'gauge.categories'
+    | 'gauge.topics'
+    | 'gauge.prompts'
+    | 'gauge.tags'
+    | 'gauge.answers'
     | 'fivetran.groups'
     | 'fivetran.connections'
     | 'gmail.labels'
@@ -6405,6 +8864,13 @@ export type GetSelectorBody = {
     | 'google.drive'
     | 'google.sheets'
     | 'harmonic.savedSearches'
+    | 'jama.projects'
+    | 'jama.itemTypes'
+    | 'flow.projects'
+    | 'flow.categories'
+    | 'flow.branches'
+    | 'helpscout.mailboxes'
+    | 'helpscout.assignees'
     | 'hubspot.lists'
     | 'hubspot.owners'
     | 'hubspot.pipelines'
@@ -6464,8 +8930,14 @@ export type GetSelectorBody = {
     | 'planetscale.branches'
     | 'planetscale.backups'
     | 'planetscale.deployRequests'
+    | 'planetscale.savedDatabases'
+    | 'planetscale.savedBranches'
+    | 'planetscale.savedBackups'
+    | 'planetscale.savedDeployRequests'
     | 'cloudwatch.logGroups'
     | 'cloudwatch.logStreams'
+    | 'cloudwatch.savedLogGroups'
+    | 'cloudwatch.savedLogStreams'
     | 'imap.mailboxes'
     | 'mcp.tools'
     | 'managedAgent.agents'
@@ -6517,12 +8989,722 @@ export type GetSkillResponse = {
   data: GetSkillResponseRef0
 }
 
+/** `GET /api/v2/workspaces/[workspaceId]/workflows/source/catalog` */
+export type GetSourceCatalogParams = {
+  workspaceId: string
+}
+
+export type GetSourceCatalogQuery = {
+  workflowId?: string
+}
+
+export type GetSourceCatalogHeaders = {
+  'if-none-match'?: string
+}
+
+export type GetSourceCatalogResponse = {
+  data: {
+    catalogVersion: 1
+    hash: string
+    sdkMajor: number
+    blocks: Record<
+      string,
+      {
+        type: string
+        name: string
+        category: 'blocks' | 'tools' | 'triggers'
+        addable?: false
+        lifecycle?: {
+          hidden?: true
+          preview?: true
+          sunset?: {
+            status: 'legacy' | 'deprecated'
+            replacedBy?: string
+          }
+        }
+        triggerAllowed?: boolean
+        triggers?: {
+          enabled: boolean
+          available: Array<string>
+        }
+        singleInstance?: boolean
+        subBlocks: Array<
+          | {
+              id: string
+              type: string
+              title?: string
+              mode?: 'basic' | 'advanced' | 'both' | 'trigger' | 'trigger-advanced'
+              canonicalParamId?: string
+              surface?: 'action' | 'trigger'
+              condition?:
+                | {
+                    field: string
+                    value:
+                      | string
+                      | number
+                      | boolean
+                      | Array<string | number | boolean>
+                      | {
+                          list: number
+                        }
+                    not?: boolean
+                    and?: {
+                      field: string
+                      value?:
+                        | string
+                        | number
+                        | boolean
+                        | Array<string | number | boolean>
+                        | {
+                            list: number
+                          }
+                      not?: boolean
+                    }
+                  }
+                | {
+                    opaque: true
+                  }
+              visibleFor?: Record<string, boolean>
+              visibleWhen?: Record<
+                string,
+                {
+                  field: string
+                  value:
+                    | string
+                    | number
+                    | boolean
+                    | Array<string | number | boolean>
+                    | {
+                        list: number
+                      }
+                  not?: boolean
+                  and?: {
+                    field: string
+                    value?:
+                      | string
+                      | number
+                      | boolean
+                      | Array<string | number | boolean>
+                      | {
+                          list: number
+                        }
+                    not?: boolean
+                  }
+                }
+              >
+              visibleForModel?: Record<string, boolean>
+              required?:
+                | boolean
+                | {
+                    field: string
+                    value:
+                      | string
+                      | number
+                      | boolean
+                      | Array<string | number | boolean>
+                      | {
+                          list: number
+                        }
+                    not?: boolean
+                    and?: {
+                      field: string
+                      value?:
+                        | string
+                        | number
+                        | boolean
+                        | Array<string | number | boolean>
+                        | {
+                            list: number
+                          }
+                      not?: boolean
+                    }
+                  }
+                | {
+                    opaque: true
+                  }
+              dependsOn?: {
+                all: Array<string>
+                any: Array<string>
+              }
+              defaultValue?: unknown
+              valueDefault?:
+                | {
+                    computed: true
+                    initial?: unknown
+                  }
+                | {
+                    constant: unknown
+                  }
+              options?:
+                | Array<{
+                    id: string
+                    label?: string
+                  }>
+                | {
+                    dynamic: true
+                  }
+                | {
+                    opaque: true
+                  }
+              optionsVary?: true
+              hidden?: boolean
+              readOnly?: boolean
+              password?: boolean
+              hideFromCopilot?: boolean
+              context?: 'tool-input'
+              paramVisibility?: string
+              emptyIsValid?: boolean
+              language?: string
+              multiple?: boolean
+              min?: number
+              max?: number
+              step?: number
+              integer?: boolean
+              columns?: Array<string>
+              selectorKey?: string
+              serviceId?: string
+              credentialProviders?: Array<string>
+              valueKind:
+                | 'string'
+                | 'number'
+                | 'boolean'
+                | 'array'
+                | 'object'
+                | 'json'
+                | 'code'
+                | 'branches'
+                | 'tools'
+                | 'resource'
+                | 'picked'
+                | 'upload'
+                | 'none'
+              resourceKind?: string
+              storage: 'native' | 'json-string'
+              structured?:
+                | 'tools'
+                | 'branches'
+                | 'tableRows'
+                | 'inputFormat'
+                | 'variables'
+                | 'skills'
+              acceptsNumber?: boolean
+              neverDecoded?: boolean
+              tableFilter?: boolean
+              valueShape?: 'number' | 'boolean' | 'json'
+            }
+          | {
+              shared: number
+            }
+          | {
+              trigger: string
+              start: number
+              count: number
+            }
+        >
+        tools: {
+          access: Array<string>
+          selector: 'single' | 'operation' | 'opaque'
+        }
+        outputs?: Record<
+          string,
+          {
+            type: string
+            description?: string
+            condition?: unknown
+            hiddenFromDisplay?: boolean
+            properties?: Record<string, unknown>
+            sharedProperties?: number
+            items?: unknown
+          }
+        >
+        sharedOutputs?: number
+        operationOutputs?: Record<
+          string,
+          {
+            names: Array<string>
+            nullable?: Array<string>
+          }
+        >
+        dynamicOutputs?: {
+          source: 'responseFormat' | 'inputFormat' | 'humanForm' | 'tableRows'
+          param: string
+        }
+        graph: {
+          canBeTarget: boolean
+          errorPort: boolean
+          container: 'loop' | 'parallel' | null
+          annotationOnly: boolean
+          branches?: {
+            subBlockId: string
+            kind: 'condition' | 'router'
+          }
+        }
+        legacyIds?: Array<{
+          from: string
+          to: string | null
+          whenOperation?: Array<string>
+          conditional?: true
+        }>
+        legacyCanonicalIds?: Array<{
+          from: string
+          to: string
+        }>
+        paramAliases?: {
+          action?: Record<string, string>
+          trigger?: Record<string, string>
+        }
+        custom?: {
+          sourceWorkflowId?: string
+        }
+      }
+    >
+    triggers: Record<
+      string,
+      {
+        id: string
+        provider: string
+        name: string
+        polling?: boolean
+        webhook?: boolean
+        subBlocks: Array<
+          | {
+              id: string
+              type: string
+              title?: string
+              mode?: 'basic' | 'advanced' | 'both' | 'trigger' | 'trigger-advanced'
+              canonicalParamId?: string
+              surface?: 'action' | 'trigger'
+              condition?:
+                | {
+                    field: string
+                    value:
+                      | string
+                      | number
+                      | boolean
+                      | Array<string | number | boolean>
+                      | {
+                          list: number
+                        }
+                    not?: boolean
+                    and?: {
+                      field: string
+                      value?:
+                        | string
+                        | number
+                        | boolean
+                        | Array<string | number | boolean>
+                        | {
+                            list: number
+                          }
+                      not?: boolean
+                    }
+                  }
+                | {
+                    opaque: true
+                  }
+              visibleFor?: Record<string, boolean>
+              visibleWhen?: Record<
+                string,
+                {
+                  field: string
+                  value:
+                    | string
+                    | number
+                    | boolean
+                    | Array<string | number | boolean>
+                    | {
+                        list: number
+                      }
+                  not?: boolean
+                  and?: {
+                    field: string
+                    value?:
+                      | string
+                      | number
+                      | boolean
+                      | Array<string | number | boolean>
+                      | {
+                          list: number
+                        }
+                    not?: boolean
+                  }
+                }
+              >
+              visibleForModel?: Record<string, boolean>
+              required?:
+                | boolean
+                | {
+                    field: string
+                    value:
+                      | string
+                      | number
+                      | boolean
+                      | Array<string | number | boolean>
+                      | {
+                          list: number
+                        }
+                    not?: boolean
+                    and?: {
+                      field: string
+                      value?:
+                        | string
+                        | number
+                        | boolean
+                        | Array<string | number | boolean>
+                        | {
+                            list: number
+                          }
+                      not?: boolean
+                    }
+                  }
+                | {
+                    opaque: true
+                  }
+              dependsOn?: {
+                all: Array<string>
+                any: Array<string>
+              }
+              defaultValue?: unknown
+              valueDefault?:
+                | {
+                    computed: true
+                    initial?: unknown
+                  }
+                | {
+                    constant: unknown
+                  }
+              options?:
+                | Array<{
+                    id: string
+                    label?: string
+                  }>
+                | {
+                    dynamic: true
+                  }
+                | {
+                    opaque: true
+                  }
+              optionsVary?: true
+              hidden?: boolean
+              readOnly?: boolean
+              password?: boolean
+              hideFromCopilot?: boolean
+              context?: 'tool-input'
+              paramVisibility?: string
+              emptyIsValid?: boolean
+              language?: string
+              multiple?: boolean
+              min?: number
+              max?: number
+              step?: number
+              integer?: boolean
+              columns?: Array<string>
+              selectorKey?: string
+              serviceId?: string
+              credentialProviders?: Array<string>
+              valueKind:
+                | 'string'
+                | 'number'
+                | 'boolean'
+                | 'array'
+                | 'object'
+                | 'json'
+                | 'code'
+                | 'branches'
+                | 'tools'
+                | 'resource'
+                | 'picked'
+                | 'upload'
+                | 'none'
+              resourceKind?: string
+              storage: 'native' | 'json-string'
+              structured?:
+                | 'tools'
+                | 'branches'
+                | 'tableRows'
+                | 'inputFormat'
+                | 'variables'
+                | 'skills'
+              acceptsNumber?: boolean
+              neverDecoded?: boolean
+              tableFilter?: boolean
+              valueShape?: 'number' | 'boolean' | 'json'
+            }
+          | {
+              shared: number
+            }
+        >
+        outputs?: Record<
+          string,
+          {
+            type: string
+            description?: string
+            condition?: unknown
+            hiddenFromDisplay?: boolean
+            properties?: Record<string, unknown>
+            sharedProperties?: number
+            items?: unknown
+          }
+        >
+        sharedOutputs?: number
+      }
+    >
+    builders: Record<
+      string,
+      {
+        type: string
+        operation?: string
+        triggerMode?: boolean
+        fixed?: Record<string, string>
+      }
+    >
+    subBlocks?: Array<{
+      id: string
+      type: string
+      title?: string
+      mode?: 'basic' | 'advanced' | 'both' | 'trigger' | 'trigger-advanced'
+      canonicalParamId?: string
+      surface?: 'action' | 'trigger'
+      condition?:
+        | {
+            field: string
+            value:
+              | string
+              | number
+              | boolean
+              | Array<string | number | boolean>
+              | {
+                  list: number
+                }
+            not?: boolean
+            and?: {
+              field: string
+              value?:
+                | string
+                | number
+                | boolean
+                | Array<string | number | boolean>
+                | {
+                    list: number
+                  }
+              not?: boolean
+            }
+          }
+        | {
+            opaque: true
+          }
+      visibleFor?: Record<string, boolean>
+      visibleWhen?: Record<
+        string,
+        {
+          field: string
+          value:
+            | string
+            | number
+            | boolean
+            | Array<string | number | boolean>
+            | {
+                list: number
+              }
+          not?: boolean
+          and?: {
+            field: string
+            value?:
+              | string
+              | number
+              | boolean
+              | Array<string | number | boolean>
+              | {
+                  list: number
+                }
+            not?: boolean
+          }
+        }
+      >
+      visibleForModel?: Record<string, boolean>
+      required?:
+        | boolean
+        | {
+            field: string
+            value:
+              | string
+              | number
+              | boolean
+              | Array<string | number | boolean>
+              | {
+                  list: number
+                }
+            not?: boolean
+            and?: {
+              field: string
+              value?:
+                | string
+                | number
+                | boolean
+                | Array<string | number | boolean>
+                | {
+                    list: number
+                  }
+              not?: boolean
+            }
+          }
+        | {
+            opaque: true
+          }
+      dependsOn?: {
+        all: Array<string>
+        any: Array<string>
+      }
+      defaultValue?: unknown
+      valueDefault?:
+        | {
+            computed: true
+            initial?: unknown
+          }
+        | {
+            constant: unknown
+          }
+      options?:
+        | Array<{
+            id: string
+            label?: string
+          }>
+        | {
+            dynamic: true
+          }
+        | {
+            opaque: true
+          }
+      optionsVary?: true
+      hidden?: boolean
+      readOnly?: boolean
+      password?: boolean
+      hideFromCopilot?: boolean
+      context?: 'tool-input'
+      paramVisibility?: string
+      emptyIsValid?: boolean
+      language?: string
+      multiple?: boolean
+      min?: number
+      max?: number
+      step?: number
+      integer?: boolean
+      columns?: Array<string>
+      selectorKey?: string
+      serviceId?: string
+      credentialProviders?: Array<string>
+      valueKind:
+        | 'string'
+        | 'number'
+        | 'boolean'
+        | 'array'
+        | 'object'
+        | 'json'
+        | 'code'
+        | 'branches'
+        | 'tools'
+        | 'resource'
+        | 'picked'
+        | 'upload'
+        | 'none'
+      resourceKind?: string
+      storage: 'native' | 'json-string'
+      structured?: 'tools' | 'branches' | 'tableRows' | 'inputFormat' | 'variables' | 'skills'
+      acceptsNumber?: boolean
+      neverDecoded?: boolean
+      tableFilter?: boolean
+      valueShape?: 'number' | 'boolean' | 'json'
+    }>
+    lists?: Array<Array<string | number | boolean>>
+    outputs?: Array<
+      Record<
+        string,
+        {
+          type: string
+          description?: string
+          condition?: unknown
+          hiddenFromDisplay?: boolean
+          properties?: Record<string, unknown>
+          sharedProperties?: number
+          items?: unknown
+        }
+      >
+    >
+    scope?: {
+      organizationId: string
+    }
+  }
+}
+
+/** `GET /api/v2/workspaces/[workspaceId]/workflows/source/resources` */
+export type GetSourceResourcesParams = {
+  workspaceId: string
+}
+
+export type GetSourceResourcesQuery = Record<string, never>
+
+export type GetSourceResourcesResponse = {
+  data: {
+    workspaceId: string
+    tables: Array<{
+      key: string
+      id: string
+      name: string
+      columns: Array<{
+        name: string
+        type: 'string' | 'number' | 'currency' | 'boolean' | 'date' | 'ttl' | 'json' | 'select'
+        options?: Array<string>
+        multiple?: boolean
+        required?: boolean
+      }>
+    }>
+    knowledgeBases: Array<{
+      key: string
+      id: string
+      name: string
+    }>
+    credentials: Array<{
+      key: string
+      id: string
+      name: string
+      provider: string
+    }>
+    workflows: Array<{
+      key: string
+      id: string
+      name: string
+      inputs: Array<{
+        name: string
+        type: string
+      }>
+    }>
+    skills: Array<{
+      key: string
+      id: string
+      name: string
+    }>
+    customTools: Array<{
+      key: string
+      id: string
+      name: string
+    }>
+    mcpServers: Array<{
+      key: string
+      id: string
+      name: string
+      tools?: Array<string>
+    }>
+    env: Array<string>
+    truncated: boolean
+  }
+}
+
 /** `GET /api/v2/organizations/[organizationId]/sso/policy` */
 export type GetSsoPolicyParams = {
   organizationId: string
 }
 
-export type GetSsoPolicyQuery = Record<string, unknown>
+export type GetSsoPolicyQuery = Record<string, never>
 
 export type GetSsoPolicyResponse = {
   data: {
@@ -6538,7 +9720,7 @@ export type GetSsoProviderParams = {
   providerId: string
 }
 
-export type GetSsoProviderQuery = Record<string, unknown>
+export type GetSsoProviderQuery = Record<string, never>
 
 export type GetSsoProviderResponse = {
   data: {
@@ -6872,7 +10054,7 @@ export type GetWorkflowParams = {
   workflowId: string
 }
 
-export type GetWorkflowQuery = Record<string, unknown>
+export type GetWorkflowQuery = Record<string, never>
 
 type GetWorkflowResponseRef0 = {
   name: string
@@ -6881,6 +10063,13 @@ type GetWorkflowResponseRef0 = {
 }
 
 type GetWorkflowResponseRef1 = {
+  type: string
+  properties?: Record<string, unknown>
+  required?: Array<string>
+  [key: string]: unknown
+}
+
+type GetWorkflowResponseRef2 = {
   id: string
   webUrl: string
   name: string
@@ -6895,10 +10084,11 @@ type GetWorkflowResponseRef1 = {
   updatedAt: string
   variables: Record<string, unknown>
   inputs: Array<GetWorkflowResponseRef0>
+  inputSchema: GetWorkflowResponseRef1 | null
 }
 
 export type GetWorkflowResponse = {
-  data: GetWorkflowResponseRef1
+  data: GetWorkflowResponseRef2
 }
 
 /** `GET /api/v2/workflows/[workflowId]/deployments/chat` */
@@ -6906,7 +10096,7 @@ export type GetWorkflowChatDeploymentParams = {
   workflowId: string
 }
 
-export type GetWorkflowChatDeploymentQuery = Record<string, unknown>
+export type GetWorkflowChatDeploymentQuery = Record<string, never>
 
 type GetWorkflowChatDeploymentResponseRef0 = {
   primaryColor?: string
@@ -6949,7 +10139,7 @@ export type GetWorkflowDeploymentParams = {
   workflowId: string
 }
 
-export type GetWorkflowDeploymentQuery = Record<string, unknown>
+export type GetWorkflowDeploymentQuery = Record<string, never>
 
 type GetWorkflowDeploymentResponseRef0 = {
   deploymentVersionId: string
@@ -7009,7 +10199,7 @@ export type GetWorkflowMcpServerParams = {
   serverId: string
 }
 
-export type GetWorkflowMcpServerQuery = Record<string, unknown>
+export type GetWorkflowMcpServerQuery = Record<string, never>
 
 type GetWorkflowMcpServerResponseRef0 = {
   id: string
@@ -7023,6 +10213,38 @@ type GetWorkflowMcpServerResponseRef0 = {
 
 export type GetWorkflowMcpServerResponse = {
   data: GetWorkflowMcpServerResponseRef0
+}
+
+/** `GET /api/v2/workflows/[workflowId]/outline` */
+export type GetWorkflowOutlineParams = {
+  workflowId: string
+}
+
+export type GetWorkflowOutlineQuery = Record<string, never>
+
+type GetWorkflowOutlineResponseRef0 = {
+  type: string
+  name: string
+  enabled: boolean
+  inputs?: Record<string, unknown>
+  connections?: Record<string, string | Array<string>>
+  nestedNodes?: Record<string, unknown>
+  advancedMode?: boolean
+  errorEnabled?: boolean
+  retry?: {
+    enabled: boolean
+    maxTries: number
+    waitBetweenTriesMs: number
+  }
+  triggerMode?: boolean
+}
+
+type GetWorkflowOutlineResponseRef1 = {
+  blocks: Record<string, GetWorkflowOutlineResponseRef0>
+}
+
+export type GetWorkflowOutlineResponse = {
+  data: GetWorkflowOutlineResponseRef1
 }
 
 /** `GET /api/v2/workflows/[workflowId]/runs/[runId]` */
@@ -7039,6 +10261,38 @@ export type GetWorkflowRunQuery = {
 }
 
 type GetWorkflowRunResponseRef0 = {
+  contextId: string
+  blockId: string
+  blockName: string | null
+  kind: 'human' | 'time'
+  status: 'paused' | 'queued' | 'resuming' | 'resumed' | 'failed'
+  registeredAt: string | null
+  resumeAt: string | null
+  parallel: {
+    parallelId: string
+    branchIndex: number
+    branchTotal: number | null
+  } | null
+  loop: {
+    loopId: string
+    iteration: number
+  } | null
+  inputFields: Array<GetWorkflowRunResponseRef1> | null
+  display: unknown | null
+  queuePosition: number | null
+}
+
+type GetWorkflowRunResponseRef1 = {
+  name: string
+  label: string
+  type: string
+  description?: string
+  placeholder?: string
+  required: boolean
+  options?: Array<unknown>
+}
+
+type GetWorkflowRunResponseRef2 = {
   message: string
   code:
     | 'TIMEOUT'
@@ -7053,7 +10307,7 @@ type GetWorkflowRunResponseRef0 = {
   blockType?: string
 }
 
-type GetWorkflowRunResponseRef1 = {
+type GetWorkflowRunResponseRef3 = {
   id: string
   name: string
   size: number
@@ -7062,7 +10316,7 @@ type GetWorkflowRunResponseRef1 = {
   base64: string | null
 }
 
-type GetWorkflowRunResponseRef2 = {
+type GetWorkflowRunResponseRef4 = {
   runId: string
   workflowId: string
   status:
@@ -7078,6 +10332,7 @@ type GetWorkflowRunResponseRef2 = {
   startedAt: string | null
   endedAt: string | null
   durationMs: number | null
+  version: number | null
   paused: {
     contextId: string | null
     pausedAt: string
@@ -7087,18 +10342,248 @@ type GetWorkflowRunResponseRef2 = {
     automaticResumeWaitingReason: string | null
     pausePointCount: number
     resumedCount: number
+    points: Array<GetWorkflowRunResponseRef0>
   } | null
   cost: {
     total: number
   } | null
-  error: GetWorkflowRunResponseRef0 | null
+  error: GetWorkflowRunResponseRef2 | null
   output: unknown | null
   blockOutputs: Record<string, unknown> | null
-  files: Array<GetWorkflowRunResponseRef1> | null
+  files: Array<GetWorkflowRunResponseRef3> | null
 }
 
 export type GetWorkflowRunResponse = {
-  data: GetWorkflowRunResponseRef2
+  data: GetWorkflowRunResponseRef4
+}
+
+/** `GET /api/v2/workflows/[workflowId]/source` */
+export type GetWorkflowSourceParams = {
+  workflowId: string
+}
+
+export type GetWorkflowSourceQuery = {
+  functionCode?: 'inline' | 'files'
+}
+
+export type GetWorkflowSourceResponse = {
+  data: {
+    workflowId: string
+    workspaceId: string
+    files: Record<string, string>
+    lock: {
+      version: 1
+      blocks: Record<
+        string,
+        {
+          id: string
+          parent: string | null
+          branches?: Record<string, string>
+          items?: Record<
+            string,
+            Array<{
+              name: string
+              id: string
+            }>
+          >
+          ident: string
+          order: number
+          layout?: {
+            x: number
+            y: number
+            w?: number
+            h?: number
+            height?: number
+            horizontalHandles?: boolean
+            [key: string]: unknown
+          }
+          codeFile?: string
+          [key: string]: unknown
+        }
+      >
+      variables: Record<string, string>
+      [key: string]: unknown
+    }
+    base: {
+      version: 1
+      workflowId: string
+      workspaceId: string
+      fingerprint: string
+      catalogHash: string
+      [key: string]: unknown
+    }
+    canonicalHash: string
+    sdkMajor: number
+    blockTypes: Array<string>
+    diagnostics: Array<{
+      code:
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_STALE'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_NAME_TAKEN'
+        | 'E_WORKFLOW_META_INVALID'
+      severity: 'error' | 'warning' | 'info'
+      message: string
+      hint?: string
+      blockKey?: string
+      param?: string
+    }>
+  }
 }
 
 /** `GET /api/v2/workflows/[workflowId]/state` */
@@ -7106,7 +10591,7 @@ export type GetWorkflowStateParams = {
   workflowId: string
 }
 
-export type GetWorkflowStateQuery = Record<string, unknown>
+export type GetWorkflowStateQuery = Record<string, never>
 
 type GetWorkflowStateResponseRef0 = {
   id: string
@@ -7211,7 +10696,7 @@ export type GetWorkflowVersionParams = {
   workflowId: string
 }
 
-export type GetWorkflowVersionQuery = Record<string, unknown>
+export type GetWorkflowVersionQuery = Record<string, never>
 
 type GetWorkflowVersionResponseRef0 = Record<string, unknown>
 
@@ -7234,7 +10719,7 @@ export type GetWorkspaceParams = {
   workspaceId: string
 }
 
-export type GetWorkspaceQuery = Record<string, unknown>
+export type GetWorkspaceQuery = Record<string, never>
 
 type GetWorkspaceResponseRef0 = {
   id: string
@@ -7255,7 +10740,7 @@ export type GetWorkspaceForkAvailabilityParams = {
   workspaceId: string
 }
 
-export type GetWorkspaceForkAvailabilityQuery = Record<string, unknown>
+export type GetWorkspaceForkAvailabilityQuery = Record<string, never>
 
 type GetWorkspaceForkAvailabilityResponseRef0 = {
   available: boolean
@@ -7270,7 +10755,7 @@ export type GetWorkspaceForkLineageParams = {
   workspaceId: string
 }
 
-export type GetWorkspaceForkLineageQuery = Record<string, unknown>
+export type GetWorkspaceForkLineageQuery = Record<string, never>
 
 type GetWorkspaceForkLineageResponseRef0 = {
   current: {
@@ -7333,7 +10818,7 @@ export type GetWorkspaceOperationParams = {
   operationId: string
 }
 
-export type GetWorkspaceOperationQuery = Record<string, unknown>
+export type GetWorkspaceOperationQuery = Record<string, never>
 
 type GetWorkspaceOperationResponseRef0 = {
   operationId: string
@@ -7386,7 +10871,7 @@ export type GetWorkspacePermissionConfigParams = {
   workspaceId: string
 }
 
-export type GetWorkspacePermissionConfigQuery = Record<string, unknown>
+export type GetWorkspacePermissionConfigQuery = Record<string, never>
 
 type GetWorkspacePermissionConfigResponseRef0 = {
   permissionGroupId: string | null
@@ -7436,6 +10921,8 @@ type GetWorkspacePermissionConfigResponseRef0 = {
     disableKnowledgeBaseExport: boolean
     deniedPartialAccessProjectIssues: Array<string>
     defaultAgentModel: string | null
+    deniedAccessRequests: Array<string>
+    disableComputerUse: boolean
   } | null
   entitled: boolean
   organizationId: string | null
@@ -7446,12 +10933,369 @@ export type GetWorkspacePermissionConfigResponse = {
   data: GetWorkspacePermissionConfigResponseRef0
 }
 
+/** `GET /api/v2/workspaces/[workspaceId]/source` */
+export type GetWorkspaceSourceParams = {
+  workspaceId: string
+}
+
+export type GetWorkspaceSourceQuery = {
+  kinds?: string
+}
+
+export type GetWorkspaceSourceResponse = {
+  data: {
+    workspaceId: string
+    kinds: Array<
+      | 'secret'
+      | 'credential'
+      | 'custom-tool'
+      | 'skill'
+      | 'mcp-server'
+      | 'table'
+      | 'knowledge-base'
+      | 'file'
+      | 'workflow'
+      | 'deployment'
+    >
+    files: Record<string, string>
+    blobs: Array<{
+      path: string
+      sha256?: string
+      size: number
+      id: string
+      href: string
+      rev?: string
+    }>
+    base: {
+      version: 1
+      workspaceId: string
+      resources: Record<
+        string,
+        {
+          id: string
+          fingerprint?: string
+          columns?: Record<
+            string,
+            {
+              id: string
+              options?: Record<string, string>
+            }
+          >
+          blobs?: Record<
+            string,
+            {
+              id: string
+              rev: number | string
+              sha256: string
+            }
+          >
+          rows?: {
+            fingerprint: string
+            version: number
+            [key: string]: unknown
+          }
+          [key: string]: unknown
+        }
+      >
+      [key: string]: unknown
+    }
+    skipped: Array<{
+      kind:
+        | 'secret'
+        | 'credential'
+        | 'custom-tool'
+        | 'skill'
+        | 'mcp-server'
+        | 'table'
+        | 'knowledge-base'
+        | 'file'
+        | 'workflow'
+        | 'deployment'
+      key: string
+      reason: string
+    }>
+    diagnostics: Array<{
+      code:
+        | 'E_DECL_SYNTAX'
+        | 'E_DECL_HEADER'
+        | 'E_DECL_IMPORT'
+        | 'E_DECL_EXPORT'
+        | 'E_DECL_UNSUPPORTED'
+        | 'E_DECL_DUPLICATE_KEY'
+        | 'E_DECL_SHAPE'
+        | 'E_DECL_UNKNOWN_FIELD'
+        | 'E_DECL_UNKNOWN_FILE'
+        | 'W_PATH_NOT_SENT'
+        | 'E_BLOB_MANIFEST'
+        | 'E_BLOB_MISSING'
+        | 'E_KEY_INVALID'
+        | 'W_DECL_SUSPICIOUS_CHARACTER'
+        | 'E_BASE_JSON'
+        | 'E_BASE_VERSION'
+        | 'E_BASE_SHAPE'
+        | 'E_BASE_UNKNOWN_FIELD'
+        | 'E_SECRET_NAME'
+        | 'E_SECRET_MISSING'
+        | 'W_SECRET_MISSING'
+        | 'E_CREDENTIAL_MISSING'
+        | 'E_CREDENTIAL_AMBIGUOUS'
+        | 'W_CREDENTIAL_MISSING'
+        | 'W_CREDENTIAL_AMBIGUOUS'
+        | 'E_TABLE_COLUMN_NAME'
+        | 'E_TABLE_DUPLICATE_COLUMN'
+        | 'E_TABLE_TOO_MANY_COLUMNS'
+        | 'E_TABLE_OPTIONS'
+        | 'E_TABLE_TYPE_CONVERSION'
+        | 'E_TABLE_FOLDER'
+        | 'E_TABLE_ROWS'
+        | 'I_TABLE_SEED_SKIPPED'
+        | 'I_TABLE_ROWS_UNKEYED'
+        | 'W_LIKELY_RENAME'
+        | 'E_TOOL_SCHEMA'
+        | 'E_TOOL_CODE'
+        | 'E_TOOL_STORED_MISSING'
+        | 'W_TOOL_LITERAL_SECRET'
+        | 'E_SKILL_FRONTMATTER'
+        | 'E_MCP_LITERAL_SECRET'
+        | 'E_MCP_STORED_MISSING'
+        | 'E_MCP_TOOL_UNKNOWN'
+        | 'W_MCP_REPLACE'
+        | 'W_MCP_TOOLS_UNCHECKED'
+        | 'E_FILE_PATH'
+        | 'E_FILE_PATH_COLLISION'
+        | 'E_FILE_NAME'
+        | 'E_FILE_TOO_LARGE'
+        | 'E_FILE_CONTENT'
+        | 'E_KB_EMBEDDING_IMMUTABLE'
+        | 'E_KB_EMBEDDING_MODEL'
+        | 'E_KB_DOC_AMBIGUOUS'
+        | 'E_KB_DOC_NAME'
+        | 'E_KB_DOC_EMPTY'
+        | 'E_KB_CHUNKING'
+        | 'E_KB_FOLDER'
+        | 'W_KB_DOC_UNCHECKED'
+        | 'W_KB_DOC_FAILED'
+        | 'I_KB_REEMBED'
+        | 'I_KB_CHUNKING'
+        | 'I_KB_PROCESSING'
+        | 'I_KB_DOCS_UNHASHED'
+        | 'I_KB_UNMANAGED_DOCS'
+        | 'I_KB_REPLACE_UNFINISHED'
+        | 'E_DEPLOY_WORKFLOW'
+        | 'E_DEPLOY_SECRET'
+        | 'E_DEPLOY_CHAT_OUTPUT'
+        | 'E_DEPLOY_CHAT_IDENTIFIER'
+        | 'E_DEPLOY_PINNED_CHAT'
+        | 'W_DEPLOYED_DRAFT_CHANGED'
+        | 'W_DEPLOY_DRAFT_NOT_SOURCE'
+        | 'E_DEPLOY_DRAFT_NOT_SOURCE_CHAT'
+        | 'I_DEPLOY_DRAFT_NOT_LIVE'
+        | 'E_APPLY_NO_BASE'
+        | 'E_APPLY_FORBIDDEN'
+        | 'E_APPLY_DELETE_NOT_ALLOWED'
+        | 'E_APPLY_LOCKED'
+        | 'E_APPLY_REFUSED'
+        | 'E_APPLY_FAILED'
+        | 'E_PLAN_TOO_LARGE'
+        | 'E_PLAN_REF_DELETED'
+        | 'E_PLAN_REF_HELD'
+        | 'W_RESOURCE_IN_USE'
+        | 'W_TABLE_COLUMN_RENAMED_IN_USE'
+        | 'E_WORKFLOW_FILES_MISSING'
+        | 'E_WORKFLOW_FOLDER_COPIED'
+        | 'W_UNDECLARED'
+        | 'W_BASE_OTHER_WORKSPACE'
+        | 'W_PROMOTE_TARGET_DELETED'
+        | 'W_PROMOTE_DELETES_TARGET_ONLY'
+        | 'W_SERVER_CHANGED'
+        | 'W_SERVER_DELETED'
+        | 'W_SERVER_MOVED'
+        | 'I_KEY_REBOUND'
+        | 'E_KEY_RENAMED'
+        | 'E_APPLY_STALE'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_NAME_TAKEN'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_WORKFLOW_META_INVALID'
+      severity: 'error' | 'warning' | 'info'
+      message: string
+      hint?: string
+      file?: string
+      line?: number
+      column?: number
+      endLine?: number
+      endColumn?: number
+      frame?: string
+      path?: string
+      kind?: string
+      key?: string
+      blockKey?: string
+      param?: string
+    }>
+  }
+}
+
 /** `POST /api/v2/skills/[skillId]/editors` */
 export type GrantSkillEditorParams = {
   skillId: string
 }
 
-export type GrantSkillEditorQuery = Record<string, unknown>
+export type GrantSkillEditorQuery = Record<string, never>
 
 export type GrantSkillEditorBody = {
   workspaceId: string
@@ -7470,7 +11314,7 @@ export type GrantSkillEditorResponse = {
 }
 
 /** `POST /api/v2/workflows/import` */
-export type ImportWorkflowQuery = Record<string, unknown>
+export type ImportWorkflowQuery = Record<string, never>
 
 type ImportWorkflowBodyRef0 = string
 
@@ -7637,7 +11481,7 @@ export type ListBillingLogsQuery = {
     | 'voice-output'
     | 'api-tool'
   workspaceId?: string
-  period?: '1d' | '7d' | '30d' | 'all' | 'custom'
+  period?: '1d' | '7d' | '30d' | '90d' | 'all' | 'custom'
   startDate?: string
   endDate?: string
   limit?: number
@@ -7779,6 +11623,10 @@ type ListConnectorTypesResponseRef0 = {
         label?: string
         placeholder?: string
         optional: boolean
+        savedCredential?: {
+          provider: string
+          label: string
+        }
       }
   configFields: Array<ListConnectorTypesResponseRef1>
   supportsIncrementalSync: boolean
@@ -7811,6 +11659,7 @@ type ListConnectorTypesResponseRef1 = {
   mode?: 'basic' | 'advanced'
   canonicalParamId?: string
   multi?: boolean
+  apiKeyOnly?: boolean
 }
 
 type ListConnectorTypesResponseRef2 = {
@@ -7886,6 +11735,7 @@ type ListCredentialProvidersResponseRef0 =
           value: string
           label: string
         }>
+        defaultValue?: string
         hint?: string
       }>
     }
@@ -7912,8 +11762,14 @@ type ListCredentialProvidersResponseRef0 =
           value: string
           label: string
         }>
+        defaultValue?: string
         hint?: string
       }>
+      keyless?: {
+        authType: string
+        requiredConfigFields: Array<string>
+        optionalConfigFields: Array<string>
+      }
     }
 
 export type ListCredentialProvidersResponse = {
@@ -7973,8 +11829,11 @@ type ListCustomToolsResponseRef0 = {
         type: string
         properties: Record<string, unknown>
         required?: Array<string>
+        [key: string]: unknown
       }
+      [key: string]: unknown
     }
+    [key: string]: unknown
   }
   code: string
   createdAt: string
@@ -8149,6 +12008,7 @@ type ListKnowledgeBasesResponseRef1 = {
     recipe?: 'plain' | 'markdown' | 'code'
     strictBoundaries?: boolean
   }
+  [key: string]: unknown
 }
 
 export type ListKnowledgeBasesResponse = {
@@ -8464,6 +12324,7 @@ type ListLogsResponseRef2 = {
     toolCost?: number
   }
   relativeStartMs?: number
+  contentWithheld?: true
   toolCalls?: Array<{
     id?: string
     name?: string
@@ -8473,8 +12334,10 @@ type ListLogsResponseRef2 = {
     startTime?: string
     endTime?: string
     duration?: number
+    [key: string]: unknown
   }>
   children?: Array<ListLogsResponseRef2>
+  [key: string]: unknown
 }
 
 export type ListLogsResponse = {
@@ -8537,6 +12400,13 @@ type ListMcpServerToolsResponseRef0 = {
     type: 'object'
     properties?: Record<string, unknown>
     required?: Array<string>
+    [key: string]: unknown
+  }
+  outputSchema?: {
+    type: 'object'
+    properties?: Record<string, unknown>
+    required?: Array<string>
+    [key: string]: unknown
   }
   serverId: string
   serverName: string
@@ -8603,6 +12473,7 @@ type ListMyOrganizationAccessRequestsResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -8711,6 +12582,7 @@ type ListMyWorkspaceAccessRequestsResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -8820,6 +12692,7 @@ type ListOrganizationAccessRequestsResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -9077,6 +12950,61 @@ export type ListOrganizationWorkspacesResponse = {
   nextCursor: string | null
 }
 
+/** `GET /api/v2/workflows/runs/paused` */
+export type ListPausedRunsQuery = {
+  workspaceId: string
+  includeOutput?: boolean
+  limit?: number
+  cursor?: string
+  sortBy?: 'pausedAt'
+  sortOrder?: 'asc' | 'desc'
+}
+
+type ListPausedRunsResponseRef0 = {
+  runId: string
+  workflowId: string
+  workflowName: string
+  pausedAt: string
+  points: Array<ListPausedRunsResponseRef1>
+}
+
+type ListPausedRunsResponseRef1 = {
+  contextId: string
+  blockId: string
+  blockName: string | null
+  kind: 'human' | 'time'
+  status: 'paused' | 'queued' | 'resuming' | 'resumed' | 'failed'
+  registeredAt: string | null
+  resumeAt: string | null
+  parallel: {
+    parallelId: string
+    branchIndex: number
+    branchTotal: number | null
+  } | null
+  loop: {
+    loopId: string
+    iteration: number
+  } | null
+  inputFields: Array<ListPausedRunsResponseRef2> | null
+  display: unknown | null
+  queuePosition: number | null
+}
+
+type ListPausedRunsResponseRef2 = {
+  name: string
+  label: string
+  type: string
+  description?: string
+  placeholder?: string
+  required: boolean
+  options?: Array<unknown>
+}
+
+export type ListPausedRunsResponse = {
+  data: Array<ListPausedRunsResponseRef0>
+  nextCursor: string | null
+}
+
 /** `GET /api/v2/organizations/[organizationId]/permission-groups/[groupId]/members` */
 export type ListPermissionGroupMembersParams = {
   organizationId: string
@@ -9167,6 +13095,8 @@ type ListPermissionGroupsResponseRef0 = {
     disableKnowledgeBaseExport: boolean
     deniedPartialAccessProjectIssues: Array<string>
     defaultAgentModel: string | null
+    deniedAccessRequests: Array<string>
+    disableComputerUse: boolean
   }
   isDefault: boolean
   membershipMode: string
@@ -9178,6 +13108,124 @@ type ListPermissionGroupsResponseRef0 = {
 
 export type ListPermissionGroupsResponse = {
   data: Array<ListPermissionGroupsResponseRef0>
+  nextCursor: string | null
+}
+
+/** `GET /api/v2/projects/[projectId]/files/folders` */
+export type ListProjectFileFoldersParams = {
+  projectId: string
+}
+
+export type ListProjectFileFoldersQuery = {
+  scope?: 'active' | 'archived' | 'all'
+}
+
+export type ListProjectFileFoldersResponse = {
+  data: Array<{
+    id: string
+    userId: string
+    name: string
+    parentId: string | null
+    path: string
+    sortOrder: number
+    deletedAt: string | null
+    createdAt: string
+    updatedAt: string
+    owner: {
+      entityType: 'project'
+      entityId: string
+    }
+  }>
+  nextCursor: string | null
+}
+
+/** `GET /api/v2/projects/[projectId]/files` */
+export type ListProjectFilesParams = {
+  projectId: string
+}
+
+type ListProjectFilesQueryRef0 = string
+
+export type ListProjectFilesQuery = {
+  folderPath?: ListProjectFilesQueryRef0
+  recursive?:
+    | 'true'
+    | '1'
+    | 'yes'
+    | 'on'
+    | 'y'
+    | 'enabled'
+    | 'false'
+    | '0'
+    | 'no'
+    | 'off'
+    | 'n'
+    | 'disabled'
+  scope?: 'active' | 'archived'
+  search?: string
+  sortBy?: 'name' | 'size' | 'uploadedAt' | 'updatedAt'
+  sortOrder?: 'asc' | 'desc'
+  limit?: number
+  cursor?: string
+}
+
+type ListProjectFilesResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+export type ListProjectFilesResponse = {
+  data: Array<ListProjectFilesResponseRef0>
+  nextCursor: string | null
+}
+
+/** `GET /api/v2/projects/[projectId]/files/[fileId]/versions` */
+export type ListProjectFileVersionsParams = {
+  projectId: string
+  fileId: string
+}
+
+export type ListProjectFileVersionsQuery = {
+  sortBy?: 'version'
+  sortOrder?: 'asc' | 'desc'
+  limit?: number
+  cursor?: string
+}
+
+type ListProjectFileVersionsResponseRef0 = ListProjectFileVersionsResponseRef1
+
+type ListProjectFileVersionsResponseRef1 = {
+  fileId: string
+  version: number
+  isCurrent: boolean
+  size: number
+  contentType: string
+  source: 'upload' | 'user' | 'api' | 'copilot' | 'workflow' | 'collab' | 'revert' | 'unknown'
+  authors: Array<{
+    id: string
+    email: string | null
+  }>
+  restoredFromVersion: number | null
+  createdAt: string
+  updatedAt: string
+  supersededAt: string | null
+}
+
+export type ListProjectFileVersionsResponse = {
+  data: Array<ListProjectFileVersionsResponseRef0>
   nextCursor: string | null
 }
 
@@ -9237,6 +13285,48 @@ export type ListSandboxesResponse = {
   nextCursor: string | null
 }
 
+/** `GET /api/v2/organizations/[organizationId]/search/sources` */
+export type ListSearchSourcesParams = {
+  organizationId: string
+}
+
+export type ListSearchSourcesQuery = {
+  sortBy?: 'connectorType' | 'createdAt' | 'updatedAt'
+  sortOrder?: 'asc' | 'desc'
+  limit?: number
+  cursor?: string
+}
+
+export type ListSearchSourcesResponse = {
+  data: Array<{
+    id: string
+    connectorType: string
+    credentialId: string | null
+    sourceConfig: Record<string, unknown>
+    status: 'active' | 'paused' | 'pending' | 'syncing' | 'error' | 'disabled'
+    createdAt: string
+    updatedAt: string
+    accessMode: 'admin' | 'members'
+    approved: boolean
+    permissionConfig: {
+      provider: 'gitlab'
+      mode: 'administrator' | 'csv'
+      revision: number
+      userMapping: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+      projectPermissions: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+    } | null
+  }>
+  nextCursor: string | null
+}
+
 /** `GET /api/v2/secrets` */
 export type ListSecretsQuery = {
   workspaceId: string
@@ -9265,7 +13355,7 @@ export type ListSecretsResponse = {
 }
 
 /** `POST /api/v2/selectors/list` */
-export type ListSelectorQuery = Record<string, unknown>
+export type ListSelectorQuery = Record<string, never>
 
 export type ListSelectorBody = {
   workspaceId: string
@@ -9298,6 +13388,12 @@ export type ListSelectorBody = {
     | 'confluence.spacesById'
     | 'confluence.pages'
     | 'google.tasks.lists'
+    | 'gauge.organizations'
+    | 'gauge.categories'
+    | 'gauge.topics'
+    | 'gauge.prompts'
+    | 'gauge.tags'
+    | 'gauge.answers'
     | 'fivetran.groups'
     | 'fivetran.connections'
     | 'gmail.labels'
@@ -9305,6 +13401,13 @@ export type ListSelectorBody = {
     | 'google.drive'
     | 'google.sheets'
     | 'harmonic.savedSearches'
+    | 'jama.projects'
+    | 'jama.itemTypes'
+    | 'flow.projects'
+    | 'flow.categories'
+    | 'flow.branches'
+    | 'helpscout.mailboxes'
+    | 'helpscout.assignees'
     | 'hubspot.lists'
     | 'hubspot.owners'
     | 'hubspot.pipelines'
@@ -9364,8 +13467,14 @@ export type ListSelectorBody = {
     | 'planetscale.branches'
     | 'planetscale.backups'
     | 'planetscale.deployRequests'
+    | 'planetscale.savedDatabases'
+    | 'planetscale.savedBranches'
+    | 'planetscale.savedBackups'
+    | 'planetscale.savedDeployRequests'
     | 'cloudwatch.logGroups'
     | 'cloudwatch.logStreams'
+    | 'cloudwatch.savedLogGroups'
+    | 'cloudwatch.savedLogStreams'
     | 'imap.mailboxes'
     | 'mcp.tools'
     | 'managedAgent.agents'
@@ -9798,7 +13907,7 @@ export type ListWorkflowMcpToolsParams = {
   serverId: string
 }
 
-export type ListWorkflowMcpToolsQuery = Record<string, unknown>
+export type ListWorkflowMcpToolsQuery = Record<string, never>
 
 type ListWorkflowMcpToolsResponseRef0 = {
   id: string
@@ -9884,6 +13993,33 @@ type ListWorkflowsResponseRef0 = {
 
 export type ListWorkflowsResponse = {
   data: Array<ListWorkflowsResponseRef0>
+  nextCursor: string | null
+}
+
+/** `GET /api/v2/workflows/[workflowId]/triggers` */
+export type ListWorkflowTriggersParams = {
+  workflowId: string
+}
+
+export type ListWorkflowTriggersQuery = Record<string, never>
+
+type ListWorkflowTriggersResponseRef0 = {
+  blockId: string
+  kind: 'schedule' | 'polling' | 'event' | 'webhook'
+  provider: string | null
+  enabled: boolean
+  status: 'active' | 'disabled' | 'completed'
+  failedCount: number
+  lastFailedAt: string | null
+  nextRunAt: string | null
+  lastRanAt: string | null
+  cronExpression: string | null
+  timezone: string | null
+  url: string | null
+}
+
+export type ListWorkflowTriggersResponse = {
+  data: Array<ListWorkflowTriggersResponseRef0>
   nextCursor: string | null
 }
 
@@ -10075,8 +14211,36 @@ export type ListWorkspacesResponse = {
   nextCursor: string | null
 }
 
+/** `GET /api/v2/schedules` */
+export type ListWorkspaceSchedulesQuery = {
+  workspaceId: string
+  limit?: number
+  cursor?: string
+  sortBy?: 'createdAt'
+  sortOrder?: 'asc' | 'desc'
+}
+
+type ListWorkspaceSchedulesResponseRef0 = {
+  blockId: string
+  enabled: boolean
+  status: 'active' | 'disabled' | 'completed'
+  failedCount: number
+  lastFailedAt: string | null
+  nextRunAt: string | null
+  lastRanAt: string | null
+  cronExpression: string | null
+  workflowId: string
+  workflowName: string
+  timezone: string
+}
+
+export type ListWorkspaceSchedulesResponse = {
+  data: Array<ListWorkspaceSchedulesResponseRef0>
+  nextCursor: string | null
+}
+
 /** `POST /api/v2/files/move` */
-export type MoveFileItemsQuery = Record<string, unknown>
+export type MoveFileItemsQuery = Record<string, never>
 
 type MoveFileItemsBodyRef0 = string
 
@@ -10096,8 +14260,32 @@ export type MoveFileItemsResponse = {
   data: MoveFileItemsResponseRef0
 }
 
+/** `POST /api/v2/projects/[projectId]/files/move` */
+export type MoveProjectFileItemsParams = {
+  projectId: string
+}
+
+export type MoveProjectFileItemsQuery = Record<string, never>
+
+type MoveProjectFileItemsBodyRef0 = string
+
+export type MoveProjectFileItemsBody = {
+  fileIds?: Array<string>
+  folderIds?: Array<string>
+  targetFolderPath?: MoveProjectFileItemsBodyRef0
+}
+
+export type MoveProjectFileItemsResponse = {
+  data: {
+    movedFiles: number
+    movedFolders: number
+    movedFileIds: Array<string>
+    movedFolderIds: Array<string>
+  }
+}
+
 /** `POST /api/v2/tables/move` */
-export type MoveTablesQuery = Record<string, unknown>
+export type MoveTablesQuery = Record<string, never>
 
 type MoveTablesBodyRef0 = string
 
@@ -10136,7 +14324,7 @@ export type MoveTablesResponse = {
 }
 
 /** `POST /api/v2/workflows/move` */
-export type MoveWorkflowsQuery = Record<string, unknown>
+export type MoveWorkflowsQuery = Record<string, never>
 
 type MoveWorkflowsBodyRef0 = string
 
@@ -10156,13 +14344,1064 @@ export type MoveWorkflowsResponse = {
   data: MoveWorkflowsResponseRef0
 }
 
+/** `POST /api/v2/workflows/[workflowId]/source/plan` */
+export type PlanWorkflowSourceParams = {
+  workflowId: string
+}
+
+export type PlanWorkflowSourceQuery = {
+  allowDelete?: boolean
+}
+
+export type PlanWorkflowSourceBody = {
+  files: Record<string, string>
+  lock: {
+    version: 1
+    blocks: Record<
+      string,
+      {
+        id: string
+        parent: string | null
+        branches?: Record<string, string>
+        items?: Record<
+          string,
+          Array<{
+            name: string
+            id: string
+          }>
+        >
+        ident: string
+        order: number
+        layout?: {
+          x: number
+          y: number
+          w?: number
+          h?: number
+          height?: number
+          horizontalHandles?: boolean
+          [key: string]: unknown
+        }
+        codeFile?: string
+        [key: string]: unknown
+      }
+    >
+    variables: Record<string, string>
+    [key: string]: unknown
+  }
+  base: {
+    version?: 1
+    workflowId: string
+    workspaceId: string
+    fingerprint: string
+    catalogHash: string
+    [key: string]: unknown
+  }
+}
+
+export type PlanWorkflowSourceResponse = {
+  data: {
+    workflowId: string
+    workspaceId: string
+    dryRun: boolean
+    applied: boolean
+    diff: {
+      noop: boolean
+      meta?: Array<'name' | 'description'>
+      blocks: {
+        added: Array<{
+          id: string
+          key: string
+          type: string
+        }>
+        removed: Array<{
+          id: string
+          key: string
+          type: string
+        }>
+        renamed: Array<{
+          id: string
+          from: string
+          to: string
+        }>
+        modified: Array<{
+          id: string
+          key: string
+          fields: Array<string>
+          reparented?: boolean
+        }>
+      }
+      edges: {
+        added: number
+        removed: number
+      }
+      variables: {
+        added: Array<string>
+        removed: Array<string>
+        renamed: Array<{
+          from: string
+          to: string
+        }>
+        modified: Array<string>
+      }
+    }
+    diagnostics: Array<{
+      code:
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_STALE'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_NAME_TAKEN'
+        | 'E_WORKFLOW_META_INVALID'
+      severity: 'error' | 'warning' | 'info'
+      message: string
+      hint?: string
+      blockKey?: string
+      param?: string
+      file?: string
+      line?: number
+      column?: number
+      endLine?: number
+      endColumn?: number
+      frame?: string
+      blockId?: string
+      path?: string
+    }>
+    files: Record<string, string>
+    lock: {
+      version: 1
+      blocks: Record<
+        string,
+        {
+          id: string
+          parent: string | null
+          branches?: Record<string, string>
+          items?: Record<
+            string,
+            Array<{
+              name: string
+              id: string
+            }>
+          >
+          ident: string
+          order: number
+          layout?: {
+            x: number
+            y: number
+            w?: number
+            h?: number
+            height?: number
+            horizontalHandles?: boolean
+            [key: string]: unknown
+          }
+          codeFile?: string
+          [key: string]: unknown
+        }
+      >
+      variables: Record<string, string>
+      [key: string]: unknown
+    }
+    base: {
+      version: 1
+      workflowId: string
+      workspaceId: string
+      fingerprint: string
+      catalogHash: string
+      [key: string]: unknown
+    }
+    mintedIds: Record<string, string>
+    notes: Array<string>
+    needsRedeployment: boolean
+  }
+}
+
+/** `POST /api/v2/workspaces/[workspaceId]/source/plan` */
+export type PlanWorkspaceSourceParams = {
+  workspaceId: string
+}
+
+export type PlanWorkspaceSourceQuery = Record<string, never>
+
+export type PlanWorkspaceSourceBody = {
+  files: Record<string, string>
+  blobs?: Array<{
+    path: string
+    sha256: string
+    size: number
+  }>
+  base?: {
+    version: 1
+    workspaceId: string
+    resources: Record<
+      string,
+      {
+        id: string
+        fingerprint?: string
+        columns?: Record<
+          string,
+          {
+            id: string
+            options?: Record<string, string>
+          }
+        >
+        blobs?: Record<
+          string,
+          {
+            id: string
+            rev: number | string
+            sha256: string
+          }
+        >
+        rows?: {
+          fingerprint: string
+          version: number
+          [key: string]: unknown
+        }
+        [key: string]: unknown
+      }
+    >
+    [key: string]: unknown
+  }
+  kinds: Array<
+    | 'secret'
+    | 'credential'
+    | 'custom-tool'
+    | 'skill'
+    | 'mcp-server'
+    | 'table'
+    | 'knowledge-base'
+    | 'file'
+    | 'workflow'
+    | 'deployment'
+  >
+  options?: {
+    allowDelete?: boolean
+    only?: Array<
+      | 'secret'
+      | 'credential'
+      | 'custom-tool'
+      | 'skill'
+      | 'mcp-server'
+      | 'table'
+      | 'knowledge-base'
+      | 'file'
+      | 'workflow'
+      | 'deployment'
+    >
+  }
+}
+
+export type PlanWorkspaceSourceResponse = {
+  data: {
+    workspaceId: string
+    dryRun: boolean
+    plan: Array<{
+      kind:
+        | 'secret'
+        | 'credential'
+        | 'custom-tool'
+        | 'skill'
+        | 'mcp-server'
+        | 'table'
+        | 'knowledge-base'
+        | 'file'
+        | 'workflow'
+        | 'deployment'
+      key: string
+      action: 'create' | 'update' | 'adopt' | 'delete' | 'noop'
+      fields?: Array<string>
+      destructive?: {
+        what: string
+        counts: Record<string, number>
+      }
+      id?: string
+      held?: true
+    }>
+    refuses?: boolean
+    applied: Array<{
+      kind:
+        | 'secret'
+        | 'credential'
+        | 'custom-tool'
+        | 'skill'
+        | 'mcp-server'
+        | 'table'
+        | 'knowledge-base'
+        | 'file'
+        | 'workflow'
+        | 'deployment'
+      key: string
+      action: 'create' | 'update' | 'adopt' | 'delete' | 'noop'
+      fields?: Array<string>
+      destructive?: {
+        what: string
+        counts: Record<string, number>
+      }
+      id?: string
+      held?: true
+    }>
+    failed?: {
+      kind:
+        | 'secret'
+        | 'credential'
+        | 'custom-tool'
+        | 'skill'
+        | 'mcp-server'
+        | 'table'
+        | 'knowledge-base'
+        | 'file'
+        | 'workflow'
+        | 'deployment'
+      key: string
+      code:
+        | 'E_DECL_SYNTAX'
+        | 'E_DECL_HEADER'
+        | 'E_DECL_IMPORT'
+        | 'E_DECL_EXPORT'
+        | 'E_DECL_UNSUPPORTED'
+        | 'E_DECL_DUPLICATE_KEY'
+        | 'E_DECL_SHAPE'
+        | 'E_DECL_UNKNOWN_FIELD'
+        | 'E_DECL_UNKNOWN_FILE'
+        | 'W_PATH_NOT_SENT'
+        | 'E_BLOB_MANIFEST'
+        | 'E_BLOB_MISSING'
+        | 'E_KEY_INVALID'
+        | 'W_DECL_SUSPICIOUS_CHARACTER'
+        | 'E_BASE_JSON'
+        | 'E_BASE_VERSION'
+        | 'E_BASE_SHAPE'
+        | 'E_BASE_UNKNOWN_FIELD'
+        | 'E_SECRET_NAME'
+        | 'E_SECRET_MISSING'
+        | 'W_SECRET_MISSING'
+        | 'E_CREDENTIAL_MISSING'
+        | 'E_CREDENTIAL_AMBIGUOUS'
+        | 'W_CREDENTIAL_MISSING'
+        | 'W_CREDENTIAL_AMBIGUOUS'
+        | 'E_TABLE_COLUMN_NAME'
+        | 'E_TABLE_DUPLICATE_COLUMN'
+        | 'E_TABLE_TOO_MANY_COLUMNS'
+        | 'E_TABLE_OPTIONS'
+        | 'E_TABLE_TYPE_CONVERSION'
+        | 'E_TABLE_FOLDER'
+        | 'E_TABLE_ROWS'
+        | 'I_TABLE_SEED_SKIPPED'
+        | 'I_TABLE_ROWS_UNKEYED'
+        | 'W_LIKELY_RENAME'
+        | 'E_TOOL_SCHEMA'
+        | 'E_TOOL_CODE'
+        | 'E_TOOL_STORED_MISSING'
+        | 'W_TOOL_LITERAL_SECRET'
+        | 'E_SKILL_FRONTMATTER'
+        | 'E_MCP_LITERAL_SECRET'
+        | 'E_MCP_STORED_MISSING'
+        | 'E_MCP_TOOL_UNKNOWN'
+        | 'W_MCP_REPLACE'
+        | 'W_MCP_TOOLS_UNCHECKED'
+        | 'E_FILE_PATH'
+        | 'E_FILE_PATH_COLLISION'
+        | 'E_FILE_NAME'
+        | 'E_FILE_TOO_LARGE'
+        | 'E_FILE_CONTENT'
+        | 'E_KB_EMBEDDING_IMMUTABLE'
+        | 'E_KB_EMBEDDING_MODEL'
+        | 'E_KB_DOC_AMBIGUOUS'
+        | 'E_KB_DOC_NAME'
+        | 'E_KB_DOC_EMPTY'
+        | 'E_KB_CHUNKING'
+        | 'E_KB_FOLDER'
+        | 'W_KB_DOC_UNCHECKED'
+        | 'W_KB_DOC_FAILED'
+        | 'I_KB_REEMBED'
+        | 'I_KB_CHUNKING'
+        | 'I_KB_PROCESSING'
+        | 'I_KB_DOCS_UNHASHED'
+        | 'I_KB_UNMANAGED_DOCS'
+        | 'I_KB_REPLACE_UNFINISHED'
+        | 'E_DEPLOY_WORKFLOW'
+        | 'E_DEPLOY_SECRET'
+        | 'E_DEPLOY_CHAT_OUTPUT'
+        | 'E_DEPLOY_CHAT_IDENTIFIER'
+        | 'E_DEPLOY_PINNED_CHAT'
+        | 'W_DEPLOYED_DRAFT_CHANGED'
+        | 'W_DEPLOY_DRAFT_NOT_SOURCE'
+        | 'E_DEPLOY_DRAFT_NOT_SOURCE_CHAT'
+        | 'I_DEPLOY_DRAFT_NOT_LIVE'
+        | 'E_APPLY_NO_BASE'
+        | 'E_APPLY_FORBIDDEN'
+        | 'E_APPLY_DELETE_NOT_ALLOWED'
+        | 'E_APPLY_LOCKED'
+        | 'E_APPLY_REFUSED'
+        | 'E_APPLY_FAILED'
+        | 'E_PLAN_TOO_LARGE'
+        | 'E_PLAN_REF_DELETED'
+        | 'E_PLAN_REF_HELD'
+        | 'W_RESOURCE_IN_USE'
+        | 'W_TABLE_COLUMN_RENAMED_IN_USE'
+        | 'E_WORKFLOW_FILES_MISSING'
+        | 'E_WORKFLOW_FOLDER_COPIED'
+        | 'W_UNDECLARED'
+        | 'W_BASE_OTHER_WORKSPACE'
+        | 'W_PROMOTE_TARGET_DELETED'
+        | 'W_PROMOTE_DELETES_TARGET_ONLY'
+        | 'W_SERVER_CHANGED'
+        | 'W_SERVER_DELETED'
+        | 'W_SERVER_MOVED'
+        | 'I_KEY_REBOUND'
+        | 'E_KEY_RENAMED'
+        | 'E_APPLY_STALE'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_NAME_TAKEN'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_WORKFLOW_META_INVALID'
+      message: string
+    }
+    needBlobs: Array<string>
+    applyId?: string
+    files: Record<string, string>
+    base: {
+      version: 1
+      workspaceId: string
+      resources: Record<
+        string,
+        {
+          id: string
+          fingerprint?: string
+          columns?: Record<
+            string,
+            {
+              id: string
+              options?: Record<string, string>
+            }
+          >
+          blobs?: Record<
+            string,
+            {
+              id: string
+              rev: number | string
+              sha256: string
+            }
+          >
+          rows?: {
+            fingerprint: string
+            version: number
+            [key: string]: unknown
+          }
+          [key: string]: unknown
+        }
+      >
+      [key: string]: unknown
+    }
+    diagnostics: Array<{
+      code:
+        | 'E_DECL_SYNTAX'
+        | 'E_DECL_HEADER'
+        | 'E_DECL_IMPORT'
+        | 'E_DECL_EXPORT'
+        | 'E_DECL_UNSUPPORTED'
+        | 'E_DECL_DUPLICATE_KEY'
+        | 'E_DECL_SHAPE'
+        | 'E_DECL_UNKNOWN_FIELD'
+        | 'E_DECL_UNKNOWN_FILE'
+        | 'W_PATH_NOT_SENT'
+        | 'E_BLOB_MANIFEST'
+        | 'E_BLOB_MISSING'
+        | 'E_KEY_INVALID'
+        | 'W_DECL_SUSPICIOUS_CHARACTER'
+        | 'E_BASE_JSON'
+        | 'E_BASE_VERSION'
+        | 'E_BASE_SHAPE'
+        | 'E_BASE_UNKNOWN_FIELD'
+        | 'E_SECRET_NAME'
+        | 'E_SECRET_MISSING'
+        | 'W_SECRET_MISSING'
+        | 'E_CREDENTIAL_MISSING'
+        | 'E_CREDENTIAL_AMBIGUOUS'
+        | 'W_CREDENTIAL_MISSING'
+        | 'W_CREDENTIAL_AMBIGUOUS'
+        | 'E_TABLE_COLUMN_NAME'
+        | 'E_TABLE_DUPLICATE_COLUMN'
+        | 'E_TABLE_TOO_MANY_COLUMNS'
+        | 'E_TABLE_OPTIONS'
+        | 'E_TABLE_TYPE_CONVERSION'
+        | 'E_TABLE_FOLDER'
+        | 'E_TABLE_ROWS'
+        | 'I_TABLE_SEED_SKIPPED'
+        | 'I_TABLE_ROWS_UNKEYED'
+        | 'W_LIKELY_RENAME'
+        | 'E_TOOL_SCHEMA'
+        | 'E_TOOL_CODE'
+        | 'E_TOOL_STORED_MISSING'
+        | 'W_TOOL_LITERAL_SECRET'
+        | 'E_SKILL_FRONTMATTER'
+        | 'E_MCP_LITERAL_SECRET'
+        | 'E_MCP_STORED_MISSING'
+        | 'E_MCP_TOOL_UNKNOWN'
+        | 'W_MCP_REPLACE'
+        | 'W_MCP_TOOLS_UNCHECKED'
+        | 'E_FILE_PATH'
+        | 'E_FILE_PATH_COLLISION'
+        | 'E_FILE_NAME'
+        | 'E_FILE_TOO_LARGE'
+        | 'E_FILE_CONTENT'
+        | 'E_KB_EMBEDDING_IMMUTABLE'
+        | 'E_KB_EMBEDDING_MODEL'
+        | 'E_KB_DOC_AMBIGUOUS'
+        | 'E_KB_DOC_NAME'
+        | 'E_KB_DOC_EMPTY'
+        | 'E_KB_CHUNKING'
+        | 'E_KB_FOLDER'
+        | 'W_KB_DOC_UNCHECKED'
+        | 'W_KB_DOC_FAILED'
+        | 'I_KB_REEMBED'
+        | 'I_KB_CHUNKING'
+        | 'I_KB_PROCESSING'
+        | 'I_KB_DOCS_UNHASHED'
+        | 'I_KB_UNMANAGED_DOCS'
+        | 'I_KB_REPLACE_UNFINISHED'
+        | 'E_DEPLOY_WORKFLOW'
+        | 'E_DEPLOY_SECRET'
+        | 'E_DEPLOY_CHAT_OUTPUT'
+        | 'E_DEPLOY_CHAT_IDENTIFIER'
+        | 'E_DEPLOY_PINNED_CHAT'
+        | 'W_DEPLOYED_DRAFT_CHANGED'
+        | 'W_DEPLOY_DRAFT_NOT_SOURCE'
+        | 'E_DEPLOY_DRAFT_NOT_SOURCE_CHAT'
+        | 'I_DEPLOY_DRAFT_NOT_LIVE'
+        | 'E_APPLY_NO_BASE'
+        | 'E_APPLY_FORBIDDEN'
+        | 'E_APPLY_DELETE_NOT_ALLOWED'
+        | 'E_APPLY_LOCKED'
+        | 'E_APPLY_REFUSED'
+        | 'E_APPLY_FAILED'
+        | 'E_PLAN_TOO_LARGE'
+        | 'E_PLAN_REF_DELETED'
+        | 'E_PLAN_REF_HELD'
+        | 'W_RESOURCE_IN_USE'
+        | 'W_TABLE_COLUMN_RENAMED_IN_USE'
+        | 'E_WORKFLOW_FILES_MISSING'
+        | 'E_WORKFLOW_FOLDER_COPIED'
+        | 'W_UNDECLARED'
+        | 'W_BASE_OTHER_WORKSPACE'
+        | 'W_PROMOTE_TARGET_DELETED'
+        | 'W_PROMOTE_DELETES_TARGET_ONLY'
+        | 'W_SERVER_CHANGED'
+        | 'W_SERVER_DELETED'
+        | 'W_SERVER_MOVED'
+        | 'I_KEY_REBOUND'
+        | 'E_KEY_RENAMED'
+        | 'E_APPLY_STALE'
+        | 'E_LIMIT_EXCEEDED'
+        | 'E_NAME_TAKEN'
+        | 'I_FINDINGS_TRUNCATED'
+        | 'E_SYNTAX'
+        | 'E_SDK_HEADER'
+        | 'E_SDK_MAJOR'
+        | 'E_SDK_MAJOR_OLD'
+        | 'E_UNSUPPORTED_SYNTAX'
+        | 'E_WORKFLOW_EXPORT'
+        | 'E_INVALID_CHARACTER'
+        | 'E_NUMBER_NOT_FINITE'
+        | 'W_NUMBER_PRECISION'
+        | 'E_TOO_MANY_ERRORS'
+        | 'E_DUPLICATE_NAME'
+        | 'E_RESERVED_NAME'
+        | 'E_KEY_OVERRIDE'
+        | 'E_EMPTY_NAME'
+        | 'E_LOOKALIKE_NAME'
+        | 'W_LOOKALIKE_NAME'
+        | 'W_SUSPICIOUS_CHARACTER'
+        | 'E_NAME_NOT_LITERAL'
+        | 'E_UNKNOWN_IDENTIFIER'
+        | 'E_OUT_OF_SCOPE'
+        | 'E_UNKNOWN_VARIABLE'
+        | 'E_DUPLICATE_VARIABLE'
+        | 'E_VARIABLE_NAME_MISMATCH'
+        | 'E_INVALID_ENV_NAME'
+        | 'W_ENV_UNKNOWN'
+        | 'W_CHILD_INPUT_UNKNOWN'
+        | 'W_CHILD_NO_START'
+        | 'W_CHILD_RESULT_PATH'
+        | 'E_UNKNOWN_SUBFLOW_PROPERTY'
+        | 'W_FORWARD_REF'
+        | 'W_REF_NOT_NORMALIZED'
+        | 'E_REF_UNREPRESENTABLE'
+        | 'W_REF_OUT_OF_SCOPE'
+        | 'E_EDGE_SCOPE'
+        | 'E_EDGE_NOTE'
+        | 'E_TARGET_TRIGGER'
+        | 'E_NO_DEFAULT_OUTPUT'
+        | 'E_DUPLICATE_EDGE'
+        | 'E_ERROR_PORT_UNSUPPORTED'
+        | 'W_ERROR_PORT_STORED'
+        | 'E_UNKNOWN_BRANCH'
+        | 'E_DUPLICATE_BRANCH_KEY'
+        | 'E_BRANCH_KEY_COLLIDES'
+        | 'E_BRANCH_ELSE_LAST'
+        | 'W_RAW_HANDLE'
+        | 'W_SUBFLOW_HANDLE_SCOPE'
+        | 'E_EDGE_CYCLE'
+        | 'W_EDGE_CYCLE'
+        | 'W_BRANCH_UNWIRED'
+        | 'E_UNKNOWN_BUILDER'
+        | 'E_UNKNOWN_PARAM'
+        | 'E_FIXED_PARAM'
+        | 'W_FIELD_NOT_APPLICABLE'
+        | 'W_REQUIRED_MISSING'
+        | 'W_UNKNOWN_OPTION'
+        | 'E_UNKNOWN_OPERATION'
+        | 'W_UNKNOWN_MODEL'
+        | 'W_LEGACY_BLOCK_TYPE'
+        | 'W_UNKNOWN_BLOCK_TYPE'
+        | 'W_TYPE_NOT_ADDABLE'
+        | 'I_SCHEDULE_UTC'
+        | 'E_STORED_VALUE_MISSING'
+        | 'W_VALUE_KIND'
+        | 'W_OUT_OF_RANGE'
+        | 'W_TABLE_FILTER_SHAPE'
+        | 'W_LITERAL_SECRET'
+        | 'W_SUBFLOW_COUNT'
+        | 'W_UNKNOWN_OUTPUT_PATH'
+        | 'W_OUTPUT_PATH_UNDECLARED'
+        | 'W_JSON_REF_UNTYPED'
+        | 'W_LOOP_CONDITION_SYNTAX'
+        | 'E_CODE_FILE_MISSING'
+        | 'E_CODE_FILE_PATH'
+        | 'W_CODE_FILE_INLINED'
+        | 'W_CODE_FILE_REF_SYNTAX'
+        | 'W_UNRESOLVED_REF'
+        | 'W_FORWARD_REF_LITERALIZED'
+        | 'W_COMMENT_MOVED'
+        | 'W_COMMENT_DROPPED'
+        | 'E_LOCK_JSON'
+        | 'E_LOCK_VERSION'
+        | 'E_LOCK_SHAPE'
+        | 'E_LOCK_UNKNOWN_FIELD'
+        | 'E_LOCK_KEY'
+        | 'E_LOCK_IDENT'
+        | 'E_LOCK_DUPLICATE_IDENT'
+        | 'E_LOCK_DUPLICATE_ID'
+        | 'E_LOCK_PARENT'
+        | 'E_LOCK_BRANCH'
+        | 'E_LOCK_CODE_FILE_PATH'
+        | 'E_SOURCE_META_JSON'
+        | 'E_SOURCE_META_VERSION'
+        | 'E_SOURCE_META_SHAPE'
+        | 'E_SOURCE_META_UNKNOWN_FIELD'
+        | 'E_SOURCE_META_IDENT'
+        | 'E_SOURCE_META_DUPLICATE_IDENT'
+        | 'E_SOURCE_META_ANCHOR'
+        | 'E_CANON_LEGACY_NAME_COLLISION'
+        | 'E_CANON_EDGE_SCOPE'
+        | 'W_CANON_RESERVED_NAME'
+        | 'W_CANON_DANGLING_EDGE'
+        | 'W_CANON_DANGLING_PARENT'
+        | 'W_CANON_RAW_HANDLE'
+        | 'W_CANON_UNKNOWN_BLOCK_TYPE'
+        | 'W_CANON_UNRESOLVED_ID'
+        | 'W_CANON_TITLE_OVERRIDE'
+        | 'W_CANON_SUBFLOW_REPAIRED'
+        | 'W_CANON_SUBBLOCK_TYPE_DRIFT'
+        | 'W_CANON_UNDECODABLE_JSON'
+        | 'E_MAT_DUPLICATE_LOCK_ID'
+        | 'E_MAT_UNKNOWN_RESOURCE'
+        | 'E_MAT_UNKNOWN_VARIABLE'
+        | 'W_MAT_DELETED_SINCE_PULL'
+        | 'W_MAT_INFERRED_RENAME'
+        | 'W_MAT_RETYPE_RECREATED'
+        | 'W_MAT_LOCK_ID_CLAIMED'
+        | 'I_MAT_NEEDS_LAYOUT'
+        | 'E_APPLY_WORKFLOW_MISMATCH'
+        | 'E_APPLY_LOCKED_BLOCK'
+        | 'E_APPLY_TYPE_NOT_ADDABLE'
+        | 'E_APPLY_INVALID_STATE'
+        | 'E_APPLY_BLOCK_NOT_FOUND'
+        | 'E_APPLY_INVALID_BLOCK_TYPE'
+        | 'E_APPLY_BLOCK_NOT_ALLOWED'
+        | 'E_APPLY_MODEL_NOT_ALLOWED'
+        | 'E_APPLY_TOOL_NOT_ALLOWED'
+        | 'E_APPLY_INVALID_EDGE_SOURCE'
+        | 'E_APPLY_INVALID_EDGE_SCOPE'
+        | 'E_APPLY_INVALID_SOURCE_HANDLE'
+        | 'E_APPLY_INVALID_TARGET_HANDLE'
+        | 'E_APPLY_INVALID_SUBBLOCK_FIELD'
+        | 'E_APPLY_MISSING_REQUIRED_PARAMS'
+        | 'E_APPLY_RETRY_NOT_SUPPORTED'
+        | 'E_APPLY_DUPLICATE_TRIGGER'
+        | 'E_APPLY_DUPLICATE_SINGLE_INSTANCE_BLOCK'
+        | 'E_APPLY_DISABLED_ANCESTOR'
+        | 'E_APPLY_CREDENTIAL_UNREACHABLE'
+        | 'W_APPLY_CREDENTIAL_KEPT'
+        | 'E_APPLY_SANDBOX_PLAN_REQUIRED'
+        | 'W_APPLY_HOSTED_KEY_DROPPED'
+        | 'W_APPLY_VALUE_NORMALIZED'
+        | 'W_APPLY_TYPE_CHANGED'
+        | 'W_APPLY_TRIGGER_REMOVED'
+        | 'W_APPLY_CATALOG_MOVED'
+        | 'W_APPLY_PROBABLE_RENAME'
+        | 'E_APPLY_LINT'
+        | 'E_APPLY_UNRESOLVED_REF'
+        | 'E_APPLY_REF_OUT_OF_SCOPE'
+        | 'E_APPLY_CODE_FILE_REF_SYNTAX'
+        | 'E_APPLY_LOOP_CONDITION_SYNTAX'
+        | 'W_APPLY_LINT'
+        | 'W_TABLE_UNKNOWN_COLUMN'
+        | 'E_APPLY_INVALID_SCHEDULE'
+        | 'E_APPLY_BLOCK_DELETE'
+        | 'E_APPLY_VARIABLE_DELETE'
+        | 'E_WORKFLOW_META_INVALID'
+      severity: 'error' | 'warning' | 'info'
+      message: string
+      hint?: string
+      file?: string
+      line?: number
+      column?: number
+      endLine?: number
+      endColumn?: number
+      frame?: string
+      path?: string
+      kind?: string
+      key?: string
+      blockKey?: string
+      param?: string
+    }>
+  }
+}
+
+/** `POST /api/v2/organizations/[organizationId]/search/sources/prepare` */
+export type PrepareSearchSourcesParams = {
+  organizationId: string
+}
+
+export type PrepareSearchSourcesQuery = Record<string, never>
+
+export type PrepareSearchSourcesBody = {
+  connectorType: string
+  accessMode?: 'admin' | 'members'
+}
+
+export type PrepareSearchSourcesResponse = {
+  data: {
+    ready: true
+  }
+}
+
 /** `GET /api/v2/organizations/[organizationId]/access-requests/[requestId]/preview` */
 export type PreviewOrganizationAccessRequestParams = {
   organizationId: string
   requestId: string
 }
 
-export type PreviewOrganizationAccessRequestQuery = Record<string, unknown>
+export type PreviewOrganizationAccessRequestQuery = Record<string, never>
 
 type PreviewOrganizationAccessRequestResponseRef0 = {
   newLimitCredits: number | null
@@ -10209,6 +15448,7 @@ type PreviewOrganizationAccessRequestResponseRef0 = {
             | 'hideSandboxesTab'
             | 'disableOAuthAppAccess'
             | 'disableKnowledgeBaseExport'
+            | 'disableComputerUse'
         }
       | {
           kind: 'integration'
@@ -10300,6 +15540,7 @@ type PreviewOrganizationAccessRequestResponseRef0 = {
       | 'disableOAuthAppAccess'
       | 'disableKnowledgeBaseExport'
       | 'deniedPartialAccessProjectIssues'
+      | 'disableComputerUse'
     label: string
     before: boolean | Array<string> | null
     after: boolean | Array<string> | null
@@ -10366,6 +15607,7 @@ type PreviewOrganizationAccessRequestResponseRef1 = {
             | 'hideSandboxesTab'
             | 'disableOAuthAppAccess'
             | 'disableKnowledgeBaseExport'
+            | 'disableComputerUse'
         }
       | {
           kind: 'integration'
@@ -10457,6 +15699,7 @@ type PreviewOrganizationAccessRequestResponseRef1 = {
       | 'disableOAuthAppAccess'
       | 'disableKnowledgeBaseExport'
       | 'deniedPartialAccessProjectIssues'
+      | 'disableComputerUse'
     label: string
     before: boolean | Array<string> | null
     after: boolean | Array<string> | null
@@ -10480,7 +15723,7 @@ export type PreviewOrganizationAccessRequestResponse = {
 }
 
 /** `POST /api/v2/workflows/import/preview` */
-export type PreviewWorkflowImportQuery = Record<string, unknown>
+export type PreviewWorkflowImportQuery = Record<string, never>
 
 type PreviewWorkflowImportBodyRef0 = string
 
@@ -10630,7 +15873,7 @@ export type PreviewWorkspaceForkParams = {
   workspaceId: string
 }
 
-export type PreviewWorkspaceForkQuery = Record<string, unknown>
+export type PreviewWorkspaceForkQuery = Record<string, never>
 
 export type PreviewWorkspaceForkBody = {
   name?: string
@@ -10665,7 +15908,7 @@ export type PreviewWorkspacePullParams = {
   workspaceId: string
 }
 
-export type PreviewWorkspacePullQuery = Record<string, unknown>
+export type PreviewWorkspacePullQuery = Record<string, never>
 
 export type PreviewWorkspacePullBody = {
   otherWorkspaceId: string
@@ -10815,7 +16058,7 @@ export type PreviewWorkspacePushParams = {
   workspaceId: string
 }
 
-export type PreviewWorkspacePushQuery = Record<string, unknown>
+export type PreviewWorkspacePushQuery = Record<string, never>
 
 export type PreviewWorkspacePushBody = {
   otherWorkspaceId: string
@@ -10965,7 +16208,7 @@ export type PullWorkspaceParams = {
   workspaceId: string
 }
 
-export type PullWorkspaceQuery = Record<string, unknown>
+export type PullWorkspaceQuery = Record<string, never>
 
 export type PullWorkspaceBody = {
   otherWorkspaceId: string
@@ -11077,7 +16320,7 @@ export type PushWorkspaceParams = {
   workspaceId: string
 }
 
-export type PushWorkspaceQuery = Record<string, unknown>
+export type PushWorkspaceQuery = Record<string, never>
 
 export type PushWorkspaceBody = {
   otherWorkspaceId: string
@@ -11184,12 +16427,33 @@ export type PushWorkspaceResponse = {
   data: PushWorkspaceResponseRef0
 }
 
+/** `PUT /api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions/imports/[importId]/parts/[partNumber]` */
+export type PutSourcePermissionImportPartParams = {
+  organizationId: string
+  sourceId: string
+  importId: string
+  partNumber: number
+}
+
+export type PutSourcePermissionImportPartQuery = Record<string, never>
+
+export type PutSourcePermissionImportPartBody = {
+  field: 'userMapping' | 'projectPermissions'
+  content: string
+}
+
+export type PutSourcePermissionImportPartResponse = {
+  data: {
+    nextPart: number
+  }
+}
+
 /** `POST /api/v2/tables/[tableId]/query` */
 export type QueryRowsParams = {
   tableId: string
 }
 
-export type QueryRowsQuery = Record<string, unknown>
+export type QueryRowsQuery = Record<string, never>
 
 type QueryRowsBodyRef0 =
   | {
@@ -11320,7 +16584,7 @@ export type QueryRowsCountParams = {
   tableId: string
 }
 
-export type QueryRowsCountQuery = Record<string, unknown>
+export type QueryRowsCountQuery = Record<string, never>
 
 type QueryRowsCountBodyRef0 =
   | {
@@ -11494,8 +16758,31 @@ export type ReadFileVersionTextResponse = {
   data: ReadFileVersionTextResponseRef0
 }
 
+/** `GET /api/v2/projects/[projectId]/files/[fileId]/content` */
+export type ReadProjectFileContentParams = {
+  projectId: string
+  fileId: string
+}
+
+export type ReadProjectFileContentQuery = Record<string, never>
+
+/** Non-JSON response (`binary`). */
+export type ReadProjectFileContentResponse = never
+
+/** `GET /api/v2/projects/[projectId]/files/[fileId]/versions/[version]/content` */
+export type ReadProjectFileVersionContentParams = {
+  projectId: string
+  fileId: string
+  version: number
+}
+
+export type ReadProjectFileVersionContentQuery = Record<string, never>
+
+/** Non-JSON response (`binary`). */
+export type ReadProjectFileVersionContentResponse = never
+
 /** `PATCH /api/v2/files/folders` */
-export type RelocateFileFolderQuery = Record<string, unknown>
+export type RelocateFileFolderQuery = Record<string, never>
 
 type RelocateFileFolderBodyRef0 = string
 
@@ -11520,7 +16807,7 @@ export type RelocateFileFolderResponse = {
 }
 
 /** `PATCH /api/v2/knowledge/folders` */
-export type RelocateKnowledgeFolderQuery = Record<string, unknown>
+export type RelocateKnowledgeFolderQuery = Record<string, never>
 
 type RelocateKnowledgeFolderBodyRef0 = string
 
@@ -11545,7 +16832,7 @@ export type RelocateKnowledgeFolderResponse = {
 }
 
 /** `PATCH /api/v2/tables/folders` */
-export type RelocateTableFolderQuery = Record<string, unknown>
+export type RelocateTableFolderQuery = Record<string, never>
 
 type RelocateTableFolderBodyRef0 = string
 
@@ -11570,7 +16857,7 @@ export type RelocateTableFolderResponse = {
 }
 
 /** `PATCH /api/v2/workflows/folders` */
-export type RelocateWorkflowFolderQuery = Record<string, unknown>
+export type RelocateWorkflowFolderQuery = Record<string, never>
 
 type RelocateWorkflowFolderBodyRef0 = string
 
@@ -11618,7 +16905,7 @@ export type RemoveOrganizationDomainParams = {
   domainId: string
 }
 
-export type RemoveOrganizationDomainQuery = Record<string, unknown>
+export type RemoveOrganizationDomainQuery = Record<string, never>
 
 export type RemoveOrganizationDomainResponse = {
   data: {
@@ -11633,7 +16920,7 @@ export type RemoveOrganizationMemberParams = {
   userId: string
 }
 
-export type RemoveOrganizationMemberQuery = Record<string, unknown>
+export type RemoveOrganizationMemberQuery = Record<string, never>
 
 type RemoveOrganizationMemberResponseRef0 = {
   userId: string
@@ -11651,7 +16938,7 @@ export type RemovePermissionGroupMemberParams = {
   userId: string
 }
 
-export type RemovePermissionGroupMemberQuery = Record<string, unknown>
+export type RemovePermissionGroupMemberQuery = Record<string, never>
 
 type RemovePermissionGroupMemberResponseRef0 = {
   userId: string
@@ -11662,12 +16949,30 @@ export type RemovePermissionGroupMemberResponse = {
   data: RemovePermissionGroupMemberResponseRef0
 }
 
+/** `DELETE /api/v2/workspaces/[workspaceId]/members/[userId]` */
+export type RemoveWorkspaceMemberParams = {
+  workspaceId: string
+  userId: string
+}
+
+export type RemoveWorkspaceMemberQuery = Record<string, never>
+
+type RemoveWorkspaceMemberResponseRef0 = {
+  userId: string
+  deleted: true
+  organizationMembershipRemoved: boolean
+}
+
+export type RemoveWorkspaceMemberResponse = {
+  data: RemoveWorkspaceMemberResponseRef0
+}
+
 /** `PATCH /api/v2/files/[fileId]` */
 export type RenameFileParams = {
   fileId: string
 }
 
-export type RenameFileQuery = Record<string, unknown>
+export type RenameFileQuery = Record<string, never>
 
 export type RenameFileBody = {
   workspaceId: string
@@ -11692,12 +16997,77 @@ export type RenameFileResponse = {
   data: RenameFileResponseRef0
 }
 
+/** `PATCH /api/v2/projects/[projectId]/files/[fileId]` */
+export type RenameProjectFileParams = {
+  projectId: string
+  fileId: string
+}
+
+export type RenameProjectFileQuery = Record<string, never>
+
+export type RenameProjectFileBody = {
+  name: string
+}
+
+type RenameProjectFileResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+export type RenameProjectFileResponse = {
+  data: RenameProjectFileResponseRef0
+}
+
+/** `PUT /api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions` */
+export type ReplaceSearchSourcePermissionsParams = {
+  organizationId: string
+  sourceId: string
+}
+
+export type ReplaceSearchSourcePermissionsQuery = Record<string, never>
+
+export type ReplaceSearchSourcePermissionsBody = {
+  expectedRevision: number
+  permissions: {
+    provider: 'gitlab'
+    userMapping: {
+      filename: string
+      content: string
+    }
+    projectPermissions: {
+      filename: string
+      content: string
+    }
+  }
+}
+
+type ReplaceSearchSourcePermissionsResponseRef0 = {
+  revision: number
+}
+
+export type ReplaceSearchSourcePermissionsResponse = {
+  data: ReplaceSearchSourcePermissionsResponseRef0
+}
+
 /** `PUT /api/v2/workflows/[workflowId]/deployments/chat` */
 export type ReplaceWorkflowChatDeploymentParams = {
   workflowId: string
 }
 
-export type ReplaceWorkflowChatDeploymentQuery = Record<string, unknown>
+export type ReplaceWorkflowChatDeploymentQuery = Record<string, never>
 
 type ReplaceWorkflowChatDeploymentBodyRef0 = {
   primaryColor?: string
@@ -11917,7 +17287,14 @@ type ReplaceWorkflowStateResponseRef0 = {
     blockType: string | null
     field: string
     value: string | Array<string>
-    kind: 'credential' | 'resource' | 'custom-tool' | 'mcp-tool' | 'skill' | 'block-output'
+    kind:
+      | 'credential'
+      | 'resource'
+      | 'custom-tool'
+      | 'mcp-tool'
+      | 'skill'
+      | 'block-output'
+      | 'child-result'
     reason: string
   }>
   tableFieldIssues: Array<{
@@ -11927,6 +17304,13 @@ type ReplaceWorkflowStateResponseRef0 = {
     field: string
     tableName: string
   }>
+  manualRunIssue: {
+    reason: 'no-trigger' | 'multiple-api-triggers' | 'trigger-not-connected'
+    message: string
+    blockId: string | null
+    blockName: string | null
+    blockType: string | null
+  } | null
   notes: Array<string>
 }
 
@@ -11948,9 +17332,9 @@ export type ResendOrganizationInvitationParams = {
   invitationId: string
 }
 
-export type ResendOrganizationInvitationQuery = Record<string, unknown>
+export type ResendOrganizationInvitationQuery = Record<string, never>
 
-export type ResendOrganizationInvitationBody = Record<string, unknown>
+export type ResendOrganizationInvitationBody = Record<string, never>
 
 type ResendOrganizationInvitationResponseRef0 = {
   id: string
@@ -11974,7 +17358,7 @@ export type ResolveOrganizationAccessRequestParams = {
   requestId: string
 }
 
-export type ResolveOrganizationAccessRequestQuery = Record<string, unknown>
+export type ResolveOrganizationAccessRequestQuery = Record<string, never>
 
 export type ResolveOrganizationAccessRequestBody =
   | {
@@ -12030,6 +17414,7 @@ type ResolveOrganizationAccessRequestResponseRef0 = {
           | 'hideSandboxesTab'
           | 'disableOAuthAppAccess'
           | 'disableKnowledgeBaseExport'
+          | 'disableComputerUse'
       }
     | {
         kind: 'integration'
@@ -12086,7 +17471,7 @@ export type RestoreFileParams = {
   fileId: string
 }
 
-export type RestoreFileQuery = Record<string, unknown>
+export type RestoreFileQuery = Record<string, never>
 
 export type RestoreFileBody = {
   workspaceId: string
@@ -12111,7 +17496,7 @@ export type RestoreFileResponse = {
 }
 
 /** `POST /api/v2/files/folders/restore` */
-export type RestoreFileFolderQuery = Record<string, unknown>
+export type RestoreFileFolderQuery = Record<string, never>
 
 type RestoreFileFolderBodyRef0 = string
 
@@ -12145,7 +17530,7 @@ export type RestoreKnowledgeBaseParams = {
   knowledgeBaseId: string
 }
 
-export type RestoreKnowledgeBaseQuery = Record<string, unknown>
+export type RestoreKnowledgeBaseQuery = Record<string, never>
 
 export type RestoreKnowledgeBaseBody = {
   workspaceId: string
@@ -12162,6 +17547,7 @@ type RestoreKnowledgeBaseResponseRef0 = {
     recipe?: 'plain' | 'markdown' | 'code'
     strictBoundaries?: boolean
   }
+  [key: string]: unknown
 }
 
 type RestoreKnowledgeBaseResponseRef1 = {
@@ -12186,12 +17572,78 @@ export type RestoreKnowledgeBaseResponse = {
   data: RestoreKnowledgeBaseResponseRef1
 }
 
+/** `POST /api/v2/projects/[projectId]/files/[fileId]/restore` */
+export type RestoreProjectFileParams = {
+  projectId: string
+  fileId: string
+}
+
+export type RestoreProjectFileQuery = Record<string, never>
+
+export type RestoreProjectFileBody = Record<string, never>
+
+type RestoreProjectFileResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+export type RestoreProjectFileResponse = {
+  data: RestoreProjectFileResponseRef0
+}
+
+/** `POST /api/v2/projects/[projectId]/files/folders/[folderId]/restore` */
+export type RestoreProjectFileFolderParams = {
+  projectId: string
+  folderId: string
+}
+
+export type RestoreProjectFileFolderQuery = Record<string, never>
+
+export type RestoreProjectFileFolderBody = Record<string, never>
+
+export type RestoreProjectFileFolderResponse = {
+  data: {
+    folder: {
+      id: string
+      userId: string
+      name: string
+      parentId: string | null
+      path: string
+      sortOrder: number
+      deletedAt: string | null
+      createdAt: string
+      updatedAt: string
+      owner: {
+        entityType: 'project'
+        entityId: string
+      }
+    }
+    restoredItems: {
+      files: number
+      folders: number
+    }
+  }
+}
+
 /** `POST /api/v2/tables/[tableId]/restore` */
 export type RestoreTableParams = {
   tableId: string
 }
 
-export type RestoreTableQuery = Record<string, unknown>
+export type RestoreTableQuery = Record<string, never>
 
 export type RestoreTableBody = {
   workspaceId: string
@@ -12246,7 +17698,7 @@ export type RestoreTableResponse = {
 }
 
 /** `POST /api/v2/tables/folders/restore` */
-export type RestoreTableFolderQuery = Record<string, unknown>
+export type RestoreTableFolderQuery = Record<string, never>
 
 type RestoreTableFolderBodyRef0 = string
 
@@ -12280,7 +17732,7 @@ export type RestoreWorkflowParams = {
   workflowId: string
 }
 
-export type RestoreWorkflowQuery = Record<string, unknown>
+export type RestoreWorkflowQuery = Record<string, never>
 
 type RestoreWorkflowResponseRef0 = {
   id: string
@@ -12307,7 +17759,7 @@ export type ResumeWorkflowParams = {
   runId: string
 }
 
-export type ResumeWorkflowQuery = Record<string, unknown>
+export type ResumeWorkflowQuery = Record<string, never>
 
 export type ResumeWorkflowBody = {
   contextId: string
@@ -12361,7 +17813,7 @@ export type RevertFileVersionParams = {
   version: number
 }
 
-export type RevertFileVersionQuery = Record<string, unknown>
+export type RevertFileVersionQuery = Record<string, never>
 
 export type RevertFileVersionBody = {
   workspaceId: string
@@ -12411,15 +17863,75 @@ export type RevertFileVersionResponse = {
   data: RevertFileVersionResponseRef2
 }
 
+/** `POST /api/v2/projects/[projectId]/files/[fileId]/versions/[version]/revert` */
+export type RevertProjectFileVersionParams = {
+  projectId: string
+  fileId: string
+  version: number
+}
+
+export type RevertProjectFileVersionQuery = Record<string, never>
+
+export type RevertProjectFileVersionBody = {
+  expectedCurrentVersion?: number
+  expectedRevision?: string
+}
+
+type RevertProjectFileVersionResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+type RevertProjectFileVersionResponseRef1 = RevertProjectFileVersionResponseRef2
+
+type RevertProjectFileVersionResponseRef2 = {
+  fileId: string
+  version: number
+  isCurrent: boolean
+  size: number
+  contentType: string
+  source: 'upload' | 'user' | 'api' | 'copilot' | 'workflow' | 'collab' | 'revert' | 'unknown'
+  authors: Array<{
+    id: string
+    email: string | null
+  }>
+  restoredFromVersion: number | null
+  createdAt: string
+  updatedAt: string
+  supersededAt: string | null
+}
+
+export type RevertProjectFileVersionResponse = {
+  data: {
+    reverted: boolean
+    file: RevertProjectFileVersionResponseRef0
+    version: RevertProjectFileVersionResponseRef1
+    revision?: string
+  }
+}
+
 /** `POST /api/v2/workflows/[workflowId]/versions/[version]/revert` */
 export type RevertWorkflowVersionParams = {
   version: number | 'active'
   workflowId: string
 }
 
-export type RevertWorkflowVersionQuery = Record<string, unknown>
+export type RevertWorkflowVersionQuery = Record<string, never>
 
-export type RevertWorkflowVersionBody = Record<string, unknown>
+export type RevertWorkflowVersionBody = Record<string, never>
 
 type RevertWorkflowVersionResponseRef0 = {
   id: string
@@ -12437,7 +17949,7 @@ export type RevokeOrganizationInvitationParams = {
   invitationId: string
 }
 
-export type RevokeOrganizationInvitationQuery = Record<string, unknown>
+export type RevokeOrganizationInvitationQuery = Record<string, never>
 
 type RevokeOrganizationInvitationResponseRef0 = {
   id: string
@@ -12472,7 +17984,7 @@ export type RollbackWorkflowParams = {
   workflowId: string
 }
 
-export type RollbackWorkflowQuery = Record<string, unknown>
+export type RollbackWorkflowQuery = Record<string, never>
 
 export type RollbackWorkflowBody = {
   version?: number
@@ -12528,7 +18040,7 @@ export type RollbackWorkspaceForkParams = {
   workspaceId: string
 }
 
-export type RollbackWorkspaceForkQuery = Record<string, unknown>
+export type RollbackWorkspaceForkQuery = Record<string, never>
 
 export type RollbackWorkspaceForkBody = {
   otherWorkspaceId: string
@@ -12553,7 +18065,7 @@ export type RunRowEnrichmentParams = {
   groupId: string
 }
 
-export type RunRowEnrichmentQuery = Record<string, unknown>
+export type RunRowEnrichmentQuery = Record<string, never>
 
 export type RunRowEnrichmentBody = {
   workspaceId: string
@@ -12572,7 +18084,7 @@ export type SaveSsoProviderParams = {
   organizationId: string
 }
 
-export type SaveSsoProviderQuery = Record<string, unknown>
+export type SaveSsoProviderQuery = Record<string, never>
 
 export type SaveSsoProviderBody =
   | {
@@ -12673,7 +18185,7 @@ export type SearchFileContentResponse = {
 }
 
 /** `POST /api/v2/knowledge/search` */
-export type SearchKnowledgeQuery = Record<string, unknown>
+export type SearchKnowledgeQuery = Record<string, never>
 
 type SearchKnowledgeBodyRef0 = {
   tagName: string
@@ -12733,12 +18245,59 @@ export type SearchKnowledgeResponse = {
   data: SearchKnowledgeResponseRef1
 }
 
+/** `GET /api/v2/projects/[projectId]/files/search` */
+export type SearchProjectFileContentParams = {
+  projectId: string
+}
+
+export type SearchProjectFileContentQuery = {
+  query: string
+  mode?: 'exact' | 'regex'
+  maxResults?: number
+  folderPaths?: string
+  includeSubfolders?:
+    | 'true'
+    | '1'
+    | 'yes'
+    | 'on'
+    | 'y'
+    | 'enabled'
+    | 'false'
+    | '0'
+    | 'no'
+    | 'off'
+    | 'n'
+    | 'disabled'
+}
+
+type SearchProjectFileContentResponseRef0 = {
+  results: Array<{
+    fileId: string
+    lineNumber: number
+    text: string
+  }>
+  count: number
+  truncated: boolean
+  complete: boolean
+  indexStatus: {
+    readyFiles: number
+    pendingFiles: number
+    failedFiles: number
+    skippedFiles: number
+    partialFiles: number
+  }
+}
+
+export type SearchProjectFileContentResponse = {
+  data: SearchProjectFileContentResponseRef0
+}
+
 /** `POST /api/v2/tables/[tableId]/rows/search` */
 export type SearchTableRowsParams = {
   tableId: string
 }
 
-export type SearchTableRowsQuery = Record<string, unknown>
+export type SearchTableRowsQuery = Record<string, never>
 
 type SearchTableRowsBodyRef0 =
   | {
@@ -12858,9 +18417,9 @@ export type SetPrimarySsoProviderParams = {
   providerId: string
 }
 
-export type SetPrimarySsoProviderQuery = Record<string, unknown>
+export type SetPrimarySsoProviderQuery = Record<string, never>
 
-export type SetPrimarySsoProviderBody = Record<string, unknown>
+export type SetPrimarySsoProviderBody = Record<string, never>
 
 export type SetPrimarySsoProviderResponse = {
   data: {
@@ -12874,7 +18433,7 @@ export type SetSecretParams = {
   name: string
 }
 
-export type SetSecretQuery = Record<string, unknown>
+export type SetSecretQuery = Record<string, never>
 
 export type SetSecretBody = {
   workspaceId: string
@@ -12898,13 +18457,30 @@ export type SetSecretResponse = {
   data: SetSecretResponseRef0
 }
 
+/** `POST /api/v2/workspaces/[workspaceId]/source/blobs` */
+export type StageWorkspaceSourceBlobsParams = {
+  workspaceId: string
+}
+
+export type StageWorkspaceSourceBlobsQuery = Record<string, never>
+
+export type StageWorkspaceSourceBlobsResponse = {
+  data: {
+    workspaceId: string
+    staged: Array<{
+      sha256: string
+      size: number
+    }>
+  }
+}
+
 /** `POST /api/v2/knowledge/[knowledgeBaseId]/connectors/[connectorId]/sync` */
 export type SyncKnowledgeConnectorParams = {
   connectorId: string
   knowledgeBaseId: string
 }
 
-export type SyncKnowledgeConnectorQuery = Record<string, unknown>
+export type SyncKnowledgeConnectorQuery = Record<string, never>
 
 export type SyncKnowledgeConnectorBody = {
   workspaceId: string
@@ -12945,7 +18521,7 @@ export type UndeployWorkflowParams = {
   workflowId: string
 }
 
-export type UndeployWorkflowQuery = Record<string, unknown>
+export type UndeployWorkflowQuery = Record<string, never>
 
 type UndeployWorkflowResponseRef0 = {
   deploymentVersionId: string
@@ -13003,7 +18579,7 @@ export type UndeployWorkflowMcpToolParams = {
   workflowId: string
 }
 
-export type UndeployWorkflowMcpToolQuery = Record<string, unknown>
+export type UndeployWorkflowMcpToolQuery = Record<string, never>
 
 type UndeployWorkflowMcpToolResponseRef0 = {
   id: string
@@ -13021,7 +18597,7 @@ export type UnlinkWorkspaceForkParams = {
   workspaceId: string
 }
 
-export type UnlinkWorkspaceForkQuery = Record<string, unknown>
+export type UnlinkWorkspaceForkQuery = Record<string, never>
 
 export type UnlinkWorkspaceForkBody = {
   otherWorkspaceId: string
@@ -13040,7 +18616,7 @@ export type UnzipFileParams = {
   fileId: string
 }
 
-export type UnzipFileQuery = Record<string, unknown>
+export type UnzipFileQuery = Record<string, never>
 
 export type UnzipFileBody = {
   workspaceId: string
@@ -13054,6 +18630,26 @@ type UnzipFileResponseRef0 = {
 
 export type UnzipFileResponse = {
   data: UnzipFileResponseRef0
+}
+
+/** `POST /api/v2/projects/[projectId]/files/[fileId]/unzip` */
+export type UnzipProjectFileParams = {
+  projectId: string
+  fileId: string
+}
+
+export type UnzipProjectFileQuery = Record<string, never>
+
+type UnzipProjectFileResponseRef0 = UnzipProjectFileResponseRef1
+
+type UnzipProjectFileResponseRef1 = {
+  folderPath: string
+  extractedFileCount: number
+  skippedFileCount: number
+}
+
+export type UnzipProjectFileResponse = {
+  data: UnzipProjectFileResponseRef0
 }
 
 /** `PATCH /api/v2/credentials/[credentialId]` */
@@ -13071,6 +18667,7 @@ export type UpdateCredentialBody = {
   serviceAccountJson?: string
   apiToken?: string
   domain?: string
+  providerWorkspaceId?: string
   atlassianProduct?: 'jira' | 'confluence'
   signingSecret?: string
   botToken?: string
@@ -13112,7 +18709,7 @@ export type UpdateCustomToolParams = {
   customToolId: string
 }
 
-export type UpdateCustomToolQuery = Record<string, unknown>
+export type UpdateCustomToolQuery = Record<string, never>
 
 export type UpdateCustomToolBody = {
   workspaceId: string
@@ -13126,8 +18723,11 @@ export type UpdateCustomToolBody = {
         type: string
         properties: Record<string, unknown>
         required?: Array<string>
+        [key: string]: unknown
       }
+      [key: string]: unknown
     }
+    [key: string]: unknown
   }
   code?: string
 }
@@ -13144,8 +18744,11 @@ type UpdateCustomToolResponseRef0 = {
         type: string
         properties: Record<string, unknown>
         required?: Array<string>
+        [key: string]: unknown
       }
+      [key: string]: unknown
     }
+    [key: string]: unknown
   }
   code: string
   createdAt: string
@@ -13161,7 +18764,7 @@ export type UpdateFileContentParams = {
   fileId: string
 }
 
-export type UpdateFileContentQuery = Record<string, unknown>
+export type UpdateFileContentQuery = Record<string, never>
 
 export type UpdateFileContentBody = {
   workspaceId: string
@@ -13194,7 +18797,7 @@ export type UpdateKnowledgeBaseParams = {
   knowledgeBaseId: string
 }
 
-export type UpdateKnowledgeBaseQuery = Record<string, unknown>
+export type UpdateKnowledgeBaseQuery = Record<string, never>
 
 type UpdateKnowledgeBaseBodyRef0 = {
   maxSize?: number
@@ -13230,6 +18833,7 @@ type UpdateKnowledgeBaseResponseRef0 = {
     recipe?: 'plain' | 'markdown' | 'code'
     strictBoundaries?: boolean
   }
+  [key: string]: unknown
 }
 
 type UpdateKnowledgeBaseResponseRef1 = {
@@ -13261,7 +18865,7 @@ export type UpdateKnowledgeChunkParams = {
   knowledgeBaseId: string
 }
 
-export type UpdateKnowledgeChunkQuery = Record<string, unknown>
+export type UpdateKnowledgeChunkQuery = Record<string, never>
 
 export type UpdateKnowledgeChunkBody = {
   workspaceId: string
@@ -13299,7 +18903,7 @@ export type UpdateKnowledgeConnectorParams = {
   knowledgeBaseId: string
 }
 
-export type UpdateKnowledgeConnectorQuery = Record<string, unknown>
+export type UpdateKnowledgeConnectorQuery = Record<string, never>
 
 export type UpdateKnowledgeConnectorBody = {
   workspaceId: string
@@ -13336,7 +18940,7 @@ export type UpdateKnowledgeConnectorDocumentsParams = {
   knowledgeBaseId: string
 }
 
-export type UpdateKnowledgeConnectorDocumentsQuery = Record<string, unknown>
+export type UpdateKnowledgeConnectorDocumentsQuery = Record<string, never>
 
 export type UpdateKnowledgeConnectorDocumentsBody = {
   workspaceId: string
@@ -13360,7 +18964,7 @@ export type UpdateKnowledgeDocumentParams = {
   knowledgeBaseId: string
 }
 
-export type UpdateKnowledgeDocumentQuery = Record<string, unknown>
+export type UpdateKnowledgeDocumentQuery = Record<string, never>
 
 export type UpdateKnowledgeDocumentBody = {
   workspaceId: string
@@ -13418,7 +19022,7 @@ export type UpdateKnowledgeTagParams = {
   knowledgeBaseId: string
 }
 
-export type UpdateKnowledgeTagQuery = Record<string, unknown>
+export type UpdateKnowledgeTagQuery = Record<string, never>
 
 export type UpdateKnowledgeTagBody = {
   workspaceId: string
@@ -13442,7 +19046,7 @@ export type UpdateMcpServerParams = {
   mcpServerId: string
 }
 
-export type UpdateMcpServerQuery = Record<string, unknown>
+export type UpdateMcpServerQuery = Record<string, never>
 
 export type UpdateMcpServerBody = {
   workspaceId: string
@@ -13491,7 +19095,7 @@ export type UpdateOrganizationAccessRequestSettingsParams = {
   organizationId: string
 }
 
-export type UpdateOrganizationAccessRequestSettingsQuery = Record<string, unknown>
+export type UpdateOrganizationAccessRequestSettingsQuery = Record<string, never>
 
 export type UpdateOrganizationAccessRequestSettingsBody = {
   allowRequests: boolean
@@ -13511,7 +19115,7 @@ export type UpdateOrganizationMemberParams = {
   userId: string
 }
 
-export type UpdateOrganizationMemberQuery = Record<string, unknown>
+export type UpdateOrganizationMemberQuery = Record<string, never>
 
 export type UpdateOrganizationMemberBody = {
   role: 'member' | 'admin'
@@ -13535,7 +19139,7 @@ export type UpdateOrganizationMemberUsageLimitParams = {
   userId: string
 }
 
-export type UpdateOrganizationMemberUsageLimitQuery = Record<string, unknown>
+export type UpdateOrganizationMemberUsageLimitQuery = Record<string, never>
 
 export type UpdateOrganizationMemberUsageLimitBody = {
   creditLimit: number | null
@@ -13555,7 +19159,7 @@ export type UpdatePermissionGroupParams = {
   groupId: string
 }
 
-export type UpdatePermissionGroupQuery = Record<string, unknown>
+export type UpdatePermissionGroupQuery = Record<string, never>
 
 export type UpdatePermissionGroupBody = {
   name?: string
@@ -13605,6 +19209,8 @@ export type UpdatePermissionGroupBody = {
     disableKnowledgeBaseExport?: boolean
     deniedPartialAccessProjectIssues?: Array<string>
     defaultAgentModel?: string | null
+    deniedAccessRequests?: Array<string>
+    disableComputerUse?: boolean
   }
   isDefault?: boolean
   workspaceIds?: Array<string>
@@ -13660,6 +19266,8 @@ type UpdatePermissionGroupResponseRef0 = {
     disableKnowledgeBaseExport: boolean
     deniedPartialAccessProjectIssues: Array<string>
     defaultAgentModel: string | null
+    deniedAccessRequests: Array<string>
+    disableComputerUse: boolean
   }
   isDefault: boolean
   membershipMode: string
@@ -13673,12 +19281,111 @@ export type UpdatePermissionGroupResponse = {
   data: UpdatePermissionGroupResponseRef0
 }
 
+/** `PUT /api/v2/projects/[projectId]/files/[fileId]/content` */
+export type UpdateProjectFileContentParams = {
+  projectId: string
+  fileId: string
+}
+
+export type UpdateProjectFileContentQuery = Record<string, never>
+
+export type UpdateProjectFileContentBody = {
+  content: string
+  encoding?: 'utf-8' | 'base64'
+  expectedRevision?: string
+}
+
+type UpdateProjectFileContentResponseRef0 = {
+  id: string
+  name: string
+  size: number
+  type: string
+  key: string
+  folderPath: string
+  uploadedAt: string
+  updatedAt: string
+  deletedAt: string | null
+  owner: {
+    entityType: 'project'
+    entityId: string
+  }
+  uploadedBy: string
+  revision?: string
+}
+
+export type UpdateProjectFileContentResponse = {
+  data: UpdateProjectFileContentResponseRef0
+}
+
+/** `PATCH /api/v2/projects/[projectId]/files/folders/[folderId]` */
+export type UpdateProjectFileFolderParams = {
+  projectId: string
+  folderId: string
+}
+
+export type UpdateProjectFileFolderQuery = Record<string, never>
+
+export type UpdateProjectFileFolderBody = {
+  name?: string
+  parentId?: string | null
+  sortOrder?: number
+}
+
+export type UpdateProjectFileFolderResponse = {
+  data: {
+    id: string
+    userId: string
+    name: string
+    parentId: string | null
+    path: string
+    sortOrder: number
+    deletedAt: string | null
+    createdAt: string
+    updatedAt: string
+    owner: {
+      entityType: 'project'
+      entityId: string
+    }
+  }
+}
+
+/** `PATCH /api/v2/projects/[projectId]/files/[fileId]/share` */
+export type UpdateProjectFileShareParams = {
+  projectId: string
+  fileId: string
+}
+
+export type UpdateProjectFileShareQuery = Record<string, never>
+
+export type UpdateProjectFileShareBody = {
+  isActive: boolean
+  authType?: 'public' | 'password' | 'email' | 'sso'
+  password?: string
+  allowedEmails?: Array<string>
+}
+
+type UpdateProjectFileShareResponseRef0 = {
+  id: string
+  token: string
+  url: string
+  isActive: boolean
+  resourceType: 'file' | 'folder'
+  resourceId: string
+  authType: 'public' | 'password' | 'email' | 'sso'
+  hasPassword: boolean
+  allowedEmails: Array<string>
+}
+
+export type UpdateProjectFileShareResponse = {
+  data: UpdateProjectFileShareResponseRef0
+}
+
 /** `PATCH /api/v2/tables/[tableId]/rows` */
 export type UpdateRowsByFilterParams = {
   tableId: string
 }
 
-export type UpdateRowsByFilterQuery = Record<string, unknown>
+export type UpdateRowsByFilterQuery = Record<string, never>
 
 type UpdateRowsByFilterBodyRef0 =
   | {
@@ -13790,7 +19497,7 @@ export type UpdateSandboxParams = {
   sandboxId: string
 }
 
-export type UpdateSandboxQuery = Record<string, unknown>
+export type UpdateSandboxQuery = Record<string, never>
 
 export type UpdateSandboxBody = {
   workspaceId: string
@@ -13871,12 +19578,68 @@ export type UpdateSandboxResponse = {
   data: UpdateSandboxResponseRef0
 }
 
+/** `PATCH /api/v2/organizations/[organizationId]/search/sources/[sourceId]` */
+export type UpdateSearchSourceParams = {
+  organizationId: string
+  sourceId: string
+}
+
+export type UpdateSearchSourceQuery = Record<string, never>
+
+export type UpdateSearchSourceBody = {
+  apiKey?: string
+  sourceConfig?: Record<string, unknown>
+  permissionConfig?: {
+    provider: 'gitlab'
+    mode: 'administrator' | 'csv'
+    expectedRevision?: number
+    userMapping?: {
+      filename: string
+      content: string
+    }
+    projectPermissions?: {
+      filename: string
+      content: string
+    }
+  }
+  status?: 'active' | 'paused'
+}
+
+export type UpdateSearchSourceResponse = {
+  data: {
+    id: string
+    connectorType: string
+    credentialId: string | null
+    sourceConfig: Record<string, unknown>
+    status: 'active' | 'paused' | 'pending' | 'syncing' | 'error' | 'disabled'
+    createdAt: string
+    updatedAt: string
+    accessMode: 'admin' | 'members'
+    approved: boolean
+    permissionConfig: {
+      provider: 'gitlab'
+      mode: 'administrator' | 'csv'
+      revision: number
+      userMapping: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+      projectPermissions: {
+        filename: string
+        uploadedAt: string
+        rowCount: number
+      } | null
+    } | null
+  }
+}
+
 /** `PATCH /api/v2/skills/[skillId]` */
 export type UpdateSkillParams = {
   skillId: string
 }
 
-export type UpdateSkillQuery = Record<string, unknown>
+export type UpdateSkillQuery = Record<string, never>
 
 export type UpdateSkillBody = {
   workspaceId: string
@@ -13904,7 +19667,7 @@ export type UpdateSsoPolicyParams = {
   organizationId: string
 }
 
-export type UpdateSsoPolicyQuery = Record<string, unknown>
+export type UpdateSsoPolicyQuery = Record<string, never>
 
 export type UpdateSsoPolicyBody = {
   requireSso: boolean
@@ -13923,7 +19686,7 @@ export type UpdateTableParams = {
   tableId: string
 }
 
-export type UpdateTableQuery = Record<string, unknown>
+export type UpdateTableQuery = Record<string, never>
 
 type UpdateTableBodyRef0 = string
 
@@ -13987,7 +19750,7 @@ export type UpdateTableColumnParams = {
   tableId: string
 }
 
-export type UpdateTableColumnQuery = Record<string, unknown>
+export type UpdateTableColumnQuery = Record<string, never>
 
 export type UpdateTableColumnBody = {
   workspaceId: string
@@ -14042,7 +19805,7 @@ export type UpdateTableRowParams = {
   rowId: string
 }
 
-export type UpdateTableRowQuery = Record<string, unknown>
+export type UpdateTableRowQuery = Record<string, never>
 
 type UpdateTableRowBodyRef0 = Record<string, unknown>
 
@@ -14081,7 +19844,7 @@ export type UpdateTableViewParams = {
   viewId: string
 }
 
-export type UpdateTableViewQuery = Record<string, unknown>
+export type UpdateTableViewQuery = Record<string, never>
 
 type UpdateTableViewBodyRef0 =
   | {
@@ -14230,7 +19993,7 @@ export type UpdateWorkflowParams = {
   workflowId: string
 }
 
-export type UpdateWorkflowQuery = Record<string, unknown>
+export type UpdateWorkflowQuery = Record<string, never>
 
 type UpdateWorkflowBodyRef0 = string
 
@@ -14264,7 +20027,7 @@ export type UpdateWorkflowGroupParams = {
   tableId: string
 }
 
-export type UpdateWorkflowGroupQuery = Record<string, unknown>
+export type UpdateWorkflowGroupQuery = Record<string, never>
 
 export type UpdateWorkflowGroupBody = {
   workspaceId: string
@@ -14350,7 +20113,7 @@ export type UpdateWorkflowMcpServerParams = {
   serverId: string
 }
 
-export type UpdateWorkflowMcpServerQuery = Record<string, unknown>
+export type UpdateWorkflowMcpServerQuery = Record<string, never>
 
 export type UpdateWorkflowMcpServerBody = {
   name?: string
@@ -14377,7 +20140,7 @@ export type UpdateWorkflowPublicApiParams = {
   workflowId: string
 }
 
-export type UpdateWorkflowPublicApiQuery = Record<string, unknown>
+export type UpdateWorkflowPublicApiQuery = Record<string, never>
 
 export type UpdateWorkflowPublicApiBody = {
   isPublicApi: boolean
@@ -14392,13 +20155,44 @@ export type UpdateWorkflowPublicApiResponse = {
   data: UpdateWorkflowPublicApiResponseRef0
 }
 
+/** `PATCH /api/v2/workflows/[workflowId]/triggers/[blockId]` */
+export type UpdateWorkflowTriggerParams = {
+  workflowId: string
+  blockId: string
+}
+
+export type UpdateWorkflowTriggerQuery = Record<string, never>
+
+export type UpdateWorkflowTriggerBody = {
+  enabled: boolean
+}
+
+type UpdateWorkflowTriggerResponseRef0 = {
+  blockId: string
+  kind: 'schedule' | 'polling' | 'event' | 'webhook'
+  provider: string | null
+  enabled: boolean
+  status: 'active' | 'disabled' | 'completed'
+  failedCount: number
+  lastFailedAt: string | null
+  nextRunAt: string | null
+  lastRanAt: string | null
+  cronExpression: string | null
+  timezone: string | null
+  url: string | null
+}
+
+export type UpdateWorkflowTriggerResponse = {
+  data: UpdateWorkflowTriggerResponseRef0
+}
+
 /** `PATCH /api/v2/workflows/[workflowId]/versions/[version]` */
 export type UpdateWorkflowVersionParams = {
   version: number
   workflowId: string
 }
 
-export type UpdateWorkflowVersionQuery = Record<string, unknown>
+export type UpdateWorkflowVersionQuery = Record<string, never>
 
 export type UpdateWorkflowVersionBody = {
   name?: string
@@ -14415,12 +20209,38 @@ export type UpdateWorkflowVersionResponse = {
   data: UpdateWorkflowVersionResponseRef0
 }
 
+/** `PATCH /api/v2/workspaces/[workspaceId]` */
+export type UpdateWorkspaceParams = {
+  workspaceId: string
+}
+
+export type UpdateWorkspaceQuery = Record<string, never>
+
+export type UpdateWorkspaceBody = {
+  name?: string
+  logoUrl?: string | null
+}
+
+type UpdateWorkspaceResponseRef0 = {
+  id: string
+  name: string
+  color: string
+  logoUrl: string | null
+  memberCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type UpdateWorkspaceResponse = {
+  data: UpdateWorkspaceResponseRef0
+}
+
 /** `PUT /api/v2/workspaces/[workspaceId]/fork/exclusions` */
 export type UpdateWorkspaceForkExclusionsParams = {
   workspaceId: string
 }
 
-export type UpdateWorkspaceForkExclusionsQuery = Record<string, unknown>
+export type UpdateWorkspaceForkExclusionsQuery = Record<string, never>
 
 export type UpdateWorkspaceForkExclusionsBody = {
   workflowIds: Array<string>
@@ -14440,7 +20260,7 @@ export type UpdateWorkspaceForkMappingsParams = {
   workspaceId: string
 }
 
-export type UpdateWorkspaceForkMappingsQuery = Record<string, unknown>
+export type UpdateWorkspaceForkMappingsQuery = Record<string, never>
 
 export type UpdateWorkspaceForkMappingsBody = {
   otherWorkspaceId: string
@@ -14470,6 +20290,32 @@ type UpdateWorkspaceForkMappingsResponseRef0 = {
 
 export type UpdateWorkspaceForkMappingsResponse = {
   data: UpdateWorkspaceForkMappingsResponseRef0
+}
+
+/** `PATCH /api/v2/workspaces/[workspaceId]/members/[userId]` */
+export type UpdateWorkspaceMemberParams = {
+  workspaceId: string
+  userId: string
+}
+
+export type UpdateWorkspaceMemberQuery = Record<string, never>
+
+export type UpdateWorkspaceMemberBody = {
+  role: 'admin' | 'write' | 'read'
+}
+
+type UpdateWorkspaceMemberResponseRef0 = {
+  userId: string
+  email: string
+  name: string
+  image: string | null
+  role: 'admin' | 'write' | 'read'
+  isExternal: boolean
+  joinedAt: string
+}
+
+export type UpdateWorkspaceMemberResponse = {
+  data: UpdateWorkspaceMemberResponseRef0
 }
 
 /** `POST /api/v2/knowledge/[knowledgeBaseId]/documents` */
@@ -14526,7 +20372,7 @@ export type UpsertFileShareParams = {
   fileId: string
 }
 
-export type UpsertFileShareQuery = Record<string, unknown>
+export type UpsertFileShareQuery = Record<string, never>
 
 export type UpsertFileShareBody = {
   workspaceId: string
@@ -14557,7 +20403,7 @@ export type UpsertTableRowParams = {
   tableId: string
 }
 
-export type UpsertTableRowQuery = Record<string, unknown>
+export type UpsertTableRowQuery = Record<string, never>
 
 type UpsertTableRowBodyRef0 = Record<string, unknown>
 
@@ -14602,9 +20448,9 @@ export type VerifyOrganizationDomainParams = {
   domainId: string
 }
 
-export type VerifyOrganizationDomainQuery = Record<string, unknown>
+export type VerifyOrganizationDomainQuery = Record<string, never>
 
-export type VerifyOrganizationDomainBody = Record<string, unknown>
+export type VerifyOrganizationDomainBody = Record<string, never>
 
 export type VerifyOrganizationDomainResponse = {
   data: {
@@ -14640,7 +20486,7 @@ export const V2_OPERATIONS = {
     pathParams: ['uploadId'] as const,
     pathParamDocs: { uploadId: 'Upload session identifier.' },
     responseMode: 'json',
-    summary: 'Abort File Upload',
+    summary: 'Abort file upload',
     query: {
       workspaceId: {
         kind: 'string',
@@ -14665,7 +20511,7 @@ export const V2_OPERATIONS = {
       uploadId: 'Upload session identifier returned when the upload was created.',
     },
     responseMode: 'json',
-    summary: 'Abort Document Upload',
+    summary: 'Abort document upload',
     query: {
       workspaceId: {
         kind: 'string',
@@ -14673,6 +20519,25 @@ export const V2_OPERATIONS = {
         describe: 'Workspace that owns the knowledge base.',
       },
     },
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        required: true,
+        describe: 'Signed upload control token returned when the upload session was created.',
+      },
+    },
+  },
+  abortProjectFileUpload: {
+    method: 'DELETE',
+    path: '/api/v2/projects/[projectId]/files/uploads/[uploadId]',
+    pathParams: ['projectId', 'uploadId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      uploadId: 'Upload session identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Abort Project file upload',
+    workspaceKeyUnsupported: true,
     headers: {
       'upload-token': {
         kind: 'string',
@@ -14690,7 +20555,7 @@ export const V2_OPERATIONS = {
       version: 'Numeric deployment version.',
     },
     responseMode: 'json',
-    summary: 'Activate Workflow Version',
+    summary: 'Activate workflow version',
     workspaceKeyUnsupported: true,
   },
   addOrganizationDomain: {
@@ -14702,7 +20567,7 @@ export const V2_OPERATIONS = {
         'Organization whose single sign-on settings and verified domains are managed.',
     },
     responseMode: 'json',
-    summary: 'Add Organization Domain',
+    summary: 'Add organization domain',
     workspaceKeyUnsupported: true,
     body: {
       domain: {
@@ -14721,7 +20586,7 @@ export const V2_OPERATIONS = {
       groupId: 'Permission group identifier.',
     },
     responseMode: 'json',
-    summary: 'Add Permission Group Member',
+    summary: 'Add permission group member',
     workspaceKeyUnsupported: true,
     body: {
       userId: { kind: 'string', required: true, describe: 'Existing organization member to add.' },
@@ -14731,9 +20596,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/columns',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Add Column',
+    summary: 'Add column',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
       column: { kind: 'object', required: true, describe: 'Column definition to add.' },
@@ -14743,9 +20611,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/groups',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Add Workflow Group',
+    summary: 'Add workflow group',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       group: {
@@ -14772,7 +20643,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Index Workspace Files',
+    summary: 'Index workspace files',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -14784,7 +20655,7 @@ export const V2_OPERATIONS = {
         kind: 'array',
         required: true,
         describe:
-          'Workspace file identifiers or storage keys to index. Duplicates resolving to the same file are indexed once.',
+          'Workspace file IDs or paths to index. Prefer IDs or canonical `files/<folder>/<name>` paths. Duplicates resolving to the same file are indexed once.',
       },
     },
   },
@@ -14794,7 +20665,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Apply Workflow Operations',
+    summary: 'Apply workflow operations',
     workspaceKeyUnsupported: true,
     query: {
       dryRun: {
@@ -14825,18 +20696,119 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  applyWorkflowSource: {
+    method: 'POST',
+    path: '/api/v2/workflows/[workflowId]/source',
+    pathParams: ['workflowId'] as const,
+    pathParamDocs: { workflowId: 'Unique workflow identifier.' },
+    responseMode: 'json',
+    summary: 'Apply workflow source',
+    workspaceKeyUnsupported: true,
+    query: {
+      dryRun: {
+        kind: 'boolean',
+        describe:
+          'Run every check without writing, auditing, or notifying collaborators. Findings, errors included, come back in `diagnostics` with `applied: false` and a `200`, and the files, lock and fingerprint show what a committed apply would store. A request refused before the source is evaluated (an invalid or oversized body, a locked workflow or folder) gets the same status as without `dryRun`, and a create under a taken name answers `409`.',
+      },
+      allowDelete: {
+        kind: 'boolean',
+        describe:
+          'Allow the apply to delete blocks and variables the source no longer declares. Without it, an apply that would delete any block is refused with `E_APPLY_BLOCK_DELETE`, and one that would delete any variable with `E_APPLY_VARIABLE_DELETE`, naming them. Ignored when creating a workflow.',
+      },
+    },
+    body: {
+      files: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Relative path → file text: `workflow.ts` plus every function-code file it references (for example `functions/score.js`). At most 2001 files and 4000000 bytes together, for a workflow of at most 2000 blocks.',
+      },
+      lock: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Identity sidecar (`.sim/lock.json`): binds the keys in the source to stored ids.',
+      },
+      base: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Where and when the source was read (`.sim/base.json`). The apply answers `409` when the saved draft no longer matches `base.fingerprint`, and `400` when `base.workflowId` names another workflow.',
+      },
+      provenance: { kind: 'object', describe: 'Where the source came from, for the audit log.' },
+    },
+  },
   applyWorkflowVariables: {
     method: 'PATCH',
     path: '/api/v2/workflows/[workflowId]/variables',
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Update Workflow Variables',
+    summary: 'Update workflow variables',
     body: {
       operations: {
         kind: 'array',
         required: true,
         describe: 'Variable changes to apply, in order.',
+      },
+    },
+  },
+  applyWorkspaceSource: {
+    method: 'POST',
+    path: '/api/v2/workspaces/[workspaceId]/source',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace to read or apply.' },
+    responseMode: 'json',
+    summary: 'Apply workspace source',
+    query: {
+      dryRun: {
+        kind: 'boolean',
+        describe:
+          'Plan, check and authorize every change without writing. Findings, errors included, come back in `diagnostics` with a `200`.',
+      },
+    },
+    body: {
+      files: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Directory path → text for every managed kind: declarations (`tables/leads.ts`) and workflow folders (`workflows/ingest/workflow.ts`, `functions/*`, `.sim/lock.json`, `.sim/base.json`). A workflow folder sent with only its `.sim/base.json` is unchanged.',
+      },
+      blobs: {
+        kind: 'array',
+        describe:
+          'Binary files by path, with the SHA-256 and size of their bytes. Their bytes must be staged first: `sim workspaces source apply` stages them, or upload them to `POST /api/v2/workspaces/{workspaceId}/source/blobs` (not available over MCP). An apply with any missing is refused with `E_BLOB_MISSING` and writes nothing.',
+      },
+      base: {
+        kind: 'object',
+        describe:
+          '`.sim/base.json`: per resource, the id and fingerprint the directory was read at. Apply compares it with the server to tell a local edit from a server change.',
+      },
+      kinds: {
+        kind: 'array',
+        required: true,
+        describe:
+          'The kind folders the directory holds, empty ones included. A kind is managed only when listed here or when a file of it is sent.',
+      },
+      options: { kind: 'object', describe: 'How far the apply may go.' },
+      provenance: { kind: 'object', describe: 'Where the directory came from, for the audit log.' },
+    },
+  },
+  archiveProjectFileItems: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/archive',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'Archive Project File Items',
+    workspaceKeyUnsupported: true,
+    body: {
+      fileIds: { kind: 'array', default: [], describe: 'Identifiers of the files to archive.' },
+      folderIds: {
+        kind: 'array',
+        default: [],
+        describe:
+          'Identifiers of folders to archive recursively, including their files and descendants.',
       },
     },
   },
@@ -14849,7 +20821,7 @@ export const V2_OPERATIONS = {
       groupId: 'Permission group identifier.',
     },
     responseMode: 'json',
-    summary: 'Bulk Add Permission Group Members',
+    summary: 'Bulk add permission group members',
     workspaceKeyUnsupported: true,
     body: {
       userIds: {
@@ -14869,10 +20841,15 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/bulk-delete',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Delete Files',
+    summary: 'Delete files',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the files.' },
-      fileIds: { kind: 'array', required: true, describe: 'File identifiers to delete.' },
+      fileIds: {
+        kind: 'array',
+        required: true,
+        describe:
+          'Files to delete, each by identifier or by the VFS path of a live file: `files/<folder>/<name>`. Pass the id when two files in a folder have names that display alike. At most 100 entries may be paths.',
+      },
     },
   },
   bulkDeleteTables: {
@@ -14880,7 +20857,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/bulk-delete',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Bulk Delete Tables and Folders',
+    summary: 'Bulk delete tables and folders',
     body: {
       workspaceId: {
         kind: 'string',
@@ -14900,7 +20877,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/bulk-download',
     pathParams: [] as const,
     responseMode: 'binary',
-    summary: 'Bulk Download Files',
+    summary: 'Bulk download files',
     query: {
       workspaceId: {
         kind: 'string',
@@ -14924,7 +20901,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Bulk Save Tag Definitions',
+    summary: 'Bulk save tag definitions',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -14948,7 +20925,7 @@ export const V2_OPERATIONS = {
       documentId: 'Unique knowledge document identifier.',
     },
     responseMode: 'json',
-    summary: 'Bulk Update Chunks',
+    summary: 'Bulk update chunks',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -14976,7 +20953,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Bulk Enable or Disable Documents',
+    summary: 'Bulk enable or disable documents',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -15007,15 +20984,36 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/rows/bulk-update',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Bulk Update Rows',
+    summary: 'Bulk update rows',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
       updates: {
         kind: 'array',
         required: true,
         describe: 'One merge patch per row. Each row identifier may appear at most once.',
+      },
+    },
+  },
+  cancelKnowledgeImport: {
+    method: 'DELETE',
+    path: '/api/v2/knowledge/imports/[importId]',
+    pathParams: ['importId'] as const,
+    pathParamDocs: { importId: 'Unique knowledge-base import identifier.' },
+    responseMode: 'json',
+    summary: 'Cancel knowledge base import',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the import.' },
+    },
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        describe:
+          'Signed upload control token returned when the import was created; required to read or cancel the import before its upload completes.',
       },
     },
   },
@@ -15028,7 +21026,7 @@ export const V2_OPERATIONS = {
       requestId: 'Access request identifier.',
     },
     responseMode: 'json',
-    summary: 'Cancel Organization Access Request',
+    summary: 'Cancel organization access request',
     workspaceKeyUnsupported: true,
   },
   cancelTableDispatch: {
@@ -15036,11 +21034,12 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/[tableId]/dispatches/[dispatchId]',
     pathParams: ['tableId', 'dispatchId'] as const,
     pathParamDocs: {
-      tableId: 'Unique table identifier.',
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
       dispatchId: 'Unique table run-dispatch identifier.',
     },
     responseMode: 'json',
-    summary: 'Cancel Run Dispatch',
+    summary: 'Cancel run dispatch',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15054,11 +21053,12 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/[tableId]/exports/[exportId]',
     pathParams: ['tableId', 'exportId'] as const,
     pathParamDocs: {
-      tableId: 'Unique table identifier.',
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
       exportId: 'Unique table-export identifier.',
     },
     responseMode: 'json',
-    summary: 'Cancel Table Export',
+    summary: 'Cancel table export',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15073,7 +21073,7 @@ export const V2_OPERATIONS = {
     pathParams: ['importId'] as const,
     pathParamDocs: { importId: 'Unique table-import identifier.' },
     responseMode: 'json',
-    summary: 'Cancel Table Import',
+    summary: 'Cancel table import',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15092,9 +21092,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/cancel-runs',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Cancel Column Runs',
+    summary: 'Cancel column runs',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       scope: {
@@ -15121,7 +21124,7 @@ export const V2_OPERATIONS = {
       runId: 'Unique workflow run identifier.',
     },
     responseMode: 'json',
-    summary: 'Cancel Workflow Run',
+    summary: 'Cancel workflow run',
   },
   cancelWorkspaceAccessRequest: {
     method: 'POST',
@@ -15132,7 +21135,7 @@ export const V2_OPERATIONS = {
       requestId: 'Access request identifier.',
     },
     responseMode: 'json',
-    summary: 'Cancel Workspace Access Request',
+    summary: 'Cancel workspace access request',
     workspaceKeyUnsupported: true,
   },
   chat: {
@@ -15164,12 +21167,18 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Compare Workflow Versions',
+    summary: 'Compare workflow versions',
     query: {
-      base: { kind: 'integer', required: true, describe: 'Deployment version to compare from.' },
+      base: {
+        kind: 'integer',
+        required: true,
+        maximum: 2147483647,
+        describe: 'Deployment version to compare from.',
+      },
       target: {
         kind: 'integer',
         required: true,
+        maximum: 2147483647,
         describe: 'Deployment version to compare to, in the same workflow.',
       },
     },
@@ -15180,7 +21189,7 @@ export const V2_OPERATIONS = {
     pathParams: ['uploadId'] as const,
     pathParamDocs: { uploadId: 'Upload session identifier.' },
     responseMode: 'json',
-    summary: 'Complete File Upload',
+    summary: 'Complete file upload',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15205,7 +21214,7 @@ export const V2_OPERATIONS = {
       uploadId: 'Upload session identifier returned when the upload was created.',
     },
     responseMode: 'json',
-    summary: 'Complete Document Upload',
+    summary: 'Complete document upload',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15221,13 +21230,63 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  completeKnowledgeImport: {
+    method: 'POST',
+    path: '/api/v2/knowledge/imports/[importId]/complete',
+    pathParams: ['importId'] as const,
+    pathParamDocs: { importId: 'Unique knowledge-base import identifier.' },
+    responseMode: 'json',
+    summary: 'Complete knowledge base import upload',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the import.' },
+    },
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        required: true,
+        describe: 'Signed upload control token returned when the upload session was created.',
+      },
+    },
+  },
+  completeProjectFileUpload: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/uploads/[uploadId]/complete',
+    pathParams: ['projectId', 'uploadId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      uploadId: 'Upload session identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Complete Project file upload',
+    workspaceKeyUnsupported: true,
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        required: true,
+        describe: 'Signed upload control token returned when the upload session was created.',
+      },
+    },
+  },
+  completeSourcePermissionImport: {
+    method: 'POST',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions/imports/[importId]/complete',
+    pathParams: ['organizationId', 'sourceId', 'importId'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Search source identifier.',
+      importId: 'Permission import identifier.',
+    },
+    responseMode: 'json',
+    summary: 'Complete source permission import',
+    body: {},
+  },
   completeTableImport: {
     method: 'POST',
     path: '/api/v2/tables/imports/[importId]/complete',
     pathParams: ['importId'] as const,
     pathParamDocs: { importId: 'Unique table-import identifier.' },
     responseMode: 'json',
-    summary: 'Complete Table Import Upload',
+    summary: 'Complete table import upload',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15243,21 +21302,74 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  copyFileItems: {
+    method: 'POST',
+    path: '/api/v2/files/copy',
+    pathParams: [] as const,
+    responseMode: 'json',
+    summary: 'Copy File Items',
+    workspaceKeyUnsupported: true,
+    body: {
+      source: {
+        kind: 'object',
+        required: true,
+        describe: 'Selection to read under the source owner.',
+      },
+      destination: {
+        kind: 'object',
+        required: true,
+        describe: 'Destination requiring file write access.',
+      },
+    },
+  },
   createCredentialConnection: {
     method: 'POST',
     path: '/api/v2/credentials/connections',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Credential Connection',
+    summary: 'Create credential connection',
     workspaceKeyUnsupported: true,
     opaqueBody: true,
+  },
+  createCredentialWorkloadIdentitySubject: {
+    method: 'POST',
+    path: '/api/v2/credentials/workload-identity/subjects',
+    pathParams: [] as const,
+    responseMode: 'json',
+    summary: 'Create workload identity subject',
+    workspaceKeyUnsupported: true,
+    body: {
+      workspaceId: {
+        kind: 'string',
+        required: true,
+        describe: 'Workspace that will own the keyless credential.',
+      },
+      providerId: {
+        kind: 'enum',
+        required: true,
+        values: [
+          'aws-service-account',
+          'databricks-service-account',
+          'snowflake-service-account',
+          'microsoft-app-service-account',
+          'google-service-account',
+        ] as const,
+        describe:
+          'Service-account provider the keyless credential will be created under; pass the same value to Create service-account credential. The response and List credential providers name the fields its keyless configuration needs.',
+      },
+      subject: {
+        kind: 'string',
+        describe:
+          'A subject Sim issued to you earlier that no credential has saved yet. Renews its proof instead of issuing a new subject, so a trust configuration that already allows it keeps working. Refused with `WORKLOAD_IDENTITY_SUBJECT_NOT_PENDING` once a credential saves it, after its hold ends, or for a subject issued to someone else.',
+      },
+    },
   },
   createCustomTool: {
     method: 'POST',
     path: '/api/v2/custom-tools',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Custom Tool',
+    summary: 'Create custom tool',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15286,7 +21398,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create File',
+    summary: 'Create file',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15311,7 +21423,7 @@ export const V2_OPERATIONS = {
         kind: 'string',
         default: '',
         describe:
-          'Initial file content. Omit or send an empty string for a zero-byte file. The 70,000,000-character bound guards the JSON envelope; the decoded bytes must be at most 50 MiB, and a longer base64 payload is rejected with `413`. Use an upload session for anything larger.',
+          'Initial file content. Omit or send an empty string for a zero-byte file. The complete JSON request is capped at 10 MiB, including UTF-8 encoding, escaping, base64, and the envelope. The separate decoded-file limit is 50 MiB. Use an upload session for larger payloads.',
       },
       encoding: {
         kind: 'enum',
@@ -15326,7 +21438,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Folder',
+    summary: 'Create folder',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15341,7 +21453,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/uploads',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create File Upload',
+    summary: 'Create file upload',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15350,7 +21462,12 @@ export const V2_OPERATIONS = {
       },
       name: { kind: 'string', required: true, describe: 'File name, including its extension.' },
       contentType: { kind: 'string', required: true, describe: 'MIME type of the uploaded file.' },
-      size: { kind: 'integer', required: true, describe: 'Exact file size in bytes.' },
+      size: {
+        kind: 'integer',
+        required: true,
+        maximum: 5368709120,
+        describe: 'Exact file size in bytes.',
+      },
       folderPath: {
         kind: 'string',
         describe: 'Canonical destination folder path. Omit for the workspace root.',
@@ -15363,7 +21480,7 @@ export const V2_OPERATIONS = {
     pathParams: ['uploadId'] as const,
     pathParamDocs: { uploadId: 'Upload session identifier.' },
     responseMode: 'json',
-    summary: 'Create File Upload Part URLs',
+    summary: 'Create file upload part URLs',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15391,7 +21508,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/knowledge',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Knowledge Base',
+    summary: 'Create knowledge base',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15419,7 +21536,7 @@ export const V2_OPERATIONS = {
       documentId: 'Unique knowledge document identifier.',
     },
     responseMode: 'json',
-    summary: 'Create Chunk',
+    summary: 'Create chunk',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -15430,7 +21547,8 @@ export const V2_OPERATIONS = {
       content: {
         kind: 'string',
         required: true,
-        describe: 'Text to embed. It is embedded on write, so the chunk is searchable immediately.',
+        describe:
+          'Text embedded before the response. Search includes it when the chunk and document are enabled and the document has completed processing.',
       },
       enabled: {
         kind: 'boolean',
@@ -15445,7 +21563,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Create Knowledge Connector',
+    summary: 'Create knowledge connector',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -15457,7 +21575,7 @@ export const V2_OPERATIONS = {
       credentialId: {
         kind: 'string',
         describe:
-          'OAuth credential identifier for connector types whose `auth.mode` is `oauth` (see connector types); omit it for `apiKey` connectors.',
+          'OAuth credential identifier for connector types whose `auth.mode` is `oauth` (see connector types), or a saved credential for an `apiKey` connector type that declares `auth.savedCredential` (such as Amazon S3 with a saved AWS credential); otherwise omit it for `apiKey` connectors.',
       },
       apiKey: {
         kind: 'string',
@@ -15472,6 +21590,7 @@ export const V2_OPERATIONS = {
       syncIntervalMinutes: {
         kind: 'integer',
         default: 1440,
+        maximum: 525600,
         describe: 'Scheduled synchronization interval in minutes; zero disables scheduling.',
       },
     },
@@ -15482,7 +21601,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Create Document Upload',
+    summary: 'Create document upload',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15499,7 +21618,12 @@ export const V2_OPERATIONS = {
         required: true,
         describe: 'Supported MIME type for the document.',
       },
-      size: { kind: 'integer', required: true, describe: 'Exact file size in bytes.' },
+      size: {
+        kind: 'integer',
+        required: true,
+        maximum: 104857600,
+        describe: 'Exact file size in bytes.',
+      },
       tag1: { kind: 'string', describe: 'Value for tag slot 1.' },
       tag2: { kind: 'string', describe: 'Value for tag slot 2.' },
       tag3: { kind: 'string', describe: 'Value for tag slot 3.' },
@@ -15519,7 +21643,7 @@ export const V2_OPERATIONS = {
       uploadId: 'Upload session identifier returned when the upload was created.',
     },
     responseMode: 'json',
-    summary: 'Create Document Upload Part URLs',
+    summary: 'Create document upload part URLs',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15547,7 +21671,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/knowledge/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Folder',
+    summary: 'Create folder',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15557,13 +21681,61 @@ export const V2_OPERATIONS = {
       path: { kind: 'string', required: true, describe: 'Path of the folder to create.' },
     },
   },
+  createKnowledgeImport: {
+    method: 'POST',
+    path: '/api/v2/knowledge/imports',
+    pathParams: [] as const,
+    responseMode: 'json',
+    summary: 'Create knowledge base import',
+    body: {
+      workspaceId: {
+        kind: 'string',
+        required: true,
+        describe: 'Workspace in which to create the knowledge base.',
+      },
+      name: {
+        kind: 'string',
+        describe: "Name for the new knowledge base; defaults to the bundle's own name.",
+      },
+      source: {
+        kind: 'object',
+        required: true,
+        describe: 'Bundle archive uploaded through signed transfer instructions.',
+      },
+    },
+  },
+  createKnowledgeImportPartUrls: {
+    method: 'POST',
+    path: '/api/v2/knowledge/imports/[importId]/parts',
+    pathParams: ['importId'] as const,
+    pathParamDocs: { importId: 'Unique knowledge-base import identifier.' },
+    responseMode: 'json',
+    summary: 'Create knowledge base import part URLs',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the import.' },
+    },
+    body: {
+      partNumbers: {
+        kind: 'array',
+        required: true,
+        describe: 'Multipart part numbers for which signed URLs should be created.',
+      },
+    },
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        required: true,
+        describe: 'Signed upload control token returned when the upload session was created.',
+      },
+    },
+  },
   createKnowledgeTag: {
     method: 'POST',
     path: '/api/v2/knowledge/[knowledgeBaseId]/tags',
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Create Tag',
+    summary: 'Create tag',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -15614,7 +21786,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/mcp-servers',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create MCP Server',
+    summary: 'Create MCP server',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15639,7 +21811,7 @@ export const V2_OPERATIONS = {
         kind: 'enum',
         values: ['none', 'headers', 'oauth'] as const,
         describe:
-          'Authentication method. When omitted, and no `headers` are sent, registration probes the endpoint once to classify it, falling back to `headers` when the probe fails or the server does not advertise OAuth. A server publishing RFC 9728 metadata is therefore stored as `oauth`, and headers configured afterwards will not authenticate — send this field explicitly to pin the method.',
+          'Authentication method. On creation, omission without `headers` probes once: an OAuth challenge selects `oauth`, an unauthenticated success selects `none`, and other outcomes fall back to `headers`. An OAuth client ID selects `oauth` when the method is omitted. Set explicitly to use headers with a server advertising OAuth; adding headers later does not change the saved method.',
       },
       headers: {
         kind: 'object',
@@ -15649,11 +21821,13 @@ export const V2_OPERATIONS = {
       timeout: {
         kind: 'integer',
         default: 30000,
+        maximum: 300000,
         describe: 'Per-request timeout in milliseconds. Defaults to 30000 on creation.',
       },
       retries: {
         kind: 'integer',
         default: 3,
+        maximum: 10,
         describe: 'Number of retries per request. Defaults to 3 on creation.',
       },
       enabled: {
@@ -15679,7 +21853,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the access requests.' },
     responseMode: 'json',
-    summary: 'Create Organization Access Request',
+    summary: 'Create organization access request',
     workspaceKeyUnsupported: true,
     body: {
       target: {
@@ -15697,7 +21871,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'Create Organization Invitation',
+    summary: 'Create organization invitation',
     workspaceKeyUnsupported: true,
     body: {
       email: { kind: 'string', required: true, describe: 'Email address of the person to invite.' },
@@ -15716,7 +21890,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the permission groups.' },
     responseMode: 'json',
-    summary: 'Create Permission Group',
+    summary: 'Create permission group',
     workspaceKeyUnsupported: true,
     body: {
       name: {
@@ -15741,12 +21915,93 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  createProjectFile: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'Create Project File',
+    workspaceKeyUnsupported: true,
+    body: {
+      name: {
+        kind: 'string',
+        required: true,
+        describe:
+          'File name, including its extension. Path separators and dot segments are rejected.',
+      },
+      contentType: {
+        kind: 'string',
+        describe: 'MIME type. When omitted, it is inferred from the file extension.',
+      },
+      content: {
+        kind: 'string',
+        default: '',
+        describe:
+          'Initial file content. Omit or send an empty string for a zero-byte file. The complete JSON request is capped at 70 MiB, including UTF-8 encoding, escaping, base64, and the envelope. The decoded-file limit is 50 MiB. Use an upload session for larger payloads.',
+      },
+      encoding: {
+        kind: 'enum',
+        values: ['utf-8', 'base64'] as const,
+        default: 'utf-8',
+        describe: 'Encoding of the content field.',
+      },
+      folderPath: {
+        kind: 'string',
+        describe: 'Canonical containing-folder path. Omit for the Project root.',
+      },
+    },
+  },
+  createProjectFileFolder: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/folders',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'Create Project file folder',
+    workspaceKeyUnsupported: true,
+    body: {
+      name: { kind: 'string', required: true, describe: 'Name for the new folder.' },
+      parentId: {
+        kind: 'string',
+        describe: 'Parent folder identifier; omit or use null for the root.',
+      },
+    },
+  },
+  createProjectFileUpload: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/uploads',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'Create Project file upload',
+    workspaceKeyUnsupported: true,
+    body: {
+      name: { kind: 'string', required: true, describe: 'File name, including its extension.' },
+      contentType: { kind: 'string', required: true, describe: 'MIME type of the uploaded file.' },
+      size: {
+        kind: 'integer',
+        required: true,
+        maximum: 5368709120,
+        describe: 'Exact file size in bytes.',
+      },
+      folderPath: {
+        kind: 'string',
+        describe:
+          'Canonical destination folder path. Specify either folderId or folderPath, not both.',
+      },
+      folderId: {
+        kind: 'string',
+        describe: 'Destination folder identifier; omit or use null for the Project root.',
+      },
+    },
+  },
   createSandbox: {
     method: 'POST',
     path: '/api/v2/sandboxes',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Sandbox',
+    summary: 'Create sandbox',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -15782,12 +22037,50 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  createSearchSource: {
+    method: 'POST',
+    path: '/api/v2/organizations/[organizationId]/search/sources',
+    pathParams: ['organizationId'] as const,
+    pathParamDocs: { organizationId: 'Organization identifier.' },
+    responseMode: 'json',
+    summary: 'Create Search source',
+    body: {
+      connectorType: { kind: 'string', required: true, describe: 'Registered connector type.' },
+      credentialId: {
+        kind: 'string',
+        describe:
+          'OAuth credential identifier for connector types whose `auth.mode` is `oauth` (see connector types), or a saved credential for an `apiKey` connector type that declares `auth.savedCredential` (such as Amazon S3 with a saved AWS credential); otherwise omit it for `apiKey` connectors.',
+      },
+      apiKey: {
+        kind: 'string',
+        describe:
+          'Write-only API key for connector types whose `auth.mode` is `apiKey` (see connector types), or a personal access token for an OAuth connector that also accepts one, such as GitHub. Send it instead of `credentialId`. Pass a raw key, or a secret reference written as the whole value `{{SECRET_NAME}}`, which the server resolves; `$SECRET_NAME` is not a reference.',
+      },
+      sourceConfig: {
+        kind: 'object',
+        required: true,
+        describe: 'Connector-specific source selection and filtering configuration.',
+      },
+      accessMode: {
+        kind: 'enum',
+        values: ['admin', 'members'] as const,
+        default: 'admin',
+        describe:
+          'Source-managed permissions (admin), or individually connected member accounts (members).',
+      },
+      permissionConfig: {
+        kind: 'object',
+        describe:
+          'Provider-specific permissions for initial setup. Large CSV snapshots use permission imports after creation.',
+      },
+    },
+  },
   createServiceAccountCredential: {
     method: 'POST',
     path: '/api/v2/credentials',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Service-Account Credential',
+    summary: 'Create service-account credential',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -15828,7 +22121,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/skills',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Skill',
+    summary: 'Create skill',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -15854,12 +22147,38 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  createSourcePermissionImport: {
+    method: 'POST',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions/imports',
+    pathParams: ['organizationId', 'sourceId'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Search source identifier.',
+    },
+    responseMode: 'json',
+    summary: 'Create source permission import',
+    body: {
+      provider: { kind: 'string', required: true, describe: 'Provider of the configured source.' },
+      expectedRevision: {
+        kind: 'integer',
+        required: true,
+        maximum: 2147483646,
+        describe: 'Permission revision pinned before exporting the CSVs.',
+      },
+      userMapping: { kind: 'object', required: true, describe: 'Complete user identity mapping.' },
+      projectPermissions: {
+        kind: 'object',
+        required: true,
+        describe: 'Complete project membership snapshot.',
+      },
+    },
+  },
   createTable: {
     method: 'POST',
     path: '/api/v2/tables',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Table',
+    summary: 'Create table',
     body: {
       name: { kind: 'string', required: true, describe: 'Table name.' },
       description: { kind: 'string', describe: 'Optional table description.' },
@@ -15872,9 +22191,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/dispatches',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Create Run Dispatch',
+    summary: 'Create run dispatch',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       groupIds: {
@@ -15902,9 +22224,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/exports',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Create Table Export',
+    summary: 'Create table export',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       format: {
@@ -15920,7 +22245,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Folder',
+    summary: 'Create folder',
     body: {
       workspaceId: {
         kind: 'string',
@@ -15935,7 +22260,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/imports',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Table Import',
+    summary: 'Create table import',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       source: { kind: 'unknown', required: true, describe: 'CSV source for the import.' },
@@ -15954,7 +22279,7 @@ export const V2_OPERATIONS = {
     pathParams: ['importId'] as const,
     pathParamDocs: { importId: 'Unique table-import identifier.' },
     responseMode: 'json',
-    summary: 'Create Table Import Part URLs',
+    summary: 'Create table import part URLs',
     query: {
       workspaceId: {
         kind: 'string',
@@ -15981,9 +22306,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/rows',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Create Rows',
+    summary: 'Create rows',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
     },
@@ -15993,9 +22321,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/views',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Create View',
+    summary: 'Create view',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
       name: { kind: 'string', required: true, describe: 'Saved-view display name.' },
@@ -16011,7 +22342,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Workflow',
+    summary: 'Create workflow',
     body: {
       workspaceId: {
         kind: 'string',
@@ -16032,7 +22363,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Workflow Folder',
+    summary: 'Create workflow folder',
     body: {
       workspaceId: {
         kind: 'string',
@@ -16042,18 +22373,61 @@ export const V2_OPERATIONS = {
       path: { kind: 'string', required: true, describe: 'Path of the folder to create.' },
     },
   },
+  createWorkflowFromSource: {
+    method: 'POST',
+    path: '/api/v2/workspaces/[workspaceId]/workflows/source',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace in which to create the workflow.' },
+    responseMode: 'json',
+    summary: 'Create workflow from source',
+    workspaceKeyUnsupported: true,
+    query: {
+      dryRun: {
+        kind: 'boolean',
+        describe:
+          'Run every check without writing, auditing, or notifying collaborators. Findings, errors included, come back in `diagnostics` with `applied: false` and a `200`, and the files, lock and fingerprint show what a committed apply would store. A request refused before the source is evaluated (an invalid or oversized body, a locked workflow or folder) gets the same status as without `dryRun`, and a create under a taken name answers `409`.',
+      },
+      allowDelete: {
+        kind: 'boolean',
+        describe:
+          'Allow the apply to delete blocks and variables the source no longer declares. Without it, an apply that would delete any block is refused with `E_APPLY_BLOCK_DELETE`, and one that would delete any variable with `E_APPLY_VARIABLE_DELETE`, naming them. Ignored when creating a workflow.',
+      },
+    },
+    body: {
+      files: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Relative path → file text: `workflow.ts` plus every function-code file it references (for example `functions/score.js`). At most 2001 files and 4000000 bytes together, for a workflow of at most 2000 blocks.',
+      },
+      name: {
+        kind: 'string',
+        describe: "Workflow name. Defaults to the name in the source's `workflow('…')` call.",
+      },
+      description: {
+        kind: 'string',
+        describe: 'Workflow description. Defaults to the description in the source.',
+      },
+      folderPath: {
+        kind: 'string',
+        describe:
+          'Folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as "New folder" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.',
+      },
+      provenance: { kind: 'object', describe: 'Where the source came from, for the audit log.' },
+    },
+  },
   createWorkflowMcpServer: {
     method: 'POST',
     path: '/api/v2/workflow-mcp-servers',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Create Workflow MCP Server',
+    summary: 'Create workflow MCP server',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
         kind: 'string',
         required: true,
-        describe: 'Workspace in which to publish the server.',
+        describe: 'Workspace in which to create the workflow MCP server.',
       },
       name: {
         kind: 'string',
@@ -16065,11 +22439,11 @@ export const V2_OPERATIONS = {
         kind: 'boolean',
         default: false,
         describe:
-          'Whether the server answers MCP clients without a Sim API key. Defaults to false — a public server executes the workflows it publishes for anyone holding its URL.',
+          'Whether the server accepts MCP clients without a Sim API key. Defaults to false; a public server lets anyone holding its URL execute the workflows it exposes.',
       },
       workflowIds: {
         kind: 'array',
-        describe: 'Deployed workflows to publish as tools on the new server.',
+        describe: 'Deployed workflows to expose as MCP tools on the new server.',
       },
     },
   },
@@ -16079,7 +22453,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Workspace in which the acting user requests access.' },
     responseMode: 'json',
-    summary: 'Create Workspace Access Request',
+    summary: 'Create workspace access request',
     workspaceKeyUnsupported: true,
     body: {
       target: {
@@ -16097,7 +22471,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Unique workspace identifier.' },
     responseMode: 'json',
-    summary: 'Create Workspace Invitations',
+    summary: 'Create workspace invitations',
     workspaceKeyUnsupported: true,
     body: {
       emails: {
@@ -16127,7 +22501,7 @@ export const V2_OPERATIONS = {
     pathParams: ['credentialId'] as const,
     pathParamDocs: { credentialId: 'Credential to disconnect.' },
     responseMode: 'json',
-    summary: 'Disconnect Credential',
+    summary: 'Disconnect credential',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -16143,7 +22517,7 @@ export const V2_OPERATIONS = {
     pathParams: ['customToolId'] as const,
     pathParamDocs: { customToolId: 'Unique custom tool identifier.' },
     responseMode: 'json',
-    summary: 'Delete Custom Tool',
+    summary: 'Delete custom tool',
     query: {
       workspaceId: {
         kind: 'string',
@@ -16156,9 +22530,12 @@ export const V2_OPERATIONS = {
     method: 'DELETE',
     path: '/api/v2/files/[fileId]',
     pathParams: ['fileId'] as const,
-    pathParamDocs: { fileId: 'File identifier.' },
+    pathParamDocs: {
+      fileId:
+        'File identifier, or the VFS path of a live file: `files/<folder>/<name>`. Pass the id when two files in a folder have names that display alike.',
+    },
     responseMode: 'json',
-    summary: 'Delete File',
+    summary: 'Delete file',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
     },
@@ -16168,7 +22545,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Delete Folder',
+    summary: 'Delete folder',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Path of the folder to delete.' },
@@ -16190,7 +22567,7 @@ export const V2_OPERATIONS = {
         ] as const,
         default: 'false',
         describe:
-          "Delete the folder's nested files and folders too. An empty folder deletes either way; a non-empty one needs this. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.",
+          "Delete the folder's contents and nested folders too. Required for a non-empty folder. Only the listed case-sensitive spellings are accepted.",
       },
     },
   },
@@ -16200,7 +22577,7 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId', 'version'] as const,
     pathParamDocs: { fileId: 'File identifier.', version: 'Version number.' },
     responseMode: 'json',
-    summary: 'Delete File Version',
+    summary: 'Delete file version',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
     },
@@ -16211,7 +22588,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Delete Knowledge Base',
+    summary: 'Delete knowledge base',
     query: {
       workspaceId: {
         kind: 'string',
@@ -16230,7 +22607,7 @@ export const V2_OPERATIONS = {
       chunkId: 'Unique chunk identifier.',
     },
     responseMode: 'json',
-    summary: 'Delete Chunk',
+    summary: 'Delete chunk',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -16249,7 +22626,7 @@ export const V2_OPERATIONS = {
       connectorId: 'Connector selected for the operation.',
     },
     responseMode: 'json',
-    summary: 'Delete Knowledge Connector',
+    summary: 'Delete knowledge connector',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -16272,7 +22649,7 @@ export const V2_OPERATIONS = {
       documentId: 'Unique knowledge document identifier.',
     },
     responseMode: 'json',
-    summary: 'Delete Document',
+    summary: 'Delete document',
     query: {
       workspaceId: {
         kind: 'string',
@@ -16286,7 +22663,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/knowledge/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Delete Folder',
+    summary: 'Delete folder',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Path of the folder to delete.' },
@@ -16308,7 +22685,7 @@ export const V2_OPERATIONS = {
         ] as const,
         default: 'false',
         describe:
-          "Delete the folder's nested files and folders too. An empty folder deletes either way; a non-empty one needs this. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.",
+          "Delete the folder's contents and nested folders too. Required for a non-empty folder. Only the listed case-sensitive spellings are accepted.",
       },
     },
   },
@@ -16321,7 +22698,7 @@ export const V2_OPERATIONS = {
       tagId: 'Unique tag definition identifier.',
     },
     responseMode: 'json',
-    summary: 'Delete Tag',
+    summary: 'Delete tag',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -16337,7 +22714,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Delete Tag Definitions',
+    summary: 'Delete tag definitions',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -16358,7 +22735,7 @@ export const V2_OPERATIONS = {
     pathParams: ['mcpServerId'] as const,
     pathParamDocs: { mcpServerId: 'Unique MCP server identifier.' },
     responseMode: 'json',
-    summary: 'Delete MCP Server',
+    summary: 'Delete MCP server',
     query: {
       workspaceId: {
         kind: 'string',
@@ -16376,7 +22753,20 @@ export const V2_OPERATIONS = {
       groupId: 'Permission group identifier.',
     },
     responseMode: 'json',
-    summary: 'Delete Permission Group',
+    summary: 'Delete permission group',
+    workspaceKeyUnsupported: true,
+  },
+  deleteProjectFileVersion: {
+    method: 'DELETE',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/versions/[version]',
+    pathParams: ['projectId', 'fileId', 'version'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+      version: 'Version number.',
+    },
+    responseMode: 'json',
+    summary: 'Delete Project File Version',
     workspaceKeyUnsupported: true,
   },
   deleteSandbox: {
@@ -16385,11 +22775,22 @@ export const V2_OPERATIONS = {
     pathParams: ['sandboxId'] as const,
     pathParamDocs: { sandboxId: 'Unique sandbox identifier.' },
     responseMode: 'json',
-    summary: 'Delete Sandbox',
+    summary: 'Delete sandbox',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the sandbox.' },
     },
+  },
+  deleteSearchSource: {
+    method: 'DELETE',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]',
+    pathParams: ['organizationId', 'sourceId'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Search source identifier, also used by permission uploads.',
+    },
+    responseMode: 'json',
+    summary: 'Delete Search source',
   },
   deleteSecret: {
     method: 'DELETE',
@@ -16397,7 +22798,7 @@ export const V2_OPERATIONS = {
     pathParams: ['name'] as const,
     pathParamDocs: { name: 'Secret to delete.' },
     responseMode: 'json',
-    summary: 'Delete Secret',
+    summary: 'Delete secret',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -16424,7 +22825,7 @@ export const V2_OPERATIONS = {
         'Unique skill identifier. A built-in skill is `builtin-` followed by its name, for example `builtin-research`.',
     },
     responseMode: 'json',
-    summary: 'Delete Skill',
+    summary: 'Delete skill',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the skill.' },
@@ -16440,16 +22841,19 @@ export const V2_OPERATIONS = {
       providerId: 'Identity provider identifier.',
     },
     responseMode: 'json',
-    summary: 'Delete SSO Provider',
+    summary: 'Delete SSO provider',
     workspaceKeyUnsupported: true,
   },
   deleteTable: {
     method: 'DELETE',
     path: '/api/v2/tables/[tableId]',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Delete Table',
+    summary: 'Delete table',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -16458,9 +22862,12 @@ export const V2_OPERATIONS = {
     method: 'DELETE',
     path: '/api/v2/tables/[tableId]/columns',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Delete Column',
+    summary: 'Delete column',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       columnName: { kind: 'string', required: true, describe: 'Name of the column to delete.' },
@@ -16471,7 +22878,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Delete Folder',
+    summary: 'Delete folder',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Path of the folder to delete.' },
@@ -16493,7 +22900,7 @@ export const V2_OPERATIONS = {
         ] as const,
         default: 'false',
         describe:
-          "Delete the folder's nested files and folders too. An empty folder deletes either way; a non-empty one needs this. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.",
+          "Delete the folder's contents and nested folders too. Required for a non-empty folder. Only the listed case-sensitive spellings are accepted.",
       },
     },
   },
@@ -16501,9 +22908,13 @@ export const V2_OPERATIONS = {
     method: 'DELETE',
     path: '/api/v2/tables/[tableId]/rows/[rowId]',
     pathParams: ['tableId', 'rowId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.', rowId: 'Unique table row identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+      rowId: 'Unique table row identifier.',
+    },
     responseMode: 'json',
-    summary: 'Delete Row',
+    summary: 'Delete row',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -16512,9 +22923,12 @@ export const V2_OPERATIONS = {
     method: 'DELETE',
     path: '/api/v2/tables/[tableId]/rows',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Delete Rows',
+    summary: 'Delete rows',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       filter: {
@@ -16522,7 +22936,7 @@ export const V2_OPERATIONS = {
         describe:
           'One condition or a recursive `all`/`any` group, normalized to a grouped predicate. Limits: 100 members per group, 10 levels, and 500 nodes. The negating operators include nulls and absent cells, multi-select included; combine with `isNotNull` or `isNotEmpty` to exclude them. Pattern operators use `*` as the only wildcard; `%`, `_`, and backslash are literal. Select operators: single-select uses `eq`/`ne`/`in`/`nin`; multi-select uses `contains`/`ncontains`; option names resolve to IDs. Full operand rules are documented on `op`.',
       },
-      limit: { kind: 'integer', describe: 'Maximum matching rows to delete.' },
+      limit: { kind: 'integer', maximum: 1000, describe: 'Maximum matching rows to delete.' },
       rowIds: { kind: 'array', describe: 'Explicit row identifiers to delete.' },
     },
   },
@@ -16530,9 +22944,13 @@ export const V2_OPERATIONS = {
     method: 'DELETE',
     path: '/api/v2/tables/[tableId]/views/[viewId]',
     pathParams: ['tableId', 'viewId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.', viewId: 'Unique saved-view identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+      viewId: 'Unique saved-view identifier.',
+    },
     responseMode: 'json',
-    summary: 'Delete View',
+    summary: 'Delete view',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -16543,7 +22961,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Delete Workflow',
+    summary: 'Delete workflow',
   },
   deleteWorkflowChatDeployment: {
     method: 'DELETE',
@@ -16551,7 +22969,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Delete Workflow Chat Deployment',
+    summary: 'Delete workflow chat deployment',
     workspaceKeyUnsupported: true,
   },
   deleteWorkflowFolder: {
@@ -16559,7 +22977,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Delete Workflow Folder',
+    summary: 'Delete workflow folder',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Path of the folder to delete.' },
@@ -16581,7 +22999,7 @@ export const V2_OPERATIONS = {
         ] as const,
         default: 'false',
         describe:
-          "Delete the folder's nested files and folders too. An empty folder deletes either way; a non-empty one needs this. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.",
+          "Delete the folder's contents and nested folders too. Required for a non-empty folder. Only the listed case-sensitive spellings are accepted.",
       },
     },
   },
@@ -16589,9 +23007,12 @@ export const V2_OPERATIONS = {
     method: 'DELETE',
     path: '/api/v2/tables/[tableId]/groups',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Delete Workflow Group',
+    summary: 'Delete workflow group',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       groupId: { kind: 'string', required: true, describe: 'Workflow group to delete.' },
@@ -16603,7 +23024,7 @@ export const V2_OPERATIONS = {
     pathParams: ['serverId'] as const,
     pathParamDocs: { serverId: 'Unique workflow-MCP server identifier.' },
     responseMode: 'json',
-    summary: 'Delete Workflow MCP Server',
+    summary: 'Delete workflow MCP server',
     workspaceKeyUnsupported: true,
   },
   deployWorkflow: {
@@ -16612,13 +23033,18 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Deploy Workflow',
+    summary: 'Deploy workflow',
     workspaceKeyUnsupported: true,
     body: {
       name: { kind: 'string', describe: 'Optional label for the deployment version.' },
       description: {
         kind: 'string',
         describe: 'Optional release note for the deployment version.',
+      },
+      expectedDraftFingerprint: {
+        kind: 'string',
+        describe:
+          'Deploy only this draft: the `sf1:` fingerprint a source apply answered with (`base.fingerprint`). When the draft changed since, the deploy answers `409` and publishes nothing.',
       },
     },
   },
@@ -16628,13 +23054,13 @@ export const V2_OPERATIONS = {
     pathParams: ['serverId'] as const,
     pathParamDocs: { serverId: 'Unique workflow-MCP server identifier.' },
     responseMode: 'json',
-    summary: 'Publish Workflow As MCP Tool',
+    summary: 'Deploy workflow as MCP tool',
     workspaceKeyUnsupported: true,
     body: {
       workflowId: {
         kind: 'string',
         required: true,
-        describe: 'Deployed workflow to publish. The workflow must already be deployed.',
+        describe: 'Workflow to expose as an MCP tool. It must already be deployed.',
       },
       toolName: {
         kind: 'string',
@@ -16658,7 +23084,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the access requests.' },
     responseMode: 'json',
-    summary: 'Discover Organization Access Requests',
+    summary: 'Discover organization access requests',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -16701,6 +23127,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum access items to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -16717,7 +23144,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Workspace in which the acting user requests access.' },
     responseMode: 'json',
-    summary: 'Discover Workspace Access Requests',
+    summary: 'Discover workspace access requests',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -16760,6 +23187,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum access items to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -16774,9 +23202,12 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/files/[fileId]',
     pathParams: ['fileId'] as const,
-    pathParamDocs: { fileId: 'File identifier.' },
+    pathParamDocs: {
+      fileId:
+        'File identifier, or the VFS path of a live file: `files/<folder>/<name>`. Pass the id when two files in a folder have names that display alike.',
+    },
     responseMode: 'binary',
-    summary: 'Download File',
+    summary: 'Download file',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
     },
@@ -16787,9 +23218,47 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId', 'version'] as const,
     pathParamDocs: { fileId: 'File identifier.', version: 'Version number.' },
     responseMode: 'binary',
-    summary: 'Download File Version',
+    summary: 'Download file version',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
+    },
+  },
+  downloadKnowledgeDocument: {
+    method: 'GET',
+    path: '/api/v2/knowledge/[knowledgeBaseId]/documents/[documentId]/content',
+    pathParams: ['knowledgeBaseId', 'documentId'] as const,
+    pathParamDocs: {
+      knowledgeBaseId: 'Unique knowledge base identifier.',
+      documentId: 'Unique knowledge document identifier.',
+    },
+    responseMode: 'binary',
+    summary: 'Download document',
+    query: {
+      workspaceId: {
+        kind: 'string',
+        required: true,
+        describe: 'Workspace that owns the knowledge base.',
+      },
+    },
+  },
+  downloadProjectFileItems: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/bulk-download',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'binary',
+    summary: 'Download Project File Items',
+    workspaceKeyUnsupported: true,
+    query: {
+      fileIds: {
+        kind: 'string',
+        describe: 'File identifiers to include, comma-separated. At most 100 entries.',
+      },
+      folderIds: {
+        kind: 'string',
+        describe:
+          'Folder identifiers to include recursively, comma-separated. The resolved selection allows at most 100 files.',
+      },
     },
   },
   downloadRunFile: {
@@ -16802,7 +23271,7 @@ export const V2_OPERATIONS = {
       fileId: 'Identifier of a file the run produced, as reported by the run resource.',
     },
     responseMode: 'binary',
-    summary: 'Download Workflow Run File',
+    summary: 'Download workflow run file',
   },
   duplicateWorkflow: {
     method: 'POST',
@@ -16810,7 +23279,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Duplicate Workflow',
+    summary: 'Duplicate workflow',
     body: {
       name: {
         kind: 'string',
@@ -16828,7 +23297,7 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId'] as const,
     pathParamDocs: { fileId: 'File identifier.' },
     responseMode: 'json',
-    summary: 'Edit File Content',
+    summary: 'Edit file content',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       edit: {
@@ -16840,7 +23309,7 @@ export const V2_OPERATIONS = {
       expectedRevision: {
         kind: 'string',
         describe:
-          'Revision from Get File Metadata or an earlier write; the request is refused with `409` when the content moved on.',
+          'Revision from Get file metadata or an earlier write; the request is refused with `409` when the content moved on.',
       },
     },
   },
@@ -16850,10 +23319,10 @@ export const V2_OPERATIONS = {
     pathParams: ['toolId'] as const,
     pathParamDocs: {
       toolId:
-        'Tool identifier. An unversioned name resolves to the newest version, and the response echoes the resolved id.',
+        'Tool identifier. An exact visible ID is retained; an unversioned name resolves to the newest visible family version. The response echoes the resolved ID.',
     },
     responseMode: 'json',
-    summary: 'Run Tool',
+    summary: 'Run tool',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -16866,16 +23335,18 @@ export const V2_OPERATIONS = {
         kind: 'object',
         default: {},
         describe:
-          'Tool arguments keyed by published parameter IDs. For `user-only` parameters, a whole-value `{{VAR_NAME}}` reference resolves a workspace environment variable. Other values pass through unchanged.',
+          'Arguments keyed by published parameter IDs. Hidden and undeclared fields are rejected. Send connected credentials as top-level `credentialId`, not `input.credential`, `input.credentialId`, or `input.oauthCredential`. Whole-value `{{VAR_NAME}}` references resolve environment variables only for `user-only` parameters; other values pass through unchanged.',
       },
       credentialId: {
         kind: 'string',
         describe:
-          'Credential to authenticate with. Required when the tool declares an OAuth requirement; the workspace credentials list names the candidates.',
+          'Connected credential to authenticate with. Required for tools declaring required OAuth or a required credential-selector parameter. Use List credentials to find candidates; do not send credential aliases inside `input`.',
       },
       timeoutSeconds: {
         kind: 'integer',
-        describe: 'How long to wait for the tool before abandoning the call.',
+        maximum: 300,
+        describe:
+          'Maximum wait time in seconds; defaults to 120 and cannot exceed 300. Timeout does not guarantee that a third-party side effect was cancelled.',
       },
     },
   },
@@ -16885,7 +23356,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Execute Workflow',
+    summary: 'Execute workflow',
     body: {
       input: {
         kind: 'object',
@@ -16894,18 +23365,25 @@ export const V2_OPERATIONS = {
       run: {
         kind: 'unknown',
         describe:
-          'Workflow state and entry point to execute. Omit for the active deployment. Manual execution requires OAuth or personal-key write access and supports synchronous or streamed runs only.',
+          'Workflow state and entry point to execute. Omit for the active deployment; `source: "deployment"` with `version` runs that deployment version. Manual execution requires OAuth or personal-key write access and supports synchronous or streamed runs only; `waitTimeoutSeconds` lets a synchronous one continue in the background.',
       },
       async: {
         kind: 'boolean',
         default: false,
         describe:
-          'Queue the run and return a 202 receipt when true. Requires an OAuth access token or API key, cannot be combined with `stream`, and rejects all streaming and output-shaping options (`selectedOutputs`, `includeThinking`, `includeToolCalls`, `includeFileBase64`, `base64MaxBytes`).',
+          'Queue the run and return a 202 receipt. Requires a full-access API key or an OAuth access token with `api:write`, and a deployed run source. Cannot stream, select outputs, enable thinking/tool events, or include file-inlining options (`includeFileBase64` or `base64MaxBytes`).',
       },
       executionTimeoutSeconds: {
         kind: 'integer',
+        maximum: 604800,
         describe:
-          "Maximum duration of an asynchronous run, in seconds, capped by the plan's execution timeout. Requires `async: true`; otherwise returns `400`.",
+          "Maximum duration of an asynchronous run, in seconds, capped by the plan's execution timeout. Requires `async: true` or `waitTimeoutSeconds`; otherwise returns `400`.",
+      },
+      waitTimeoutSeconds: {
+        kind: 'integer',
+        maximum: 604800,
+        describe:
+          'Wait at most this many seconds for a synchronous run; `0` waits until it settles. A run still going then continues in the background and the response carries its run receipt instead of its result: `202` on a JSON response, or a closing `detached` frame on an `application/x-ndjson` result stream, which keeps its `200`. The receipt is sent only once the run can be read on the runs resource, where it can also be cancelled. The run is admitted under asynchronous limits, and a dropped connection no longer cancels it. Requires a full-access API key or an OAuth access token with `api:write`. Cannot be combined with `async` or `stream`.',
       },
       stream: {
         kind: 'boolean',
@@ -16936,6 +23414,7 @@ export const V2_OPERATIONS = {
       },
       base64MaxBytes: {
         kind: 'integer',
+        maximum: 16777216,
         describe:
           'Maximum total bytes of file content to inline as base64, lowering but never raising the server limit of 16 MiB. Rejected when `async` is true.',
       },
@@ -16944,7 +23423,7 @@ export const V2_OPERATIONS = {
       'x-run-id': {
         kind: 'string',
         describe:
-          'Run ID for API-key or OAuth callers; ignored for anonymous requests. Reuse it after an uncertain response: a claimed ID returns `409` with `RUN_ID_CONFLICT`, without replaying results. Check Get Workflow Run, but `404` can persist while the ID remains claimed and does not establish whether execution started. Do not automatically restart with a fresh or omitted ID; either can start another run.',
+          'Run ID for API-key or OAuth callers; ignored for anonymous requests. Reuse it after an uncertain response: a claimed ID returns `409` with `RUN_ID_CONFLICT`, without replaying results. Check Get workflow run, but `404` can persist while the ID remains claimed and does not establish whether execution started. Do not automatically restart with a fresh or omitted ID; either can start another run.',
       },
       'x-sim-via': {
         kind: 'string',
@@ -16959,7 +23438,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'binary',
-    summary: 'Export Knowledge Base',
+    summary: 'Export knowledge base',
     query: {
       workspaceId: {
         kind: 'string',
@@ -16973,13 +23452,33 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  exportProjectFileSnapshot: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/export',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'binary',
+    summary: 'Export Project File Snapshot',
+    workspaceKeyUnsupported: true,
+    body: {
+      content: {
+        kind: 'string',
+        required: true,
+        describe:
+          'Visible Markdown snapshot to export. This does not replace the stored file or create a version.',
+      },
+    },
+  },
   exportWorkflow: {
     method: 'GET',
     path: '/api/v2/workflows/[workflowId]/export',
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Export Workflow',
+    summary: 'Export workflow',
     query: {
       includeReferences: {
         kind: 'boolean',
@@ -16989,8 +23488,19 @@ export const V2_OPERATIONS = {
       includeWorkspaceBindings: {
         kind: 'boolean',
         describe:
-          'Whether to keep workspace-scoped bindings — table, knowledge base, document, folder, channel, and other resource selectors — in the exported state. Defaults to false, the sharing-safe export in which those ids are cleared because they resolve nowhere else. Send true for a same-workspace round trip so the re-imported workflow can run without re-selecting them. Credentials, passwords, and table sub-block values are cleared either way.',
+          'Keep non-secret table, knowledge base, document, folder, channel, and other workspace bindings for a same-workspace import. Defaults to false, which clears these IDs. Registered credential fields and opaque table/tool values are cleared either way; environment references and ordinary workflow variables remain included.',
       },
+    },
+  },
+  findMissingWorkspaceSourceBlobs: {
+    method: 'POST',
+    path: '/api/v2/workspaces/[workspaceId]/source/blobs/missing',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace to read or apply.' },
+    responseMode: 'json',
+    summary: 'Find missing workspace source blobs',
+    body: {
+      blobs: { kind: 'array', required: true, describe: 'The binary files an apply will need.' },
     },
   },
   forkWorkspace: {
@@ -16999,7 +23509,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Fork Workspace',
+    summary: 'Fork workspace',
     workspaceKeyUnsupported: true,
     body: {
       name: { kind: 'string', describe: 'Display name of the workflow or workspace.' },
@@ -17011,12 +23521,14 @@ export const V2_OPERATIONS = {
       requestId: {
         kind: 'string',
         required: true,
-        describe: 'Stable client request ID for reconciliation and identical retries.',
+        describe:
+          'Stable client request ID. Reuse it with identical inputs after an uncertain response; changed inputs return 409. A new ID can apply another operation.',
       },
       previewFingerprint: {
         kind: 'string',
         required: true,
-        describe: 'Fingerprint of the reviewed preview and its choices.',
+        describe:
+          'Fingerprint returned by a preview with the same choices. A changed plan returns 409; preview again. The example hash is illustrative; use the actual preview value.',
       },
     },
   },
@@ -17026,7 +23538,7 @@ export const V2_OPERATIONS = {
     pathParams: ['auditLogId'] as const,
     pathParamDocs: { auditLogId: 'Audit-log entry identifier.' },
     responseMode: 'json',
-    summary: 'Get Audit Log',
+    summary: 'Get audit log',
     workspaceKeyUnsupported: true,
     query: {
       organizationId: {
@@ -17041,12 +23553,12 @@ export const V2_OPERATIONS = {
     path: '/api/v2/billing/status',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Get Billing Status',
+    summary: 'Get billing status',
     query: {
       workspaceId: {
         kind: 'string',
         describe:
-          'Workspace whose payer should be resolved. A workspace API key is pinned to its own workspace: any other id answers `404 Workspace not found`, which is also what an id that does not exist answers.',
+          'Workspace whose payer to report. A workspace API key is bound to its own workspace; a different or unknown ID returns `404 Workspace not found`. Omit for account billing when using a personal API key or OAuth token.',
       },
     },
   },
@@ -17056,10 +23568,10 @@ export const V2_OPERATIONS = {
     pathParams: ['blockId'] as const,
     pathParamDocs: {
       blockId:
-        'Block type identifier. An unversioned base type resolves to the newest version, and the response echoes the resolved id.',
+        'Block type identifier. An unversioned base type resolves to the newest visible version. The response echoes the resolved ID. A legacy or deprecated block (such as `starter`) is readable by its exact ID, and its description opens with the block that replaces it.',
     },
     responseMode: 'json',
-    summary: 'Get Block',
+    summary: 'Get block',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17075,7 +23587,7 @@ export const V2_OPERATIONS = {
     pathParams: ['customToolId'] as const,
     pathParamDocs: { customToolId: 'Unique custom tool identifier.' },
     responseMode: 'json',
-    summary: 'Get Custom Tool',
+    summary: 'Get custom tool',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17088,9 +23600,12 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/files/[fileId]/metadata',
     pathParams: ['fileId'] as const,
-    pathParamDocs: { fileId: 'File identifier.' },
+    pathParamDocs: {
+      fileId:
+        'File identifier, or the VFS path of a live file: `files/<folder>/<name>`. Pass the id when two files in a folder have names that display alike.',
+    },
     responseMode: 'json',
-    summary: 'Get File Metadata',
+    summary: 'Get file metadata',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       scope: {
@@ -17108,7 +23623,7 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId'] as const,
     pathParamDocs: { fileId: 'File identifier.' },
     responseMode: 'json',
-    summary: 'Get File Share',
+    summary: 'Get file share',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
     },
@@ -17119,7 +23634,7 @@ export const V2_OPERATIONS = {
     pathParams: ['uploadId'] as const,
     pathParamDocs: { uploadId: 'Upload session identifier.' },
     responseMode: 'json',
-    summary: 'Get File Upload',
+    summary: 'Get file upload',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17141,7 +23656,7 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId', 'version'] as const,
     pathParamDocs: { fileId: 'File identifier.', version: 'Version number.' },
     responseMode: 'json',
-    summary: 'Get File Version',
+    summary: 'Get file version',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
     },
@@ -17152,7 +23667,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Get Knowledge Base',
+    summary: 'Get knowledge base',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17171,7 +23686,7 @@ export const V2_OPERATIONS = {
       chunkId: 'Unique chunk identifier.',
     },
     responseMode: 'json',
-    summary: 'Get Chunk',
+    summary: 'Get chunk',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -17190,7 +23705,7 @@ export const V2_OPERATIONS = {
       connectorId: 'Connector selected for the operation.',
     },
     responseMode: 'json',
-    summary: 'Get Knowledge Connector',
+    summary: 'Get knowledge connector',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -17209,12 +23724,30 @@ export const V2_OPERATIONS = {
       documentId: 'Unique knowledge document identifier.',
     },
     responseMode: 'json',
-    summary: 'Get Document',
+    summary: 'Get document',
     query: {
       workspaceId: {
         kind: 'string',
         required: true,
         describe: 'Workspace that owns the knowledge base.',
+      },
+    },
+  },
+  getKnowledgeImport: {
+    method: 'GET',
+    path: '/api/v2/knowledge/imports/[importId]',
+    pathParams: ['importId'] as const,
+    pathParamDocs: { importId: 'Unique knowledge-base import identifier.' },
+    responseMode: 'json',
+    summary: 'Get knowledge base import',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the import.' },
+    },
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        describe:
+          'Signed upload control token returned when the import was created; required to read or cancel the import before its upload completes.',
       },
     },
   },
@@ -17224,7 +23757,7 @@ export const V2_OPERATIONS = {
     pathParams: ['runId'] as const,
     pathParamDocs: { runId: 'Unique workflow run identifier.' },
     responseMode: 'json',
-    summary: 'Get Log',
+    summary: 'Get log',
     query: {
       includeWorkflowState: {
         kind: 'boolean',
@@ -17238,7 +23771,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/logs/stats',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Get Log Statistics',
+    summary: 'Get log statistics',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17283,6 +23816,7 @@ export const V2_OPERATIONS = {
       segmentCount: {
         kind: 'integer',
         default: 72,
+        maximum: 500,
         describe:
           'Number of equal time buckets to divide the window into, from 1 to 500. It is the ceiling on how many buckets a series carries: with `includeEmpty=true` exactly this many are returned, otherwise only the buckets holding at least one run. Buckets are never narrower than one minute, so on a short window the series extends past the end of the window rather than being compressed, and the trailing buckets are empty.',
       },
@@ -17302,7 +23836,7 @@ export const V2_OPERATIONS = {
           'n',
           'disabled',
         ] as const,
-        default: false,
+        default: 'false',
         describe:
           'Whether buckets with no runs are included in every series. Off by default, so each series carries only the buckets that hold at least one run; set it to publish exactly `segmentCount` buckets per series, empty ones included. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.',
       },
@@ -17314,7 +23848,7 @@ export const V2_OPERATIONS = {
     pathParams: ['mcpServerId'] as const,
     pathParamDocs: { mcpServerId: 'Unique MCP server identifier.' },
     responseMode: 'json',
-    summary: 'Get MCP Server',
+    summary: 'Get MCP server',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17328,7 +23862,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/meta',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Get API Capabilities',
+    summary: 'Get API status',
   },
   getNextKnowledgeTagSlot: {
     method: 'GET',
@@ -17336,7 +23870,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Get Next Tag Slot',
+    summary: 'Get next tag slot',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -17359,7 +23893,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'Get Organization',
+    summary: 'Get organization',
     workspaceKeyUnsupported: true,
   },
   getOrganizationAccessRequestSettings: {
@@ -17368,7 +23902,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the access requests.' },
     responseMode: 'json',
-    summary: 'Get Organization Access Request Settings',
+    summary: 'Get organization access request settings',
     workspaceKeyUnsupported: true,
   },
   getOrganizationInvitation: {
@@ -17380,7 +23914,7 @@ export const V2_OPERATIONS = {
       invitationId: 'Invitation identifier.',
     },
     responseMode: 'json',
-    summary: 'Get Organization Invitation',
+    summary: 'Get organization invitation',
     workspaceKeyUnsupported: true,
   },
   getOrganizationMemberUsageLimit: {
@@ -17393,7 +23927,7 @@ export const V2_OPERATIONS = {
         'User ID of an organization member or external collaborator with workspace access in this organization. Use List Organization Members or List Workspace Members to find it.',
     },
     responseMode: 'json',
-    summary: 'Get Organization Member Credit Limit',
+    summary: 'Get organization member credit limit',
     workspaceKeyUnsupported: true,
   },
   getOrganizationUsageBreakdown: {
@@ -17402,7 +23936,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'Get Organization Usage Breakdown',
+    summary: 'Get organization usage breakdown',
     workspaceKeyUnsupported: true,
     query: {
       preset: {
@@ -17438,6 +23972,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum ranked groups to return. Remaining usage is summarized in other. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -17449,7 +23984,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'Get Organization Usage Summary',
+    summary: 'Get organization usage summary',
     workspaceKeyUnsupported: true,
     query: {
       preset: {
@@ -17487,7 +24022,89 @@ export const V2_OPERATIONS = {
       groupId: 'Permission group identifier.',
     },
     responseMode: 'json',
-    summary: 'Get Permission Group',
+    summary: 'Get permission group',
+    workspaceKeyUnsupported: true,
+  },
+  getProjectFileMetadata: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/metadata',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Get Project File Metadata',
+    workspaceKeyUnsupported: true,
+  },
+  getProjectFileShare: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/share',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Get Project File Share',
+    workspaceKeyUnsupported: true,
+  },
+  getProjectFileUpload: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/uploads/[uploadId]',
+    pathParams: ['projectId', 'uploadId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      uploadId: 'Upload session identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Get Project file upload',
+    workspaceKeyUnsupported: true,
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        required: true,
+        describe: 'Signed upload control token returned when the upload session was created.',
+      },
+    },
+  },
+  getProjectFileUploadPartUrls: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/uploads/[uploadId]/parts',
+    pathParams: ['projectId', 'uploadId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      uploadId: 'Upload session identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Get Project file upload part URLs',
+    workspaceKeyUnsupported: true,
+    body: {
+      partNumbers: {
+        kind: 'array',
+        required: true,
+        describe: 'Multipart part numbers for which signed URLs should be created.',
+      },
+    },
+    headers: {
+      'upload-token': {
+        kind: 'string',
+        required: true,
+        describe: 'Signed upload control token returned when the upload session was created.',
+      },
+    },
+  },
+  getProjectFileVersion: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/versions/[version]',
+    pathParams: ['projectId', 'fileId', 'version'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+      version: 'Version number.',
+    },
+    responseMode: 'json',
+    summary: 'Get Project File Version',
     workspaceKeyUnsupported: true,
   },
   getRowEnrichment: {
@@ -17495,12 +24112,13 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/[tableId]/rows/[rowId]/enrichment/[groupId]',
     pathParams: ['tableId', 'rowId', 'groupId'] as const,
     pathParamDocs: {
-      tableId: 'Unique table identifier.',
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
       rowId: 'Unique table row identifier.',
       groupId: 'Workflow or enrichment group to run.',
     },
     responseMode: 'json',
-    summary: 'Get Row Group Run',
+    summary: 'Get row group run',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -17511,17 +24129,40 @@ export const V2_OPERATIONS = {
     pathParams: ['sandboxId'] as const,
     pathParamDocs: { sandboxId: 'Unique sandbox identifier.' },
     responseMode: 'json',
-    summary: 'Get Sandbox',
+    summary: 'Get sandbox',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the sandbox.' },
     },
+  },
+  getSearchSource: {
+    method: 'GET',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]',
+    pathParams: ['organizationId', 'sourceId'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Search source identifier, also used by permission uploads.',
+    },
+    responseMode: 'json',
+    summary: 'Get Search source',
+  },
+  getSearchSourcePermissions: {
+    method: 'GET',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions',
+    pathParams: ['organizationId', 'sourceId'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Identifier of the configured Search source.',
+    },
+    responseMode: 'json',
+    summary: 'Get Search source permission revision',
+    workspaceKeyUnsupported: true,
   },
   getSelector: {
     method: 'POST',
     path: '/api/v2/selectors/get',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Get Selector Option',
+    summary: 'Get selector option',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -17561,6 +24202,12 @@ export const V2_OPERATIONS = {
           'confluence.spacesById',
           'confluence.pages',
           'google.tasks.lists',
+          'gauge.organizations',
+          'gauge.categories',
+          'gauge.topics',
+          'gauge.prompts',
+          'gauge.tags',
+          'gauge.answers',
           'fivetran.groups',
           'fivetran.connections',
           'gmail.labels',
@@ -17568,6 +24215,13 @@ export const V2_OPERATIONS = {
           'google.drive',
           'google.sheets',
           'harmonic.savedSearches',
+          'jama.projects',
+          'jama.itemTypes',
+          'flow.projects',
+          'flow.categories',
+          'flow.branches',
+          'helpscout.mailboxes',
+          'helpscout.assignees',
           'hubspot.lists',
           'hubspot.owners',
           'hubspot.pipelines',
@@ -17627,8 +24281,14 @@ export const V2_OPERATIONS = {
           'planetscale.branches',
           'planetscale.backups',
           'planetscale.deployRequests',
+          'planetscale.savedDatabases',
+          'planetscale.savedBranches',
+          'planetscale.savedBackups',
+          'planetscale.savedDeployRequests',
           'cloudwatch.logGroups',
           'cloudwatch.logStreams',
+          'cloudwatch.savedLogGroups',
+          'cloudwatch.savedLogStreams',
           'imap.mailboxes',
           'mcp.tools',
           'managedAgent.agents',
@@ -17644,7 +24304,7 @@ export const V2_OPERATIONS = {
           'providers.ollamaEmbeddingModels',
           'providers.openrouterEmbeddingModels',
         ] as const,
-        describe: 'Registered selector key for discovering this field’s destination options.',
+        describe: 'Registered selector key from an import or sync preview, such as `gmail.labels`.',
       },
       context: {
         kind: 'object',
@@ -17652,7 +24312,11 @@ export const V2_OPERATIONS = {
         describe:
           'Only the dependencies declared by the selector, such as oauthCredential and channelId. Missing OAuth connections require human authorization.',
       },
-      id: { kind: 'string', required: true, describe: 'Resource identifier.' },
+      id: {
+        kind: 'string',
+        required: true,
+        describe: 'Provider option ID to resolve with the same selector and declared context.',
+      },
     },
   },
   getSkill: {
@@ -17664,10 +24328,42 @@ export const V2_OPERATIONS = {
         'Unique skill identifier. A built-in skill is `builtin-` followed by its name, for example `builtin-research`.',
     },
     responseMode: 'json',
-    summary: 'Get Skill',
+    summary: 'Get skill',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the skill.' },
     },
+  },
+  getSourceCatalog: {
+    method: 'GET',
+    path: '/api/v2/workspaces/[workspaceId]/workflows/source/catalog',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: {
+      workspaceId:
+        'Workspace whose integration allowlist, revealed preview blocks, and deployed custom blocks decide what the catalog contains.',
+    },
+    responseMode: 'json',
+    summary: 'Get source catalog',
+    query: {
+      workflowId: {
+        kind: 'string',
+        describe:
+          'Return the source catalog for this workflow: the workspace catalog plus every block type already placed in it, the ones the caller could not add marked `addable: false`.',
+      },
+    },
+    headers: {
+      'if-none-match': {
+        kind: 'string',
+        describe: 'A catalog `hash` (quoted, as sent in `ETag`) the caller already holds.',
+      },
+    },
+  },
+  getSourceResources: {
+    method: 'GET',
+    path: '/api/v2/workspaces/[workspaceId]/workflows/source/resources',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace whose resources to list.' },
+    responseMode: 'json',
+    summary: 'Get source resources',
   },
   getSsoPolicy: {
     method: 'GET',
@@ -17678,7 +24374,7 @@ export const V2_OPERATIONS = {
         'Organization whose single sign-on settings and verified domains are managed.',
     },
     responseMode: 'json',
-    summary: 'Get SSO Policy',
+    summary: 'Get SSO policy',
     workspaceKeyUnsupported: true,
   },
   getSsoProvider: {
@@ -17691,16 +24387,19 @@ export const V2_OPERATIONS = {
       providerId: 'Identity provider identifier.',
     },
     responseMode: 'json',
-    summary: 'Get SSO Provider',
+    summary: 'Get SSO provider',
     workspaceKeyUnsupported: true,
   },
   getTable: {
     method: 'GET',
     path: '/api/v2/tables/[tableId]',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Get Table',
+    summary: 'Get table',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -17710,11 +24409,12 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/[tableId]/dispatches/[dispatchId]',
     pathParams: ['tableId', 'dispatchId'] as const,
     pathParamDocs: {
-      tableId: 'Unique table identifier.',
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
       dispatchId: 'Unique table run-dispatch identifier.',
     },
     responseMode: 'json',
-    summary: 'Get Run Dispatch',
+    summary: 'Get run dispatch',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17728,11 +24428,12 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/[tableId]/exports/[exportId]',
     pathParams: ['tableId', 'exportId'] as const,
     pathParamDocs: {
-      tableId: 'Unique table identifier.',
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
       exportId: 'Unique table-export identifier.',
     },
     responseMode: 'json',
-    summary: 'Get Table Export',
+    summary: 'Get table export',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17747,7 +24448,7 @@ export const V2_OPERATIONS = {
     pathParams: ['importId'] as const,
     pathParamDocs: { importId: 'Unique table-import identifier.' },
     responseMode: 'json',
-    summary: 'Get Table Import',
+    summary: 'Get table import',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17766,14 +24467,19 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/tables/[tableId]/rows/[rowId]',
     pathParams: ['tableId', 'rowId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.', rowId: 'Unique table row identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+      rowId: 'Unique table row identifier.',
+    },
     responseMode: 'json',
-    summary: 'Get Row',
+    summary: 'Get row',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
       includeRunState: {
         kind: 'boolean',
-        describe: 'Include per-workflow-group run state on the returned row. Off by default.',
+        describe:
+          'Include per-workflow-group run outcomes on the row. Off by default. Run state above 2 MiB returns `413`; omit this option to read the row without run state.',
       },
     },
   },
@@ -17781,9 +24487,13 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/tables/[tableId]/views/[viewId]',
     pathParams: ['tableId', 'viewId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.', viewId: 'Unique saved-view identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+      viewId: 'Unique saved-view identifier.',
+    },
     responseMode: 'json',
-    summary: 'Get View',
+    summary: 'Get view',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -17794,10 +24504,10 @@ export const V2_OPERATIONS = {
     pathParams: ['toolId'] as const,
     pathParamDocs: {
       toolId:
-        'Tool identifier. An unversioned name resolves to the newest version, and the response echoes the resolved id.',
+        'Tool identifier. An exact visible ID is retained; an unversioned name resolves to the newest visible family version. The response echoes the resolved ID.',
     },
     responseMode: 'json',
-    summary: 'Get Tool',
+    summary: 'Get tool',
     query: {
       workspaceId: {
         kind: 'string',
@@ -17813,7 +24523,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Get Workflow',
+    summary: 'Get workflow',
   },
   getWorkflowChatDeployment: {
     method: 'GET',
@@ -17821,7 +24531,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Get Workflow Chat Deployment',
+    summary: 'Get workflow chat deployment',
     workspaceKeyUnsupported: true,
   },
   getWorkflowDeployment: {
@@ -17830,7 +24540,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Get Workflow Deployment',
+    summary: 'Get workflow deployment',
   },
   getWorkflowMcpServer: {
     method: 'GET',
@@ -17838,8 +24548,16 @@ export const V2_OPERATIONS = {
     pathParams: ['serverId'] as const,
     pathParamDocs: { serverId: 'Unique workflow-MCP server identifier.' },
     responseMode: 'json',
-    summary: 'Get Workflow MCP Server',
+    summary: 'Get workflow MCP server',
     workspaceKeyUnsupported: true,
+  },
+  getWorkflowOutline: {
+    method: 'GET',
+    path: '/api/v2/workflows/[workflowId]/outline',
+    pathParams: ['workflowId'] as const,
+    pathParamDocs: { workflowId: 'Unique workflow identifier.' },
+    responseMode: 'json',
+    summary: 'Get workflow outline',
   },
   getWorkflowRun: {
     method: 'GET',
@@ -17850,7 +24568,7 @@ export const V2_OPERATIONS = {
       runId: 'Unique workflow run identifier.',
     },
     responseMode: 'json',
-    summary: 'Get Workflow Run',
+    summary: 'Get workflow run',
     query: {
       includeOutput: {
         kind: 'boolean',
@@ -17869,7 +24587,24 @@ export const V2_OPERATIONS = {
       },
       base64MaxBytes: {
         kind: 'integer',
+        maximum: 16777216,
         describe: 'Per-file inline ceiling, lowering but never raising the server limit of 16 MiB.',
+      },
+    },
+  },
+  getWorkflowSource: {
+    method: 'GET',
+    path: '/api/v2/workflows/[workflowId]/source',
+    pathParams: ['workflowId'] as const,
+    pathParamDocs: { workflowId: 'Unique workflow identifier.' },
+    responseMode: 'json',
+    summary: 'Get workflow source',
+    query: {
+      functionCode: {
+        kind: 'enum',
+        values: ['inline', 'files'] as const,
+        describe:
+          'Where function-block code goes: `files` (default) writes it to `functions/*` files referenced with `codeFile()`; `inline` prints it in tagged templates.',
       },
     },
   },
@@ -17879,7 +24614,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Get Workflow State',
+    summary: 'Get workflow state',
   },
   getWorkflowVersion: {
     method: 'GET',
@@ -17890,7 +24625,7 @@ export const V2_OPERATIONS = {
       version: 'Numeric deployment version.',
     },
     responseMode: 'json',
-    summary: 'Get Workflow Version',
+    summary: 'Get workflow version',
   },
   getWorkspace: {
     method: 'GET',
@@ -17898,7 +24633,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Workspace to retrieve.' },
     responseMode: 'json',
-    summary: 'Get Workspace',
+    summary: 'Get workspace',
   },
   getWorkspaceForkAvailability: {
     method: 'GET',
@@ -17906,7 +24641,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Get Workspace Fork Availability',
+    summary: 'Get workspace fork availability',
     workspaceKeyUnsupported: true,
   },
   getWorkspaceForkLineage: {
@@ -17915,7 +24650,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Get Workspace Fork Lineage',
+    summary: 'Get workspace fork lineage',
     workspaceKeyUnsupported: true,
   },
   getWorkspaceForkMappings: {
@@ -17924,7 +24659,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Get Workspace Fork Mappings',
+    summary: 'Get workspace fork mappings',
     workspaceKeyUnsupported: true,
     query: {
       otherWorkspaceId: {
@@ -17942,6 +24677,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum items to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -17973,7 +24709,7 @@ export const V2_OPERATIONS = {
       operationId: 'Durable operation identifier to use for polling.',
     },
     responseMode: 'json',
-    summary: 'Get Workspace Operation',
+    summary: 'Get workspace operation',
   },
   getWorkspacePermissionConfig: {
     method: 'GET',
@@ -17981,8 +24717,22 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Unique workspace identifier.' },
     responseMode: 'json',
-    summary: 'Get Workspace Permission Config',
+    summary: 'Get workspace permission config',
     workspaceKeyUnsupported: true,
+  },
+  getWorkspaceSource: {
+    method: 'GET',
+    path: '/api/v2/workspaces/[workspaceId]/source',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace to read or apply.' },
+    responseMode: 'json',
+    summary: 'Get workspace source',
+    query: {
+      kinds: {
+        kind: 'string',
+        describe: 'Comma-separated kinds to read; every kind the server supports when omitted.',
+      },
+    },
   },
   grantSkillEditor: {
     method: 'POST',
@@ -17993,7 +24743,7 @@ export const V2_OPERATIONS = {
         'Unique skill identifier. A built-in skill is `builtin-` followed by its name, for example `builtin-research`.',
     },
     responseMode: 'json',
-    summary: 'Grant Skill Editor',
+    summary: 'Grant skill editor',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the skill.' },
@@ -18009,7 +24759,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows/import',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Import Workflow',
+    summary: 'Import workflow',
     body: {
       workspaceId: {
         kind: 'string',
@@ -18030,7 +24780,7 @@ export const V2_OPERATIONS = {
       description: { kind: 'string', describe: 'Override for the imported workflow description.' },
       mappings: {
         kind: 'array',
-        describe: 'Mappings keyed by resource type and source identifier.',
+        describe: 'Mapping entries addressed by resource kind and source identifier.',
       },
       bindings: {
         kind: 'array',
@@ -18039,15 +24789,17 @@ export const V2_OPERATIONS = {
       dependentValues: {
         kind: 'array',
         describe:
-          'Destination-dependent choices keyed by source workflow, block, and field identities.',
+          'Destination-specific values addressed by the source block ID and field key, before imported IDs are regenerated.',
       },
       requestId: {
         kind: 'string',
-        describe: 'Stable client request ID for reconciliation and identical retries.',
+        describe:
+          'Stable client request ID for mapped import. Reuse it with identical inputs after an uncertain response; changed inputs return 409. A new ID can create another workflow.',
       },
       previewFingerprint: {
         kind: 'string',
-        describe: 'Fingerprint of the reviewed preview and its choices.',
+        describe:
+          'Fingerprint returned by an import preview with the same choices. A changed plan returns 409; preview again. Do not invent this value.',
       },
     },
   },
@@ -18056,7 +24808,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/audit-logs',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Audit Logs',
+    summary: 'List audit logs',
     workspaceKeyUnsupported: true,
     query: {
       action: { kind: 'string', describe: 'Filter by exact action name.' },
@@ -18070,12 +24822,12 @@ export const V2_OPERATIONS = {
       startDate: {
         kind: 'string',
         describe:
-          'Only include runs started at or after this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant.',
+          'Include audit entries created at or after this UTC ISO 8601 timestamp, such as `2026-08-06T00:00:00Z`. Dates without a time, timestamps with an offset instead of `Z`, and year `0000` are rejected.',
       },
       endDate: {
         kind: 'string',
         describe:
-          'Only include runs started at or before this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant.',
+          'Include audit entries created at or before this UTC ISO 8601 timestamp, such as `2026-08-06T00:00:00Z`. Dates without a time, timestamps with an offset instead of `Z`, and year `0000` are rejected.',
       },
       includeDeparted: {
         kind: 'boolean',
@@ -18084,6 +24836,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum audit entries to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18105,7 +24858,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/billing/logs',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Billing Logs',
+    summary: 'List billing logs',
     query: {
       source: {
         kind: 'enum',
@@ -18130,7 +24883,7 @@ export const V2_OPERATIONS = {
       },
       period: {
         kind: 'enum',
-        values: ['1d', '7d', '30d', 'all', 'custom'] as const,
+        values: ['1d', '7d', '30d', '90d', 'all', 'custom'] as const,
         default: '30d',
         describe:
           'Relative window, all history, or a custom date range. `startDate` and `endDate` are accepted only with `custom`; every other value computes its own window.',
@@ -18138,16 +24891,17 @@ export const V2_OPERATIONS = {
       startDate: {
         kind: 'string',
         describe:
-          'Only include usage events recorded at or after this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. Requires `period=custom`. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant.',
+          'Include events at or after this UTC ISO 8601 timestamp, for example `2026-08-06T00:00:00Z`. Required with `period=custom`. Date-only values, UTC offsets instead of `Z`, and year `0000` are rejected.',
       },
       endDate: {
         kind: 'string',
         describe:
-          'Only include usage events recorded at or before this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. Requires `period=custom`, and defaults to now when omitted. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant.',
+          'Include events at or before this UTC ISO 8601 timestamp, for example `2026-08-06T00:00:00Z`. Allowed only with `period=custom`; omission defaults to now. Date-only values, UTC offsets instead of `Z`, and year `0000` are rejected.',
       },
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum usage events per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18163,7 +24917,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/blocks',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Blocks',
+    summary: 'List blocks',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18201,7 +24955,7 @@ export const V2_OPERATIONS = {
         values: ['id', 'name', 'category'] as const,
         default: 'id',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -18212,6 +24966,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum blocks to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18227,7 +24982,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/chat-deployments',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Chat Deployments',
+    summary: 'List chat deployments',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18251,6 +25006,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum chat deployments to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18266,13 +25022,13 @@ export const V2_OPERATIONS = {
     path: '/api/v2/connector-types',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Connector Types',
+    summary: 'List connector types',
     query: {
       workspaceId: {
         kind: 'string',
         required: true,
         describe:
-          'Workspace whose integration allowlist, revealed preview blocks, and deployed custom blocks decide what this catalog contains.',
+          'Workspace used to authorize Knowledge Base access to the deployment’s connector-type registry. Workspace integration allowlists and revealed preview blocks do not filter this catalog.',
       },
       search: {
         kind: 'string',
@@ -18288,6 +25044,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 25,
+        maximum: 100,
         describe:
           'Maximum connector types to return per page. Must be a whole number from 1 to 100. Defaults to 25.',
       },
@@ -18304,7 +25061,7 @@ export const V2_OPERATIONS = {
     pathParams: ['credentialId'] as const,
     pathParamDocs: { credentialId: 'Credential whose sharing grants are managed.' },
     responseMode: 'json',
-    summary: 'List Credential Members',
+    summary: 'List credential members',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -18315,6 +25072,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum credential members to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18328,7 +25086,7 @@ export const V2_OPERATIONS = {
         values: ['email', 'name'] as const,
         default: 'email',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -18343,7 +25101,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/credentials/providers',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Credential Providers',
+    summary: 'List credential providers',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18362,7 +25120,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/credentials',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Credentials',
+    summary: 'List credentials',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18397,6 +25155,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum credentials to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18412,7 +25171,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/custom-tools',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Custom Tools',
+    summary: 'List custom tools',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18438,6 +25197,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum custom tools to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18453,7 +25213,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Folders',
+    summary: 'List folders',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18474,7 +25234,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -18509,6 +25269,7 @@ export const V2_OPERATIONS = {
       },
       depth: {
         kind: 'integer',
+        maximum: 64,
         describe: 'Deepest level below parentPath to include when recursive is true.',
       },
     },
@@ -18518,7 +25279,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Files',
+    summary: 'List files',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18565,7 +25326,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'size', 'uploadedAt', 'updatedAt'] as const,
         default: 'uploadedAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -18592,7 +25353,7 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId'] as const,
     pathParamDocs: { fileId: 'File identifier.' },
     responseMode: 'json',
-    summary: 'List File Versions',
+    summary: 'List file versions',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       sortBy: {
@@ -18610,6 +25371,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum versions to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18625,7 +25387,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/knowledge',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Knowledge Bases',
+    summary: 'List knowledge bases',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18637,7 +25399,7 @@ export const V2_OPERATIONS = {
         values: ['active', 'archived'] as const,
         default: 'active',
         describe:
-          'Lifecycle scope: active or archived knowledge bases. Use Restore Knowledge Base to recover archived entries. Folder paths resolve only active folders, so filtering by an archived folder returns no matches.',
+          'Lifecycle scope: active or archived knowledge bases. Use Restore knowledge base to recover archived entries. Folder paths resolve only active folders, so filtering by an archived folder returns no matches.',
       },
       folderPath: {
         kind: 'string',
@@ -18653,7 +25415,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'createdAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -18664,6 +25426,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum knowledge bases to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18683,7 +25446,7 @@ export const V2_OPERATIONS = {
       documentId: 'Unique knowledge document identifier.',
     },
     responseMode: 'json',
-    summary: 'List Chunks',
+    summary: 'List chunks',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -18716,6 +25479,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum chunks to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18735,7 +25499,7 @@ export const V2_OPERATIONS = {
       connectorId: 'Connector selected for the operation.',
     },
     responseMode: 'json',
-    summary: 'List Knowledge Connector Documents',
+    summary: 'List knowledge connector documents',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -18750,6 +25514,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum connector documents to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18766,7 +25531,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'List Knowledge Connectors',
+    summary: 'List knowledge connectors',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -18789,6 +25554,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum connectors to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18805,7 +25571,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'List Documents',
+    summary: 'List documents',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18815,6 +25581,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum documents to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -18841,7 +25608,7 @@ export const V2_OPERATIONS = {
         ] as const,
         default: 'uploadedAt',
         describe:
-          'Field used to sort the result. Sorting by `filename` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `filename`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -18866,7 +25633,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/knowledge/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Folders',
+    summary: 'List folders',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18887,7 +25654,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -18903,7 +25670,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'List Tags',
+    summary: 'List tags',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18918,7 +25685,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'List Tag Usage',
+    summary: 'List tag usage',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -18933,7 +25700,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/logs',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Logs',
+    summary: 'List logs',
     query: {
       workspaceId: {
         kind: 'string',
@@ -18967,21 +25734,25 @@ export const V2_OPERATIONS = {
       },
       minDurationMs: {
         kind: 'integer',
+        maximum: 2147483647,
         describe:
           'Minimum total execution duration in milliseconds. Whole milliseconds from 0 to 2147483647; the stored duration is a 32-bit integer, so a fractional or out-of-range bound is rejected.',
       },
       maxDurationMs: {
         kind: 'integer',
+        maximum: 2147483647,
         describe:
           'Maximum total execution duration in milliseconds. Whole milliseconds from 0 to 2147483647; the stored duration is a 32-bit integer, so a fractional or out-of-range bound is rejected.',
       },
       minCost: {
         kind: 'number',
+        maximum: 1000000,
         describe:
           'Minimum execution cost in USD, from 0 to 1000000. A run is never charged a negative amount, so a negative bound is rejected rather than treated as a filter that matches every run.',
       },
       maxCost: {
         kind: 'number',
+        maximum: 1000000,
         describe:
           'Maximum execution cost in USD, from 0 to 1000000. A run is never charged a negative amount, so a negative bound is rejected rather than treated as a filter that matches every run.',
       },
@@ -19007,7 +25778,7 @@ export const V2_OPERATIONS = {
         kind: 'integer',
         default: 100,
         describe:
-          'Maximum log entries per page. Values outside 1–1000 are truncated and clamped into that range rather than rejected. Defaults to 100.',
+          'Maximum log entries per page. When execution data is returned (`includeTraceSpans` or `includeFinalOutput`), a page holds at most 20 entries, and fewer when their stored traces are large; follow `nextCursor` for the rest. A page whose execution data is withheld by permissions is not capped. Values outside 1–1000 are truncated and clamped into that range rather than rejected. Defaults to 100.',
       },
       cursor: {
         kind: 'string',
@@ -19060,7 +25831,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/mcp-servers',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List MCP Servers',
+    summary: 'List MCP servers',
     query: {
       workspaceId: {
         kind: 'string',
@@ -19076,7 +25847,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'createdAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19087,6 +25858,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum MCP servers to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19103,7 +25875,7 @@ export const V2_OPERATIONS = {
     pathParams: ['mcpServerId'] as const,
     pathParamDocs: { mcpServerId: 'Unique MCP server identifier.' },
     responseMode: 'json',
-    summary: 'List MCP Server Tools',
+    summary: 'List MCP server tools',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -19124,7 +25896,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the access requests.' },
     responseMode: 'json',
-    summary: 'List My Organization Access Requests',
+    summary: 'List my organization access requests',
     workspaceKeyUnsupported: true,
     query: {
       status: {
@@ -19147,6 +25919,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum access requests to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19163,7 +25936,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Workspace in which the acting user requests access.' },
     responseMode: 'json',
-    summary: 'List My Workspace Access Requests',
+    summary: 'List my workspace access requests',
     workspaceKeyUnsupported: true,
     query: {
       status: {
@@ -19186,6 +25959,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum access requests to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19202,7 +25976,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the access requests.' },
     responseMode: 'json',
-    summary: 'List Organization Access Requests',
+    summary: 'List organization access requests',
     workspaceKeyUnsupported: true,
     query: {
       status: {
@@ -19225,6 +25999,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum access requests to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19249,12 +26024,13 @@ export const V2_OPERATIONS = {
         'Organization whose single sign-on settings and verified domains are managed.',
     },
     responseMode: 'json',
-    summary: 'List Organization Domains',
+    summary: 'List organization domains',
     workspaceKeyUnsupported: true,
     query: {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum domain claims to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19283,7 +26059,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'List Organization Invitations',
+    summary: 'List organization invitations',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -19310,6 +26086,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum invitations to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19329,7 +26106,7 @@ export const V2_OPERATIONS = {
       invitationId: 'Invitation identifier.',
     },
     responseMode: 'json',
-    summary: 'List Organization Invitation Workspaces',
+    summary: 'List organization invitation workspaces',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -19341,7 +26118,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'id'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19352,6 +26129,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum workspaces to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19368,7 +26146,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'List Organization Members',
+    summary: 'List organization members',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -19380,7 +26158,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'email', 'joinedAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19391,6 +26169,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum members to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19406,7 +26185,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/organizations',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Organizations',
+    summary: 'List organizations',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -19418,7 +26197,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19429,6 +26208,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum organizations to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19445,7 +26225,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'List Organization Usage Events',
+    summary: 'List organization usage events',
     workspaceKeyUnsupported: true,
     query: {
       preset: {
@@ -19487,6 +26267,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum usage events per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19515,7 +26296,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization identifier.' },
     responseMode: 'json',
-    summary: 'List Organization Workspaces',
+    summary: 'List organization workspaces',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -19527,7 +26308,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'id'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19538,6 +26319,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum workspaces to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19545,6 +26327,48 @@ export const V2_OPERATIONS = {
         kind: 'string',
         describe:
           'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+      },
+    },
+  },
+  listPausedRuns: {
+    method: 'GET',
+    path: '/api/v2/workflows/runs/paused',
+    pathParams: [] as const,
+    responseMode: 'json',
+    summary: 'List paused workflow runs',
+    query: {
+      workspaceId: {
+        kind: 'string',
+        required: true,
+        describe: 'Workspace whose paused runs should be listed.',
+      },
+      includeOutput: {
+        kind: 'boolean',
+        describe: "Include each pause point's reviewer `display` content when true.",
+      },
+      limit: {
+        kind: 'integer',
+        default: 10,
+        maximum: 25,
+        describe:
+          'Maximum runs to return per page. A page also ends early once it holds 100 pause points, so it can return fewer runs while `nextCursor` is set. Must be a whole number from 1 to 25. Defaults to 10.',
+      },
+      cursor: {
+        kind: 'string',
+        describe:
+          'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+      },
+      sortBy: {
+        kind: 'enum',
+        values: ['pausedAt'] as const,
+        default: 'pausedAt',
+        describe: 'Field used to sort the result.',
+      },
+      sortOrder: {
+        kind: 'enum',
+        values: ['asc', 'desc'] as const,
+        default: 'desc',
+        describe: 'Sort direction.',
       },
     },
   },
@@ -19557,7 +26381,7 @@ export const V2_OPERATIONS = {
       groupId: 'Permission group identifier.',
     },
     responseMode: 'json',
-    summary: 'List Permission Group Members',
+    summary: 'List permission group members',
     workspaceKeyUnsupported: true,
     query: {
       sortBy: {
@@ -19575,6 +26399,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum group members to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19591,7 +26416,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the permission groups.' },
     responseMode: 'json',
-    summary: 'List Permission Groups',
+    summary: 'List permission groups',
     workspaceKeyUnsupported: true,
     query: {
       search: {
@@ -19603,7 +26428,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'createdAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19614,8 +26439,134 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum permission groups to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
+      },
+      cursor: {
+        kind: 'string',
+        describe:
+          'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+      },
+    },
+  },
+  listProjectFileFolders: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/folders',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'List Project file folders',
+    workspaceKeyUnsupported: true,
+    query: {
+      scope: {
+        kind: 'enum',
+        values: ['active', 'archived', 'all'] as const,
+        default: 'active',
+        describe: 'Folder lifecycle scope.',
+      },
+    },
+  },
+  listProjectFiles: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'List Project Files',
+    workspaceKeyUnsupported: true,
+    query: {
+      folderPath: {
+        kind: 'string',
+        describe:
+          'Restrict files to this folder, including subfolders when `recursive` is true. Unknown folder paths contribute no matches.',
+      },
+      recursive: {
+        kind: 'enum',
+        values: [
+          'true',
+          '1',
+          'yes',
+          'on',
+          'y',
+          'enabled',
+          'false',
+          '0',
+          'no',
+          'off',
+          'n',
+          'disabled',
+        ] as const,
+        describe:
+          'Include subfolders in the folder filter. Defaults to true when searching and false otherwise. Ignored without a folder filter.',
+      },
+      scope: {
+        kind: 'enum',
+        values: ['active', 'archived'] as const,
+        default: 'active',
+        describe:
+          'Which lifecycle set to list: `active` (default) for live files, `archived` for files a delete soft-deleted. `folderPath` resolves against active folders only, so pairing it with `scope=archived` returns an empty page when the containing folder was archived too.',
+      },
+      search: {
+        kind: 'string',
+        describe: 'Case-insensitive substring match against the file name.',
+      },
+      sortBy: {
+        kind: 'enum',
+        values: ['name', 'size', 'uploadedAt', 'updatedAt'] as const,
+        default: 'uploadedAt',
+        describe:
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
+      },
+      sortOrder: {
+        kind: 'enum',
+        values: ['asc', 'desc'] as const,
+        default: 'asc',
+        describe: 'Sort direction.',
+      },
+      limit: {
+        kind: 'integer',
+        default: 100,
+        maximum: 1000,
+        describe: 'Maximum files per page. Must be a whole number from 1 to 1000. Defaults to 100.',
+      },
+      cursor: {
+        kind: 'string',
+        describe:
+          'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+      },
+    },
+  },
+  listProjectFileVersions: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/versions',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'List Project File Versions',
+    workspaceKeyUnsupported: true,
+    query: {
+      sortBy: {
+        kind: 'enum',
+        values: ['version'] as const,
+        default: 'version',
+        describe: 'Field used to sort the result.',
+      },
+      sortOrder: {
+        kind: 'enum',
+        values: ['asc', 'desc'] as const,
+        default: 'desc',
+        describe: 'Sort direction.',
+      },
+      limit: {
+        kind: 'integer',
+        default: 50,
+        maximum: 100,
+        describe:
+          'Maximum versions to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
       cursor: {
         kind: 'string',
@@ -19629,7 +26580,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/sandboxes',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Sandboxes',
+    summary: 'List sandboxes',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the sandbox.' },
       search: {
@@ -19641,7 +26592,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19652,8 +26603,43 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum sandboxes to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
+      },
+      cursor: {
+        kind: 'string',
+        describe:
+          'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+      },
+    },
+  },
+  listSearchSources: {
+    method: 'GET',
+    path: '/api/v2/organizations/[organizationId]/search/sources',
+    pathParams: ['organizationId'] as const,
+    pathParamDocs: { organizationId: 'Organization identifier.' },
+    responseMode: 'json',
+    summary: 'List Search sources',
+    query: {
+      sortBy: {
+        kind: 'enum',
+        values: ['connectorType', 'createdAt', 'updatedAt'] as const,
+        default: 'createdAt',
+        describe: 'Field used to sort the result.',
+      },
+      sortOrder: {
+        kind: 'enum',
+        values: ['asc', 'desc'] as const,
+        default: 'desc',
+        describe: 'Sort direction.',
+      },
+      limit: {
+        kind: 'integer',
+        default: 50,
+        maximum: 100,
+        describe:
+          'Maximum connectors to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
       cursor: {
         kind: 'string',
@@ -19667,7 +26653,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/secrets',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Secrets',
+    summary: 'List secrets',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -19689,7 +26675,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19700,6 +26686,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum secrets to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19715,7 +26702,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/selectors/list',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Selector Options',
+    summary: 'List selector options',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -19755,6 +26742,12 @@ export const V2_OPERATIONS = {
           'confluence.spacesById',
           'confluence.pages',
           'google.tasks.lists',
+          'gauge.organizations',
+          'gauge.categories',
+          'gauge.topics',
+          'gauge.prompts',
+          'gauge.tags',
+          'gauge.answers',
           'fivetran.groups',
           'fivetran.connections',
           'gmail.labels',
@@ -19762,6 +26755,13 @@ export const V2_OPERATIONS = {
           'google.drive',
           'google.sheets',
           'harmonic.savedSearches',
+          'jama.projects',
+          'jama.itemTypes',
+          'flow.projects',
+          'flow.categories',
+          'flow.branches',
+          'helpscout.mailboxes',
+          'helpscout.assignees',
           'hubspot.lists',
           'hubspot.owners',
           'hubspot.pipelines',
@@ -19821,8 +26821,14 @@ export const V2_OPERATIONS = {
           'planetscale.branches',
           'planetscale.backups',
           'planetscale.deployRequests',
+          'planetscale.savedDatabases',
+          'planetscale.savedBranches',
+          'planetscale.savedBackups',
+          'planetscale.savedDeployRequests',
           'cloudwatch.logGroups',
           'cloudwatch.logStreams',
+          'cloudwatch.savedLogGroups',
+          'cloudwatch.savedLogStreams',
           'imap.mailboxes',
           'mcp.tools',
           'managedAgent.agents',
@@ -19838,7 +26844,7 @@ export const V2_OPERATIONS = {
           'providers.ollamaEmbeddingModels',
           'providers.openrouterEmbeddingModels',
         ] as const,
-        describe: 'Registered selector key for discovering this field’s destination options.',
+        describe: 'Registered selector key from an import or sync preview, such as `gmail.labels`.',
       },
       context: {
         kind: 'object',
@@ -19849,12 +26855,14 @@ export const V2_OPERATIONS = {
       search: { kind: 'string', describe: 'Provider option search text.' },
       cursor: {
         kind: 'string',
-        describe: 'Opaque continuation cursor returned by the preceding page.',
+        describe:
+          'Cursor returned by the preceding page. Keep `workspaceId`, `selectorKey`, `context`, and `search` unchanged; only `limit` may change. Restart without a cursor after a changed-page 409.',
       },
       limit: {
         kind: 'integer',
         default: 50,
-        describe: 'Maximum number of items to return on one page.',
+        maximum: 100,
+        describe: 'Maximum options per page, from 1 to 100. Defaults to 50.',
       },
     },
   },
@@ -19867,7 +26875,7 @@ export const V2_OPERATIONS = {
         'Unique skill identifier. A built-in skill is `builtin-` followed by its name, for example `builtin-research`.',
     },
     responseMode: 'json',
-    summary: 'List Skill Editors',
+    summary: 'List skill editors',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the skill.' },
       sortBy: {
@@ -19875,7 +26883,7 @@ export const V2_OPERATIONS = {
         values: ['email', 'name'] as const,
         default: 'email',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19886,6 +26894,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum skill editors to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19901,7 +26910,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/skills',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Skills',
+    summary: 'List skills',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the skill.' },
       search: {
@@ -19913,7 +26922,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'createdAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -19924,6 +26933,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum skills to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19943,12 +26953,13 @@ export const V2_OPERATIONS = {
         'Organization whose single sign-on settings and verified domains are managed.',
     },
     responseMode: 'json',
-    summary: 'List SSO Providers',
+    summary: 'List SSO providers',
     workspaceKeyUnsupported: true,
     query: {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum identity providers to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -19975,9 +26986,12 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/tables/[tableId]/dispatches',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'List Run Dispatches',
+    summary: 'List run dispatches',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -19987,7 +27001,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Folders',
+    summary: 'List folders',
     query: {
       workspaceId: {
         kind: 'string',
@@ -20008,7 +27022,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -20022,26 +27036,30 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/tables/[tableId]/rows',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'List Rows',
+    summary: 'List rows',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
       limit: {
         kind: 'integer',
         default: 100,
+        maximum: 1000,
         describe:
           'Maximum rows to return per page. Must be a whole number from 1 to 1000. Defaults to 100.',
       },
       cursor: {
         kind: 'string',
         describe:
-          'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+          'Opaque cursor from the previous page. Send it back with the same sort, filters and table reference (its id or its name, as the first page used); only `limit` may change. Change anything else and pagination must restart without a cursor.',
       },
       includeRunState: {
         kind: 'boolean',
         describe:
-          'Include per-workflow-group run state on every returned row. Off by default: run state is a separate sidecar read and its `blockErrors` are unbounded, so a full page carries it only when asked. Caps `limit` at 200.',
+          'Include per-workflow-group run outcomes on every row. Off by default. Caps `limit` at 200. Run state above 2 MiB returns `413`; request fewer rows or omit run state.',
       },
     },
   },
@@ -20050,7 +27068,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Tables',
+    summary: 'List tables',
     query: {
       workspaceId: {
         kind: 'string',
@@ -20078,7 +27096,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'createdAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -20103,9 +27121,12 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/tables/[tableId]/views',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'List Views',
+    summary: 'List views',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -20115,7 +27136,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tools',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Tools',
+    summary: 'List tools',
     query: {
       workspaceId: {
         kind: 'string',
@@ -20141,7 +27162,7 @@ export const V2_OPERATIONS = {
         values: ['id', 'name'] as const,
         default: 'id',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -20152,6 +27173,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum tools to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20167,7 +27189,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Workflow Folders',
+    summary: 'List workflow folders',
     query: {
       workspaceId: {
         kind: 'string',
@@ -20188,7 +27210,7 @@ export const V2_OPERATIONS = {
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'name',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -20202,9 +27224,12 @@ export const V2_OPERATIONS = {
     method: 'GET',
     path: '/api/v2/tables/[tableId]/groups',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'List Workflow Groups',
+    summary: 'List workflow groups',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
     },
@@ -20214,20 +27239,20 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflow-mcp-servers',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Workflow MCP Servers',
+    summary: 'List workflow MCP servers',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
         kind: 'string',
         required: true,
-        describe: 'Workspace whose published MCP servers to list.',
+        describe: 'Workspace whose workflow MCP servers to list.',
       },
       sortBy: {
         kind: 'enum',
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'createdAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -20238,6 +27263,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum workflow-MCP servers to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20254,7 +27280,7 @@ export const V2_OPERATIONS = {
     pathParams: ['serverId'] as const,
     pathParamDocs: { serverId: 'Unique workflow-MCP server identifier.' },
     responseMode: 'json',
-    summary: 'List Workflow MCP Tools',
+    summary: 'List workflow MCP tools',
     workspaceKeyUnsupported: true,
   },
   listWorkflowRuns: {
@@ -20263,7 +27289,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'List Workflow Runs',
+    summary: 'List workflow runs',
     query: {
       status: {
         kind: 'enum',
@@ -20284,6 +27310,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum workflow runs to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20306,7 +27333,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Workflows',
+    summary: 'List workflows',
     query: {
       workspaceId: {
         kind: 'string',
@@ -20332,6 +27359,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum workflows to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20349,7 +27377,7 @@ export const V2_OPERATIONS = {
         values: ['position', 'name', 'createdAt', 'updatedAt', 'runCount'] as const,
         default: 'position',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -20359,17 +27387,26 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  listWorkflowTriggers: {
+    method: 'GET',
+    path: '/api/v2/workflows/[workflowId]/triggers',
+    pathParams: ['workflowId'] as const,
+    pathParamDocs: { workflowId: 'Unique workflow identifier.' },
+    responseMode: 'json',
+    summary: 'List workflow triggers',
+  },
   listWorkflowVersions: {
     method: 'GET',
     path: '/api/v2/workflows/[workflowId]/versions',
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'List Workflow Versions',
+    summary: 'List workflow versions',
     query: {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum deployment versions to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20386,12 +27423,13 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'List Workspace Fork Children',
+    summary: 'List workspace fork children',
     workspaceKeyUnsupported: true,
     query: {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum items to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20420,12 +27458,13 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'List Workspace Fork Resources',
+    summary: 'List workspace fork resources',
     workspaceKeyUnsupported: true,
     query: {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum items to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20446,7 +27485,7 @@ export const V2_OPERATIONS = {
           'mcpServers',
           'workflowMcpServers',
         ] as const,
-        describe: 'Resource or operation kind.',
+        describe: 'Kind of source resource to list for copy selection.',
       },
       sortBy: {
         kind: 'enum',
@@ -20468,11 +27507,12 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Workspace to retrieve.' },
     responseMode: 'json',
-    summary: 'List Workspace Members',
+    summary: 'List workspace members',
     query: {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum members to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20489,11 +27529,12 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'List Workspace Operations',
+    summary: 'List workspace operations',
     query: {
       limit: {
         kind: 'integer',
         default: 50,
+        maximum: 100,
         describe:
           'Maximum items to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
@@ -20504,7 +27545,8 @@ export const V2_OPERATIONS = {
       },
       requestId: {
         kind: 'string',
-        describe: 'Stable client request ID for reconciliation and identical retries.',
+        describe:
+          'Find an uncertain mutation by the original client request ID; keep the same filter while paging.',
       },
     },
   },
@@ -20513,14 +27555,14 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workspaces',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'List Workspaces',
+    summary: 'List workspaces',
     query: {
       sortBy: {
         kind: 'enum',
         values: ['name', 'createdAt', 'updatedAt'] as const,
         default: 'createdAt',
         describe:
-          'Field used to sort the result. Sorting by `name` is case-sensitive and follows the storage collation, so do not rely on a case-insensitive order.',
+          'Field used to sort the result. Do not rely on case-insensitive ordering when sorting by `name`.',
       },
       sortOrder: {
         kind: 'enum',
@@ -20531,6 +27573,7 @@ export const V2_OPERATIONS = {
       limit: {
         kind: 'integer',
         default: 25,
+        maximum: 100,
         describe:
           'Maximum workspaces to return per page. Must be a whole number from 1 to 100. Defaults to 25.',
       },
@@ -20541,12 +27584,51 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  listWorkspaceSchedules: {
+    method: 'GET',
+    path: '/api/v2/schedules',
+    pathParams: [] as const,
+    responseMode: 'json',
+    summary: 'List workspace schedules',
+    query: {
+      workspaceId: {
+        kind: 'string',
+        required: true,
+        describe: 'Workspace whose schedules should be listed.',
+      },
+      limit: {
+        kind: 'integer',
+        default: 50,
+        maximum: 100,
+        describe:
+          'Maximum schedules to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
+      },
+      cursor: {
+        kind: 'string',
+        describe:
+          'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+      },
+      sortBy: {
+        kind: 'enum',
+        values: ['createdAt'] as const,
+        default: 'createdAt',
+        describe:
+          "Field used to sort the result. `createdAt` is when the schedule was created for the deployment version that runs it: each deploy creates new schedule rows, so a redeployed workflow's schedules move to the newest end.",
+      },
+      sortOrder: {
+        kind: 'enum',
+        values: ['asc', 'desc'] as const,
+        default: 'desc',
+        describe: 'Sort direction.',
+      },
+    },
+  },
   moveFileItems: {
     method: 'POST',
     path: '/api/v2/files/move',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Move Files',
+    summary: 'Move files',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the files.' },
       fileIds: { kind: 'array', required: true, describe: 'File identifiers to update.' },
@@ -20556,12 +27638,34 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  moveProjectFileItems: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/move',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'Move Project File Items',
+    workspaceKeyUnsupported: true,
+    body: {
+      fileIds: { kind: 'array', default: [], describe: 'Identifiers of the files to move.' },
+      folderIds: {
+        kind: 'array',
+        default: [],
+        describe: 'Identifiers of folders to move with their contents.',
+      },
+      targetFolderPath: {
+        kind: 'string',
+        describe:
+          'Existing destination folder path within the Project. Omit to move items to the Project root.',
+      },
+    },
+  },
   moveTables: {
     method: 'POST',
     path: '/api/v2/tables/move',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Move Tables and Folders',
+    summary: 'Move tables and folders',
     body: {
       workspaceId: {
         kind: 'string',
@@ -20581,7 +27685,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows/move',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Move Workflows',
+    summary: 'Move workflows',
     body: {
       workspaceId: {
         kind: 'string',
@@ -20600,6 +27704,93 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  planWorkflowSource: {
+    method: 'POST',
+    path: '/api/v2/workflows/[workflowId]/source/plan',
+    pathParams: ['workflowId'] as const,
+    pathParamDocs: { workflowId: 'Unique workflow identifier.' },
+    responseMode: 'json',
+    summary: 'Plan workflow source',
+    workspaceKeyUnsupported: true,
+    query: {
+      allowDelete: {
+        kind: 'boolean',
+        describe:
+          'Plan the deletes of blocks and variables the source no longer declares as an apply with `allowDelete` would, listing them in the diff, instead of reporting `E_APPLY_BLOCK_DELETE` or `E_APPLY_VARIABLE_DELETE`.',
+      },
+    },
+    body: {
+      files: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Relative path → file text: `workflow.ts` plus every function-code file it references (for example `functions/score.js`). At most 2001 files and 4000000 bytes together, for a workflow of at most 2000 blocks.',
+      },
+      lock: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Identity sidecar (`.sim/lock.json`): binds the keys in the source to stored ids.',
+      },
+      base: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Where and when the source was read (`.sim/base.json`). A draft that no longer matches `base.fingerprint` is reported as `E_APPLY_STALE` in `diagnostics`.',
+      },
+    },
+  },
+  planWorkspaceSource: {
+    method: 'POST',
+    path: '/api/v2/workspaces/[workspaceId]/source/plan',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace to read or apply.' },
+    responseMode: 'json',
+    summary: 'Plan workspace source',
+    body: {
+      files: {
+        kind: 'object',
+        required: true,
+        describe:
+          'Directory path → text for every managed kind: declarations (`tables/leads.ts`) and workflow folders (`workflows/ingest/workflow.ts`, `functions/*`, `.sim/lock.json`, `.sim/base.json`). A workflow folder sent with only its `.sim/base.json` is unchanged.',
+      },
+      blobs: {
+        kind: 'array',
+        describe:
+          'Binary files by path, with the SHA-256 and size of their bytes. Their bytes must be staged first: `sim workspaces source apply` stages them, or upload them to `POST /api/v2/workspaces/{workspaceId}/source/blobs` (not available over MCP). An apply with any missing is refused with `E_BLOB_MISSING` and writes nothing.',
+      },
+      base: {
+        kind: 'object',
+        describe:
+          '`.sim/base.json`: per resource, the id and fingerprint the directory was read at. Apply compares it with the server to tell a local edit from a server change.',
+      },
+      kinds: {
+        kind: 'array',
+        required: true,
+        describe:
+          'The kind folders the directory holds, empty ones included. A kind is managed only when listed here or when a file of it is sent.',
+      },
+      options: { kind: 'object', describe: 'How far the apply may go.' },
+    },
+  },
+  prepareSearchSources: {
+    method: 'POST',
+    path: '/api/v2/organizations/[organizationId]/search/sources/prepare',
+    pathParams: ['organizationId'] as const,
+    pathParamDocs: { organizationId: 'Organization identifier.' },
+    responseMode: 'json',
+    summary: 'Prepare Search sources',
+    body: {
+      connectorType: { kind: 'string', required: true, describe: 'Registered connector type.' },
+      accessMode: {
+        kind: 'enum',
+        values: ['admin', 'members'] as const,
+        default: 'admin',
+        describe:
+          'Source-managed permissions (admin), or individually connected member accounts (members).',
+      },
+    },
+  },
   previewOrganizationAccessRequest: {
     method: 'GET',
     path: '/api/v2/organizations/[organizationId]/access-requests/[requestId]/preview',
@@ -20609,7 +27800,7 @@ export const V2_OPERATIONS = {
       requestId: 'Access request identifier.',
     },
     responseMode: 'json',
-    summary: 'Preview Organization Access Request',
+    summary: 'Preview organization access request',
     workspaceKeyUnsupported: true,
   },
   previewWorkflowImport: {
@@ -20617,7 +27808,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows/import/preview',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Preview Workflow Import',
+    summary: 'Preview workflow import',
     body: {
       workspaceId: {
         kind: 'string',
@@ -20638,7 +27829,7 @@ export const V2_OPERATIONS = {
       description: { kind: 'string', describe: 'Override for the imported workflow description.' },
       mappings: {
         kind: 'array',
-        describe: 'Mappings keyed by resource type and source identifier.',
+        describe: 'Mapping entries addressed by resource kind and source identifier.',
       },
       bindings: {
         kind: 'array',
@@ -20647,7 +27838,7 @@ export const V2_OPERATIONS = {
       dependentValues: {
         kind: 'array',
         describe:
-          'Destination-dependent choices keyed by source workflow, block, and field identities.',
+          'Destination-specific values addressed by the source block ID and field key, before imported IDs are regenerated.',
       },
     },
   },
@@ -20657,7 +27848,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Preview Workspace Fork',
+    summary: 'Preview workspace fork',
     workspaceKeyUnsupported: true,
     body: {
       name: { kind: 'string', describe: 'Display name of the workflow or workspace.' },
@@ -20674,7 +27865,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Preview Workspace Pull',
+    summary: 'Preview workspace pull',
     workspaceKeyUnsupported: true,
     body: {
       otherWorkspaceId: {
@@ -20684,12 +27875,13 @@ export const V2_OPERATIONS = {
       },
       mappings: {
         kind: 'array',
-        describe: 'Mappings keyed by resource type and source identifier.',
+        describe:
+          'Proposed mapping entries addressed by resource type and `sourceId`. Preview does not save them; apply commits them with the sync.',
       },
       dependentValues: {
         kind: 'array',
         describe:
-          'Destination-dependent choices keyed by source workflow, block, and field identities.',
+          'Destination-specific choices addressed by source workflow ID, source block ID, and field key. Omission keeps saved overrides; an explicit empty array clears them.',
       },
       copyResources: {
         kind: 'object',
@@ -20713,7 +27905,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Preview Workspace Push',
+    summary: 'Preview workspace push',
     workspaceKeyUnsupported: true,
     body: {
       otherWorkspaceId: {
@@ -20723,12 +27915,13 @@ export const V2_OPERATIONS = {
       },
       mappings: {
         kind: 'array',
-        describe: 'Mappings keyed by resource type and source identifier.',
+        describe:
+          'Proposed mapping entries addressed by resource type and `sourceId`. Preview does not save them; apply commits them with the sync.',
       },
       dependentValues: {
         kind: 'array',
         describe:
-          'Destination-dependent choices keyed by source workflow, block, and field identities.',
+          'Destination-specific choices addressed by source workflow ID, source block ID, and field key. Omission keeps saved overrides; an explicit empty array clears them.',
       },
       copyResources: {
         kind: 'object',
@@ -20752,7 +27945,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Pull Workspace',
+    summary: 'Pull workspace',
     workspaceKeyUnsupported: true,
     body: {
       otherWorkspaceId: {
@@ -20762,12 +27955,13 @@ export const V2_OPERATIONS = {
       },
       mappings: {
         kind: 'array',
-        describe: 'Mappings keyed by resource type and source identifier.',
+        describe:
+          'Proposed mapping entries addressed by resource type and `sourceId`. Preview does not save them; apply commits them with the sync.',
       },
       dependentValues: {
         kind: 'array',
         describe:
-          'Destination-dependent choices keyed by source workflow, block, and field identities.',
+          'Destination-specific choices addressed by source workflow ID, source block ID, and field key. Omission keeps saved overrides; an explicit empty array clears them.',
       },
       copyResources: {
         kind: 'object',
@@ -20786,17 +27980,20 @@ export const V2_OPERATIONS = {
       requestId: {
         kind: 'string',
         required: true,
-        describe: 'Stable client request ID for reconciliation and identical retries.',
+        describe:
+          'Stable client request ID. Reuse it with identical inputs after an uncertain response; changed inputs return 409. A new ID can apply another operation.',
       },
       previewFingerprint: {
         kind: 'string',
         required: true,
-        describe: 'Fingerprint of the reviewed preview and its choices.',
+        describe:
+          'Fingerprint returned by a preview with the same choices. A changed plan returns 409; preview again. The example hash is illustrative; use the actual preview value.',
       },
       confirm: {
         kind: 'boolean',
         required: true,
-        describe: 'Explicit acknowledgement that sync replaces target workflows.',
+        describe:
+          'Confirm replacement of mapped target drafts and archival of mapped targets whose sources were deleted or archived.',
       },
     },
   },
@@ -20806,7 +28003,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Push Workspace',
+    summary: 'Push workspace',
     workspaceKeyUnsupported: true,
     body: {
       otherWorkspaceId: {
@@ -20816,12 +28013,13 @@ export const V2_OPERATIONS = {
       },
       mappings: {
         kind: 'array',
-        describe: 'Mappings keyed by resource type and source identifier.',
+        describe:
+          'Proposed mapping entries addressed by resource type and `sourceId`. Preview does not save them; apply commits them with the sync.',
       },
       dependentValues: {
         kind: 'array',
         describe:
-          'Destination-dependent choices keyed by source workflow, block, and field identities.',
+          'Destination-specific choices addressed by source workflow ID, source block ID, and field key. Omission keeps saved overrides; an explicit empty array clears them.',
       },
       copyResources: {
         kind: 'object',
@@ -20840,17 +28038,47 @@ export const V2_OPERATIONS = {
       requestId: {
         kind: 'string',
         required: true,
-        describe: 'Stable client request ID for reconciliation and identical retries.',
+        describe:
+          'Stable client request ID. Reuse it with identical inputs after an uncertain response; changed inputs return 409. A new ID can apply another operation.',
       },
       previewFingerprint: {
         kind: 'string',
         required: true,
-        describe: 'Fingerprint of the reviewed preview and its choices.',
+        describe:
+          'Fingerprint returned by a preview with the same choices. A changed plan returns 409; preview again. The example hash is illustrative; use the actual preview value.',
       },
       confirm: {
         kind: 'boolean',
         required: true,
-        describe: 'Explicit acknowledgement that sync replaces target workflows.',
+        describe:
+          'Confirm replacement of mapped target drafts and archival of mapped targets whose sources were deleted or archived.',
+      },
+    },
+  },
+  putSourcePermissionImportPart: {
+    method: 'PUT',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions/imports/[importId]/parts/[partNumber]',
+    pathParams: ['organizationId', 'sourceId', 'importId', 'partNumber'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Search source identifier.',
+      importId: 'Permission import identifier.',
+      partNumber: 'Zero-based part number across both files; user mapping comes first.',
+    },
+    responseMode: 'json',
+    summary: 'Upload source permission import part',
+    body: {
+      field: {
+        kind: 'enum',
+        required: true,
+        values: ['userMapping', 'projectPermissions'] as const,
+        describe: 'CSV file this part belongs to.',
+      },
+      content: {
+        kind: 'string',
+        required: true,
+        describe:
+          'Complete CSV records, at most 5,000 rows and 1 MiB of UTF-8; an optional header may appear in each part.',
       },
     },
   },
@@ -20858,9 +28086,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/query',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Query Rows',
+    summary: 'Query rows',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       predicate: {
@@ -20871,14 +28102,20 @@ export const V2_OPERATIONS = {
       sort: { kind: 'array', describe: 'Ordered table-row sort specification.' },
       limit: {
         kind: 'integer',
-        describe: 'Maximum rows to return; zero requests an unbounded result.',
+        maximum: 1000,
+        describe:
+          'Maximum rows per page. `0` requests all matches, subject to a 5 MiB row-data ceiling; larger results return `400` with `TABLE_QUERY_RESULT_TOO_LARGE`. Use paged queries or an export for larger results.',
       },
-      cursor: { kind: 'string', describe: 'Opaque cursor returned by the previous query page.' },
+      cursor: {
+        kind: 'string',
+        describe:
+          'Opaque cursor returned by the previous query page. Send it back under the same table reference (its id or its name, as the first page used).',
+      },
       includeRunState: {
         kind: 'boolean',
         default: false,
         describe:
-          'Include per-workflow-group run state on every returned row. Off by default: run state is a separate sidecar read and its `blockErrors` are unbounded, so a full page carries it only when asked. Incompatible with `limit: 0`, and caps `limit` at 200.',
+          'Include per-workflow-group run outcomes on every row. Off by default. Incompatible with `limit: 0`; caps `limit` at 200. Run state above 2 MiB returns `413`; request fewer rows or omit run state.',
       },
     },
   },
@@ -20886,9 +28123,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/query/count',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Count Rows',
+    summary: 'Count rows',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       predicate: {
@@ -20907,21 +28147,24 @@ export const V2_OPERATIONS = {
         'File identifier, or the file’s VFS path: `files/<folder>/<name>`, or `uploads/<name>` for a Chat upload.',
     },
     responseMode: 'json',
-    summary: 'Read File Text',
+    summary: 'Read file text',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       maxBytes: {
         kind: 'integer',
+        maximum: 26214400,
         describe:
           'Optional ceiling on the source bytes fed to the parser, lowering but never raising the server limit.',
       },
       offset: {
         kind: 'integer',
+        maximum: 9007199254740991,
         describe:
           'First line to return, 1-based; 0 also starts at the first line. Absent starts at the first line.',
       },
       limit: {
         kind: 'integer',
+        maximum: 9007199254740991,
         describe: 'How many lines to return from `offset`. Absent reads to the end.',
       },
     },
@@ -20932,31 +28175,59 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId', 'version'] as const,
     pathParamDocs: { fileId: 'File identifier.', version: 'Version number.' },
     responseMode: 'json',
-    summary: 'Read File Version Text',
+    summary: 'Read file version text',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       maxBytes: {
         kind: 'integer',
+        maximum: 26214400,
         describe:
           'Optional ceiling on the source bytes fed to the parser, lowering but never raising the server limit.',
       },
       offset: {
         kind: 'integer',
+        maximum: 9007199254740991,
         describe:
           'First line to return, 1-based; 0 also starts at the first line. Absent starts at the first line.',
       },
       limit: {
         kind: 'integer',
+        maximum: 9007199254740991,
         describe: 'How many lines to return from `offset`. Absent reads to the end.',
       },
     },
+  },
+  readProjectFileContent: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/content',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'binary',
+    summary: 'Read Project File Source',
+    workspaceKeyUnsupported: true,
+  },
+  readProjectFileVersionContent: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/versions/[version]/content',
+    pathParams: ['projectId', 'fileId', 'version'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+      version: 'Version number.',
+    },
+    responseMode: 'binary',
+    summary: 'Read Project File Version Content',
+    workspaceKeyUnsupported: true,
   },
   relocateFileFolder: {
     method: 'PATCH',
     path: '/api/v2/files/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Rename or Move Folder',
+    summary: 'Rename or move folder',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Current folder path.' },
@@ -20973,7 +28244,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/knowledge/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Rename or Move Folder',
+    summary: 'Rename or move folder',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Current folder path.' },
@@ -20990,7 +28261,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Rename or Move Folder',
+    summary: 'Rename or move folder',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Current folder path.' },
@@ -21007,7 +28278,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/workflows/folders',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Rename or Move Workflow Folder',
+    summary: 'Rename or move workflow folder',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace containing the folder.' },
       path: { kind: 'string', required: true, describe: 'Current folder path.' },
@@ -21028,7 +28299,7 @@ export const V2_OPERATIONS = {
       userId: 'User whose explicit grant will be revoked.',
     },
     responseMode: 'json',
-    summary: 'Remove Credential Member',
+    summary: 'Remove credential member',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -21048,7 +28319,7 @@ export const V2_OPERATIONS = {
       domainId: 'Domain claim owned by this organization.',
     },
     responseMode: 'json',
-    summary: 'Remove Organization Domain',
+    summary: 'Remove organization domain',
     workspaceKeyUnsupported: true,
   },
   removeOrganizationMember: {
@@ -21060,7 +28331,7 @@ export const V2_OPERATIONS = {
       userId: 'User identifier of the organization member.',
     },
     responseMode: 'json',
-    summary: 'Remove Organization Member',
+    summary: 'Remove organization member',
     workspaceKeyUnsupported: true,
   },
   removePermissionGroupMember: {
@@ -21073,19 +28344,74 @@ export const V2_OPERATIONS = {
       userId: 'User identifier of the member to remove.',
     },
     responseMode: 'json',
-    summary: 'Remove Permission Group Member',
+    summary: 'Remove permission group member',
+    workspaceKeyUnsupported: true,
+  },
+  removeWorkspaceMember: {
+    method: 'DELETE',
+    path: '/api/v2/workspaces/[workspaceId]/members/[userId]',
+    pathParams: ['workspaceId', 'userId'] as const,
+    pathParamDocs: {
+      workspaceId: 'Workspace the member belongs to.',
+      userId: 'User identifier of the workspace member, as returned by List workspace members.',
+    },
+    responseMode: 'json',
+    summary: 'Remove workspace member',
     workspaceKeyUnsupported: true,
   },
   renameFile: {
     method: 'PATCH',
     path: '/api/v2/files/[fileId]',
     pathParams: ['fileId'] as const,
-    pathParamDocs: { fileId: 'File identifier.' },
+    pathParamDocs: {
+      fileId:
+        'File identifier, or the VFS path of a live file: `files/<folder>/<name>`. Pass the id when two files in a folder have names that display alike.',
+    },
     responseMode: 'json',
-    summary: 'Rename File',
+    summary: 'Rename file',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       name: { kind: 'string', required: true, describe: 'New file name, including its extension.' },
+    },
+  },
+  renameProjectFile: {
+    method: 'PATCH',
+    path: '/api/v2/projects/[projectId]/files/[fileId]',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Rename Project File',
+    workspaceKeyUnsupported: true,
+    body: {
+      name: { kind: 'string', required: true, describe: 'New file name, including its extension.' },
+    },
+  },
+  replaceSearchSourcePermissions: {
+    method: 'PUT',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]/permissions',
+    pathParams: ['organizationId', 'sourceId'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Identifier of the configured Search source.',
+    },
+    responseMode: 'json',
+    summary: 'Replace Search source permissions',
+    workspaceKeyUnsupported: true,
+    body: {
+      expectedRevision: {
+        kind: 'integer',
+        required: true,
+        maximum: 9007199254740991,
+        describe: 'Permission revision read before exporting the grants.',
+      },
+      permissions: {
+        kind: 'object',
+        required: true,
+        describe: 'Complete permission grants in the source provider’s format.',
+      },
     },
   },
   replaceWorkflowChatDeployment: {
@@ -21094,7 +28420,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Create or Replace Workflow Chat Deployment',
+    summary: 'Create or replace workflow chat deployment',
     workspaceKeyUnsupported: true,
     body: {
       identifier: {
@@ -21109,7 +28435,8 @@ export const V2_OPERATIONS = {
       },
       customizations: {
         kind: 'object',
-        describe: 'Presentation overrides. Omitted fields take platform defaults.',
+        describe:
+          'Presentation overrides. Omitted `primaryColor` and `welcomeMessage` use platform defaults; an omitted or empty `imageUrl` keeps the existing avatar. An empty `welcomeMessage` keeps the existing message.',
       },
       authType: {
         kind: 'enum',
@@ -21150,7 +28477,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Replace Workflow State',
+    summary: 'Replace workflow state',
     workspaceKeyUnsupported: true,
     query: {
       dryRun: {
@@ -21185,7 +28512,7 @@ export const V2_OPERATIONS = {
       invitationId: 'Invitation identifier.',
     },
     responseMode: 'json',
-    summary: 'Resend Organization Invitation',
+    summary: 'Resend organization invitation',
     workspaceKeyUnsupported: true,
   },
   resolveOrganizationAccessRequest: {
@@ -21197,7 +28524,7 @@ export const V2_OPERATIONS = {
       requestId: 'Access request identifier.',
     },
     responseMode: 'json',
-    summary: 'Resolve Organization Access Request',
+    summary: 'Resolve organization access request',
     workspaceKeyUnsupported: true,
     body: {
       action: {
@@ -21214,6 +28541,7 @@ export const V2_OPERATIONS = {
       },
       newLimitCredits: {
         kind: 'integer',
+        maximum: 9007199254740991,
         describe:
           'Required only for a usage-limit request: a whole-number credit cap greater than the current cap. Omit for permission requests. Available when action is apply.',
       },
@@ -21240,6 +28568,7 @@ export const V2_OPERATIONS = {
           },
           newLimitCredits: {
             kind: 'integer',
+            maximum: 9007199254740991,
             describe:
               'Required only for a usage-limit request: a whole-number credit cap greater than the current cap. Omit for permission requests.',
           },
@@ -21265,7 +28594,7 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId'] as const,
     pathParamDocs: { fileId: 'File identifier.' },
     responseMode: 'json',
-    summary: 'Restore File',
+    summary: 'Restore file',
     body: {
       workspaceId: {
         kind: 'string',
@@ -21279,7 +28608,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/folders/restore',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Restore Folder',
+    summary: 'Restore folder',
     body: {
       workspaceId: {
         kind: 'string',
@@ -21300,7 +28629,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Restore Knowledge Base',
+    summary: 'Restore knowledge base',
     body: {
       workspaceId: {
         kind: 'string',
@@ -21309,13 +28638,42 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  restoreProjectFile: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/restore',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Restore Project File',
+    workspaceKeyUnsupported: true,
+    body: {},
+  },
+  restoreProjectFileFolder: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/folders/[folderId]/restore',
+    pathParams: ['projectId', 'folderId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      folderId: 'Folder identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Restore Project file folder',
+    workspaceKeyUnsupported: true,
+    body: {},
+  },
   restoreTable: {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/restore',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique identifier of the archived table. A restore takes the id alone: archived tables need not have unique names.',
+    },
     responseMode: 'json',
-    summary: 'Restore Table',
+    summary: 'Restore table',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
     },
@@ -21325,7 +28683,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/folders/restore',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Restore Folder',
+    summary: 'Restore folder',
     body: {
       workspaceId: {
         kind: 'string',
@@ -21345,7 +28703,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Restore Workflow',
+    summary: 'Restore workflow',
   },
   resumeWorkflow: {
     method: 'POST',
@@ -21356,7 +28714,7 @@ export const V2_OPERATIONS = {
       runId: 'Unique workflow run identifier.',
     },
     responseMode: 'json',
-    summary: 'Resume Workflow Run',
+    summary: 'Resume workflow run',
     body: {
       contextId: {
         kind: 'string',
@@ -21372,18 +28730,45 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId', 'version'] as const,
     pathParamDocs: { fileId: 'File identifier.', version: 'Version number.' },
     responseMode: 'json',
-    summary: 'Revert File Version',
+    summary: 'Revert file version',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       expectedCurrentVersion: {
         kind: 'integer',
+        maximum: 2147483647,
         describe:
           'Revert only while this is still the current version; otherwise the request fails with `409`. Omit to revert whatever is current. Collaborative edits and repeated workflow writes that fold into the current version keep its number, so prefer `expectedRevision` to guard content.',
       },
       expectedRevision: {
         kind: 'string',
         describe:
-          'Revert only while the file still holds the content this revision names, as returned by Get File Metadata or an earlier write; otherwise the request fails with `409`. Unlike a version number, it also catches edits that folded into the current version.',
+          'Revert only while the file still holds the content this revision names, as returned by Get file metadata or an earlier write; otherwise the request fails with `409`. Unlike a version number, it also catches edits that folded into the current version.',
+      },
+    },
+  },
+  revertProjectFileVersion: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/versions/[version]/revert',
+    pathParams: ['projectId', 'fileId', 'version'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+      version: 'Version number.',
+    },
+    responseMode: 'json',
+    summary: 'Revert Project File Version',
+    workspaceKeyUnsupported: true,
+    body: {
+      expectedCurrentVersion: {
+        kind: 'integer',
+        maximum: 2147483647,
+        describe:
+          'Revert only while this is still the current version; otherwise the request fails with `409`. Omit to revert whatever is current. Collaborative edits and repeated workflow writes that fold into the current version keep its number, so prefer `expectedRevision` to guard content.',
+      },
+      expectedRevision: {
+        kind: 'string',
+        describe:
+          'Revert only while the file still holds the content this revision names, as returned by Get file metadata or an earlier write; otherwise the request fails with `409`. Unlike a version number, it also catches edits that folded into the current version.',
       },
     },
   },
@@ -21396,7 +28781,7 @@ export const V2_OPERATIONS = {
       version: 'Numeric deployment version, or `active` for the currently live version.',
     },
     responseMode: 'json',
-    summary: 'Revert Workflow To Version',
+    summary: 'Revert workflow to version',
     workspaceKeyUnsupported: true,
   },
   revokeOrganizationInvitation: {
@@ -21408,7 +28793,7 @@ export const V2_OPERATIONS = {
       invitationId: 'Invitation identifier.',
     },
     responseMode: 'json',
-    summary: 'Revoke Organization Invitation',
+    summary: 'Revoke organization invitation',
     workspaceKeyUnsupported: true,
   },
   revokeSkillEditor: {
@@ -21420,7 +28805,7 @@ export const V2_OPERATIONS = {
         'Unique skill identifier. A built-in skill is `builtin-` followed by its name, for example `builtin-research`.',
     },
     responseMode: 'json',
-    summary: 'Revoke Skill Editor',
+    summary: 'Revoke skill editor',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the skill.' },
@@ -21437,11 +28822,12 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Rollback Workflow',
+    summary: 'Rollback workflow',
     workspaceKeyUnsupported: true,
     body: {
       version: {
         kind: 'integer',
+        maximum: 2147483647,
         describe: 'Deployment version to reactivate. Omit to select the previous active version.',
       },
     },
@@ -21452,7 +28838,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Rollback Workspace Fork',
+    summary: 'Rollback workspace fork',
     workspaceKeyUnsupported: true,
     body: {
       otherWorkspaceId: {
@@ -21467,12 +28853,13 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/[tableId]/rows/[rowId]/enrichment/[groupId]',
     pathParams: ['tableId', 'rowId', 'groupId'] as const,
     pathParamDocs: {
-      tableId: 'Unique table identifier.',
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
       rowId: 'Unique table row identifier.',
       groupId: 'Workflow or enrichment group to run.',
     },
     responseMode: 'json',
-    summary: 'Run Enrichment For One Row',
+    summary: 'Run enrichment for one row',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
     },
@@ -21486,7 +28873,7 @@ export const V2_OPERATIONS = {
         'Organization whose single sign-on settings and verified domains are managed.',
     },
     responseMode: 'json',
-    summary: 'Save SSO Provider',
+    summary: 'Save SSO provider',
     workspaceKeyUnsupported: true,
     body: {
       providerType: {
@@ -21761,7 +29148,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/files/search',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Search File Content',
+    summary: 'Search file content',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace to search.' },
       query: {
@@ -21775,7 +29162,12 @@ export const V2_OPERATIONS = {
         default: 'regex',
         describe: 'How `query` is read.',
       },
-      maxResults: { kind: 'integer', default: 50, describe: 'Maximum matching lines to return.' },
+      maxResults: {
+        kind: 'integer',
+        default: 50,
+        maximum: 200,
+        describe: 'Maximum matching lines to return.',
+      },
       folderPaths: {
         kind: 'string',
         describe:
@@ -21807,7 +29199,7 @@ export const V2_OPERATIONS = {
     path: '/api/v2/knowledge/search',
     pathParams: [] as const,
     responseMode: 'json',
-    summary: 'Search Knowledge',
+    summary: 'Search knowledge',
     body: {
       workspaceId: {
         kind: 'string',
@@ -21817,7 +29209,8 @@ export const V2_OPERATIONS = {
       knowledgeBaseIds: {
         kind: 'unknown',
         required: true,
-        describe: 'One knowledge base identifier or an array of up to 20 identifiers.',
+        describe:
+          'One knowledge base ID or an array of up to 20 IDs. Query searches require the same embedding model and dimensions across all selected bases; search incompatible bases separately. Tag-only searches do not require this.',
       },
       query: {
         kind: 'string',
@@ -21827,6 +29220,7 @@ export const V2_OPERATIONS = {
       topK: {
         kind: 'number',
         default: 10,
+        maximum: 100,
         describe:
           'Maximum number of search results to return. Must be a whole number between 1 and 100.',
       },
@@ -21838,12 +29232,12 @@ export const V2_OPERATIONS = {
       searchMode: {
         kind: 'enum',
         describe:
-          'Retrieval strategy: vector is semantic-only, while hybrid also runs full-text search.',
+          'Retrieval strategy: `vector` uses semantic search; `hybrid` also runs full-text search. Omit to use the workspace policy.',
       },
       rerankerEnabled: {
         kind: 'boolean',
         describe:
-          'Re-order retrieved chunks with a reranking model before truncating to `topK`. Ignored for a tag-only search, and billed as an additional search unit. Reranking is best-effort — a provider failure falls back to vector ordering, so check `rerankerStatus` on the response.',
+          'Reorder retrieved chunks with a reranking model before truncating to `topK`. Ignored for tag-only searches. A completed reranking call adds a search unit. If reranking is unavailable, results keep their retrieval order; check `rerankerStatus`.',
       },
       rerankerModel: {
         kind: 'enum',
@@ -21854,8 +29248,61 @@ export const V2_OPERATIONS = {
       },
       rerankerInputCount: {
         kind: 'integer',
+        maximum: 100,
         describe:
           'How many candidate chunks to retrieve before reranking. Defaults to four times `topK`, capped at 100. A larger pool costs more retrieval work but gives the reranker more to choose from.',
+      },
+    },
+  },
+  searchProjectFileContent: {
+    method: 'GET',
+    path: '/api/v2/projects/[projectId]/files/search',
+    pathParams: ['projectId'] as const,
+    pathParamDocs: { projectId: 'Project identifier.' },
+    responseMode: 'json',
+    summary: 'Search Project File Content',
+    workspaceKeyUnsupported: true,
+    query: {
+      query: {
+        kind: 'string',
+        required: true,
+        describe: 'Regular expression, or exact text when `mode` is `exact`.',
+      },
+      mode: {
+        kind: 'enum',
+        values: ['exact', 'regex'] as const,
+        default: 'regex',
+        describe: 'How `query` is read.',
+      },
+      maxResults: {
+        kind: 'integer',
+        default: 50,
+        maximum: 200,
+        describe: 'Maximum matching lines to return.',
+      },
+      folderPaths: {
+        kind: 'string',
+        describe:
+          'Comma-separated folder paths within the Project. Omit to search the entire Project; index coverage applies to the selected folders.',
+      },
+      includeSubfolders: {
+        kind: 'enum',
+        values: [
+          'true',
+          '1',
+          'yes',
+          'on',
+          'y',
+          'enabled',
+          'false',
+          '0',
+          'no',
+          'off',
+          'n',
+          'disabled',
+        ] as const,
+        describe:
+          'Whether the scope descends into nested folders. Absent means yes. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.',
       },
     },
   },
@@ -21863,9 +29310,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/rows/search',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Search Rows',
+    summary: 'Search rows',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       q: { kind: 'string', required: true, describe: 'Case-insensitive cell substring to find.' },
@@ -21887,7 +29337,7 @@ export const V2_OPERATIONS = {
       providerId: 'Identity provider identifier.',
     },
     responseMode: 'json',
-    summary: 'Set Primary SSO Provider',
+    summary: 'Set primary SSO provider',
     workspaceKeyUnsupported: true,
   },
   setSecret: {
@@ -21896,7 +29346,7 @@ export const V2_OPERATIONS = {
     pathParams: ['name'] as const,
     pathParamDocs: { name: 'Secret to create or replace.' },
     responseMode: 'json',
-    summary: 'Set Secret',
+    summary: 'Set secret',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -21915,7 +29365,7 @@ export const V2_OPERATIONS = {
       value: {
         kind: 'string',
         describe:
-          'Write-only secret value. It is never returned. Omit it on a workspace secret to change description or unredacted alone, leaving the stored value untouched; the secret must already exist. Always required for a personal secret, which carries no other writable field.',
+          'Secret value, omitted from the Set secret response. For an existing workspace secret, omit it to change only `description` or `unredacted`. Personal secrets always require a value and accept no writable metadata.',
       },
       description: {
         kind: 'string',
@@ -21929,6 +29379,14 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  stageWorkspaceSourceBlobs: {
+    method: 'POST',
+    path: '/api/v2/workspaces/[workspaceId]/source/blobs',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace to read or apply.' },
+    responseMode: 'json',
+    summary: 'Stage workspace source blobs',
+  },
   syncKnowledgeConnector: {
     method: 'POST',
     path: '/api/v2/knowledge/[knowledgeBaseId]/connectors/[connectorId]/sync',
@@ -21938,7 +29396,7 @@ export const V2_OPERATIONS = {
       connectorId: 'Connector selected for the operation.',
     },
     responseMode: 'json',
-    summary: 'Sync Knowledge Connector',
+    summary: 'Sync knowledge connector',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -21958,11 +29416,12 @@ export const V2_OPERATIONS = {
     path: '/api/v2/tables/[tableId]/exports/[exportId]/download',
     pathParams: ['tableId', 'exportId'] as const,
     pathParamDocs: {
-      tableId: 'Unique table identifier.',
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
       exportId: 'Unique table-export identifier.',
     },
     responseMode: 'json',
-    summary: 'Download Table Export',
+    summary: 'Download table export',
     query: {
       workspaceId: {
         kind: 'string',
@@ -21977,7 +29436,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Undeploy Workflow',
+    summary: 'Undeploy workflow',
     workspaceKeyUnsupported: true,
   },
   undeployWorkflowMcpTool: {
@@ -21986,10 +29445,10 @@ export const V2_OPERATIONS = {
     pathParams: ['serverId', 'workflowId'] as const,
     pathParamDocs: {
       serverId: 'Unique workflow-MCP server identifier.',
-      workflowId: 'Workflow published as a tool on this server.',
+      workflowId: 'Workflow registered as an MCP tool on this server.',
     },
     responseMode: 'json',
-    summary: 'Unpublish Workflow MCP Tool',
+    summary: 'Undeploy workflow MCP tool',
     workspaceKeyUnsupported: true,
   },
   unlinkWorkspaceFork: {
@@ -21998,7 +29457,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Unlink Workspace Fork',
+    summary: 'Unlink workspace fork',
     workspaceKeyUnsupported: true,
     body: {
       otherWorkspaceId: {
@@ -22014,10 +29473,22 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId'] as const,
     pathParamDocs: { fileId: 'File identifier.' },
     responseMode: 'json',
-    summary: 'Unzip File',
+    summary: 'Unzip file',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the archive.' },
     },
+  },
+  unzipProjectFile: {
+    method: 'POST',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/unzip',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Unzip Project File',
+    workspaceKeyUnsupported: true,
   },
   updateCredential: {
     method: 'PATCH',
@@ -22025,7 +29496,7 @@ export const V2_OPERATIONS = {
     pathParams: ['credentialId'] as const,
     pathParamDocs: { credentialId: 'Credential to update.' },
     responseMode: 'json',
-    summary: 'Update Credential',
+    summary: 'Update credential',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -22047,6 +29518,10 @@ export const V2_OPERATIONS = {
       },
       apiToken: { kind: 'string', describe: 'Write-only provider API token.' },
       domain: { kind: 'string', describe: 'Provider account domain.' },
+      providerWorkspaceId: {
+        kind: 'string',
+        describe: 'Provider workspace identifier, separate from the Sim workspace.',
+      },
       atlassianProduct: {
         kind: 'enum',
         values: ['jira', 'confluence'] as const,
@@ -22080,7 +29555,7 @@ export const V2_OPERATIONS = {
     pathParams: ['customToolId'] as const,
     pathParamDocs: { customToolId: 'Unique custom tool identifier.' },
     responseMode: 'json',
-    summary: 'Update Custom Tool',
+    summary: 'Update custom tool',
     body: {
       workspaceId: {
         kind: 'string',
@@ -22098,14 +29573,14 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId'] as const,
     pathParamDocs: { fileId: 'File identifier.' },
     responseMode: 'json',
-    summary: 'Replace File Content',
+    summary: 'Replace file content',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
       content: {
         kind: 'string',
         required: true,
         describe:
-          'Complete replacement content for the file. The 70,000,000-character bound guards the JSON envelope; the decoded bytes must be at most 50 MiB, and a longer base64 payload is rejected with `413`.',
+          'Complete replacement content for the file. The complete JSON request is capped at 10 MiB, including UTF-8 encoding, escaping, base64, and the envelope. The separate decoded-file limit is 50 MiB. Small patches can edit a larger stored text file without sending its full content.',
       },
       encoding: {
         kind: 'enum',
@@ -22116,7 +29591,7 @@ export const V2_OPERATIONS = {
       expectedRevision: {
         kind: 'string',
         describe:
-          'Revision from Get File Metadata or an earlier write; the request is refused with `409` when the content moved on.',
+          'Revision from Get file metadata or an earlier write; the request is refused with `409` when the content moved on.',
       },
     },
   },
@@ -22126,7 +29601,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Update Knowledge Base',
+    summary: 'Update knowledge base',
     body: {
       workspaceId: {
         kind: 'string',
@@ -22149,7 +29624,7 @@ export const V2_OPERATIONS = {
       chunkId: 'Unique chunk identifier.',
     },
     responseMode: 'json',
-    summary: 'Update Chunk',
+    summary: 'Update chunk',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -22177,7 +29652,7 @@ export const V2_OPERATIONS = {
       connectorId: 'Connector selected for the operation.',
     },
     responseMode: 'json',
-    summary: 'Update Knowledge Connector',
+    summary: 'Update knowledge connector',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -22192,6 +29667,7 @@ export const V2_OPERATIONS = {
       },
       syncIntervalMinutes: {
         kind: 'integer',
+        maximum: 525600,
         describe: 'New scheduled synchronization interval in minutes.',
       },
       status: {
@@ -22210,7 +29686,7 @@ export const V2_OPERATIONS = {
       connectorId: 'Connector selected for the operation.',
     },
     responseMode: 'json',
-    summary: 'Update Knowledge Connector Documents',
+    summary: 'Update knowledge connector documents',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -22240,7 +29716,7 @@ export const V2_OPERATIONS = {
       documentId: 'Unique knowledge document identifier.',
     },
     responseMode: 'json',
-    summary: 'Update Document',
+    summary: 'Update document',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -22286,7 +29762,7 @@ export const V2_OPERATIONS = {
       tagId: 'Unique tag definition identifier.',
     },
     responseMode: 'json',
-    summary: 'Update Tag',
+    summary: 'Update tag',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: {
@@ -22308,7 +29784,7 @@ export const V2_OPERATIONS = {
     pathParams: ['mcpServerId'] as const,
     pathParamDocs: { mcpServerId: 'Unique MCP server identifier.' },
     responseMode: 'json',
-    summary: 'Update MCP Server',
+    summary: 'Update MCP server',
     body: {
       workspaceId: {
         kind: 'string',
@@ -22332,7 +29808,7 @@ export const V2_OPERATIONS = {
         kind: 'enum',
         values: ['none', 'headers', 'oauth'] as const,
         describe:
-          'Authentication method. When omitted, and no `headers` are sent, registration probes the endpoint once to classify it, falling back to `headers` when the probe fails or the server does not advertise OAuth. A server publishing RFC 9728 metadata is therefore stored as `oauth`, and headers configured afterwards will not authenticate — send this field explicitly to pin the method.',
+          'Authentication method. On creation, omission without `headers` probes once: an OAuth challenge selects `oauth`, an unauthenticated success selects `none`, and other outcomes fall back to `headers`. An OAuth client ID selects `oauth` when the method is omitted. Set explicitly to use headers with a server advertising OAuth; adding headers later does not change the saved method.',
       },
       headers: {
         kind: 'object',
@@ -22342,11 +29818,13 @@ export const V2_OPERATIONS = {
       timeout: {
         kind: 'integer',
         default: 30000,
+        maximum: 300000,
         describe: 'Per-request timeout in milliseconds. Defaults to 30000 on creation.',
       },
       retries: {
         kind: 'integer',
         default: 3,
+        maximum: 10,
         describe: 'Number of retries per request. Defaults to 3 on creation.',
       },
       enabled: {
@@ -22372,7 +29850,7 @@ export const V2_OPERATIONS = {
     pathParams: ['organizationId'] as const,
     pathParamDocs: { organizationId: 'Organization that owns the access requests.' },
     responseMode: 'json',
-    summary: 'Update Organization Access Request Settings',
+    summary: 'Update organization access request settings',
     workspaceKeyUnsupported: true,
     body: {
       allowRequests: {
@@ -22392,7 +29870,7 @@ export const V2_OPERATIONS = {
       userId: 'User identifier of the organization member.',
     },
     responseMode: 'json',
-    summary: 'Update Organization Member',
+    summary: 'Update organization member',
     workspaceKeyUnsupported: true,
     body: {
       role: {
@@ -22413,7 +29891,7 @@ export const V2_OPERATIONS = {
         'User ID of an organization member or external collaborator with workspace access in this organization. Use List Organization Members or List Workspace Members to find it.',
     },
     responseMode: 'json',
-    summary: 'Update Organization Member Credit Limit',
+    summary: 'Update organization member credit limit',
     workspaceKeyUnsupported: true,
     body: {
       creditLimit: {
@@ -22434,7 +29912,7 @@ export const V2_OPERATIONS = {
       groupId: 'Permission group identifier.',
     },
     responseMode: 'json',
-    summary: 'Update Permission Group',
+    summary: 'Update permission group',
     workspaceKeyUnsupported: true,
     body: {
       name: { kind: 'string', describe: 'Group name, unique within the organization.' },
@@ -22460,13 +29938,108 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  updateProjectFileContent: {
+    method: 'PUT',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/content',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Replace Project File Content',
+    workspaceKeyUnsupported: true,
+    body: {
+      content: {
+        kind: 'string',
+        required: true,
+        describe:
+          'Complete replacement content for the file. The complete JSON request is capped at 70 MiB, including UTF-8 encoding, escaping, base64, and the envelope. The decoded-file limit is 50 MiB.',
+      },
+      encoding: {
+        kind: 'enum',
+        values: ['utf-8', 'base64'] as const,
+        default: 'utf-8',
+        describe: 'Encoding of the content field.',
+      },
+      expectedRevision: {
+        kind: 'string',
+        describe:
+          'Revision from Get file metadata or an earlier write; the request is refused with `409` when the content moved on.',
+      },
+    },
+  },
+  updateProjectFileFolder: {
+    method: 'PATCH',
+    path: '/api/v2/projects/[projectId]/files/folders/[folderId]',
+    pathParams: ['projectId', 'folderId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      folderId: 'Folder identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Update Project file folder',
+    workspaceKeyUnsupported: true,
+    body: {
+      name: { kind: 'string', describe: 'New folder name; omit to leave unchanged.' },
+      parentId: {
+        kind: 'string',
+        describe:
+          'New parent folder identifier; null moves to the root, omission leaves the parent unchanged.',
+      },
+      sortOrder: {
+        kind: 'integer',
+        maximum: 9007199254740991,
+        describe: 'New manual position; omit to leave unchanged.',
+      },
+    },
+  },
+  updateProjectFileShare: {
+    method: 'PATCH',
+    path: '/api/v2/projects/[projectId]/files/[fileId]/share',
+    pathParams: ['projectId', 'fileId'] as const,
+    pathParamDocs: {
+      projectId: 'Project identifier.',
+      fileId: 'File identifier within the Project.',
+    },
+    responseMode: 'json',
+    summary: 'Update Project File Share',
+    workspaceKeyUnsupported: true,
+    body: {
+      isActive: {
+        kind: 'boolean',
+        required: true,
+        describe:
+          'Whether the share should resolve. Disabling preserves the token and the whole access configuration, so re-enabling restores the share as it was; enabling rewrites the credentials the resulting mode does not use.',
+      },
+      authType: {
+        kind: 'enum',
+        values: ['public', 'password', 'email', 'sso'] as const,
+        describe:
+          'How access to the share is gated. The stored mode is kept when omitted. Enabling `public` clears the stored password and empties `allowedEmails`; `password` empties `allowedEmails`; `email` and `sso` clear the stored password.',
+      },
+      password: {
+        kind: 'string',
+        describe:
+          'Literal password of 15 to 1024 characters. Kept when omitted; enabling password access without a supplied or stored password is rejected.',
+      },
+      allowedEmails: {
+        kind: 'array',
+        describe:
+          'Allowed addresses or `@domain` patterns for email and SSO shares. Kept when omitted; enabling `email` or `sso` with an empty resulting list is a 400.',
+      },
+    },
+  },
   updateRowsByFilter: {
     method: 'PATCH',
     path: '/api/v2/tables/[tableId]/rows',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Update Rows by Filter',
+    summary: 'Update rows by filter',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       filter: {
@@ -22480,7 +30053,7 @@ export const V2_OPERATIONS = {
         required: true,
         describe: 'Row-data patch applied to every matching row.',
       },
-      limit: { kind: 'integer', describe: 'Maximum matching rows to update.' },
+      limit: { kind: 'integer', maximum: 1000, describe: 'Maximum matching rows to update.' },
     },
   },
   updateSandbox: {
@@ -22489,7 +30062,7 @@ export const V2_OPERATIONS = {
     pathParams: ['sandboxId'] as const,
     pathParamDocs: { sandboxId: 'Unique sandbox identifier.' },
     responseMode: 'json',
-    summary: 'Update Sandbox',
+    summary: 'Update sandbox',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the sandbox.' },
@@ -22517,6 +30090,39 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  updateSearchSource: {
+    method: 'PATCH',
+    path: '/api/v2/organizations/[organizationId]/search/sources/[sourceId]',
+    pathParams: ['organizationId', 'sourceId'] as const,
+    pathParamDocs: {
+      organizationId: 'Organization identifier.',
+      sourceId: 'Search source identifier, also used by permission uploads.',
+    },
+    responseMode: 'json',
+    summary: 'Update Search source',
+    body: {
+      apiKey: {
+        kind: 'string',
+        describe:
+          'Replacement token for providers supporting credential updates (currently GitLab). For GitLab, supply permissionConfig with the current expectedRevision; omitted CSVs retain grants. Omit to keep the saved token.',
+      },
+      sourceConfig: {
+        kind: 'object',
+        describe:
+          'Complete replacement source configuration. Read the existing configuration before editing it.',
+      },
+      permissionConfig: {
+        kind: 'object',
+        describe:
+          'Provider-specific permission update, using the current expectedRevision. Omit to retain permissions.',
+      },
+      status: {
+        kind: 'enum',
+        values: ['active', 'paused'] as const,
+        describe: 'Pause or resume this source without changing its ID or stored permissions.',
+      },
+    },
+  },
   updateSkill: {
     method: 'PATCH',
     path: '/api/v2/skills/[skillId]',
@@ -22526,7 +30132,7 @@ export const V2_OPERATIONS = {
         'Unique skill identifier. A built-in skill is `builtin-` followed by its name, for example `builtin-research`.',
     },
     responseMode: 'json',
-    summary: 'Update Skill',
+    summary: 'Update skill',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the skill.' },
@@ -22544,7 +30150,7 @@ export const V2_OPERATIONS = {
         'Organization whose single sign-on settings and verified domains are managed.',
     },
     responseMode: 'json',
-    summary: 'Update SSO Policy',
+    summary: 'Update SSO policy',
     workspaceKeyUnsupported: true,
     body: {
       requireSso: {
@@ -22558,9 +30164,12 @@ export const V2_OPERATIONS = {
     method: 'PATCH',
     path: '/api/v2/tables/[tableId]',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Update Table',
+    summary: 'Update table',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       name: { kind: 'string', describe: 'Replacement table name.' },
@@ -22579,9 +30188,12 @@ export const V2_OPERATIONS = {
     method: 'PATCH',
     path: '/api/v2/tables/[tableId]/columns',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Update Column',
+    summary: 'Update column',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
       columnName: {
@@ -22596,9 +30208,13 @@ export const V2_OPERATIONS = {
     method: 'PATCH',
     path: '/api/v2/tables/[tableId]/rows/[rowId]',
     pathParams: ['tableId', 'rowId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.', rowId: 'Unique table row identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+      rowId: 'Unique table row identifier.',
+    },
     responseMode: 'json',
-    summary: 'Update Row',
+    summary: 'Update row',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       data: {
@@ -22612,9 +30228,13 @@ export const V2_OPERATIONS = {
     method: 'PATCH',
     path: '/api/v2/tables/[tableId]/views/[viewId]',
     pathParams: ['tableId', 'viewId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.', viewId: 'Unique saved-view identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+      viewId: 'Unique saved-view identifier.',
+    },
     responseMode: 'json',
-    summary: 'Update View',
+    summary: 'Update view',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the table.' },
       name: { kind: 'string', describe: 'Replacement saved-view display name.' },
@@ -22635,7 +30255,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Update Workflow',
+    summary: 'Update workflow',
     body: {
       name: { kind: 'string', describe: 'Replacement workflow name.' },
       description: {
@@ -22652,9 +30272,12 @@ export const V2_OPERATIONS = {
     method: 'PATCH',
     path: '/api/v2/tables/[tableId]/groups',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Update Workflow Group',
+    summary: 'Update workflow group',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       groupId: { kind: 'string', required: true, describe: 'Workflow group to update.' },
@@ -22685,7 +30308,7 @@ export const V2_OPERATIONS = {
     pathParams: ['serverId'] as const,
     pathParamDocs: { serverId: 'Unique workflow-MCP server identifier.' },
     responseMode: 'json',
-    summary: 'Update Workflow MCP Server',
+    summary: 'Update workflow MCP server',
     workspaceKeyUnsupported: true,
     body: {
       name: { kind: 'string', describe: 'Server display name, shown to connecting MCP clients.' },
@@ -22702,7 +30325,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workflowId'] as const,
     pathParamDocs: { workflowId: 'Unique workflow identifier.' },
     responseMode: 'json',
-    summary: 'Update Workflow Public API Access',
+    summary: 'Update workflow public API access',
     workspaceKeyUnsupported: true,
     body: {
       isPublicApi: {
@@ -22710,6 +30333,25 @@ export const V2_OPERATIONS = {
         required: true,
         describe:
           'Whether the deployed workflow should accept unauthenticated public API execution.',
+      },
+    },
+  },
+  updateWorkflowTrigger: {
+    method: 'PATCH',
+    path: '/api/v2/workflows/[workflowId]/triggers/[blockId]',
+    pathParams: ['workflowId', 'blockId'] as const,
+    pathParamDocs: {
+      workflowId: 'Unique workflow identifier.',
+      blockId: 'Trigger block in the deployed workflow.',
+    },
+    responseMode: 'json',
+    summary: 'Update workflow trigger',
+    body: {
+      enabled: {
+        kind: 'boolean',
+        required: true,
+        describe:
+          'Whether the trigger should fire. A disable lasts until the next deploy or version activation, which re-enables every trigger.',
       },
     },
   },
@@ -22722,12 +30364,29 @@ export const V2_OPERATIONS = {
       version: 'Numeric deployment version.',
     },
     responseMode: 'json',
-    summary: 'Update Workflow Version',
+    summary: 'Update workflow version',
     body: {
       name: { kind: 'string', describe: 'New label for the deployment version.' },
       description: {
         kind: 'string',
         describe: 'New release note for the deployment version, or null to clear it.',
+      },
+    },
+  },
+  updateWorkspace: {
+    method: 'PATCH',
+    path: '/api/v2/workspaces/[workspaceId]',
+    pathParams: ['workspaceId'] as const,
+    pathParamDocs: { workspaceId: 'Workspace to update.' },
+    responseMode: 'json',
+    summary: 'Update workspace',
+    workspaceKeyUnsupported: true,
+    body: {
+      name: { kind: 'string', describe: 'New workspace display name.' },
+      logoUrl: {
+        kind: 'string',
+        describe:
+          'New workspace logo URL: a root-relative path (starting with /) or an https:// URL. Send null to remove the logo.',
       },
     },
   },
@@ -22737,7 +30396,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Update Workspace Fork Exclusions',
+    summary: 'Update workspace fork exclusions',
     workspaceKeyUnsupported: true,
     body: {
       workflowIds: {
@@ -22758,7 +30417,7 @@ export const V2_OPERATIONS = {
     pathParams: ['workspaceId'] as const,
     pathParamDocs: { workspaceId: 'Explicit current workspace scope.' },
     responseMode: 'json',
-    summary: 'Update Workspace Fork Mappings',
+    summary: 'Update workspace fork mappings',
     workspaceKeyUnsupported: true,
     body: {
       otherWorkspaceId: {
@@ -22776,7 +30435,29 @@ export const V2_OPERATIONS = {
       mappings: {
         kind: 'array',
         required: true,
-        describe: 'Mappings keyed by resource type and source identifier.',
+        describe:
+          'Mapping entries addressed by resource type and `sourceId`. `targetId: null` clears a mapping.',
+      },
+    },
+  },
+  updateWorkspaceMember: {
+    method: 'PATCH',
+    path: '/api/v2/workspaces/[workspaceId]/members/[userId]',
+    pathParams: ['workspaceId', 'userId'] as const,
+    pathParamDocs: {
+      workspaceId: 'Workspace the member belongs to.',
+      userId: 'User identifier of the workspace member, as returned by List workspace members.',
+    },
+    responseMode: 'json',
+    summary: 'Update workspace member',
+    workspaceKeyUnsupported: true,
+    body: {
+      role: {
+        kind: 'enum',
+        required: true,
+        values: ['admin', 'write', 'read'] as const,
+        describe:
+          'New workspace role. Inherited organization Admin access, the workspace owner, and the workspace billing account keep Admin and cannot be changed here.',
       },
     },
   },
@@ -22786,7 +30467,7 @@ export const V2_OPERATIONS = {
     pathParams: ['knowledgeBaseId'] as const,
     pathParamDocs: { knowledgeBaseId: 'Unique knowledge base identifier.' },
     responseMode: 'json',
-    summary: 'Upload Document',
+    summary: 'Upload document',
     query: {
       workspaceId: {
         kind: 'string',
@@ -22801,7 +30482,7 @@ export const V2_OPERATIONS = {
     pathParams: ['credentialId'] as const,
     pathParamDocs: { credentialId: 'Credential whose sharing grants are managed.' },
     responseMode: 'json',
-    summary: 'Upsert Credential Member',
+    summary: 'Upsert credential member',
     workspaceKeyUnsupported: true,
     query: {
       workspaceId: {
@@ -22830,7 +30511,7 @@ export const V2_OPERATIONS = {
     pathParams: ['fileId'] as const,
     pathParamDocs: { fileId: 'File identifier.' },
     responseMode: 'json',
-    summary: 'Enable or Disable File Share',
+    summary: 'Enable or disable file share',
     workspaceKeyUnsupported: true,
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
@@ -22862,9 +30543,12 @@ export const V2_OPERATIONS = {
     method: 'POST',
     path: '/api/v2/tables/[tableId]/rows/upsert',
     pathParams: ['tableId'] as const,
-    pathParamDocs: { tableId: 'Unique table identifier.' },
+    pathParamDocs: {
+      tableId:
+        'Unique table identifier. With a workspace named, the name of one of its active tables also works (a reference starting `tbl_` is always read as an id).',
+    },
     responseMode: 'json',
-    summary: 'Upsert Row',
+    summary: 'Upsert row',
     body: {
       workspaceId: { kind: 'string', required: true, describe: 'Unique workspace identifier.' },
       data: {
@@ -22886,7 +30570,7 @@ export const V2_OPERATIONS = {
       domainId: 'Domain claim owned by this organization.',
     },
     responseMode: 'json',
-    summary: 'Verify Organization Domain',
+    summary: 'Verify organization domain',
     workspaceKeyUnsupported: true,
   },
 } as const

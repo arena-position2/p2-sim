@@ -1,3 +1,4 @@
+import { githubRepoPath } from '@/tools/github/request-path'
 import type { BaseGitHubParams, RepoInfoResponse } from '@/tools/github/types'
 import {
   LICENSE_OUTPUT,
@@ -5,14 +6,16 @@ import {
   USER_FULL_OUTPUT,
   USER_FULL_OUTPUT_PROPERTIES,
 } from '@/tools/github/types'
+import { GITHUB_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import type { ToolConfig } from '@/tools/types'
 
 export const repoInfoTool: ToolConfig<BaseGitHubParams, RepoInfoResponse> = {
   id: 'github_repo_info',
   name: 'GitHub Repository Info',
   description:
-    'Retrieve comprehensive GitHub repository metadata including stars, forks, issues, and primary language. Supports both public and private repositories with optional authentication.',
+    'Read GitHub repository metadata, including stars, forks, issues, and primary language. Requires a GitHub token with access to the repository.',
   version: '1.0.0',
+  oauth: GITHUB_CREDENTIAL_OAUTH,
 
   params: {
     owner: {
@@ -36,7 +39,7 @@ export const repoInfoTool: ToolConfig<BaseGitHubParams, RepoInfoResponse> = {
   },
 
   request: {
-    url: (params) => `https://api.github.com/repos/${params.owner}/${params.repo}`,
+    url: (params) => `https://api.github.com/repos/${githubRepoPath(params.owner, params.repo)}`,
     method: 'GET',
     headers: (params) => ({
       Accept: 'application/vnd.github+json',
@@ -91,9 +94,11 @@ URL: ${data.html_url}`
 
 export const repoInfoV2Tool: ToolConfig<BaseGitHubParams, any> = {
   id: 'github_repo_info_v2',
+  assistant: { effect: 'read', version: 1 },
   name: repoInfoTool.name,
   description: repoInfoTool.description,
   version: '2.0.0',
+  oauth: GITHUB_CREDENTIAL_OAUTH,
   params: repoInfoTool.params,
   request: repoInfoTool.request,
 

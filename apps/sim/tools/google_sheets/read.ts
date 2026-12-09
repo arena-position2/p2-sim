@@ -5,7 +5,9 @@ import type {
   GoogleSheetsV2ReadResponse,
   GoogleSheetsV2ToolParams,
 } from '@/tools/google_sheets/types'
+import { appendReadRenderParams, READ_RENDER_PARAMS } from '@/tools/google_sheets/utils'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export const readTool: ToolConfig<GoogleSheetsToolParams, GoogleSheetsReadResponse> = {
   id: 'google_sheets_read',
@@ -54,11 +56,11 @@ export const readTool: ToolConfig<GoogleSheetsToolParams, GoogleSheetsReadRespon
       // Keep a generous column/row bound to avoid huge payloads
       if (!params.range) {
         const defaultRange = 'A1:Z1000'
-        return `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(defaultRange)}`
+        return `https://sheets.googleapis.com/v4/spreadsheets/${safeUrlPathSegment(spreadsheetId, 'spreadsheetId')}/values/${encodeURIComponent(defaultRange)}`
       }
 
       // Otherwise, get values from the specified range
-      return `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(params.range)}`
+      return `https://sheets.googleapis.com/v4/spreadsheets/${safeUrlPathSegment(spreadsheetId, 'spreadsheetId')}/values/${encodeURIComponent(params.range)}`
     },
     method: 'GET',
     headers: (params) => {
@@ -120,6 +122,7 @@ export const readTool: ToolConfig<GoogleSheetsToolParams, GoogleSheetsReadRespon
 
 export const readV2Tool: ToolConfig<GoogleSheetsV2ToolParams, GoogleSheetsV2ReadResponse> = {
   id: 'google_sheets_read_v2',
+  assistant: { effect: 'read', version: 1 },
   name: 'Read from Google Sheets V2',
   description: 'Read data from a specific sheet in a Google Sheets spreadsheet',
   version: '2.0.0',
@@ -155,6 +158,7 @@ export const readV2Tool: ToolConfig<GoogleSheetsV2ToolParams, GoogleSheetsV2Read
       description:
         'The cell range to read (e.g. "A1:D10"). Defaults to "A1:Z1000" if not specified.',
     },
+    ...READ_RENDER_PARAMS,
     filterColumn: {
       type: 'string',
       required: false,
@@ -189,10 +193,25 @@ export const readV2Tool: ToolConfig<GoogleSheetsV2ToolParams, GoogleSheetsV2Read
         throw new Error('Sheet name is required')
       }
 
+      if (
+        params.majorDimension === 'COLUMNS' &&
+        params.filterColumn?.trim() &&
+        params.filterValue !== undefined &&
+        params.filterValue !== ''
+      ) {
+        throw new Error(
+          'Filtering requires majorDimension ROWS; remove majorDimension or the filter'
+        )
+      }
+
       const cellRange = params.cellRange?.trim() || 'A1:Z1000'
       const fullRange = `${sheetName}!${cellRange}`
 
-      return `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(fullRange)}`
+      const url = new URL(
+        `https://sheets.googleapis.com/v4/spreadsheets/${safeUrlPathSegment(spreadsheetId, 'spreadsheetId')}/values/${encodeURIComponent(fullRange)}`
+      )
+      appendReadRenderParams(url.searchParams, params)
+      return url.toString()
     },
     method: 'GET',
     headers: (params) => {
@@ -236,6 +255,7 @@ export const readV2Tool: ToolConfig<GoogleSheetsV2ToolParams, GoogleSheetsV2Read
         sheetName: params?.sheetName ?? '',
         range: data.range ?? '',
         values: filterResult.values,
+        majorDimension: data.majorDimension ?? null,
         metadata: {
           spreadsheetId: metadata.spreadsheetId,
           spreadsheetUrl: metadata.spreadsheetUrl,
@@ -260,6 +280,12 @@ export const readV2Tool: ToolConfig<GoogleSheetsV2ToolParams, GoogleSheetsV2Read
     sheetName: { type: 'string', description: 'Name of the sheet that was read' },
     range: { type: 'string', description: 'The range of cells that was read' },
     values: { type: 'array', description: 'The cell values as a 2D array' },
+    majorDimension: {
+      type: 'string',
+      description: 'Major dimension of the returned values (ROWS or COLUMNS)',
+      optional: true,
+      nullable: true,
+    },
     metadata: {
       type: 'json',
       description: 'Spreadsheet metadata including ID and URL',

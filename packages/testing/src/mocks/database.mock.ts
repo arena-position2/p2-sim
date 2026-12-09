@@ -80,6 +80,12 @@ export function createMockSql() {
   return Object.assign(sqlFn, { raw, join, param })
 }
 
+/** An aggregate expression; `.as(alias)` mirrors drizzle's for a subquery's selected field. */
+function aggregate(type: string, column: unknown) {
+  const expression = { type, column, as: (alias: string) => ({ ...expression, alias }) }
+  return expression
+}
+
 /**
  * Creates mock SQL operators (eq, and, or, etc.).
  */
@@ -91,11 +97,11 @@ function createMockSqlOperators() {
     gte: vi.fn((a, b) => ({ type: 'gte', left: a, right: b })),
     lt: vi.fn((a, b) => ({ type: 'lt', left: a, right: b })),
     lte: vi.fn((a, b) => ({ type: 'lte', left: a, right: b })),
-    count: vi.fn((column) => ({ type: 'count', column })),
-    avg: vi.fn((column) => ({ type: 'avg', column })),
-    sum: vi.fn((column) => ({ type: 'sum', column })),
-    min: vi.fn((column) => ({ type: 'min', column })),
-    max: vi.fn((column) => ({ type: 'max', column })),
+    count: vi.fn((column) => aggregate('count', column)),
+    avg: vi.fn((column) => aggregate('avg', column)),
+    sum: vi.fn((column) => aggregate('sum', column)),
+    min: vi.fn((column) => aggregate('min', column)),
+    max: vi.fn((column) => aggregate('max', column)),
     and: vi.fn((...conditions) => ({ type: 'and', conditions })),
     or: vi.fn((...conditions) => ({ type: 'or', conditions })),
     not: vi.fn((condition) => ({ type: 'not', condition })),
@@ -249,7 +255,13 @@ const execute = vi.fn(() => Promise.resolve([] as unknown[]))
 const query = vi.fn(() => Promise.resolve([] as unknown[]))
 const onConflictDoUpdate = vi.fn(() => ({ returning }) as unknown as Promise<void>)
 const onConflictDoNothing = vi.fn(() => ({ returning }) as unknown as Promise<void>)
-const values = vi.fn(() => ({ returning, onConflictDoUpdate, onConflictDoNothing }))
+const values = vi.fn<
+  (values: unknown) => {
+    returning: typeof returning
+    onConflictDoUpdate: typeof onConflictDoUpdate
+    onConflictDoNothing: typeof onConflictDoNothing
+  }
+>(() => ({ returning, onConflictDoUpdate, onConflictDoNothing }))
 const transaction: ReturnType<typeof vi.fn> = vi.fn(
   async (cb: (tx: any) => unknown): Promise<unknown> => cb(dbChainMock.db)
 )
@@ -386,8 +398,9 @@ export const dbChainMockFns = {
 }
 
 /**
- * Restores every `dbChainMockFns` entry to its default wiring, drains any
- * unconsumed `...Once` overrides, and clears all table-routed row queues.
+ * Restores every `dbChainMockFns` entry and `isPrimaryPoolClient` to their default
+ * wiring, drains any unconsumed `...Once` overrides, and clears all table-routed
+ * row queues.
  * Call this in `beforeEach` so each test starts from fresh defaults — a
  * `...Once` override queued by a previous test but never consumed would
  * otherwise leak into the next test (`clearMocks` clears call history only,
@@ -403,6 +416,7 @@ export function resetDbChainMock(): void {
     ;(spy as ChainSpy).mockReset()
   }
   query.mockReset()
+  mockIsPrimaryPoolClient.mockReset()
   for (const key of [
     'select',
     'selectDistinct',
@@ -433,6 +447,8 @@ const dbInstance = {
   transaction,
 }
 
+const mockIsPrimaryPoolClient = vi.fn((executor: object): boolean => executor === dbInstance)
+
 /**
  * Static mock module for `@sim/db` backed by `dbChainMockFns`.
  *
@@ -445,8 +461,9 @@ export const dbChainMock = {
   db: dbInstance,
   /** Same instance as `db` so per-test chain overrides cover both clients. */
   dbReplica: dbInstance,
-  /** Sub-pool clients (`dbFor('cleanup' | 'exec')`) share the same instance too. */
+  /** Sub-pool clients (`dbFor('auth' | 'billing' | ...)`) share the same instance too. */
   dbFor: () => dbInstance,
+  isPrimaryPoolClient: mockIsPrimaryPoolClient,
   runOutsideTransactionContext: <T>(fn: () => T): T => fn(),
   instrumentPoolClient: <T>(client: T): T => client,
 }
@@ -468,6 +485,8 @@ function resolveDbUrl(
  */
 export const databaseMockFns = {
   mockResolveDbUrl: vi.fn(resolveDbUrl),
+  /** Recognizes only the shared instance unless a test marks its own client. */
+  mockIsPrimaryPoolClient,
   mockEnsureRowCountTriggers: vi.fn(async (): Promise<void> => {}),
   mockVerifyRowCountTriggers: vi.fn(async () => ({
     incrementTrigger: true,

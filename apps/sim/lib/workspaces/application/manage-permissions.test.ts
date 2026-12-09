@@ -1,8 +1,8 @@
 import type { Principal } from '@sim/auth/principal'
 import {
   createDelegatedPrincipal,
-  createPersonalApiKeyPrincipal,
   createSessionPrincipal,
+  createWorkspaceApiKeyPrincipal,
 } from '@sim/testing/factories/principal.factory'
 import { auditMock, auditMockFns } from '@sim/testing/mocks/audit.mock'
 import { permissionsMock, permissionsMockFns } from '@sim/testing/mocks/permissions.mock'
@@ -19,7 +19,7 @@ const hoisted = vi.hoisted(() => ({
 }))
 vi.mock('@sim/audit', () => auditMock)
 vi.mock('@sim/platform-authz/workspace', () => workspaceAuthzMock)
-vi.mock('@/lib/workspaces/application/workspace-context', () => workspaceContextMock)
+vi.mock('@/lib/workspaces/application/context', () => workspaceContextMock)
 vi.mock('@/lib/workspaces/permissions/utils', () => permissionsMock)
 vi.mock('@/lib/workspaces/permissions/management-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/workspaces/permissions/management-store')>()),
@@ -27,10 +27,11 @@ vi.mock('@/lib/workspaces/permissions/management-store', async (importOriginal) 
   reconcileWorkspacePermissionCredentials: hoisted.reconcile,
 }))
 
+import { forbiddenErrorDetails } from '@/lib/core/application/forbidden'
 import {
   COPILOT_APPLICATION_SYSTEM_ERROR_MESSAGE,
   messageForCopilotApplicationError,
-} from '@/lib/mothership/application/error'
+} from '@/lib/mothership/application/errors'
 import { updateWorkspacePermissions } from '@/lib/workspaces/application/manage-permissions'
 import { WorkspacePermissionError } from '@/lib/workspaces/permissions/management-store'
 
@@ -118,14 +119,16 @@ describe('workspace permission operations', () => {
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
-  it('rejects unsupported principals before canonical loading', async () => {
-    await expect(
-      updateWorkspacePermissions.execute({
-        principal: createPersonalApiKeyPrincipal({ userId: 'actor', keyId: 'key' }),
+  it('rejects a workspace key, even for its own workspace, before canonical loading', async () => {
+    const result = await updateWorkspacePermissions
+      .execute({
+        principal: createWorkspaceApiKeyPrincipal({ workspaceId: 'workspace', keyId: 'key' }),
         input,
       })
-    ).rejects.toThrow()
+      .catch((error: unknown) => error)
+    expect(forbiddenErrorDetails(result)).toEqual({ code: 'WORKSPACE_KEY_OPERATION_NOT_PERMITTED' })
     expect(mocks.context).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 
   it('rejects duplicate direct application updates before the mutation', async () => {

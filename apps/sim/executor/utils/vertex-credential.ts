@@ -1,6 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { canUseCredential, getCredentialActorContext } from '@/lib/credentials/access'
 import { getServiceAccountToken } from '@/lib/oauth/credential-service'
+import { recordCredentialAccess } from '@/lib/oauth/token-resolution'
 import { resolveExecutorCredentialToken } from '@/executor/utils/credential-token'
 
 const logger = createLogger('VertexCredential')
@@ -12,6 +13,7 @@ export interface ResolveVertexCredentialParams {
   workspaceId: string | null | undefined
   /** Pins the token request to this workflow's workspace. */
   workflowId?: string
+  executionId?: string
   callerLabel?: string
 }
 
@@ -27,11 +29,12 @@ export async function resolveVertexCredential({
   actingUserId,
   workspaceId,
   workflowId,
+  executionId,
   callerLabel = 'vertex',
 }: ResolveVertexCredentialParams): Promise<string> {
   const requestId = `${callerLabel}-${Date.now()}`
 
-  logger.info(`[${requestId}] Resolving Vertex AI credential: ${credentialId}`)
+  logger.info(`Resolving Vertex AI credential: ${credentialId}`, { requestId })
 
   if (!actingUserId) {
     throw new Error('Vertex AI credential use requires an authenticated user')
@@ -43,7 +46,8 @@ export async function resolveVertexCredential({
     throw new Error(`Vertex AI credential not found: ${credentialId}`)
   }
   if (workspaceId && cred.workspaceId !== workspaceId) {
-    logger.warn(`[${requestId}] Vertex AI credential belongs to a different workspace`, {
+    logger.warn('Vertex AI credential belongs to a different workspace', {
+      requestId,
       credentialId,
       executingWorkspaceId: workspaceId,
     })
@@ -54,10 +58,22 @@ export async function resolveVertexCredential({
   }
 
   if (cred.type === 'service_account') {
-    const accessToken = await getServiceAccountToken(cred.id, [
-      'https://www.googleapis.com/auth/cloud-platform',
-    ])
-    logger.info(`[${requestId}] Successfully resolved Vertex AI service account credential`)
+    const accessToken = await getServiceAccountToken(
+      cred.id,
+      ['https://www.googleapis.com/auth/cloud-platform'],
+      undefined,
+      { service: 'vertex-ai' }
+    )
+    recordCredentialAccess({
+      actorId: actingUserId,
+      workspaceId: cred.workspaceId,
+      resourceId: cred.id,
+      providerId: cred.providerId,
+      credentialType: 'service_account',
+      workflowId,
+      executionId,
+    })
+    logger.info('Successfully resolved Vertex AI service account credential', { requestId })
     return accessToken
   }
 
@@ -70,6 +86,7 @@ export async function resolveVertexCredential({
     credentialId,
     userId: actingUserId,
     workflowId,
+    executionId,
     toolLabel: 'Vertex AI',
   })
 
@@ -77,6 +94,6 @@ export async function resolveVertexCredential({
     throw new Error('Failed to get Vertex AI access token')
   }
 
-  logger.info(`[${requestId}] Successfully resolved Vertex AI credential`)
+  logger.info('Successfully resolved Vertex AI credential', { requestId })
   return accessToken
 }

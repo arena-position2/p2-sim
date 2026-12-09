@@ -31,7 +31,7 @@ export const GET = withRouteHandler(
     'deploy.mcp'
   )(async (_request: NextRequest, { workspaceId, requestId }) => {
     try {
-      logger.info(`[${requestId}] Listing workflow MCP servers for workspace ${workspaceId}`)
+      logger.info(`Listing workflow MCP servers for workspace ${workspaceId}`, { requestId })
 
       const servers = await db
         .select({
@@ -85,12 +85,12 @@ export const GET = withRouteHandler(
         toolNames: toolNamesByServer[server.id] || [],
       }))
 
-      logger.info(
-        `[${requestId}] Listed ${servers.length} workflow MCP servers for workspace ${workspaceId}`
-      )
+      logger.info(`Listed ${servers.length} workflow MCP servers for workspace ${workspaceId}`, {
+        requestId,
+      })
       return createMcpSuccessResponse({ servers: serversWithToolNames })
     } catch (error) {
-      logger.error(`[${requestId}] Error listing workflow MCP servers:`, error)
+      logger.error('Error listing workflow MCP servers:', error, { requestId })
       return createMcpErrorResponse(toError(error), 'Failed to list workflow MCP servers', 500)
     }
   })
@@ -103,54 +103,61 @@ export const POST = withRouteHandler(
   withMcpAuth(
     'write',
     'deploy.mcp'
-  )(async (request: NextRequest, { userId, userName, userEmail, workspaceId, requestId }) => {
-    try {
-      const rawBody = await readMcpJsonBodyWithLimit(request)
-      const parsedBody = createWorkflowMcpServerBodySchema.safeParse(rawBody)
+  )(
+    async (
+      request: NextRequest,
+      { userId, userName, userEmail, workspaceId, requestId, permission }
+    ) => {
+      try {
+        const rawBody = await readMcpJsonBodyWithLimit(request)
+        const parsedBody = createWorkflowMcpServerBodySchema.safeParse(rawBody)
 
-      if (!parsedBody.success) {
-        return createMcpErrorResponse(parsedBody.error, 'Invalid request format', 400)
+        if (!parsedBody.success) {
+          return createMcpErrorResponse(parsedBody.error, 'Invalid request format', 400)
+        }
+
+        const body = parsedBody.data
+
+        logger.info('Creating workflow MCP server:', {
+          requestId,
+          name: body.name,
+          workspaceId,
+          workflowIds: body.workflowIds,
+        })
+
+        const result = await performCreateWorkflowMcpServer({
+          workspaceId,
+          userId,
+          actorName: userName,
+          actorEmail: userEmail,
+          name: body.name,
+          description: body.description,
+          isPublic: body.isPublic,
+          allowVisibilityChange: permission === 'admin',
+          workflowIds: body.workflowIds,
+        })
+        if (!result.success || !result.server) {
+          return createMcpErrorResponse(
+            new Error(result.error || 'Failed to create workflow MCP server'),
+            result.error || 'Failed to create workflow MCP server',
+            mcpOrchestrationStatus(result.errorCode)
+          )
+        }
+
+        const { server } = result
+        const addedTools = result.addedTools || []
+
+        logger.info(`Successfully created workflow MCP server: ${body.name} (ID: ${server.id})`, {
+          requestId,
+        })
+
+        return createMcpSuccessResponse({ server, addedTools }, 201)
+      } catch (error) {
+        const bodyErrorResponse = mcpBodyReadErrorResponse(error, request)
+        if (bodyErrorResponse) return bodyErrorResponse
+        logger.error('Error creating workflow MCP server:', error, { requestId })
+        return createMcpErrorResponse(toError(error), 'Failed to create workflow MCP server', 500)
       }
-
-      const body = parsedBody.data
-
-      logger.info(`[${requestId}] Creating workflow MCP server:`, {
-        name: body.name,
-        workspaceId,
-        workflowIds: body.workflowIds,
-      })
-
-      const result = await performCreateWorkflowMcpServer({
-        workspaceId,
-        userId,
-        actorName: userName,
-        actorEmail: userEmail,
-        name: body.name,
-        description: body.description,
-        isPublic: body.isPublic,
-        workflowIds: body.workflowIds,
-      })
-      if (!result.success || !result.server) {
-        return createMcpErrorResponse(
-          new Error(result.error || 'Failed to create workflow MCP server'),
-          result.error || 'Failed to create workflow MCP server',
-          mcpOrchestrationStatus(result.errorCode)
-        )
-      }
-
-      const { server } = result
-      const addedTools = result.addedTools || []
-
-      logger.info(
-        `[${requestId}] Successfully created workflow MCP server: ${body.name} (ID: ${server.id})`
-      )
-
-      return createMcpSuccessResponse({ server, addedTools }, 201)
-    } catch (error) {
-      const bodyErrorResponse = mcpBodyReadErrorResponse(error, request)
-      if (bodyErrorResponse) return bodyErrorResponse
-      logger.error(`[${requestId}] Error creating workflow MCP server:`, error)
-      return createMcpErrorResponse(toError(error), 'Failed to create workflow MCP server', 500)
     }
-  })
+  )
 )

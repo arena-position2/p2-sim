@@ -8,12 +8,21 @@ import { getRedisClient } from '@/lib/core/config/redis'
 import type { SimToolExecutionOwner } from '@/lib/mothership/async-runs/execution-lease'
 import { isActiveSandboxResourceOwner } from '@/lib/mothership/async-runs/repository'
 import { ResourcePayload } from '@/lib/mothership/generated/resources'
+import { supportsFileOwnerProtocol } from '@/lib/mothership/request/lifecycle/file-owner-protocol'
 import type { StreamEvent } from '@/lib/mothership/request/types'
 import { persistResourceEffect } from '@/lib/mothership/resources/persist-effect'
 import { chatSandboxSessionKey } from '@/lib/mothership/tools/sandbox-session-key'
+import { isProjectsEnabled } from '@/lib/projects/rollout.server'
 
 const logger = createLogger('MothershipSandboxResources')
 const CONTEXT_TTL_SECONDS = 600
+/** A running call renews its scope well inside the TTL; the TTL only bounds a crashed owner. */
+const CONTEXT_RENEW_MS = (CONTEXT_TTL_SECONDS * 1000) / 3
+/**
+ * Outlives the longest code call (15 minutes plus its settle margin). State keyed by a scope token
+ * is reachable only through that token's live context, so outliving the context widens nothing.
+ */
+export const SANDBOX_SCOPE_STATE_TTL_SECONDS = 20 * 60
 const POLL_MS = 200
 const scopeSchema = z
   .object({
@@ -25,21 +34,27 @@ const scopeSchema = z
     workspaceId: z.string().optional(),
     organizationId: z.string().optional(),
     apiKeyHash: z.string(),
+    fileOwnerProtocolVersion: z.literal(1).optional(),
+    workspaceFileCopy: z.literal(true).optional(),
   })
   .refine(
     (scope) => Boolean(scope.workspaceId) !== Boolean(scope.organizationId),
     'Exactly one chat owner is required'
   )
-type SandboxResourceScope = z.infer<typeof scopeSchema>
+export type SandboxResourceScope = z.infer<typeof scopeSchema>
 
 interface ActiveSandboxResourceScope {
   identity: SimToolExecutionOwner & {
     chatId: string
     workspaceId?: string
     organizationId?: string
+    resourceAdmitted?: boolean
+    mothershipBaseURL?: string
   }
   signal: AbortSignal
   token?: string
+  fileOwnerProtocolVersion?: 1
+  workspaceFileCopy?: true
 }
 
 const resourceScope = new AsyncLocalStorage<ActiveSandboxResourceScope>()
@@ -49,15 +64,19 @@ export function activeSandboxChatOwner() {
   return resourceScope.getStore()?.identity
 }
 
+/** Negotiated routing hint; callback authorization remains bound to the active lease. */
+export function activeSandboxFileOwnerProtocol() {
+  return resourceScope.getStore()?.fileOwnerProtocolVersion
+}
+
+/** An admitted tool's lease copies between workspaces whether or not Projects are on. */
+export function activeSandboxWorkspaceFileCopy() {
+  return resourceScope.getStore()?.workspaceFileCopy
+}
+
 const contextKey = (token: string) => `mothership:sandbox-resources:${token}:context`
 const inboxKey = (token: string) => `mothership:sandbox-resources:${token}:inbox`
 const seenKey = (token: string) => `mothership:sandbox-resources:${token}:seen`
-
-function redisClient() {
-  const redis = getRedisClient()
-  if (!redis) throw new Error('Sandbox resource tracking requires Redis')
-  return redis
-}
 
 /** Only the admitted in-process tool can bind an endpoint; arguments cannot select a chat. */
 export async function sandboxResourceEndpoint(
@@ -78,11 +97,32 @@ export async function sandboxResourceEndpoint(
   )
     throw new Error('Sandbox resource scope does not match the active tool')
   const token = active.token ?? generateId()
-  const scope: SandboxResourceScope = { ...identity, apiKeyHash: sha256Hex(apiKey) }
-  await redisClient().set(contextKey(token), JSON.stringify(scope), 'EX', CONTEXT_TTL_SECONDS)
+  const fileOwnerProtocolVersion =
+    identity.resourceAdmitted &&
+    identity.mothershipBaseURL &&
+    (await isProjectsEnabled()) &&
+    (await supportsFileOwnerProtocol(identity.mothershipBaseURL))
+      ? 1
+      : undefined
+  const workspaceFileCopy = identity.resourceAdmitted ? (true as const) : undefined
+  const scope: SandboxResourceScope = {
+    toolCallId: identity.toolCallId,
+    runId: identity.runId,
+    userId: identity.userId,
+    ownerToken: identity.ownerToken,
+    chatId: identity.chatId,
+    workspaceId: identity.workspaceId,
+    organizationId: identity.organizationId,
+    apiKeyHash: sha256Hex(apiKey),
+    fileOwnerProtocolVersion,
+    workspaceFileCopy,
+  }
+  active.fileOwnerProtocolVersion = fileOwnerProtocolVersion
+  active.workspaceFileCopy = workspaceFileCopy
+  await getRedisClient().set(contextKey(token), JSON.stringify(scope), 'EX', CONTEXT_TTL_SECONDS)
   active.token = token
   if (active.signal.aborted) {
-    await redisClient().del(contextKey(token))
+    await getRedisClient().del(contextKey(token))
     active.signal.throwIfAborted()
   }
   return `${endpoint.replace(/\/$/, '')}/api/mothership/sandbox/${token}`
@@ -94,7 +134,7 @@ export async function readSandboxResourceScope(
   apiKey: string | null
 ): Promise<SandboxResourceScope | null> {
   if (!/^[0-9a-f-]{36}$/.test(token) || !apiKey) return null
-  const raw = await redisClient().get(contextKey(token))
+  const raw = await getRedisClient().get(contextKey(token))
   if (!raw) return null
   const scope = scopeSchema.parse(JSON.parse(raw))
   if (scope.apiKeyHash !== sha256Hex(apiKey) || !(await isActiveSandboxResourceOwner(scope)))
@@ -123,9 +163,9 @@ export async function recordSandboxResourceEffects(
   }
   for (const effect of effects) {
     try {
-      if (!(await redisClient().exists(contextKey(token)))) return
+      if (!(await getRedisClient().exists(contextKey(token)))) return
       await persistResourceEffect(scope.chatId, effect)
-      await redisClient().eval(
+      await getRedisClient().eval(
         "if redis.call('exists', KEYS[1]) == 0 then return 0 end if redis.call('sadd', KEYS[3], ARGV[3]) == 0 then return 0 end redis.call('rpush', KEYS[2], ARGV[1]); redis.call('expire', KEYS[2], ARGV[2]); redis.call('expire', KEYS[3], ARGV[2]); return 1",
         3,
         contextKey(token),
@@ -153,7 +193,7 @@ export async function withSandboxResourceScope<T>(
     if (active.token) {
       void (async () => {
         try {
-          await redisClient().del(contextKey(active.token!))
+          await getRedisClient().del(contextKey(active.token!))
         } catch {
           logger.warn('Sandbox resource scope revocation deferred to lease fencing', {
             toolCallId: identity.toolCallId,
@@ -166,7 +206,7 @@ export async function withSandboxResourceScope<T>(
   const drain = async (all = false): Promise<boolean> => {
     if (!active.token || signal.aborted) return true
     try {
-      const redis = redisClient()
+      const redis = getRedisClient()
       do {
         const entries = await redis.lrange(inboxKey(active.token), 0, 63)
         if (entries.length && !(await isActiveSandboxResourceOwner(identity))) return true
@@ -194,19 +234,32 @@ export async function withSandboxResourceScope<T>(
     () => {},
     () => {}
   )
+  const renew = async () => {
+    if (!active.token || signal.aborted) return
+    try {
+      await getRedisClient().expire(contextKey(active.token), CONTEXT_TTL_SECONDS)
+    } catch {
+      logger.warn('Sandbox resource scope renewal deferred', { toolCallId: identity.toolCallId })
+    }
+  }
+  let renewedAt = Date.now()
   try {
     while (running) {
       await Promise.race([settled, sleep(POLL_MS)])
       await drain()
+      if (Date.now() - renewedAt >= CONTEXT_RENEW_MS) {
+        renewedAt = Date.now()
+        await renew()
+      }
     }
     return await execution
   } finally {
     signal.removeEventListener('abort', revoke)
     if (active.token) {
       try {
-        await redisClient().del(contextKey(active.token))
-        if (await drain(true)) await redisClient().del(inboxKey(active.token))
-        await redisClient().del(seenKey(active.token))
+        await getRedisClient().del(contextKey(active.token))
+        if (await drain(true)) await getRedisClient().del(inboxKey(active.token))
+        await getRedisClient().del(seenKey(active.token))
       } catch {
         logger.warn('Sandbox resource scope cleanup deferred to expiry', {
           toolCallId: identity.toolCallId,

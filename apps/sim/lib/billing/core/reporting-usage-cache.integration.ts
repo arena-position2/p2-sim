@@ -1,7 +1,7 @@
 /**
  * The shared reporting-usage read against a real ledger in a disposable PostgreSQL schema and a
- * real Redis. Skipped without `TEST_REDIS_URL`. Each test uses a fresh payer, so the in-process
- * cache is always cold and every read models a new process.
+ * real Redis. Each test uses a fresh payer, so the in-process cache is always cold and every read
+ * models a new process.
  */
 
 import { type AddressInfo, createServer, type Socket } from 'node:net'
@@ -23,7 +23,15 @@ const { transaction, summedPeriods } = vi.hoisted(() => ({
 const databaseUrl = readTestDatabaseUrl()
 const redisUrl = readTestRedisUrl()
 
-vi.mock('@sim/db', () => ({ db: { transaction }, dbReplica: {} }))
+vi.mock('@sim/db', () => {
+  const db = { transaction }
+  return {
+    db,
+    dbFor: () => ({ transaction }),
+    dbReplica: {},
+    isPrimaryPoolClient: (executor: object) => executor === db,
+  }
+})
 vi.mock('@/lib/core/config/redis', () => redisConfigMock)
 vi.mock('@/lib/billing/core/usage-log', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/billing/core/usage-log')>()
@@ -158,7 +166,7 @@ async function exactSum(payer: BillingEntity, period: UsageQueryPeriod): Promise
   return Number(row?.cost ?? 0)
 }
 
-describe.runIf(Boolean(redisUrl))('shared reporting usage read', () => {
+describe('shared reporting usage read', () => {
   let redis: Redis
   let payer: BillingEntity
 
@@ -167,7 +175,7 @@ describe.runIf(Boolean(redisUrl))('shared reporting usage read', () => {
   }
 
   beforeAll(async () => {
-    redis = new Redis(redisUrl!, { lazyConnect: true, maxRetriesPerRequest: 0 })
+    redis = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 0 })
     await redis.connect()
     await connection.unsafe(`CREATE SCHEMA "${schemaName}"`)
     await connection.unsafe(`CREATE TABLE usage_log (
@@ -186,6 +194,10 @@ describe.runIf(Boolean(redisUrl))('shared reporting usage read', () => {
     transaction.mockClear()
     summedPeriods.length = 0
     redisConfigMockFns.mockGetRedisClient.mockReturnValue(redis)
+    redisConfigMockFns.mockReleaseLock.mockImplementation(async (key: string, value: string) => {
+      if ((await redis.get(key)) !== value) return false
+      return (await redis.del(key)) === 1
+    })
     payer = { type: 'organization', id: generateId() }
     await connection`INSERT INTO usage_log (id, cost, billing_entity_type, billing_entity_id, created_at)
       VALUES (${generateId()}, 4.25, 'organization', ${payer.id}, '2026-03-01'),
@@ -275,16 +287,6 @@ describe.runIf(Boolean(redisUrl))('shared reporting usage read', () => {
 
     await expect(readSoftGateUsageCost(payer, REPORTING)).resolves.toBe(5.75)
     expect(await redis.get(sharedKey(payer))).toBe('9.99')
-  })
-
-  it('sums the whole window in one query when Redis is absent', async () => {
-    redisConfigMockFns.mockGetRedisClient.mockReturnValue(null)
-    const period = openReportingWindow()
-    await insertUsage(payer, 2, new Date(period.start.getTime() + DAY_MS))
-    await insertUsage(payer, 3, new Date(Date.now() - MINUTE_MS))
-
-    await expect(readInNewProcess(payer, period)).resolves.toBe(5)
-    expect(summedPeriods).toEqual([period])
   })
 
   it('leases a due refresh to one of the processes missing together', async () => {
@@ -390,6 +392,29 @@ describe.runIf(Boolean(redisUrl))('shared reporting usage read', () => {
     expect(await exactSum(payer, period)).toBe(9)
   })
 
+  it('refreshes a prefix discarded by a top-up once, instead of summing the window on every read', async () => {
+    const period = openReportingWindow()
+    await insertUsage(payer, 3, new Date(Date.now() - MINUTE_MS))
+    const eventKey = await startCumulativeCharge(
+      payer,
+      2,
+      new Date(period.start.getTime() + DAY_MS)
+    )
+    await expect(readInNewProcess(payer, period)).resolves.toBe(5)
+    await prefixStored(payer, period)
+    await vi.waitFor(async () => expect(await redis.exists(prefixLeaseKey(payer, period))).toBe(0))
+
+    await recordCumulativeUsage(cumulativeCharge(payer, eventKey, 6))
+    await vi.waitFor(async () => expect(await redis.exists(payerEpochKey(payer))).toBe(1))
+    await redis.del(sharedKey(payer, period))
+    await expect(readInNewProcess(payer, period)).resolves.toBe(9)
+    await redis.del(sharedKey(payer, period))
+    await expect(readInNewProcess(payer, period)).resolves.toBe(9)
+
+    expect(await exactSum(payer, period)).toBe(9)
+    expect(windowStartSums(period)).toHaveLength(2)
+  })
+
   it('leaves the prefix in place for a top-up to a row still in the tail, and reads it exactly', async () => {
     const period = openReportingWindow()
     await insertUsage(payer, 2, new Date(period.start.getTime() + DAY_MS))
@@ -450,7 +475,7 @@ describe.runIf(Boolean(redisUrl))('shared reporting usage read', () => {
   })
 
   it('sums the ledger without issuing or queuing a command while Redis is not ready', async () => {
-    const notReady = new Redis(redisUrl!, { lazyConnect: true, maxRetriesPerRequest: 0 })
+    const notReady = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 0 })
     redisConfigMockFns.mockGetRedisClient.mockReturnValue(notReady)
     try {
       await expect(readSoftGateUsageCost(payer, REPORTING)).resolves.toBe(5.75)

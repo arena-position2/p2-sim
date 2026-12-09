@@ -374,6 +374,16 @@ function extractStorageKey(filePath: string): string {
   return pathWithoutQuery
 }
 
+function storageKeyOfStoredValue(value: string): string | undefined {
+  if (!isInternalFileUrl(value)) return value
+  try {
+    // The key is the path alone: a URL's query and fragment are no part of it.
+    return extractStorageKey(value.split(/[?#]/, 1)[0])
+  } catch {
+    return undefined
+  }
+}
+
 function isInternalFileUrl(fileUrl: string): boolean {
   if (typeof fileUrl !== 'string') return false
   let path = fileUrl
@@ -383,8 +393,12 @@ function isInternalFileUrl(fileUrl: string): boolean {
   return path.startsWith('/api/files/serve/')
 }
 
+function hasDotSegment(key: string): boolean {
+  return key.split(/[/\\]/).some((segment) => segment === '.' || segment === '..')
+}
+
 function tryInferContextFromKey(key: string): MockStorageContext | null {
-  if (!key) return null
+  if (!key || hasDotSegment(key)) return null
   if (key.startsWith('kb/') || key.startsWith('knowledge-base/')) return 'knowledge-base'
   if (key.startsWith('chat/')) return 'chat'
   if (key.startsWith('copilot/')) return 'copilot'
@@ -479,7 +493,7 @@ function extractWorkspaceIdFromExecutionKey(key: string): string | null {
 }
 
 /**
- * Controllable mock functions for `@/lib/uploads/utils/file-utils`.
+ * Controllable mock functions for `@/lib/uploads/utils/file`.
  *
  * The real module is pure, so every default is a faithful port of the real helper
  * (tables included). Override per test only where the unit under test must see a
@@ -498,8 +512,6 @@ export const fileUtilsMockFns = {
   mockGetContentType: vi.fn(getContentType),
   mockIsSupportedFileType: vi.fn((mimeType: string) => mimeType.toLowerCase() in MIME_TYPE_MAPPING),
   mockIsImageFileType: vi.fn((mimeType: string) => getContentType(mimeType) === 'image'),
-  mockIsAudioFileType: vi.fn((mimeType: string) => getContentType(mimeType) === 'audio'),
-  mockIsVideoFileType: vi.fn((mimeType: string) => getContentType(mimeType) === 'video'),
   mockBufferToBase64: vi.fn((buffer: Buffer) => buffer.toString('base64')),
   mockCreateFileContent: vi.fn((fileBuffer: Buffer, mimeType: string) =>
     createFileContentFromBase64(fileBuffer.toString('base64'), mimeType)
@@ -572,10 +584,15 @@ export const fileUtilsMockFns = {
     }
   ),
   mockExtractStorageKey: vi.fn(extractStorageKey),
+  mockStorageKeyOfStoredValue: vi.fn(storageKeyOfStoredValue),
   mockIsInternalFileUrl: vi.fn(isInternalFileUrl),
   mockInferContextFromKey: vi.fn(inferContextFromKey),
   mockTryInferContextFromKey: vi.fn(tryInferContextFromKey),
   mockIsPublicStorageContext: vi.fn(isPublicStorageContext),
+  mockIsPublicStorageKey: vi.fn((key: string) => {
+    const context = tryInferContextFromKey(key)
+    return context !== null && isPublicStorageContext(context)
+  }),
   mockResolveTrustedFileContext: vi.fn((key: string, context?: string): string => {
     try {
       return inferContextFromKey(key)
@@ -649,6 +666,7 @@ export const fileUtilsMockFns = {
     }
     return sanitized
   }),
+  mockHasDotSegment: vi.fn(hasDotSegment),
   mockSanitizeFileKey: vi.fn((key: string) => {
     if (!key.includes('/')) {
       throw new Error('File key must include a context prefix (e.g., kb/, workspace/, execution/)')
@@ -692,15 +710,16 @@ export const fileUtilsMockFns = {
 }
 
 /**
- * Static mock module for `@/lib/uploads/utils/file-utils`. Constants are the real values.
+ * Static mock module for `@/lib/uploads/utils/file`. Constants are the real values.
  *
  * @example
  * ```ts
- * vi.mock('@/lib/uploads/utils/file-utils', () => fileUtilsMock)
+ * vi.mock('@/lib/uploads/utils/file', () => fileUtilsMock)
  * ```
  */
 export const fileUtilsMock = {
   MIME_TYPE_MAPPING,
+  GENERIC_MIME_TYPES,
   MODEL_SUPPORTED_IMAGE_MIME_TYPES,
   GENERATED_DOCUMENT_SOURCE_TYPES,
   MAX_TEXT_EXTRACTION_BYTES: 25 * 1024 * 1024,
@@ -708,8 +727,6 @@ export const fileUtilsMock = {
   getContentType: fileUtilsMockFns.mockGetContentType,
   isSupportedFileType: fileUtilsMockFns.mockIsSupportedFileType,
   isImageFileType: fileUtilsMockFns.mockIsImageFileType,
-  isAudioFileType: fileUtilsMockFns.mockIsAudioFileType,
-  isVideoFileType: fileUtilsMockFns.mockIsVideoFileType,
   bufferToBase64: fileUtilsMockFns.mockBufferToBase64,
   createFileContent: fileUtilsMockFns.mockCreateFileContent,
   createFileContentFromBase64: fileUtilsMockFns.mockCreateFileContentFromBase64,
@@ -731,10 +748,12 @@ export const fileUtilsMock = {
   formatFileSize: fileUtilsMockFns.mockFormatFileSize,
   validateKnowledgeBaseFile: fileUtilsMockFns.mockValidateKnowledgeBaseFile,
   extractStorageKey: fileUtilsMockFns.mockExtractStorageKey,
+  storageKeyOfStoredValue: fileUtilsMockFns.mockStorageKeyOfStoredValue,
   isInternalFileUrl: fileUtilsMockFns.mockIsInternalFileUrl,
   inferContextFromKey: fileUtilsMockFns.mockInferContextFromKey,
   tryInferContextFromKey: fileUtilsMockFns.mockTryInferContextFromKey,
   isPublicStorageContext: fileUtilsMockFns.mockIsPublicStorageContext,
+  isPublicStorageKey: fileUtilsMockFns.mockIsPublicStorageKey,
   resolveTrustedFileContext: fileUtilsMockFns.mockResolveTrustedFileContext,
   parseInternalFileUrl: fileUtilsMockFns.mockParseInternalFileUrl,
   resolveHttpsUrlFromFileInput: fileUtilsMockFns.mockResolveHttpsUrlFromFileInput,
@@ -742,6 +761,7 @@ export const fileUtilsMock = {
   processFilesToUserFiles: fileUtilsMockFns.mockProcessFilesToUserFiles,
   sanitizeFilenameForMetadata: fileUtilsMockFns.mockSanitizeFilenameForMetadata,
   sanitizeStorageMetadata: fileUtilsMockFns.mockSanitizeStorageMetadata,
+  hasDotSegment: fileUtilsMockFns.mockHasDotSegment,
   sanitizeFileKey: fileUtilsMockFns.mockSanitizeFileKey,
   extractCleanFilename: fileUtilsMockFns.mockExtractCleanFilename,
   extractWorkspaceIdFromExecutionKey: fileUtilsMockFns.mockExtractWorkspaceIdFromExecutionKey,

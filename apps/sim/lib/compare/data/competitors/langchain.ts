@@ -8,6 +8,8 @@ export const langchainProfile: CompetitorProfile = {
   mentions: ['LangChain', 'LangGraph'],
   website: 'https://www.langchain.com',
   isWorkflowBuilder: false,
+  migrationSteps:
+    'Start with one representative agent. Write down its inputs, model calls, tools, and decision points. Map the chain or agent logic into a Sim workflow, then compare its output with the existing prototype. Add a Human in the Loop block wherever a person must approve an action, use run logs to inspect each step, and choose Sim cloud or self-hosting once the workflow behaves as expected.',
   brand: {
     icon: LangChainIcon,
     selfFramed: false,
@@ -117,11 +119,10 @@ export const langchainProfile: CompetitorProfile = {
       },
     },
     {
-      title: 'Full white-labeling and org-level credential governance are not documented',
+      title: 'Org-level credential governance is not documented',
       description:
-        'No LangSmith or LangGraph Platform documentation describes rebranding the platform UI with customer branding, or restricting a specific role/permission group to a specific stored credential/connection distinct from workspace-level RBAC and API-key scoping.',
-      shortDescription:
-        'No documented white-labeling, and credential access is scoped by workspace RBAC, not per-credential.',
+        'No LangSmith or LangGraph Platform documentation describes restricting a specific role/permission group to a specific stored credential/connection distinct from workspace-level RBAC and API-key scoping.',
+      shortDescription: 'Credential access is scoped by workspace RBAC, not per-credential.',
       source: {
         url: 'https://docs.langchain.com/langsmith/user-management',
         label: 'User management - Docs by LangChain',
@@ -603,7 +604,7 @@ export const langchainProfile: CompetitorProfile = {
           {
             url: 'https://www.langchain.com/langchain',
             label: 'LangChain: Open Source AI Agent Framework',
-            asOf: '2026-07-08',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -727,22 +728,22 @@ export const langchainProfile: CompetitorProfile = {
     pricing: {
       pricingModel: {
         value:
-          'The LangChain/LangGraph libraries themselves are free and open source (MIT); LangSmith (observability, evaluation, deployment) is a separate commercial product billed per-seat plus usage (traces, deployment uptime-minutes, compute units, sandbox resources)',
+          'The LangChain/LangGraph libraries themselves are free and open source (MIT); LangSmith (observability, evaluation, deployment) is a separate commercial product billed per-seat plus usage metered in LangChain Standard Units (LSUs, $1.00 each)',
         detail:
-          'Usage-based components include base/extended trace pricing (different retention windows), dev vs. production deployment uptime rates, LangChain Compute Units (LCUs) for the underlying execution engine, and sandbox CPU/memory/storage rates.',
+          'Usage beyond plan allowances is metered in LSUs: traces beyond the included base traces, deployment runtime and database compute/memory (per vCPU-hour and GiB-hour), Fleet, Engine, Tuned Evaluators, and sandbox CPU/memory/storage.',
         shortValue: 'Free OSS libraries; LangSmith is per-seat plus usage-based billing',
         confidence: 'verified',
         sources: [
           {
             url: 'https://www.langchain.com/pricing',
             label: 'LangSmith Pricing',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
       entryPaidPlan: {
         value:
-          'LangSmith Plus: $39/seat/month, up to 10,000 base traces/month included, then pay-as-you-go, unlimited seats, one complimentary dev deployment, email support',
+          'LangSmith Plus: $39/seat/month, up to 10,000 base traces/month included, then pay-as-you-go, unlimited seats, one free Serverless (Small) deployment, access to Deployment and Engine',
         detail:
           'The Developer plan below it is $0/seat/month (single seat, up to 5,000 base traces/month, community support only), so Plus is the first genuinely paid tier.',
         shortValue: '$39/seat/month, 10,000 base traces included',
@@ -751,7 +752,7 @@ export const langchainProfile: CompetitorProfile = {
           {
             url: 'https://www.langchain.com/pricing',
             label: 'LangSmith Pricing',
-            asOf: '2026-07-02',
+            asOf: '2026-11-02',
           },
         ],
       },
@@ -766,19 +767,25 @@ export const langchainProfile: CompetitorProfile = {
           {
             url: 'https://www.langchain.com/pricing',
             label: 'LangSmith Pricing',
-            asOf: '2026-07-08',
+            asOf: '2026-11-02',
           },
         ],
       },
       byok: {
         value:
-          "Yes, by default: every model call in LangChain/LangGraph requires the developer's own provider API credentials (OpenAI, Anthropic, etc.) configured directly in application code or environment variables; LangSmith itself does not resell or proxy model access",
+          "Yes, by default: direct model calls from the open-source LangChain/LangGraph libraries use the developer's own provider API credentials (OpenAI, Anthropic, etc.) configured directly in application code or environment variables; LangSmith's optional LLM Gateway also accepts a BYO model API key",
         detail:
-          'This is the inherent architecture of a code library calling out to providers directly, not a named "BYOK" toggle in a UI.',
+          'This is the inherent architecture of a code library calling out to providers directly, not a named "BYOK" toggle in a UI. The exception is the optional LangSmith LLM Gateway, where Gateway Credits on the Developer and Plus plans pay for hosted model usage without a provider key.',
         shortValue:
-          'Yes, de facto by architecture; every model call uses your own provider credentials',
+          'Yes, by architecture for direct library calls; Gateway Credits are an optional hosted alternative',
         confidence: 'verified',
-        sources: [],
+        sources: [
+          {
+            url: 'https://www.langchain.com/pricing',
+            label: 'LangSmith Pricing',
+            asOf: '2026-11-02',
+          },
+        ],
       },
     },
     security: {
@@ -879,15 +886,6 @@ export const langchainProfile: CompetitorProfile = {
             asOf: '2026-07-02',
           },
         ],
-      },
-      whiteLabeling: {
-        value:
-          "Not publicly documented: no LangSmith or LangGraph Platform page describes an option to replace LangChain/LangSmith branding with a customer's own across the product UI",
-        detail:
-          'No official documentation on customer-facing white-labeling or OEM/embed branding controls was found.',
-        shortValue: 'Not publicly documented',
-        confidence: 'unknown',
-        sources: [],
       },
       dataRetention: {
         value:

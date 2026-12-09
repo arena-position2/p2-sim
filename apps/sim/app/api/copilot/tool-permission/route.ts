@@ -11,13 +11,14 @@ import {
   getRunSegment,
   recordToolPermissionDecision,
 } from '@/lib/mothership/async-runs/repository'
-import { TraceAttr } from '@/lib/mothership/generated/trace-attributes-v1'
-import { TraceSpan } from '@/lib/mothership/generated/trace-spans-v1'
+import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
+import { TraceSpan } from '@/lib/mothership/observability/trace-spans'
 import {
   publishToolPermissionDecision,
   TOOL_PERMISSION_DECISION,
   type ToolPermissionDecision,
 } from '@/lib/mothership/persistence/tool-permission'
+import { toolApprovalKey } from '@/lib/mothership/persistence/tool-permission/approval-key'
 import {
   addAutoAllowedTool,
   addChatAutoAllowedTool,
@@ -29,7 +30,7 @@ import {
   createRequestTracker,
   createUnauthorizedResponse,
 } from '@/lib/mothership/request/http'
-import { withIncomingGoSpan } from '@/lib/mothership/request/otel'
+import { withIncomingWorkerSpan } from '@/lib/mothership/request/otel'
 import { isWorkspaceCapabilityWithheld } from '@/lib/permission-groups/capability-assertions'
 
 const logger = createLogger('CopilotToolPermissionAPI')
@@ -56,7 +57,7 @@ async function applyDecision(
     logger.warn('Failed to fetch async tool call', { toolCallId, error: getErrorMessage(err) })
     return null
   })
-  if (!existing) return null
+  if (!existing || existing.assistantAction) return null
 
   const run = await getRunSegment(existing.runId).catch((err) => {
     logger.warn('Failed to fetch run segment', {
@@ -113,7 +114,7 @@ async function applyDecision(
       toolName: claimed.toolName,
     })
   } else if (decision === TOOL_PERMISSION_DECISION.always_allow) {
-    await addAutoAllowedTool(userId, claimed.toolName).catch((err) => {
+    await addAutoAllowedTool(userId, toolApprovalKey(claimed.toolName)).catch((err) => {
       logger.error('Failed to persist always-allow preference', {
         toolCallId,
         toolName: claimed.toolName,
@@ -121,7 +122,7 @@ async function applyDecision(
       })
     })
   } else if (decision === TOOL_PERMISSION_DECISION.allow_chat && run.chatId) {
-    await addChatAutoAllowedTool(run.chatId, claimed.toolName).catch((err) => {
+    await addChatAutoAllowedTool(run.chatId, toolApprovalKey(claimed.toolName)).catch((err) => {
       logger.error('Failed to persist chat-scoped allow preference', {
         toolCallId,
         chatId: run.chatId,
@@ -149,7 +150,7 @@ async function applyDecision(
 export const POST = withRouteHandler((req: NextRequest) => {
   const tracker = createRequestTracker()
 
-  return withIncomingGoSpan(
+  return withIncomingWorkerSpan(
     req.headers,
     TraceSpan.CopilotToolPermissionDecide,
     { [TraceAttr.RequestId]: tracker.requestId },
@@ -201,7 +202,8 @@ export const POST = withRouteHandler((req: NextRequest) => {
 
         return NextResponse.json({ success: true, results })
       } catch (error) {
-        logger.error(`[${tracker.requestId}] Unexpected error:`, {
+        logger.error('Unexpected error:', {
+          requestId: tracker.requestId,
           duration: tracker.getDuration(),
           error: getErrorMessage(error, 'Unknown error'),
           stack: error instanceof Error ? error.stack : undefined,

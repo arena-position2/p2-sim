@@ -14,7 +14,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
 import { useRouter } from 'next/navigation'
-import { client } from '@/lib/auth/auth-client'
+import { client } from '@/lib/auth/client'
 import { useGeneratedImageReuse } from '@/lib/chat/use-generated-image-reuse'
 import { getCustomInputFields, normalizeInputFormatValue } from '@/lib/workflows/input-format-utils'
 import {
@@ -761,9 +761,8 @@ export default function ChatClient({ identifier }: { identifier: string }) {
             return
           }
 
-          // Skip email auth screen; rely on server to auto-auth or deny
           if (errorData.error === 'auth_required_email') {
-            setError('You do not have access to this chat')
+            setAuthRequired('email')
             return
           }
 
@@ -909,17 +908,6 @@ export default function ChatClient({ identifier }: { identifier: string }) {
     //     logger.error('Failed to fetch GitHub stars:', err)
     //   })
   }, [identifier])
-
-  const refreshChat = () => {
-    fetchChatConfig()
-  }
-
-  const handleAuthSuccess = () => {
-    setAuthRequired(null)
-    setTimeout(() => {
-      refreshChat()
-    }, 800)
-  }
 
   // Handle sending a message
   const handleSendMessage = async (

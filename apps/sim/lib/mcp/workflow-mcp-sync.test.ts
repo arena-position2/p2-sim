@@ -1,4 +1,5 @@
 import { flattenMockConditions, hasMockCondition } from '@sim/testing'
+import { mcpPubsubMock } from '@sim/testing/mocks/mcp-pubsub.mock'
 import { workflowsPersistenceUtilsMock } from '@sim/testing/mocks/workflows-persistence-utils.mock'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,11 +15,11 @@ const { mocks } = vi.hoisted(() => ({
 vi.mock('@/lib/mcp/server-locks', () => ({
   acquireWorkflowMcpServerLock: mocks.acquireLock,
 }))
-vi.mock('@/lib/workflows/triggers/trigger-utils', () => ({
+vi.mock('@/lib/workflows/triggers/utils', () => ({
   hasValidStartBlockInState: mocks.hasValidStartBlock,
 }))
 vi.mock('@/lib/workflows/persistence/utils', () => workflowsPersistenceUtilsMock)
-vi.mock('@/lib/mcp/pubsub', () => ({ mcpPubSub: null }))
+vi.mock('@/lib/mcp/pubsub', () => mcpPubsubMock)
 vi.mock('@/lib/mcp/workflow-tool-schema', () => ({
   applyDescriptionOverrides: (schema: unknown) => schema,
   extractInputFormatFromBlocks: () => [],

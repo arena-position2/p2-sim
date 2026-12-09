@@ -29,7 +29,7 @@ const { mockFindWorkspaceFileVersionKeys } = vi.hoisted(() => ({
   mockFindWorkspaceFileVersionKeys: vi.fn(),
 }))
 
-vi.mock('@/lib/uploads/contexts/workspace/workspace-file-versions', () => ({
+vi.mock('@/lib/uploads/contexts/workspace/file-version-store', () => ({
   findWorkspaceFileVersionKeys: mockFindWorkspaceFileVersionKeys,
 }))
 
@@ -39,7 +39,7 @@ vi.mock('@/lib/uploads/config', () => uploadsConfigMock)
 
 vi.mock('@/lib/uploads/server/metadata', () => uploadsMetadataMock)
 
-vi.mock('@/lib/uploads/utils/file-utils', () => fileUtilsMock)
+vi.mock('@/lib/uploads/utils/file', () => fileUtilsMock)
 
 vi.mock('@/lib/workspaces/permissions/utils', () => permissionsMock)
 
@@ -159,6 +159,12 @@ describe('public-context access (profile-pictures / og-images / workspace-logos)
     ).resolves.toBe(false)
     expect(mockGetFileMetadata).not.toHaveBeenCalled()
     expect(mockGetUserEntityPermissions).not.toHaveBeenCalled()
+  })
+
+  it('denies a dot-segment key that only looks like it sits under a public prefix', async () => {
+    const key = 'og-images/../workspace/victim-ws/123-report.pdf'
+    await expect(verifyFileAccess(key, USER_ID, undefined, 'og-images')).resolves.toBe(false)
+    await expect(verifyFileAccess(key, USER_ID)).resolves.toBe(false)
   })
 
   it('denies a cross-tenant delete that names a workspace key under a public context', async () => {

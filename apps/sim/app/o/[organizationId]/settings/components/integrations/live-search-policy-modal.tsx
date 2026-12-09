@@ -26,8 +26,8 @@ import {
   type LiveSearchPolicy,
   normalizeLiveSearchPolicy,
 } from '@/lib/sim-search/live/policy-schema'
-import { searchSetupParam, serializeSearchSetup } from '@/lib/sim-search/search-params'
-import { SearchSourcePagination } from '@/app/o/[organizationId]/settings/components/integrations/search-source-pagination'
+import { searchSetupParam, serializeSearchSetup } from '@/lib/sim-search/params'
+import { SettingsListPagination } from '@/app/workspace/[workspaceId]/settings/components/settings-list-pagination'
 import { useSearchSources } from '@/hooks/queries/kb/connectors'
 import { useUpdateSearchIntegration } from '@/hooks/queries/search-integrations'
 
@@ -146,7 +146,7 @@ export function LiveSearchPolicyModal({
             (provider === 'gitlab' || provider === 'github' ? (
               <ChipModalField
                 type='custom'
-                title={provider === 'github' ? 'Repositories' : 'Projects and permissions'}
+                title={provider === 'github' ? 'Repositories' : 'Connections and permissions'}
                 hint={
                   provider === 'gitlab'
                     ? 'Admin tokens check current permissions; other tokens use CSV mappings.'
@@ -157,7 +157,7 @@ export function LiveSearchPolicyModal({
                   <ChipLink href={organizationRoutes(organizationId).searchProvider(provider)}>
                     {provider === 'github'
                       ? 'Manage GitHub repositories'
-                      : 'Manage GitLab projects'}
+                      : 'Manage GitLab connections'}
                   </ChipLink>
                 ) : null}
               </ChipModalField>
@@ -263,7 +263,7 @@ function ServiceAccountSource({
             </Chip>
           </>
         )}
-        <SearchSourcePagination {...sources} />
+        <SettingsListPagination {...sources} fallback='Could not load more connections' />
         {sourceId && (
           <div className='flex flex-wrap gap-2'>
             {canManage && (

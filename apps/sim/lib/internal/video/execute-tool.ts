@@ -7,14 +7,9 @@ import type { InternalToolOperationHandler } from '@/lib/internal/tool-operation
 import type { VideoProvider } from '@/lib/internal/video/client'
 import { VideoOperationError } from '@/lib/internal/video/errors'
 import { executeVideoOperation } from '@/lib/internal/video/operations'
+import { FalAIResultError } from '@/lib/media/falai-result'
 
-const VIDEO_TOOL_IDS = new Set([
-  'video_falai',
-  'video_luma',
-  'video_minimax',
-  'video_runway',
-  'video_veo',
-])
+const VIDEO_TOOL_IDS = new Set(['video_falai'])
 
 function parseInput(input: unknown): Response | ReturnType<typeof videoToolBodySchema.parse> {
   let serialized: string
@@ -82,7 +77,14 @@ export const executeVideoTool: InternalToolOperationHandler = async (request) =>
     }
     return Response.json(
       { error: getErrorMessage(error, 'Video generation failed') },
-      { status: isPayloadSizeLimitError(error) ? 413 : 500 }
+      {
+        status:
+          error instanceof FalAIResultError
+            ? error.status
+            : isPayloadSizeLimitError(error)
+              ? 413
+              : 500,
+      }
     )
   }
 }

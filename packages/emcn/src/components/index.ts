@@ -44,7 +44,7 @@ export {
   type ChipDropdownProps,
 } from './chip-dropdown/chip-dropdown'
 export { ChipEmailsInput } from './chip-emails-input/chip-emails-input'
-export { ChipInput, type ChipInputProps } from './chip-input/chip-input'
+export { ChipInput } from './chip-input/chip-input'
 export {
   ChipConfirmModal,
   type ChipConfirmTextSegment,
@@ -87,6 +87,7 @@ export { ComposerActionButton } from './composer-action-button/composer-action-b
 export { DetailsPanel } from './details-panel/details-panel'
 export {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuItemAction,
@@ -113,22 +114,14 @@ export {
   InfoCardList,
 } from './info-card/info-card'
 export { Input } from './input/input'
-export { InputOTP, InputOTPGroup, InputOTPSlot } from './input-otp/input-otp'
 export { Label } from './label/label'
 export { Lightbox } from './lightbox/lightbox'
 export { focusFirstTextInputIn } from './modal/auto-focus'
 export {
   Modal,
-  ModalBody,
   ModalClose,
   ModalContent,
   ModalDescription,
-  ModalFooter,
-  ModalHeader,
-  ModalTabs,
-  ModalTabsContent,
-  ModalTabsList,
-  ModalTabsTrigger,
   ModalTitle,
   ModalTrigger,
   NATIVE_SURFACE_OCCLUSION_PREPARE_EVENT,
@@ -146,13 +139,11 @@ export { POPOVER_ANIMATION_CLASSES } from './popover/animation'
 export {
   Popover,
   PopoverAnchor,
-  PopoverBackButton,
   PopoverContent,
   PopoverDivider,
   PopoverFolder,
   PopoverItem,
   PopoverScrollArea,
-  PopoverSearch,
   PopoverSection,
   PopoverTrigger,
   usePopoverContext,
@@ -184,14 +175,12 @@ export {
 export {
   Table,
   TableBody,
-  TableCaption,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from './table/table'
-export { TagInput, type TagItem } from './tag-input/tag-input'
+export { TagInput } from './tag-input/tag-input'
 export { Textarea } from './textarea/textarea'
 export { TimePicker } from './time-picker/time-picker'
 export { ToastProvider, toast, useToast } from './toast/toast'

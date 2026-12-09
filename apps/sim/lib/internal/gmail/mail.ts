@@ -10,8 +10,8 @@ import { isPayloadSizeLimitError } from '@/lib/core/utils/stream-limits'
 import { GmailClient } from '@/lib/internal/gmail/client'
 import { GmailOperationError } from '@/lib/internal/gmail/errors'
 import { docNotReadyMessage, isDocNotReadyError } from '@/lib/uploads/utils/doc-not-ready'
-import { processFilesToUserFiles } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFilesWithinBudget } from '@/lib/uploads/utils/file-utils.server'
+import { processFilesToUserFiles } from '@/lib/uploads/utils/file'
+import { downloadServableFilesWithinBudget } from '@/lib/uploads/utils/file.server'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import { renderAgentResponseToString } from '@/tools/gmail/markUpRenderUtil'
 import { base64UrlEncode, buildMimeMessage, buildSimpleEmailMessage } from '@/tools/gmail/utils'
@@ -136,6 +136,7 @@ async function buildRawMessage(
         to: input.to,
         cc: input.cc ?? undefined,
         bcc: input.bcc ?? undefined,
+        replyTo: input.replyTo ?? undefined,
         subject: input.subject || threading.subject || '',
         body: processedBody,
         contentType,
@@ -153,6 +154,7 @@ async function buildRawMessage(
       to: input.to,
       cc: input.cc,
       bcc: input.bcc,
+      replyTo: input.replyTo,
       subject: input.subject || threading.subject,
       body: processedBody,
       contentType,

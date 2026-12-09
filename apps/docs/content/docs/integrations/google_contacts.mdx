@@ -1,31 +1,44 @@
 ---
 title: Google Contacts
 description: Manage Google Contacts
+integration:
+  type: "google_contacts"
+  color: "#FFFFFF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="google_contacts"
-  color="#FFFFFF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 [Google Contacts](https://contacts.google.com/) stores contact records for a Google account. Search or list contacts to obtain their resource names, then use those names to read, update, or delete records. Create contacts with the name, email, phone, and other fields needed by your workflow.
 {/* MANUAL-CONTENT-END */}
 
+## OAuth scopes [#oauth-scopes]
 
-## Usage Instructions
+Sim requests these scopes when someone connects a Google Contacts account. For a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations and OAuth](/platform/self-hosting/integrations-oauth) for setup.
 
-Integrate Google Contacts into the workflow. Can create, read, update, delete, list, and search contacts.
+| Setting | Value |
+| ------- | ----- |
+| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-contacts` |
+| Environment variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 
+| Scope | Description |
+| ----- | ----------- |
+| `https://www.googleapis.com/auth/userinfo.email` | View email address |
+| `https://www.googleapis.com/auth/userinfo.profile` | View basic profile info |
+| `https://www.googleapis.com/auth/contacts` | View and manage Google Contacts |
 
+## Use the block [#usage-instructions]
+
+Create, read, update, delete, list, and search contacts.
 
 ## Actions
 
 ### Google Contacts Create
 
 Create a new contact in Google Contacts
+
+<ReferenceDetails>
 
 #### Input
 
@@ -40,17 +53,22 @@ Create a new contact in Google Contacts
 | `organization` | string | No | Organization/company name |
 | `jobTitle` | string | No | Job title at the organization |
 | `notes` | string | No | Notes or biography for the contact |
+| `birthday` | string | No | Birthday as YYYY-MM-DD, or MM-DD when the year is unknown |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Contact creation confirmation message |
-| `metadata` | json | Created contact metadata including resource name and details |
+| `metadata` | json | Created contact \(resourceName, etag, displayName, givenName, familyName, middleName, emails, phones, organizations, addresses, biographies, urls, photos, birthdays, events, nicknames, relations, userDefined, contactGroupResourceNames\) |
+
+</ReferenceDetails>
 
 ### Google Contacts Get
 
 Get a specific contact from Google Contacts
+
+<ReferenceDetails>
 
 #### Input
 
@@ -63,11 +81,15 @@ Get a specific contact from Google Contacts
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Contact retrieval confirmation message |
-| `metadata` | json | Contact details including name, email, phone, and organization |
+| `metadata` | json | Contact details \(resourceName, etag, displayName, givenName, familyName, middleName, emails, phones, organizations, addresses, biographies, urls, photos, birthdays, events, nicknames, relations, userDefined, contactGroupResourceNames\) |
+
+</ReferenceDetails>
 
 ### Google Contacts List
 
 List contacts from Google Contacts
+
+<ReferenceDetails>
 
 #### Input
 
@@ -82,11 +104,15 @@ List contacts from Google Contacts
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Summary of found contacts count |
-| `metadata` | json | List of contacts with pagination tokens |
+| `metadata` | json | totalItems, nextPageToken, and contacts: \[\{resourceName, etag, displayName, givenName, familyName, middleName, emails, phones, organizations, addresses, biographies, urls, photos, birthdays, events, nicknames, relations, userDefined, contactGroupResourceNames\}\] |
+
+</ReferenceDetails>
 
 ### Google Contacts Search
 
 Search contacts in Google Contacts by name, email, phone, or organization
+
+<ReferenceDetails>
 
 #### Input
 
@@ -100,11 +126,15 @@ Search contacts in Google Contacts by name, email, phone, or organization
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Summary of search results count |
-| `metadata` | json | Search results with matching contacts |
+| `metadata` | json | contacts: \[\{resourceName, etag, displayName, givenName, familyName, middleName, emails, phones, organizations, addresses, biographies, urls, photos, birthdays, events, nicknames, relations, userDefined, contactGroupResourceNames\}\] |
+
+</ReferenceDetails>
 
 ### Google Contacts Update
 
 Update an existing contact in Google Contacts
+
+<ReferenceDetails>
 
 #### Input
 
@@ -121,17 +151,22 @@ Update an existing contact in Google Contacts
 | `organization` | string | No | Updated organization/company name |
 | `jobTitle` | string | No | Updated job title |
 | `notes` | string | No | Updated notes or biography |
+| `birthday` | string | No | Birthday as YYYY-MM-DD, or MM-DD when the year is unknown |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Contact update confirmation message |
-| `metadata` | json | Updated contact metadata |
+| `metadata` | json | Updated contact \(resourceName, etag, displayName, givenName, familyName, middleName, emails, phones, organizations, addresses, biographies, urls, photos, birthdays, events, nicknames, relations, userDefined, contactGroupResourceNames\) |
+
+</ReferenceDetails>
 
 ### Google Contacts Delete
 
 Delete a contact from Google Contacts
+
+<ReferenceDetails>
 
 #### Input
 
@@ -146,19 +181,6 @@ Delete a contact from Google Contacts
 | `content` | string | Contact deletion confirmation message |
 | `metadata` | json | Deletion details including resource name |
 
-## OAuth Scopes
-
-Sim requests these scopes when someone connects a Google Contacts account. On a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations & OAuth](/platform/self-hosting/integrations-oauth) for the full setup.
-
-| Setting | Value |
-| ------- | ----- |
-| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-contacts` |
-| Environment variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-
-| Scope | Description |
-| ----- | ----------- |
-| `https://www.googleapis.com/auth/userinfo.email` | View email address |
-| `https://www.googleapis.com/auth/userinfo.profile` | View basic profile info |
-| `https://www.googleapis.com/auth/contacts` | View and manage Google Contacts |
+</ReferenceDetails>
 
 

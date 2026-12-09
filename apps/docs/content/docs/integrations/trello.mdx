@@ -1,24 +1,37 @@
 ---
 title: Trello
 description: Manage Trello lists, cards, checklists, and activity
+integration:
+  type: "trello"
+  color: "#0052CC"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="trello"
-  color="#0052CC"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Trello](https://trello.com) to manage boards, lists, cards, checklists, labels, and members, or retrieve activity and add comments. Complete the OAuth Allowed Origins setup below before connecting your account.
 {/* MANUAL-CONTENT-END */}
 
+Connection guides: [API tokens](/integrations/trello-service-account).
 
-## Usage Instructions
+## OAuth scopes [#oauth-scopes]
+
+Sim requests these scopes when someone connects a Trello account. For a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations and OAuth](/platform/self-hosting/integrations-oauth) for setup.
+
+| Setting | Value |
+| ------- | ----- |
+| Environment variables | `TRELLO_API_KEY` |
+
+| Scope | Description |
+| ----- | ----------- |
+| `read` | Read boards, lists, cards, and workspaces |
+| `write` | Create and update boards, lists, and cards |
+
+## Use the block [#usage-instructions]
 
 {/* MANUAL-CONTENT-START:usage */}
-## Trello OAuth Setup
+## Trello OAuth setup [#trello-oauth-setup]
 
 Before connecting Trello in Sim, add your Sim app origin to the **Allowed Origins** list for your Trello API key in the Trello Power-Up admin settings.
 
@@ -28,13 +41,13 @@ Trello's authorization flow redirects back to Sim using a `return_url`. If your 
 
 Integrate with Trello to list, search, create, update, and delete cards and lists, manage checklists and checklist items, assign labels and members, review activity, and add comments.
 
-
-
 ## Actions
 
 ### Trello Get Lists
 
 List all lists on a Trello board
+
+<ReferenceDetails>
 
 #### Input
 
@@ -55,9 +68,13 @@ List all lists on a Trello board
 |   ↳ `idBoard` | string | Board ID containing the list |
 | `count` | number | Number of lists returned |
 
+</ReferenceDetails>
+
 ### Trello List Cards
 
 List cards from a Trello board or list
+
+<ReferenceDetails>
 
 #### Input
 
@@ -66,6 +83,8 @@ List cards from a Trello board or list
 | `boardId` | string | No | Trello board ID to list open cards from. Provide either boardId or listId |
 | `listId` | string | No | Trello list ID to list cards from. Provide either boardId or listId |
 | `filter` | string | No | Which cards to return: open, closed, or all \(defaults to open\) |
+| `since` | string | No | Only return cards created since this date \(ISO 8601\) or card ID |
+| `before` | string | No | Only return cards created before this date \(ISO 8601\) or card ID |
 
 #### Output
 
@@ -86,11 +105,63 @@ List cards from a Trello board or list
 |     ↳ `color` | string | Label color |
 |   ↳ `due` | string | Card due date in ISO 8601 format |
 |   ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `start` | string | Card start date in ISO 8601 format |
+|   ↳ `pos` | number | Position of the card in its list |
+|   ↳ `shortUrl` | string | Short card URL without the name slug |
+|   ↳ `shortLink` | string | 8-character short card ID |
+|   ↳ `idShort` | number | Board-specific numeric card ID \(can change when the card moves\) |
+|   ↳ `idMembers` | array | Member IDs assigned to the card |
+|   ↳ `idChecklists` | array | Checklist IDs on the card |
+|   ↳ `dateLastActivity` | string | When the card last had activity \(ISO 8601\) |
+|   ↳ `badges` | object | Card badge counts shown on the front of the card |
+|     ↳ `votes` | number | Vote count |
+|     ↳ `comments` | number | Comment count |
+|     ↳ `attachments` | number | Attachment count |
+|     ↳ `checkItems` | number | Total checklist items |
+|     ↳ `checkItemsChecked` | number | Completed checklist items |
+|     ↳ `description` | boolean | Whether the card has a description |
+|     ↳ `subscribed` | boolean | Whether the current member is subscribed |
+|     ↳ `location` | boolean | Whether the card has a location |
+|     ↳ `due` | string | Due date |
+|     ↳ `start` | string | Start date |
+|     ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `checklists` | array | Checklists with their items. Only returned when checklists are requested |
+|     ↳ `id` | string | Checklist ID |
+|     ↳ `name` | string | Checklist name |
+|     ↳ `idCard` | string | Card ID |
+|     ↳ `idBoard` | string | Board ID |
+|     ↳ `pos` | number | Checklist position |
+|     ↳ `checkItems` | array | Checklist items |
+|       ↳ `id` | string | Checklist item ID |
+|       ↳ `name` | string | Checklist item name |
+|       ↳ `state` | string | complete or incomplete |
+|       ↳ `pos` | number | Item position |
+|       ↳ `idChecklist` | string | Checklist ID |
+|       ↳ `due` | string | Item due date |
+|       ↳ `idMember` | string | Assigned member ID |
+|   ↳ `attachments` | array | Card attachments. Only returned when attachments are requested |
+|     ↳ `id` | string | Attachment ID |
+|     ↳ `name` | string | Attachment name |
+|     ↳ `url` | string | Attachment URL |
+|     ↳ `mimeType` | string | Attachment MIME type |
+|     ↳ `bytes` | number | File size in bytes |
+|     ↳ `date` | string | When the attachment was added |
+|     ↳ `idMember` | string | ID of the member who added it |
+|     ↳ `isUpload` | boolean | Whether the attachment was uploaded |
+|     ↳ `pos` | number | Attachment position |
+|   ↳ `members` | array | Member objects on the card. Only returned when members are requested |
+|     ↳ `id` | string | Member ID |
+|     ↳ `fullName` | string | Member full name |
+|     ↳ `username` | string | Member username |
 | `count` | number | Number of cards returned |
+
+</ReferenceDetails>
 
 ### Trello Search
 
 Search Trello cards and boards by keyword
+
+<ReferenceDetails>
 
 #### Input
 
@@ -100,6 +171,9 @@ Search Trello cards and boards by keyword
 | `idBoards` | array | No | Restrict the search to these board IDs |
 | `modelTypes` | string | No | Comma-separated result types to search: cards, boards, or all \(default all\) |
 | `cardsLimit` | number | No | Maximum number of cards to return \(1-1000, default 10\) |
+| `cardsPage` | number | No | Page of card results to return \(0-100, default 0\) |
+| `boardsLimit` | number | No | Maximum number of boards to return \(1-1000, default 10\) |
+| `partial` | boolean | No | Match the start of words as well as whole words \(default false\) |
 
 #### Output
 
@@ -113,6 +187,61 @@ Search Trello cards and boards by keyword
 |   ↳ `idBoard` | string | Board ID containing the card |
 |   ↳ `idList` | string | List ID containing the card |
 |   ↳ `closed` | boolean | Whether the card is archived |
+|   ↳ `labelIds` | array | Label IDs applied to the card |
+|   ↳ `labels` | array | Labels applied to the card |
+|     ↳ `id` | string | Label ID |
+|     ↳ `name` | string | Label name |
+|     ↳ `color` | string | Label color |
+|   ↳ `due` | string | Card due date in ISO 8601 format |
+|   ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `start` | string | Card start date in ISO 8601 format |
+|   ↳ `pos` | number | Position of the card in its list |
+|   ↳ `shortUrl` | string | Short card URL without the name slug |
+|   ↳ `shortLink` | string | 8-character short card ID |
+|   ↳ `idShort` | number | Board-specific numeric card ID \(can change when the card moves\) |
+|   ↳ `idMembers` | array | Member IDs assigned to the card |
+|   ↳ `idChecklists` | array | Checklist IDs on the card |
+|   ↳ `dateLastActivity` | string | When the card last had activity \(ISO 8601\) |
+|   ↳ `badges` | object | Card badge counts shown on the front of the card |
+|     ↳ `votes` | number | Vote count |
+|     ↳ `comments` | number | Comment count |
+|     ↳ `attachments` | number | Attachment count |
+|     ↳ `checkItems` | number | Total checklist items |
+|     ↳ `checkItemsChecked` | number | Completed checklist items |
+|     ↳ `description` | boolean | Whether the card has a description |
+|     ↳ `subscribed` | boolean | Whether the current member is subscribed |
+|     ↳ `location` | boolean | Whether the card has a location |
+|     ↳ `due` | string | Due date |
+|     ↳ `start` | string | Start date |
+|     ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `checklists` | array | Checklists with their items. Only returned when checklists are requested |
+|     ↳ `id` | string | Checklist ID |
+|     ↳ `name` | string | Checklist name |
+|     ↳ `idCard` | string | Card ID |
+|     ↳ `idBoard` | string | Board ID |
+|     ↳ `pos` | number | Checklist position |
+|     ↳ `checkItems` | array | Checklist items |
+|       ↳ `id` | string | Checklist item ID |
+|       ↳ `name` | string | Checklist item name |
+|       ↳ `state` | string | complete or incomplete |
+|       ↳ `pos` | number | Item position |
+|       ↳ `idChecklist` | string | Checklist ID |
+|       ↳ `due` | string | Item due date |
+|       ↳ `idMember` | string | Assigned member ID |
+|   ↳ `attachments` | array | Card attachments. Only returned when attachments are requested |
+|     ↳ `id` | string | Attachment ID |
+|     ↳ `name` | string | Attachment name |
+|     ↳ `url` | string | Attachment URL |
+|     ↳ `mimeType` | string | Attachment MIME type |
+|     ↳ `bytes` | number | File size in bytes |
+|     ↳ `date` | string | When the attachment was added |
+|     ↳ `idMember` | string | ID of the member who added it |
+|     ↳ `isUpload` | boolean | Whether the attachment was uploaded |
+|     ↳ `pos` | number | Attachment position |
+|   ↳ `members` | array | Member objects on the card. Only returned when members are requested |
+|     ↳ `id` | string | Member ID |
+|     ↳ `fullName` | string | Member full name |
+|     ↳ `username` | string | Member username |
 | `boards` | array | Boards matching the search query |
 |   ↳ `id` | string | Board ID |
 |   ↳ `name` | string | Board name |
@@ -122,9 +251,13 @@ Search Trello cards and boards by keyword
 |   ↳ `idOrganization` | string | Workspace/organization ID that owns the board |
 | `count` | number | Total number of cards and boards returned |
 
+</ReferenceDetails>
+
 ### Trello Create Card
 
 Create a new card in a Trello list
+
+<ReferenceDetails>
 
 #### Input
 
@@ -135,6 +268,7 @@ Create a new card in a Trello list
 | `desc` | string | No | Description of the card |
 | `pos` | string | No | Position of the card \(top, bottom, or positive float\) |
 | `due` | string | No | Due date \(ISO 8601 format\) |
+| `start` | string | No | Start date \(ISO 8601 format\) |
 | `dueComplete` | boolean | No | Whether the due date should be marked complete |
 | `labelIds` | array | No | Label IDs to attach to the card |
 | `memberIds` | array | No | Member IDs to assign to the card |
@@ -143,7 +277,7 @@ Create a new card in a Trello list
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `card` | json | Created card \(id, name, desc, url, idBoard, idList, closed, labelIds, labels, due, dueComplete\) |
+| `card` | json | Created card \(id, name, desc, url, shortUrl, shortLink, idShort, idBoard, idList, closed, pos, labelIds, labels, idMembers, idChecklists, due, start, dueComplete, dateLastActivity, badges, checklists, attachments, members\) |
 |   ↳ `id` | string | Card ID |
 |   ↳ `name` | string | Card name |
 |   ↳ `desc` | string | Card description |
@@ -158,10 +292,62 @@ Create a new card in a Trello list
 |     ↳ `color` | string | Label color |
 |   ↳ `due` | string | Card due date in ISO 8601 format |
 |   ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `start` | string | Card start date in ISO 8601 format |
+|   ↳ `pos` | number | Position of the card in its list |
+|   ↳ `shortUrl` | string | Short card URL without the name slug |
+|   ↳ `shortLink` | string | 8-character short card ID |
+|   ↳ `idShort` | number | Board-specific numeric card ID \(can change when the card moves\) |
+|   ↳ `idMembers` | array | Member IDs assigned to the card |
+|   ↳ `idChecklists` | array | Checklist IDs on the card |
+|   ↳ `dateLastActivity` | string | When the card last had activity \(ISO 8601\) |
+|   ↳ `badges` | object | Card badge counts shown on the front of the card |
+|     ↳ `votes` | number | Vote count |
+|     ↳ `comments` | number | Comment count |
+|     ↳ `attachments` | number | Attachment count |
+|     ↳ `checkItems` | number | Total checklist items |
+|     ↳ `checkItemsChecked` | number | Completed checklist items |
+|     ↳ `description` | boolean | Whether the card has a description |
+|     ↳ `subscribed` | boolean | Whether the current member is subscribed |
+|     ↳ `location` | boolean | Whether the card has a location |
+|     ↳ `due` | string | Due date |
+|     ↳ `start` | string | Start date |
+|     ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `checklists` | array | Checklists with their items. Only returned when checklists are requested |
+|     ↳ `id` | string | Checklist ID |
+|     ↳ `name` | string | Checklist name |
+|     ↳ `idCard` | string | Card ID |
+|     ↳ `idBoard` | string | Board ID |
+|     ↳ `pos` | number | Checklist position |
+|     ↳ `checkItems` | array | Checklist items |
+|       ↳ `id` | string | Checklist item ID |
+|       ↳ `name` | string | Checklist item name |
+|       ↳ `state` | string | complete or incomplete |
+|       ↳ `pos` | number | Item position |
+|       ↳ `idChecklist` | string | Checklist ID |
+|       ↳ `due` | string | Item due date |
+|       ↳ `idMember` | string | Assigned member ID |
+|   ↳ `attachments` | array | Card attachments. Only returned when attachments are requested |
+|     ↳ `id` | string | Attachment ID |
+|     ↳ `name` | string | Attachment name |
+|     ↳ `url` | string | Attachment URL |
+|     ↳ `mimeType` | string | Attachment MIME type |
+|     ↳ `bytes` | number | File size in bytes |
+|     ↳ `date` | string | When the attachment was added |
+|     ↳ `idMember` | string | ID of the member who added it |
+|     ↳ `isUpload` | boolean | Whether the attachment was uploaded |
+|     ↳ `pos` | number | Attachment position |
+|   ↳ `members` | array | Member objects on the card. Only returned when members are requested |
+|     ↳ `id` | string | Member ID |
+|     ↳ `fullName` | string | Member full name |
+|     ↳ `username` | string | Member username |
+
+</ReferenceDetails>
 
 ### Trello Update Card
 
 Update an existing card on Trello
+
+<ReferenceDetails>
 
 #### Input
 
@@ -174,12 +360,17 @@ Update an existing card on Trello
 | `idList` | string | No | Trello list ID to move card to \(24-character hex string\) |
 | `due` | string | No | Due date \(ISO 8601 format\) |
 | `dueComplete` | boolean | No | Mark the due date as complete |
+| `start` | string | No | Start date \(ISO 8601 format\) |
+| `pos` | string | No | Position of the card in its list \(top, bottom, or positive float\) |
+| `idBoard` | string | No | Trello board ID to move the card to \(use with idList\) |
+| `labelIds` | array | No | Replace the card labels with these label IDs \(array or comma-separated string\). An empty list leaves labels unchanged; use Remove Label to take one off |
+| `memberIds` | array | No | Replace the card members with these member IDs \(array or comma-separated string\). An empty list leaves members unchanged; use Remove Member to take one off |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `card` | json | Updated card \(id, name, desc, url, idBoard, idList, closed, labelIds, labels, due, dueComplete\) |
+| `card` | json | Updated card \(id, name, desc, url, shortUrl, shortLink, idShort, idBoard, idList, closed, pos, labelIds, labels, idMembers, idChecklists, due, start, dueComplete, dateLastActivity, badges, checklists, attachments, members\) |
 |   ↳ `id` | string | Card ID |
 |   ↳ `name` | string | Card name |
 |   ↳ `desc` | string | Card description |
@@ -194,10 +385,62 @@ Update an existing card on Trello
 |     ↳ `color` | string | Label color |
 |   ↳ `due` | string | Card due date in ISO 8601 format |
 |   ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `start` | string | Card start date in ISO 8601 format |
+|   ↳ `pos` | number | Position of the card in its list |
+|   ↳ `shortUrl` | string | Short card URL without the name slug |
+|   ↳ `shortLink` | string | 8-character short card ID |
+|   ↳ `idShort` | number | Board-specific numeric card ID \(can change when the card moves\) |
+|   ↳ `idMembers` | array | Member IDs assigned to the card |
+|   ↳ `idChecklists` | array | Checklist IDs on the card |
+|   ↳ `dateLastActivity` | string | When the card last had activity \(ISO 8601\) |
+|   ↳ `badges` | object | Card badge counts shown on the front of the card |
+|     ↳ `votes` | number | Vote count |
+|     ↳ `comments` | number | Comment count |
+|     ↳ `attachments` | number | Attachment count |
+|     ↳ `checkItems` | number | Total checklist items |
+|     ↳ `checkItemsChecked` | number | Completed checklist items |
+|     ↳ `description` | boolean | Whether the card has a description |
+|     ↳ `subscribed` | boolean | Whether the current member is subscribed |
+|     ↳ `location` | boolean | Whether the card has a location |
+|     ↳ `due` | string | Due date |
+|     ↳ `start` | string | Start date |
+|     ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `checklists` | array | Checklists with their items. Only returned when checklists are requested |
+|     ↳ `id` | string | Checklist ID |
+|     ↳ `name` | string | Checklist name |
+|     ↳ `idCard` | string | Card ID |
+|     ↳ `idBoard` | string | Board ID |
+|     ↳ `pos` | number | Checklist position |
+|     ↳ `checkItems` | array | Checklist items |
+|       ↳ `id` | string | Checklist item ID |
+|       ↳ `name` | string | Checklist item name |
+|       ↳ `state` | string | complete or incomplete |
+|       ↳ `pos` | number | Item position |
+|       ↳ `idChecklist` | string | Checklist ID |
+|       ↳ `due` | string | Item due date |
+|       ↳ `idMember` | string | Assigned member ID |
+|   ↳ `attachments` | array | Card attachments. Only returned when attachments are requested |
+|     ↳ `id` | string | Attachment ID |
+|     ↳ `name` | string | Attachment name |
+|     ↳ `url` | string | Attachment URL |
+|     ↳ `mimeType` | string | Attachment MIME type |
+|     ↳ `bytes` | number | File size in bytes |
+|     ↳ `date` | string | When the attachment was added |
+|     ↳ `idMember` | string | ID of the member who added it |
+|     ↳ `isUpload` | boolean | Whether the attachment was uploaded |
+|     ↳ `pos` | number | Attachment position |
+|   ↳ `members` | array | Member objects on the card. Only returned when members are requested |
+|     ↳ `id` | string | Member ID |
+|     ↳ `fullName` | string | Member full name |
+|     ↳ `username` | string | Member username |
+
+</ReferenceDetails>
 
 ### Trello Delete Card
 
 Permanently delete a Trello card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -211,9 +454,13 @@ Permanently delete a Trello card
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the card was deleted |
 
+</ReferenceDetails>
+
 ### Trello Get Actions
 
 Get activity/actions from a board or card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -256,9 +503,13 @@ Get activity/actions from a board or card
 |     ↳ `name` | string | List name |
 | `count` | number | Number of actions returned |
 
+</ReferenceDetails>
+
 ### Trello Add Comment
 
 Add a comment to a Trello card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -295,9 +546,13 @@ Add a comment to a Trello card
 |     ↳ `id` | string | List ID |
 |     ↳ `name` | string | List name |
 
+</ReferenceDetails>
+
 ### Trello Create Board
 
 Create a new Trello board
+
+<ReferenceDetails>
 
 #### Input
 
@@ -320,9 +575,13 @@ Create a new Trello board
 |   ↳ `closed` | boolean | Whether the board is closed |
 |   ↳ `idOrganization` | string | ID of the workspace/organization the board belongs to |
 
+</ReferenceDetails>
+
 ### Trello Get Board
 
 Retrieve a single Trello board by ID
+
+<ReferenceDetails>
 
 #### Input
 
@@ -342,9 +601,13 @@ Retrieve a single Trello board by ID
 |   ↳ `closed` | boolean | Whether the board is closed |
 |   ↳ `idOrganization` | string | ID of the workspace/organization the board belongs to |
 
+</ReferenceDetails>
+
 ### Trello Create List
 
 Create a new list on a Trello board
+
+<ReferenceDetails>
 
 #### Input
 
@@ -365,9 +628,13 @@ Create a new list on a Trello board
 |   ↳ `pos` | number | List position on the board |
 |   ↳ `idBoard` | string | Board ID containing the list |
 
+</ReferenceDetails>
+
 ### Trello Update List
 
 Rename, move, archive, or reopen a Trello list
+
+<ReferenceDetails>
 
 #### Input
 
@@ -390,21 +657,28 @@ Rename, move, archive, or reopen a Trello list
 |   ↳ `pos` | number | List position on the board |
 |   ↳ `idBoard` | string | Board ID containing the list |
 
+</ReferenceDetails>
+
 ### Trello Get Card
 
 Retrieve a single Trello card by ID
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `cardId` | string | Yes | Trello card ID \(24-character hex string\) |
+| `includeChecklists` | boolean | No | Include each card checklist with its items \(default false\) |
+| `includeAttachments` | boolean | No | Include card attachments \(default false\) |
+| `includeMembers` | boolean | No | Include member objects for the members on the card \(default false\) |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `card` | json | Card \(id, name, desc, url, idBoard, idList, closed, labelIds, labels, due, dueComplete\) |
+| `card` | json | Card \(id, name, desc, url, shortUrl, shortLink, idShort, idBoard, idList, closed, pos, labelIds, labels, idMembers, idChecklists, due, start, dueComplete, dateLastActivity, badges, checklists, attachments, members\) |
 |   ↳ `id` | string | Card ID |
 |   ↳ `name` | string | Card name |
 |   ↳ `desc` | string | Card description |
@@ -419,10 +693,62 @@ Retrieve a single Trello card by ID
 |     ↳ `color` | string | Label color |
 |   ↳ `due` | string | Card due date in ISO 8601 format |
 |   ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `start` | string | Card start date in ISO 8601 format |
+|   ↳ `pos` | number | Position of the card in its list |
+|   ↳ `shortUrl` | string | Short card URL without the name slug |
+|   ↳ `shortLink` | string | 8-character short card ID |
+|   ↳ `idShort` | number | Board-specific numeric card ID \(can change when the card moves\) |
+|   ↳ `idMembers` | array | Member IDs assigned to the card |
+|   ↳ `idChecklists` | array | Checklist IDs on the card |
+|   ↳ `dateLastActivity` | string | When the card last had activity \(ISO 8601\) |
+|   ↳ `badges` | object | Card badge counts shown on the front of the card |
+|     ↳ `votes` | number | Vote count |
+|     ↳ `comments` | number | Comment count |
+|     ↳ `attachments` | number | Attachment count |
+|     ↳ `checkItems` | number | Total checklist items |
+|     ↳ `checkItemsChecked` | number | Completed checklist items |
+|     ↳ `description` | boolean | Whether the card has a description |
+|     ↳ `subscribed` | boolean | Whether the current member is subscribed |
+|     ↳ `location` | boolean | Whether the card has a location |
+|     ↳ `due` | string | Due date |
+|     ↳ `start` | string | Start date |
+|     ↳ `dueComplete` | boolean | Whether the due date is complete |
+|   ↳ `checklists` | array | Checklists with their items. Only returned when checklists are requested |
+|     ↳ `id` | string | Checklist ID |
+|     ↳ `name` | string | Checklist name |
+|     ↳ `idCard` | string | Card ID |
+|     ↳ `idBoard` | string | Board ID |
+|     ↳ `pos` | number | Checklist position |
+|     ↳ `checkItems` | array | Checklist items |
+|       ↳ `id` | string | Checklist item ID |
+|       ↳ `name` | string | Checklist item name |
+|       ↳ `state` | string | complete or incomplete |
+|       ↳ `pos` | number | Item position |
+|       ↳ `idChecklist` | string | Checklist ID |
+|       ↳ `due` | string | Item due date |
+|       ↳ `idMember` | string | Assigned member ID |
+|   ↳ `attachments` | array | Card attachments. Only returned when attachments are requested |
+|     ↳ `id` | string | Attachment ID |
+|     ↳ `name` | string | Attachment name |
+|     ↳ `url` | string | Attachment URL |
+|     ↳ `mimeType` | string | Attachment MIME type |
+|     ↳ `bytes` | number | File size in bytes |
+|     ↳ `date` | string | When the attachment was added |
+|     ↳ `idMember` | string | ID of the member who added it |
+|     ↳ `isUpload` | boolean | Whether the attachment was uploaded |
+|     ↳ `pos` | number | Attachment position |
+|   ↳ `members` | array | Member objects on the card. Only returned when members are requested |
+|     ↳ `id` | string | Member ID |
+|     ↳ `fullName` | string | Member full name |
+|     ↳ `username` | string | Member username |
+
+</ReferenceDetails>
 
 ### Trello Add Checklist
 
 Add a checklist to a Trello card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -443,9 +769,13 @@ Add a checklist to a Trello card
 |   ↳ `idBoard` | string | Board ID containing the checklist |
 |   ↳ `pos` | number | Checklist position on the card |
 
+</ReferenceDetails>
+
 ### Trello Add Checklist Item
 
 Add an item to a Trello checklist
+
+<ReferenceDetails>
 
 #### Input
 
@@ -467,9 +797,13 @@ Add an item to a Trello checklist
 |   ↳ `pos` | number | Item position on the checklist |
 |   ↳ `idChecklist` | string | Checklist ID containing the item |
 
+</ReferenceDetails>
+
 ### Trello Update Checklist Item
 
 Check off, uncheck, or rename a Trello checklist item
+
+<ReferenceDetails>
 
 #### Input
 
@@ -491,9 +825,13 @@ Check off, uncheck, or rename a Trello checklist item
 |   ↳ `pos` | number | Item position on the checklist |
 |   ↳ `idChecklist` | string | Checklist ID containing the item |
 
+</ReferenceDetails>
+
 ### Trello Add Label
 
 Attach an existing label to a Trello card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -508,9 +846,13 @@ Attach an existing label to a Trello card
 | --------- | ---- | ----------- |
 | `labelIds` | array | Label IDs now applied to the card |
 
+</ReferenceDetails>
+
 ### Trello Remove Label
 
 Detach a label from a Trello card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -525,9 +867,13 @@ Detach a label from a Trello card
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the label was removed from the card |
 
+</ReferenceDetails>
+
 ### Trello Add Member
 
 Assign a member to a Trello card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -542,9 +888,13 @@ Assign a member to a Trello card
 | --------- | ---- | ----------- |
 | `memberIds` | array | Member IDs now assigned to the card |
 
+</ReferenceDetails>
+
 ### Trello Remove Member
 
 Unassign a member from a Trello card
+
+<ReferenceDetails>
 
 #### Input
 
@@ -559,9 +909,13 @@ Unassign a member from a Trello card
 | --------- | ---- | ----------- |
 | `success` | boolean | Whether the member was removed from the card |
 
+</ReferenceDetails>
+
 ### Trello List Members
 
 List members of a Trello board
+
+<ReferenceDetails>
 
 #### Input
 
@@ -579,17 +933,6 @@ List members of a Trello board
 |   ↳ `username` | string | Member username |
 | `count` | number | Number of members returned |
 
-## OAuth Scopes
-
-Sim requests these scopes when someone connects a Trello account. On a self-hosted deployment, register your own app with the provider using the settings below. See [Integrations & OAuth](/platform/self-hosting/integrations-oauth) for the full setup.
-
-| Setting | Value |
-| ------- | ----- |
-| Environment variables | `TRELLO_API_KEY` |
-
-| Scope | Description |
-| ----- | ----------- |
-| `read` | Read boards, lists, cards, and workspaces |
-| `write` | Create and update boards, lists, and cards |
+</ReferenceDetails>
 
 

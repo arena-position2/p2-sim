@@ -42,7 +42,7 @@ vi.mock('@/lib/embeddings', async () => ({
   },
 }))
 
-import { resolveBillingAttribution } from '@/lib/billing/core/billing-attribution'
+import { resolveBillingAttribution } from '@/lib/billing/core/attribution'
 import { encryptSecret } from '@/lib/core/security/encryption'
 import { assertCodaLiveFixture } from '@/lib/knowledge/__integration__/coda-live-fixture'
 import { seedKnowledgeAclFixture } from '@/lib/knowledge/__integration__/seed-source-access-fixture'
@@ -264,6 +264,7 @@ describe.skipIf(!tokenPath || !fixturePath || !secondEmail)(
         kind: 'workspace_api_key',
         workspaceId: ids.workspaceId,
         keyId: 'fixture',
+        access: 'write',
       })
       expect(await keySearch).not.toContain(documentId)
       const chunks = await listKnowledgeChunks.execute({

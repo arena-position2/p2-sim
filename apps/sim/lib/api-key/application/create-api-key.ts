@@ -4,7 +4,7 @@ import { apiKeyOperations } from '@/lib/api-key/application/operations'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
-import { loadActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/workspace-context'
+import { loadActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
 
 export interface CreateCopilotWorkspaceApiKeyInput {
   workspaceId: string
@@ -39,6 +39,9 @@ export const createCopilotWorkspaceApiKey = defineAuthorizedWorkspaceUseCase({
     if (!result.success || !result.key) {
       if (result.errorCode === 'conflict') {
         throw new OrchestrationError('conflict', result.error ?? 'API key name already exists')
+      }
+      if (result.errorCode === 'validation') {
+        throw new OrchestrationError('validation', result.error ?? 'Invalid API key settings')
       }
       throw new Error('Failed to create workspace API key')
     }

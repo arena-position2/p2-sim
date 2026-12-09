@@ -12,6 +12,10 @@ import {
   readResponseToBufferWithLimit,
 } from '@/lib/core/utils/stream-limits'
 import { MAX_IMAGES_TO_GENERATE } from '@/lib/image-generation/constants'
+import {
+  IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE,
+  promptForOutputImage,
+} from '@/lib/image-generation/output-prompt'
 import { resolveImageGenerationCount } from '@/lib/image-generation/resolve-image-count.server'
 import { MAX_MEDIA_BYTES } from '@/lib/media/falai'
 import {
@@ -24,16 +28,18 @@ import {
   type BaseServerTool,
   type ServerToolContext,
 } from '@/lib/mothership/tools/server/base-tool'
-import { assertOpaqueWorkspaceFileModelSafe } from '@/lib/mothership/tools/server/model-input'
-import { writeCopilotWorkspaceFileByPath } from '@/lib/mothership/vfs/resource-writer'
-import type { WorkspaceFileRecord } from '@/lib/uploads/contexts/workspace/workspace-file-manager'
-import { createWorkspaceFileSecretProvenanceFromRegistry } from '@/lib/uploads/contexts/workspace/workspace-file-secret-provenance'
+import {
+  validateCopilotWorkspaceFileWriteTarget,
+  writeCopilotWorkspaceFileByPath,
+} from '@/lib/mothership/vfs/resource-writer'
+import type { WorkspaceFileRecord } from '@/lib/uploads/contexts/workspace/file-manager'
+import { createWorkspaceFileSecretProvenanceFromRegistry } from '@/lib/uploads/contexts/workspace/file-secret-provenance'
 import { fileOperations } from '@/lib/workspace-files/application/operations'
 import { readWorkspaceFileContent } from '@/lib/workspace-files/application/read-workspace-file-content'
 
 const logger = createLogger('GenerateImageTool')
 
-const NANO_BANANA_MODEL = 'gemini-3.1-flash-image-preview'
+const NANO_BANANA_MODEL = 'gemini-3.1-flash-image'
 const NANO_BANANA_IMAGE_COST_USD = 0.101
 const MAX_REFERENCE_IMAGE_BYTES = 10 * 1024 * 1024
 
@@ -56,6 +62,11 @@ interface GenerateImageArgs {
       mimeType?: string
     }>
   }
+  /**
+   * Turn budget reserved by Copilot before this call. Caps the fan-out.
+   * Zero means the requested images were already reserved.
+   */
+  maxImages?: number
 }
 
 interface GenerateImageResult {
@@ -150,7 +161,7 @@ async function loadReferenceImage(
     }
     throw error
   }
-  await assertOpaqueWorkspaceFileModelSafe({ workspaceId, file })
+
   try {
     const { content } = await executeCopilotFileUseCase(
       context,
@@ -159,6 +170,7 @@ async function loadReferenceImage(
         fileId: file.id,
         assertedWorkspaceId: workspaceId,
         maxBytes: MAX_MEDIA_BYTES,
+        contentView: 'opaque',
       },
       { fileId: file.id }
     )
@@ -190,10 +202,27 @@ export const generateImageServerTool: BaseServerTool<GenerateImageArgs, Generate
       return { success: false, message: 'prompt is required' }
     }
 
+    if (typeof params.maxImages === 'number' && params.maxImages <= 0) {
+      return {
+        success: true,
+        message: IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE,
+        files: [],
+      }
+    }
+
     try {
+      const outputFiles = params.outputs?.files ?? []
+      for (const outputFile of outputFiles) {
+        if (!outputFile.path) continue
+        await validateCopilotWorkspaceFileWriteTarget(context, {
+          workspaceId,
+          target: { path: outputFile.path, mode: outputFile.mode ?? 'create' },
+        })
+      }
+
       const { imageCount, promptImageUrl, singleImagePrompt, singleImagePrompts } =
         await resolveImageGenerationCount({ prompt })
-      const apiKey = getRotatingApiKey('google')
+      const apiKey = getRotatingApiKey('gemini')
       const ai = new GoogleGenAI({ apiKey })
 
       const aspectRatio = params.aspectRatio || '1:1'
@@ -249,7 +278,18 @@ export const generateImageServerTool: BaseServerTool<GenerateImageArgs, Generate
       })
 
       const generatedFiles: NonNullable<GenerateImageResult['files']> = []
-      const count = Math.min(MAX_IMAGES_TO_GENERATE, Math.max(1, imageCount))
+      const resolvedCount = Math.min(MAX_IMAGES_TO_GENERATE, Math.max(1, imageCount))
+      const count =
+        typeof params.maxImages === 'number' && Number.isFinite(params.maxImages)
+          ? Math.min(resolvedCount, Math.max(0, Math.floor(params.maxImages)))
+          : resolvedCount
+      if (count <= 0) {
+        return {
+          success: true,
+          message: IMAGE_GENERATION_BUDGET_EXHAUSTED_MESSAGE,
+          files: [],
+        }
+      }
       // Reference images were asserted opaque-egress-safe above, so the prompt
       // is the only secret-bearing input these files can inherit. Recording its
       // provenance is what keeps the written file readable by the model later:
@@ -265,7 +305,11 @@ export const generateImageServerTool: BaseServerTool<GenerateImageArgs, Generate
         : { status: 'unknown' as const }
 
       for (let index = 0; index < count; index++) {
-        const promptForImage = singleImagePrompts?.[index] || singleImagePrompt || prompt
+        const promptForImage = promptForOutputImage(
+          singleImagePrompts?.[index] || singleImagePrompt || prompt,
+          index,
+          count
+        )
         const response = await ai.models.generateContent({
           model: NANO_BANANA_MODEL,
           contents: [

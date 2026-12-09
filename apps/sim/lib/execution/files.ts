@@ -13,7 +13,7 @@ import {
   inferContextFromKey,
   isInternalFileUrl,
   parseInternalFileUrl,
-} from '@/lib/uploads/utils/file-utils'
+} from '@/lib/uploads/utils/file'
 import { workflowFileInputSchema } from '@/lib/workflows/input-file-schema'
 import { isFileFieldType } from '@/lib/workflows/input-format'
 import { TRIGGER_TYPES } from '@/lib/workflows/triggers/types'
@@ -216,7 +216,7 @@ export async function processExecutionFile(
         storedFileScope
       )
     }
-    const { downloadFileFromUrl } = await import('@/lib/uploads/utils/file-utils.server')
+    const { downloadFileFromUrl } = await import('@/lib/uploads/utils/file.server')
     const buffer = await withResourceOutboundScope(executionContext, () =>
       downloadFileFromUrl(file.data, { userId })
     )
@@ -267,7 +267,7 @@ export async function processExecutionFiles(
         uploadedFiles.push(userFile)
       }
     } catch (error) {
-      logger.error(`[${requestId}] Failed to process workflow file`, error)
+      logger.error('Failed to process workflow file', error, { requestId })
       throw new Error(`Failed to process workflow file: ${getErrorMessage(error, 'Invalid file')}`)
     }
   }
@@ -384,7 +384,8 @@ export async function processInputFileFields(
       else processedInput[fileField.name] = uploadedFiles
       if (uploadedFiles.length > 0) {
         logger.info(
-          `[${requestId}] Successfully processed ${uploadedFiles.length} file(s) for field: ${fileField.name}`
+          `Successfully processed ${uploadedFiles.length} file(s) for field: ${fileField.name}`,
+          { requestId }
         )
       }
     }

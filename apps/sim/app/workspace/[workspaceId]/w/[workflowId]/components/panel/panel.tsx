@@ -21,11 +21,10 @@ import {
   Trash,
   toast,
 } from '@sim/emcn'
-import { BubbleChatDelay, Download, Lock, Plus, Unlock, X } from '@sim/emcn/icons'
+import { BubbleChatDelay, Code as CodeIcon, Download, Lock, Plus, Unlock, X } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { toError } from '@sim/utils/errors'
 import { useQueryClient } from '@tanstack/react-query'
-import { useParams, useRouter } from 'next/navigation'
 import { usePostHog } from 'posthog-js/react'
 import { useShallow } from 'zustand/react/shallow'
 import { VariableIcon } from '@/components/icons'
@@ -36,7 +35,7 @@ import {
   deleteCopilotChatContract,
 } from '@/lib/api/contracts/copilot'
 import { getWorkflowNormalizedStateContract } from '@/lib/api/contracts/workflows'
-import { useSession } from '@/lib/auth/auth-client'
+import { useSession } from '@/lib/auth/client'
 import { getWorkspaceUsageLimitAction } from '@/lib/billing/workspace-permissions'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import {
@@ -46,14 +45,18 @@ import {
 import { captureEvent } from '@/lib/posthog/client'
 import { generateWorkflowJson } from '@/lib/workflows/operations/import-export'
 import { ConversationListItem } from '@/app/workspace/[workspaceId]/components/conversation-list-item'
+import { useResourceRouter } from '@/app/workspace/[workspaceId]/components/resource/resource-navigation'
 import { MothershipChat } from '@/app/workspace/[workspaceId]/home/components/mothership-chat'
 import { getWorkflowCopilotUseChatOptions, useChat } from '@/app/workspace/[workspaceId]/home/hooks'
 import type { FileAttachmentForApi } from '@/app/workspace/[workspaceId]/home/types'
+import { useFeatureFlag } from '@/app/workspace/[workspaceId]/providers/feature-flags-provider'
 import { useRegisterGlobalCommands } from '@/app/workspace/[workspaceId]/providers/global-commands-provider'
+import { useWorkflowScope } from '@/app/workspace/[workspaceId]/providers/workflow-scope-provider'
 import { useWorkspaceHostContext } from '@/app/workspace/[workspaceId]/providers/workspace-host-provider'
 import { useUserPermissionsContext } from '@/app/workspace/[workspaceId]/providers/workspace-permissions-provider'
-import { createCommands } from '@/app/workspace/[workspaceId]/utils/commands-utils'
+import { createCommands } from '@/app/workspace/[workspaceId]/utils/commands'
 import {
+  Code,
   Deploy,
   Editor,
   Toolbar,
@@ -80,16 +83,17 @@ import {
 } from '@/hooks/queries/copilot-chats'
 import { useFolderMap } from '@/hooks/queries/folders'
 import { isWorkflowEffectivelyLocked } from '@/hooks/queries/utils/folder-tree'
+import { fetchWorkflowSourceText } from '@/hooks/queries/workflow-source'
 import { useDuplicateWorkflowMutation, useWorkflowMap } from '@/hooks/queries/workflows'
 import { useCollaborativeWorkflow } from '@/hooks/use-collaborative-workflow'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
 import { useSettingsNavigation } from '@/hooks/use-settings-navigation'
 import { useLocalCopilotCatalogSelection } from '@/local-copilot/hooks/use-copilot-backend-preference'
 import { useChatStore } from '@/stores/chat/store'
+import { useVariablesModalStore } from '@/stores/modals/variables/store'
 import { useMothershipDraftsStore } from '@/stores/mothership-drafts/store'
 import type { ChatContext, PanelTab } from '@/stores/panel'
 import { usePanelStore } from '@/stores/panel'
-import { useVariablesModalStore } from '@/stores/variables/modal'
 import { useVariablesStore } from '@/stores/variables/store'
 import { useWorkflowDiffStore } from '@/stores/workflow-diff/store'
 import { captureBaselineSnapshot } from '@/stores/workflow-diff/utils'
@@ -117,6 +121,17 @@ function copilotDraftKey(
 ): string | undefined {
   return workflowId ? `${workspaceId}:workflow-copilot:${workflowId}:${chatId ?? 'new'}` : undefined
 }
+
+/** Shared chrome for the panel's tab buttons: a border only while active or hovered. */
+function tabButtonClass(isActive: boolean): string {
+  return cn(
+    'h-[28px] rounded-md border py-[5px] text-[12.5px]',
+    isActive
+      ? 'border-[var(--border)]'
+      : 'border-transparent hover-hover:border-[var(--border)] hover-hover:bg-[var(--surface-5)]'
+  )
+}
+
 /**
  * Panel component with resizable width and tab navigation that persists across page refreshes.
  *
@@ -135,10 +150,8 @@ function copilotDraftKey(
  * @returns Panel on the right side of the workflow
  */
 export const Panel = memo(function Panel() {
-  const router = useRouter()
-  const params = useParams()
-  const workspaceId = params.workspaceId as string
-  const routeWorkflowId = params.workflowId as string | undefined
+  const router = useResourceRouter()
+  const { workspaceId, workflowId: scopedWorkflowId } = useWorkflowScope()
 
   const posthog = usePostHog()
   const { chatEnabled } = useDeploymentShape()
@@ -188,8 +201,13 @@ export const Panel = memo(function Panel() {
    * paint an empty panel — resolve it to the toolbar instead.
    */
   const isCopilotTabAvailable = chatEnabled && !permissionConfig.hideCopilot
+  /** A persisted `activeTab: 'code'` resolves to the toolbar while workflows as code is off. */
+  const isCodeTabAvailable = useFeatureFlag('workflow-code')
   const activeTab: PanelTab =
-    storedActiveTab === 'copilot' && !isCopilotTabAvailable ? 'toolbar' : storedActiveTab
+    (storedActiveTab === 'copilot' && !isCopilotTabAvailable) ||
+    (storedActiveTab === 'code' && !isCodeTabAvailable)
+      ? 'toolbar'
+      : storedActiveTab
   const duplicateWorkflowMutation = useDuplicateWorkflowMutation()
   const { data: workflows = {} } = useWorkflowMap(workspaceId)
   const { data: folders = {} } = useFolderMap(workspaceId)
@@ -322,7 +340,7 @@ export const Panel = memo(function Panel() {
     activeWorkflowId ?? undefined
   )
 
-  const copilotDraftWorkflowId = activeWorkflowId ?? routeWorkflowId
+  const copilotDraftWorkflowId = activeWorkflowId ?? scopedWorkflowId ?? undefined
   const copilotDraftScopeKey = copilotDraftKey(workspaceId, copilotDraftWorkflowId, copilotChatId)
 
   const { data: copilotChatList = EMPTY_COPILOT_CHATS } = useCopilotChats(
@@ -593,6 +611,12 @@ export const Panel = memo(function Panel() {
    * Handles tab click events
    */
   const handleTabClick = (tab: PanelTab) => {
+    if (tab === 'code' && activeTab !== 'code' && scopedWorkflowId) {
+      captureEvent(posthogRef.current, 'code_tab_opened', {
+        workflow_id: scopedWorkflowId,
+        workspace_id: workspaceId,
+      })
+    }
     setActiveTab(tab)
   }
 
@@ -677,6 +701,24 @@ export const Panel = memo(function Panel() {
       setIsMenuOpen(false)
     }
   }, [currentWorkflow, activeWorkflowId, downloadFile])
+
+  /** Downloads the draft as the TypeScript the Code tab shows, with function code inline. */
+  const handleDownloadSource = useCallback(async () => {
+    if (!currentWorkflow || !activeWorkflowId) return
+
+    setIsExporting(true)
+    try {
+      const source = await fetchWorkflowSourceText(queryClient, activeWorkflowId)
+      const filename = `${currentWorkflow.name.replace(/[^a-z0-9]/gi, '-')}.ts`
+      downloadFile(source, filename, 'text/typescript')
+    } catch (error) {
+      logger.error('Failed to download workflow source', { error })
+      toast.error("Couldn't download the code")
+    } finally {
+      setIsExporting(false)
+      setIsMenuOpen(false)
+    }
+  }, [currentWorkflow, activeWorkflowId, queryClient, downloadFile])
 
   /**
    * Handles duplicating the current workflow
@@ -874,6 +916,15 @@ export const Panel = memo(function Panel() {
                     <Download />
                     Export workflow
                   </DropdownMenuItem>
+                  {isCodeTabAvailable && (
+                    <DropdownMenuItem
+                      onSelect={handleDownloadSource}
+                      disabled={isExporting || !currentWorkflow}
+                    >
+                      <CodeIcon />
+                      Download as code
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onSelect={handleDuplicateWorkflow}
                     disabled={!userPermissions.canEdit || isDuplicating}
@@ -960,11 +1011,10 @@ export const Panel = memo(function Panel() {
             <div className='flex gap-1'>
               {isCopilotTabAvailable && (
                 <Button
-                  className={`h-[28px] truncate rounded-md border py-[5px] text-[12.5px] ${
-                    _hasHydrated && activeTab === 'copilot'
-                      ? 'border-[var(--border-1)]'
-                      : 'border-transparent hover-hover:border-[var(--border-1)] hover-hover:bg-[var(--surface-5)]'
-                  }`}
+                  className={cn(
+                    tabButtonClass(_hasHydrated && activeTab === 'copilot'),
+                    'truncate'
+                  )}
                   variant={_hasHydrated && activeTab === 'copilot' ? 'active' : 'ghost'}
                   onClick={() => handleTabClick('copilot')}
                   data-tab-button='copilot'
@@ -973,11 +1023,7 @@ export const Panel = memo(function Panel() {
                 </Button>
               )}
               <Button
-                className={`h-[28px] rounded-md border py-[5px] text-[12.5px] ${
-                  _hasHydrated && activeTab === 'toolbar'
-                    ? 'border-[var(--border-1)]'
-                    : 'border-transparent hover-hover:border-[var(--border-1)] hover-hover:bg-[var(--surface-5)]'
-                }`}
+                className={tabButtonClass(_hasHydrated && activeTab === 'toolbar')}
                 variant={_hasHydrated && activeTab === 'toolbar' ? 'active' : 'ghost'}
                 onClick={() => handleTabClick('toolbar')}
                 data-tab-button='toolbar'
@@ -985,17 +1031,23 @@ export const Panel = memo(function Panel() {
                 Toolbar
               </Button>
               <Button
-                className={`h-[28px] rounded-md border py-[5px] text-[12.5px] ${
-                  _hasHydrated && activeTab === 'editor'
-                    ? 'border-[var(--border-1)]'
-                    : 'border-transparent hover-hover:border-[var(--border-1)] hover-hover:bg-[var(--surface-5)]'
-                }`}
+                className={tabButtonClass(_hasHydrated && activeTab === 'editor')}
                 variant={_hasHydrated && activeTab === 'editor' ? 'active' : 'ghost'}
                 onClick={() => handleTabClick('editor')}
                 data-tab-button='editor'
               >
                 Editor
               </Button>
+              {isCodeTabAvailable && (
+                <Button
+                  className={tabButtonClass(_hasHydrated && activeTab === 'code')}
+                  variant={_hasHydrated && activeTab === 'code' ? 'active' : 'ghost'}
+                  onClick={() => handleTabClick('code')}
+                  data-tab-button='code'
+                >
+                  Code
+                </Button>
+              )}
             </div>
           </div>
 
@@ -1134,6 +1186,17 @@ export const Panel = memo(function Panel() {
             >
               <Toolbar ref={toolbarRef} isActive={activeTab === 'toolbar'} />
             </div>
+            {isCodeTabAvailable && (
+              <div
+                className={_hasHydrated && activeTab === 'code' ? 'h-full' : 'hidden'}
+                data-tab-content='code'
+              >
+                <Code
+                  isActive={_hasHydrated && activeTab === 'code'}
+                  workflowName={currentWorkflow?.name}
+                />
+              </div>
+            )}
           </div>
         </div>
 

@@ -1,5 +1,5 @@
 import { CREDIT_TIERS } from '@/lib/billing/constants'
-import type { CompetitorProfile, Fact, Prose } from '@/lib/compare/data'
+import type { ComparisonQuestion, CompetitorProfile, Fact, Prose } from '@/lib/compare/data'
 import { simProfile } from '@/lib/compare/data'
 import { toSiteUrl } from '@/lib/core/utils/urls'
 import { getAllCustomerStoryMeta, getCustomerStorySource } from '@/lib/customers/registry'
@@ -13,6 +13,7 @@ import {
   ALL_COMPETITORS,
   buildBottomLine,
   getLatestVerifiedDate,
+  getQuestionSectionGroups,
   SIM_LATEST_VERIFIED,
 } from '@/app/(landing)/comparisons/utils'
 import { PLATFORM_MENU } from '@/app/(landing)/components/navbar/components/nav-menu-chip'
@@ -21,6 +22,7 @@ import {
   linkLine,
   markdownResponse,
   navMenuLines,
+  SECURITY_LINES,
   SOLUTION_LINES,
   section,
   toLlmsMarkdown,
@@ -36,7 +38,7 @@ const CONCEPTS = [
   ],
   [
     'Chat',
-    'Talk to Arena in natural language to build, run, and manage everything in the workspace.',
+    'Talk to Sim in natural language to build, run, and manage everything in the workspace.',
   ],
   [
     'Workflow',
@@ -79,9 +81,14 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10)
 }
 
+function questionMarkdown({ question, answer }: ComparisonQuestion): string {
+  return `**${question}**\n\n${proseToMarkdown(answer)}`
+}
+
 /** The key facts of one `/comparisons/{id}` page as markdown, from the same profile data. */
 function comparisonMarkdown(competitor: CompetitorProfile): string {
   const verdict = buildBottomLine(competitor)
+  const questions = getQuestionSectionGroups(competitor)
   const verified = new Date(
     Math.max(SIM_LATEST_VERIFIED.getTime(), getLatestVerifiedDate(competitor).getTime())
   )
@@ -95,11 +102,26 @@ function comparisonMarkdown(competitor: CompetitorProfile): string {
   })
 
   return [
-    `### Arena vs ${competitor.name}`,
+    `### Sim vs ${competitor.name}`,
     `URL: ${toSiteUrl(`/comparisons/${competitor.id}`)} · Facts last verified ${isoDate(verified)}`,
     `${competitor.name}: ${competitor.oneLiner}`,
-    competitor.leadAnswer ? proseToMarkdown(competitor.leadAnswer) : '',
-    competitor.betterThanAnswer ? proseToMarkdown(competitor.betterThanAnswer) : '',
+    questions.lead
+      ? questionMarkdown(questions.lead)
+      : competitor.leadAnswer
+        ? proseToMarkdown(competitor.leadAnswer)
+        : '',
+    ...questions.opening.map(questionMarkdown),
+    competitor.glance
+      ? [
+          `| Decision point | Sim | ${competitor.name} |`,
+          '| --- | --- | --- |',
+          ...competitor.glance.map(
+            (row) =>
+              `| ${row.label} | ${proseToMarkdown(row.sim)} | ${proseToMarkdown(row.competitor)} |`
+          ),
+        ].join('\n')
+      : '',
+    ...questions.glance.map(questionMarkdown),
     `- ${verdict.chooseSim}\n- ${verdict.chooseCompetitor}`,
     competitor.standoutFeatures.length > 0
       ? `Standout features of ${competitor.name}:\n\n${competitor.standoutFeatures.map((f) => `- ${f.title}: ${f.description}`).join('\n')}`
@@ -107,7 +129,8 @@ function comparisonMarkdown(competitor: CompetitorProfile): string {
     competitor.limitations.length > 0
       ? `Documented limitations of ${competitor.name}:\n\n${competitor.limitations.map((l) => `- ${l.title}: ${l.description}`).join('\n')}`
       : '',
-    [`| Feature | Arena | ${competitor.name} |`, '| --- | --- | --- |', ...rows].join('\n'),
+    [`| Feature | Sim | ${competitor.name} |`, '| --- | --- | --- |', ...rows].join('\n'),
+    ...questions.closing.map(questionMarkdown),
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -136,9 +159,9 @@ export async function GET() {
   return markdownResponse(
     [
       LLMS_HEADER,
-      `This file holds the full text of Arena’s public library, customer stories, and comparison facts. The link index is [llms.txt](${toSiteUrl('/llms.txt')}); the product documentation is at [${DOCS_URL}/llms-full.txt](${DOCS_URL}/llms-full.txt).`,
+      `This file holds the full text of Sim’s public library, customer stories, and comparison facts. The link index is [llms.txt](${toSiteUrl('/llms.txt')}); the product documentation is at [${DOCS_URL}/llms-full.txt](${DOCS_URL}/llms-full.txt).`,
       section('Overview', [
-        'Teams build agents in the visual workflow builder, by talking to Arena in Chat, or with code through the API and SDKs. Arena is open source under the Apache 2.0 license and runs as a managed cloud service or self-hosted with Docker or Kubernetes.',
+        'Teams build agents in the visual workflow builder, by talking to Sim in Chat, or with code through the REST API and the Sim CLI. Sim is open source under the Apache 2.0 license and runs as a managed cloud service or self-hosted with Docker or Kubernetes.',
         '',
         ...CONCEPTS.map(([term, definition]) => `- **${term}**: ${definition}`),
       ]),
@@ -150,6 +173,7 @@ export async function GET() {
         `- ${max.name}: $${max.dollars} per user per month, ${max.credits.toLocaleString('en-US')} credits.`,
         '- Enterprise: custom limits, infrastructure, and governance for large organizations.',
       ]),
+      section('Security and governance', SECURITY_LINES),
       section('Solutions', SOLUTION_LINES),
       section(
         'Customer stories',

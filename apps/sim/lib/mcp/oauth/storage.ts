@@ -160,6 +160,26 @@ export async function loadOauthRow(params: { mcpServerId: string }): Promise<Mcp
   return mapOauthRow(row)
 }
 
+/**
+ * Whether the server's OAuth row holds tokens that decrypt, read without writing: unlike
+ * {@link loadOauthRow}, an undecryptable column is reported, never cleared, so a caller that
+ * only asks whether to try a connection cannot erase the grant every member shares.
+ */
+export async function hasDecryptableOauthTokens(mcpServerId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ tokens: mcpServerOauth.tokens })
+    .from(mcpServerOauth)
+    .where(eq(mcpServerOauth.mcpServerId, mcpServerId))
+    .limit(1)
+  if (!row?.tokens) return false
+  try {
+    await decryptSecret(row.tokens)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function setOauthRowUser(rowId: string, userId: string): Promise<void> {
   await db
     .update(mcpServerOauth)
@@ -269,8 +289,8 @@ export async function clearState(rowId: string, context = 'unknown'): Promise<vo
  *      long-running refreshes don't drop the lock and let another process
  *      race onto the same refresh.
  *
- * Falls open if Redis is unavailable — `acquireLock` no-ops, but in-process
- * serialization still holds within a single Node process.
+ * Falls open if a Redis lock call fails — the refresh runs uncoordinated, but
+ * in-process serialization still holds within a single Node process.
  */
 const REFRESH_LOCK_TTL_SEC = 15
 const REFRESH_LOCK_EXTEND_INTERVAL_MS = 5_000

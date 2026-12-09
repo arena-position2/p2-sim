@@ -57,6 +57,7 @@ const auth = {
     kind: 'workspace_api_key' as const,
     workspaceId: WORKSPACE_ID,
     keyId: 'key-1',
+    access: 'write' as const,
   },
   rateLimitSubjectIds: ['api-key:key-1', `workspace:${WORKSPACE_ID}`] as const,
   rateLimitSubscription: null,
@@ -166,6 +167,25 @@ describe('v2 single-file routes', () => {
     expect(response.headers.get('Content-Disposition')).toBe(
       `attachment; filename="it's (final)* caf_.pdf"; filename*=UTF-8''it%27s%20%28final%29%2A%20caf%C3%A9.pdf`
     )
+  })
+
+  it('downloads an attachment with its stored type and name, without sniffing', async () => {
+    mocks.download.mockResolvedValueOnce({
+      file: fileRecord({ name: 'notes' }),
+      stream: new Blob(['<p>notes</p>']).stream(),
+      contentType: 'text/html',
+      contentLength: 12,
+    })
+
+    const response = await GET(
+      new NextRequest(`http://localhost:3000/api/v2/files/${FILE_ID}?workspaceId=${WORKSPACE_ID}`),
+      context
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('text/html')
+    expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="notes"')
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
   })
 
   it('conceals cross-workspace download authorization', async () => {

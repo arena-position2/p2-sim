@@ -1,25 +1,21 @@
 ---
 title: PagerDuty
 description: Manage incidents and on-call schedules with PagerDuty
+integration:
+  type: "pagerduty_v2"
+  color: "#06AC38"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="pagerduty"
-  color="#06AC38"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [PagerDuty](https://www.pagerduty.com/) to manage incidents, add investigation notes, and find services, escalation policies, and on-call responders. The REST API uses API-key authentication; Send Event uses Events API v2.
 {/* MANUAL-CONTENT-END */}
 
-
-## Usage Instructions
+## Use the block [#usage-instructions]
 
 Integrate PagerDuty into your workflow to list, get, create, update, snooze, and merge incidents, add notes and list alerts, look up services and escalation policies, check on-call schedules, list users, and send monitoring events through the Events API v2.
-
-
 
 ## Actions
 
@@ -27,11 +23,12 @@ Integrate PagerDuty into your workflow to list, get, create, update, snooze, and
 
 List incidents from PagerDuty with optional filters.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `statuses` | string | No | Comma-separated statuses to filter \(triggered, acknowledged, resolved\) |
 | `urgencies` | string | No | Comma-separated urgencies to filter \(high, low\) |
 | `serviceIds` | string | No | Comma-separated service IDs to filter |
@@ -40,6 +37,7 @@ List incidents from PagerDuty with optional filters.
 | `sortBy` | string | No | Sort field \(e.g., created_at:desc\) |
 | `limit` | string | No | Maximum number of results \(max 100\) |
 | `offset` | string | No | Offset to start pagination search results |
+| `includeTotal` | boolean | No | Populate the total result count in the response \(PagerDuty returns null for total unless requested; slower\) |
 
 #### Output
 
@@ -63,15 +61,18 @@ List incidents from PagerDuty with optional filters.
 | `more` | boolean | Whether more results are available |
 | `offset` | number | Offset used for this page of results |
 
+</ReferenceDetails>
+
 ### PagerDuty Get Incident
 
 Get a single incident from PagerDuty by ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `incidentId` | string | Yes | ID of the incident to fetch |
 
 #### Output
@@ -95,15 +96,18 @@ Get a single incident from PagerDuty by ID.
 | `incidentKey` | string | De-duplication key |
 | `htmlUrl` | string | PagerDuty web URL |
 
+</ReferenceDetails>
+
 ### PagerDuty Create Incident
 
 Create a new incident in PagerDuty.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `fromEmail` | string | Yes | Email address of a valid PagerDuty user |
 | `title` | string | Yes | Incident title/summary |
 | `serviceId` | string | Yes | ID of the PagerDuty service |
@@ -127,15 +131,18 @@ Create a new incident in PagerDuty.
 | `serviceId` | string | Service ID |
 | `htmlUrl` | string | PagerDuty web URL |
 
+</ReferenceDetails>
+
 ### PagerDuty Update Incident
 
 Update an incident in PagerDuty (acknowledge, resolve, change urgency, etc.).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `fromEmail` | string | Yes | Email address of a valid PagerDuty user |
 | `incidentId` | string | Yes | ID of the incident to update |
 | `status` | string | No | New status \(triggered, acknowledged, or resolved\) |
@@ -156,15 +163,18 @@ Update an incident in PagerDuty (acknowledge, resolve, change urgency, etc.).
 | `updatedAt` | string | Last updated timestamp |
 | `htmlUrl` | string | PagerDuty web URL |
 
+</ReferenceDetails>
+
 ### PagerDuty Snooze Incident
 
 Snooze a triggered PagerDuty incident for a number of seconds, after which it returns to triggered.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `fromEmail` | string | Yes | Email address of a valid PagerDuty user |
 | `incidentId` | string | Yes | ID of the incident to snooze |
 | `duration` | string | Yes | Number of seconds to snooze the incident for \(1 to 604800\) |
@@ -178,15 +188,18 @@ Snooze a triggered PagerDuty incident for a number of seconds, after which it re
 | `status` | string | Incident status after snoozing |
 | `htmlUrl` | string | PagerDuty web URL |
 
+</ReferenceDetails>
+
 ### PagerDuty Merge Incidents
 
 Merge one or more source incidents into a target incident. Source incidents are resolved and their alerts move to the target.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `fromEmail` | string | Yes | Email address of a valid PagerDuty user |
 | `targetIncidentId` | string | Yes | ID of the incident that will absorb the source incidents |
 | `sourceIncidentIds` | string | Yes | Comma-separated IDs of the incidents to merge into the target incident |
@@ -201,15 +214,18 @@ Merge one or more source incidents into a target incident. Source incidents are 
 | `status` | string | Target incident status |
 | `htmlUrl` | string | PagerDuty web URL |
 
+</ReferenceDetails>
+
 ### PagerDuty Add Note
 
 Add a note to an existing PagerDuty incident.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `fromEmail` | string | Yes | Email address of a valid PagerDuty user |
 | `incidentId` | string | Yes | ID of the incident to add the note to |
 | `content` | string | Yes | Note content text |
@@ -223,19 +239,23 @@ Add a note to an existing PagerDuty incident.
 | `createdAt` | string | Creation timestamp |
 | `userName` | string | Name of the user who created the note |
 
+</ReferenceDetails>
+
 ### PagerDuty List Incident Alerts
 
 List the individual alerts attached to a PagerDuty incident.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `incidentId` | string | Yes | ID of the incident whose alerts to list |
 | `statuses` | string | No | Comma-separated statuses to filter \(triggered, resolved\) |
 | `limit` | string | No | Maximum number of results \(max 100\) |
 | `offset` | string | No | Offset to start pagination search results |
+| `includeTotal` | boolean | No | Populate the total result count in the response \(PagerDuty returns null for total unless requested; slower\) |
 
 #### Output
 
@@ -255,18 +275,22 @@ List the individual alerts attached to a PagerDuty incident.
 | `more` | boolean | Whether more results are available |
 | `offset` | number | Offset used for this page of results |
 
+</ReferenceDetails>
+
 ### PagerDuty List Services
 
 List services from PagerDuty with optional name filter.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `query` | string | No | Filter services by name |
 | `limit` | string | No | Maximum number of results \(max 100\) |
 | `offset` | string | No | Offset to start pagination search results |
+| `includeTotal` | boolean | No | Populate the total result count in the response \(PagerDuty returns null for total unless requested; slower\) |
 
 #### Output
 
@@ -285,15 +309,18 @@ List services from PagerDuty with optional name filter.
 | `more` | boolean | Whether more results are available |
 | `offset` | number | Offset used for this page of results |
 
+</ReferenceDetails>
+
 ### PagerDuty Get Service
 
 Get a single service from PagerDuty by ID.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `serviceId` | string | Yes | ID of the service to fetch |
 
 #### Output
@@ -312,21 +339,25 @@ Get a single service from PagerDuty by ID.
 | `escalationPolicyId` | string | Escalation policy ID |
 | `htmlUrl` | string | PagerDuty web URL |
 
+</ReferenceDetails>
+
 ### PagerDuty List On-Calls
 
 List current on-call entries from PagerDuty.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `escalationPolicyIds` | string | No | Comma-separated escalation policy IDs to filter |
 | `scheduleIds` | string | No | Comma-separated schedule IDs to filter |
 | `since` | string | No | Start time filter \(ISO 8601 format\) |
 | `until` | string | No | End time filter \(ISO 8601 format\) |
 | `limit` | string | No | Maximum number of results \(max 100\) |
 | `offset` | string | No | Offset to start pagination search results |
+| `includeTotal` | boolean | No | Populate the total result count in the response \(PagerDuty returns null for total unless requested; slower\) |
 
 #### Output
 
@@ -346,18 +377,22 @@ List current on-call entries from PagerDuty.
 | `more` | boolean | Whether more results are available |
 | `offset` | number | Offset used for this page of results |
 
+</ReferenceDetails>
+
 ### PagerDuty List Escalation Policies
 
 List escalation policies from PagerDuty with an optional name filter.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `query` | string | No | Filter escalation policies by name |
 | `limit` | string | No | Maximum number of results \(max 100\) |
 | `offset` | string | No | Offset to start pagination search results |
+| `includeTotal` | boolean | No | Populate the total result count in the response \(PagerDuty returns null for total unless requested; slower\) |
 
 #### Output
 
@@ -374,18 +409,22 @@ List escalation policies from PagerDuty with an optional name filter.
 | `more` | boolean | Whether more results are available |
 | `offset` | number | Offset used for this page of results |
 
+</ReferenceDetails>
+
 ### PagerDuty List Schedules
 
 List on-call schedules from PagerDuty with an optional name filter.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `query` | string | No | Filter schedules by name |
 | `limit` | string | No | Maximum number of results \(max 100\) |
 | `offset` | string | No | Offset to start pagination search results |
+| `includeTotal` | boolean | No | Populate the total result count in the response \(PagerDuty returns null for total unless requested; slower\) |
 
 #### Output
 
@@ -401,18 +440,22 @@ List on-call schedules from PagerDuty with an optional name filter.
 | `more` | boolean | Whether more results are available |
 | `offset` | number | Offset used for this page of results |
 
+</ReferenceDetails>
+
 ### PagerDuty List Users
 
 List users from PagerDuty with an optional name/email filter.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | PagerDuty REST API Key |
 | `query` | string | No | Filter users by name or email |
 | `limit` | string | No | Maximum number of results \(max 100\) |
 | `offset` | string | No | Offset to start pagination search results |
+| `includeTotal` | boolean | No | Populate the total result count in the response \(PagerDuty returns null for total unless requested; slower\) |
 
 #### Output
 
@@ -430,9 +473,13 @@ List users from PagerDuty with an optional name/email filter.
 | `more` | boolean | Whether more results are available |
 | `offset` | number | Offset used for this page of results |
 
+</ReferenceDetails>
+
 ### PagerDuty Send Event
 
 Send a trigger, acknowledge, or resolve event to PagerDuty Events API v2 using a service integration key. Used to page from monitoring/alerting sources without a PagerDuty user account.
+
+<ReferenceDetails>
 
 #### Input
 
@@ -447,6 +494,8 @@ Send a trigger, acknowledge, or resolve event to PagerDuty Events API v2 using a
 | `component` | string | No | Component of the source machine responsible for the event |
 | `group` | string | No | Logical grouping of components of a service |
 | `class` | string | No | The class/type of the event |
+| `timestamp` | string | No | ISO 8601 time at which the monitoring tool detected or generated the event \(trigger only\) |
+| `customDetails` | json | No | JSON object of additional details about the event and affected system \(trigger only\) |
 
 #### Output
 
@@ -456,16 +505,20 @@ Send a trigger, acknowledge, or resolve event to PagerDuty Events API v2 using a
 | `message` | string | Description of the result |
 | `dedupKey` | string | De-duplication key for the alert |
 
+</ReferenceDetails>
+
 
 
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
 ### PagerDuty Incident Acknowledged
 
 Trigger workflow when an incident is acknowledged in PagerDuty
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -480,7 +533,7 @@ Trigger workflow when an incident is acknowledged in PagerDuty
 | `event_type` | string | Event type \(e.g. incident.triggered, incident.resolved\) |
 | `occurred_at` | string | When the event occurred \(ISO 8601\) |
 | `agent` | json | The user or service that caused the event \(may be null\) |
-| `incident` | object | incident output from the tool |
+| `incident` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `number` | number | Incident number |
 |   ↳ `title` | string | Incident title |
@@ -489,23 +542,24 @@ Trigger workflow when an incident is acknowledged in PagerDuty
 |   ↳ `html_url` | string | Web URL of the incident |
 |   ↳ `created_at` | string | Incident creation timestamp |
 |   ↳ `priority` | string | Priority label \(may be null\) |
-|   ↳ `service` | object | service output from the tool |
+|   ↳ `service` | object |  |
 |     ↳ `id` | string | Service ID |
 |     ↳ `summary` | string | Service name |
 |     ↳ `html_url` | string | Service web URL |
-|   ↳ `escalation_policy` | object | escalation_policy output from the tool |
+|   ↳ `escalation_policy` | object |  |
 |     ↳ `id` | string | Escalation policy ID |
 |     ↳ `summary` | string | Escalation policy name |
 |     ↳ `html_url` | string | Escalation policy web URL |
 |   ↳ `assignees` | json | Array of assignee references \(\{ id, summary, html_url \}\) |
 
-
----
+</ReferenceDetails>
 
 ### PagerDuty Incident Escalated
 
 Trigger workflow when an incident is escalated in PagerDuty
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -520,7 +574,7 @@ Trigger workflow when an incident is escalated in PagerDuty
 | `event_type` | string | Event type \(e.g. incident.triggered, incident.resolved\) |
 | `occurred_at` | string | When the event occurred \(ISO 8601\) |
 | `agent` | json | The user or service that caused the event \(may be null\) |
-| `incident` | object | incident output from the tool |
+| `incident` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `number` | number | Incident number |
 |   ↳ `title` | string | Incident title |
@@ -529,23 +583,24 @@ Trigger workflow when an incident is escalated in PagerDuty
 |   ↳ `html_url` | string | Web URL of the incident |
 |   ↳ `created_at` | string | Incident creation timestamp |
 |   ↳ `priority` | string | Priority label \(may be null\) |
-|   ↳ `service` | object | service output from the tool |
+|   ↳ `service` | object |  |
 |     ↳ `id` | string | Service ID |
 |     ↳ `summary` | string | Service name |
 |     ↳ `html_url` | string | Service web URL |
-|   ↳ `escalation_policy` | object | escalation_policy output from the tool |
+|   ↳ `escalation_policy` | object |  |
 |     ↳ `id` | string | Escalation policy ID |
 |     ↳ `summary` | string | Escalation policy name |
 |     ↳ `html_url` | string | Escalation policy web URL |
 |   ↳ `assignees` | json | Array of assignee references \(\{ id, summary, html_url \}\) |
 
-
----
+</ReferenceDetails>
 
 ### PagerDuty Incident Event
 
 Trigger workflow from any PagerDuty incident event
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -560,7 +615,7 @@ Trigger workflow from any PagerDuty incident event
 | `event_type` | string | Event type \(e.g. incident.triggered, incident.resolved\) |
 | `occurred_at` | string | When the event occurred \(ISO 8601\) |
 | `agent` | json | The user or service that caused the event \(may be null\) |
-| `incident` | object | incident output from the tool |
+| `incident` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `number` | number | Incident number |
 |   ↳ `title` | string | Incident title |
@@ -569,23 +624,24 @@ Trigger workflow from any PagerDuty incident event
 |   ↳ `html_url` | string | Web URL of the incident |
 |   ↳ `created_at` | string | Incident creation timestamp |
 |   ↳ `priority` | string | Priority label \(may be null\) |
-|   ↳ `service` | object | service output from the tool |
+|   ↳ `service` | object |  |
 |     ↳ `id` | string | Service ID |
 |     ↳ `summary` | string | Service name |
 |     ↳ `html_url` | string | Service web URL |
-|   ↳ `escalation_policy` | object | escalation_policy output from the tool |
+|   ↳ `escalation_policy` | object |  |
 |     ↳ `id` | string | Escalation policy ID |
 |     ↳ `summary` | string | Escalation policy name |
 |     ↳ `html_url` | string | Escalation policy web URL |
 |   ↳ `assignees` | json | Array of assignee references \(\{ id, summary, html_url \}\) |
 
-
----
+</ReferenceDetails>
 
 ### PagerDuty Incident Reassigned
 
 Trigger workflow when an incident is reassigned in PagerDuty
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -600,7 +656,7 @@ Trigger workflow when an incident is reassigned in PagerDuty
 | `event_type` | string | Event type \(e.g. incident.triggered, incident.resolved\) |
 | `occurred_at` | string | When the event occurred \(ISO 8601\) |
 | `agent` | json | The user or service that caused the event \(may be null\) |
-| `incident` | object | incident output from the tool |
+| `incident` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `number` | number | Incident number |
 |   ↳ `title` | string | Incident title |
@@ -609,23 +665,24 @@ Trigger workflow when an incident is reassigned in PagerDuty
 |   ↳ `html_url` | string | Web URL of the incident |
 |   ↳ `created_at` | string | Incident creation timestamp |
 |   ↳ `priority` | string | Priority label \(may be null\) |
-|   ↳ `service` | object | service output from the tool |
+|   ↳ `service` | object |  |
 |     ↳ `id` | string | Service ID |
 |     ↳ `summary` | string | Service name |
 |     ↳ `html_url` | string | Service web URL |
-|   ↳ `escalation_policy` | object | escalation_policy output from the tool |
+|   ↳ `escalation_policy` | object |  |
 |     ↳ `id` | string | Escalation policy ID |
 |     ↳ `summary` | string | Escalation policy name |
 |     ↳ `html_url` | string | Escalation policy web URL |
 |   ↳ `assignees` | json | Array of assignee references \(\{ id, summary, html_url \}\) |
 
-
----
+</ReferenceDetails>
 
 ### PagerDuty Incident Resolved
 
 Trigger workflow when an incident is resolved in PagerDuty
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -640,7 +697,7 @@ Trigger workflow when an incident is resolved in PagerDuty
 | `event_type` | string | Event type \(e.g. incident.triggered, incident.resolved\) |
 | `occurred_at` | string | When the event occurred \(ISO 8601\) |
 | `agent` | json | The user or service that caused the event \(may be null\) |
-| `incident` | object | incident output from the tool |
+| `incident` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `number` | number | Incident number |
 |   ↳ `title` | string | Incident title |
@@ -649,23 +706,24 @@ Trigger workflow when an incident is resolved in PagerDuty
 |   ↳ `html_url` | string | Web URL of the incident |
 |   ↳ `created_at` | string | Incident creation timestamp |
 |   ↳ `priority` | string | Priority label \(may be null\) |
-|   ↳ `service` | object | service output from the tool |
+|   ↳ `service` | object |  |
 |     ↳ `id` | string | Service ID |
 |     ↳ `summary` | string | Service name |
 |     ↳ `html_url` | string | Service web URL |
-|   ↳ `escalation_policy` | object | escalation_policy output from the tool |
+|   ↳ `escalation_policy` | object |  |
 |     ↳ `id` | string | Escalation policy ID |
 |     ↳ `summary` | string | Escalation policy name |
 |     ↳ `html_url` | string | Escalation policy web URL |
 |   ↳ `assignees` | json | Array of assignee references \(\{ id, summary, html_url \}\) |
 
-
----
+</ReferenceDetails>
 
 ### PagerDuty Incident Triggered
 
 Trigger workflow when a new incident is triggered in PagerDuty
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -680,7 +738,7 @@ Trigger workflow when a new incident is triggered in PagerDuty
 | `event_type` | string | Event type \(e.g. incident.triggered, incident.resolved\) |
 | `occurred_at` | string | When the event occurred \(ISO 8601\) |
 | `agent` | json | The user or service that caused the event \(may be null\) |
-| `incident` | object | incident output from the tool |
+| `incident` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `number` | number | Incident number |
 |   ↳ `title` | string | Incident title |
@@ -689,13 +747,15 @@ Trigger workflow when a new incident is triggered in PagerDuty
 |   ↳ `html_url` | string | Web URL of the incident |
 |   ↳ `created_at` | string | Incident creation timestamp |
 |   ↳ `priority` | string | Priority label \(may be null\) |
-|   ↳ `service` | object | service output from the tool |
+|   ↳ `service` | object |  |
 |     ↳ `id` | string | Service ID |
 |     ↳ `summary` | string | Service name |
 |     ↳ `html_url` | string | Service web URL |
-|   ↳ `escalation_policy` | object | escalation_policy output from the tool |
+|   ↳ `escalation_policy` | object |  |
 |     ↳ `id` | string | Escalation policy ID |
 |     ↳ `summary` | string | Escalation policy name |
 |     ↳ `html_url` | string | Escalation policy web URL |
 |   ↳ `assignees` | json | Array of assignee references \(\{ id, summary, html_url \}\) |
+
+</ReferenceDetails>
 

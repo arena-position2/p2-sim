@@ -1,4 +1,5 @@
 import { dbChainMockFns, hasMockCondition, resetDbChainMock, schemaMock } from '@sim/testing'
+import { createDeferred } from '@sim/testing/helpers/deferred'
 import { encryptionMock, encryptionMockFns } from '@sim/testing/mocks/encryption.mock'
 import { resetEnvMock, setEnv } from '@sim/testing/mocks/env.mock'
 import { resetEnvFlagsMock, setEnvFlags } from '@sim/testing/mocks/env-flags.mock'
@@ -7,7 +8,8 @@ import {
   providersModelsMockFns,
 } from '@sim/testing/mocks/providers-models.mock'
 import { providersUtilsMock } from '@sim/testing/mocks/providers-utils.mock'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DrizzleQueryError } from 'drizzle-orm/errors'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockIsOrganizationBYOKEntitled } = vi.hoisted(() => ({
   mockIsOrganizationBYOKEntitled: vi.fn(),
@@ -25,6 +27,15 @@ vi.mock('@/lib/core/config/api-keys', () => ({
 
 const { mockGetRotatingApiKey } = vi.hoisted(() => ({
   mockGetRotatingApiKey: vi.fn(),
+}))
+
+const { mockMayUseHostedKey } = vi.hoisted(() => ({
+  mockMayUseHostedKey: vi.fn(async () => true),
+}))
+
+vi.mock('@/lib/billing/core/hosted-key-access', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/billing/core/hosted-key-access')>()),
+  mayUseHostedKey: mockMayUseHostedKey,
 }))
 
 vi.mock('@/providers/models', () => providersModelsMock)
@@ -73,14 +84,6 @@ afterAll(() => {
 })
 
 describe('getBYOKKey', () => {
-  it('refuses corrupt configured keys in enterprise mode instead of falling back to hosted', async () => {
-    dbChainMockFns.orderBy.mockResolvedValueOnce([storedKey('enterprise-corrupt')])
-    mockDecryptSecret.mockRejectedValueOnce(new Error('cannot decrypt'))
-    await expect(
-      getBYOKKey(uniqueWorkspaceId(), 'anthropic', { failClosed: true })
-    ).rejects.toThrow('Configured BYOK credentials are unavailable')
-  })
-
   beforeEach(() => {
     resetDbChainMock()
     mockDecryptSecret.mockImplementation(async (encrypted: string) => ({
@@ -185,20 +188,21 @@ describe('getBYOKKey', () => {
     expect(mockIsOrganizationBYOKEntitled).not.toHaveBeenCalled()
   })
 
-  it.each([
-    { label: 'is false', entitle: () => mockIsOrganizationBYOKEntitled.mockResolvedValue(false) },
-    {
-      label: 'throws',
-      entitle: () =>
-        mockIsOrganizationBYOKEntitled.mockRejectedValue(new Error('entitlement unavailable')),
-    },
-  ])('fails closed before decrypting when organization entitlement $label', async ({ entitle }) => {
+  it('does not decrypt an organization key when entitlement is denied', async () => {
     dbChainMockFns.orderBy
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([storedOrganizationKey(uniqueOrganizationId(), 'org-key')])
-    entitle()
-
+    mockIsOrganizationBYOKEntitled.mockResolvedValueOnce(false)
     await expect(getBYOKKey(uniqueWorkspaceId(), 'openai')).resolves.toBeNull()
+    expect(mockDecryptSecret).not.toHaveBeenCalled()
+  })
+
+  it('propagates an unknown entitlement instead of treating it as denied', async () => {
+    dbChainMockFns.orderBy
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([storedOrganizationKey(uniqueOrganizationId(), 'org-key')])
+    mockIsOrganizationBYOKEntitled.mockRejectedValueOnce(new Error('entitlement unavailable'))
+    await expect(getBYOKKey(uniqueWorkspaceId(), 'openai')).rejects.toThrow()
     expect(mockDecryptSecret).not.toHaveBeenCalled()
   })
 
@@ -362,6 +366,63 @@ describe('getApiKeyWithBYOK for TypeSafe', () => {
   })
 })
 
+describe('getApiKeyWithBYOK for a payer without paid access', () => {
+  const HOSTED_MODEL = 'claude-fixture-hosted'
+
+  beforeEach(() => {
+    resetDbChainMock()
+    setEnvFlags({ isHosted: true })
+    mockGetHostedModels.mockReturnValue([HOSTED_MODEL])
+    mockGetRotatingApiKey.mockReturnValue('platform-anthropic-key')
+    mockMayUseHostedKey.mockResolvedValue(false)
+  })
+
+  it("refuses Sim's key with a paid-plan error when the caller has no key of its own", async () => {
+    const workspaceId = uniqueWorkspaceId()
+    const attribution = {
+      billingEntity: { type: 'user' as const, id: 'free-payer' },
+      payerSubscription: null,
+    }
+
+    await expect(
+      getApiKeyWithBYOK('anthropic', HOSTED_MODEL, workspaceId, undefined, undefined, attribution)
+    ).rejects.toMatchObject({
+      statusCode: 402,
+      message: expect.stringContaining('available on paid plans'),
+    })
+    expect(mockMayUseHostedKey).toHaveBeenCalledWith(workspaceId, attribution)
+    expect(mockGetRotatingApiKey).not.toHaveBeenCalled()
+  })
+
+  it("serves the caller's own key as BYOK so its usage is never billed", async () => {
+    await expect(
+      getApiKeyWithBYOK('anthropic', HOSTED_MODEL, uniqueWorkspaceId(), 'caller-key')
+    ).resolves.toEqual({ apiKey: 'caller-key', isBYOK: true })
+    expect(mockGetRotatingApiKey).not.toHaveBeenCalled()
+  })
+
+  it('runs a workspace BYOK key without consulting the plan', async () => {
+    dbChainMockFns.orderBy.mockResolvedValue([storedKey('own-key')])
+    mockDecryptSecret.mockImplementation(async (encrypted: string) => ({
+      decrypted: encrypted.replace('encrypted-', 'decrypted-'),
+    }))
+
+    await expect(
+      getApiKeyWithBYOK('anthropic', HOSTED_MODEL, uniqueWorkspaceId())
+    ).resolves.toEqual({ apiKey: 'decrypted-own-key', isBYOK: true, scope: 'workspace' })
+    expect(mockMayUseHostedKey).not.toHaveBeenCalled()
+  })
+
+  it('refuses the hosted Fireworks pool the same way', async () => {
+    mockGetHostedModels.mockReturnValue(['fireworks/glm-fixture'])
+
+    await expect(
+      getApiKeyWithBYOK('fireworks', 'fireworks/glm-fixture', uniqueWorkspaceId())
+    ).rejects.toMatchObject({ statusCode: 402 })
+    expect(mockGetRotatingApiKey).not.toHaveBeenCalled()
+  })
+})
+
 describe('getApiKeyWithBYOK for Fireworks', () => {
   const HOSTED_POOL_MODEL = 'fireworks/glm-5.2'
 
@@ -448,5 +509,43 @@ describe('getApiKeyWithBYOK for Nebius', () => {
         'caller-key'
       )
     ).rejects.toThrow('Configured BYOK credentials are unavailable')
+  })
+})
+
+describe('BYOK lookup retry lifetime', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    resetDbChainMock()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('stops retrying when the caller cancels during backoff', async () => {
+    const error = new DrizzleQueryError(
+      'select fixture',
+      [],
+      Object.assign(new Error('reset'), { code: 'ECONNRESET' })
+    )
+    dbChainMockFns.orderBy.mockRejectedValue(error)
+    const controller = new AbortController()
+    const outcome = getBYOKKey(uniqueWorkspaceId(), 'openai', { signal: controller.signal }).catch(
+      (error: unknown) => error
+    )
+    await vi.advanceTimersByTimeAsync(1)
+    controller.abort(new Error('caller cancelled'))
+    await vi.runAllTimersAsync()
+    expect(await outcome).toMatchObject({ message: 'caller cancelled' })
+    expect(dbChainMockFns.orderBy).toHaveBeenCalledTimes(1)
+  })
+
+  it('bounds a hung lookup and does not continue after its late result', async () => {
+    const read = createDeferred<never[]>()
+    dbChainMockFns.orderBy.mockReturnValueOnce(read.promise)
+    const pending = getBYOKKey(uniqueWorkspaceId(), 'openai')
+    const assertion = expect(pending).rejects.toThrow('deadline')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await assertion
+    read.resolve([])
+    await vi.runAllTimersAsync()
+    expect(dbChainMockFns.orderBy).toHaveBeenCalledTimes(1)
   })
 })

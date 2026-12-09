@@ -1,3 +1,4 @@
+import { STRIPE_CREDENTIAL_OAUTH } from '@/tools/shared/saved-credentials'
 import {
   defineStripeKeyedSite,
   type StripeDeliveryContextParams,
@@ -19,6 +20,7 @@ export const stripeCreateChargeTool: ToolConfig<
   name: 'Stripe Create Charge',
   description: 'Create a new charge to process a payment',
   version: '1.0.0',
+  oauth: STRIPE_CREDENTIAL_OAUTH,
 
   params: {
     apiKey: {
@@ -31,7 +33,7 @@ export const stripeCreateChargeTool: ToolConfig<
       type: 'number',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Amount in cents (e.g., 2000 for $20.00)',
+      description: 'Amount in the currency’s smallest unit (e.g., 2000 for 20.00 USD)',
     },
     currency: {
       type: 'string',

@@ -1,5 +1,5 @@
 import { isRecordLike } from '@sim/utils/object'
-import { assertBillingAttributionSnapshot } from '@/lib/billing/core/billing-attribution'
+import { assertBillingAttributionSnapshot } from '@/lib/billing/core/attribution'
 import { env, envNumber } from '@/lib/core/config/env'
 import { isTriggerAvailable } from '@/lib/core/config/trigger-availability'
 import {
@@ -14,23 +14,25 @@ import { detachKnowledgeConnector } from '@/lib/knowledge/connectors/detachment'
 import {
   KNOWLEDGE_CONNECTOR_CLEANUP_EVENT,
   KNOWLEDGE_CONNECTOR_DETACH_EVENT,
+  KNOWLEDGE_PERMISSION_IMPORT_CLEANUP_EVENT,
 } from '@/lib/knowledge/connectors/outbox-events'
+import { cleanupPermissionImport } from '@/lib/knowledge/connectors/permission-import-cleanup'
 import {
   EMBEDDING_CHECKPOINT_CLEANUP_EVENT,
   OCR_CHECKPOINT_CLEANUP_OUTBOX_EVENT,
   VISION_CHECKPOINT_CLEANUP_EVENT,
 } from '@/lib/knowledge/documents/checkpoint-events'
 import { checkDeferredDocumentRetry } from '@/lib/knowledge/documents/deferred-retry-check'
-import {
-  getOcrRequestRejection,
-  isPermanentDocumentProcessingError,
-  isUsageLimitDocumentProcessingError,
-} from '@/lib/knowledge/documents/document-processing-error'
 import { cleanupEmbeddingCheckpoint } from '@/lib/knowledge/documents/embedding-checkpoints'
 import { cleanupOcrCheckpoint } from '@/lib/knowledge/documents/ocr-checkpoints'
 import { reclaimStaleDocumentProcessingClaim } from '@/lib/knowledge/documents/processing-claim'
 import { dispatchDocumentProcessingContinuation } from '@/lib/knowledge/documents/processing-continuation-dispatch'
 import { KNOWLEDGE_DOCUMENT_CONTINUATION_OUTBOX_EVENT } from '@/lib/knowledge/documents/processing-continuation-event'
+import {
+  getOcrRequestRejection,
+  isPermanentDocumentProcessingError,
+  isUsageLimitDocumentProcessingError,
+} from '@/lib/knowledge/documents/processing-error'
 import {
   KNOWLEDGE_DOCUMENT_DEFERRED_RETRY_CHECK_EVENT,
   KNOWLEDGE_DOCUMENT_PROCESSING_OUTBOX_EVENT,
@@ -238,6 +240,7 @@ const KNOWLEDGE_HANDLER_TIMEOUT_MS = Math.min(
 export const knowledgeDocumentProcessingOutboxHandlers = {
   [KNOWLEDGE_CONNECTOR_CLEANUP_EVENT]: cleanupKnowledgeConnector,
   [KNOWLEDGE_CONNECTOR_DETACH_EVENT]: detachKnowledgeConnector,
+  [KNOWLEDGE_PERMISSION_IMPORT_CLEANUP_EVENT]: cleanupPermissionImport,
   [KNOWLEDGE_STORAGE_CLEANUP_EVENT]: cleanupKnowledgeStorage,
   [OCR_CHECKPOINT_CLEANUP_OUTBOX_EVENT]: cleanupOcrCheckpoint,
   [KNOWLEDGE_DOCUMENT_DEFERRED_RETRY_CHECK_EVENT]: checkDeferredDocumentRetry,

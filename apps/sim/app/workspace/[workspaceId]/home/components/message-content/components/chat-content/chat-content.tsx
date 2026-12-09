@@ -39,6 +39,7 @@ import {
   inlineChatImageUrl,
   isInlineFileReference,
 } from '@/lib/mothership/chat/inline-image-reference'
+import { repairMarkdownImageDestinations } from '@/lib/mothership/chat/markdown-images'
 import { decodeVfsSegmentSafe } from '@/lib/vfs/path'
 import { inter } from '@/app/_styles/fonts/inter/inter'
 import { useChatSurface } from '@/app/workspace/[workspaceId]/home/components/chat-surface-context'
@@ -97,7 +98,7 @@ const PROSE_CLASSES = cn(
   'prose prose-base dark:prose-invert max-w-none',
   'antialiased break-words tracking-[0]',
   'prose-headings:font-semibold prose-headings:tracking-[0] prose-headings:text-[var(--text-primary)]',
-  'prose-headings:mb-3 prose-headings:mt-6 first:prose-headings:mt-0',
+  'prose-headings:mb-3 prose-headings:mt-6 prose-headings:first:mt-0',
   'prose-p:text-base prose-p:leading-[25px] prose-p:text-[var(--text-primary)]',
   'prose-li:text-base prose-li:leading-[25px] prose-li:text-[var(--text-primary)]',
   'prose-li:my-1',
@@ -170,6 +171,14 @@ function SourceReference({ index, children }: SourceReferenceProps) {
     </span>
   )
 }
+
+/**
+ * Placeholder URLs Streamdown's streaming parser substitutes for a link or image
+ * whose URL is still arriving. Neither resolves, so a pending link renders as
+ * its text and a pending image is withheld until the URL completes.
+ */
+const INCOMPLETE_LINK_HREF = 'streamdown:incomplete-link'
+const INCOMPLETE_IMAGE_SRC = 'streamdown:incomplete-image'
 
 const WORKSPACE_LINK_PREFIX = '#sim-workspace-ref-'
 const WorkspaceRefsContext = createContext<{
@@ -350,6 +359,7 @@ const MARKDOWN_COMPONENTS = {
     href?: string
     'data-footnote-ref'?: boolean
   }) {
+    if (href === INCOMPLETE_LINK_HREF) return <>{children}</>
     const isQuickChartUrl = (() => {
       if (!href) return false
       try {
@@ -536,7 +546,7 @@ const MARKDOWN_COMPONENTS = {
     return <del className='text-[var(--text-tertiary)] line-through'>{children}</del>
   },
   img({ src, alt }: ComponentPropsWithoutRef<'img'>) {
-    if (typeof src !== 'string' || !src) return null
+    if (typeof src !== 'string' || !src || src === INCOMPLETE_IMAGE_SRC) return null
     return (
       <Lightbox src={src} alt={alt ?? ''}>
         <button
@@ -651,7 +661,10 @@ function ChatContentInner({
   const onWorkspaceResourceSelectRef = useRef(onWorkspaceResourceSelect)
   onWorkspaceResourceSelectRef.current = onWorkspaceResourceSelect
 
-  const displayContent = useMemo(() => sanitizeChatDisplayContent(content), [content])
+  const displayContent = useMemo(
+    () => sanitizeChatDisplayContent(repairMarkdownImageDestinations(content)),
+    [content]
+  )
   /**
    * Parse the full unsmoothed string. Pacing the reveal *before* tag extraction
    * made a trailing `<options>…</options>` look incomplete for hundreds of ms
@@ -690,14 +703,12 @@ function ChatContentInner({
    * trades identical pixels, unlike flipping at `isRevealing`'s edge, which cut
    * running fades short (the old completion flash).
    *
-   * The swap must REMOUNT Streamdown (via `key`), not just flip its props:
-   * Streamdown's default element components are memoized on className + source
-   * position (`E`/`qe` in streamdown 2.5), so a re-parse of unchanged content
-   * without the animate plugin bails at every unoverridden element (`p`,
-   * `strong`, `tr`, headings, …) and leaves the stale per-char span DOM in
-   * place. The settled instance keeps the streaming parser (`parserTree`
-   * below) so the remount only sheds the spans, never re-interprets the
-   * markdown.
+   * The swap REMOUNTS Streamdown (via `key`) rather than flipping its props,
+   * so the settled tree is built from scratch without the animate plugin and
+   * no memoized element (`p`, `strong`, `tr`, headings, …) can carry the
+   * per-word span DOM over. The settled instance keeps the streaming parser
+   * (`parserTree` below) so the remount only sheds the spans, never
+   * re-interprets the markdown.
    *
    * The drain is deliberately one-way: a stream that resumes afterwards
    * (reconnect/continuation) reveals paced but unfaded, because re-arming

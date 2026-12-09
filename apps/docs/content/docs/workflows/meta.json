@@ -1,10 +1,13 @@
 {
   "title": "Workflows",
   "pages": [
-    "how-it-runs",
     "data-flow",
+    "how-it-runs",
     "connections",
     "variables",
+    "large-data",
+    "code",
+    "workspace-code",
     "deployment",
     "triggers",
     "blocks"

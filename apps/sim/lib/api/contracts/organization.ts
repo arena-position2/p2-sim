@@ -534,6 +534,16 @@ export const getOrganizationResponseSchema = z.object({
   }),
   userRole: organizationRoleSchema,
   hasAdminAccess: z.boolean(),
+  chatAccess: z
+    .object({
+      mothershipAvailable: z.boolean(),
+      canBuild: z.boolean(),
+      searchAccess: z.object({
+        sourceMirrored: z.boolean(),
+        memberScoped: z.boolean(),
+      }),
+    })
+    .optional(),
 })
 export type GetOrganizationResponse = z.output<typeof getOrganizationResponseSchema>
 export const getOrganizationContract = defineRouteContract({
@@ -780,7 +790,7 @@ export const getOrganizationPlanSeatsContract = defineRouteContract({
 
 export const organizationBillingSummarySchema = z.object({
   organizationId: z.string().min(1),
-  subscriptionState: z.enum(['active', 'free', 'lapsed']),
+  subscriptionState: z.enum(['active', 'free', 'lapsed', 'starter_expired']),
   subscriptionPlan: z.string().min(1),
   subscriptionStatus: z.string().nullable(),
   creditBalance: z.number(),

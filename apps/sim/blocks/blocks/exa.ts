@@ -1,6 +1,7 @@
 import { ExaAIIcon } from '@/components/icons'
 import type { BlockConfig, BlockMeta } from '@/blocks/types'
 import { AuthMode, IntegrationType } from '@/blocks/types'
+import { mapperOperation } from '@/blocks/utils'
 
 /** Categories Exa currently supports. Shared by Search and Find Similar Links. */
 const CATEGORY_OPTIONS = [
@@ -40,7 +41,7 @@ export const ExaBlock: BlockConfig = {
   description: 'Search with Exa AI',
   authMode: AuthMode.ApiKey,
   longDescription:
-    'Integrate Exa into the workflow. Can search the web, get page contents, find similar links, answer a question with citations, and run deep research with Exa Agent.',
+    'Search the web, retrieve page content, answer questions with citations, or run multi-step research with Exa Agent. Find Similar Links remains a legacy operation; prefer Search for new workflows.',
   docsLink: 'https://docs.sim.ai/integrations/exa',
   category: 'tools',
   integrationType: IntegrationType.Search,
@@ -105,6 +106,7 @@ export const ExaBlock: BlockConfig = {
       type: 'dropdown',
       options: [
         { label: 'Auto', id: 'auto' },
+        { label: 'Lite', id: 'lite' },
         { label: 'Instant', id: 'instant' },
         { label: 'Fast', id: 'fast' },
         { label: 'Deep Lite', id: 'deep-lite' },
@@ -629,7 +631,7 @@ export const ExaBlock: BlockConfig = {
             return 'exa_search'
         }
       },
-      params: (params) => {
+      params: (params, context) => {
         const result: Record<string, unknown> = {}
         if (params.numResults) {
           result.numResults = Number(params.numResults)
@@ -643,7 +645,7 @@ export const ExaBlock: BlockConfig = {
         if (params.extrasImageLinks) {
           result.extrasImageLinks = Number(params.extrasImageLinks)
         }
-        if (params.maxAgeHours !== undefined && String(params.maxAgeHours).trim() !== '') {
+        if (params.maxAgeHours != null && String(params.maxAgeHours).trim() !== '') {
           result.maxAgeHours = Number(params.maxAgeHours)
         }
         if (params.livecrawlTimeout) {
@@ -655,7 +657,7 @@ export const ExaBlock: BlockConfig = {
          * unset value maps to the same depth rather than falling through to
          * the Agent default of `auto`.
          */
-        if (params.operation === LEGACY_RESEARCH_OPERATION) {
+        if (mapperOperation(params, context) === LEGACY_RESEARCH_OPERATION) {
           result.effort = RESEARCH_MODEL_TO_EFFORT[params.model as string] ?? 'medium'
         }
         return result

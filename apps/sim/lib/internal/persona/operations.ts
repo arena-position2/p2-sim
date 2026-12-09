@@ -1,10 +1,11 @@
 import { createLogger } from '@sim/logger'
+import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import { readResponseJsonWithLimit } from '@/lib/core/utils/stream-limits'
 import { PersonaOperationError } from '@/lib/internal/persona/errors'
 import { MAX_BUFFERED_TRANSFER_BYTES } from '@/lib/uploads/shared/types'
+import { processFilesToUserFiles } from '@/lib/uploads/utils/file'
+import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file.server'
 import type { RawFileInput } from '@/lib/uploads/utils/file-schemas'
-import { processFilesToUserFiles } from '@/lib/uploads/utils/file-utils'
-import { downloadServableFileFromStorage } from '@/lib/uploads/utils/file-utils.server'
 import { assertToolFileAccess } from '@/app/api/files/authorization'
 import type { PersonaImportAccountsResponse } from '@/tools/persona/types'
 import {
@@ -46,7 +47,7 @@ export async function importPersonaAccounts(
   })
   const buffer = resolved.buffer
   context.signal?.throwIfAborted()
-  const response = await fetch(`${PERSONA_API_BASE}/importer/accounts`, {
+  const response = await outboundFetch(`${PERSONA_API_BASE}/importer/accounts`, {
     method: 'POST',
     headers: buildPersonaHeaders(input.apiKey),
     body: JSON.stringify({

@@ -17,6 +17,19 @@ export type OpenApiSecurityScheme =
       bearerFormat?: string
       description: string
     }
+  | {
+      type: 'oauth2'
+      description: string
+      flows: {
+        authorizationCode: {
+          authorizationUrl: string
+          tokenUrl: string
+          refreshUrl?: string
+          /** Every scope an operation may require, keyed by name. */
+          scopes: Readonly<Record<string, string>>
+        }
+      }
+    }
 
 export interface OpenApiInfo {
   title: string
@@ -70,6 +83,12 @@ export interface OpenApiSuccessMetadata {
   description: string
   headers?: readonly string[]
   contentTypes?: readonly [string, ...string[]]
+  /**
+   * A conditional read's `304 Not Modified`: the bodiless answer to an `If-None-Match` that names
+   * the current entity tag. Documented beside the success status rather than in the contract,
+   * which validates only the bodies a route sends.
+   */
+  notModified?: { description: string; headers?: readonly string[] }
 }
 
 export interface OpenApiStatusSuccessMetadata {
@@ -90,6 +109,8 @@ export interface OpenApiOperationMetadata {
   operationId: string
   summary: string
   description: string
+  /** Additional behavior rendered below inputs in docs and retained in the OpenAPI description. */
+  descriptionDetails?: string
   tags: readonly [string, ...string[]]
   errors: readonly string[]
   success: OpenApiOperationSuccess

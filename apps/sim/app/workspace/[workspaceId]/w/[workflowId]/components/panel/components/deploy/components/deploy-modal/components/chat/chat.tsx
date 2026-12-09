@@ -1,7 +1,23 @@
 'use client'
 
+/**
+ * Arena seam — generic-agents deploy audience/visibility (GENERIC_AGENTS_WORKSPACE_ID).
+ *
+ * Upstream Sim only has authType + allowedEmails. This fork adds for generic workspaces:
+ * - Audience: showToAllUsers | specificUsers
+ * - Visibility: public | private (maps to chat.private)
+ * - emails + specificUsers drafts stay while switching audience/visibility so returning
+ *   to a mode still shows the saved/edited lists; save maps only the active mode to DB
+ * - specific+private: no post-deploy new-tab redirect
+ * - Non-generic workspaces keep upstream-style allowed-emails-only UI
+ *
+ * On upstream sync: keep these Arena fields; re-apply onto upstream AuthSelector /
+ * form shape if they refactor deploy chat. Do not drop showToAllUsers / private / specificUsers.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ChipButtonGroup,
+  ChipButtonGroupItem,
   ChipConfirmModal,
   ChipEmailsInput,
   ChipInput,
@@ -15,11 +31,12 @@ import { TriangleAlert } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { GeneratedPasswordInput } from '@/components/ui'
-import { useSession } from '@/lib/auth/auth-client'
+import { useSession } from '@/lib/auth/client'
 import { buildChatDeploymentUrl } from '@/lib/chat-deployments/urls'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { validateAllowlistEntry } from '@/lib/messaging/email/validation'
 import { formatInternalOutputSelector } from '@/lib/workflows/streaming/output-selector'
+import { isGenericAgentsWorkspace } from '@/lib/workspaces/is-generic-agents-workspace'
 import { OutputSelect } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/chat/components/output-select/output-select'
 import {
   type AuthType,
@@ -93,6 +110,7 @@ interface FormErrors {
   description?: string
   password?: string
   emails?: string
+  specificUsers?: string
   outputBlocks?: string
   redirectUrl?: string
   general?: string
@@ -123,6 +141,10 @@ function createInitialFormData(mode: 'chat' | 'app', sessionEmail?: string | nul
     authType: 'email',
     password: '',
     emails: email ? [email] : [],
+    // Arena: generic-agents defaults — show to all + public (see file header)
+    specificUsers: [],
+    showToAllUsers: true,
+    private: false,
     welcomeMessage:
       "How can I help you today? I'm here to answer your questions and assist you with anything you need.",
     goldenQueries: [],
@@ -254,10 +276,16 @@ export function ChatDeploy({
       newErrors.password = 'Password cannot contain only whitespace'
     }
 
-    if (
-      (formData.authType === 'email' || formData.authType === 'sso') &&
-      formData.emails.length === 0
-    ) {
+    // Arena: specific-users audience requires at least one entry in specificUsers
+    if (!formData.showToAllUsers && formData.specificUsers.length === 0) {
+      newErrors.specificUsers = 'At least one email or domain is required for specific users'
+    }
+
+    // Arena: Allowed emails only required for show-to-all + private (and upstream email/SSO).
+    // Specific modes validate specificUsers; payload dual-write / clear happens on save.
+    const requiresAllowedEmails =
+      (formData.authType === 'email' || formData.authType === 'sso') && formData.showToAllUsers
+    if (requiresAllowedEmails && formData.emails.length === 0) {
       newErrors.emails = `At least one email or domain is required when using ${formData.authType === 'sso' ? 'SSO' : 'email'} access control`
     }
 
@@ -281,14 +309,19 @@ export function ChatDeploy({
     return Object.keys(newErrors).length === 0
   }
 
+  // Arena: mirrors validateForm — specific audience uses specificUsers, not emails
+  const requiresAllowedEmailsForValidity =
+    (formData.authType === 'email' || formData.authType === 'sso') && formData.showToAllUsers
+
   const isFormValid =
     isIdentifierValid &&
     Boolean(formData.title.trim()) &&
     Boolean(formData.department?.trim()) &&
     (isAppMode || formData.selectedOutputBlocks.length > 0) &&
     (formData.authType !== 'password' || !isWhitespaceOnlyPassword(formData.password)) &&
-    ((formData.authType !== 'email' && formData.authType !== 'sso') ||
-      formData.emails.length > 0) &&
+    // Arena: specific audience needs specificUsers; show-to-all does not
+    (formData.showToAllUsers || formData.specificUsers.length > 0) &&
+    (!requiresAllowedEmailsForValidity || formData.emails.length > 0) &&
     (!isAppMode || isValidRedirectUrl(formData.redirectUrl.trim()))
 
   useEffect(() => {
@@ -308,6 +341,11 @@ export function ChatDeploy({
         : []
       const normalizedEmails = allowedEmails.map((e) => e.toLowerCase().trim())
       const uniqueEmails = dedupeStrings(normalizedEmails)
+      // Arena: hydrate audience/visibility columns from chat row (upstream has allowedEmails only)
+      const specificUsersRaw = Array.isArray(existingChat.specificUsers)
+        ? existingChat.specificUsers
+        : []
+      const uniqueSpecificUsers = dedupeStrings(specificUsersRaw.map((e) => e.toLowerCase().trim()))
       setFormData({
         identifier: existingChat.identifier || workflowId || '',
         title: existingChat.title || '',
@@ -316,6 +354,9 @@ export function ChatDeploy({
         authType: existingChat.authType || 'public',
         password: '',
         emails: uniqueEmails,
+        specificUsers: uniqueSpecificUsers,
+        showToAllUsers: existingChat.showToAllUsers ?? true,
+        private: existingChat.private ?? false,
         welcomeMessage:
           existingChat.customizations?.welcomeMessage !== undefined &&
           existingChat.customizations?.welcomeMessage !== null
@@ -452,7 +493,17 @@ export function ChatDeploy({
       onDeployed?.()
       onVersionActivated?.()
 
-      if (isNewChat) {
+      /**
+       * Arena seam — skip post-deploy new-tab open for specific + private.
+       * Those agents stay disabled until request-access adds the viewer to allowedEmails.
+       * Upstream always opens the URL for new chat/app deploys; keep this guard on sync.
+       */
+      const skipPostDeployRedirect =
+        isGenericAgentsWorkspace(workflowWorkspaceId) &&
+        !submitFormData.showToAllUsers &&
+        submitFormData.private
+
+      if (isNewChat && !skipPostDeployRedirect) {
         if (isAppMode && submitFormData.redirectUrl.trim()) {
           window.open(submitFormData.redirectUrl.trim(), '_blank', 'noopener,noreferrer')
         } else if (chatUrl) {
@@ -657,6 +708,10 @@ export function ChatDeploy({
             />
           </div>
 
+          {/*
+            Arena: pass audience/visibility + gate Audience UI to GENERIC_AGENTS_WORKSPACE_ID.
+            Upstream AuthSelector only needs authType / password / emails.
+          */}
           <AuthSelector
             isExistingChat={!!existingChat}
             key={`${existingChat?.id ?? 'new'}-${formInitCounter}`}
@@ -666,12 +721,21 @@ export function ChatDeploy({
             savedAuthType={existingChat?.authType as AuthType | undefined}
             password={formData.password}
             emails={formData.emails}
+            specificUsers={formData.specificUsers}
+            showToAllUsers={formData.showToAllUsers}
+            privateMode={formData.private}
             onAuthTypeChange={(type) => updateField('authType', type)}
             onPasswordChange={(password) => updateField('password', password)}
             onEmailsChange={(emails) => updateField('emails', emails)}
+            onSpecificUsersChange={(specificUsers) => updateField('specificUsers', specificUsers)}
+            onShowToAllUsersChange={(showToAllUsers) =>
+              updateField('showToAllUsers', showToAllUsers)
+            }
+            onPrivateModeChange={(privateMode) => updateField('private', privateMode)}
             disabled={chatSubmitting}
             hasExistingPassword={existingPassword}
-            error={errors.password || errors.emails}
+            error={errors.password || errors.emails || errors.specificUsers}
+            showAudienceVisibilityControls={isGenericAgentsWorkspace(workflowWorkspaceId)}
           />
           <div>
             <Label
@@ -790,6 +854,11 @@ function LoadingSkeleton() {
   )
 }
 
+/**
+ * Arena-extended access controls for chat/app deploy.
+ * Upstream surface: authType + password + emails only.
+ * Arena adds audience/visibility when showAudienceVisibilityControls is true.
+ */
 interface AuthSelectorProps {
   chatId: string | null
   canRevealPassword: boolean
@@ -798,14 +867,28 @@ interface AuthSelectorProps {
   savedAuthType?: AuthType
   password: string
   emails: string[]
+  /** Arena: specific_users column — who can see the agent when showToAllUsers is false. */
+  specificUsers: string[]
+  /** Arena: show_to_all_users column — true = list for everyone in generic flow. */
+  showToAllUsers: boolean
+  /** Arena: private column — true = disabled until email is in allowedEmails. */
+  privateMode: boolean
   onAuthTypeChange: (type: AuthType) => void
   onPasswordChange: (password: string) => void
   onEmailsChange: (emails: string[]) => void
+  onSpecificUsersChange: (emails: string[]) => void
+  onShowToAllUsersChange: (showToAllUsers: boolean) => void
+  onPrivateModeChange: (privateMode: boolean) => void
   disabled?: boolean
   hasExistingPassword?: boolean
   error?: string
   /** When false (create mode), prefill the signed-in user's email once. */
   isExistingChat?: boolean
+  /**
+   * Arena: true only for GENERIC_AGENTS_WORKSPACE_ID. When false, render upstream-style
+   * allowed-emails UI and ignore audience/visibility controls.
+   */
+  showAudienceVisibilityControls?: boolean
 }
 
 function AuthSelector({
@@ -815,18 +898,34 @@ function AuthSelector({
   savedAuthType,
   password,
   emails,
+  specificUsers,
+  showToAllUsers,
+  privateMode,
   onAuthTypeChange,
   onPasswordChange,
   onEmailsChange,
+  onSpecificUsersChange,
+  onShowToAllUsersChange,
+  onPrivateModeChange,
   disabled = false,
   hasExistingPassword = false,
   error,
   isExistingChat = false,
+  showAudienceVisibilityControls = false,
 }: AuthSelectorProps) {
   const { data: session } = useSession()
   const hasPrefilledSessionEmailRef = useRef(false)
+  const hasPrefilledSpecificUsersRef = useRef(false)
   const revealPasswordMutation = useRevealChatPassword()
   const { features } = useDeploymentShape()
+
+  // Arena: derived UI modes from persisted showToAllUsers / private
+  const audienceMode = showToAllUsers ? 'all' : 'specific'
+  const visibilityMode = privateMode ? 'private' : 'public'
+  const isShowAllPublic = showAudienceVisibilityControls && showToAllUsers && !privateMode
+  const isSpecificAudience = showAudienceVisibilityControls && !showToAllUsers
+  const isSpecificPrivate = isSpecificAudience && privateMode
+  const isShowAllPrivate = showAudienceVisibilityControls && showToAllUsers && privateMode
 
   /**
    * Editing or regenerating the password clears a failed reveal. The mutation
@@ -857,20 +956,52 @@ function AuthSelector({
     }
   }, [authOptions, authType, onAuthTypeChange])
 
-  /** Reset prefill ref when editing so create mode can prefill again on next open. */
+  /**
+   * Arena: map audience/visibility → authType for deploy payload.
+   * - Show to all + Public → public (skip email Access Denied)
+   * - Show to all + Private → email (allowedEmails drives disabled / request-access)
+   * - Show to specific (+ public or private) → email
+   * Upstream has no audience UI; keep this effect when syncing AuthSelector.
+   */
+  useEffect(() => {
+    if (!showAudienceVisibilityControls) return
+
+    const needsEmailAuth = !showToAllUsers || privateMode
+    if (needsEmailAuth) {
+      if (authType !== 'email' && authType !== 'sso') {
+        onAuthTypeChange('email')
+      }
+      return
+    }
+
+    if (authType !== 'public') {
+      onAuthTypeChange('public')
+    }
+  }, [showAudienceVisibilityControls, showToAllUsers, privateMode, authType, onAuthTypeChange])
+
+  /**
+   * Arena: keep emails + specificUsers drafts across audience/visibility switches.
+   * Returning to show-all + private (or specific) must still show the lists already in the form.
+   * Only save (buildChatPayload) wipes columns that do not apply to the active mode.
+   */
+
+  /** Reset prefill refs when editing so create mode can prefill again on next open. */
   useEffect(() => {
     if (isExistingChat) {
       hasPrefilledSessionEmailRef.current = false
+      hasPrefilledSpecificUsersRef.current = false
     }
   }, [isExistingChat])
 
   /**
-   * Prefill the signed-in user's email once in create mode when the allowlist is empty.
-   * ChipEmailsInput owns chip UX; we only lift the accepted list via onEmailsChange.
-   * Re-run if the parent resets emails to [] (e.g. form re-init before session was ready).
+   * Prefill allowed emails for upstream email/SSO auth and Arena show-all + private (create only).
    */
   useEffect(() => {
     if (!session?.user?.email || isExistingChat) return
+    if (isSpecificAudience) return
+    if (showAudienceVisibilityControls && isShowAllPublic) return
+    if (!showAudienceVisibilityControls && authType !== 'email' && authType !== 'sso') return
+    if (showAudienceVisibilityControls && !isShowAllPrivate) return
     if (emails.length > 0) {
       hasPrefilledSessionEmailRef.current = true
       return
@@ -882,26 +1013,83 @@ function AuthSelector({
 
     hasPrefilledSessionEmailRef.current = true
     onEmailsChange([sessionEmail])
-  }, [session?.user?.email, isExistingChat, emails, onEmailsChange])
+  }, [
+    session?.user?.email,
+    isExistingChat,
+    emails,
+    onEmailsChange,
+    showAudienceVisibilityControls,
+    isShowAllPublic,
+    isShowAllPrivate,
+    isSpecificAudience,
+    authType,
+  ])
+
+  /**
+   * Arena: prefill Specific users with the signed-in email in create mode only.
+   * Do not mirror into emails here — that draft is independent until save.
+   */
+  useEffect(() => {
+    if (!session?.user?.email || isExistingChat || !isSpecificAudience) return
+    if (specificUsers.length > 0) {
+      hasPrefilledSpecificUsersRef.current = true
+      return
+    }
+
+    const sessionEmail = session.user.email.toLowerCase().trim()
+    const validationError = validateAllowlistEntry(sessionEmail)
+    if (validationError) return
+
+    hasPrefilledSpecificUsersRef.current = true
+    onSpecificUsersChange([sessionEmail])
+  }, [
+    session?.user?.email,
+    isExistingChat,
+    specificUsers,
+    isSpecificAudience,
+    onSpecificUsersChange,
+  ])
+
+  /**
+   * Arena: Allowed emails field visibility.
+   * - Generic show-all + private → show (request-access allowlist)
+   * - Generic specific + public/private → hide (specificUsers field; save maps lists)
+   * - Non-generic → upstream behavior (email/sso auth types)
+   */
+  const showAllowedEmailsInput = showAudienceVisibilityControls
+    ? isShowAllPrivate
+    : authType === 'email' || authType === 'sso'
 
   return (
     <div className='space-y-[16px]'>
-      {/* Access control selector intentionally commented — Arena deploy UX hides it.
-      <div>
-        <Label className='mb-[6.5px] block pl-0.5 text-small'>Access control</Label>
-        <ChipButtonGroup
-          value={authType}
-          onValueChange={(val) => onAuthTypeChange(val as AuthType)}
-          disabled={disabled}
-        >
-          {authOptions.map((type) => (
-            <ChipButtonGroupItem key={type} value={type}>
-              {AUTH_LABELS[type]}
-            </ChipButtonGroupItem>
-          ))}
-        </ChipButtonGroup>
-      </div>
-      */}
+      {/* Arena-only: Audience + Visibility — gated by GENERIC_AGENTS_WORKSPACE_ID */}
+      {showAudienceVisibilityControls && (
+        <>
+          <div>
+            <Label className='mb-[6.5px] block pl-0.5 text-small'>Audience</Label>
+            <ChipButtonGroup
+              value={audienceMode}
+              onValueChange={(value) => onShowToAllUsersChange(value === 'all')}
+              disabled={disabled}
+            >
+              <ChipButtonGroupItem value='all'>Show to all users</ChipButtonGroupItem>
+              <ChipButtonGroupItem value='specific'>Show to specific users</ChipButtonGroupItem>
+            </ChipButtonGroup>
+          </div>
+
+          <div>
+            <Label className='mb-[6.5px] block pl-0.5 text-small'>Visibility</Label>
+            <ChipButtonGroup
+              value={visibilityMode}
+              onValueChange={(value) => onPrivateModeChange(value === 'private')}
+              disabled={disabled}
+            >
+              <ChipButtonGroupItem value='public'>Public</ChipButtonGroupItem>
+              <ChipButtonGroupItem value='private'>Private</ChipButtonGroupItem>
+            </ChipButtonGroup>
+          </div>
+        </>
+      )}
 
       {authType === 'password' && (
         <div>
@@ -929,10 +1117,32 @@ function AuthSelector({
         </div>
       )}
 
-      {(authType === 'email' || authType === 'sso') && (
+      {/* Arena-only: Specific users — persisted as specific_users; public dual-write on save */}
+      {isSpecificAudience && (
+        <div>
+          <Label className='mb-[6.5px] block pl-0.5 text-small'>Specific users</Label>
+          <ChipEmailsInput
+            value={specificUsers}
+            onChange={onSpecificUsersChange}
+            validate={validateAllowlistEntry}
+            allowDomains
+            placeholder='Enter emails or domains'
+            placeholderWithTags='Add email or domain'
+            disabled={disabled}
+          />
+          {isSpecificPrivate && (
+            <p className='mt-[6.5px] text-[var(--text-secondary)] text-xs'>
+              Users appear in the list as disabled until access is approved into allowed emails.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Arena: for generic workspaces this may be hidden while still syncing emails behind the scenes */}
+      {showAllowedEmailsInput && (
         <div>
           <Label className='mb-[6.5px] block pl-0.5 text-small'>
-            {authType === 'email' ? 'Allowed emails' : 'Allowed SSO emails'}
+            {authType === 'sso' ? 'Allowed SSO emails' : 'Allowed emails'}
           </Label>
           <ChipEmailsInput
             value={emails}

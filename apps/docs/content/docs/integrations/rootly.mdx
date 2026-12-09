@@ -1,25 +1,21 @@
 ---
 title: Rootly
 description: Manage incidents, alerts, and on-call with Rootly
+integration:
+  type: "rootly_v2"
+  color: "#6C72C8"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="rootly"
-  color="#6C72C8"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
 Use [Rootly](https://rootly.com/) in Sim with a Rootly API key to manage incidents and alerts, add timeline events, and look up services, severities, teams, environments, and incident types. Alert operations support deduplication; retrospective operations retrieve post-incident records for review.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Rootly incident management into workflows. Create and manage incidents, alerts, services, severities, and retrospectives.
-
-
+Create and manage incidents, alerts, services, severities, and retrospectives.
 
 ## Actions
 
@@ -27,11 +23,12 @@ Integrate Rootly incident management into workflows. Create and manage incidents
 
 Create a new incident in Rootly with optional severity, services, and teams.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `title` | string | No | The title of the incident \(auto-generated if not provided\) |
 | `summary` | string | No | A summary of the incident |
 | `severityId` | string | No | Severity ID to attach to the incident |
@@ -69,15 +66,18 @@ Create a new incident in Rootly with optional severity, services, and teams.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Get Incident
 
 Retrieve a single incident by ID from Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to retrieve |
 
 #### Output
@@ -104,15 +104,18 @@ Retrieve a single incident by ID from Rootly.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Update Incident
 
 Update an existing incident in Rootly (status, severity, summary, etc.).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to update |
 | `title` | string | No | Updated incident title |
 | `summary` | string | No | Updated incident summary |
@@ -154,15 +157,18 @@ Update an existing incident in Rootly (status, severity, summary, etc.).
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly List Incidents
 
 List incidents from Rootly with optional filtering by status, severity, and more.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `status` | string | No | Filter by status \(in_triage, started, detected, acknowledged, mitigated, resolved, closed, cancelled, scheduled, in_progress, completed\) |
 | `severity` | string | No | Filter by severity slug |
 | `search` | string | No | Search term to filter incidents |
@@ -198,15 +204,18 @@ List incidents from Rootly with optional filtering by status, severity, and more
 |   ↳ `closedAt` | string | Closed date |
 | `totalCount` | number | Total number of incidents returned |
 
+</ReferenceDetails>
+
 ### Rootly Create Alert
 
 Create a new alert in Rootly for on-call notification and routing.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `summary` | string | Yes | The summary of the alert |
 | `description` | string | No | A detailed description of the alert |
 | `source` | string | No | The source of the alert \(e.g., api, manual, datadog, pagerduty\) |
@@ -237,15 +246,18 @@ Create a new alert in Rootly for on-call notification and routing.
 |   ↳ `startedAt` | string | Start date |
 |   ↳ `endedAt` | string | End date |
 
+</ReferenceDetails>
+
 ### Rootly List Alerts
 
 List alerts from Rootly with optional filtering by status, source, and services.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `status` | string | No | Filter by status \(open, triggered, acknowledged, resolved\) |
 | `source` | string | No | Filter by source \(e.g., api, datadog, pagerduty\) |
 | `services` | string | No | Filter by service slugs \(comma-separated\) |
@@ -274,15 +286,18 @@ List alerts from Rootly with optional filtering by status, source, and services.
 |   ↳ `endedAt` | string | End date |
 | `totalCount` | number | Total number of alerts returned |
 
+</ReferenceDetails>
+
 ### Rootly Add Incident Event
 
 Add a timeline event to an existing incident in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to add the event to |
 | `event` | string | Yes | The summary/description of the event |
 | `visibility` | string | No | Event visibility \(internal or external\) |
@@ -298,15 +313,18 @@ Add a timeline event to an existing incident in Rootly.
 | `createdAt` | string | Creation date |
 | `updatedAt` | string | Last update date |
 
+</ReferenceDetails>
+
 ### Rootly List Services
 
 List services from Rootly with optional search filtering.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter services |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -325,15 +343,18 @@ List services from Rootly with optional search filtering.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of services returned |
 
+</ReferenceDetails>
+
 ### Rootly List Severities
 
 List severity levels configured in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter severities |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -354,15 +375,18 @@ List severity levels configured in Rootly.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of severities returned |
 
+</ReferenceDetails>
+
 ### Rootly List Teams
 
 List teams (groups) configured in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter teams |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -381,15 +405,18 @@ List teams (groups) configured in Rootly.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of teams returned |
 
+</ReferenceDetails>
+
 ### Rootly List Environments
 
 List environments configured in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter environments |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -408,15 +435,18 @@ List environments configured in Rootly.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of environments returned |
 
+</ReferenceDetails>
+
 ### Rootly List Incident Types
 
 List incident types configured in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Filter incident types by name |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -435,15 +465,18 @@ List incident types configured in Rootly.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of incident types returned |
 
+</ReferenceDetails>
+
 ### Rootly List Functionalities
 
 List functionalities configured in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter functionalities |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -462,15 +495,18 @@ List functionalities configured in Rootly.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of functionalities returned |
 
+</ReferenceDetails>
+
 ### Rootly List Retrospectives
 
 List incident retrospectives (post-mortems) from Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `status` | string | No | Filter by status \(draft, published\) |
 | `search` | string | No | Search term to filter retrospectives |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
@@ -492,15 +528,18 @@ List incident retrospectives (post-mortems) from Rootly.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of retrospectives returned |
 
+</ReferenceDetails>
+
 ### Rootly Delete Incident
 
 Delete an incident by ID from Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to delete |
 
 #### Output
@@ -510,15 +549,18 @@ Delete an incident by ID from Rootly.
 | `success` | boolean | Whether the deletion succeeded |
 | `message` | string | Result message |
 
+</ReferenceDetails>
+
 ### Rootly Get Alert
 
 Retrieve a single alert by ID from Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `alertId` | string | Yes | The ID of the alert to retrieve |
 
 #### Output
@@ -540,15 +582,18 @@ Retrieve a single alert by ID from Rootly.
 |   ↳ `startedAt` | string | Start date |
 |   ↳ `endedAt` | string | End date |
 
+</ReferenceDetails>
+
 ### Rootly Update Alert
 
 Update an existing alert in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `alertId` | string | Yes | The ID of the alert to update |
 | `summary` | string | No | Updated alert summary |
 | `description` | string | No | Updated alert description |
@@ -579,15 +624,18 @@ Update an existing alert in Rootly.
 |   ↳ `startedAt` | string | Start date |
 |   ↳ `endedAt` | string | End date |
 
+</ReferenceDetails>
+
 ### Rootly Acknowledge Alert
 
 Acknowledge an alert in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `alertId` | string | Yes | The ID of the alert to acknowledge |
 
 #### Output
@@ -609,15 +657,18 @@ Acknowledge an alert in Rootly.
 |   ↳ `startedAt` | string | Start date |
 |   ↳ `endedAt` | string | End date |
 
+</ReferenceDetails>
+
 ### Rootly Resolve Alert
 
 Resolve an alert in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `alertId` | string | Yes | The ID of the alert to resolve |
 | `resolutionMessage` | string | No | Message describing how the alert was resolved |
 | `resolveRelatedIncidents` | boolean | No | Whether to also resolve related incidents |
@@ -641,15 +692,18 @@ Resolve an alert in Rootly.
 |   ↳ `startedAt` | string | Start date |
 |   ↳ `endedAt` | string | End date |
 
+</ReferenceDetails>
+
 ### Rootly Create Action Item
 
 Create a new action item for an incident in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to add the action item to |
 | `summary` | string | Yes | The title of the action item |
 | `description` | string | No | A detailed description of the action item |
@@ -674,15 +728,18 @@ Create a new action item for an incident in Rootly.
 |   ↳ `createdAt` | string | Creation date |
 |   ↳ `updatedAt` | string | Last update date |
 
+</ReferenceDetails>
+
 ### Rootly List Action Items
 
 List action items for an incident in Rootly.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to list action items for |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -703,15 +760,18 @@ List action items for an incident in Rootly.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of action items returned |
 
+</ReferenceDetails>
+
 ### Rootly List Users
 
 List users from Rootly with optional search and email filtering.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter users |
 | `email` | string | No | Filter users by email address |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
@@ -732,15 +792,18 @@ List users from Rootly with optional search and email filtering.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of users returned |
 
+</ReferenceDetails>
+
 ### Rootly List On-Calls
 
 List current on-call entries from Rootly with optional filtering.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `scheduleIds` | string | No | Comma-separated schedule IDs to filter by |
 | `escalationPolicyIds` | string | No | Comma-separated escalation policy IDs to filter by |
 | `userIds` | string | No | Comma-separated user IDs to filter by |
@@ -761,15 +824,18 @@ List current on-call entries from Rootly with optional filtering.
 |   ↳ `endTime` | string | On-call end time |
 | `totalCount` | number | Total number of on-call entries returned |
 
+</ReferenceDetails>
+
 ### Rootly List Schedules
 
 List on-call schedules from Rootly with optional search filtering.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter schedules |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -787,15 +853,18 @@ List on-call schedules from Rootly with optional search filtering.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of schedules returned |
 
+</ReferenceDetails>
+
 ### Rootly List Escalation Policies
 
 List escalation policies from Rootly with optional search filtering.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter escalation policies |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -815,15 +884,18 @@ List escalation policies from Rootly with optional search filtering.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of escalation policies returned |
 
+</ReferenceDetails>
+
 ### Rootly List Causes
 
 List causes from Rootly with optional search filtering.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter causes |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -842,15 +914,18 @@ List causes from Rootly with optional search filtering.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of causes returned |
 
+</ReferenceDetails>
+
 ### Rootly List Playbooks
 
 List playbooks from Rootly with pagination support.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
 
@@ -867,15 +942,18 @@ List playbooks from Rootly with pagination support.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of playbooks returned |
 
+</ReferenceDetails>
+
 ### Rootly Mitigate Incident
 
 Transition a Rootly incident to the mitigated state.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to mitigate |
 | `mitigationMessage` | string | No | How was the incident mitigated? |
 
@@ -903,15 +981,18 @@ Transition a Rootly incident to the mitigated state.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Resolve Incident
 
 Transition a Rootly incident to the resolved state.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident to resolve |
 | `resolutionMessage` | string | No | How was the incident resolved? |
 
@@ -939,15 +1020,18 @@ Transition a Rootly incident to the resolved state.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Assign Incident Role
 
 Assign an incident role (e.g. commander) to a user on a Rootly incident.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident |
 | `userId` | string | Yes | The ID of the user to assign \(use List Users to find IDs\) |
 | `incidentRoleId` | string | Yes | The ID of the incident role \(use List Incident Roles to find IDs\) |
@@ -976,15 +1060,18 @@ Assign an incident role (e.g. commander) to a user on a Rootly incident.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Unassign Incident Role
 
 Remove an incident role assignment from a user on a Rootly incident.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident |
 | `userId` | string | Yes | The ID of the user to unassign \(use List Users to find IDs\) |
 | `incidentRoleId` | string | Yes | The ID of the incident role to remove \(use List Incident Roles to find IDs\) |
@@ -1013,15 +1100,18 @@ Remove an incident role assignment from a user on a Rootly incident.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Add Subscribers
 
 Subscribe users to a Rootly incident so they receive updates.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident |
 | `userIds` | string | Yes | Comma-separated user IDs to subscribe \(use List Users to find IDs\) |
 
@@ -1049,15 +1139,18 @@ Subscribe users to a Rootly incident so they receive updates.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Remove Subscribers
 
 Unsubscribe users from a Rootly incident.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident |
 | `userIds` | string | Yes | Comma-separated user IDs to unsubscribe \(use List Users to find IDs\) |
 
@@ -1085,15 +1178,18 @@ Unsubscribe users from a Rootly incident.
 |   ↳ `resolvedAt` | string | Resolution date |
 |   ↳ `closedAt` | string | Closed date |
 
+</ReferenceDetails>
+
 ### Rootly Create Status Page Event
 
 Post a public status page update for a Rootly incident.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident |
 | `event` | string | Yes | The status page update message to publish |
 | `statusPageId` | string | No | The ID of the status page to post to |
@@ -1116,15 +1212,18 @@ Post a public status page update for a Rootly incident.
 |   ↳ `createdAt` | string | Creation date |
 |   ↳ `updatedAt` | string | Last update date |
 
+</ReferenceDetails>
+
 ### Rootly Update Action Item
 
 Update a Rootly incident action item (status, priority, assignee, etc.).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `actionItemId` | string | Yes | The ID of the action item to update |
 | `summary` | string | No | Updated action item title |
 | `description` | string | No | Updated description |
@@ -1149,15 +1248,18 @@ Update a Rootly incident action item (status, priority, assignee, etc.).
 |   ↳ `createdAt` | string | Creation date |
 |   ↳ `updatedAt` | string | Last update date |
 
+</ReferenceDetails>
+
 ### Rootly Delete Action Item
 
 Delete a Rootly incident action item.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `actionItemId` | string | Yes | The ID of the action item to delete |
 
 #### Output
@@ -1167,15 +1269,18 @@ Delete a Rootly incident action item.
 | `success` | boolean | Whether the action item was deleted |
 | `message` | string | Result message |
 
+</ReferenceDetails>
+
 ### Rootly Snooze Alert
 
 Snooze a Rootly alert for a set number of minutes.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `alertId` | string | Yes | The ID of the alert to snooze |
 | `delayMinutes` | number | Yes | Number of minutes to snooze the alert |
 
@@ -1198,15 +1303,18 @@ Snooze a Rootly alert for a set number of minutes.
 |   ↳ `startedAt` | string | Start date |
 |   ↳ `endedAt` | string | End date |
 
+</ReferenceDetails>
+
 ### Rootly Escalate Alert
 
 Escalate a Rootly alert, optionally to a specific escalation policy or level.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `alertId` | string | Yes | The ID of the alert to escalate |
 | `escalationPolicyId` | string | No | Escalation policy ID to escalate to \(use List Escalation Policies to find IDs\) |
 | `escalationPolicyLevel` | number | No | Escalation policy level to escalate to |
@@ -1230,15 +1338,18 @@ Escalate a Rootly alert, optionally to a specific escalation policy or level.
 |   ↳ `startedAt` | string | Start date |
 |   ↳ `endedAt` | string | End date |
 
+</ReferenceDetails>
+
 ### Rootly List Incident Events
 
 List the timeline events for a Rootly incident.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `incidentId` | string | Yes | The ID of the incident |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -1256,15 +1367,18 @@ List the timeline events for a Rootly incident.
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of events returned |
 
+</ReferenceDetails>
+
 ### Rootly Run Workflow
 
 Trigger a Rootly automation workflow, optionally scoped to an incident or alert.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `workflowId` | string | Yes | The ID of the workflow to run |
 | `incidentId` | string | No | Incident ID to run the workflow against |
 | `alertId` | string | No | Alert ID to run the workflow against |
@@ -1288,15 +1402,18 @@ Trigger a Rootly automation workflow, optionally scoped to an incident or alert.
 |   ↳ `failedAt` | string | When the run failed |
 |   ↳ `canceledAt` | string | When the run was canceled |
 
+</ReferenceDetails>
+
 ### Rootly List Incident Roles
 
 List incident roles configured in Rootly (e.g. commander, scribe).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `apiKey` | string | Yes | Rootly API key |
 | `search` | string | No | Search term to filter incident roles |
 | `pageSize` | number | No | Number of items per page \(default: 20\) |
 | `pageNumber` | number | No | Page number for pagination |
@@ -1318,15 +1435,19 @@ List incident roles configured in Rootly (e.g. commander, scribe).
 |   ↳ `updatedAt` | string | Last update date |
 | `totalCount` | number | Total number of incident roles returned |
 
+</ReferenceDetails>
+
 
 
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
 ### Rootly Alert Created
 
 Trigger workflow when a new alert is created in Rootly
+
+<ReferenceDetails label="Configuration and outputs">
 
 #### Configuration
 
@@ -1341,7 +1462,7 @@ Trigger workflow when a new alert is created in Rootly
 | `eventId` | string | Unique webhook event ID |
 | `eventType` | string | Rootly event type \(e.g. alert.created\) |
 | `issuedAt` | string | When the event was issued \(ISO 8601\) |
-| `data` | object | data output from the tool |
+| `data` | object |  |
 |   ↳ `id` | string | Alert ID |
 |   ↳ `team_id` | number | Team ID |
 |   ↳ `source` | string | Alert source \(e.g. pagerduty\) |
@@ -1359,13 +1480,14 @@ Trigger workflow when a new alert is created in Rootly
 |   ↳ `created_at` | string | Alert creation timestamp |
 |   ↳ `updated_at` | string | Alert last update timestamp |
 
-
----
+</ReferenceDetails>
 
 ### Rootly Incident Created
 
 Trigger workflow when a new incident is created in Rootly
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1379,7 +1501,7 @@ Trigger workflow when a new incident is created in Rootly
 | `eventId` | string | Unique webhook event ID |
 | `eventType` | string | Rootly event type \(e.g. incident.created\) |
 | `issuedAt` | string | When the event was issued \(ISO 8601\) |
-| `data` | object | data output from the tool |
+| `data` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `sequential_id` | number | Sequential incident number |
 |   ↳ `title` | string | Incident title |
@@ -1422,13 +1544,14 @@ Trigger workflow when a new incident is created in Rootly
 |   ↳ `action_items` | json | Action items |
 |   ↳ `incident_post_mortem` | json | Retrospective/post-mortem object |
 
-
----
+</ReferenceDetails>
 
 ### Rootly Incident Resolved
 
 Trigger workflow when an incident is resolved in Rootly
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1442,7 +1565,7 @@ Trigger workflow when an incident is resolved in Rootly
 | `eventId` | string | Unique webhook event ID |
 | `eventType` | string | Rootly event type \(e.g. incident.created\) |
 | `issuedAt` | string | When the event was issued \(ISO 8601\) |
-| `data` | object | data output from the tool |
+| `data` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `sequential_id` | number | Sequential incident number |
 |   ↳ `title` | string | Incident title |
@@ -1485,13 +1608,14 @@ Trigger workflow when an incident is resolved in Rootly
 |   ↳ `action_items` | json | Action items |
 |   ↳ `incident_post_mortem` | json | Retrospective/post-mortem object |
 
-
----
+</ReferenceDetails>
 
 ### Rootly Incident Updated
 
 Trigger workflow when an incident is updated in Rootly
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1505,7 +1629,7 @@ Trigger workflow when an incident is updated in Rootly
 | `eventId` | string | Unique webhook event ID |
 | `eventType` | string | Rootly event type \(e.g. incident.created\) |
 | `issuedAt` | string | When the event was issued \(ISO 8601\) |
-| `data` | object | data output from the tool |
+| `data` | object |  |
 |   ↳ `id` | string | Incident ID |
 |   ↳ `sequential_id` | number | Sequential incident number |
 |   ↳ `title` | string | Incident title |
@@ -1547,4 +1671,6 @@ Trigger workflow when an incident is updated in Rootly
 |   ↳ `events` | json | Timeline events |
 |   ↳ `action_items` | json | Action items |
 |   ↳ `incident_post_mortem` | json | Retrospective/post-mortem object |
+
+</ReferenceDetails>
 

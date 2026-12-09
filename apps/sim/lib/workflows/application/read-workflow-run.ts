@@ -1,10 +1,12 @@
 import { isValidUuid } from '@sim/utils/id'
+import { admitContent } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import {
   FUNCTIONAL_OUTPUTS_UNAVAILABLE_MESSAGE,
   FunctionalOutputsUnavailableError,
 } from '@/lib/logs/execution/functional-outputs'
 import { logProjectionSubjectUserId } from '@/lib/logs/projection'
+import { admitRunFiles } from '@/lib/workflows/application/admit-run-files'
 import { defineAuthorizedWorkflowUseCase } from '@/lib/workflows/application/authorized-workflow-use-case'
 import { resolveActiveWorkflowRunApplicationContext } from '@/lib/workflows/application/context'
 import { workflowOperations } from '@/lib/workflows/application/operations'
@@ -13,7 +15,11 @@ import {
   getWorkflowRunFiles,
   type WorkflowRunFileDescriptor,
 } from '@/lib/workflows/executor/execution-run-files'
-import { getProjectedWorkflowExecutionStatus } from '@/lib/workflows/executor/execution-status'
+import {
+  getProjectedWorkflowExecutionStatus,
+  projectPausedRunPoints,
+  readPausedRunPoints,
+} from '@/lib/workflows/executor/execution-status'
 
 /**
  * Selectors this resource can never answer, so the caller hears about them.
@@ -61,6 +67,8 @@ export const readWorkflowRun = defineAuthorizedWorkflowUseCase({
       assertedWorkflowId: input.workflowId,
     }),
   async execute({ principal, context, input }) {
+    /** Only inlined file bytes are sourced content here; they are admitted per file below. */
+    await admitContent(principal, [])
     try {
       /**
        * The projection subject, not an attribution: a workspace API key
@@ -78,7 +86,13 @@ export const readWorkflowRun = defineAuthorizedWorkflowUseCase({
         viewerUserId: logProjectionSubjectUserId(principal),
       })
       if (!projected) throw new OrchestrationError('not_found', 'Run not found')
-      const { status, projection } = projected
+      const {
+        status,
+        projection,
+        stateExecutionId,
+        pausePoints: loadedPausePoints,
+        failedBlock,
+      } = projected
 
       /**
        * A run whose `blockOutputs` the viewer's group withholds joins the same
@@ -122,17 +136,46 @@ export const readWorkflowRun = defineAuthorizedWorkflowUseCase({
           workflowId: context.workflowId,
           runId: context.runId,
         })
+        const includeBase64 = input.includeFileBase64 === true
+        /** Inlined base64 is opaque to text redaction, so each file is inlined only if admitted. */
+        const inlineable =
+          runFiles && includeBase64
+            ? await admitRunFiles(
+                principal,
+                context.workspaceId,
+                [...runFiles.filesById.values()],
+                'opaque'
+              )
+            : undefined
         files = runFiles
           ? await describeWorkflowRunFiles(runFiles.filesById, {
               workflowId: context.workflowId,
               runId: context.runId,
-              includeBase64: input.includeFileBase64 === true,
+              includeBase64,
               base64MaxBytes: input.base64MaxBytes,
+              ...(inlineable ? { inlineable } : {}),
             })
           : []
       }
 
-      return { ...status, files }
+      /**
+       * Every pause point of a paused run, so a caller can resume any of them by
+       * `contextId`, not only the earliest one `paused` summarizes. Read from the
+       * execution whose state answered the status, so a resume attempt reporting its
+       * parent's pause lists the parent's points.
+       */
+      const pausePoints = status.paused
+        ? projectPausedRunPoints(
+            (await readPausedRunPoints({
+              workflowId: context.workflowId,
+              executionId: stateExecutionId,
+              pausePoints: loadedPausePoints ?? undefined,
+            })) ?? [],
+            { projection, includeOutput: input.includeOutput }
+          )
+        : null
+
+      return { ...status, files, pausePoints, failedBlock }
     } catch (error) {
       if (error instanceof FunctionalOutputsUnavailableError) {
         throw new OrchestrationError('conflict', FUNCTIONAL_OUTPUTS_UNAVAILABLE_MESSAGE)

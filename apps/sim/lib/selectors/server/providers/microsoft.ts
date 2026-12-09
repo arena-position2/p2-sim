@@ -1,9 +1,9 @@
+import { mapWithConcurrency } from '@sim/utils/concurrency'
 import {
   validateMicrosoftGraphId,
   validatePathSegment,
   validateSharePointSiteId,
 } from '@/lib/core/security/input-validation'
-import { mapWithConcurrency } from '@/lib/core/utils/concurrency'
 import type { ServerSelectorKey } from '@/lib/selectors/manifest'
 import { resolveSelectorOAuthAccessToken } from '@/lib/selectors/server/credentials'
 import {
@@ -11,7 +11,7 @@ import {
   SelectorContextUnavailableError,
 } from '@/lib/selectors/server/errors'
 import { flatSelectorResult } from '@/lib/selectors/server/providers/flat-results'
-import { fetchProviderJson } from '@/lib/selectors/server/providers/provider-http'
+import { fetchProviderJson } from '@/lib/selectors/server/providers/http'
 import type {
   ExecuteServerSelectorArgs,
   SelectorCredentialPolicy,

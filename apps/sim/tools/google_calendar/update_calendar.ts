@@ -3,6 +3,7 @@ import {
   type GoogleCalendarApiCalendarResponse,
 } from '@/tools/google_calendar/types'
 import type { ToolConfig } from '@/tools/types'
+import { safeUrlPathSegment } from '@/tools/url-path'
 
 export interface GoogleCalendarUpdateCalendarParams {
   accessToken: string
@@ -29,7 +30,7 @@ export interface GoogleCalendarUpdateCalendarResponse {
 
 const buildUpdateCalendarUrl = (params: GoogleCalendarUpdateCalendarParams) => {
   const calendarId = params.calendarId?.trim() || 'primary'
-  return `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(calendarId)}`
+  return `${CALENDAR_API_BASE}/calendars/${safeUrlPathSegment(calendarId, 'calendarId')}`
 }
 
 const buildUpdateCalendarBody = (params: GoogleCalendarUpdateCalendarParams) => {
@@ -148,7 +149,7 @@ export const updateCalendarV2Tool: ToolConfig<
 > = {
   id: 'google_calendar_update_calendar_v2',
   name: 'Google Calendar Update Calendar',
-  description: "Update a secondary calendar's metadata. Returns API-aligned fields only.",
+  description: "Update a secondary calendar's metadata.",
   version: '2.0.0',
   oauth: updateCalendarTool.oauth,
   params: updateCalendarTool.params,

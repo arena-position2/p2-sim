@@ -2,6 +2,7 @@ import type { Logger } from '@sim/logger'
 import { createLogger } from '@sim/logger'
 import { safeCompare } from '@sim/security/compare'
 import { sha256Hex } from '@sim/security/hash'
+import { verifyStandardWebhook } from '@sim/security/standard-webhooks'
 import { NextResponse } from 'next/server'
 import type { AuthContext, EventFilterContext } from '@/lib/webhooks/providers/types'
 
@@ -49,6 +50,50 @@ interface HmacVerifierOptions {
   requireSecret?: boolean
 }
 
+interface StandardWebhookRequestOptions {
+  request: Pick<Request, 'headers'>
+  rawBody: string
+  requestId: string
+  secret: string
+  providerLabel: string
+  /** Header names the provider sends; see {@link verifyStandardWebhook}. */
+  headerPrefix?: 'webhook' | 'svix'
+}
+
+/**
+ * Verifies a Standard Webhooks (Svix-format) delivery and maps a failure to the provider's
+ * 401: `Missing <label> signature headers` when a signature header is absent, otherwise
+ * `Invalid <label> signature`. Returns `null` when the delivery verifies.
+ */
+export function verifyStandardWebhookRequest({
+  request,
+  rawBody,
+  requestId,
+  secret,
+  providerLabel,
+  headerPrefix,
+}: StandardWebhookRequestOptions): NextResponse | null {
+  const verification = verifyStandardWebhook({
+    secret,
+    rawBody,
+    headers: request.headers,
+    headerPrefix,
+  })
+  if (verification.valid) return null
+
+  if (verification.reason === 'missing_headers') {
+    logger.warn(`${providerLabel} webhook missing signature headers`, { requestId })
+    return new NextResponse(`Unauthorized - Missing ${providerLabel} signature headers`, {
+      status: 401,
+    })
+  }
+  logger.warn(`${providerLabel} signature verification failed`, {
+    requestId,
+    reason: verification.reason,
+  })
+  return new NextResponse(`Unauthorized - Invalid ${providerLabel} signature`, { status: 401 })
+}
+
 /**
  * Factory that creates a `verifyAuth` implementation for HMAC-signature-based providers.
  * Covers the common pattern: get secret → check header → validate signature → return 401 or null.
@@ -69,7 +114,7 @@ export function createHmacVerifier({
     const secret = providerConfig[configKey] as string | undefined
     if (!secret) {
       if (requireSecret) {
-        logger.warn(`[${requestId}] ${providerLabel} webhook secret not configured`)
+        logger.warn(`${providerLabel} webhook secret not configured`, { requestId })
         return new NextResponse(`Unauthorized - Missing ${providerLabel} webhook secret`, {
           status: 401,
         })
@@ -79,13 +124,14 @@ export function createHmacVerifier({
 
     const signature = request.headers.get(headerName)
     if (!signature) {
-      logger.warn(`[${requestId}] ${providerLabel} webhook missing signature header`)
+      logger.warn(`${providerLabel} webhook missing signature header`, { requestId })
       return new NextResponse(`Unauthorized - Missing ${providerLabel} signature`, { status: 401 })
     }
 
     const isValid = await validateFn(secret, signature, rawBody)
     if (!isValid) {
-      logger.warn(`[${requestId}] ${providerLabel} signature verification failed`, {
+      logger.warn(`${providerLabel} signature verification failed`, {
+        requestId,
         signatureLength: signature.length,
         secretLength: secret.length,
       })
@@ -147,7 +193,8 @@ export function skipByEventTypes(
   const eventType = (body as Record<string, unknown>)?.type as string | undefined
   if (eventType && !eventTypes.includes(eventType)) {
     eventLogger.info(
-      `[${requestId}] ${providerLabel} event type '${eventType}' not in allowed list for webhook ${webhook.id as string}, skipping`
+      `${providerLabel} event type '${eventType}' not in allowed list for webhook ${webhook.id as string}, skipping`,
+      { requestId }
     )
     return true
   }

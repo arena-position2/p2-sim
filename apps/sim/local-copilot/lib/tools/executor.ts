@@ -1,7 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
-import type { BillingAttributionSnapshot } from '@/lib/billing/core/billing-attribution'
+import type { BillingAttributionSnapshot } from '@/lib/billing/core/attribution'
 import type { MothershipResource } from '@/lib/mothership/resources/types'
 import { normalizeEditWorkflowArgs } from '@/lib/mothership/tools/server/workflow/edit-workflow/normalize-args'
 import type { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
@@ -26,13 +26,16 @@ import {
   executeDeploymentTool,
   isDeploymentToolName,
 } from '@/local-copilot/lib/tools/deployment-tools'
+import { executeDownloadToWorkspaceFile } from '@/local-copilot/lib/tools/download-to-workspace-file'
 import { canonicalCreateFilePath } from '@/local-copilot/lib/tools/enrich-file-tool-args'
 import {
   enrichLocalIntegrationToolParams,
   SEPARATE_DRAFT_RECIPIENTS_KEY,
 } from '@/local-copilot/lib/tools/enrich-integration-params'
 import { ensureStartReservedInputFormatInEditOperations } from '@/local-copilot/lib/tools/ensure-start-reserved-input-format'
+import type { CopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
 import { injectWorkspaceEnvApiKeyIfNeeded } from '@/local-copilot/lib/tools/inject-workspace-env-api-key'
+import { executeListIntegrationTools } from '@/local-copilot/lib/tools/list-integration-tools'
 import {
   executeManageCustomTool,
   MANAGE_CUSTOM_TOOL_NAME,
@@ -41,6 +44,7 @@ import {
   executeManageMcpConnection,
   MANAGE_MCP_CONNECTION_TOOL_NAME,
 } from '@/local-copilot/lib/tools/manage-mcp-connection'
+import { executeManageSandbox } from '@/local-copilot/lib/tools/manage-sandbox'
 import { executeManageSkill, MANAGE_SKILL_TOOL_NAME } from '@/local-copilot/lib/tools/manage-skill'
 import {
   executeMothershipDelegatedTool,
@@ -49,6 +53,7 @@ import {
   resolveWorkflowIdFromDatabase,
 } from '@/local-copilot/lib/tools/mothership-delegated-tools'
 import { normalizeLocalEditConnections } from '@/local-copilot/lib/tools/normalize-edit-connections'
+import { executeQueryLogs } from '@/local-copilot/lib/tools/query-logs'
 import {
   isRemainingDelegatedStubToolName,
   remainingDelegatedStubMessage,
@@ -63,6 +68,11 @@ import {
   executeLoadUserSkill,
   LOAD_USER_SKILL_TOOL_NAME,
 } from '@/local-copilot/lib/tools/user-skills'
+import { prepareUserTableCall } from '@/local-copilot/lib/tools/user-table'
+import {
+  executeLocalFileFolderTool,
+  isLocalFileFolderToolName,
+} from '@/local-copilot/lib/tools/vfs-folder-tools'
 import { executeLocalVfsTool, isLocalVfsToolName } from '@/local-copilot/lib/tools/vfs-read-tools'
 import {
   runCreateWorkflowTool,
@@ -72,6 +82,10 @@ import {
   executeWorkflowOrgTool,
   isWorkflowOrgToolName,
 } from '@/local-copilot/lib/tools/workflow-org-tools'
+import {
+  executeWorkspaceFileItemTool,
+  isWorkspaceFileItemToolName,
+} from '@/local-copilot/lib/tools/workspace-file-items'
 import {
   executeWorkspaceMcpDeployTool,
   isWorkspaceMcpDeployToolName,
@@ -152,6 +166,11 @@ export interface ToolExecutionContext {
   selectedBlockId?: string
   /** Latest user message — used to preserve variation counts for generate_image. */
   lastUserMessage?: string
+  /**
+   * Shared image-count reservation for this user turn. `{ ...toolCtx }` copies
+   * keep the same object so parallel generate_image calls cannot each take a full set.
+   */
+  imageGenerationBudget?: CopilotImageGenerationBudget
   /** Optional live-status callback for long-running tools (fire-and-forget). */
   onProgress?: (message: string) => void
   /**
@@ -214,6 +233,11 @@ export interface ToolExecutionContext {
    * project queries/results through secret provenance (e.g. knowledge_base query).
    */
   resolvedSecretTraceRegistry?: ResolvedSecretTraceRegistry
+  /**
+   * Primary job for this user turn (summarize_upload, html_edit, …). Used to
+   * hard-reject out-of-scope mutations when preferred HTML would otherwise bleed.
+   */
+  turnJob?: import('@/local-copilot/lib/writes/turn-job').LocalCopilotTurnJob
 }
 
 export interface ToolExecutionResult {
@@ -629,7 +653,14 @@ async function executeLocalCopilotToolInner(
   args: Record<string, unknown>,
   ctx: ToolExecutionContext
 ): Promise<ToolExecutionResult> {
-  const resolvedName = resolveLocalCopilotToolName(requestedToolName)
+  const preparedTableCall =
+    requestedToolName === 'user_table' ||
+    requestedToolName === 'table_insert_row' ||
+    requestedToolName === 'table_batch_insert_rows'
+      ? prepareUserTableCall(requestedToolName, args)
+      : { toolName: requestedToolName, args }
+  const resolvedName = resolveLocalCopilotToolName(preparedTableCall.toolName)
+  args = preparedTableCall.args
   if (resolvedName.kind === 'unsupported') {
     return {
       toolName: requestedToolName,
@@ -648,6 +679,19 @@ async function executeLocalCopilotToolInner(
   ctx.livePatchExcerptTokens ??= new Map()
   ctx.allowedWorkflowIds ??= new Set()
   ctx.turnMutations ??= createTurnMutations()
+
+  // Turn-job fence (A5): summarize/read-upload must not mutate preferred HTML.
+  if (ctx.turnJob === 'summarize_upload') {
+    const { rejectOutOfJobToolCall } = await import('@/local-copilot/lib/writes/turn-job')
+    const outOfJob = rejectOutOfJobToolCall({ turnJob: ctx.turnJob, toolName, args })
+    if (outOfJob) {
+      logger.info('Arena Copilot rejected out-of-job tool for summarize_upload', {
+        toolName,
+        workflowId: ctx.workflowId,
+      })
+      return outOfJob
+    }
+  }
 
   if (toolSupportsIdempotency(toolName)) {
     const key = buildIdempotencyKey(toolName, args, ctx.activeToolCallId)
@@ -684,6 +728,12 @@ async function executeLocalCopilotToolInner(
   if (isLocalVfsToolName(toolName)) {
     logger.info('Executing Arena Copilot tool', { toolName, workflowId: ctx.workflowId })
     return runLocalVfsTool(toolName, args, ctx)
+  }
+
+  // Folder leaves have no mothership handlers — stub locally so create_file paths work.
+  if (isLocalFileFolderToolName(toolName)) {
+    logger.info('Executing Arena Copilot tool', { toolName, workflowId: ctx.workflowId })
+    return executeLocalFileFolderTool(toolName, args, ctx)
   }
 
   // Workspace MCP deploy family (publish workflows as MCP servers). Distinct
@@ -742,6 +792,31 @@ async function executeLocalCopilotToolInner(
   }
 
   logger.info('Executing Arena Copilot tool', { toolName, workflowId: ctx.workflowId })
+
+  if (toolName === 'query_logs') {
+    return executeQueryLogs(args, ctx)
+  }
+
+  if (toolName === 'list_integration_tools') {
+    return executeListIntegrationTools(args, ctx)
+  }
+
+  if (toolName === 'get_workflow_data') {
+    const result = await executeLocalCopilotToolInner('get_workflow_context', args, ctx)
+    return { ...result, toolName: 'get_workflow_data' }
+  }
+
+  if (isWorkspaceFileItemToolName(toolName)) {
+    return executeWorkspaceFileItemTool(toolName, args, ctx)
+  }
+
+  if (toolName === 'manage_sandbox') {
+    return executeManageSandbox(args, ctx)
+  }
+
+  if (toolName === 'download_to_workspace_file') {
+    return executeDownloadToWorkspaceFile(args, ctx)
+  }
 
   if (isMothershipDelegatedTool(toolName)) {
     if (toolName === 'create_file') {

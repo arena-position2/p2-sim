@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCopilotChatResourceBodySchema } from '@/lib/api/contracts/copilot'
+import { addMothershipChatResourceBodySchema } from '@/lib/api/contracts/mothership-chats'
 import {
   getChatResourceKey,
   getChatResourceSelectionId,
@@ -9,6 +9,7 @@ import {
   MothershipResourceType,
   mergeChatResource,
   mergePendingChatResourceUpdate,
+  normalizeChatResource,
   PERSISTED_RESOURCE_TYPES,
   reorderStoredChatResources,
   sanitizeChatResources,
@@ -64,7 +65,7 @@ describe('desktop session resource identity', () => {
  */
 describe('client and server agree on what can be persisted', () => {
   it.each(PERSISTED_RESOURCE_TYPES)('the API accepts a %s resource', (type) => {
-    const parsed = addCopilotChatResourceBodySchema.safeParse({
+    const parsed = addMothershipChatResourceBodySchema.safeParse({
       chatId: 'chat-1',
       resource: {
         type,
@@ -85,7 +86,7 @@ describe('client and server agree on what can be persisted', () => {
     )
     expect(ephemeral.length).toBeGreaterThan(0)
     for (const type of ephemeral) {
-      const parsed = addCopilotChatResourceBodySchema.safeParse({
+      const parsed = addMothershipChatResourceBodySchema.safeParse({
         chatId: 'chat-1',
         resource: { type, id: 'r1', title: 'Thing' },
       })
@@ -95,21 +96,21 @@ describe('client and server agree on what can be persisted', () => {
 
   it('accepts an explicit table pin clear and rejects ambiguous or non-table clears', () => {
     expect(
-      addCopilotChatResourceBodySchema.safeParse({
+      addMothershipChatResourceBodySchema.safeParse({
         chatId: 'chat-1',
         resource: { type: 'table', id: 'tbl-1', title: 'Invoices' },
         clearViewId: true,
       }).success
     ).toBe(true)
     expect(
-      addCopilotChatResourceBodySchema.safeParse({
+      addMothershipChatResourceBodySchema.safeParse({
         chatId: 'chat-1',
         resource: { type: 'table', id: 'tbl-1', title: 'Invoices', viewId: 'view-1' },
         clearViewId: true,
       }).success
     ).toBe(false)
     expect(
-      addCopilotChatResourceBodySchema.safeParse({
+      addMothershipChatResourceBodySchema.safeParse({
         chatId: 'chat-1',
         resource: { type: 'file', id: 'file-1', title: 'report.csv' },
         clearViewId: true,
@@ -142,7 +143,7 @@ describe('unaddressable resources', () => {
   })
 
   it('refuses a blank id at the write boundary, matching the send path', () => {
-    const parsed = addCopilotChatResourceBodySchema.safeParse({
+    const parsed = addMothershipChatResourceBodySchema.safeParse({
       chatId: 'chat-1',
       resource: { type: 'file', id: '', title: 'reporte-russell.md' },
     })
@@ -163,6 +164,12 @@ describe('mergeChatResource', () => {
 
   it('keeps the stored entry when the newcomer changes nothing', () => {
     expect(mergeChatResource(stored, { ...stored })).toBe(stored)
+  })
+
+  it('keeps the stored entry when the newcomer repeats an equal owner', () => {
+    const owner = { entityType: 'project' as const, entityId: 'project-1' }
+    const file = resource({ type: 'file', id: 'file-1', title: 'Notes', owner })
+    expect(mergeChatResource(file, { ...file, owner: { ...owner } })).toBe(file)
   })
 
   it('replaces a placeholder title but never a specific one', () => {
@@ -267,6 +274,11 @@ describe('reorderStoredChatResources', () => {
     // length comparison would reject every reorder for that chat forever.
     expect(reorderStoredChatResources([table, table, file], [file, table])).toEqual([file, table])
   })
+
+  it('matches a stored unscoped tab to the client tab its chat workspace owns', () => {
+    const owned = { ...file, owner: { entityType: 'workspace' as const, entityId: 'ws' } }
+    expect(reorderStoredChatResources([file, table], [table, owned], 'ws')).toEqual([table, file])
+  })
 })
 
 describe('organization resource identity', () => {
@@ -286,7 +298,7 @@ describe('organization resource identity', () => {
     })
     expect(getChatResourceSelectionId(a)).toBe(a.id)
     expect(mergeChatResource(a, { ...a, path: 'files/new.png' })).toMatchObject({
-      workspaceId: 'a',
+      owner: { entityType: 'workspace', entityId: 'a' },
       workspaceName: 'Design',
     })
   })
@@ -302,3 +314,15 @@ it.each(['', '   ', 'r1'])(
     expect(sanitizeChatResources([named])[0]?.title).toBe('Canonical workflow')
   }
 )
+
+describe('normalizeChatResource', () => {
+  it('adds the workspace owner while keeping the address current browsers read', () => {
+    const resource = { type: 'file' as const, id: 'file', title: 'notes.md', workspaceId: 'ws' }
+    const normalized = normalizeChatResource(resource)
+    expect(normalized).toMatchObject({
+      workspaceId: 'ws',
+      owner: { entityType: 'workspace', entityId: 'ws' },
+    })
+    expect(getChatResourceKey(normalized)).toBe(getChatResourceKey(resource))
+  })
+})

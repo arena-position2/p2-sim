@@ -1,39 +1,27 @@
 ---
 title: Gong
-description: Revenue intelligence and conversation analytics
+description: Read Gong data, upload calls, assign or unassign flow prospects, and request data erasure
+integration:
+  type: "gong_v2"
+  color: "#8039DF"
 ---
 
-import { BlockInfoCard } from "@/components/ui/block-info-card"
+import { ReferenceDetails } from "@/components/ui/reference-details"
 
-<BlockInfoCard 
-  type="gong"
-  color="#8039DF"
-/>
 
 {/* MANUAL-CONTENT-START:intro */}
-[Gong](https://www.gong.io/) is a revenue intelligence platform that captures and analyzes customer interactions across calls, emails, and meetings. By integrating Gong with Sim, your agents can access conversation data, user analytics, coaching metrics, and more through automated workflows.
+Use [Gong](https://www.gong.io/) to list calls, read call details and transcripts, and retrieve topics, trackers, interaction statistics, and other extensive call data. The actions also read users, activity and coaching metrics, answered scorecards, scorecard definitions, tracker configuration, call-library folders and content, and Engage flows.
 
-The Gong integration in Sim provides tools to:
+Look up an email address or phone number to find related calls, emails, meetings, CRM records, and engagement events, and inspect the returned data when preparing coaching reports or syncing conversations to another system.
 
-- **List and retrieve calls:** Fetch calls by date range, get individual call details, or retrieve extensive call data including trackers, topics, interaction stats, and points of interest.
-- **Access call transcripts:** Retrieve full transcripts with speaker turns, topics, and sentence-level timestamps for any recorded call.
-- **Manage users:** List all Gong users in your account or retrieve detailed information for a specific user, including settings, spoken languages, and contact details.
-- **Analyze activity and performance:** Pull aggregated activity statistics, interaction stats (longest monologue, interactivity, patience, question rate), and answered scorecard data for your team.
-- **Work with scorecards and trackers:** List scorecard definitions and keyword tracker configurations to understand how your team's conversations are being evaluated and monitored.
-- **Browse the call library:** List library folders and retrieve their contents, including call snippets and notes curated by your team.
-- **Access coaching metrics:** Retrieve coaching data for managers and their direct reports to track team development.
-- **List Engage flows:** Fetch sales engagement sequences (flows) with visibility and ownership details.
-- **Look up contacts by email or phone:** Find all Gong references to a specific email address or phone number, including related calls, emails, meetings, CRM data, and customer engagement events.
+Connect Gong once as a Gong credential: a Gong technical administrator creates an access key and secret on the **API** page of the Gong company settings, then adds both. Sim calls `https://api.gong.io`; an account whose API page shows a different base URL is not supported by the credential yet. Workflows built with the earlier Gong block keep the access key and secret they entered in the block.
 
-By combining these capabilities, you can automate sales coaching workflows, extract conversation insights, monitor team performance, sync Gong data with other systems, and build intelligent pipelines around your organization's revenue conversations -- all securely using your Gong API credentials.
+**Create Call** uploads metadata and asks Gong to fetch the recording from a media URL. **Assign Flow Prospects** and **Unassign Flow Prospects** change a prospect’s Engage flow assignments. **Purge Email Address** and **Purge Phone Number** request deletion of associated Gong data. [Gong processes these deletions in the background](https://help.gong.io/docs/delete-personal-data); a returned request ID does not confirm completion.
 {/* MANUAL-CONTENT-END */}
 
+## Use the block [#usage-instructions]
 
-## Usage Instructions
-
-Integrate Gong into your workflow. Access call recordings, transcripts, user data, activity stats, scorecards, trackers, library content, coaching metrics, and more via the Gong API.
-
-
+Read calls, recording URLs, transcripts, user data, activity statistics, scorecards, trackers, library content, coaching metrics, and Engage flows. Upload call metadata and let Gong fetch the media URL, assign or unassign flow prospects, and request data erasure for an email address or phone number.
 
 ## Actions
 
@@ -41,12 +29,12 @@ Integrate Gong into your workflow. Access call recordings, transcripts, user dat
 
 Retrieve call data by date range from Gong.
 
+<ReferenceDetails>
+
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `fromDateTime` | string | Yes | Start date/time in ISO-8601 format \(e.g., 2024-01-01T00:00:00Z\) |
 | `toDateTime` | string | No | End date/time in ISO-8601 format \(e.g., 2024-01-31T23:59:59Z\). Defaults to the current execution time when omitted. |
 | `cursor` | string | No | Pagination cursor from a previous response |
@@ -83,16 +71,18 @@ Retrieve call data by date range from Gong.
 | `currentPageSize` | number | Number of records in the current page |
 | `currentPageNumber` | number | Current page number |
 
+</ReferenceDetails>
+
 ### Gong Create Call
 
 Upload call metadata to Gong and let Gong pull the media from a URL.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `clientUniqueId` | string | Yes | Unique call ID from the source telephony or recording system |
 | `actualStart` | string | Yes | Actual call start time in ISO-8601 format |
 | `primaryUser` | string | Yes | Gong user ID for the call's host or owner |
@@ -113,16 +103,18 @@ Upload call metadata to Gong and let Gong pull the media from a URL.
 | `callId` | string | Gong's unique numeric identifier for the created call |
 | `requestId` | string | Gong request reference ID for troubleshooting |
 
+</ReferenceDetails>
+
 ### Gong Get Call
 
 Retrieve detailed data for a specific call from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `callId` | string | Yes | The Gong call ID to retrieve |
 
 #### Output
@@ -151,16 +143,18 @@ Retrieve detailed data for a specific call from Gong.
 | `isPrivate` | boolean | Whether the call is private |
 | `calendarEventId` | string | Calendar event identifier |
 
+</ReferenceDetails>
+
 ### Gong Get Call Transcript
 
 Retrieve transcripts of calls from Gong by call IDs or date range.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `callIds` | string | No | Comma-separated list of call IDs to retrieve transcripts for |
 | `fromDateTime` | string | No | Start date/time filter in ISO-8601 format |
 | `toDateTime` | string | No | End date/time filter in ISO-8601 format |
@@ -183,16 +177,18 @@ Retrieve transcripts of calls from Gong by call IDs or date range.
 |       ↳ `text` | string | The sentence text |
 | `cursor` | string | Pagination cursor for the next page |
 
+</ReferenceDetails>
+
 ### Gong Get Extensive Calls
 
 Retrieve detailed call data including trackers, topics, highlights, and AI spotlight content (brief, outline, key points, call outcome) from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `callIds` | string | No | Comma-separated list of call IDs to retrieve detailed data for |
 | `fromDateTime` | string | No | Start date/time filter in ISO-8601 format |
 | `toDateTime` | string | No | End date/time filter in ISO-8601 format |
@@ -306,16 +302,18 @@ Retrieve detailed call data including trackers, topics, highlights, and AI spotl
 |     ↳ `videoUrl` | string | Video download URL |
 | `cursor` | string | Pagination cursor for the next page |
 
+</ReferenceDetails>
+
 ### Gong List Users
 
 List all users in your Gong account.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `cursor` | string | No | Pagination cursor from a previous response |
 | `includeAvatars` | string | No | Whether to include avatar URLs \(true/false\) |
 
@@ -355,16 +353,18 @@ List all users in your Gong account.
 | `currentPageSize` | number | Number of records in the current page |
 | `currentPageNumber` | number | Current page number |
 
+</ReferenceDetails>
+
 ### Gong Get User
 
 Retrieve details for a specific user from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `userId` | string | Yes | The Gong user ID to retrieve |
 
 #### Output
@@ -398,16 +398,18 @@ Retrieve details for a specific user from Gong.
 |   ↳ `language` | string | Language code |
 |   ↳ `primary` | boolean | Whether this is the primary language |
 
+</ReferenceDetails>
+
 ### Gong Aggregate Activity
 
 Retrieve aggregated activity statistics for users by date range from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `userIds` | string | No | Comma-separated list of Gong user IDs \(up to 20 digits each\) |
 | `fromDate` | string | Yes | Start date in YYYY-MM-DD format \(inclusive, in company timezone\) |
 | `toDate` | string | Yes | End date in YYYY-MM-DD format \(exclusive, in company timezone, cannot exceed current day\) |
@@ -441,16 +443,18 @@ Retrieve aggregated activity statistics for users by date range from Gong.
 | `toDateTime` | string | End of results in ISO-8601 format |
 | `cursor` | string | Pagination cursor for the next page |
 
+</ReferenceDetails>
+
 ### Gong Day-by-Day Activity
 
 Retrieve detailed day-by-day activity (call IDs per activity type) for users by date range from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `userIds` | string | No | Comma-separated list of Gong user IDs \(up to 20 digits each\) |
 | `fromDate` | string | Yes | Start date in YYYY-MM-DD format \(inclusive, in company timezone\) |
 | `toDate` | string | Yes | End date in YYYY-MM-DD format \(exclusive, in company timezone, cannot exceed current day\) |
@@ -484,16 +488,18 @@ Retrieve detailed day-by-day activity (call IDs per activity type) for users by 
 |     ↳ `callsMarkedAsFeedbackReceived` | array | IDs of the user's calls marked as reviewed by others |
 | `cursor` | string | Pagination cursor for the next page |
 
+</ReferenceDetails>
+
 ### Gong Aggregate by Period
 
 Retrieve aggregated user activity grouped into time periods (day, week, month, quarter, year) by date range from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `aggregationPeriod` | string | Yes | Calendar period to group activity by: DAY, WEEK, MONTH, QUARTER, or YEAR \(week starts Monday\) |
 | `userIds` | string | No | Comma-separated list of Gong user IDs \(up to 20 digits each\) |
 | `fromDate` | string | Yes | Start date in YYYY-MM-DD format \(inclusive, in company timezone\) |
@@ -528,16 +534,18 @@ Retrieve aggregated user activity grouped into time periods (day, week, month, q
 |     ↳ `callsMarkedAsFeedbackReceived` | number | The user's calls marked as reviewed by others |
 | `cursor` | string | Pagination cursor for the next page |
 
+</ReferenceDetails>
+
 ### Gong Interaction Stats
 
 Retrieve interaction statistics for users by date range from Gong. Only includes calls with Whisper enabled.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `userIds` | string | No | Comma-separated list of Gong user IDs \(up to 20 digits each\) |
 | `fromDate` | string | Yes | Start date in YYYY-MM-DD format \(inclusive, in company timezone\) |
 | `toDate` | string | Yes | End date in YYYY-MM-DD format \(exclusive, in company timezone, cannot exceed current day\) |
@@ -559,16 +567,18 @@ Retrieve interaction statistics for users by date range from Gong. Only includes
 | `toDateTime` | string | End of results in ISO-8601 format |
 | `cursor` | string | Pagination cursor for the next page |
 
+</ReferenceDetails>
+
 ### Gong Answered Scorecards
 
 Retrieve answered scorecards for reviewed users or by date range from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `callFromDate` | string | No | Start date for calls in YYYY-MM-DD format \(inclusive, in company timezone\). Defaults to earliest recorded call. |
 | `callToDate` | string | No | End date for calls in YYYY-MM-DD format \(exclusive, in company timezone\). Defaults to latest recorded call. |
 | `reviewFromDate` | string | No | Start date for reviews in YYYY-MM-DD format \(inclusive, in company timezone\). Defaults to earliest reviewed call. |
@@ -602,16 +612,18 @@ Retrieve answered scorecards for reviewed users or by date range from Gong.
 |     ↳ `selectedOptions` | array | Identifiers of the options selected for select-type questions, null otherwise |
 | `cursor` | string | Pagination cursor for the next page |
 
+</ReferenceDetails>
+
 ### Gong List Library Folders
 
 Retrieve library folders from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `workspaceId` | string | No | Gong workspace ID to filter folders |
 
 #### Output
@@ -626,16 +638,18 @@ Retrieve library folders from Gong.
 |   ↳ `createdBy` | string | Gong unique numeric identifier for the user who added the folder |
 |   ↳ `updated` | string | Folder's last update time in ISO-8601 format |
 
+</ReferenceDetails>
+
 ### Gong Get Folder Content
 
 Retrieve the list of calls in a specific library folder from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `folderId` | string | No | The library folder ID to retrieve content for \(up to 20 digits\) |
 
 #### Output
@@ -658,16 +672,18 @@ Retrieve the list of calls in a specific library folder from Gong.
 |     ↳ `fromSec` | number | Snippet start in seconds relative to call start |
 |     ↳ `toSec` | number | Snippet end in seconds relative to call start |
 
+</ReferenceDetails>
+
 ### Gong List Scorecards
 
 Retrieve scorecard definitions from Gong settings.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 
 #### Output
 
@@ -696,16 +712,18 @@ Retrieve scorecard definitions from Gong settings.
 |       ↳ `id` | number | Identifier of the option |
 |       ↳ `text` | string | Display text of the option |
 
+</ReferenceDetails>
+
 ### Gong List Trackers
 
 Retrieve smart tracker and keyword tracker definitions from Gong settings.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `workspaceId` | string | No | The ID of the workspace the keyword trackers are in. When empty, all trackers in all workspaces are returned. |
 
 #### Output
@@ -733,16 +751,18 @@ Retrieve smart tracker and keyword tracker definitions from Gong settings.
 |   ↳ `updated` | string | Last modification timestamp in ISO-8601 format |
 |   ↳ `updaterUserId` | string | ID of the user who last modified the tracker |
 
+</ReferenceDetails>
+
 ### Gong List Workspaces
 
 List all company workspaces in Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 
 #### Output
 
@@ -754,16 +774,18 @@ List all company workspaces in Gong.
 |   ↳ `name` | string | Display name of the workspace |
 |   ↳ `description` | string | Description of the workspace's purpose or content |
 
+</ReferenceDetails>
+
 ### Gong List Flows
 
 List Gong Engage flows (sales engagement sequences).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `flowOwnerEmail` | string | Yes | Email of a Gong user. The API will return 'PERSONAL' flows belonging to this user in addition to 'COMPANY' flows. |
 | `workspaceId` | string | No | Optional workspace ID to filter flows to a specific workspace |
 | `cursor` | string | No | Pagination cursor from a previous API call to retrieve the next page of records |
@@ -786,16 +808,18 @@ List Gong Engage flows (sales engagement sequences).
 | `currentPageNumber` | number | Current page number |
 | `cursor` | string | Pagination cursor for retrieving the next page of records |
 
+</ReferenceDetails>
+
 ### Gong Assign Flow Prospects
 
 Assign up to 200 CRM prospects (contacts or leads) to a Gong Engage flow.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `flowId` | string | Yes | The Gong Engage flow ID to assign the prospects to |
 | `crmProspectsIds` | string | Yes | Comma-separated list of CRM prospect IDs \(contacts or leads\) to assign |
 | `flowInstanceOwnerEmail` | string | Yes | Email of the Gong user who owns the flow instance and its to-dos |
@@ -822,16 +846,18 @@ Assign up to 200 CRM prospects (contacts or leads) to a Gong Engage flow.
 |   ↳ `errorCode` | string | Failure reason: InvalidArgument, InvalidState, or UnexpectedError |
 |   ↳ `errorMessage` | string | Human-readable failure message |
 
+</ReferenceDetails>
+
 ### Gong Unassign Flow Prospects
 
 Remove a prospect from Gong Engage flows. Omit the flow ID to remove the prospect from all flows they are assigned to.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `crmProspectId` | string | Yes | The CRM ID of the prospect to unassign |
 | `flowId` | string | No | The ID of the flow to unassign the prospect from. If omitted, the prospect is removed from all flows they are assigned to. |
 | `unassignedByUserEmail` | string | No | Email address of the Gong user requesting to remove the prospect from the flow |
@@ -843,16 +869,18 @@ Remove a prospect from Gong Engage flows. Omit the flow ID to remove the prospec
 | `requestId` | string | A Gong request reference ID for troubleshooting purposes |
 | `unassignedFlowInstanceIds` | array | IDs of the flow instances the prospect was successfully removed from |
 
+</ReferenceDetails>
+
 ### Gong Get Prospect Flows
 
 Get the Gong Engage flows currently assigned to the given CRM prospects.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `crmProspectsIds` | string | Yes | Comma-separated list of CRM prospect IDs \(contacts or leads\) to look up |
 
 #### Output
@@ -872,16 +900,18 @@ Get the Gong Engage flows currently assigned to the given CRM prospects.
 |   ↳ `workspaceId` | string | Workspace ID |
 |   ↳ `exclusive` | boolean | Whether this prospect can be added to other flows |
 
+</ReferenceDetails>
+
 ### Gong Get Coaching
 
 Retrieve coaching metrics for a manager from Gong.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `managerId` | string | Yes | Gong user ID of the manager |
 | `workspaceId` | string | Yes | Gong workspace ID |
 | `fromDate` | string | Yes | Start date in ISO-8601 format |
@@ -908,16 +938,18 @@ Retrieve coaching metrics for a manager from Gong.
 |       ↳ `title` | string | Job title of the Gong user |
 |     ↳ `metrics` | json | A map of metric names to arrays of string values representing coaching metrics |
 
+</ReferenceDetails>
+
 ### Gong Ask Anything
 
 Ask a natural-language question about a CRM account, deal, contact, or lead. Gong answers from up to 60 calls and 500 emails associated with the entity. Consumes Gong credits.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `workspaceId` | string | Yes | Gong workspace ID the entity belongs to |
 | `crmEntityType` | string | Yes | Type of the CRM entity: ACCOUNT, CONTACT, DEAL, or LEAD |
 | `crmEntityId` | string | Yes | The CRM ID of the entity the question is asked about |
@@ -938,16 +970,18 @@ Ask a natural-language question about a CRM account, deal, contact, or lead. Gon
 |   ↳ `callFindings` | array | Evidence from calls used to generate this answer item |
 |   ↳ `emailFindings` | array | Evidence from emails used to generate this answer item |
 
+</ReferenceDetails>
+
 ### Gong Get Brief
 
 Generate an AI brief (configured in Gong Agent Studio) for a CRM account, deal, contact, or lead. Consumes Gong credits.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `workspaceId` | string | Yes | Gong workspace ID the entity belongs to |
 | `briefName` | string | Yes | Name of the brief to generate, as configured in Gong Agent Studio &gt; AI Briefer |
 | `crmEntityType` | string | Yes | Type of the CRM entity: ACCOUNT, CONTACT, DEAL, or LEAD |
@@ -971,16 +1005,18 @@ Generate an AI brief (configured in Gong Agent Studio) for a CRM account, deal, 
 |   ↳ `webFindings` | array | Evidence from web search results used to generate this section |
 |   ↳ `mcpResult` | object | Result from an MCP data source used to generate this section |
 
+</ReferenceDetails>
+
 ### Gong Get Logs
 
 Retrieve Gong log entries of a specific type within a time range.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `logType` | string | Yes | Type of logs requested: AccessLog, UserActivityLog, UserCallPlay, ExternallySharedCallAccess, or ExternallySharedCallPlay |
 | `fromDateTime` | string | Yes | Time from which to retrieve log records, in ISO-8601 format \(e.g., '2024-01-01T00:00:00Z'\) |
 | `toDateTime` | string | No | Time until which to retrieve log records, in ISO-8601 format. Defaults to the latest available logs when omitted. |
@@ -1006,16 +1042,18 @@ Retrieve Gong log entries of a specific type within a time range.
 | `currentPageSize` | number | Number of records in the current page |
 | `currentPageNumber` | number | Current page number |
 
+</ReferenceDetails>
+
 ### Gong Lookup Email
 
 Find all references to an email address in Gong (calls, email messages, meetings, CRM data, engagement).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `emailAddress` | string | Yes | Email address to look up |
 
 #### Output
@@ -1058,16 +1096,18 @@ Find all references to an email address in Gong (calls, email messages, meetings
 |   ↳ `reportingSystem` | string | Event reporting system |
 |   ↳ `sourceEventId` | string | Source event ID |
 
+</ReferenceDetails>
+
 ### Gong Lookup Phone
 
 Find all references to a phone number in Gong (calls, email messages, meetings, CRM data, and associated contacts).
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `phoneNumber` | string | Yes | Phone number to look up \(must start with + followed by country code\) |
 
 #### Output
@@ -1105,16 +1145,18 @@ Find all references to a phone number in Gong (calls, email messages, meetings, 
 |       ↳ `name` | string | Field name |
 |       ↳ `value` | json | Field value |
 
+</ReferenceDetails>
+
 ### Gong Purge Email Address
 
 Erase all Gong data (calls, email messages, leads, contacts) referencing an email address. Asynchronous and irreversible.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `emailAddress` | string | Yes | Email address whose associated data should be permanently erased from Gong |
 
 #### Output
@@ -1123,16 +1165,18 @@ Erase all Gong data (calls, email messages, leads, contacts) referencing an emai
 | --------- | ---- | ----------- |
 | `requestId` | string | A Gong request reference ID for troubleshooting purposes |
 
+</ReferenceDetails>
+
 ### Gong Purge Phone Number
 
 Erase all Gong data (calls, leads, contacts) referencing a phone number. Asynchronous and irreversible.
+
+<ReferenceDetails>
 
 #### Input
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `accessKey` | string | Yes | Gong API Access Key |
-| `accessKeySecret` | string | Yes | Gong API Access Key Secret |
 | `phoneNumber` | string | Yes | Phone number whose associated data should be permanently erased from Gong. Must include a leading "+" and country code \(e.g., +14255552671\) |
 
 #### Output
@@ -1141,16 +1185,20 @@ Erase all Gong data (calls, leads, contacts) referencing a phone number. Asynchr
 | --------- | ---- | ----------- |
 | `requestId` | string | A Gong request reference ID for troubleshooting purposes |
 
+</ReferenceDetails>
+
 
 
 ## Triggers
 
-A **Trigger** is a block that starts a workflow when an event happens in this service.
+A trigger starts a workflow when a supported event occurs in this service.
 
 ### Gong Call Completed
 
 Trigger workflow when a call is completed and processed in Gong
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1165,7 +1213,7 @@ Trigger workflow when a call is completed and processed in Gong
 | `callId` | string | Gong call ID \(same value as metaData.id when present\) |
 | `isTest` | boolean | Whether this is a test webhook from the Gong UI |
 | `callData` | json | Full call data object |
-| `metaData` | object | metaData output from the tool |
+| `metaData` | object |  |
 |   ↳ `id` | string | Gong call ID |
 |   ↳ `url` | string | URL to the call in Gong |
 |   ↳ `title` | string | Call title |
@@ -1192,13 +1240,14 @@ Trigger workflow when a call is completed and processed in Gong
 | `topics` | array | Topic segments with durations from call content \(`content.topics`\) |
 | `highlights` | array | AI-generated highlights from call content \(`content.highlights`\) |
 
-
----
+</ReferenceDetails>
 
 ### Gong Webhook
 
 Generic webhook trigger for all Gong events
 
+<ReferenceDetails label="Configuration and outputs">
+
 #### Configuration
 
 | Parameter | Type | Required | Description |
@@ -1213,7 +1262,7 @@ Generic webhook trigger for all Gong events
 | `callId` | string | Gong call ID \(same value as metaData.id when present\) |
 | `isTest` | boolean | Whether this is a test webhook from the Gong UI |
 | `callData` | json | Full call data object |
-| `metaData` | object | metaData output from the tool |
+| `metaData` | object |  |
 |   ↳ `id` | string | Gong call ID |
 |   ↳ `url` | string | URL to the call in Gong |
 |   ↳ `title` | string | Call title |
@@ -1239,4 +1288,6 @@ Generic webhook trigger for all Gong events
 | `trackers` | array | Keyword and smart trackers from call content \(same shape as Gong extensive-calls `content.trackers`\) |
 | `topics` | array | Topic segments with durations from call content \(`content.topics`\) |
 | `highlights` | array | AI-generated highlights from call content \(`content.highlights`\) |
+
+</ReferenceDetails>
 

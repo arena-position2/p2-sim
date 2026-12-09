@@ -244,9 +244,9 @@ describe('generated OpenAPI documents', () => {
         )
         expect(generated['x-sim-operation']).toBe(route.operation.applicationOperation.id)
         const operationScope = route.operation.applicationOperation.oauthScope
-        expect(generated['x-oauth-scope']).toBe(
-          operationScope === 'search:read' ? 'api:read' : operationScope
-        )
+        const expectedScope = operationScope === 'search:read' ? 'api:read' : operationScope
+        expect(generated['x-oauth-scope']).toBe(expectedScope)
+        expect(generated.security).toContainEqual({ oauthBearer: [expectedScope] })
       }
     }
   }, 30_000)
@@ -307,5 +307,16 @@ describe('documented error sets', () => {
     )
   )('%s publishes the 413 its body read can raise', (_operationId, errors) => {
     expect(errors).toContain('PayloadTooLarge')
+  })
+
+  /** The same body read refuses a request that is not sent as JSON with a 415. */
+  it.each(
+    DOCUMENTS.flatMap((document) =>
+      document.routes
+        .filter((route) => route.contract.body !== undefined)
+        .map((route) => [route.operation.operationId, route.operation.errors] as const)
+    )
+  )('%s publishes the 415 its body read can raise', (_operationId, errors) => {
+    expect(errors).toContain('UnsupportedMediaType')
   })
 })

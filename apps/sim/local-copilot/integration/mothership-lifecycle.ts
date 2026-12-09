@@ -14,12 +14,6 @@ import {
 } from '@/lib/mothership/generated/mothership-stream-v1'
 import type { VfsSnapshotV1 } from '@/lib/mothership/generated/vfs-snapshot-v1'
 import {
-  createFilePreviewAdapterState,
-  type FilePreviewAdapterState,
-  processFilePreviewStreamEvent,
-} from '@/lib/mothership/request/go/file-preview-adapter'
-import { prepareStreamImages } from '@/lib/mothership/request/go/inline-images'
-import {
   handleSubagentRouting,
   sseHandlers,
   subAgentHandlers,
@@ -43,6 +37,12 @@ import type {
   StreamEvent,
   StreamingContext,
 } from '@/lib/mothership/request/types'
+import {
+  createFilePreviewAdapterState,
+  type FilePreviewAdapterState,
+  processFilePreviewStreamEvent,
+} from '@/lib/mothership/request/worker/file-preview-adapter'
+import { prepareStreamImages } from '@/lib/mothership/request/worker/inline-images'
 import { persistChatResources } from '@/lib/mothership/resources/persistence'
 import {
   extractLocalFileChatResources,
@@ -501,12 +501,16 @@ async function dispatchLocalCopilotEvent(
   }
 
   if (event.type === 'trusted_control') {
+    const controlText = formatTrustedControl(event.control)
+    const prior = context.accumulatedContent ?? ''
+    const text =
+      prior.trim().length > 0 && !prior.endsWith('\n') ? `\n\n${controlText}` : controlText
     await dispatchStreamEvent(
       {
         type: MothershipStreamV1EventType.text,
         payload: {
           channel: MothershipStreamV1TextChannel.assistant,
-          text: formatTrustedControl(event.control),
+          text,
         },
       },
       context,
@@ -742,7 +746,8 @@ export async function runLocalCopilotMothershipLifecycle(
       }
     | undefined
   const isMothershipBlockExecute =
-    typeof options.goRoute === 'string' && options.goRoute.startsWith('/api/mothership/execute')
+    typeof options.workerRoute === 'string' &&
+    options.workerRoute.startsWith('/api/mothership/execute')
   /** Workflow owns block cost via `result.cost`; interactive Local chat writes the ledger. */
   const writeChatLedger = !isMothershipBlockExecute
   let blockExecuteCost: LocalTurnCostSummary | undefined

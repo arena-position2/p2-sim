@@ -293,7 +293,10 @@ function WorkspaceHeaderImpl({
    * same object supplies the logo, color, and organization below.
    */
   const inviteDisabledReason = activeWorkspaceFull?.inviteDisabledReason ?? null
+  const inviteUpgradeRequired = activeWorkspaceFull?.inviteUpgradeRequired ?? false
   const isInvitationsDisabled = isInvitationsDisabledByConfig || inviteDisabledReason !== null
+  /** Only the billed user can act on a plan block; every other block stays inert. */
+  const inviteActionDisabled = isInvitationsDisabled && !inviteUpgradeRequired
 
   /**
    * Save and exit edit mode when popover closes
@@ -762,9 +765,14 @@ function WorkspaceHeaderImpl({
                     <DisabledReasonTooltip reason={inviteDisabledReason}>
                       <DropdownMenuItem
                         size='lg'
-                        onSelect={() => {
+                        disabled={inviteActionDisabled}
+                        onSelect={(event) => {
+                          if (inviteActionDisabled) {
+                            event.preventDefault()
+                            return
+                          }
                           setIsWorkspaceMenuOpen(false)
-                          if (isInvitationsDisabled) {
+                          if (inviteUpgradeRequired) {
                             if (billingEnabled) navigateToSettings({ section: 'billing' })
                             return
                           }

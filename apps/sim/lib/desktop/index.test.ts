@@ -16,6 +16,12 @@ const ENABLED_PREFERENCES = {
   autoDownloadUpdates: true,
   browserEnabled: true,
   terminalEnabled: true,
+  trayEnabled: true,
+  browserTheme: 'app',
+  browserDefaultZoom: 100,
+  browserDownloadDirectory: '/synthetic/downloads',
+  terminalTheme: 'app',
+  terminalDefaultZoom: 100,
 } as const
 
 function installBridge(value: unknown): void {
@@ -23,6 +29,47 @@ function installBridge(value: unknown): void {
 }
 
 describe('desktop surface availability', () => {
+  it.each([
+    [true, true, true],
+    [true, false, false],
+    [false, true, false],
+  ])(
+    'advertises computer use only for a supported, opted-in device (%s,%s)',
+    async (supported, enabled, expected) => {
+      installBridge({
+        computerUse: {
+          getStatus: vi.fn(async () => ({
+            supported,
+            enabled,
+            permissions: { accessibility: false, screenCapture: false },
+            activeAction: null,
+          })),
+        },
+      })
+      setDesktopPreferencesSnapshot({
+        ...ENABLED_PREFERENCES,
+        browserEnabled: false,
+        terminalEnabled: false,
+      })
+      const result = await getDesktopChatCapabilities('chat-1')
+      expect(result.desktopCapabilities?.computerUse ?? false).toBe(expected)
+    }
+  )
+
+  it('fails closed when the native status cannot be read', async () => {
+    installBridge({
+      computerUse: { getStatus: vi.fn(async () => Promise.reject(new Error('gone'))) },
+    })
+    setDesktopPreferencesSnapshot({
+      ...ENABLED_PREFERENCES,
+      browserEnabled: false,
+      terminalEnabled: false,
+    })
+    expect(
+      (await getDesktopChatCapabilities('chat-1')).desktopCapabilities?.computerUse
+    ).toBeUndefined()
+  })
+
   beforeEach(() => {
     setDesktopPreferencesSnapshot(ENABLED_PREFERENCES)
   })

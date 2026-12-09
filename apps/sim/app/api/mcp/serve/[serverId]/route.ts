@@ -17,7 +17,11 @@ import {
   SUPPORTED_PROTOCOL_VERSIONS,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
-import { isUserCredentialPrincipal, type WorkflowExecutionPrincipal } from '@sim/auth/principal'
+import {
+  isReadOnlyApiKeyPrincipal,
+  isUserCredentialPrincipal,
+  type WorkflowExecutionPrincipal,
+} from '@sim/auth/principal'
 import { db } from '@sim/db'
 import {
   workflow,
@@ -37,7 +41,11 @@ import {
   mcpServeRouteParamsSchema,
   mcpToolCallParamsSchema,
 } from '@/lib/api/contracts/mcp'
-import { PERSONAL_KEY_DENIED } from '@/lib/api-key/policy-messages'
+import {
+  API_KEY_EXPIRED,
+  PERSONAL_KEY_DENIED,
+  READ_ONLY_API_KEY_DENIED,
+} from '@/lib/api-key/policy-messages'
 import { type AuthResult, checkHybridAuth } from '@/lib/auth/hybrid'
 import {
   InvalidOAuthAccessTokenError,
@@ -55,7 +63,7 @@ import {
   assertBillingAttributionSnapshot,
   type BillingAttributionSnapshot,
   resolveBillingAttribution,
-} from '@/lib/billing/core/billing-attribution'
+} from '@/lib/billing/core/attribution'
 import { getMaxExecutionTimeout } from '@/lib/core/execution-limits'
 import { acceptsMediaType } from '@/lib/core/utils/media-types'
 import { generateRequestId } from '@/lib/core/utils/request'
@@ -79,6 +87,10 @@ import { buildWorkflowMcpServerUrl } from '@/lib/mcp/urls'
 import { getMeaningfulWorkflowDescription } from '@/lib/mcp/workflow-tool-schema'
 import { executeWorkflowService } from '@/lib/workflows/executor/execute-service'
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
+import {
+  PublicApiNotAllowedError,
+  validatePublicApiAllowed,
+} from '@/ee/access-control/utils/permission-check'
 import { projectResolvedSecretModelContent } from '@/executor/utils/resolved-secret-content-projection'
 import { refuseResolvedSecretProjection } from '@/executor/utils/resolved-secret-projection-refusal'
 import {
@@ -139,8 +151,25 @@ function createError(
   }
 }
 
+const SESSION_SIGNAL_STATUSES = new Set([400, 401, 404])
+
+/**
+ * Answers a well-formed request with a JSON-RPC error. Streamable HTTP clients read a 400, 401,
+ * or 404 as a lost or unauthenticated session and reconnect instead of surfacing the error, so
+ * those go out at 200, as the SDK server sends them; every other status keeps its limit, retry,
+ * or alarm meaning. A malformed message has no request to answer and keeps its 400.
+ */
+function jsonRpcErrorResponse(
+  error: JSONRPCError,
+  init: { status?: number; headers?: HeadersInit } = {}
+): NextResponse {
+  const status =
+    init.status === undefined || SESSION_SIGNAL_STATUSES.has(init.status) ? 200 : init.status
+  return NextResponse.json(error, { status, headers: init.headers })
+}
+
 function clientCancelledJsonRpcResponse(id: RequestId): NextResponse {
-  return NextResponse.json(
+  return jsonRpcErrorResponse(
     createError(id, ErrorCode.ConnectionClosed, 'Client cancelled request'),
     {
       status: 499,
@@ -428,6 +457,7 @@ async function getServer(serverId: string) {
       isPublic: workflowMcpServer.isPublic,
       createdBy: workflowMcpServer.createdBy,
       workspaceAllowsPersonalApiKeys: workspace.allowPersonalApiKeys,
+      workspaceBilledAccountUserId: workspace.billedAccountUserId,
     })
     .from(workflowMcpServer)
     .innerJoin(workspace, eq(workflowMcpServer.workspaceId, workspace.id))
@@ -466,10 +496,14 @@ async function resolveWorkflowMcpBillingAttribution(
  * A 401 that points OAuth clients at this server's protected-resource metadata,
  * so they can discover Sim's authorization server and start the flow.
  */
-function unauthorizedResponse(serverId: string, invalidToken = false): NextResponse {
+function unauthorizedResponse(
+  serverId: string,
+  invalidToken = false,
+  error?: string
+): NextResponse {
   return withWorkflowMcpAuthChallenge(
     NextResponse.json(
-      { error: invalidToken ? 'Invalid access token' : 'Unauthorized' },
+      { error: invalidToken ? 'Invalid access token' : (error ?? 'Unauthorized') },
       {
         status: 401,
         ...(invalidToken && { headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }),
@@ -532,7 +566,21 @@ async function authorizeMcpServeRequest(
   server: WorkflowMcpServeServer,
   options: { requireAuthForPublic?: boolean } = {}
 ): Promise<{ response?: NextResponse; executeAuthContext?: ExecuteAuthContext }> {
-  if (server.isPublic && !options.requireAuthForPublic) return {}
+  if (server.isPublic) {
+    // The public-API gate, checked per request so a revocation reaches servers already public.
+    try {
+      await validatePublicApiAllowed(server.workspaceBilledAccountUserId, server.workspaceId)
+    } catch (error) {
+      if (!(error instanceof PublicApiNotAllowedError)) throw error
+      return {
+        response: NextResponse.json(
+          { error: 'Public access to this MCP server is disabled' },
+          { status: 403 }
+        ),
+      }
+    }
+    if (!options.requireAuthForPublic) return {}
+  }
 
   const auth = await authenticateMcpServeRequest(request, server.id)
   if (auth === 'invalid_token') return { response: unauthorizedResponse(server.id, true) }
@@ -544,7 +592,10 @@ async function authorizeMcpServeRequest(
     }
   }
   if (!auth.success || !auth.userId) {
-    return { response: unauthorizedResponse(server.id) }
+    const expired = auth.error === API_KEY_EXPIRED
+    return {
+      response: unauthorizedResponse(server.id, false, expired ? API_KEY_EXPIRED : undefined),
+    }
   }
   if (!auth.principal) {
     throw new Error('Authenticated MCP request is missing its principal')
@@ -587,13 +638,24 @@ async function authorizeMcpServeRequest(
   }
 }
 
-/** Calling a tool runs a workflow, so an OAuth token needs `api:write`. */
+/**
+ * Calling a tool runs a workflow, so an OAuth token needs `api:write` and a
+ * read-only API key is refused outright: it has no scope to step up to.
+ */
 function insufficientToolCallScopeResponse(
   id: RequestId,
   serverId: string,
   executeAuthContext: ExecuteAuthContext | null
 ): NextResponse | null {
   const principal = executeAuthContext?.principal
+  if (principal && isReadOnlyApiKeyPrincipal(principal)) {
+    return NextResponse.json(
+      createError(id, ErrorCode.InvalidRequest, READ_ONLY_API_KEY_DENIED, {
+        code: 'READ_ONLY_API_KEY',
+      }),
+      { status: 403 }
+    )
+  }
   if (principal?.kind !== 'oauth_access_token') return null
   if (oauthScopeSatisfies(principal.scopes, OAUTH_API_WRITE_SCOPE)) return null
   return insufficientScopeResponse(
@@ -753,11 +815,8 @@ export const POST = withRouteHandler(
 
           const paramsValidation = mcpToolCallParamsSchema.safeParse(rpcParams)
           if (!paramsValidation.success) {
-            return NextResponse.json(
-              createError(id, ErrorCode.InvalidParams, 'Invalid tool call parameters'),
-              {
-                status: 400,
-              }
+            return jsonRpcErrorResponse(
+              createError(id, ErrorCode.InvalidParams, 'Invalid tool call parameters')
             )
           }
 
@@ -780,11 +839,8 @@ export const POST = withRouteHandler(
         }
 
         default:
-          return NextResponse.json(
-            createError(id, ErrorCode.MethodNotFound, `Method not found: ${method}`),
-            {
-              status: 404,
-            }
+          return jsonRpcErrorResponse(
+            createError(id, ErrorCode.MethodNotFound, `Method not found: ${method}`)
           )
       }
     } catch (error) {
@@ -804,7 +860,7 @@ async function handleToolsList(
   try {
     const duplicateToolName = await getDuplicateToolName(serverId)
     if (duplicateToolName) {
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(id, ErrorCode.InvalidRequest, 'MCP server has duplicate tool names', {
           code: 'duplicate_tool_name',
           toolName: duplicateToolName,
@@ -920,7 +976,7 @@ async function handleToolsList(
         maxBytes: error.maxBytes,
         observedBytes: error.observedBytes,
       })
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(id, ErrorCode.InternalError, 'MCP tools/list response is too large', {
           code: 'payload_too_large',
           maxBytes: error.maxBytes,
@@ -931,7 +987,7 @@ async function handleToolsList(
       )
     }
     logger.error('Error listing tools:', error)
-    return NextResponse.json(createError(id, ErrorCode.InternalError, 'Failed to list tools'), {
+    return jsonRpcErrorResponse(createError(id, ErrorCode.InternalError, 'Failed to list tools'), {
       status: 500,
     })
   }
@@ -941,7 +997,7 @@ async function handleToolsCall(
   id: RequestId,
   serverId: string,
   serverWorkspaceId: string,
-  params: { name: string; arguments?: Record<string, unknown> } | undefined,
+  params: { name: string; arguments?: Record<string, unknown> },
   executeAuthContext?: ExecuteAuthContext | null,
   publicServerOwnerId?: string,
   simViaHeader?: string | null,
@@ -949,11 +1005,6 @@ async function handleToolsCall(
 ): Promise<NextResponse> {
   let abortSignal: ManagedAbortSignal | null = null
   try {
-    if (!params?.name) {
-      return NextResponse.json(createError(id, ErrorCode.InvalidParams, 'Tool name required'), {
-        status: 400,
-      })
-    }
     abortSignal = createManagedAbortSignal(
       requestSignal ?? new AbortController().signal,
       getMaxExecutionTimeout()
@@ -979,7 +1030,7 @@ async function handleToolsCall(
     const abortedAfterToolLookup = callerAbortedJsonRpcResponse(id, abortSignal)
     if (abortedAfterToolLookup) return abortedAfterToolLookup
     if (matchingTools.length > 1) {
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(id, ErrorCode.InvalidRequest, `Duplicate tool name: ${params.name}`, {
           code: 'duplicate_tool_name',
           toolName: params.name,
@@ -990,11 +1041,8 @@ async function handleToolsCall(
     }
     const [tool] = matchingTools
     if (!tool) {
-      return NextResponse.json(
-        createError(id, ErrorCode.InvalidParams, `Tool not found: ${params.name}`),
-        {
-          status: 404,
-        }
+      return jsonRpcErrorResponse(
+        createError(id, ErrorCode.InvalidParams, `Tool not found: ${params.name}`)
       )
     }
 
@@ -1023,11 +1071,8 @@ async function handleToolsCall(
      * the deploy status GET route.
      */
     if (!wf?.deploymentVersionId) {
-      return NextResponse.json(
-        createError(id, ErrorCode.InternalError, 'Workflow is not deployed'),
-        {
-          status: 400,
-        }
+      return jsonRpcErrorResponse(
+        createError(id, ErrorCode.InternalError, 'Workflow is not deployed')
       )
     }
 
@@ -1036,7 +1081,7 @@ async function handleToolsCall(
         serverId,
         workflowId: tool.workflowId,
       })
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(id, ErrorCode.InternalError, 'Workflow is unavailable for this MCP server'),
         { status: 403 }
       )
@@ -1103,7 +1148,7 @@ async function handleToolsCall(
           Math.ceil(failure.retryAfterMs / 1000)
         ).toString()
       }
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(
           id,
           getWorkflowErrorCode(failure.statusCode, { code: failure.code }),
@@ -1125,7 +1170,7 @@ async function handleToolsCall(
     }
 
     if (serviceResult.aborted === 'client') {
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(id, ErrorCode.ConnectionClosed, 'Client cancelled request', {
           httpStatus: 499,
           retryable: false,
@@ -1136,7 +1181,7 @@ async function handleToolsCall(
     }
 
     if (serviceResult.aborted === 'timeout') {
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(
           id,
           ErrorCode.InternalError,
@@ -1181,7 +1226,7 @@ async function handleToolsCall(
     )
   } catch (error) {
     if (abortSignal?.isTimedOut()) {
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(id, ErrorCode.InternalError, 'Tool execution timed out', {
           code: 'timeout',
           retryable: true,
@@ -1199,7 +1244,7 @@ async function handleToolsCall(
         observedBytes: error.observedBytes,
         label: error.label,
       })
-      return NextResponse.json(
+      return jsonRpcErrorResponse(
         createError(
           id,
           error.label === 'MCP workflow execution request body'
@@ -1217,7 +1262,7 @@ async function handleToolsCall(
       )
     }
     logger.error('Error calling tool:', error)
-    return NextResponse.json(createError(id, ErrorCode.InternalError, 'Tool execution failed'), {
+    return jsonRpcErrorResponse(createError(id, ErrorCode.InternalError, 'Tool execution failed'), {
       status: 500,
     })
   } finally {

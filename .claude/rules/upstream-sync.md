@@ -31,6 +31,16 @@ bun run apps/sim/scripts/diff-block-output-contracts.ts diff /tmp/output-contrac
 
 A removed path or a type change blocks the sync until an alias still writes the old key, or the sync report records that no saved workflow references it. Run `bun run apps/sim/scripts/check-block-registry.ts version-6.2-main` for subblock id removals.
 
+Also diff deleted files (`git diff --diff-filter=D --name-only origin/version-6.2-main...HEAD`) against Local Copilot callers: `MOTHERSHIP_DELEGATED_TOOL_NAMES`, the copilot prompt, and `@/lib/mothership` / `@/lib/copilot` imports from `apps/sim/local-copilot` and `apps/sim/ee`. A name Arena still calls whose implementation disappeared blocks the sync until the report records `port`, `wrapper`, or `drop`. That check is step 7 of the strategy.
+
+A clean auto-merge can drop an export Arena still imports. `HelpFormBody` was that case on the 2026-11-09 sync. Run `bun install`, then `bun run type-check`. Restore the export on upstream's file when the pre-sync tip had it and an Arena-only caller remains. Regenerate tool and integration catalogs after taking upstream's generated files. An unclassified missing export blocks the sync.
+
+After those checks, run `bun run test:sanity:suggest` and give the user that command. It names the Arena unit-test batch the diff affects. `bun run test:sanity:affected` runs it. The full `bun run test` suite stays the gate. See [docs/upstream/sanity-batches.md](docs/upstream/sanity-batches.md).
+
+## Settings nav seam
+
+Re-apply this on every sync, including a clean merge of `settings-sidebar.tsx`. General → Subscription (`billing`) stays hidden for every viewer. Subscription → Billing (`arena-billing`) stays visible only when billing is enabled and `canManageWorkspaceBilling` is true (organization admin, or the billed owner of a personal workspace). Keep the same gates in `use-visible-settings-navigation.ts`. Leave the `billing` catalog entry so the route still resolves. Detail is in [docs/upstream/sync-strategy.md](docs/upstream/sync-strategy.md) under "Workspace settings nav: Subscription and Billing".
+
 ## Any other task
 
 Do not treat `main` as the product branch. Do not overwrite Arena behavior while editing an upstream file.
