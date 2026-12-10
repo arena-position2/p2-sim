@@ -110,7 +110,12 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId, fix = false, errorContext } = parsed.data.body
+    const {
+      workspaceId,
+      fix = false,
+      errorContext,
+      prdContent: requestPrdContent,
+    } = parsed.data.body
     const userId = session.user.id
 
     const access = await checkWorkspaceAccess(workspaceId, userId)
@@ -204,7 +209,8 @@ export const POST = withRouteHandler(
       })
       .join('\n\n')
 
-    const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
+    const prdContent =
+      requestPrdContent?.trim() || (await loadPrdContent(workspaceId, agent.prdPath ?? null))
 
     let currentWorkflowSummary = ''
     if (fix) {

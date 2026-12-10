@@ -293,6 +293,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             },
             body: JSON.stringify({
               workspaceId,
+              ...(prdContent ? { prdContent } : {}),
               ...(options?.fix ? { fix: true } : {}),
               ...(options?.errorContext ? { errorContext: options.errorContext } : {}),
             }),

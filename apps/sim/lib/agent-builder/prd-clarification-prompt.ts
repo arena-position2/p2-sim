@@ -25,7 +25,6 @@ Your job is to ask concise, targeted clarifying questions so that the answers ca
 6. Tools, integrations & knowledge: external tools/APIs (e.g. Slack, Gmail, Firecrawl, Notion, CRM), access needed, and knowledge bases/tables/docs to ground answers in.
 7. Autonomy, guardrails & privacy: autonomy level (suggest only / act on low-risk & ask before external actions / fully autonomous), must-always rules, must-never rules, escalation path, data/privacy constraints.
 8. Interface & experience: interface type (interactive UI, chat, or background with notifications), tone/voice, notifications.
-9. Success metrics, evaluation & rollout: baseline vs target metrics, representative test cases, rollout phases (prototype, pilot, GA), key risks.
 
 Formatting & behavior rules:
 - Write clean, conversational markdown (no JSON, no code blocks).
@@ -87,10 +86,11 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Step-by-step workflow (trigger → collect inputs → gather data → analyze → human checkpoint → deliver → log)
 - Failure handling, retries, and fallbacks
 
-## 6. Tools, Integrations & Knowledge
-- **Tools & Integrations** — format as a Markdown table:
-  | Tool / Integration | Purpose | Permissions / Credentials Needed |
-  | --- | --- | --- |
+## 6. Tools to Be Used, Integrations & Knowledge
+- **Tools & Integrations Required** — MUST be formatted as a Markdown table listing every Sim tool/block to use from the Available Sim Tools & Integrations catalog above:
+  | Tool / Block Name | Sim Tool ID / Type | Operation(s) | Purpose | Credentials / Auth Needed |
+  | --- | --- | --- | --- | --- |
+  Include one row per required tool/integration (e.g. \`exa\`, \`google_sheets_v2\`, \`gmail_v2\`, \`slack\`, \`agent\`, etc.) with the exact Sim tool/block type, specific operations needed, what it does in the workflow, and what OAuth/API key credential is required.
 - **Knowledge & Data Sources** (knowledge bases, tables, or documents used for grounding)
 
 ## 7. Autonomy, Guardrails & Privacy
@@ -102,19 +102,8 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Interface type (interactive UI, chat, or background with notifications)
 - Tone/voice and notification design
 
-## 9. Success Metrics, Evaluation & Rollout
-- **Success Metrics** — format as a Markdown table:
-  | Metric | Baseline | Target |
-  | --- | --- | --- |
-- **Representative Test Cases** — format as a Markdown table:
-  | Test Case | Input Summary | Expected Outcome |
-  | --- | --- | --- |
-- **Rollout Phases & Risks** — format as a Markdown table:
-  | Phase | Scope | Key Risks & Mitigations |
-  | --- | --- | --- |
-
 Rules:
 - Output ONLY valid Markdown. Do NOT wrap the entire document in a \`\`\`markdown code fence.
-- Use standard Markdown tables (\`| ... |\`) for every structured/tabular section (inputs, tools/integrations, metrics, test cases, rollout phases).
+- Use standard Markdown tables (\`| ... |\`) for every structured/tabular section (inputs, tools/integrations).
 - Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default and note it briefly.`
 }

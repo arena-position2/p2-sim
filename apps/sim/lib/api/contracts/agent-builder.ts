@@ -228,6 +228,7 @@ const createAgentBuilderWorkflowBodySchema = z.object({
   workspaceId: workspaceIdSchema,
   fix: z.boolean().optional(),
   errorContext: z.string().max(10_000).optional(),
+  prdContent: z.string().max(2_000_000).optional(),
 })
 
 const createAgentBuilderWorkflowResponseSchema = z.object({
