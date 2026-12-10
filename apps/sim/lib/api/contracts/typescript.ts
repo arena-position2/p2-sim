@@ -64,9 +64,7 @@ function toTypeScript(schema: JsonSchema, indent: number, refs?: Map<string, str
   }
 
   if (Array.isArray(schema.type)) {
-    return schema.type
-      .map((type) => toTypeScript({ ...schema, type }, indent, refs))
-      .join(' | ')
+    return schema.type.map((type) => toTypeScript({ ...schema, type }, indent, refs)).join(' | ')
   }
 
   switch (schema.type) {
