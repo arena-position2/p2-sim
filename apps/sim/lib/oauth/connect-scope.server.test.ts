@@ -208,6 +208,7 @@ function stubVendor(respond: (url: string) => Response = () => Response.json(TOK
 async function pluginExchange(config: GenericOAuthConfig, data: CodeData) {
   const initialized = await genericOAuth({ config: [config] }).init?.({
     socialProviders: [],
+    logger: { error() {} },
   } as never)
   const provider = initialized?.context?.socialProviders?.[0]
   if (!provider) throw new Error('generic OAuth provider was not registered')
@@ -282,7 +283,10 @@ describe('default code exchange for connectors without getToken', () => {
   ])('sends the request Better Auth sends for %s', async (_label, config, data) => {
     const respond = (url: string) =>
       url.endsWith('openid-configuration')
-        ? Response.json({ token_endpoint: 'https://oauth2.idp.test/token' })
+        ? Response.json({
+            authorization_endpoint: 'https://accounts.idp.test/o/oauth2/v2/auth',
+            token_endpoint: 'https://oauth2.idp.test/token',
+          })
         : Response.json(
             config.accessTokenExpiresIn
               ? { ...TOKEN_RESPONSE, expires_in: undefined }
@@ -291,7 +295,14 @@ describe('default code exchange for connectors without getToken', () => {
     const result = await compareExchanges(config, data, respond)
 
     expect(result.routedRequests.length).toBeGreaterThan(0)
-    expect(result.routedRequests).toEqual(result.betterAuthRequests)
+    const tokenPosts = (requests: typeof result.routedRequests) =>
+      requests.filter((request) => request.method === 'POST')
+    // 1.7's genericOAuth init fetches discovery, and a wrapped `getToken` fetches
+    // it again for the token URL. The code-exchange POST must still match.
+    expect(tokenPosts(result.routedRequests)).toEqual(tokenPosts(result.betterAuthRequests))
+    if (!config.discoveryUrl) {
+      expect(result.routedRequests).toEqual(result.betterAuthRequests)
+    }
     expect(result.routedTokens).toEqual(result.betterAuthTokens)
   })
 

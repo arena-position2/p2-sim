@@ -32,7 +32,7 @@ function sanitizeLocalPart(value: string): string {
  * truthy address or the connect flow dies at the callback.
  *
  * The value is never persisted. Sim's connectors go through the session-bound
- * `oauth2.link` path, the `account` table has no email column, and
+ * `linkSocial` path, the `account` table has no email column, and
  * `updateUserInfoOnLink` is unset — so Better Auth reads the address, satisfies
  * its own guard, and discards it. It is never shown to a user, never mailed to,
  * and never matched against a real account.

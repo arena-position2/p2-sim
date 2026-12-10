@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AuthButton as Chip } from '@sim/auth-ui'
 import { getErrorMessage } from '@sim/utils/errors'
-import { client } from '@/lib/auth/client'
+import { linkConnectorAccount } from '@/lib/auth/client'
 import { getPerRequestOAuthLinkScopes } from '@/lib/oauth/utils'
 import { DesktopHandoffShell } from '@/app/desktop/components/desktop-handoff-shell'
 
@@ -20,7 +20,7 @@ interface ConnectLauncherProps {
 
 /**
  * Starts the better-auth link flow for the requested provider as soon as the
- * page loads — oauth2.link must run client-side so the state cookie lands in
+ * page loads — linkSocial must run client-side so the state cookie lands in
  * this browser, which the OAuth callback requires. On success the browser
  * leaves for the provider immediately, so the UI is just a brief interstitial
  * plus an error state with retry.
@@ -33,7 +33,7 @@ export function ConnectLauncher({ providerId, completeUrl }: ConnectLauncherProp
     setError(null)
     try {
       const scopes = getPerRequestOAuthLinkScopes(providerId)
-      await client.oauth2.link({
+      await linkConnectorAccount({
         providerId,
         callbackURL: completeUrl,
         ...(scopes && { scopes }),

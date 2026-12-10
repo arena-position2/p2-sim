@@ -6,7 +6,6 @@ import {
   adminClient,
   customSessionClient,
   emailOTPClient,
-  genericOAuthClient,
   organizationClient,
 } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
@@ -24,7 +23,6 @@ export const client = createAuthClient({
   plugins: [
     adminClient(),
     emailOTPClient(),
-    genericOAuthClient(),
     /**
      * Types the `/oauth2/*` endpoints and forwards the signed authorize query
      * from the consent page's URL as `oauth_query` on the consent call. Inert on
@@ -68,3 +66,18 @@ export const useSubscription = () => {
 }
 
 export const { signOut } = client
+
+/** Connector account linking. Better Auth 1.7 replaced `oauth2.link` with `/link-social`. */
+export function linkConnectorAccount(input: {
+  providerId: string
+  callbackURL: string
+  scopes?: string[]
+  errorCallbackURL?: string
+}) {
+  return client.linkSocial({
+    provider: input.providerId,
+    callbackURL: input.callbackURL,
+    ...(input.scopes ? { scopes: input.scopes } : {}),
+    ...(input.errorCallbackURL ? { errorCallbackURL: input.errorCallbackURL } : {}),
+  })
+}
