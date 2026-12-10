@@ -226,6 +226,8 @@ export const updateAgentBuilderPrdContract = defineRouteContract({
 
 const createAgentBuilderWorkflowBodySchema = z.object({
   workspaceId: workspaceIdSchema,
+  fix: z.boolean().optional(),
+  errorContext: z.string().max(10_000).optional(),
 })
 
 const createAgentBuilderWorkflowResponseSchema = z.object({

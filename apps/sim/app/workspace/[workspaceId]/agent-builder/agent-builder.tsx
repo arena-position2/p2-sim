@@ -261,95 +261,139 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }))
   }
 
-  const handleCreateWorkflow = async () => {
+  const handleCreateWorkflow = async (options?: { fix?: boolean; errorContext?: string }) => {
     if (!activeAgentId || isCreatingWorkflow) return
     setCurrentStep(4)
     setIsCreatingWorkflow(true)
     setStreamingWorkflowThinking('')
-    setStreamingWorkflowSteps([])
+    setStreamingWorkflowSteps(
+      options?.fix ? ['Inspecting existing workflow to fix issues...'] : []
+    )
     setWorkflowStreamError(null)
 
+    const maxAttempts = 3
     try {
-      // boundary-raw-fetch: streaming SSE response from agent-builder workflow generation endpoint
-      const response = await fetch(`/api/agent-builder/${activeAgentId}/workflow`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        },
-        body: JSON.stringify({ workspaceId }),
-      })
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (attempt > 1) {
+          setStreamingWorkflowSteps((prev) => [
+            ...prev,
+            `Retrying workflow ${options?.fix ? 'fix' : 'generation'} (attempt ${attempt} of ${maxAttempts})...`,
+          ])
+          await new Promise((resolve) => window.setTimeout(resolve, 2000))
+        }
 
-      if (!response.ok || !response.body) {
-        throw new Error(`Request failed (${response.status})`)
-      }
+        try {
+          // boundary-raw-fetch: streaming SSE response from agent-builder workflow generation endpoint
+          const response = await fetch(`/api/agent-builder/${activeAgentId}/workflow`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'text/event-stream',
+            },
+            body: JSON.stringify({
+              workspaceId,
+              ...(options?.fix ? { fix: true } : {}),
+              ...(options?.errorContext ? { errorContext: options.errorContext } : {}),
+            }),
+          })
 
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let fullThinking = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-
-        buffer += decoder.decode(value, { stream: true })
-        const events = buffer.split('\n\n')
-        buffer = events.pop() ?? ''
-
-        for (const rawEvent of events) {
-          const line = rawEvent.trim()
-          if (!line.startsWith('data:')) continue
-          const jsonStr = line.slice(5).trim()
-          if (!jsonStr) continue
-
-          const event = JSON.parse(jsonStr) as {
-            type: string
-            content?: string
-            label?: string
-            workflowId?: string
-            status?: string
-            summary?: string
-            thinking?: string
-            message?: string
+          if (!response.ok || !response.body) {
+            throw new Error(`Request failed (${response.status})`)
           }
 
-          if (event.type === 'thinking' && event.content) {
-            fullThinking += event.content
-            setStreamingWorkflowThinking(fullThinking)
-          } else if (event.type === 'step' && event.label) {
-            const label = event.label
-            setStreamingWorkflowSteps((prev) => {
-              if (prev[prev.length - 1] === label) return prev
-              // Collapse repeats from tool loops (metadata/artifact calls fire many times).
-              if (prev.includes(label)) {
-                return [...prev.filter((step) => step !== label), label]
+          const reader = response.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          let fullThinking = ''
+          let completed = false
+
+          const processRawEvent = (rawEvent: string) => {
+            const line = rawEvent.trim()
+            if (!line.startsWith('data:')) return
+            const jsonStr = line.slice(5).trim()
+            if (!jsonStr) return
+
+            const event = JSON.parse(jsonStr) as {
+              type: string
+              content?: string
+              label?: string
+              workflowId?: string
+              status?: string
+              summary?: string
+              thinking?: string
+              message?: string
+            }
+
+            if (event.type === 'thinking' && event.content) {
+              fullThinking += event.content
+              setStreamingWorkflowThinking(fullThinking)
+            } else if (event.type === 'step' && event.label) {
+              const label = event.label
+              setStreamingWorkflowSteps((prev) => {
+                if (prev[prev.length - 1] === label) return prev
+                // Collapse repeats from tool loops (metadata/artifact calls fire many times).
+                if (prev.includes(label)) {
+                  return [...prev.filter((step) => step !== label), label]
+                }
+                return [...prev, label]
+              })
+            } else if (event.type === 'done' && event.workflowId) {
+              completed = true
+              setCreatedWorkflowResult({
+                workflowId: event.workflowId,
+                status: event.status ?? 'WORKFLOW_CREATED',
+                summary: event.summary ?? 'Workflow created successfully.',
+                thinking: event.thinking ?? (fullThinking.trim() || undefined),
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['agent-builder', 'list', workspaceId],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['workflows'],
+              })
+            } else if (event.type === 'error') {
+              throw new Error(event.message || 'Failed to generate workflow')
+            }
+          }
+
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) {
+              buffer += decoder.decode()
+              if (buffer.trim()) {
+                processRawEvent(buffer)
               }
-              return [...prev, label]
-            })
-          } else if (event.type === 'done' && event.workflowId) {
-            setCreatedWorkflowResult({
-              workflowId: event.workflowId,
-              status: event.status ?? 'WORKFLOW_CREATED',
-              summary: event.summary ?? 'Workflow created successfully.',
-              thinking: event.thinking ?? (fullThinking.trim() || undefined),
-            })
-            void queryClient.invalidateQueries({
-              queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
-            })
-            void queryClient.invalidateQueries({
-              queryKey: ['agent-builder', 'list', workspaceId],
-            })
-            void queryClient.invalidateQueries({
-              queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
-            })
-          } else if (event.type === 'error') {
-            throw new Error(event.message || 'Failed to generate workflow')
+              break
+            }
+
+            buffer += decoder.decode(value, { stream: true })
+            const events = buffer.split('\n\n')
+            buffer = events.pop() ?? ''
+
+            for (const rawEvent of events) {
+              processRawEvent(rawEvent)
+            }
+          }
+
+          if (completed) {
+            setWorkflowStreamError(null)
+            return
+          }
+          throw new Error('Workflow generation ended before completion')
+        } catch (err) {
+          if (attempt === maxAttempts) {
+            setWorkflowStreamError(
+              err instanceof Error ? err.message : 'Failed to generate workflow'
+            )
           }
         }
       }
-    } catch (err) {
-      setWorkflowStreamError(err instanceof Error ? err.message : 'Failed to generate workflow')
     } finally {
       setIsCreatingWorkflow(false)
     }
@@ -669,6 +713,15 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 deployError={deployAndTest.error?.message ?? null}
                 deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
                 onRetryCreateWorkflow={() => void handleCreateWorkflow()}
+                onFixWorkflow={() => {
+                  const activeDeploy = deployAndTest.data ?? deployResultQuery.data?.result ?? null
+                  const errorContext =
+                    deployAndTest.error?.message ??
+                    (activeDeploy && activeDeploy.executeStatus >= 400
+                      ? `HTTP ${activeDeploy.executeStatus}: ${activeDeploy.responseBody}`
+                      : undefined)
+                  void handleCreateWorkflow({ fix: true, errorContext })
+                }}
                 onDeployAndTest={handleDeployAndTest}
                 onContinueToTest={() => setCurrentStep(5)}
               />

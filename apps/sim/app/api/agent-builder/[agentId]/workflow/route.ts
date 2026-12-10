@@ -110,7 +110,7 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId } = parsed.data.body
+    const { workspaceId, fix = false, errorContext } = parsed.data.body
     const userId = session.user.id
 
     const access = await checkWorkspaceAccess(workspaceId, userId)
@@ -132,7 +132,7 @@ export const POST = withRouteHandler(
 
     const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
 
-    if (agent.workflowId) {
+    if (agent.workflowId && !fix) {
       const existingPayload = {
         workflowId: agent.workflowId,
         workflowName: agent.agentName,
@@ -159,32 +159,37 @@ export const POST = withRouteHandler(
       return NextResponse.json(existingPayload)
     }
 
-    const created = await performCreateWorkflow({
-      userId,
-      workspaceId,
-      name: agent.agentName,
-      description: agent.goals,
-      deduplicate: true,
-    })
+    let workflowId = agent.workflowId ?? ''
+    let workflowName = agent.agentName
 
-    if (!created.success || !created.workflow) {
-      return NextResponse.json(
-        { error: created.error ?? 'Failed to create workflow' },
-        { status: 500 }
-      )
-    }
-
-    const workflowId = created.workflow.id
-    const workflowName = created.workflow.name
-
-    await db
-      .update(agentBuilder)
-      .set({
-        workflowId,
-        status: 'WORKFLOW_CREATED',
-        currentStage: 'WORKFLOW_CREATED',
+    if (!workflowId) {
+      const created = await performCreateWorkflow({
+        userId,
+        workspaceId,
+        name: agent.agentName,
+        description: agent.goals,
+        deduplicate: true,
       })
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+
+      if (!created.success || !created.workflow) {
+        return NextResponse.json(
+          { error: created.error ?? 'Failed to create workflow' },
+          { status: 500 }
+        )
+      }
+
+      workflowId = created.workflow.id
+      workflowName = created.workflow.name
+
+      await db
+        .update(agentBuilder)
+        .set({
+          workflowId,
+          status: 'WORKFLOW_CREATED',
+          currentStage: 'WORKFLOW_CREATED',
+        })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+    }
 
     const historyRows = agent.conversationId ? await getMessages(agent.conversationId) : []
     const transcript = historyRows
@@ -197,22 +202,37 @@ export const POST = withRouteHandler(
 
     const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
 
-    const buildPrompt = [
-      `Build the complete, runnable Sim workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
-      `Goal: ${agent.goals}`,
-      prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
-      transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
-      '\nInstructions:',
-      '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
-      '- Include all external tool/integration blocks specified in the PRD and conversation (e.g. Exa, Google Docs, Slack, Gmail, etc.) along with Agent/LLM blocks and Response blocks.',
-      '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
-      '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
-      '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
-      "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
-      '- Apply the workflow changes directly so the canvas is complete and ready to run.',
-    ]
-      .filter(Boolean)
-      .join('\n')
+    const buildPrompt = fix
+      ? [
+          `Inspect and fix the existing Sim workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place. Do NOT create a new workflow.`,
+          `Goal: ${agent.goals}`,
+          errorContext ? `\n--- Error / Failure Details ---\n${errorContext}` : '',
+          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+          transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
+          '\nFix Instructions:',
+          '- First inspect the existing workflow state, blocks, edges, subBlocks, and variable references.',
+          '- Fix any broken connections, invalid block configurations, missing inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start trigger input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
+          "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
+          '- Use edit_workflow to apply the fixes directly onto the existing workflow so it deploys and runs cleanly.',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : [
+          `Build the complete, runnable Sim workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
+          `Goal: ${agent.goals}`,
+          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+          transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
+          '\nInstructions:',
+          '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
+          '- Include all external tool/integration blocks specified in the PRD and conversation (e.g. Exa, Google Docs, Slack, Gmail, etc.) along with Agent/LLM blocks and Response blocks.',
+          '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
+          '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
+          '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
+          "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
+          '- Apply the workflow changes directly so the canvas is complete and ready to run.',
+        ]
+          .filter(Boolean)
+          .join('\n')
 
     const catalogId =
       (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??

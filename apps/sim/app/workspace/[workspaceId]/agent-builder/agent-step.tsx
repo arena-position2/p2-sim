@@ -34,6 +34,7 @@ interface AgentStepProps {
   deployError: string | null
   deployResult: DeployAndTestResult | null
   onRetryCreateWorkflow: () => void
+  onFixWorkflow: () => void
   onDeployAndTest: () => void
   onContinueToTest: () => void
 }
@@ -51,6 +52,7 @@ export function AgentStep({
   deployError,
   deployResult,
   onRetryCreateWorkflow,
+  onFixWorkflow,
   onDeployAndTest,
   onContinueToTest,
 }: AgentStepProps) {
@@ -178,26 +180,31 @@ export function AgentStep({
               </div>
             </div>
 
-            {(!deployResult || deployResult.executeStatus >= 400) && (
-              <Button
-                variant='primary'
-                disabled={isDeploying}
-                onClick={onDeployAndTest}
-                className='shrink-0 gap-1.5'
-              >
-                {isDeploying ? (
-                  <>
-                    <Loader className='size-[14px] animate-spin' />
-                    Generating API...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className='size-[14px]' />
-                    {deployResult ? 'Retry Deploy & Test' : 'Generate API'}
-                  </>
-                )}
+            <div className='flex shrink-0 items-center gap-2'>
+              <Button variant='outline' onClick={onFixWorkflow} className='shrink-0 gap-1.5'>
+                Fix Workflow
               </Button>
-            )}
+              {(!deployResult || deployResult.executeStatus >= 400) && (
+                <Button
+                  variant='primary'
+                  disabled={isDeploying}
+                  onClick={onDeployAndTest}
+                  className='shrink-0 gap-1.5'
+                >
+                  {isDeploying ? (
+                    <>
+                      <Loader className='size-[14px] animate-spin' />
+                      Generating API...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className='size-[14px]' />
+                      {deployResult ? 'Retry Deploy & Test' : 'Generate API'}
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
           </div>
 
           {isDeploying && (
