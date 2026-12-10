@@ -82,8 +82,10 @@
             "required": false,
             "description": "Restrict results to tables in this folder. Unknown folder paths contribute no matches.",
             "schema": {
+              "title": "Folder path input",
               "description": "Restrict results to tables in this folder. Unknown folder paths contribute no matches.",
-              "$ref": "#/components/schemas/FolderPathInput"
+              "maxLength": 4096,
+              "type": "string"
             }
           },
           {
@@ -4557,8 +4559,10 @@
             "required": false,
             "description": "Restrict results to direct children of this parent path. Unknown folder paths contribute no matches.",
             "schema": {
+              "title": "Folder path input",
               "description": "Restrict results to direct children of this parent path. Unknown folder paths contribute no matches.",
-              "$ref": "#/components/schemas/FolderPathInput"
+              "maxLength": 4096,
+              "type": "string"
             }
           },
           {
@@ -4859,8 +4863,10 @@
             "required": true,
             "description": "Path of the folder to delete.",
             "schema": {
+              "title": "Non-root folder path input",
               "description": "Path of the folder to delete.",
-              "$ref": "#/components/schemas/NonRootFolderPathInput"
+              "maxLength": 4096,
+              "type": "string"
             }
           },
           {
@@ -5689,50 +5695,75 @@
       "X-RateLimit-Limit": {
         "description": "Maximum requests allowed in the current window.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Rate limit",
-          "description": "Maximum requests allowed in the current window."
+          "$ref": "#/components/schemas/RateLimitLimitHeader",
+          "$defs": {
+            "RateLimitLimitHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Rate limit",
+              "description": "Maximum requests allowed in the current window."
+            }
+          }
         }
       },
       "X-RateLimit-Remaining": {
         "description": "Requests remaining in the current window.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Rate limit remaining",
-          "description": "Requests remaining in the current window."
+          "$ref": "#/components/schemas/RateLimitRemainingHeader",
+          "$defs": {
+            "RateLimitRemainingHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Rate limit remaining",
+              "description": "Requests remaining in the current window."
+            }
+          }
         }
       },
       "X-RateLimit-Reset": {
         "description": "ISO 8601 timestamp when the current rate-limit window resets.",
         "schema": {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-          "title": "Rate limit reset",
-          "description": "ISO 8601 timestamp when the current rate-limit window resets."
+          "$ref": "#/components/schemas/RateLimitResetHeader",
+          "$defs": {
+            "RateLimitResetHeader": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "title": "Rate limit reset",
+              "description": "ISO 8601 timestamp when the current rate-limit window resets."
+            }
+          }
         }
       },
       "Retry-After": {
         "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Retry after",
-          "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
+          "$ref": "#/components/schemas/RetryAfterHeader",
+          "$defs": {
+            "RetryAfterHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Retry after",
+              "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
+            }
+          }
         }
       },
       "X-Run-Id": {
         "description": "Identifier assigned to the workflow run.",
         "schema": {
-          "type": "string",
-          "minLength": 1,
-          "title": "Run identifier",
-          "description": "Identifier assigned to the workflow run."
+          "$ref": "#/components/schemas/RunIdHeader",
+          "$defs": {
+            "RunIdHeader": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Run identifier",
+              "description": "Identifier assigned to the workflow run."
+            }
+          }
         }
       }
     },
@@ -5934,6 +5965,54 @@
       }
     },
     "schemas": {
+      "V2Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation of the error."
+              },
+              "details": {
+                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
+                  },
+                  {
+                    "description": "Other structured context defined by the specific error."
+                  }
+                ]
+              },
+              "requestId": {
+                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false,
+            "description": "Canonical error details."
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false,
+        "title": "v2 error response",
+        "description": "Canonical error envelope returned by the public v2 API.",
+        "examples": [
+          {
+            "error": {
+              "code": "BAD_REQUEST",
+              "message": "The request is invalid."
+            }
+          }
+        ]
+      },
       "V2ActionableForbiddenDetails": {
         "type": "object",
         "properties": {
@@ -5984,59 +6063,25 @@
         "title": "Forbidden detail code",
         "description": "Stable cause code for an actionable `403` response."
       },
-      "V2Error": {
+      "V2TableListResponse": {
         "type": "object",
         "properties": {
-          "error": {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Stable machine-readable error code."
-              },
-              "message": {
-                "type": "string",
-                "description": "Human-readable explanation of the error."
-              },
-              "details": {
-                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
-                  },
-                  {
-                    "description": "Other structured context defined by the specific error."
-                  }
-                ]
-              },
-              "requestId": {
-                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
-                "type": "string"
-              }
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2ApiTable"
             },
-            "required": ["code", "message"],
-            "additionalProperties": false,
-            "description": "Canonical error details."
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
-        "required": ["error"],
+        "required": ["data", "nextCursor"],
         "additionalProperties": false,
-        "title": "v2 error response",
-        "description": "Canonical error envelope returned by the public v2 API.",
-        "examples": [
-          {
-            "error": {
-              "code": "BAD_REQUEST",
-              "message": "The request is invalid."
-            }
-          }
-        ]
-      },
-      "FolderPathInput": {
-        "title": "Folder path input",
-        "description": "Folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
-        "maxLength": 4096,
-        "type": "string"
+        "title": "Table list response",
+        "description": "A cursor-paginated page of tables."
       },
       "V2ApiTable": {
         "type": "object",
@@ -6055,20 +6100,13 @@
             "description": "Table name."
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Table description, or null when none is set."
+            "description": "Table description, or null when none is set.",
+            "type": ["string", "null"]
           },
           "ownerEmail": {
             "type": "string",
             "format": "email",
-            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "description": "Current email address of the table owner.",
             "examples": ["owner@example.com"]
           },
@@ -6206,13 +6244,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the table was created."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the table was last modified."
           }
         },
@@ -6239,15 +6277,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Background job identifier, or null when unavailable."
+            "description": "Background job identifier, or null when unavailable.",
+            "type": ["string", "null"]
           },
           "type": {
             "anyOf": [
@@ -6271,48 +6302,14 @@
             "description": "Number of rows processed by the job."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Failure reason, or null when the job has not failed."
+            "description": "Failure reason, or null when the job has not failed.",
+            "type": ["string", "null"]
           }
         },
         "required": ["id", "type", "status", "rowsProcessed", "error"],
         "additionalProperties": false,
         "title": "Table job state",
         "description": "Current background work associated with a table."
-      },
-      "V2TableListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2ApiTable"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
-          }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "Table list response",
-        "description": "A cursor-paginated page of tables."
       },
       "V2CreateTableResponse": {
         "type": "object",
@@ -6434,6 +6431,12 @@
         "title": "Create table request",
         "description": "Workspace, table metadata, folder placement, and typed columns."
       },
+      "FolderPathInput": {
+        "title": "Folder path input",
+        "description": "Folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
+        "maxLength": 4096,
+        "type": "string"
+      },
       "V2TableResponse": {
         "type": "object",
         "properties": {
@@ -6446,6 +6449,19 @@
         "additionalProperties": false,
         "title": "Table response",
         "description": "A single table."
+      },
+      "V2DeleteTableResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteTableData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete table response",
+        "description": "Table deletion acknowledgement."
       },
       "V2DeleteTableData": {
         "type": "object",
@@ -6463,19 +6479,6 @@
         "required": ["id", "deleted"],
         "additionalProperties": false,
         "title": "Delete table data",
-        "description": "Table deletion acknowledgement."
-      },
-      "V2DeleteTableResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteTableData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Delete table response",
         "description": "Table deletion acknowledgement."
       },
       "V2UpdateTableResponse": {
@@ -6528,6 +6531,19 @@
         "additionalProperties": false,
         "title": "Update table request",
         "description": "Workspace scope and one or more table metadata or placement changes."
+      },
+      "V2TableColumnsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2TableColumnsData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Table columns response",
+        "description": "The table column list after a schema mutation."
       },
       "V2TableColumnsData": {
         "type": "object",
@@ -6610,19 +6626,6 @@
         "required": ["columns"],
         "additionalProperties": false,
         "title": "Table columns data",
-        "description": "The table column list after a schema mutation."
-      },
-      "V2TableColumnsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2TableColumnsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Table columns response",
         "description": "The table column list after a schema mutation."
       },
       "AddTableColumnRequest": {
@@ -6714,6 +6717,50 @@
             "column": {
               "name": "plan",
               "type": "string"
+            }
+          }
+        ]
+      },
+      "V2UpdateTableColumnResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2UpdateTableColumnData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Update table column response",
+        "description": "The table column list after the update, plus workflow Table blocks a rename left on the old column name.",
+        "examples": [
+          {
+            "data": {
+              "columns": [
+                {
+                  "id": "col_name",
+                  "name": "name",
+                  "type": "string",
+                  "required": true,
+                  "unique": false
+                },
+                {
+                  "id": "col_plan",
+                  "name": "subscriptionPlan",
+                  "type": "string",
+                  "required": false,
+                  "unique": false
+                }
+              ],
+              "unmigrated": [
+                {
+                  "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
+                  "workflowName": "Weekly digest",
+                  "blockId": "blk_9c1d3f5a7e2b4068a0c2e4f6b8d0f193",
+                  "blockName": "Query plans",
+                  "fields": ["filter"]
+                }
+              ]
             }
           }
         ]
@@ -6841,50 +6888,6 @@
         "title": "Update table column data",
         "description": "The table column list after the update, plus any workflow Table blocks a rename left pointing at the old column name."
       },
-      "V2UpdateTableColumnResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2UpdateTableColumnData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Update table column response",
-        "description": "The table column list after the update, plus workflow Table blocks a rename left on the old column name.",
-        "examples": [
-          {
-            "data": {
-              "columns": [
-                {
-                  "id": "col_name",
-                  "name": "name",
-                  "type": "string",
-                  "required": true,
-                  "unique": false
-                },
-                {
-                  "id": "col_plan",
-                  "name": "subscriptionPlan",
-                  "type": "string",
-                  "required": false,
-                  "unique": false
-                }
-              ],
-              "unmigrated": [
-                {
-                  "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
-                  "workflowName": "Weekly digest",
-                  "blockId": "blk_9c1d3f5a7e2b4068a0c2e4f6b8d0f193",
-                  "blockName": "Query plans",
-                  "fields": ["filter"]
-                }
-              ]
-            }
-          }
-        ]
-      },
       "UpdateTableColumnRequest": {
         "type": "object",
         "properties": {
@@ -7002,6 +7005,26 @@
           }
         ]
       },
+      "V2TableRowListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2ApiTableRow"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "Table row list response",
+        "description": "A cursor-paginated page of table rows."
+      },
       "V2ApiTableRow": {
         "type": "object",
         "properties": {
@@ -7026,13 +7049,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the row was created."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the row was last modified."
           }
         },
@@ -7067,30 +7090,16 @@
             "description": "Lifecycle state of the most recent run for this cell: `pending`, `queued`, `running`, `completed`, `error`, or `canceled`."
           },
           "executionId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Workflow execution identifier, or null before a worker claimed the cell."
+            "description": "Workflow execution identifier, or null before a worker claimed the cell.",
+            "type": ["string", "null"]
           },
           "workflowId": {
             "type": "string",
             "description": "Workflow the group runs for this cell."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Failure reason, or null when the run did not fail."
+            "description": "Failure reason, or null when the run did not fail.",
+            "type": ["string", "null"]
           },
           "runningBlockIds": {
             "type": "array",
@@ -7114,7 +7123,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -7136,32 +7145,17 @@
         "title": "Table row run state",
         "description": "Run outcome for one workflow group on one row."
       },
-      "V2TableRowListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2ApiTableRow"
-            },
-            "description": "Items in the current page."
+      "V2CreateTableRowsResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/V2CreateSingleTableRowResponse"
           },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+          {
+            "$ref": "#/components/schemas/V2CreateBatchTableRowsResponse"
           }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "Table row list response",
-        "description": "A cursor-paginated page of table rows."
+        ],
+        "title": "Create table rows response",
+        "description": "The inserted single row or inserted batch result."
       },
       "V2CreateSingleTableRowResponse": {
         "type": "object",
@@ -7208,18 +7202,6 @@
         "additionalProperties": false,
         "title": "Batch insert rows data",
         "description": "Rows created by a batch insert."
-      },
-      "V2CreateTableRowsResponse": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/V2CreateSingleTableRowResponse"
-          },
-          {
-            "$ref": "#/components/schemas/V2CreateBatchTableRowsResponse"
-          }
-        ],
-        "title": "Create table rows response",
-        "description": "The inserted single row or inserted batch result."
       },
       "CreateTableRowsRequest": {
         "anyOf": [
@@ -7285,6 +7267,19 @@
           }
         ]
       },
+      "V2UpdateTableRowsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2UpdateRowsData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Update table rows response",
+        "description": "Updated row count and identifiers."
+      },
       "V2UpdateRowsData": {
         "type": "object",
         "properties": {
@@ -7305,18 +7300,33 @@
         "title": "Update rows data",
         "description": "Result of a bulk row update."
       },
-      "V2UpdateTableRowsResponse": {
+      "UpdateTableRowsRequest": {
         "type": "object",
         "properties": {
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Unique workspace identifier."
+          },
+          "filter": {
+            "$ref": "#/components/schemas/TablePredicateInput"
+          },
           "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2UpdateRowsData"
+            "description": "Row-data patch applied to every matching row.",
+            "$ref": "#/components/schemas/V2TableRowData"
+          },
+          "limit": {
+            "description": "Maximum matching rows to update.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
           }
         },
-        "required": ["data"],
+        "required": ["workspaceId", "filter", "data"],
         "additionalProperties": false,
-        "title": "Update table rows response",
-        "description": "Updated row count and identifiers."
+        "title": "Update table rows request",
+        "description": "Workspace scope, typed predicate, and row-data patch."
       },
       "TablePredicateInput": {
         "title": "Table predicate input",
@@ -7500,33 +7510,18 @@
           }
         ]
       },
-      "UpdateTableRowsRequest": {
+      "V2DeleteTableRowsResponse": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Unique workspace identifier."
-          },
-          "filter": {
-            "$ref": "#/components/schemas/TablePredicateInput"
-          },
           "data": {
-            "description": "Row-data patch applied to every matching row.",
-            "$ref": "#/components/schemas/V2TableRowData"
-          },
-          "limit": {
-            "description": "Maximum matching rows to update.",
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteRowsData"
           }
         },
-        "required": ["workspaceId", "filter", "data"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "Update table rows request",
-        "description": "Workspace scope, typed predicate, and row-data patch."
+        "title": "Delete table rows response",
+        "description": "Deleted row counts, identifiers, and optional missing identifiers."
       },
       "V2DeleteRowsData": {
         "type": "object",
@@ -7558,19 +7553,6 @@
         "additionalProperties": false,
         "title": "Delete rows data",
         "description": "Result of a bulk row deletion."
-      },
-      "V2DeleteTableRowsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteRowsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Delete table rows response",
-        "description": "Deleted row counts, identifiers, and optional missing identifiers."
       },
       "DeleteTableRowsRequest": {
         "type": "object",
@@ -7646,6 +7628,19 @@
           }
         ]
       },
+      "V2DeleteTableRowResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteRowData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete table row response",
+        "description": "Row deletion acknowledgement."
+      },
       "V2DeleteRowData": {
         "type": "object",
         "properties": {
@@ -7664,18 +7659,18 @@
         "title": "Delete row data",
         "description": "Row deletion acknowledgement."
       },
-      "V2DeleteTableRowResponse": {
+      "V2UpsertTableRowResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteRowData"
+            "$ref": "#/components/schemas/V2UpsertRowData"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Delete table row response",
-        "description": "Row deletion acknowledgement."
+        "title": "Upsert table row response",
+        "description": "The resulting row and whether it was inserted or updated."
       },
       "V2UpsertRowData": {
         "type": "object",
@@ -7694,19 +7689,6 @@
         "additionalProperties": false,
         "title": "Upsert row data",
         "description": "Row returned by an upsert and the operation performed."
-      },
-      "V2UpsertTableRowResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2UpsertRowData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Upsert table row response",
-        "description": "The resulting row and whether it was inserted or updated."
       },
       "UpsertTableRowRequest": {
         "type": "object",
@@ -7753,15 +7735,8 @@
             "description": "Items in the current page."
           },
           "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
         "required": ["data", "nextCursor"],
@@ -7826,6 +7801,19 @@
         "title": "Query table rows request",
         "description": "Workspace scope, optional predicate and sort, and cursor pagination controls. The predicate may be one condition or an `all`/`any` group; omitting it matches every row."
       },
+      "V2CountTableRowsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2QueryRowsCountData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Count table rows response",
+        "description": "The total number of table rows matching the predicate."
+      },
       "V2QueryRowsCountData": {
         "type": "object",
         "properties": {
@@ -7840,19 +7828,6 @@
         "additionalProperties": false,
         "title": "Query rows count data",
         "description": "Total number of table rows matching a predicate."
-      },
-      "V2CountTableRowsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2QueryRowsCountData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Count table rows response",
-        "description": "The total number of table rows matching the predicate."
       },
       "CountTableRowsRequest": {
         "type": "object",
@@ -7871,6 +7846,26 @@
         "additionalProperties": false,
         "title": "Count table rows request",
         "description": "Workspace scope and the optional condition or `all`/`any` predicate group whose matches are counted."
+      },
+      "V2TableViewListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2ApiTableView"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "Table view list response",
+        "description": "A cursor envelope containing the saved views."
       },
       "V2ApiTableView": {
         "type": "object",
@@ -7900,7 +7895,7 @@
               {
                 "type": "string",
                 "format": "email",
-                "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
               },
               {
                 "type": "null"
@@ -7911,13 +7906,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the view was created."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the view was last modified."
           }
         },
@@ -8015,33 +8010,6 @@
         "additionalProperties": false,
         "title": "Table view configuration",
         "description": "Saved filter, sort, and column-layout settings for a table view."
-      },
-      "V2TableViewListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2ApiTableView"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
-          }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "Table view list response",
-        "description": "A cursor envelope containing the saved views."
       },
       "V2CreateTableViewResponse": {
         "type": "object",
@@ -8351,6 +8319,19 @@
         "title": "Update table view request",
         "description": "Workspace scope and one or more saved-view changes."
       },
+      "V2DeleteTableViewResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteTableViewData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete table view response",
+        "description": "Saved-view deletion acknowledgement."
+      },
       "V2DeleteTableViewData": {
         "type": "object",
         "properties": {
@@ -8369,18 +8350,25 @@
         "title": "Delete table view data",
         "description": "Saved-view deletion acknowledgement."
       },
-      "V2DeleteTableViewResponse": {
+      "V2TableWorkflowGroupListResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteTableViewData"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2TableWorkflowGroup"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
           }
         },
-        "required": ["data"],
+        "required": ["data", "nextCursor"],
         "additionalProperties": false,
-        "title": "Delete table view response",
-        "description": "Saved-view deletion acknowledgement."
+        "title": "Table workflow group list response",
+        "description": "A cursor envelope containing the table workflow groups."
       },
       "V2TableWorkflowGroup": {
         "type": "object",
@@ -8481,32 +8469,18 @@
         "title": "Table workflow group",
         "description": "A workflow or enrichment producer and the columns it populates."
       },
-      "V2TableWorkflowGroupListResponse": {
+      "V2AddTableWorkflowGroupResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2TableWorkflowGroup"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2WorkflowGroupData"
           }
         },
-        "required": ["data", "nextCursor"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "Table workflow group list response",
-        "description": "A cursor envelope containing the table workflow groups."
+        "title": "Add table workflow group response",
+        "description": "The workflow group and complete resulting table columns."
       },
       "V2WorkflowGroupData": {
         "type": "object",
@@ -8594,19 +8568,6 @@
         "additionalProperties": false,
         "title": "Workflow group data",
         "description": "A workflow group and the resulting table columns."
-      },
-      "V2AddTableWorkflowGroupResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2WorkflowGroupData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Add table workflow group response",
-        "description": "The workflow group and complete resulting table columns."
       },
       "AddTableWorkflowGroupRequest": {
         "type": "object",
@@ -8962,6 +8923,19 @@
           }
         ]
       },
+      "V2DeleteTableWorkflowGroupResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteWorkflowGroupData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete table workflow group response",
+        "description": "Deletion acknowledgement and surviving table columns."
+      },
       "V2DeleteWorkflowGroupData": {
         "type": "object",
         "properties": {
@@ -9054,19 +9028,6 @@
         "title": "Delete workflow group data",
         "description": "Workflow-group deletion acknowledgement and surviving columns."
       },
-      "V2DeleteTableWorkflowGroupResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteWorkflowGroupData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Delete table workflow group response",
-        "description": "Deletion acknowledgement and surviving table columns."
-      },
       "DeleteTableWorkflowGroupRequest": {
         "type": "object",
         "properties": {
@@ -9093,26 +9054,6 @@
           }
         ]
       },
-      "V2RunColumnData": {
-        "type": "object",
-        "properties": {
-          "dispatchId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Run dispatch ID, or null when no dispatch is available to poll. Use row reads with `includeRunState` to check cell outcomes."
-          }
-        },
-        "required": ["dispatchId"],
-        "additionalProperties": false,
-        "title": "Run column data",
-        "description": "Acknowledgement for a table column run."
-      },
       "V2CreateTableDispatchResponse": {
         "type": "object",
         "properties": {
@@ -9125,6 +9066,19 @@
         "additionalProperties": false,
         "title": "Create table dispatch response",
         "description": "Accepted background dispatch identifier."
+      },
+      "V2RunColumnData": {
+        "type": "object",
+        "properties": {
+          "dispatchId": {
+            "description": "Run dispatch ID, or null when no dispatch is available to poll. Use row reads with `includeRunState` to check cell outcomes.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["dispatchId"],
+        "additionalProperties": false,
+        "title": "Run column data",
+        "description": "Acknowledgement for a table column run."
       },
       "CreateTableDispatchRequest": {
         "type": "object",
@@ -9229,6 +9183,19 @@
           }
         ]
       },
+      "V2SearchTableRowsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2SearchRowsData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Search table rows response",
+        "description": "Matching table cells and truncation state."
+      },
       "V2TableRowMatch": {
         "type": "object",
         "properties": {
@@ -9269,19 +9236,6 @@
         "required": ["matches", "truncated"],
         "additionalProperties": false,
         "title": "Search rows data",
-        "description": "Matching table cells and truncation state."
-      },
-      "V2SearchTableRowsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2SearchRowsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Search table rows response",
         "description": "Matching table cells and truncation state."
       },
       "SearchTableRowsRequest": {
@@ -9330,6 +9284,19 @@
         "additionalProperties": false,
         "title": "Search table rows request",
         "description": "Workspace scope, substring query, and optional predicate and sort."
+      },
+      "V2CreateTableImportResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2CreateTableImportData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create table import response",
+        "description": "The import session and upload instructions when transfer is required."
       },
       "V2TableUploadImportSource": {
         "type": "object",
@@ -9463,15 +9430,8 @@
             "description": "New or existing table import target."
           },
           "tableId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Resulting or target table identifier."
+            "description": "Resulting or target table identifier.",
+            "type": ["string", "null"]
           },
           "rowsProcessed": {
             "type": "integer",
@@ -9499,26 +9459,19 @@
             "description": "Bounded sample of the dropped records, for locating them in the source file."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Terminal failure reason, or null."
+            "description": "Terminal failure reason, or null.",
+            "type": ["string", "null"]
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 creation timestamp."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 last-update timestamp."
           },
           "completedAt": {
@@ -9526,7 +9479,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -9581,7 +9534,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 expiration time for this signed URL. This is the URL's own expiry and is normally earlier than the upload session's expiresAt: the session stays open for later part, status, completion, and abort requests, but the bytes must be uploaded before this time. Once it passes, the storage provider rejects the upload and a new upload session must be created."
           }
         },
@@ -9705,15 +9658,8 @@
             "description": "New or existing table import target."
           },
           "tableId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Resulting or target table identifier."
+            "description": "Resulting or target table identifier.",
+            "type": ["string", "null"]
           },
           "rowsProcessed": {
             "type": "integer",
@@ -9741,26 +9687,19 @@
             "description": "Bounded sample of the dropped records, for locating them in the source file."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Terminal failure reason, or null."
+            "description": "Terminal failure reason, or null.",
+            "type": ["string", "null"]
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 creation timestamp."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 last-update timestamp."
           },
           "completedAt": {
@@ -9768,7 +9707,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -9848,19 +9787,6 @@
         ],
         "title": "Create table import data",
         "description": "Created import session and upload instructions when the source needs transfer."
-      },
-      "V2CreateTableImportResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2CreateTableImportData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create table import response",
-        "description": "The import session and upload instructions when transfer is required."
       },
       "CreateTableImportRequest": {
         "type": "object",
@@ -9972,6 +9898,19 @@
         "title": "Create table import request",
         "description": "Workspace, CSV source, target table, optional mapping, and timezone."
       },
+      "V2TableImportResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2TableImport"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Table import response",
+        "description": "A durable table-import lifecycle resource."
+      },
       "V2TableImport": {
         "type": "object",
         "properties": {
@@ -10049,15 +9988,8 @@
             "description": "New or existing table import target."
           },
           "tableId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Resulting or target table identifier."
+            "description": "Resulting or target table identifier.",
+            "type": ["string", "null"]
           },
           "rowsProcessed": {
             "type": "integer",
@@ -10085,26 +10017,19 @@
             "description": "Bounded sample of the dropped records, for locating them in the source file."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Terminal failure reason, or null."
+            "description": "Terminal failure reason, or null.",
+            "type": ["string", "null"]
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 creation timestamp."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 last-update timestamp."
           },
           "completedAt": {
@@ -10112,7 +10037,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -10141,19 +10066,6 @@
         "title": "Table import",
         "description": "Durable CSV table-import lifecycle resource."
       },
-      "V2TableImportResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2TableImport"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Table import response",
-        "description": "A durable table-import lifecycle resource."
-      },
       "V2CancelTableImportResponse": {
         "type": "object",
         "properties": {
@@ -10166,6 +10078,19 @@
         "additionalProperties": false,
         "title": "Cancel table import response",
         "description": "The canceled table-import lifecycle resource."
+      },
+      "V2CreateTableImportPartUrlsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2PartUrlsData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create table import part URLs response",
+        "description": "Signed URLs and required headers for each requested upload part."
       },
       "V2UploadPartUrl": {
         "type": "object",
@@ -10194,7 +10119,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 expiration time for the signed URL."
           }
         },
@@ -10219,19 +10144,6 @@
         "additionalProperties": false,
         "title": "Upload part URLs",
         "description": "Signed transfer URLs for the requested multipart upload parts."
-      },
-      "V2CreateTableImportPartUrlsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2PartUrlsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create table import part URLs response",
-        "description": "Signed URLs and required headers for each requested upload part."
       },
       "CreateTableImportPartUrlsRequest": {
         "type": "object",
@@ -10271,6 +10183,19 @@
         "title": "Complete table import upload response",
         "description": "The import lifecycle resource after processing is queued."
       },
+      "V2CreateTableExportResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2TableExport"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create table export response",
+        "description": "The created durable table-export lifecycle resource."
+      },
       "V2TableExport": {
         "type": "object",
         "properties": {
@@ -10303,26 +10228,19 @@
             "description": "Rows exported so far."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Terminal failure reason, or null."
+            "description": "Terminal failure reason, or null.",
+            "type": ["string", "null"]
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 creation timestamp."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 last-update timestamp."
           },
           "completedAt": {
@@ -10330,7 +10248,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -10354,19 +10272,6 @@
         "additionalProperties": false,
         "title": "Table export",
         "description": "Durable asynchronous table-export lifecycle resource."
-      },
-      "V2CreateTableExportResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2TableExport"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create table export response",
-        "description": "The created durable table-export lifecycle resource."
       },
       "CreateTableExportRequest": {
         "type": "object",
@@ -10421,6 +10326,19 @@
         "title": "Cancel table export response",
         "description": "The canceled durable table-export lifecycle resource."
       },
+      "V2DownloadTableExportResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2TableExportDownloadData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Download table export response",
+        "description": "Short-lived signed URL, filename, and expiration timestamp."
+      },
       "V2TableExportDownloadData": {
         "type": "object",
         "properties": {
@@ -10436,7 +10354,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 URL expiration timestamp."
           }
         },
@@ -10444,32 +10362,6 @@
         "additionalProperties": false,
         "title": "Table export download data",
         "description": "Signed URL and filename for a completed table export."
-      },
-      "V2DownloadTableExportResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2TableExportDownloadData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Download table export response",
-        "description": "Short-lived signed URL, filename, and expiration timestamp."
-      },
-      "V2CancelTableRunsData": {
-        "type": "object",
-        "properties": {
-          "cancelled": {
-            "type": "number",
-            "description": "Number of cell runs canceled."
-          }
-        },
-        "required": ["cancelled"],
-        "additionalProperties": false,
-        "title": "Cancel table runs data",
-        "description": "Result of canceling in-flight table cell runs."
       },
       "V2CancelTableRunsResponse": {
         "type": "object",
@@ -10483,6 +10375,19 @@
         "additionalProperties": false,
         "title": "Cancel table runs response",
         "description": "Count of canceled table cell runs."
+      },
+      "V2CancelTableRunsData": {
+        "type": "object",
+        "properties": {
+          "cancelled": {
+            "type": "number",
+            "description": "Number of cell runs canceled."
+          }
+        },
+        "required": ["cancelled"],
+        "additionalProperties": false,
+        "title": "Cancel table runs data",
+        "description": "Result of canceling in-flight table cell runs."
       },
       "CancelTableRunsRequest": {
         "type": "object",
@@ -10521,6 +10426,26 @@
         "title": "Cancel table runs request",
         "description": "Workspace scope, row or all-table cancellation, and optional row predicate or exclusions."
       },
+      "V2TableFolderListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2Folder"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "Table folder list response",
+        "description": "A cursor envelope containing table folders."
+      },
       "V2Folder": {
         "type": "object",
         "properties": {
@@ -10556,33 +10481,6 @@
         "title": "Folder",
         "description": "A canonical workspace folder."
       },
-      "V2TableFolderListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2Folder"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
-          }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "Table folder list response",
-        "description": "A cursor envelope containing table folders."
-      },
       "V2CreateTableFolderResponse": {
         "type": "object",
         "properties": {
@@ -10595,12 +10493,6 @@
         "additionalProperties": false,
         "title": "Create table folder response",
         "description": "The created table folder."
-      },
-      "NonRootFolderPathInput": {
-        "title": "Non-root folder path input",
-        "description": "Non-root folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
-        "maxLength": 4096,
-        "type": "string"
       },
       "CreateTableFolderRequest": {
         "type": "object",
@@ -10620,6 +10512,12 @@
         "additionalProperties": false,
         "title": "Create table folder request",
         "description": "Workspace scope and canonical folder path to create."
+      },
+      "NonRootFolderPathInput": {
+        "title": "Non-root folder path input",
+        "description": "Non-root folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
+        "maxLength": 4096,
+        "type": "string"
       },
       "V2RelocateTableFolderResponse": {
         "type": "object",
@@ -10656,6 +10554,19 @@
         "additionalProperties": false,
         "title": "Relocate table folder request",
         "description": "Workspace scope, current canonical path, and destination path."
+      },
+      "V2DeleteTableFolderResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteTableFolderData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete table folder response",
+        "description": "Folder deletion acknowledgement and deleted resource counts."
       },
       "V2DeleteTableFolderData": {
         "type": "object",
@@ -10697,18 +10608,18 @@
         "title": "Delete table folder data",
         "description": "Folder deletion acknowledgement and deleted-resource counts."
       },
-      "V2DeleteTableFolderResponse": {
+      "V2RestoreTableFolderResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteTableFolderData"
+            "$ref": "#/components/schemas/V2TableFolderRestore"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Delete table folder response",
-        "description": "Folder deletion acknowledgement and deleted resource counts."
+        "title": "Restore table folder response",
+        "description": "The restored table folder and the counts of items it brought back."
       },
       "V2TableFolderRestore": {
         "type": "object",
@@ -10742,19 +10653,6 @@
         "additionalProperties": false,
         "title": "Table folder restore result",
         "description": "The restored folder and the counts of items it brought back."
-      },
-      "V2RestoreTableFolderResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2TableFolderRestore"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Restore table folder response",
-        "description": "The restored table folder and the counts of items it brought back."
       },
       "RestoreTableFolderRequest": {
         "type": "object",
@@ -10808,6 +10706,19 @@
           }
         ]
       },
+      "V2BulkUpdateTableRowsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2BulkUpdateRowsData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Bulk update table rows response",
+        "description": "Updated row count and identifiers."
+      },
       "V2BulkUpdateRowsData": {
         "type": "object",
         "properties": {
@@ -10829,19 +10740,6 @@
         "additionalProperties": false,
         "title": "Bulk update rows data",
         "description": "Rows affected by a heterogeneous bulk update."
-      },
-      "V2BulkUpdateTableRowsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2BulkUpdateRowsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Bulk update table rows response",
-        "description": "Updated row count and identifiers."
       },
       "BulkUpdateTableRowsRequest": {
         "type": "object",
@@ -10899,6 +10797,19 @@
           }
         ]
       },
+      "V2RowEnrichmentResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2RowGroupEnrichment"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Row enrichment response",
+        "description": "Run state, output cells, and provider cascade for one group on one row."
+      },
       "V2EnrichmentRunDetail": {
         "type": "object",
         "properties": {
@@ -10907,7 +10818,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -10920,7 +10831,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -10937,15 +10848,8 @@
             "description": "Sum of per-provider hosted-key cost in USD; zero when not recorded."
           },
           "matchedProvider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Provider that produced the match, or null when none did."
+            "description": "Provider that produced the match, or null when none did.",
+            "type": ["string", "null"]
           },
           "aborted": {
             "type": "boolean",
@@ -11000,15 +10904,8 @@
             "description": "Wall-clock milliseconds this provider took; zero if skipped."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Failure reason when `status` is `error`, else null."
+            "description": "Failure reason when `status` is `error`, else null.",
+            "type": ["string", "null"]
           }
         },
         "required": ["id", "label", "toolId", "status", "cost", "durationMs", "error"],
@@ -11055,18 +10952,18 @@
         "title": "Row group enrichment",
         "description": "Run state, output cells, and provider cascade for one group on one row."
       },
-      "V2RowEnrichmentResponse": {
+      "V2TableRunDispatchResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2RowGroupEnrichment"
+            "$ref": "#/components/schemas/V2TableRunDispatch"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Row enrichment response",
-        "description": "Run state, output cells, and provider cascade for one group on one row."
+        "title": "Table run dispatch response",
+        "description": "A single table run dispatch."
       },
       "V2TableRunDispatch": {
         "type": "object",
@@ -11165,7 +11062,7 @@
           "requestedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the dispatch was created."
           },
           "completedAt": {
@@ -11173,7 +11070,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -11186,7 +11083,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -11213,19 +11110,6 @@
         "title": "Table run dispatch",
         "description": "Lifecycle state of one table workflow-column run dispatch."
       },
-      "V2TableRunDispatchResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2TableRunDispatch"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Table run dispatch response",
-        "description": "A single table run dispatch."
-      },
       "V2CancelTableDispatchResponse": {
         "type": "object",
         "properties": {
@@ -11250,21 +11134,27 @@
             "description": "Items in the current page."
           },
           "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
           }
         },
         "required": ["data", "nextCursor"],
         "additionalProperties": false,
         "title": "Table run dispatch list response",
         "description": "The table's most recent run dispatches, settled ones included."
+      },
+      "V2MoveTablesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2MoveTablesData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Bulk move tables response",
+        "description": "Per-item outcome of a bulk table and folder move."
       },
       "V2MoveTablesData": {
         "type": "object",
@@ -11371,19 +11261,6 @@
         "title": "Bulk move tables data",
         "description": "Per-item outcome of a bulk table and folder move."
       },
-      "V2MoveTablesResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2MoveTablesData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Bulk move tables response",
-        "description": "Per-item outcome of a bulk table and folder move."
-      },
       "BulkMoveTablesRequest": {
         "type": "object",
         "properties": {
@@ -11420,6 +11297,44 @@
         "additionalProperties": false,
         "title": "Bulk move tables request",
         "description": "Workspace scope, the tables and folder paths to move, and the destination folder path."
+      },
+      "V2BulkDeleteTablesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2BulkDeleteTablesData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Bulk delete tables response",
+        "description": "Per-item outcome of a bulk table and folder delete.",
+        "examples": [
+          {
+            "data": {
+              "deleted": [
+                {
+                  "kind": "table",
+                  "id": "tbl_7c9e6679742540de944be07fc1f90ae7",
+                  "name": "Leads"
+                },
+                {
+                  "kind": "folder",
+                  "id": "/Sales/Archive",
+                  "name": "/Sales/Archive"
+                }
+              ],
+              "skipped": [],
+              "notFound": [],
+              "failed": [],
+              "deletedItems": {
+                "tables": 1,
+                "folders": 1
+              }
+            }
+          }
+        ]
       },
       "V2BulkDeleteTablesData": {
         "type": "object",
@@ -11545,44 +11460,6 @@
         "additionalProperties": false,
         "title": "Bulk delete tables data",
         "description": "Per-item outcome of a bulk table and folder delete."
-      },
-      "V2BulkDeleteTablesResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2BulkDeleteTablesData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Bulk delete tables response",
-        "description": "Per-item outcome of a bulk table and folder delete.",
-        "examples": [
-          {
-            "data": {
-              "deleted": [
-                {
-                  "kind": "table",
-                  "id": "tbl_7c9e6679742540de944be07fc1f90ae7",
-                  "name": "Leads"
-                },
-                {
-                  "kind": "folder",
-                  "id": "/Sales/Archive",
-                  "name": "/Sales/Archive"
-                }
-              ],
-              "skipped": [],
-              "notFound": [],
-              "failed": [],
-              "deletedItems": {
-                "tables": 1,
-                "folders": 1
-              }
-            }
-          }
-        ]
       },
       "BulkDeleteTablesRequest": {
         "type": "object",

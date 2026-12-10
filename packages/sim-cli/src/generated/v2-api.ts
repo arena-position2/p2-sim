@@ -166,14 +166,18 @@ export type AbortProjectFileUploadResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/versions/[version]/activate` */
-export type ActivateWorkflowVersionParams = {
+type ActivateWorkflowVersionParamsRef0 = {
   version: number
   workflowId: string
 }
 
+export type ActivateWorkflowVersionParams = ActivateWorkflowVersionParamsRef0
+
 export type ActivateWorkflowVersionQuery = Record<string, never>
 
-export type ActivateWorkflowVersionBody = Record<string, never>
+type ActivateWorkflowVersionBodyRef0 = Record<string, never>
+
+export type ActivateWorkflowVersionBody = ActivateWorkflowVersionBodyRef0
 
 type ActivateWorkflowVersionResponseRef0 = {
   deploymentVersionId: string
@@ -430,15 +434,27 @@ export type AddWorkspaceFilesToKnowledgeBaseResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/operations` */
-export type ApplyWorkflowOperationsParams = {
+type ApplyWorkflowOperationsParamsRef0 = {
   workflowId: string
 }
+
+export type ApplyWorkflowOperationsParams = ApplyWorkflowOperationsParamsRef0
 
 export type ApplyWorkflowOperationsQuery = {
   dryRun?: boolean
 }
 
-type ApplyWorkflowOperationsBodyRef0 =
+type ApplyWorkflowOperationsBodyRef0 = {
+  operations: Array<ApplyWorkflowOperationsBodyRef1>
+  atomic?: boolean
+  layout?: 'targeted' | 'none'
+  setBlockEnabled?: Array<{
+    block_id: string
+    enabled: boolean
+  }>
+}
+
+type ApplyWorkflowOperationsBodyRef1 =
   | {
       operation_type: 'add'
       block_id: string
@@ -446,7 +462,7 @@ type ApplyWorkflowOperationsBodyRef0 =
         type: string
         name: string
         inputs?: {
-          tools?: ApplyWorkflowOperationsBodyRef1
+          tools?: ApplyWorkflowOperationsBodyRef2
           [key: string]: unknown
         } & Record<string, unknown>
         [key: string]: unknown
@@ -457,7 +473,7 @@ type ApplyWorkflowOperationsBodyRef0 =
       block_id: string
       params: {
         inputs?: {
-          tools?: ApplyWorkflowOperationsBodyRef1
+          tools?: ApplyWorkflowOperationsBodyRef2
           [key: string]: unknown
         } & Record<string, unknown>
         [key: string]: unknown
@@ -475,7 +491,7 @@ type ApplyWorkflowOperationsBodyRef0 =
         type: string
         name: string
         inputs?: {
-          tools?: ApplyWorkflowOperationsBodyRef1
+          tools?: ApplyWorkflowOperationsBodyRef2
           [key: string]: unknown
         } & Record<string, unknown>
         [key: string]: unknown
@@ -490,15 +506,15 @@ type ApplyWorkflowOperationsBodyRef0 =
       }
     }
 
-type ApplyWorkflowOperationsBodyRef1 = Array<ApplyWorkflowOperationsBodyRef2>
+type ApplyWorkflowOperationsBodyRef2 = Array<ApplyWorkflowOperationsBodyRef3>
 
-type ApplyWorkflowOperationsBodyRef2 =
-  | ApplyWorkflowOperationsBodyRef3
+type ApplyWorkflowOperationsBodyRef3 =
   | ApplyWorkflowOperationsBodyRef4
   | ApplyWorkflowOperationsBodyRef5
   | ApplyWorkflowOperationsBodyRef6
+  | ApplyWorkflowOperationsBodyRef7
 
-type ApplyWorkflowOperationsBodyRef3 = {
+type ApplyWorkflowOperationsBodyRef4 = {
   type: string
   operation?: string
   usageControl?: 'auto' | 'force' | 'none'
@@ -507,7 +523,7 @@ type ApplyWorkflowOperationsBodyRef3 = {
   [key: string]: unknown
 }
 
-type ApplyWorkflowOperationsBodyRef4 =
+type ApplyWorkflowOperationsBodyRef5 =
   | {
       type: 'custom-tool'
       customToolId: string
@@ -533,7 +549,7 @@ type ApplyWorkflowOperationsBodyRef4 =
       [key: string]: unknown
     }
 
-type ApplyWorkflowOperationsBodyRef5 = {
+type ApplyWorkflowOperationsBodyRef6 = {
   type: 'mcp'
   params: {
     serverId: string
@@ -545,7 +561,7 @@ type ApplyWorkflowOperationsBodyRef5 = {
   [key: string]: unknown
 }
 
-type ApplyWorkflowOperationsBodyRef6 = {
+type ApplyWorkflowOperationsBodyRef7 = {
   type: 'mcp-server-advanced'
   operationPolicy?:
     | {
@@ -567,15 +583,7 @@ type ApplyWorkflowOperationsBodyRef6 = {
   [key: string]: unknown
 }
 
-export type ApplyWorkflowOperationsBody = {
-  operations: Array<ApplyWorkflowOperationsBodyRef0>
-  atomic?: boolean
-  layout?: 'targeted' | 'none'
-  setBlockEnabled?: Array<{
-    block_id: string
-    enabled: boolean
-  }>
-}
+export type ApplyWorkflowOperationsBody = ApplyWorkflowOperationsBodyRef0
 
 type ApplyWorkflowOperationsResponseRef0 = {
   type:
@@ -715,9 +723,11 @@ export type ApplyWorkflowOperationsResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/source` */
-export type ApplyWorkflowSourceParams = {
+type ApplyWorkflowSourceParamsRef0 = {
   workflowId: string
 }
+
+export type ApplyWorkflowSourceParams = ApplyWorkflowSourceParamsRef0
 
 export type ApplyWorkflowSourceQuery = {
   dryRun?: boolean
@@ -1045,13 +1055,15 @@ export type ApplyWorkflowSourceResponse = {
 }
 
 /** `PATCH /api/v2/workflows/[workflowId]/variables` */
-export type ApplyWorkflowVariablesParams = {
+type ApplyWorkflowVariablesParamsRef0 = {
   workflowId: string
 }
 
+export type ApplyWorkflowVariablesParams = ApplyWorkflowVariablesParamsRef0
+
 export type ApplyWorkflowVariablesQuery = Record<string, never>
 
-export type ApplyWorkflowVariablesBody = {
+type ApplyWorkflowVariablesBodyRef0 = {
   operations: Array<
     | {
         operation: 'add'
@@ -1071,6 +1083,8 @@ export type ApplyWorkflowVariablesBody = {
       }
   >
 }
+
+export type ApplyWorkflowVariablesBody = ApplyWorkflowVariablesBodyRef0
 
 type ApplyWorkflowVariablesResponseRef0 = {
   id: string
@@ -2423,10 +2437,12 @@ export type CancelTableRunsResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/runs/[runId]/cancel` */
-export type CancelWorkflowRunParams = {
+type CancelWorkflowRunParamsRef0 = {
   workflowId: string
   runId: string
 }
+
+export type CancelWorkflowRunParams = CancelWorkflowRunParamsRef0
 
 export type CancelWorkflowRunQuery = Record<string, never>
 
@@ -2584,14 +2600,18 @@ export type ChatResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/versions/compare` */
-export type CompareWorkflowVersionsParams = {
+type CompareWorkflowVersionsParamsRef0 = {
   workflowId: string
 }
 
-export type CompareWorkflowVersionsQuery = {
+export type CompareWorkflowVersionsParams = CompareWorkflowVersionsParamsRef0
+
+type CompareWorkflowVersionsQueryRef0 = {
   base: number
   target: number
 }
+
+export type CompareWorkflowVersionsQuery = CompareWorkflowVersionsQueryRef0
 
 type CompareWorkflowVersionsResponseRef0 = {
   workflowId: string
@@ -5168,14 +5188,16 @@ export type CreateTableViewResponse = {
 /** `POST /api/v2/workflows` */
 export type CreateWorkflowQuery = Record<string, never>
 
-type CreateWorkflowBodyRef0 = string
-
-export type CreateWorkflowBody = {
+type CreateWorkflowBodyRef0 = {
   workspaceId: string
   name: string
   description?: string | null
-  folderPath?: CreateWorkflowBodyRef0
+  folderPath?: CreateWorkflowBodyRef1
 }
+
+type CreateWorkflowBodyRef1 = string
+
+export type CreateWorkflowBody = CreateWorkflowBodyRef0
 
 type CreateWorkflowResponseRef0 = {
   id: string
@@ -5523,13 +5545,15 @@ export type CreateWorkflowFromSourceResponse = {
 /** `POST /api/v2/workflow-mcp-servers` */
 export type CreateWorkflowMcpServerQuery = Record<string, never>
 
-export type CreateWorkflowMcpServerBody = {
+type CreateWorkflowMcpServerBodyRef0 = {
   workspaceId: string
   name: string
   description?: string
   isPublic?: boolean
   workflowIds?: Array<string>
 }
+
+export type CreateWorkflowMcpServerBody = CreateWorkflowMcpServerBodyRef0
 
 type CreateWorkflowMcpServerResponseRef0 = {
   id: string
@@ -6395,9 +6419,11 @@ export type DeleteTableViewResponse = {
 }
 
 /** `DELETE /api/v2/workflows/[workflowId]` */
-export type DeleteWorkflowParams = {
+type DeleteWorkflowParamsRef0 = {
   workflowId: string
 }
+
+export type DeleteWorkflowParams = DeleteWorkflowParamsRef0
 
 export type DeleteWorkflowQuery = Record<string, never>
 
@@ -6412,9 +6438,11 @@ export type DeleteWorkflowResponse = {
 }
 
 /** `DELETE /api/v2/workflows/[workflowId]/deployments/chat` */
-export type DeleteWorkflowChatDeploymentParams = {
+type DeleteWorkflowChatDeploymentParamsRef0 = {
   workflowId: string
 }
+
+export type DeleteWorkflowChatDeploymentParams = DeleteWorkflowChatDeploymentParamsRef0
 
 export type DeleteWorkflowChatDeploymentQuery = Record<string, never>
 
@@ -6497,9 +6525,11 @@ export type DeleteWorkflowGroupResponse = {
 }
 
 /** `DELETE /api/v2/workflow-mcp-servers/[serverId]` */
-export type DeleteWorkflowMcpServerParams = {
+type DeleteWorkflowMcpServerParamsRef0 = {
   serverId: string
 }
+
+export type DeleteWorkflowMcpServerParams = DeleteWorkflowMcpServerParamsRef0
 
 export type DeleteWorkflowMcpServerQuery = Record<string, never>
 
@@ -6513,17 +6543,21 @@ export type DeleteWorkflowMcpServerResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/deploy` */
-export type DeployWorkflowParams = {
+type DeployWorkflowParamsRef0 = {
   workflowId: string
 }
 
+export type DeployWorkflowParams = DeployWorkflowParamsRef0
+
 export type DeployWorkflowQuery = Record<string, never>
 
-export type DeployWorkflowBody = {
+type DeployWorkflowBodyRef0 = {
   name?: string
   description?: string | null
   expectedDraftFingerprint?: string
 }
+
+export type DeployWorkflowBody = DeployWorkflowBodyRef0
 
 type DeployWorkflowResponseRef0 = {
   deploymentVersionId: string
@@ -6654,13 +6688,15 @@ export type DeployWorkflowResponse = {
 }
 
 /** `POST /api/v2/workflow-mcp-servers/[serverId]/tools` */
-export type DeployWorkflowMcpToolParams = {
+type DeployWorkflowMcpToolParamsRef0 = {
   serverId: string
 }
 
+export type DeployWorkflowMcpToolParams = DeployWorkflowMcpToolParamsRef0
+
 export type DeployWorkflowMcpToolQuery = Record<string, never>
 
-export type DeployWorkflowMcpToolBody = {
+type DeployWorkflowMcpToolBodyRef0 = {
   workflowId: string
   toolName?: string
   toolDescription?: string
@@ -6669,6 +6705,8 @@ export type DeployWorkflowMcpToolBody = {
     description: string
   }>
 }
+
+export type DeployWorkflowMcpToolBody = DeployWorkflowMcpToolBodyRef0
 
 type DeployWorkflowMcpToolResponseRef0 = {
   id: string
@@ -6957,11 +6995,13 @@ export type DownloadProjectFileItemsQuery = {
 export type DownloadProjectFileItemsResponse = never
 
 /** `GET /api/v2/workflows/[workflowId]/runs/[runId]/files/[fileId]` */
-export type DownloadRunFileParams = {
+type DownloadRunFileParamsRef0 = {
   workflowId: string
   runId: string
   fileId: string
 }
+
+export type DownloadRunFileParams = DownloadRunFileParamsRef0
 
 export type DownloadRunFileQuery = Record<string, never>
 
@@ -6969,18 +7009,22 @@ export type DownloadRunFileQuery = Record<string, never>
 export type DownloadRunFileResponse = never
 
 /** `POST /api/v2/workflows/[workflowId]/duplicate` */
-export type DuplicateWorkflowParams = {
+type DuplicateWorkflowParamsRef0 = {
   workflowId: string
 }
 
+export type DuplicateWorkflowParams = DuplicateWorkflowParamsRef0
+
 export type DuplicateWorkflowQuery = Record<string, never>
 
-type DuplicateWorkflowBodyRef0 = string
-
-export type DuplicateWorkflowBody = {
+type DuplicateWorkflowBodyRef0 = {
   name?: string
-  folderPath?: DuplicateWorkflowBodyRef0
+  folderPath?: DuplicateWorkflowBodyRef1
 }
+
+type DuplicateWorkflowBodyRef1 = string
+
+export type DuplicateWorkflowBody = DuplicateWorkflowBodyRef0
 
 type DuplicateWorkflowResponseRef0 = {
   id: string
@@ -7091,13 +7135,15 @@ export type ExecuteToolResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/execute` */
-export type ExecuteWorkflowParams = {
+type ExecuteWorkflowParamsRef0 = {
   workflowId: string
 }
 
+export type ExecuteWorkflowParams = ExecuteWorkflowParamsRef0
+
 export type ExecuteWorkflowQuery = Record<string, never>
 
-export type ExecuteWorkflowBody = {
+type ExecuteWorkflowBodyRef0 = {
   input?: Record<string, unknown>
   run?:
     | {
@@ -7130,13 +7176,25 @@ export type ExecuteWorkflowBody = {
   base64MaxBytes?: number
 }
 
-export type ExecuteWorkflowHeaders = {
+export type ExecuteWorkflowBody = ExecuteWorkflowBodyRef0
+
+type ExecuteWorkflowHeadersRef0 = {
   'x-run-id'?: string
   'x-sim-via'?: string
   'x-sim-email': string
 }
 
-type ExecuteWorkflowResponseRef0 = {
+export type ExecuteWorkflowHeaders = ExecuteWorkflowHeadersRef0
+
+type ExecuteWorkflowResponseRef0 =
+  | {
+      data: ExecuteWorkflowResponseRef2
+    }
+  | {
+      data: ExecuteWorkflowResponseRef3
+    }
+
+type ExecuteWorkflowResponseRef1 = {
   message: string
   code:
     | 'TIMEOUT'
@@ -7151,32 +7209,26 @@ type ExecuteWorkflowResponseRef0 = {
   blockType?: string
 }
 
-type ExecuteWorkflowResponseRef1 = {
+type ExecuteWorkflowResponseRef2 = {
   runId: string
   workflowId: string
   status: 'completed' | 'failed' | 'paused' | 'cancelled'
   output: unknown
   blockOutputs: Record<string, unknown> | null
-  error: ExecuteWorkflowResponseRef0 | null
+  error: ExecuteWorkflowResponseRef1 | null
   startedAt?: string
   endedAt?: string
   durationMs?: number
   executionTimeoutSeconds: number | null
 }
 
-type ExecuteWorkflowResponseRef2 = {
+type ExecuteWorkflowResponseRef3 = {
   runId: string
   statusUrl: string
   executionTimeoutSeconds: number | null
 }
 
-export type ExecuteWorkflowResponse =
-  | {
-      data: ExecuteWorkflowResponseRef1
-    }
-  | {
-      data: ExecuteWorkflowResponseRef2
-    }
+export type ExecuteWorkflowResponse = ExecuteWorkflowResponseRef0
 
 /** `GET /api/v2/knowledge/[knowledgeBaseId]/export` */
 export type ExportKnowledgeBaseParams = {
@@ -7207,14 +7259,18 @@ export type ExportProjectFileSnapshotBody = {
 export type ExportProjectFileSnapshotResponse = never
 
 /** `GET /api/v2/workflows/[workflowId]/export` */
-export type ExportWorkflowParams = {
+type ExportWorkflowParamsRef0 = {
   workflowId: string
 }
 
-export type ExportWorkflowQuery = {
+export type ExportWorkflowParams = ExportWorkflowParamsRef0
+
+type ExportWorkflowQueryRef0 = {
   includeReferences?: boolean
   includeWorkspaceBindings?: boolean
 }
+
+export type ExportWorkflowQuery = ExportWorkflowQueryRef0
 
 type ExportWorkflowResponseRef0 = {
   version: '1.0'
@@ -8018,9 +8074,11 @@ export type GetLogParams = {
   runId: string
 }
 
-export type GetLogQuery = {
+type GetLogQueryRef0 = {
   includeWorkflowState?: boolean
 }
+
+export type GetLogQuery = GetLogQueryRef0
 
 type GetLogResponseRef0 = {
   id: string
@@ -10050,9 +10108,11 @@ export type GetToolResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]` */
-export type GetWorkflowParams = {
+type GetWorkflowParamsRef0 = {
   workflowId: string
 }
+
+export type GetWorkflowParams = GetWorkflowParamsRef0
 
 export type GetWorkflowQuery = Record<string, never>
 
@@ -10092,9 +10152,11 @@ export type GetWorkflowResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/deployments/chat` */
-export type GetWorkflowChatDeploymentParams = {
+type GetWorkflowChatDeploymentParamsRef0 = {
   workflowId: string
 }
+
+export type GetWorkflowChatDeploymentParams = GetWorkflowChatDeploymentParamsRef0
 
 export type GetWorkflowChatDeploymentQuery = Record<string, never>
 
@@ -10135,9 +10197,11 @@ export type GetWorkflowChatDeploymentResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/deployment` */
-export type GetWorkflowDeploymentParams = {
+type GetWorkflowDeploymentParamsRef0 = {
   workflowId: string
 }
+
+export type GetWorkflowDeploymentParams = GetWorkflowDeploymentParamsRef0
 
 export type GetWorkflowDeploymentQuery = Record<string, never>
 
@@ -10195,9 +10259,11 @@ export type GetWorkflowDeploymentResponse = {
 }
 
 /** `GET /api/v2/workflow-mcp-servers/[serverId]` */
-export type GetWorkflowMcpServerParams = {
+type GetWorkflowMcpServerParamsRef0 = {
   serverId: string
 }
+
+export type GetWorkflowMcpServerParams = GetWorkflowMcpServerParamsRef0
 
 export type GetWorkflowMcpServerQuery = Record<string, never>
 
@@ -10216,9 +10282,11 @@ export type GetWorkflowMcpServerResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/outline` */
-export type GetWorkflowOutlineParams = {
+type GetWorkflowOutlineParamsRef0 = {
   workflowId: string
 }
+
+export type GetWorkflowOutlineParams = GetWorkflowOutlineParamsRef0
 
 export type GetWorkflowOutlineQuery = Record<string, never>
 
@@ -10248,17 +10316,21 @@ export type GetWorkflowOutlineResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/runs/[runId]` */
-export type GetWorkflowRunParams = {
+type GetWorkflowRunParamsRef0 = {
   workflowId: string
   runId: string
 }
 
-export type GetWorkflowRunQuery = {
+export type GetWorkflowRunParams = GetWorkflowRunParamsRef0
+
+type GetWorkflowRunQueryRef0 = {
   includeOutput?: boolean
   selectedOutputs?: string
   includeFileBase64?: boolean
   base64MaxBytes?: number
 }
+
+export type GetWorkflowRunQuery = GetWorkflowRunQueryRef0
 
 type GetWorkflowRunResponseRef0 = {
   contextId: string
@@ -10358,9 +10430,11 @@ export type GetWorkflowRunResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/source` */
-export type GetWorkflowSourceParams = {
+type GetWorkflowSourceParamsRef0 = {
   workflowId: string
 }
+
+export type GetWorkflowSourceParams = GetWorkflowSourceParamsRef0
 
 export type GetWorkflowSourceQuery = {
   functionCode?: 'inline' | 'files'
@@ -10587,9 +10661,11 @@ export type GetWorkflowSourceResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/state` */
-export type GetWorkflowStateParams = {
+type GetWorkflowStateParamsRef0 = {
   workflowId: string
 }
+
+export type GetWorkflowStateParams = GetWorkflowStateParamsRef0
 
 export type GetWorkflowStateQuery = Record<string, never>
 
@@ -10691,10 +10767,12 @@ export type GetWorkflowStateResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/versions/[version]` */
-export type GetWorkflowVersionParams = {
+type GetWorkflowVersionParamsRef0 = {
   version: number
   workflowId: string
 }
+
+export type GetWorkflowVersionParams = GetWorkflowVersionParamsRef0
 
 export type GetWorkflowVersionQuery = Record<string, never>
 
@@ -11560,7 +11638,7 @@ export type ListBlocksResponse = {
 }
 
 /** `GET /api/v2/chat-deployments` */
-export type ListChatDeploymentsQuery = {
+type ListChatDeploymentsQueryRef0 = {
   workspaceId: string
   workflowId?: string
   isActive?: boolean
@@ -11569,6 +11647,8 @@ export type ListChatDeploymentsQuery = {
   limit?: number
   cursor?: string
 }
+
+export type ListChatDeploymentsQuery = ListChatDeploymentsQueryRef0
 
 type ListChatDeploymentsResponseRef0 = {
   id: string
@@ -12951,7 +13031,7 @@ export type ListOrganizationWorkspacesResponse = {
 }
 
 /** `GET /api/v2/workflows/runs/paused` */
-export type ListPausedRunsQuery = {
+type ListPausedRunsQueryRef0 = {
   workspaceId: string
   includeOutput?: boolean
   limit?: number
@@ -12959,6 +13039,8 @@ export type ListPausedRunsQuery = {
   sortBy?: 'pausedAt'
   sortOrder?: 'asc' | 'desc'
 }
+
+export type ListPausedRunsQuery = ListPausedRunsQueryRef0
 
 type ListPausedRunsResponseRef0 = {
   runId: string
@@ -13876,13 +13958,15 @@ export type ListWorkflowGroupsResponse = {
 }
 
 /** `GET /api/v2/workflow-mcp-servers` */
-export type ListWorkflowMcpServersQuery = {
+type ListWorkflowMcpServersQueryRef0 = {
   workspaceId: string
   sortBy?: 'name' | 'createdAt' | 'updatedAt'
   sortOrder?: 'asc' | 'desc'
   limit?: number
   cursor?: string
 }
+
+export type ListWorkflowMcpServersQuery = ListWorkflowMcpServersQueryRef0
 
 type ListWorkflowMcpServersResponseRef0 = {
   id: string
@@ -13903,9 +13987,11 @@ export type ListWorkflowMcpServersResponse = {
 }
 
 /** `GET /api/v2/workflow-mcp-servers/[serverId]/tools` */
-export type ListWorkflowMcpToolsParams = {
+type ListWorkflowMcpToolsParamsRef0 = {
   serverId: string
 }
+
+export type ListWorkflowMcpToolsParams = ListWorkflowMcpToolsParamsRef0
 
 export type ListWorkflowMcpToolsQuery = Record<string, never>
 
@@ -13929,11 +14015,13 @@ export type ListWorkflowMcpToolsResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/runs` */
-export type ListWorkflowRunsParams = {
+type ListWorkflowRunsParamsRef0 = {
   workflowId: string
 }
 
-export type ListWorkflowRunsQuery = {
+export type ListWorkflowRunsParams = ListWorkflowRunsParamsRef0
+
+type ListWorkflowRunsQueryRef0 = {
   status?: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'paused'
   trigger?: string
   startDate?: string
@@ -13942,6 +14030,8 @@ export type ListWorkflowRunsQuery = {
   cursor?: string
   order?: 'asc' | 'desc'
 }
+
+export type ListWorkflowRunsQuery = ListWorkflowRunsQueryRef0
 
 type ListWorkflowRunsResponseRef0 = {
   runId: string
@@ -13962,12 +14052,10 @@ export type ListWorkflowRunsResponse = {
 }
 
 /** `GET /api/v2/workflows` */
-type ListWorkflowsQueryRef0 = string
-
-export type ListWorkflowsQuery = {
+type ListWorkflowsQueryRef0 = {
   workspaceId: string
   scope?: 'active' | 'archived'
-  folderPath?: ListWorkflowsQueryRef0
+  folderPath?: ListWorkflowsQueryRef1
   deployedOnly?: boolean
   limit?: number
   cursor?: string
@@ -13975,6 +14063,10 @@ export type ListWorkflowsQuery = {
   sortBy?: 'position' | 'name' | 'createdAt' | 'updatedAt' | 'runCount'
   sortOrder?: 'asc' | 'desc'
 }
+
+type ListWorkflowsQueryRef1 = string
+
+export type ListWorkflowsQuery = ListWorkflowsQueryRef0
 
 type ListWorkflowsResponseRef0 = {
   id: string
@@ -13997,9 +14089,11 @@ export type ListWorkflowsResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/triggers` */
-export type ListWorkflowTriggersParams = {
+type ListWorkflowTriggersParamsRef0 = {
   workflowId: string
 }
+
+export type ListWorkflowTriggersParams = ListWorkflowTriggersParamsRef0
 
 export type ListWorkflowTriggersQuery = Record<string, never>
 
@@ -14024,14 +14118,18 @@ export type ListWorkflowTriggersResponse = {
 }
 
 /** `GET /api/v2/workflows/[workflowId]/versions` */
-export type ListWorkflowVersionsParams = {
+type ListWorkflowVersionsParamsRef0 = {
   workflowId: string
 }
 
-export type ListWorkflowVersionsQuery = {
+export type ListWorkflowVersionsParams = ListWorkflowVersionsParamsRef0
+
+type ListWorkflowVersionsQueryRef0 = {
   limit?: number
   cursor?: string
 }
+
+export type ListWorkflowVersionsQuery = ListWorkflowVersionsQueryRef0
 
 type ListWorkflowVersionsResponseRef0 = {
   id: string
@@ -14212,13 +14310,15 @@ export type ListWorkspacesResponse = {
 }
 
 /** `GET /api/v2/schedules` */
-export type ListWorkspaceSchedulesQuery = {
+type ListWorkspaceSchedulesQueryRef0 = {
   workspaceId: string
   limit?: number
   cursor?: string
   sortBy?: 'createdAt'
   sortOrder?: 'asc' | 'desc'
 }
+
+export type ListWorkspaceSchedulesQuery = ListWorkspaceSchedulesQueryRef0
 
 type ListWorkspaceSchedulesResponseRef0 = {
   blockId: string
@@ -14326,13 +14426,15 @@ export type MoveTablesResponse = {
 /** `POST /api/v2/workflows/move` */
 export type MoveWorkflowsQuery = Record<string, never>
 
-type MoveWorkflowsBodyRef0 = string
-
-export type MoveWorkflowsBody = {
+type MoveWorkflowsBodyRef0 = {
   workspaceId: string
   workflowIds: Array<string>
-  folderPath: MoveWorkflowsBodyRef0
+  folderPath: MoveWorkflowsBodyRef1
 }
+
+type MoveWorkflowsBodyRef1 = string
+
+export type MoveWorkflowsBody = MoveWorkflowsBodyRef0
 
 type MoveWorkflowsResponseRef0 = {
   moved: Array<string>
@@ -14345,9 +14447,11 @@ export type MoveWorkflowsResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/source/plan` */
-export type PlanWorkflowSourceParams = {
+type PlanWorkflowSourceParamsRef0 = {
   workflowId: string
 }
+
+export type PlanWorkflowSourceParams = PlanWorkflowSourceParamsRef0
 
 export type PlanWorkflowSourceQuery = {
   allowDelete?: boolean
@@ -15725,12 +15829,10 @@ export type PreviewOrganizationAccessRequestResponse = {
 /** `POST /api/v2/workflows/import/preview` */
 export type PreviewWorkflowImportQuery = Record<string, never>
 
-type PreviewWorkflowImportBodyRef0 = string
-
-export type PreviewWorkflowImportBody = {
+type PreviewWorkflowImportBodyRef0 = {
   workspaceId: string
   workflow: string | Record<string, unknown>
-  folderPath?: PreviewWorkflowImportBodyRef0
+  folderPath?: PreviewWorkflowImportBodyRef1
   name?: string
   description?: string
   mappings?: Array<{
@@ -15779,6 +15881,10 @@ export type PreviewWorkflowImportBody = {
     value: string
   }>
 }
+
+type PreviewWorkflowImportBodyRef1 = string
+
+export type PreviewWorkflowImportBody = PreviewWorkflowImportBodyRef0
 
 type PreviewWorkflowImportResponseRef0 = {
   previewFingerprint: string
@@ -17063,36 +17169,40 @@ export type ReplaceSearchSourcePermissionsResponse = {
 }
 
 /** `PUT /api/v2/workflows/[workflowId]/deployments/chat` */
-export type ReplaceWorkflowChatDeploymentParams = {
+type ReplaceWorkflowChatDeploymentParamsRef0 = {
   workflowId: string
 }
+
+export type ReplaceWorkflowChatDeploymentParams = ReplaceWorkflowChatDeploymentParamsRef0
 
 export type ReplaceWorkflowChatDeploymentQuery = Record<string, never>
 
 type ReplaceWorkflowChatDeploymentBodyRef0 = {
+  identifier: string
+  title: string
+  description?: string
+  customizations?: ReplaceWorkflowChatDeploymentBodyRef1
+  authType?: 'public' | 'password' | 'email' | 'sso'
+  password?: string
+  allowedEmails?: Array<string>
+  outputConfigs?: Array<ReplaceWorkflowChatDeploymentBodyRef2>
+  includeThinking?: boolean
+  includeToolCalls?: boolean
+}
+
+type ReplaceWorkflowChatDeploymentBodyRef1 = {
   primaryColor?: string
   welcomeMessage?: string
   imageUrl?: string
 }
 
-type ReplaceWorkflowChatDeploymentBodyRef1 = {
+type ReplaceWorkflowChatDeploymentBodyRef2 = {
   workflowId?: string
   blockId: string
   path: string
 }
 
-export type ReplaceWorkflowChatDeploymentBody = {
-  identifier: string
-  title: string
-  description?: string
-  customizations?: ReplaceWorkflowChatDeploymentBodyRef0
-  authType?: 'public' | 'password' | 'email' | 'sso'
-  password?: string
-  allowedEmails?: Array<string>
-  outputConfigs?: Array<ReplaceWorkflowChatDeploymentBodyRef1>
-  includeThinking?: boolean
-  includeToolCalls?: boolean
-}
+export type ReplaceWorkflowChatDeploymentBody = ReplaceWorkflowChatDeploymentBodyRef0
 
 type ReplaceWorkflowChatDeploymentResponseRef0 = {
   primaryColor?: string
@@ -17131,15 +17241,25 @@ export type ReplaceWorkflowChatDeploymentResponse = {
 }
 
 /** `PUT /api/v2/workflows/[workflowId]/state` */
-export type ReplaceWorkflowStateParams = {
+type ReplaceWorkflowStateParamsRef0 = {
   workflowId: string
 }
+
+export type ReplaceWorkflowStateParams = ReplaceWorkflowStateParamsRef0
 
 export type ReplaceWorkflowStateQuery = {
   dryRun?: boolean
 }
 
 type ReplaceWorkflowStateBodyRef0 = {
+  blocks: Record<string, ReplaceWorkflowStateBodyRef1>
+  edges: Array<ReplaceWorkflowStateBodyRef2>
+  loops?: Record<string, ReplaceWorkflowStateBodyRef3>
+  parallels?: Record<string, ReplaceWorkflowStateBodyRef4>
+  variables?: Record<string, ReplaceWorkflowStateBodyRef5>
+}
+
+type ReplaceWorkflowStateBodyRef1 = {
   id: string
   type: string
   name: string
@@ -17185,7 +17305,7 @@ type ReplaceWorkflowStateBodyRef0 = {
   locked?: boolean
 }
 
-type ReplaceWorkflowStateBodyRef1 = {
+type ReplaceWorkflowStateBodyRef2 = {
   id: string
   source: string
   target: string
@@ -17194,7 +17314,7 @@ type ReplaceWorkflowStateBodyRef1 = {
   type?: string
 }
 
-type ReplaceWorkflowStateBodyRef2 = {
+type ReplaceWorkflowStateBodyRef3 = {
   id: string
   nodes: Array<string>
   iterations: number
@@ -17206,7 +17326,7 @@ type ReplaceWorkflowStateBodyRef2 = {
   locked?: boolean
 }
 
-type ReplaceWorkflowStateBodyRef3 = {
+type ReplaceWorkflowStateBodyRef4 = {
   id: string
   nodes: Array<string>
   distribution?: Array<unknown> | Record<string, unknown> | string
@@ -17217,20 +17337,14 @@ type ReplaceWorkflowStateBodyRef3 = {
   locked?: boolean
 }
 
-type ReplaceWorkflowStateBodyRef4 = {
+type ReplaceWorkflowStateBodyRef5 = {
   id: string
   name: string
   type: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'plain'
   value: unknown
 }
 
-export type ReplaceWorkflowStateBody = {
-  blocks: Record<string, ReplaceWorkflowStateBodyRef0>
-  edges: Array<ReplaceWorkflowStateBodyRef1>
-  loops?: Record<string, ReplaceWorkflowStateBodyRef2>
-  parallels?: Record<string, ReplaceWorkflowStateBodyRef3>
-  variables?: Record<string, ReplaceWorkflowStateBodyRef4>
-}
+export type ReplaceWorkflowStateBody = ReplaceWorkflowStateBodyRef0
 
 type ReplaceWorkflowStateResponseRef0 = {
   sources: Array<{
@@ -17728,9 +17842,11 @@ export type RestoreTableFolderResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/restore` */
-export type RestoreWorkflowParams = {
+type RestoreWorkflowParamsRef0 = {
   workflowId: string
 }
+
+export type RestoreWorkflowParams = RestoreWorkflowParamsRef0
 
 export type RestoreWorkflowQuery = Record<string, never>
 
@@ -17754,19 +17870,31 @@ export type RestoreWorkflowResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/runs/[runId]/resume` */
-export type ResumeWorkflowParams = {
+type ResumeWorkflowParamsRef0 = {
   workflowId: string
   runId: string
 }
 
+export type ResumeWorkflowParams = ResumeWorkflowParamsRef0
+
 export type ResumeWorkflowQuery = Record<string, never>
 
-export type ResumeWorkflowBody = {
+type ResumeWorkflowBodyRef0 = {
   contextId: string
   input?: unknown
 }
 
-type ResumeWorkflowResponseRef0 = {
+export type ResumeWorkflowBody = ResumeWorkflowBodyRef0
+
+type ResumeWorkflowResponseRef0 =
+  | {
+      data: ResumeWorkflowResponseRef2
+    }
+  | {
+      data: ResumeWorkflowResponseRef3
+    }
+
+type ResumeWorkflowResponseRef1 = {
   message: string
   code:
     | 'TIMEOUT'
@@ -17781,31 +17909,25 @@ type ResumeWorkflowResponseRef0 = {
   blockType?: string
 }
 
-type ResumeWorkflowResponseRef1 = {
+type ResumeWorkflowResponseRef2 = {
   runId: string
   workflowId: string
   status: 'completed' | 'failed' | 'paused' | 'cancelled'
   output: unknown
   blockOutputs: Record<string, unknown> | null
-  error: ResumeWorkflowResponseRef0 | null
+  error: ResumeWorkflowResponseRef1 | null
   startedAt?: string
   endedAt?: string
   durationMs?: number
 }
 
-type ResumeWorkflowResponseRef2 = {
+type ResumeWorkflowResponseRef3 = {
   runId: string
   statusUrl: string
   queuePosition?: number
 }
 
-export type ResumeWorkflowResponse =
-  | {
-      data: ResumeWorkflowResponseRef1
-    }
-  | {
-      data: ResumeWorkflowResponseRef2
-    }
+export type ResumeWorkflowResponse = ResumeWorkflowResponseRef0
 
 /** `POST /api/v2/files/[fileId]/versions/[version]/revert` */
 export type RevertFileVersionParams = {
@@ -17924,14 +18046,18 @@ export type RevertProjectFileVersionResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/versions/[version]/revert` */
-export type RevertWorkflowVersionParams = {
+type RevertWorkflowVersionParamsRef0 = {
   version: number | 'active'
   workflowId: string
 }
 
+export type RevertWorkflowVersionParams = RevertWorkflowVersionParamsRef0
+
 export type RevertWorkflowVersionQuery = Record<string, never>
 
-export type RevertWorkflowVersionBody = Record<string, never>
+type RevertWorkflowVersionBodyRef0 = Record<string, never>
+
+export type RevertWorkflowVersionBody = RevertWorkflowVersionBodyRef0
 
 type RevertWorkflowVersionResponseRef0 = {
   id: string
@@ -17980,15 +18106,19 @@ export type RevokeSkillEditorResponse = {
 }
 
 /** `POST /api/v2/workflows/[workflowId]/rollback` */
-export type RollbackWorkflowParams = {
+type RollbackWorkflowParamsRef0 = {
   workflowId: string
 }
 
+export type RollbackWorkflowParams = RollbackWorkflowParamsRef0
+
 export type RollbackWorkflowQuery = Record<string, never>
 
-export type RollbackWorkflowBody = {
+type RollbackWorkflowBodyRef0 = {
   version?: number
 }
+
+export type RollbackWorkflowBody = RollbackWorkflowBodyRef0
 
 type RollbackWorkflowResponseRef0 = {
   deploymentVersionId: string
@@ -18517,9 +18647,11 @@ export type TableExportDownloadResponse = {
 }
 
 /** `DELETE /api/v2/workflows/[workflowId]/deploy` */
-export type UndeployWorkflowParams = {
+type UndeployWorkflowParamsRef0 = {
   workflowId: string
 }
+
+export type UndeployWorkflowParams = UndeployWorkflowParamsRef0
 
 export type UndeployWorkflowQuery = Record<string, never>
 
@@ -18574,10 +18706,12 @@ export type UndeployWorkflowResponse = {
 }
 
 /** `DELETE /api/v2/workflow-mcp-servers/[serverId]/tools/[workflowId]` */
-export type UndeployWorkflowMcpToolParams = {
+type UndeployWorkflowMcpToolParamsRef0 = {
   serverId: string
   workflowId: string
 }
+
+export type UndeployWorkflowMcpToolParams = UndeployWorkflowMcpToolParamsRef0
 
 export type UndeployWorkflowMcpToolQuery = Record<string, never>
 
@@ -19989,19 +20123,23 @@ export type UpdateTableViewResponse = {
 }
 
 /** `PATCH /api/v2/workflows/[workflowId]` */
-export type UpdateWorkflowParams = {
+type UpdateWorkflowParamsRef0 = {
   workflowId: string
 }
 
+export type UpdateWorkflowParams = UpdateWorkflowParamsRef0
+
 export type UpdateWorkflowQuery = Record<string, never>
 
-type UpdateWorkflowBodyRef0 = string
-
-export type UpdateWorkflowBody = {
+type UpdateWorkflowBodyRef0 = {
   name?: string
   description?: string | null
-  folderPath?: UpdateWorkflowBodyRef0
+  folderPath?: UpdateWorkflowBodyRef1
 }
+
+type UpdateWorkflowBodyRef1 = string
+
+export type UpdateWorkflowBody = UpdateWorkflowBodyRef0
 
 type UpdateWorkflowResponseRef0 = {
   id: string
@@ -20109,17 +20247,21 @@ export type UpdateWorkflowGroupResponse = {
 }
 
 /** `PATCH /api/v2/workflow-mcp-servers/[serverId]` */
-export type UpdateWorkflowMcpServerParams = {
+type UpdateWorkflowMcpServerParamsRef0 = {
   serverId: string
 }
 
+export type UpdateWorkflowMcpServerParams = UpdateWorkflowMcpServerParamsRef0
+
 export type UpdateWorkflowMcpServerQuery = Record<string, never>
 
-export type UpdateWorkflowMcpServerBody = {
+type UpdateWorkflowMcpServerBodyRef0 = {
   name?: string
   description?: string | null
   isPublic?: boolean
 }
+
+export type UpdateWorkflowMcpServerBody = UpdateWorkflowMcpServerBodyRef0
 
 type UpdateWorkflowMcpServerResponseRef0 = {
   id: string
@@ -20136,15 +20278,19 @@ export type UpdateWorkflowMcpServerResponse = {
 }
 
 /** `PATCH /api/v2/workflows/[workflowId]/deployment` */
-export type UpdateWorkflowPublicApiParams = {
+type UpdateWorkflowPublicApiParamsRef0 = {
   workflowId: string
 }
 
+export type UpdateWorkflowPublicApiParams = UpdateWorkflowPublicApiParamsRef0
+
 export type UpdateWorkflowPublicApiQuery = Record<string, never>
 
-export type UpdateWorkflowPublicApiBody = {
+type UpdateWorkflowPublicApiBodyRef0 = {
   isPublicApi: boolean
 }
+
+export type UpdateWorkflowPublicApiBody = UpdateWorkflowPublicApiBodyRef0
 
 type UpdateWorkflowPublicApiResponseRef0 = {
   id: string
@@ -20156,16 +20302,20 @@ export type UpdateWorkflowPublicApiResponse = {
 }
 
 /** `PATCH /api/v2/workflows/[workflowId]/triggers/[blockId]` */
-export type UpdateWorkflowTriggerParams = {
+type UpdateWorkflowTriggerParamsRef0 = {
   workflowId: string
   blockId: string
 }
 
+export type UpdateWorkflowTriggerParams = UpdateWorkflowTriggerParamsRef0
+
 export type UpdateWorkflowTriggerQuery = Record<string, never>
 
-export type UpdateWorkflowTriggerBody = {
+type UpdateWorkflowTriggerBodyRef0 = {
   enabled: boolean
 }
+
+export type UpdateWorkflowTriggerBody = UpdateWorkflowTriggerBodyRef0
 
 type UpdateWorkflowTriggerResponseRef0 = {
   blockId: string
@@ -20187,17 +20337,21 @@ export type UpdateWorkflowTriggerResponse = {
 }
 
 /** `PATCH /api/v2/workflows/[workflowId]/versions/[version]` */
-export type UpdateWorkflowVersionParams = {
+type UpdateWorkflowVersionParamsRef0 = {
   version: number
   workflowId: string
 }
 
+export type UpdateWorkflowVersionParams = UpdateWorkflowVersionParamsRef0
+
 export type UpdateWorkflowVersionQuery = Record<string, never>
 
-export type UpdateWorkflowVersionBody = {
+type UpdateWorkflowVersionBodyRef0 = {
   name?: string
   description?: string | null
 }
+
+export type UpdateWorkflowVersionBody = UpdateWorkflowVersionBodyRef0
 
 type UpdateWorkflowVersionResponseRef0 = {
   version: number
@@ -23836,7 +23990,6 @@ export const V2_OPERATIONS = {
           'n',
           'disabled',
         ] as const,
-        default: 'false',
         describe:
           'Whether buckets with no runs are included in every series. Off by default, so each series carries only the buckets that hold at least one run; set it to publish exactly `segmentCount` buckets per series, empty ones included. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.',
       },

@@ -1,0 +1,13 @@
+diff --git a/lib/web/webidl/index.js b/lib/web/webidl/index.js
+--- a/lib/web/webidl/index.js
++++ b/lib/web/webidl/index.js
+@@ -2,7 +2,8 @@
+ 
+ const assert = require('node:assert')
+ const { types, inspect } = require('node:util')
+-const { markAsUncloneable } = require('node:worker_threads')
++const { markAsUncloneable: nodeMarkAsUncloneable } = require('node:worker_threads')
++const markAsUncloneable = typeof nodeMarkAsUncloneable === 'function' ? nodeMarkAsUncloneable : () => {}
+ 
+ const UNDEFINED = 1
+ const BOOLEAN = 2

@@ -213,7 +213,7 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Include events at or after this UTC ISO 8601 timestamp, for example `2026-08-06T00:00:00Z`. Required with `period=custom`. Date-only values, UTC offsets instead of `Z`, and year `0000` are rejected."
             }
           },
@@ -225,7 +225,7 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Include events at or before this UTC ISO 8601 timestamp, for example `2026-08-06T00:00:00Z`. Allowed only with `period=custom`; omission defaults to now. Date-only values, UTC offsets instead of `Z`, and year `0000` are rejected."
             }
           },
@@ -350,50 +350,75 @@
       "X-RateLimit-Limit": {
         "description": "Maximum requests allowed in the current window.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Rate limit",
-          "description": "Maximum requests allowed in the current window."
+          "$ref": "#/components/schemas/RateLimitLimitHeader",
+          "$defs": {
+            "RateLimitLimitHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Rate limit",
+              "description": "Maximum requests allowed in the current window."
+            }
+          }
         }
       },
       "X-RateLimit-Remaining": {
         "description": "Requests remaining in the current window.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Rate limit remaining",
-          "description": "Requests remaining in the current window."
+          "$ref": "#/components/schemas/RateLimitRemainingHeader",
+          "$defs": {
+            "RateLimitRemainingHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Rate limit remaining",
+              "description": "Requests remaining in the current window."
+            }
+          }
         }
       },
       "X-RateLimit-Reset": {
         "description": "ISO 8601 timestamp when the current rate-limit window resets.",
         "schema": {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-          "title": "Rate limit reset",
-          "description": "ISO 8601 timestamp when the current rate-limit window resets."
+          "$ref": "#/components/schemas/RateLimitResetHeader",
+          "$defs": {
+            "RateLimitResetHeader": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "title": "Rate limit reset",
+              "description": "ISO 8601 timestamp when the current rate-limit window resets."
+            }
+          }
         }
       },
       "Retry-After": {
         "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Retry after",
-          "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
+          "$ref": "#/components/schemas/RetryAfterHeader",
+          "$defs": {
+            "RetryAfterHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Retry after",
+              "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
+            }
+          }
         }
       },
       "X-Run-Id": {
         "description": "Identifier assigned to the workflow run.",
         "schema": {
-          "type": "string",
-          "minLength": 1,
-          "title": "Run identifier",
-          "description": "Identifier assigned to the workflow run."
+          "$ref": "#/components/schemas/RunIdHeader",
+          "$defs": {
+            "RunIdHeader": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Run identifier",
+              "description": "Identifier assigned to the workflow run."
+            }
+          }
         }
       }
     },
@@ -528,6 +553,54 @@
       }
     },
     "schemas": {
+      "V2Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation of the error."
+              },
+              "details": {
+                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
+                  },
+                  {
+                    "description": "Other structured context defined by the specific error."
+                  }
+                ]
+              },
+              "requestId": {
+                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false,
+            "description": "Canonical error details."
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false,
+        "title": "v2 error response",
+        "description": "Canonical error envelope returned by the public v2 API.",
+        "examples": [
+          {
+            "error": {
+              "code": "BAD_REQUEST",
+              "message": "The request is invalid."
+            }
+          }
+        ]
+      },
       "V2ActionableForbiddenDetails": {
         "type": "object",
         "properties": {
@@ -578,50 +651,43 @@
         "title": "Forbidden detail code",
         "description": "Stable cause code for an actionable `403` response."
       },
-      "V2Error": {
+      "V2BillingStatusResponse": {
         "type": "object",
         "properties": {
-          "error": {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Stable machine-readable error code."
-              },
-              "message": {
-                "type": "string",
-                "description": "Human-readable explanation of the error."
-              },
-              "details": {
-                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
-                  },
-                  {
-                    "description": "Other structured context defined by the specific error."
-                  }
-                ]
-              },
-              "requestId": {
-                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
-                "type": "string"
-              }
-            },
-            "required": ["code", "message"],
-            "additionalProperties": false,
-            "description": "Canonical error details."
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2BillingStatus"
           }
         },
-        "required": ["error"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "v2 error response",
-        "description": "Canonical error envelope returned by the public v2 API.",
+        "title": "Billing status response",
+        "description": "Current billing standing, credit allowance, and storage quota.",
         "examples": [
           {
-            "error": {
-              "code": "BAD_REQUEST",
-              "message": "The request is invalid."
+            "data": {
+              "workspaceId": null,
+              "period": {
+                "start": "2026-07-01T00:00:00.000Z",
+                "end": "2026-08-01T00:00:00.000Z"
+              },
+              "plan": "pro",
+              "status": "active",
+              "credits": {
+                "used": 512,
+                "limit": 20000,
+                "remaining": 19488
+              },
+              "storage": {
+                "usedBytes": 5242880,
+                "limitBytes": 1073741824,
+                "percentUsed": 0.48828125
+              },
+              "limits": {
+                "maxSyncExecutionTimeoutSeconds": 3000,
+                "maxAsyncExecutionTimeoutSeconds": 5400,
+                "maxConcurrentExecutions": 50
+              }
             }
           }
         ]
@@ -630,15 +696,8 @@
         "type": "object",
         "properties": {
           "workspaceId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Workspace whose payer was resolved, or null for account billing."
+            "description": "Workspace whose payer was resolved, or null for account billing.",
+            "type": ["string", "null"]
           },
           "period": {
             "type": "object",
@@ -779,44 +838,45 @@
         "title": "Billing status",
         "description": "Current billing standing, credit allowance, storage quota, and plan limits."
       },
-      "V2BillingStatusResponse": {
+      "V2BillingLogListResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2BillingStatus"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2BillingLogEntry"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["user", "workspace"],
+            "description": "Whose usage this page reports. `user` contains only the OAuth or personal-key user's events, optionally narrowed by `workspaceId`; it omits other members. `workspace` contains every member's events for the workspace API key's bound workspace."
           }
         },
-        "required": ["data"],
+        "required": ["data", "nextCursor", "scope"],
         "additionalProperties": false,
-        "title": "Billing status response",
-        "description": "Current billing standing, credit allowance, and storage quota.",
+        "title": "Billing log list response",
+        "description": "A cursor-paginated page of credit-consuming usage events.",
         "examples": [
           {
-            "data": {
-              "workspaceId": null,
-              "period": {
-                "start": "2026-07-01T00:00:00.000Z",
-                "end": "2026-08-01T00:00:00.000Z"
-              },
-              "plan": "pro",
-              "status": "active",
-              "credits": {
-                "used": 512,
-                "limit": 20000,
-                "remaining": 19488
-              },
-              "storage": {
-                "usedBytes": 5242880,
-                "limitBytes": 1073741824,
-                "percentUsed": 0.48828125
-              },
-              "limits": {
-                "maxSyncExecutionTimeoutSeconds": 3000,
-                "maxAsyncExecutionTimeoutSeconds": 5400,
-                "maxConcurrentExecutions": 50
+            "data": [
+              {
+                "id": "log_1",
+                "createdAt": "2026-07-29T18:04:11.000Z",
+                "source": "sim-chat",
+                "workspaceId": "ws_1",
+                "workflow": null,
+                "runId": null,
+                "creditCost": 12
               }
-            }
+            ],
+            "nextCursor": null,
+            "scope": "workspace"
           }
         ]
       },
@@ -849,15 +909,8 @@
             "description": "Product surface that consumed credits. The legacy `mothership_block` value identifies the Agent block; `sim-chat` identifies Sim Chat."
           },
           "workspaceId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Workspace attributed to the event, or null for account-level usage."
+            "description": "Workspace attributed to the event, or null for account-level usage.",
+            "type": ["string", "null"]
           },
           "workflow": {
             "anyOf": [
@@ -869,15 +922,8 @@
                     "description": "Workflow identifier."
                   },
                   "name": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Workflow display name, when available."
+                    "description": "Workflow display name, when available.",
+                    "type": ["string", "null"]
                   }
                 },
                 "required": ["id", "name"],
@@ -890,15 +936,8 @@
             "description": "Workflow attributed to the event, when applicable."
           },
           "runId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Workflow run attributed to the event, when applicable."
+            "description": "Workflow run attributed to the event, when applicable.",
+            "type": ["string", "null"]
           },
           "creditCost": {
             "type": "number",
@@ -909,55 +948,6 @@
         "additionalProperties": false,
         "title": "Billing log entry",
         "description": "One credit-consuming usage event in the billing ledger."
-      },
-      "V2BillingLogListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2BillingLogEntry"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
-          },
-          "scope": {
-            "type": "string",
-            "enum": ["user", "workspace"],
-            "description": "Whose usage this page reports. `user` contains only the OAuth or personal-key user's events, optionally narrowed by `workspaceId`; it omits other members. `workspace` contains every member's events for the workspace API key's bound workspace."
-          }
-        },
-        "required": ["data", "nextCursor", "scope"],
-        "additionalProperties": false,
-        "title": "Billing log list response",
-        "description": "A cursor-paginated page of credit-consuming usage events.",
-        "examples": [
-          {
-            "data": [
-              {
-                "id": "log_1",
-                "createdAt": "2026-07-29T18:04:11.000Z",
-                "source": "sim-chat",
-                "workspaceId": "ws_1",
-                "workflow": null,
-                "runId": null,
-                "creditCost": 12
-              }
-            ],
-            "nextCursor": null,
-            "scope": "workspace"
-          }
-        ]
       }
     }
   },

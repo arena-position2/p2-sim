@@ -1007,6 +1007,7 @@
   ],
   "patchedDependencies": {
     "echarts@6.1.0": "patches/echarts@6.1.0.patch",
+    "undici@8.12.3": "patches/undici@8.12.3.patch",
     "drizzle-kit@0.31.11": "patches/drizzle-kit@0.31.11.patch",
     "next@16.4.5": "patches/next@16.4.5.patch",
     "oracledb@7.0.1": "patches/oracledb@7.0.1.patch",

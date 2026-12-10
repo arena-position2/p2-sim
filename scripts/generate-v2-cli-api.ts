@@ -252,6 +252,23 @@ export async function collectOperations(): Promise<Operation[]> {
 
 type JsonSchema = Record<string, any>
 
+function jsonSchemaDefs(json: JsonSchema): Record<string, JsonSchema> {
+  return (json.$defs ?? {}) as Record<string, JsonSchema>
+}
+
+function derefJsonSchema(
+  json: JsonSchema,
+  defs: Record<string, JsonSchema> = jsonSchemaDefs(json)
+): JsonSchema {
+  let current = json
+  for (let depth = 0; typeof current.$ref === 'string' && depth < 10; depth++) {
+    const resolved = defs[current.$ref.replace('#/$defs/', '')]
+    if (!resolved) break
+    current = resolved
+  }
+  return current
+}
+
 /** Path params the CLI must substitute, e.g. `/api/v2/workflows/[id]` → `['id']`. */
 function pathParams(routePath: string): string[] {
   return [...routePath.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1])
@@ -271,7 +288,7 @@ function pathParamDocs(schema: z.ZodType | undefined): Record<string, string> {
   const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
   const docs: Record<string, string> = {}
 
-  for (const [key, property] of Object.entries(json.properties ?? {})) {
+  for (const [key, property] of Object.entries(derefJsonSchema(json).properties ?? {})) {
     const description = (property as JsonSchema).description
     if (typeof description === 'string' && description.trim()) docs[key] = description.trim()
   }
@@ -340,7 +357,9 @@ function fieldKind(schema: JsonSchema): FieldKind {
  * runtime still has to know the rest of the body must come in as JSON.
  */
 function isUnionSlot(schema: z.ZodType): boolean {
-  const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
+  const json = derefJsonSchema(
+    z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
+  )
   return Object.keys(json.properties ?? {}).length === 0 && Boolean(json.anyOf ?? json.oneOf)
 }
 
@@ -412,26 +431,19 @@ export function renderSlotMap(
   if (!schema) return null
 
   const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
-  let properties: Record<string, JsonSchema> = json.properties ?? {}
-  let required = new Set<string>(json.required ?? [])
+  const defs = jsonSchemaDefs(json)
+  const deref = (value: JsonSchema): JsonSchema => derefJsonSchema(value, defs)
+  const root = deref(json)
+  let properties: Record<string, JsonSchema> = root.properties ?? {}
+  let required = new Set<string>(root.required ?? [])
   const discriminated = discriminatedSlot(schema)
-  const defs = (json.$defs ?? {}) as Record<string, JsonSchema>
-  const deref = (value: JsonSchema): JsonSchema => {
-    let current = value
-    for (let depth = 0; typeof current.$ref === 'string' && depth < 10; depth++) {
-      const resolved = defs[current.$ref.replace('#/$defs/', '')]
-      if (!resolved) break
-      current = resolved
-    }
-    return current
-  }
 
   // A union has no properties of its own, but the fields every branch agrees on
   // are still known and still have to be sent — `workspaceId` is required by
   // both branches of the row-insert body and comes from the profile, so
   // dropping it left `tables rows create` rejected as invalid input.
   if (Object.keys(properties).length === 0) {
-    const branches = ((json.anyOf ?? json.oneOf) as JsonSchema[] | undefined)?.map(deref)
+    const branches = ((root.anyOf ?? root.oneOf) as JsonSchema[] | undefined)?.map(deref)
     if (branches?.length) {
       const shared = branches.reduce<string[]>(
         (keys, branch) => keys.filter((key) => branch.properties?.[key] !== undefined),

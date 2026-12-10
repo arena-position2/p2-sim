@@ -74,8 +74,10 @@
             "required": false,
             "description": "Restrict files to this folder, including subfolders when `recursive` is true. Unknown folder paths contribute no matches.",
             "schema": {
+              "title": "Folder path input",
               "description": "Restrict files to this folder, including subfolders when `recursive` is true. Unknown folder paths contribute no matches.",
-              "$ref": "#/components/schemas/FolderPathInput"
+              "maxLength": 4096,
+              "type": "string"
             }
           },
           {
@@ -2687,7 +2689,7 @@
               "description": "Include audit entries created at or after this UTC ISO 8601 timestamp, such as `2026-08-06T00:00:00Z`. Dates without a time, timestamps with an offset instead of `Z`, and year `0000` are rejected.",
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
           },
           {
@@ -2699,7 +2701,7 @@
               "description": "Include audit entries created at or before this UTC ISO 8601 timestamp, such as `2026-08-06T00:00:00Z`. Dates without a time, timestamps with an offset instead of `Z`, and year `0000` are rejected.",
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
           },
           {
@@ -2756,7 +2758,7 @@
               "description": "Filter by actor email address.",
               "type": "string",
               "format": "email",
-              "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
             }
           }
         ],
@@ -3865,8 +3867,10 @@
             "required": false,
             "description": "Restrict results to direct children of this parent path. Unknown folder paths contribute no matches.",
             "schema": {
+              "title": "Folder path input",
               "description": "Restrict results to direct children of this parent path. Unknown folder paths contribute no matches.",
-              "$ref": "#/components/schemas/FolderPathInput"
+              "maxLength": 4096,
+              "type": "string"
             }
           },
           {
@@ -4212,8 +4216,10 @@
             "required": true,
             "description": "Path of the folder to delete.",
             "schema": {
+              "title": "Non-root folder path input",
               "description": "Path of the folder to delete.",
-              "$ref": "#/components/schemas/NonRootFolderPathInput"
+              "maxLength": 4096,
+              "type": "string"
             }
           },
           {
@@ -4403,75 +4409,115 @@
       "Content-Type": {
         "description": "MIME type of the file, defaulting to application/octet-stream when the stored type is unavailable.",
         "schema": {
-          "type": "string",
-          "title": "Content type",
-          "description": "MIME type of the file, defaulting to application/octet-stream when the stored type is unavailable."
+          "$ref": "#/components/schemas/ContentTypeHeader",
+          "$defs": {
+            "ContentTypeHeader": {
+              "type": "string",
+              "title": "Content type",
+              "description": "MIME type of the file, defaulting to application/octet-stream when the stored type is unavailable."
+            }
+          }
         }
       },
       "Content-Disposition": {
         "description": "Attachment disposition containing sanitized and RFC 5987 encoded filenames.",
         "schema": {
-          "type": "string",
-          "title": "Content disposition",
-          "description": "Attachment disposition containing sanitized and RFC 5987 encoded filenames."
+          "$ref": "#/components/schemas/ContentDispositionHeader",
+          "$defs": {
+            "ContentDispositionHeader": {
+              "type": "string",
+              "title": "Content disposition",
+              "description": "Attachment disposition containing sanitized and RFC 5987 encoded filenames."
+            }
+          }
         }
       },
       "Content-Length": {
         "description": "File size in bytes.",
         "schema": {
-          "type": "string",
-          "pattern": "^(0|[1-9]\\d*)$",
-          "title": "Content length",
-          "description": "File size in bytes."
+          "$ref": "#/components/schemas/ContentLengthHeader",
+          "$defs": {
+            "ContentLengthHeader": {
+              "type": "string",
+              "pattern": "^(0|[1-9]\\d*)$",
+              "title": "Content length",
+              "description": "File size in bytes."
+            }
+          }
         }
       },
       "X-RateLimit-Limit": {
         "description": "Maximum requests allowed in the current window.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Rate limit",
-          "description": "Maximum requests allowed in the current window."
+          "$ref": "#/components/schemas/RateLimitLimitHeader",
+          "$defs": {
+            "RateLimitLimitHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Rate limit",
+              "description": "Maximum requests allowed in the current window."
+            }
+          }
         }
       },
       "X-RateLimit-Remaining": {
         "description": "Requests remaining in the current window.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Rate limit remaining",
-          "description": "Requests remaining in the current window."
+          "$ref": "#/components/schemas/RateLimitRemainingHeader",
+          "$defs": {
+            "RateLimitRemainingHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Rate limit remaining",
+              "description": "Requests remaining in the current window."
+            }
+          }
         }
       },
       "X-RateLimit-Reset": {
         "description": "ISO 8601 timestamp when the current rate-limit window resets.",
         "schema": {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-          "title": "Rate limit reset",
-          "description": "ISO 8601 timestamp when the current rate-limit window resets."
+          "$ref": "#/components/schemas/RateLimitResetHeader",
+          "$defs": {
+            "RateLimitResetHeader": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "title": "Rate limit reset",
+              "description": "ISO 8601 timestamp when the current rate-limit window resets."
+            }
+          }
         }
       },
       "Retry-After": {
         "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset.",
         "schema": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "title": "Retry after",
-          "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
+          "$ref": "#/components/schemas/RetryAfterHeader",
+          "$defs": {
+            "RetryAfterHeader": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Retry after",
+              "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
+            }
+          }
         }
       },
       "X-Run-Id": {
         "description": "Identifier assigned to the workflow run.",
         "schema": {
-          "type": "string",
-          "minLength": 1,
-          "title": "Run identifier",
-          "description": "Identifier assigned to the workflow run."
+          "$ref": "#/components/schemas/RunIdHeader",
+          "$defs": {
+            "RunIdHeader": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Run identifier",
+              "description": "Identifier assigned to the workflow run."
+            }
+          }
         }
       }
     },
@@ -4670,6 +4716,54 @@
       }
     },
     "schemas": {
+      "V2Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation of the error."
+              },
+              "details": {
+                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
+                  },
+                  {
+                    "description": "Other structured context defined by the specific error."
+                  }
+                ]
+              },
+              "requestId": {
+                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false,
+            "description": "Canonical error details."
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false,
+        "title": "v2 error response",
+        "description": "Canonical error envelope returned by the public v2 API.",
+        "examples": [
+          {
+            "error": {
+              "code": "BAD_REQUEST",
+              "message": "The request is invalid."
+            }
+          }
+        ]
+      },
       "V2ActionableForbiddenDetails": {
         "type": "object",
         "properties": {
@@ -4720,59 +4814,45 @@
         "title": "Forbidden detail code",
         "description": "Stable cause code for an actionable `403` response."
       },
-      "V2Error": {
+      "V2FileListResponse": {
         "type": "object",
         "properties": {
-          "error": {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Stable machine-readable error code."
-              },
-              "message": {
-                "type": "string",
-                "description": "Human-readable explanation of the error."
-              },
-              "details": {
-                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
-                  },
-                  {
-                    "description": "Other structured context defined by the specific error."
-                  }
-                ]
-              },
-              "requestId": {
-                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
-                "type": "string"
-              }
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2File"
             },
-            "required": ["code", "message"],
-            "additionalProperties": false,
-            "description": "Canonical error details."
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
-        "required": ["error"],
+        "required": ["data", "nextCursor"],
         "additionalProperties": false,
-        "title": "v2 error response",
-        "description": "Canonical error envelope returned by the public v2 API.",
+        "title": "File list response",
+        "description": "A cursor-paginated page of workspace files.",
         "examples": [
           {
-            "error": {
-              "code": "BAD_REQUEST",
-              "message": "The request is invalid."
-            }
+            "data": [
+              {
+                "id": "wf_V1StGXR8z5jdHi6BmyT91",
+                "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
+                "name": "data.csv",
+                "size": 1024,
+                "type": "text/csv",
+                "key": "workspace/example/data.csv",
+                "folderPath": "/Engineering",
+                "uploadedByEmail": "jane@example.com",
+                "uploadedAt": "2026-01-15T10:30:00Z",
+                "updatedAt": "2026-01-15T10:30:00Z",
+                "deletedAt": null
+              }
+            ],
+            "nextCursor": null
           }
         ]
-      },
-      "FolderPathInput": {
-        "title": "Folder path input",
-        "description": "Folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
-        "maxLength": 4096,
-        "type": "string"
       },
       "V2File": {
         "type": "object",
@@ -4834,17 +4914,10 @@
             "examples": ["2026-01-15T10:30:00Z"]
           },
           "deletedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when the file was archived by deleting it, or null while the file is active. Only an archived-scope file list returns files with a non-null value.",
             "format": "date-time",
-            "examples": ["2026-01-16T09:00:00Z"]
+            "examples": ["2026-01-16T09:00:00Z"],
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -4864,50 +4937,33 @@
         "title": "Workspace file",
         "description": "A workspace file exposed by the public v2 API."
       },
-      "V2FileListResponse": {
+      "V2CreatedFileResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2File"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2CreatedFile"
           }
         },
-        "required": ["data", "nextCursor"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "File list response",
-        "description": "A cursor-paginated page of workspace files.",
+        "title": "Created file response",
+        "description": "A newly created workspace file, with the revision it produced.",
         "examples": [
           {
-            "data": [
-              {
-                "id": "wf_V1StGXR8z5jdHi6BmyT91",
-                "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
-                "name": "data.csv",
-                "size": 1024,
-                "type": "text/csv",
-                "key": "workspace/example/data.csv",
-                "folderPath": "/Engineering",
-                "uploadedByEmail": "jane@example.com",
-                "uploadedAt": "2026-01-15T10:30:00Z",
-                "updatedAt": "2026-01-15T10:30:00Z",
-                "deletedAt": null
-              }
-            ],
-            "nextCursor": null
+            "data": {
+              "id": "wf_V1StGXR8z5jdHi6BmyT91",
+              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
+              "name": "data.csv",
+              "size": 1024,
+              "type": "text/csv",
+              "key": "workspace/example/data.csv",
+              "folderPath": "/Engineering",
+              "uploadedByEmail": "jane@example.com",
+              "uploadedAt": "2026-01-15T10:30:00Z",
+              "updatedAt": "2026-01-15T10:30:00Z",
+              "deletedAt": null
+            }
           }
         ]
       },
@@ -4971,17 +5027,10 @@
             "examples": ["2026-01-15T10:30:00Z"]
           },
           "deletedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when the file was archived by deleting it, or null while the file is active. Only an archived-scope file list returns files with a non-null value.",
             "format": "date-time",
-            "examples": ["2026-01-16T09:00:00Z"]
+            "examples": ["2026-01-16T09:00:00Z"],
+            "type": ["string", "null"]
           },
           "revision": {
             "description": "Opaque token for the content this write produced. Send it back as `expectedRevision` on the next write. Absent for a file with no recorded content version.",
@@ -5004,36 +5053,6 @@
         "additionalProperties": false,
         "title": "Created file",
         "description": "A newly created workspace file, with the revision it produced."
-      },
-      "V2CreatedFileResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2CreatedFile"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Created file response",
-        "description": "A newly created workspace file, with the revision it produced.",
-        "examples": [
-          {
-            "data": {
-              "id": "wf_V1StGXR8z5jdHi6BmyT91",
-              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
-              "name": "data.csv",
-              "size": 1024,
-              "type": "text/csv",
-              "key": "workspace/example/data.csv",
-              "folderPath": "/Engineering",
-              "uploadedByEmail": "jane@example.com",
-              "uploadedAt": "2026-01-15T10:30:00Z",
-              "updatedAt": "2026-01-15T10:30:00Z",
-              "deletedAt": null
-            }
-          }
-        ]
       },
       "CreateFileRequest": {
         "type": "object",
@@ -5078,6 +5097,25 @@
         "title": "Create file request",
         "description": "Inline content and placement for a new workspace file."
       },
+      "FolderPathInput": {
+        "title": "Folder path input",
+        "description": "Folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
+        "maxLength": 4096,
+        "type": "string"
+      },
+      "CreateFileUploadResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2CreateFileUploadData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create file upload response",
+        "description": "Upload session, signed control token, and transfer strategy."
+      },
       "V2FileUpload": {
         "type": "object",
         "properties": {
@@ -5116,19 +5154,12 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 time when the upload session expires."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Failure message, or null when no failure has occurred."
+            "description": "Failure message, or null when no failure has occurred.",
+            "type": ["string", "null"]
           },
           "file": {
             "anyOf": [
@@ -5173,7 +5204,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 expiration time for this signed URL. This is the URL's own expiry and is normally earlier than the upload session's expiresAt: the session stays open for later part, status, completion, and abort requests, but the bytes must be uploaded before this time. Once it passes, the storage provider rejects the upload and a new upload session must be created."
           }
         },
@@ -5237,19 +5268,6 @@
         "title": "Create file upload data",
         "description": "A new file upload session, its control token, and byte-transfer instructions."
       },
-      "CreateFileUploadResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2CreateFileUploadData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create file upload response",
-        "description": "Upload session, signed control token, and transfer strategy."
-      },
       "CreateFileUploadRequest": {
         "type": "object",
         "properties": {
@@ -5300,6 +5318,19 @@
         "title": "File upload response",
         "description": "Current upload-session state."
       },
+      "CreateFileUploadPartUrlsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2PartUrlsData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create upload part URLs response",
+        "description": "Signed multipart upload URLs."
+      },
       "V2UploadPartUrl": {
         "type": "object",
         "properties": {
@@ -5327,7 +5358,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 expiration time for the signed URL."
           }
         },
@@ -5353,19 +5384,6 @@
         "title": "Upload part URLs",
         "description": "Signed transfer URLs for the requested multipart upload parts."
       },
-      "CreateFileUploadPartUrlsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2PartUrlsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create upload part URLs response",
-        "description": "Signed multipart upload URLs."
-      },
       "CreateFileUploadPartUrlsRequest": {
         "type": "object",
         "properties": {
@@ -5390,6 +5408,19 @@
             "partNumbers": [1, 2]
           }
         ]
+      },
+      "FileTextResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2FileText"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "File text response",
+        "description": "Text extracted from a workspace file."
       },
       "V2FileText": {
         "type": "object",
@@ -5426,15 +5457,8 @@
             "description": "True when text extraction did not fully succeed and `text` may be incomplete or synthesized from the raw bytes rather than read from the document. Never treat degraded text as authoritative content."
           },
           "degradedReason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why extraction degraded, or null when it did not."
+            "description": "Why extraction degraded, or null when it did not.",
+            "type": ["string", "null"]
           },
           "charCount": {
             "type": "integer",
@@ -5495,18 +5519,50 @@
         "title": "Extracted file text",
         "description": "Text extracted from a workspace file, with extraction-quality flags."
       },
-      "FileTextResponse": {
+      "V2FileVersionListResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2FileText"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2FileVersion"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
-        "required": ["data"],
+        "required": ["data", "nextCursor"],
         "additionalProperties": false,
-        "title": "File text response",
-        "description": "Text extracted from a workspace file."
+        "title": "File version list response",
+        "description": "A cursor-paginated page of file versions.",
+        "examples": [
+          {
+            "data": [
+              {
+                "fileId": "wf_V1StGXR8z5jdHi6BmyT91",
+                "version": 3,
+                "isCurrent": true,
+                "size": 1024,
+                "contentType": "text/csv",
+                "source": "api",
+                "authors": [
+                  {
+                    "id": "usr_4kJ9mN2pQ7rS",
+                    "email": "jane@example.com"
+                  }
+                ],
+                "restoredFromVersion": null,
+                "createdAt": "2026-01-15T10:30:00Z",
+                "updatedAt": "2026-01-15T10:30:00Z",
+                "supersededAt": null
+              }
+            ],
+            "nextCursor": null
+          }
+        ]
       },
       "V2FileVersion": {
         "type": "object",
@@ -5595,17 +5651,10 @@
             "examples": ["2026-01-15T10:38:00Z"]
           },
           "supersededAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when a newer version replaced this one, or null for the current version. Retention ages versions from this time.",
             "format": "date-time",
-            "examples": ["2026-01-16T09:00:00Z"]
+            "examples": ["2026-01-16T09:00:00Z"],
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -5624,58 +5673,6 @@
         "additionalProperties": false,
         "title": "File version",
         "description": "One recorded version of the content of a workspace file."
-      },
-      "V2FileVersionListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2FileVersion"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
-          }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "File version list response",
-        "description": "A cursor-paginated page of file versions.",
-        "examples": [
-          {
-            "data": [
-              {
-                "fileId": "wf_V1StGXR8z5jdHi6BmyT91",
-                "version": 3,
-                "isCurrent": true,
-                "size": 1024,
-                "contentType": "text/csv",
-                "source": "api",
-                "authors": [
-                  {
-                    "id": "usr_4kJ9mN2pQ7rS",
-                    "email": "jane@example.com"
-                  }
-                ],
-                "restoredFromVersion": null,
-                "createdAt": "2026-01-15T10:30:00Z",
-                "updatedAt": "2026-01-15T10:30:00Z",
-                "supersededAt": null
-              }
-            ],
-            "nextCursor": null
-          }
-        ]
       },
       "V2FileVersionResponse": {
         "type": "object",
@@ -5712,6 +5709,28 @@
           }
         ]
       },
+      "V2FileVersionDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2FileVersionDeleteResult"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete file version response",
+        "description": "Deletion confirmation for one file version.",
+        "examples": [
+          {
+            "data": {
+              "fileId": "wf_V1StGXR8z5jdHi6BmyT91",
+              "version": 2,
+              "deleted": true
+            }
+          }
+        ]
+      },
       "V2FileVersionDeleteResult": {
         "type": "object",
         "properties": {
@@ -5736,27 +5755,18 @@
         "title": "Delete file version result",
         "description": "Deletion acknowledgement for one file version."
       },
-      "V2FileVersionDeleteResponse": {
+      "FileVersionTextResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2FileVersionDeleteResult"
+            "$ref": "#/components/schemas/V2FileVersionText"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Delete file version response",
-        "description": "Deletion confirmation for one file version.",
-        "examples": [
-          {
-            "data": {
-              "fileId": "wf_V1StGXR8z5jdHi6BmyT91",
-              "version": 2,
-              "deleted": true
-            }
-          }
-        ]
+        "title": "File version text response",
+        "description": "Text extracted from one version of a workspace file."
       },
       "V2FileVersionText": {
         "type": "object",
@@ -5793,15 +5803,8 @@
             "description": "True when text extraction did not fully succeed and `text` may be incomplete or synthesized from the raw bytes rather than read from the document. Never treat degraded text as authoritative content."
           },
           "degradedReason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why extraction degraded, or null when it did not."
+            "description": "Why extraction degraded, or null when it did not.",
+            "type": ["string", "null"]
           },
           "charCount": {
             "type": "integer",
@@ -5869,43 +5872,6 @@
         "title": "Extracted file version text",
         "description": "Text extracted from one version of a workspace file, with extraction-quality flags."
       },
-      "FileVersionTextResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2FileVersionText"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "File version text response",
-        "description": "Text extracted from one version of a workspace file."
-      },
-      "V2FileVersionRevertResult": {
-        "type": "object",
-        "properties": {
-          "reverted": {
-            "type": "boolean",
-            "description": "False when the requested version was already current, in which case nothing was written."
-          },
-          "file": {
-            "$ref": "#/components/schemas/V2File"
-          },
-          "version": {
-            "description": "The current version of the file after the revert: a new `revert` version; the requested version when it was already current; or the unchanged current version when its content already matched the requested one.",
-            "$ref": "#/components/schemas/V2FileVersion"
-          },
-          "revision": {
-            "description": "Opaque token for the content the file holds after the revert — the one it just wrote, or the unchanged current content when `reverted` is false. Send it back as `expectedRevision` on the next write.",
-            "type": "string"
-          }
-        },
-        "required": ["reverted", "file", "version"],
-        "additionalProperties": false,
-        "title": "Revert file version result",
-        "description": "The file and its current version after a revert."
-      },
       "V2FileVersionRevertResponse": {
         "type": "object",
         "properties": {
@@ -5958,6 +5924,30 @@
           }
         ]
       },
+      "V2FileVersionRevertResult": {
+        "type": "object",
+        "properties": {
+          "reverted": {
+            "type": "boolean",
+            "description": "False when the requested version was already current, in which case nothing was written."
+          },
+          "file": {
+            "$ref": "#/components/schemas/V2File"
+          },
+          "version": {
+            "description": "The current version of the file after the revert: a new `revert` version; the requested version when it was already current; or the unchanged current version when its content already matched the requested one.",
+            "$ref": "#/components/schemas/V2FileVersion"
+          },
+          "revision": {
+            "description": "Opaque token for the content the file holds after the revert — the one it just wrote, or the unchanged current content when `reverted` is false. Send it back as `expectedRevision` on the next write.",
+            "type": "string"
+          }
+        },
+        "required": ["reverted", "file", "version"],
+        "additionalProperties": false,
+        "title": "Revert file version result",
+        "description": "The file and its current version after a revert."
+      },
       "RevertFileVersionRequest": {
         "type": "object",
         "properties": {
@@ -5990,6 +5980,19 @@
           }
         ]
       },
+      "FileUnzipResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2FileUnzipResult"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Unzip file response",
+        "description": "Counts and destination folder for the unpacked archive."
+      },
       "V2FileUnzipResult": {
         "type": "object",
         "properties": {
@@ -6017,19 +6020,6 @@
         "title": "Unzip result",
         "description": "Outcome of unzipping a workspace archive into a folder."
       },
-      "FileUnzipResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2FileUnzipResult"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Unzip file response",
-        "description": "Counts and destination folder for the unpacked archive."
-      },
       "UnzipFileBody": {
         "type": "object",
         "properties": {
@@ -6044,6 +6034,19 @@
         "additionalProperties": false,
         "title": "Unzip file body",
         "description": "Workspace scope for the archive."
+      },
+      "V2DeleteFileResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteFileResult"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete file response",
+        "description": "Deletion confirmation for one file."
       },
       "V2DeleteFileResult": {
         "type": "object",
@@ -6062,19 +6065,6 @@
         "additionalProperties": false,
         "title": "Delete file result",
         "description": "File deletion acknowledgement."
-      },
-      "V2DeleteFileResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteFileResult"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Delete file response",
-        "description": "Deletion confirmation for one file."
       },
       "V2FileResponse": {
         "type": "object",
@@ -6180,6 +6170,67 @@
         "examples": [
           {
             "workspaceId": "a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64"
+          }
+        ]
+      },
+      "V2FileMetadataResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2FileMetadata"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "File metadata response",
+        "description": "File metadata enriched with its current nullable public-share state.",
+        "examples": [
+          {
+            "data": {
+              "id": "wf_V1StGXR8z5jdHi6BmyT91",
+              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
+              "name": "data.csv",
+              "size": 1024,
+              "type": "text/csv",
+              "key": "workspace/example/data.csv",
+              "folderPath": "/Engineering",
+              "uploadedByEmail": "jane@example.com",
+              "uploadedAt": "2026-01-15T10:30:00Z",
+              "updatedAt": "2026-01-15T10:30:00Z",
+              "deletedAt": null,
+              "share": null,
+              "currentVersion": 1,
+              "revision": "d2ZfVjFTdEdYUjh6NWpkSGk2Qm15VDkxOjIwMjYtMDEtMTVUMTA6MzA6MDAuMDAwWg"
+            }
+          },
+          {
+            "data": {
+              "id": "wf_V1StGXR8z5jdHi6BmyT91",
+              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
+              "name": "data.csv",
+              "size": 1024,
+              "type": "text/csv",
+              "key": "workspace/example/data.csv",
+              "folderPath": "/Engineering",
+              "uploadedByEmail": "jane@example.com",
+              "uploadedAt": "2026-01-15T10:30:00Z",
+              "updatedAt": "2026-01-16T09:12:00Z",
+              "deletedAt": null,
+              "share": {
+                "id": "shr_8Hf3kL9wQ2mNpXr6Tz1Vb",
+                "token": "share-token-example",
+                "url": "https://www.sim.ai/f/share-token-example",
+                "isActive": true,
+                "resourceType": "file",
+                "resourceId": "wf_V1StGXR8z5jdHi6BmyT91",
+                "authType": "public",
+                "hasPassword": false,
+                "allowedEmails": []
+              },
+              "currentVersion": 3,
+              "revision": "d2ZfVjFTdEdYUjh6NWpkSGk2Qm15VDkxOjIwMjYtMDEtMTZUMDk6MTI6MDAuMDAwWg"
+            }
           }
         ]
       },
@@ -6307,17 +6358,10 @@
             "examples": ["2026-01-15T10:30:00Z"]
           },
           "deletedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when the file was archived by deleting it, or null while the file is active. Only an archived-scope file list returns files with a non-null value.",
             "format": "date-time",
-            "examples": ["2026-01-16T09:00:00Z"]
+            "examples": ["2026-01-16T09:00:00Z"],
+            "type": ["string", "null"]
           },
           "share": {
             "anyOf": [
@@ -6360,180 +6404,6 @@
         "title": "File metadata",
         "description": "Workspace file metadata and current public-share configuration."
       },
-      "V2FileMetadataResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2FileMetadata"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "File metadata response",
-        "description": "File metadata enriched with its current nullable public-share state.",
-        "examples": [
-          {
-            "data": {
-              "id": "wf_V1StGXR8z5jdHi6BmyT91",
-              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
-              "name": "data.csv",
-              "size": 1024,
-              "type": "text/csv",
-              "key": "workspace/example/data.csv",
-              "folderPath": "/Engineering",
-              "uploadedByEmail": "jane@example.com",
-              "uploadedAt": "2026-01-15T10:30:00Z",
-              "updatedAt": "2026-01-15T10:30:00Z",
-              "deletedAt": null,
-              "share": null,
-              "currentVersion": 1,
-              "revision": "d2ZfVjFTdEdYUjh6NWpkSGk2Qm15VDkxOjIwMjYtMDEtMTVUMTA6MzA6MDAuMDAwWg"
-            }
-          },
-          {
-            "data": {
-              "id": "wf_V1StGXR8z5jdHi6BmyT91",
-              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
-              "name": "data.csv",
-              "size": 1024,
-              "type": "text/csv",
-              "key": "workspace/example/data.csv",
-              "folderPath": "/Engineering",
-              "uploadedByEmail": "jane@example.com",
-              "uploadedAt": "2026-01-15T10:30:00Z",
-              "updatedAt": "2026-01-16T09:12:00Z",
-              "deletedAt": null,
-              "share": {
-                "id": "shr_8Hf3kL9wQ2mNpXr6Tz1Vb",
-                "token": "share-token-example",
-                "url": "https://www.sim.ai/f/share-token-example",
-                "isActive": true,
-                "resourceType": "file",
-                "resourceId": "wf_V1StGXR8z5jdHi6BmyT91",
-                "authType": "public",
-                "hasPassword": false,
-                "allowedEmails": []
-              },
-              "currentVersion": 3,
-              "revision": "d2ZfVjFTdEdYUjh6NWpkSGk2Qm15VDkxOjIwMjYtMDEtMTZUMDk6MTI6MDAuMDAwWg"
-            }
-          }
-        ]
-      },
-      "V2AuditLogEntry": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Unique audit-log entry identifier.",
-            "examples": ["audit_2c3d4e5f6g"]
-          },
-          "workspaceId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Workspace where the action occurred, or null for organization-level actions."
-          },
-          "actorName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Display name of the person who performed the action."
-          },
-          "actorEmail": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "email",
-                "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Email address of the person who performed the action."
-          },
-          "action": {
-            "type": "string",
-            "description": "Action that was performed.",
-            "examples": ["file.uploaded"]
-          },
-          "resourceType": {
-            "type": "string",
-            "description": "Type of resource affected by the action.",
-            "examples": ["file"]
-          },
-          "resourceId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Affected resource ID. Null for folder events, which identify folders by path."
-          },
-          "resourceName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Display name of the affected resource."
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Human-readable description of the action."
-          },
-          "metadata": {
-            "description": "Additional JSON details specific to the action."
-          },
-          "createdAt": {
-            "type": "string",
-            "description": "ISO 8601 timestamp when the action occurred.",
-            "format": "date-time",
-            "examples": ["2026-01-15T10:30:00Z"]
-          }
-        },
-        "required": [
-          "id",
-          "workspaceId",
-          "actorName",
-          "actorEmail",
-          "action",
-          "resourceType",
-          "resourceId",
-          "resourceName",
-          "description",
-          "metadata",
-          "createdAt"
-        ],
-        "additionalProperties": false,
-        "title": "Audit-log entry",
-        "description": "Public enterprise audit-log entry with privacy-sensitive request data omitted."
-      },
       "V2AuditLogListResponse": {
         "type": "object",
         "properties": {
@@ -6545,15 +6415,8 @@
             "description": "Items in the current page."
           },
           "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
         "required": ["data", "nextCursor"],
@@ -6583,6 +6446,84 @@
             "nextCursor": null
           }
         ]
+      },
+      "V2AuditLogEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique audit-log entry identifier.",
+            "examples": ["audit_2c3d4e5f6g"]
+          },
+          "workspaceId": {
+            "description": "Workspace where the action occurred, or null for organization-level actions.",
+            "type": ["string", "null"]
+          },
+          "actorName": {
+            "description": "Display name of the person who performed the action.",
+            "type": ["string", "null"]
+          },
+          "actorEmail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Email address of the person who performed the action."
+          },
+          "action": {
+            "type": "string",
+            "description": "Action that was performed.",
+            "examples": ["file.uploaded"]
+          },
+          "resourceType": {
+            "type": "string",
+            "description": "Type of resource affected by the action.",
+            "examples": ["file"]
+          },
+          "resourceId": {
+            "description": "Affected resource ID. Null for folder events, which identify folders by path.",
+            "type": ["string", "null"]
+          },
+          "resourceName": {
+            "description": "Display name of the affected resource.",
+            "type": ["string", "null"]
+          },
+          "description": {
+            "description": "Human-readable description of the action.",
+            "type": ["string", "null"]
+          },
+          "metadata": {
+            "description": "Additional JSON details specific to the action."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp when the action occurred.",
+            "format": "date-time",
+            "examples": ["2026-01-15T10:30:00Z"]
+          }
+        },
+        "required": [
+          "id",
+          "workspaceId",
+          "actorName",
+          "actorEmail",
+          "action",
+          "resourceType",
+          "resourceId",
+          "resourceName",
+          "description",
+          "metadata",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "title": "Audit-log entry",
+        "description": "Public enterprise audit-log entry with privacy-sensitive request data omitted."
       },
       "V2AuditLogResponse": {
         "type": "object",
@@ -6617,6 +6558,28 @@
           }
         ]
       },
+      "V2MoveFileItemsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2MoveFileItemsResult"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Move files response",
+        "description": "Count of files moved by the operation.",
+        "examples": [
+          {
+            "data": {
+              "movedItems": {
+                "files": 1
+              }
+            }
+          }
+        ]
+      },
       "V2MoveFileItemsResult": {
         "type": "object",
         "properties": {
@@ -6639,28 +6602,6 @@
         "additionalProperties": false,
         "title": "Move file items result",
         "description": "Counts of workspace file items moved by the request."
-      },
-      "V2MoveFileItemsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2MoveFileItemsResult"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Move files response",
-        "description": "Count of files moved by the operation.",
-        "examples": [
-          {
-            "data": {
-              "movedItems": {
-                "files": 1
-              }
-            }
-          }
-        ]
       },
       "MoveFileItemsRequest": {
         "type": "object",
@@ -6807,29 +6748,6 @@
           }
         ]
       },
-      "V2EditedFile": {
-        "type": "object",
-        "properties": {
-          "file": {
-            "description": "The file after the edit.",
-            "$ref": "#/components/schemas/V2File"
-          },
-          "lineCount": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Lines the file holds after the edit."
-          },
-          "revision": {
-            "description": "Opaque token for the content this write produced. Send it back as `expectedRevision` on the next write. Absent for a file with no recorded content version.",
-            "type": "string"
-          }
-        },
-        "required": ["file", "lineCount"],
-        "additionalProperties": false,
-        "title": "Edited file",
-        "description": "A workspace file after an in-place content edit."
-      },
       "V2EditedFileResponse": {
         "type": "object",
         "properties": {
@@ -6862,6 +6780,29 @@
             }
           }
         ]
+      },
+      "V2EditedFile": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "description": "The file after the edit.",
+            "$ref": "#/components/schemas/V2File"
+          },
+          "lineCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Lines the file holds after the edit."
+          },
+          "revision": {
+            "description": "Opaque token for the content this write produced. Send it back as `expectedRevision` on the next write. Absent for a file with no recorded content version.",
+            "type": "string"
+          }
+        },
+        "required": ["file", "lineCount"],
+        "additionalProperties": false,
+        "title": "Edited file",
+        "description": "A workspace file after an in-place content edit."
       },
       "EditFileContentRequest": {
         "type": "object",
@@ -7019,6 +6960,42 @@
           }
         ]
       },
+      "V2FileSearchResultsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2FileSearchResults"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "File search results response",
+        "description": "Matching lines from indexed workspace file content.",
+        "examples": [
+          {
+            "data": {
+              "results": [
+                {
+                  "fileId": "wf_V1StGXR8z5jdHi6BmyT91",
+                  "lineNumber": 4,
+                  "text": "- based in NYC"
+                }
+              ],
+              "count": 1,
+              "truncated": false,
+              "complete": true,
+              "indexStatus": {
+                "readyFiles": 12,
+                "pendingFiles": 0,
+                "failedFiles": 0,
+                "skippedFiles": 0,
+                "partialFiles": 0
+              }
+            }
+          }
+        ]
+      },
       "V2FileSearchResults": {
         "type": "object",
         "properties": {
@@ -7114,38 +7091,33 @@
         "title": "File search results",
         "description": "Matching lines from indexed workspace file content, with index coverage."
       },
-      "V2FileSearchResultsResponse": {
+      "V2WrittenFileResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2FileSearchResults"
+            "$ref": "#/components/schemas/V2WrittenFile"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "File search results response",
-        "description": "Matching lines from indexed workspace file content.",
+        "title": "Written file response",
+        "description": "A workspace file after a content replacement, with the revision the write produced.",
         "examples": [
           {
             "data": {
-              "results": [
-                {
-                  "fileId": "wf_V1StGXR8z5jdHi6BmyT91",
-                  "lineNumber": 4,
-                  "text": "- based in NYC"
-                }
-              ],
-              "count": 1,
-              "truncated": false,
-              "complete": true,
-              "indexStatus": {
-                "readyFiles": 12,
-                "pendingFiles": 0,
-                "failedFiles": 0,
-                "skippedFiles": 0,
-                "partialFiles": 0
-              }
+              "id": "wf_V1StGXR8z5jdHi6BmyT91",
+              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
+              "name": "data.csv",
+              "size": 1024,
+              "type": "text/csv",
+              "key": "workspace/example/data.csv",
+              "folderPath": "/Engineering",
+              "uploadedByEmail": "jane@example.com",
+              "uploadedAt": "2026-01-15T10:30:00Z",
+              "updatedAt": "2026-01-15T10:30:00Z",
+              "deletedAt": null,
+              "revision": "d2ZfVjFTdEdYUjh6NWpkSGk2Qm15VDkxOjIwMjYtMDEtMTVUMTA6MzA6MDAuMDAwWg"
             }
           }
         ]
@@ -7210,17 +7182,10 @@
             "examples": ["2026-01-15T10:30:00Z"]
           },
           "deletedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when the file was archived by deleting it, or null while the file is active. Only an archived-scope file list returns files with a non-null value.",
             "format": "date-time",
-            "examples": ["2026-01-16T09:00:00Z"]
+            "examples": ["2026-01-16T09:00:00Z"],
+            "type": ["string", "null"]
           },
           "revision": {
             "description": "Opaque token for the content this write produced. Send it back as `expectedRevision` on the next write. Absent for a file with no recorded content version.",
@@ -7243,37 +7208,6 @@
         "additionalProperties": false,
         "title": "Written file",
         "description": "A workspace file after a content replacement, with the revision it produced."
-      },
-      "V2WrittenFileResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2WrittenFile"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Written file response",
-        "description": "A workspace file after a content replacement, with the revision the write produced.",
-        "examples": [
-          {
-            "data": {
-              "id": "wf_V1StGXR8z5jdHi6BmyT91",
-              "webUrl": "https://www.sim.ai/workspace/a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64/files/wf_V1StGXR8z5jdHi6BmyT91",
-              "name": "data.csv",
-              "size": 1024,
-              "type": "text/csv",
-              "key": "workspace/example/data.csv",
-              "folderPath": "/Engineering",
-              "uploadedByEmail": "jane@example.com",
-              "uploadedAt": "2026-01-15T10:30:00Z",
-              "updatedAt": "2026-01-15T10:30:00Z",
-              "deletedAt": null,
-              "revision": "d2ZfVjFTdEdYUjh6NWpkSGk2Qm15VDkxOjIwMjYtMDEtMTVUMTA6MzA6MDAuMDAwWg"
-            }
-          }
-        ]
       },
       "UpdateFileContentRequest": {
         "type": "object",
@@ -7312,6 +7246,28 @@
           }
         ]
       },
+      "BulkDeleteFilesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2BulkDeleteFilesResult"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Bulk delete files response",
+        "description": "Count of files deleted by the operation.",
+        "examples": [
+          {
+            "data": {
+              "deletedItems": {
+                "files": 1
+              }
+            }
+          }
+        ]
+      },
       "V2BulkDeleteFilesResult": {
         "type": "object",
         "properties": {
@@ -7334,28 +7290,6 @@
         "additionalProperties": false,
         "title": "Bulk delete files result",
         "description": "Counts of workspace files deleted by the request."
-      },
-      "BulkDeleteFilesResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2BulkDeleteFilesResult"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Bulk delete files response",
-        "description": "Count of files deleted by the operation.",
-        "examples": [
-          {
-            "data": {
-              "deletedItems": {
-                "files": 1
-              }
-            }
-          }
-        ]
       },
       "BulkDeleteFilesRequest": {
         "type": "object",
@@ -7387,6 +7321,26 @@
             "fileIds": ["wf_V1StGXR8z5jdHi6BmyT91"]
           }
         ]
+      },
+      "FileFolderListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2Folder"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "File folder list response",
+        "description": "Workspace file folders in the current page."
       },
       "V2Folder": {
         "type": "object",
@@ -7423,32 +7377,18 @@
         "title": "Folder",
         "description": "A canonical workspace folder."
       },
-      "FileFolderListResponse": {
+      "FileFolderRestoreResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2Folder"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2FileFolderRestore"
           }
         },
-        "required": ["data", "nextCursor"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "File folder list response",
-        "description": "Workspace file folders in the current page."
+        "title": "Folder restore response",
+        "description": "The restored folder and the counts of items it brought back."
       },
       "V2FileFolderRestore": {
         "type": "object",
@@ -7483,25 +7423,6 @@
         "title": "Folder restore result",
         "description": "The restored folder and the counts of items it brought back."
       },
-      "FileFolderRestoreResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2FileFolderRestore"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Folder restore response",
-        "description": "The restored folder and the counts of items it brought back."
-      },
-      "NonRootFolderPathInput": {
-        "title": "Non-root folder path input",
-        "description": "Non-root folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
-        "maxLength": 4096,
-        "type": "string"
-      },
       "RestoreFileFolderRequest": {
         "type": "object",
         "properties": {
@@ -7520,6 +7441,12 @@
         "additionalProperties": false,
         "title": "Restore file folder request",
         "description": "Workspace scope and archived folder path."
+      },
+      "NonRootFolderPathInput": {
+        "title": "Non-root folder path input",
+        "description": "Non-root folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
+        "maxLength": 4096,
+        "type": "string"
       },
       "FileFolderResponse": {
         "type": "object",
@@ -7576,6 +7503,19 @@
         "title": "Relocate file folder request",
         "description": "Current and destination canonical paths for a folder."
       },
+      "DeleteFileFolderResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteFileFolderData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete file folder response",
+        "description": "Folder deletion confirmation and deleted item counts."
+      },
       "V2DeleteFileFolderData": {
         "type": "object",
         "properties": {
@@ -7615,19 +7555,6 @@
         "additionalProperties": false,
         "title": "Delete file folder data",
         "description": "File-folder deletion acknowledgement and deletion counts."
-      },
-      "DeleteFileFolderResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteFileFolderData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Delete file folder response",
-        "description": "Folder deletion confirmation and deleted item counts."
       }
     }
   },

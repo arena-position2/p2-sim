@@ -162,3 +162,15 @@ Zod 4.6 is not a drop-in upgrade: it rejects absent `unknown`/`any` object keys,
 seconds in ISO datetimes, and emits root `$ref` JSON Schema for schemas with an `id`.
 `@trigger.dev/core`, which the root override puts on this zod, relies on the first.
 Remove this patch when upgrading zod to 4.6.6 or later.
+
+# Undici CacheStorage on Bun
+
+`undici@8.12.3` marks `CacheStorage` uncloneable via `worker_threads.markAsUncloneable`.
+Bun 1.3.14 exports that module without that function, so importing undici throws at
+`new CacheStorage()` during `generate:tool-metadata` and `generate:docs`.
+
+The version-pinned patch no-ops `markAsUncloneable` when the runtime does not provide it.
+Node still uses the real function. Fetch, Cache, and CacheStorage behavior is otherwise
+unchanged.
+
+Remove this patch when Bun implements `markAsUncloneable`, or when undici guards the call.

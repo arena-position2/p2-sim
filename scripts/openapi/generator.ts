@@ -131,19 +131,50 @@ function omitEnumValuesFromOpenApi(
   Reflect.deleteProperty(schema, 'omitEnumValuesFromOpenApi')
 }
 
+function inlineJsonSchemaDefs(schema: JsonObject): JsonObject {
+  const defs = schema.$defs
+  if (!defs || typeof defs !== 'object' || Array.isArray(defs)) return schema
+
+  const visiting = new Set<string>()
+  function walk(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(walk)
+    if (!value || typeof value !== 'object') return value
+    const obj = value as JsonObject
+    if (typeof obj.$ref === 'string' && obj.$ref.startsWith('#/$defs/')) {
+      const defName = obj.$ref.slice('#/$defs/'.length)
+      if (visiting.has(defName)) return obj
+      const body = (defs as JsonObject)[defName]
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return obj
+      visiting.add(defName)
+      const inlined = walk({ ...(body as JsonObject), ...omit(obj, ['$ref']) })
+      visiting.delete(defName)
+      return inlined
+    }
+    return Object.fromEntries(
+      Object.entries(obj)
+        .filter(([key]) => key !== '$defs')
+        .map(([key, entry]) => [key, walk(entry)])
+    )
+  }
+
+  return walk(schema) as JsonObject
+}
+
 function comparableSchema(schema: ApiSchema, io: SchemaIo): unknown {
   const cached = comparableSchemaCache.get(schema)?.get(io)
   if (cached) return cached
 
   const comparable = stripSchemaDocumentation(
     sanitizeSchema(
-      z.toJSONSchema(schema, {
-        io,
-        target: 'draft-2020-12',
-        unrepresentable: 'any',
-        cycles: 'ref',
-        reused: 'inline',
-      })
+      inlineJsonSchemaDefs(
+        z.toJSONSchema(schema, {
+          io,
+          target: 'draft-2020-12',
+          unrepresentable: 'any',
+          cycles: 'ref',
+          reused: 'inline',
+        }) as JsonObject
+      )
     )
   )
   const byIo = comparableSchemaCache.get(schema) ?? new Map<SchemaIo, unknown>()
@@ -244,7 +275,10 @@ function generateSchema(
     byIo.set(io, generatedWithDefinitions)
     generatedSchemaCache.set(schema, byIo)
   }
-  const { $defs: definitions, ...generated } = generatedWithDefinitions
+  const json = includeRootComponent
+    ? generatedWithDefinitions
+    : inlineJsonSchemaDefs(generatedWithDefinitions)
+  const { $defs: definitions, ...generated } = json
 
   if (definitions !== undefined) {
     invariant(
@@ -262,8 +296,25 @@ function generateSchema(
   nonEmpty(name ?? '', `${label} metadata.id`)
   const output = sanitizeSchema(generated)
   validateNoSilentOpaqueSchemas(output, label)
-  if (includeRootComponent) addComponent(components, name as string, output, label)
-  return { name: name as string, schema: output, metadata }
+  const componentName = name as string
+  // Zod 4.6 emits `{ $ref, $defs }` for schemas with `id`; $defs already registered the body.
+  const selfRef =
+    output.$ref === `#/components/schemas/${componentName}` &&
+    Object.keys(output).every((key) => key === '$ref')
+  if (includeRootComponent && !selfRef) {
+    addComponent(components, componentName, output, label)
+  }
+  if (selfRef) {
+    invariant(
+      components[componentName] !== undefined,
+      `${label} emitted a self $ref for ${componentName} without a $defs body`
+    )
+  }
+  return {
+    name: componentName,
+    schema: selfRef ? (components[componentName] as JsonObject) : output,
+    metadata,
+  }
 }
 
 function objectProperties(
