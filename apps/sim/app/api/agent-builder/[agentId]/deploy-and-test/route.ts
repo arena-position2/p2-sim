@@ -5,6 +5,7 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import {
   buildStartExecuteBody,
   loadStartInputFormat,
@@ -296,8 +297,10 @@ export const POST = withRouteHandler(
     const publicOrigin = getBaseUrl()
     const cookieHeader = request.headers.get('cookie') ?? ''
 
-    // Sanitize any invalid Start trigger inputFormat types (e.g. "json" -> "object") before deploying
+    // Sanitize any invalid Start trigger inputFormat types (e.g. "json" -> "object")
+    // and ensure connected user OAuth credentials are wired onto blocks before deploying.
     await sanitizeWorkflowInputFormats(workflowId)
+    await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
 
     // Deploy the workflow via the official Deploy API endpoint
     let deploymentVersion: number | null = null

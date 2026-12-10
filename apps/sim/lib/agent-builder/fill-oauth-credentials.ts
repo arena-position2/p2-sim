@@ -47,6 +47,7 @@ export async function fillEmptyOAuthCredentials(params: {
     return 0
   }
   if (credentials.length === 0) return 0
+  const accessibleIds = new Set(credentials.map((cred) => cred.id))
 
   let blocks: Array<{
     id: string
@@ -84,7 +85,12 @@ export async function fillEmptyOAuthCredentials(params: {
     for (const subBlock of config.subBlocks) {
       if (subBlock.type !== 'oauth-input') continue
       if (typeof subBlock.serviceId !== 'string' || subBlock.serviceId.length === 0) continue
-      if (!isEmptyCredentialValue(readSubBlockValue(subBlocks[subBlock.id]))) continue
+      const existingValue = readSubBlockValue(subBlocks[subBlock.id])
+      const hasValidCredential =
+        !isEmptyCredentialValue(existingValue) &&
+        typeof existingValue === 'string' &&
+        accessibleIds.has(existingValue.trim())
+      if (hasValidCredential) continue
 
       const picked = pickPreferredOAuthCredential(credentials, subBlock.serviceId, params.userId)
       if (!picked) continue
@@ -94,7 +100,12 @@ export async function fillEmptyOAuthCredentials(params: {
         current && typeof current === 'object' && !Array.isArray(current)
           ? { ...(current as Record<string, unknown>) }
           : {}
-      subBlocks[subBlock.id] = { ...base, value: picked.id }
+      subBlocks[subBlock.id] = {
+        id: subBlock.id,
+        type: subBlock.type,
+        ...base,
+        value: picked.id,
+      }
       blockFilled += 1
     }
 

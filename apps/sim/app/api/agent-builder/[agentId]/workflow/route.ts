@@ -327,9 +327,7 @@ export const POST = withRouteHandler(
               })
             }
 
-            if (proposedPatchIds.length > 0) {
-              await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
-            }
+            await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
@@ -424,9 +422,7 @@ export const POST = withRouteHandler(
         })
       }
 
-      if (proposedPatchIds.length > 0) {
-        await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
-      }
+      await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
       if (prdContent) {
         await syncStartInputFormatFromPrd(workflowId, prdContent)
       }
