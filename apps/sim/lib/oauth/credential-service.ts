@@ -50,6 +50,7 @@ import {
 } from '@/lib/credentials/token-service-accounts/server'
 import { refreshHubSpotSharedPortalIfNeeded } from '@/lib/hubspot/shared-portal-tokens'
 import { CLEARED_REFRESH_REVOCATION, CredentialRevokedError } from '@/lib/oauth/credential-revoked'
+import { getOrganizationOAuthApp } from '@/lib/oauth/custom-apps'
 import {
   parseGitHubInstallationBinding,
   resolveGitHubInstallationAccessToken,
@@ -1768,8 +1769,20 @@ async function performCoalescedRefresh({
               quickBooksClientConfig = await decryptQuickBooksOAuthClientConfig(oauthConfig)
             }
             const result = quickBooksClientConfig
-              ? await refreshOAuthToken(providerId, refreshTokenToUse, quickBooksClientConfig)
-              : await refreshOAuthToken(providerId, refreshTokenToUse, alias, organizationId)
+              ? await refreshOAuthToken(
+                  providerId,
+                  refreshTokenToUse,
+                  quickBooksClientConfig,
+                  undefined,
+                  getOrganizationOAuthApp
+                )
+              : await refreshOAuthToken(
+                  providerId,
+                  refreshTokenToUse,
+                  alias,
+                  organizationId,
+                  getOrganizationOAuthApp
+                )
 
             if (!result.ok) {
               const { errorCode } = result
