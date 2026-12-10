@@ -994,18 +994,17 @@ export function generateOpenApiDocument(definition: OpenApiDocumentDefinition): 
       securitySchemes: definition.securitySchemes,
       headers: Object.fromEntries(
         Object.entries(definition.headers).map(([name, header]) => {
-          const metadata = schemaMetadata(header.schema, `${name} header schema`)
+          const generated = generateSchema(
+            header.schema,
+            'output',
+            schemas,
+            `${name} header schema`
+          )
           return [
             name,
             {
-              description: metadata.description,
-              schema: sanitizeSchema(
-                z.toJSONSchema(header.schema, {
-                  io: 'output',
-                  unrepresentable: 'throw',
-                  cycles: 'throw',
-                })
-              ),
+              description: generated.metadata.description,
+              schema: { $ref: `#/components/schemas/${generated.name}` },
             },
           ]
         })

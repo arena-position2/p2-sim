@@ -403,17 +403,21 @@ describe('OpenAPI generator', () => {
       }),
     }
 
-    const responses = getOperation(
-      generateOpenApiDocument(document([conditional])),
-      '/simple',
-      'get'
-    ).responses as JsonObject
+    const spec = generateOpenApiDocument(document([conditional]))
+    const responses = getOperation(spec, '/simple', 'get').responses as JsonObject
+    const headers = (spec.components as JsonObject).headers as JsonObject
+    const schemas = (spec.components as JsonObject).schemas as JsonObject
 
     expect(responses['304']).toEqual({
       description: 'Unchanged since the tag sent.',
       headers: { Location: { $ref: '#/components/headers/Location' } },
     })
     expect(Object.keys(responses['200'] as JsonObject)).toContain('content')
+    expect(headers.Location).toEqual({
+      description: 'Redirect target URL.',
+      schema: { $ref: '#/components/schemas/LocationHeader' },
+    })
+    expect(schemas.LocationHeader).toMatchObject({ type: 'string' })
   })
 
   it('rejects a 304 that names an undeclared header', () => {

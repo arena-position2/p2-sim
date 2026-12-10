@@ -4409,115 +4409,49 @@
       "Content-Type": {
         "description": "MIME type of the file, defaulting to application/octet-stream when the stored type is unavailable.",
         "schema": {
-          "$ref": "#/components/schemas/ContentTypeHeader",
-          "$defs": {
-            "ContentTypeHeader": {
-              "type": "string",
-              "title": "Content type",
-              "description": "MIME type of the file, defaulting to application/octet-stream when the stored type is unavailable."
-            }
-          }
+          "$ref": "#/components/schemas/ContentTypeHeader"
         }
       },
       "Content-Disposition": {
         "description": "Attachment disposition containing sanitized and RFC 5987 encoded filenames.",
         "schema": {
-          "$ref": "#/components/schemas/ContentDispositionHeader",
-          "$defs": {
-            "ContentDispositionHeader": {
-              "type": "string",
-              "title": "Content disposition",
-              "description": "Attachment disposition containing sanitized and RFC 5987 encoded filenames."
-            }
-          }
+          "$ref": "#/components/schemas/ContentDispositionHeader"
         }
       },
       "Content-Length": {
         "description": "File size in bytes.",
         "schema": {
-          "$ref": "#/components/schemas/ContentLengthHeader",
-          "$defs": {
-            "ContentLengthHeader": {
-              "type": "string",
-              "pattern": "^(0|[1-9]\\d*)$",
-              "title": "Content length",
-              "description": "File size in bytes."
-            }
-          }
+          "$ref": "#/components/schemas/ContentLengthHeader"
         }
       },
       "X-RateLimit-Limit": {
         "description": "Maximum requests allowed in the current window.",
         "schema": {
-          "$ref": "#/components/schemas/RateLimitLimitHeader",
-          "$defs": {
-            "RateLimitLimitHeader": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "title": "Rate limit",
-              "description": "Maximum requests allowed in the current window."
-            }
-          }
+          "$ref": "#/components/schemas/RateLimitLimitHeader"
         }
       },
       "X-RateLimit-Remaining": {
         "description": "Requests remaining in the current window.",
         "schema": {
-          "$ref": "#/components/schemas/RateLimitRemainingHeader",
-          "$defs": {
-            "RateLimitRemainingHeader": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "title": "Rate limit remaining",
-              "description": "Requests remaining in the current window."
-            }
-          }
+          "$ref": "#/components/schemas/RateLimitRemainingHeader"
         }
       },
       "X-RateLimit-Reset": {
         "description": "ISO 8601 timestamp when the current rate-limit window resets.",
         "schema": {
-          "$ref": "#/components/schemas/RateLimitResetHeader",
-          "$defs": {
-            "RateLimitResetHeader": {
-              "type": "string",
-              "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-              "title": "Rate limit reset",
-              "description": "ISO 8601 timestamp when the current rate-limit window resets."
-            }
-          }
+          "$ref": "#/components/schemas/RateLimitResetHeader"
         }
       },
       "Retry-After": {
         "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset.",
         "schema": {
-          "$ref": "#/components/schemas/RetryAfterHeader",
-          "$defs": {
-            "RetryAfterHeader": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "title": "Retry after",
-              "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
-            }
-          }
+          "$ref": "#/components/schemas/RetryAfterHeader"
         }
       },
       "X-Run-Id": {
         "description": "Identifier assigned to the workflow run.",
         "schema": {
-          "$ref": "#/components/schemas/RunIdHeader",
-          "$defs": {
-            "RunIdHeader": {
-              "type": "string",
-              "minLength": 1,
-              "title": "Run identifier",
-              "description": "Identifier assigned to the workflow run."
-            }
-          }
+          "$ref": "#/components/schemas/RunIdHeader"
         }
       }
     },
@@ -7555,6 +7489,56 @@
         "additionalProperties": false,
         "title": "Delete file folder data",
         "description": "File-folder deletion acknowledgement and deletion counts."
+      },
+      "ContentTypeHeader": {
+        "type": "string",
+        "title": "Content type",
+        "description": "MIME type of the file, defaulting to application/octet-stream when the stored type is unavailable."
+      },
+      "ContentDispositionHeader": {
+        "type": "string",
+        "title": "Content disposition",
+        "description": "Attachment disposition containing sanitized and RFC 5987 encoded filenames."
+      },
+      "ContentLengthHeader": {
+        "type": "string",
+        "pattern": "^(0|[1-9]\\d*)$",
+        "title": "Content length",
+        "description": "File size in bytes."
+      },
+      "RateLimitLimitHeader": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "title": "Rate limit",
+        "description": "Maximum requests allowed in the current window."
+      },
+      "RateLimitRemainingHeader": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "title": "Rate limit remaining",
+        "description": "Requests remaining in the current window."
+      },
+      "RateLimitResetHeader": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+        "title": "Rate limit reset",
+        "description": "ISO 8601 timestamp when the current rate-limit window resets."
+      },
+      "RetryAfterHeader": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "title": "Retry after",
+        "description": "Seconds to wait before retrying, sent on `429` and `503`. Add jitter rather than retrying at exactly this offset."
+      },
+      "RunIdHeader": {
+        "type": "string",
+        "minLength": 1,
+        "title": "Run identifier",
+        "description": "Identifier assigned to the workflow run."
       }
     }
   },
