@@ -34,6 +34,13 @@ function formatSSE(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`
 }
 
+function extractPrdToolsSection(prdContent: string | null): string | null {
+  if (!prdContent) return null
+  const match = prdContent.match(/(^##\s+(?:6\.\s*)?Tools[^\n]*\n[\s\S]*?)(?=\n##\s+|\s*$)/im)
+  const section = match?.[1]?.trim()
+  return section && section.length > 0 ? section : null
+}
+
 async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string | null> {
   if (!prdPath) return null
   try {
@@ -211,6 +218,7 @@ export const POST = withRouteHandler(
 
     const prdContent =
       requestPrdContent?.trim() || (await loadPrdContent(workspaceId, agent.prdPath ?? null))
+    const prdToolsSection = extractPrdToolsSection(prdContent)
 
     let currentWorkflowSummary = ''
     if (fix) {
@@ -245,10 +253,14 @@ export const POST = withRouteHandler(
           currentWorkflowSummary
             ? `\n--- Current Workflow Snapshot ---\n${currentWorkflowSummary}`
             : '',
+          prdToolsSection
+            ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
+            : '',
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nFix Instructions:',
           '- First call get_workflow_context to inspect all blocks, edges, subBlocks, and variable references on this workflow.',
+          '- MANDATORY: Verify that EVERY tool and integration listed in Section 6 (Tools & Integrations) of the PRD is present and properly wired in the workflow. If any listed tool is missing, call get_blocks_metadata for its Sim block type and add & connect it via edit_workflow.',
           '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
           "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
           `- You MUST call edit_workflow to apply your fixes directly to workflowId ${workflowId}. Do NOT only explain the fix in text.`,
@@ -258,11 +270,14 @@ export const POST = withRouteHandler(
       : [
           `Build the complete, runnable Sim workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
           `Goal: ${agent.goals}`,
+          prdToolsSection
+            ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
+            : '',
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nInstructions:',
           '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
-          '- Include all external tool/integration blocks specified in the PRD and conversation (e.g. Exa, Google Docs, Slack, Gmail, etc.) along with Agent/LLM blocks and Response blocks.',
+          '- MANDATORY: You MUST include EVERY single tool and integration listed in Section 6 (Tools & Integrations) of the PRD. Do NOT skip or omit any listed tool. Call get_blocks_metadata for all required Sim tool/block types from Section 6 before calling edit_workflow, and wire every one of them into the workflow along with Agent/LLM blocks and Response blocks.',
           '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
           '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Sim input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
           '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
