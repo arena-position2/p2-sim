@@ -86,6 +86,13 @@ interface OrganizationMemberListsProps {
    * organization-member-lists with upstream Members UI.
    */
   hideCopyEmail?: boolean
+  /**
+   * Arena seam (Access settings): which roster blocks to show.
+   * - `all` — Members page (default): org Members + every workspace
+   * - `members` — Access → Teammates: org Members only
+   * - `workspaces` — Access → Workspace: per-workspace lists only
+   */
+  sections?: 'all' | 'members' | 'workspaces'
 }
 
 /**
@@ -104,6 +111,7 @@ export function OrganizationMemberLists({
   onRemoveMember,
   onTransferOwnership,
   hideCopyEmail = false,
+  sections = 'all',
 }: OrganizationMemberListsProps) {
   const [creditsTarget, setCreditsTarget] = useState<ManageCreditsTarget | null>(null)
 
@@ -430,9 +438,12 @@ export function OrganizationMemberLists({
     }))
   }, [workspaces, members, pendingInvitations])
 
+  const showOrgMembers = sections === 'all' || sections === 'members'
+  const showWorkspaces = sections === 'all' || sections === 'workspaces'
+
   return (
     <>
-      {showMembersSection && (
+      {showOrgMembers && showMembersSection && (
         <MemberSection
           label={`Members (${orgRowCount})`}
           isEmpty={!isLoadingRoster && filteredOrgMembers.length + filteredOrgPending.length === 0}
@@ -443,36 +454,37 @@ export function OrganizationMemberLists({
         </MemberSection>
       )}
 
-      {workspaceGroups.map(({ workspace, workspaceMembers, workspaceInvites }) => {
-        const visibleMembers = workspaceMembers.filter(({ member }) =>
-          matches(member.name, member.email)
-        )
-        const visibleInvites = workspaceInvites.filter(({ invitation }) =>
-          matches(invitation.inviteeName ?? invitation.email, invitation.email)
-        )
-        const totalCount = workspaceMembers.length + workspaceInvites.length
-        const hasMatches = visibleMembers.length + visibleInvites.length > 0
+      {showWorkspaces &&
+        workspaceGroups.map(({ workspace, workspaceMembers, workspaceInvites }) => {
+          const visibleMembers = workspaceMembers.filter(({ member }) =>
+            matches(member.name, member.email)
+          )
+          const visibleInvites = workspaceInvites.filter(({ invitation }) =>
+            matches(invitation.inviteeName ?? invitation.email, invitation.email)
+          )
+          const totalCount = workspaceMembers.length + workspaceInvites.length
+          const hasMatches = visibleMembers.length + visibleInvites.length > 0
 
-        if (isActiveSearch && !hasMatches) return null
+          if (isActiveSearch && !hasMatches) return null
 
-        return (
-          <MemberSection
-            key={`workspace-${workspace.id}`}
-            label={`${workspace.name} (${totalCount})`}
-            isEmpty={visibleMembers.length + visibleInvites.length === 0}
-            emptyText={
-              isActiveSearch ? `No members matching “${query}”` : 'No members in this workspace'
-            }
-          >
-            {visibleMembers.map(({ member, access }) =>
-              renderWorkspaceMemberRow(member, workspace.id, access)
-            )}
-            {visibleInvites.map(({ invitation, access }) =>
-              renderWorkspaceInviteRow(invitation, workspace.id, access)
-            )}
-          </MemberSection>
-        )
-      })}
+          return (
+            <MemberSection
+              key={`workspace-${workspace.id}`}
+              label={`${workspace.name} (${totalCount})`}
+              isEmpty={visibleMembers.length + visibleInvites.length === 0}
+              emptyText={
+                isActiveSearch ? `No members matching “${query}”` : 'No members in this workspace'
+              }
+            >
+              {visibleMembers.map(({ member, access }) =>
+                renderWorkspaceMemberRow(member, workspace.id, access)
+              )}
+              {visibleInvites.map(({ invitation, access }) =>
+                renderWorkspaceInviteRow(invitation, workspace.id, access)
+              )}
+            </MemberSection>
+          )
+        })}
 
       {canManage && (
         <ManageCreditsModal
