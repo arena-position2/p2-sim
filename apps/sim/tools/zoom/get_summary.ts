@@ -52,8 +52,7 @@ export const zoomGetSummaryTool: InternalToolConfig<ZoomGetSummaryParams, ZoomGe
   {
     id: 'zoom_get_summary',
     name: 'Zoom Get Summary',
-    description:
-      'Read a stored Zoom meeting summary by meeting ID or by a case-insensitive topic match.',
+    description: 'Read a stored Zoom meeting summary by meeting ID, meeting title, or both.',
     version: '1.0.0',
 
     params: {
@@ -61,22 +60,27 @@ export const zoomGetSummaryTool: InternalToolConfig<ZoomGetSummaryParams, ZoomGe
         type: 'string',
         required: false,
         visibility: 'user-or-llm',
-        description: 'Zoom meeting ID. Used as an exact match when provided.',
+        description: 'Zoom meeting ID. Exact match. When a title is also set, both must match.',
       },
       meetingTopic: {
         type: 'string',
         required: false,
         visibility: 'user-or-llm',
         description:
-          'Meeting topic. Used when no meeting ID is set. Matches meeting_topic, case-insensitive, partial.',
+          'Meeting title. Matches any part of the stored topic, including part of a word, and returns every matching row. When a meeting ID is also set, both must match.',
       },
     },
 
     operation: {
-      input: (params) => ({
-        meetingId: params.meetingId,
-        meetingTopic: params.meetingTopic,
-      }),
+      input: (params) => {
+        const meetingId = typeof params.meetingId === 'string' ? params.meetingId.trim() : ''
+        const meetingTopic =
+          typeof params.meetingTopic === 'string' ? params.meetingTopic.trim() : ''
+        return {
+          ...(meetingId ? { meetingId } : {}),
+          ...(meetingTopic ? { meetingTopic } : {}),
+        }
+      },
     },
 
     outputs: {

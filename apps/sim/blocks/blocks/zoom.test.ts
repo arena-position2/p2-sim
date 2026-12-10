@@ -156,9 +156,12 @@ describe('Zoom tool calls', () => {
   })
 
   it('reads a stored summary by meeting title when no meeting id is set', () => {
-    const sent = executedCall({ summaryMeetingTopic: 'Weekly standup' }, 'zoom_get_summary')
+    const sent = executedCall(
+      { summaryMeetingTopic: 'Weekly standup', meetingId: null },
+      'zoom_get_summary'
+    )
     expect(sent.meetingTopic).toBe('Weekly standup')
-    expect(sent.meetingId).toBeUndefined()
+    expect(sent.meetingId).toBeNull()
     expect(sent.oauthCredential).toBeNull()
     expect(sent.credential).toBeNull()
   })

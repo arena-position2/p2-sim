@@ -18,8 +18,8 @@ const recordingsInputSchema = z.object({
 })
 
 const summaryInputSchema = z.object({
-  meetingId: z.string().optional(),
-  meetingTopic: z.string().optional(),
+  meetingId: z.string().nullish(),
+  meetingTopic: z.string().nullish(),
 })
 
 export const executeZoomTool: InternalToolOperationHandler<InternalToolOperationResult> = async (
@@ -32,7 +32,10 @@ export const executeZoomTool: InternalToolOperationHandler<InternalToolOperation
       return Response.json({ success: false, error: 'Invalid request data' }, { status: 400 })
     }
     try {
-      const summaries = await findZoomSummaries(parsed.data)
+      const summaries = await findZoomSummaries({
+        meetingId: parsed.data.meetingId ?? undefined,
+        meetingTopic: parsed.data.meetingTopic ?? undefined,
+      })
       return Response.json({
         success: true,
         output: { summaries, found: summaries.length > 0 },

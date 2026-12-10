@@ -574,7 +574,7 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
       id: 'summaryMeetingTopic',
       title: 'Meeting title',
       type: 'short-input',
-      placeholder: 'Match the stored meeting topic',
+      placeholder: 'Part of the meeting topic',
       condition: {
         field: 'operation',
         value: ['zoom_get_summary'],
@@ -668,8 +668,8 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
             throw new Error('Enter a meeting ID or a meeting title.')
           }
           return {
-            meetingId: summaryMeetingId || undefined,
-            meetingTopic: summaryMeetingTopic || undefined,
+            meetingId: summaryMeetingId || null,
+            meetingTopic: summaryMeetingTopic || null,
             // null overwrites a saved Zoom account. undefined is dropped and the account is refreshed.
             oauthCredential: null,
             credential: null,

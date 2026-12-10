@@ -1,8 +1,6 @@
 import { db } from '@sim/db'
 import { sql } from 'drizzle-orm'
 
-const SUMMARY_ROW_LIMIT = 50
-
 export interface ZoomSummaryRecord {
   id: string
   meetingUuid: string | null
@@ -73,7 +71,8 @@ const SUMMARY_COLUMNS = sql`
 
 /**
  * Reads stored Zoom meeting summaries. A meeting id is an exact match. A topic
- * is a case-insensitive partial match on `meeting_topic`.
+ * is a case-insensitive partial match on `meeting_topic`, so part of a word
+ * returns every row that contains it. When both are set, a row must match both.
  */
 export async function findZoomSummaries(input: {
   meetingId?: string
@@ -85,21 +84,17 @@ export async function findZoomSummaries(input: {
     throw new Error('Enter a meeting ID or a meeting title.')
   }
 
-  const rows = meetingId
-    ? await db.execute(sql`
-        SELECT ${SUMMARY_COLUMNS}
-        FROM zoom_summary
-        WHERE meeting_id::text = ${meetingId}
-        ORDER BY meeting_start_time DESC NULLS LAST, created_at DESC NULLS LAST
-        LIMIT ${SUMMARY_ROW_LIMIT}
-      `)
-    : await db.execute(sql`
-        SELECT ${SUMMARY_COLUMNS}
-        FROM zoom_summary
-        WHERE meeting_topic ILIKE ${ilikeContains(meetingTopic ?? '')} ESCAPE '\\'
-        ORDER BY meeting_start_time DESC NULLS LAST, created_at DESC NULLS LAST
-        LIMIT ${SUMMARY_ROW_LIMIT}
-      `)
+  const filters = [
+    ...(meetingId ? [sql`meeting_id::text = ${meetingId}`] : []),
+    ...(meetingTopic ? [sql`meeting_topic ILIKE ${ilikeContains(meetingTopic)} ESCAPE '\\'`] : []),
+  ]
+
+  const rows = await db.execute(sql`
+    SELECT ${SUMMARY_COLUMNS}
+    FROM zoom_summary
+    WHERE ${sql.join(filters, sql` AND `)}
+    ORDER BY meeting_start_time DESC NULLS LAST, created_at DESC NULLS LAST
+  `)
 
   return [...rows].map((row) => mapSummaryRow(row as Record<string, unknown>))
 }
