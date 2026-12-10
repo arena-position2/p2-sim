@@ -266,10 +266,11 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     setCurrentStep(4)
     setIsCreatingWorkflow(true)
     setStreamingWorkflowThinking('')
-    setStreamingWorkflowSteps(
-      options?.fix ? ['Inspecting existing workflow to fix issues...'] : []
-    )
+    setStreamingWorkflowSteps(options?.fix ? ['Inspecting existing workflow to fix issues...'] : [])
     setWorkflowStreamError(null)
+    if (options?.fix) {
+      deployAndTest.reset()
+    }
 
     const maxAttempts = 3
     try {
@@ -355,7 +356,13 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
               })
               void queryClient.invalidateQueries({
+                queryKey: ['agent-builder', 'deploy-result', workspaceId, activeAgentId],
+              })
+              void queryClient.invalidateQueries({
                 queryKey: ['workflows'],
+              })
+              void queryClient.refetchQueries({
+                queryKey: ['workflows', 'state', event.workflowId],
               })
             } else if (event.type === 'error') {
               throw new Error(event.message || 'Failed to generate workflow')
@@ -715,11 +722,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 onRetryCreateWorkflow={() => void handleCreateWorkflow()}
                 onFixWorkflow={() => {
                   const activeDeploy = deployAndTest.data ?? deployResultQuery.data?.result ?? null
-                  const errorContext =
+                  const rawErrorContext =
                     deployAndTest.error?.message ??
                     (activeDeploy && activeDeploy.executeStatus >= 400
                       ? `HTTP ${activeDeploy.executeStatus}: ${activeDeploy.responseBody}`
                       : undefined)
+                  const errorContext = rawErrorContext ? rawErrorContext.slice(0, 8000) : undefined
                   void handleCreateWorkflow({ fix: true, errorContext })
                 }}
                 onDeployAndTest={handleDeployAndTest}

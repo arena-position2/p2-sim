@@ -162,6 +162,10 @@ export const POST = withRouteHandler(
     let workflowId = agent.workflowId ?? ''
     let workflowName = agent.agentName
 
+    if (fix && !workflowId) {
+      return NextResponse.json({ error: 'No existing workflow found to fix' }, { status: 400 })
+    }
+
     if (!workflowId) {
       const created = await performCreateWorkflow({
         userId,
@@ -202,18 +206,46 @@ export const POST = withRouteHandler(
 
     const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
 
+    let currentWorkflowSummary = ''
+    if (fix) {
+      const existingState = await loadWorkflowFromNormalizedTables(workflowId)
+      if (existingState) {
+        const blockList = Object.values(existingState.blocks)
+          .map((b) => `- ${b.name} (id: ${b.id}, type: ${b.type})`)
+          .join('\n')
+        const edgeList = existingState.edges.map((e) => `- ${e.source} -> ${e.target}`).join('\n')
+        currentWorkflowSummary = [
+          `Blocks (${Object.keys(existingState.blocks).length}):`,
+          blockList || '(none)',
+          `Edges (${existingState.edges.length}):`,
+          edgeList || '(none)',
+        ].join('\n')
+      }
+    }
+
+    const effectiveErrorContext =
+      errorContext?.trim() ||
+      (agent.deployResult && agent.deployResult.executeStatus >= 400
+        ? `Last deploy/test returned HTTP ${agent.deployResult.executeStatus}`
+        : '')
+
     const buildPrompt = fix
       ? [
           `Inspect and fix the existing Sim workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place. Do NOT create a new workflow.`,
           `Goal: ${agent.goals}`,
-          errorContext ? `\n--- Error / Failure Details ---\n${errorContext}` : '',
+          effectiveErrorContext
+            ? `\n--- Error / Failure Details ---\n${effectiveErrorContext}`
+            : '',
+          currentWorkflowSummary
+            ? `\n--- Current Workflow Snapshot ---\n${currentWorkflowSummary}`
+            : '',
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nFix Instructions:',
-          '- First inspect the existing workflow state, blocks, edges, subBlocks, and variable references.',
-          '- Fix any broken connections, invalid block configurations, missing inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start trigger input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
+          '- First call get_workflow_context to inspect all blocks, edges, subBlocks, and variable references on this workflow.',
+          '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
           "- Set each integration block's credential to the signed-in user's credentialId for that provider.",
-          '- Use edit_workflow to apply the fixes directly onto the existing workflow so it deploys and runs cleanly.',
+          `- You MUST call edit_workflow to apply your fixes directly to workflowId ${workflowId}. Do NOT only explain the fix in text.`,
         ]
           .filter(Boolean)
           .join('\n')
@@ -260,7 +292,9 @@ export const POST = withRouteHandler(
           try {
             send({
               type: 'step',
-              label: `Created workflow "${workflowName}"`,
+              label: fix
+                ? `Inspecting existing workflow "${workflowName}"...`
+                : `Created workflow "${workflowName}"`,
             })
             send({
               type: 'step',
@@ -303,6 +337,7 @@ export const POST = withRouteHandler(
               message: buildPrompt,
               userPermission,
               catalogId,
+              disabledTools: ['create_workflow', 'delete_workflow'],
             })) {
               if (event.type === 'thinking_delta' && event.content) {
                 thinking += event.content
@@ -350,6 +385,16 @@ export const POST = withRouteHandler(
             await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
+            }
+            if (fix) {
+              await db
+                .update(agentBuilder)
+                .set({
+                  deployResult: null,
+                  status: 'WORKFLOW_CREATED',
+                  currentStage: 'WORKFLOW_CREATED',
+                })
+                .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
             }
 
             if (copilotError && !summary && proposedPatchIds.length === 0) {
@@ -418,6 +463,7 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         catalogId,
+        disabledTools: ['create_workflow', 'delete_workflow'],
       })) {
         if (event.type === 'text_delta' && event.content) {
           summary += event.content

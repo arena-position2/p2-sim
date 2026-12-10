@@ -1,11 +1,96 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button, Loader } from '@sim/emcn'
-import { Check, Download, Expand, Sparkles } from '@sim/emcn/icons'
+import { Check, ChevronDown, ChevronRight, Download, Expand, Sparkles } from '@sim/emcn/icons'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
 import { useWorkflowState } from '@/hooks/queries/workflows'
+
+function cleanWorkflowSummary(raw: string): string {
+  return raw
+    .replace(/<options>[\s\S]*?<\/options>/gi, '')
+    .replace(/<options>[\s\S]*$/gi, '')
+    .replace(/<suggestions>[\s\S]*?<\/suggestions>/gi, '')
+    .replace(/^(Workflow (?:updated|created) successfully\.)(?=[A-Z])/i, '$1\n\n')
+    .replace(/\s+(#{1,4}\s+)/g, '\n\n$1')
+    .replace(/([.:])\s+(\d+\.\s+)/g, '$1\n$2')
+    .replace(/\s+-\s+(?=`|['"*A-Z])/g, '\n- ')
+    .trim()
+}
+
+function renderSummaryInline(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={idx} className='font-medium text-[var(--text-primary)]'>
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={idx}
+          className='rounded bg-[var(--surface-5)] px-1 py-0.5 font-mono text-[11px] text-[var(--text-primary)]'
+        >
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    return part
+  })
+}
+
+function WorkflowSummaryContent({ text }: { text: string }) {
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+
+  return (
+    <div className='flex flex-col gap-2 text-[var(--text-body)] text-caption leading-relaxed'>
+      {lines.map((line, idx) => {
+        const headingMatch = line.match(/^#{1,4}\s+(.*)$/)
+        if (headingMatch) {
+          return (
+            <h4
+              key={idx}
+              className='mt-1 font-semibold text-[var(--text-primary)] text-caption tracking-tight first:mt-0'
+            >
+              {renderSummaryInline(headingMatch[1])}
+            </h4>
+          )
+        }
+
+        const numberedMatch = line.match(/^(\d+)\.\s+(.*)$/)
+        if (numberedMatch) {
+          return (
+            <div key={idx} className='flex items-start gap-2 pl-1'>
+              <span className='mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--surface-5)] font-medium text-[10px] text-[var(--text-secondary)]'>
+                {numberedMatch[1]}
+              </span>
+              <span className='flex-1'>{renderSummaryInline(numberedMatch[2])}</span>
+            </div>
+          )
+        }
+
+        const bulletMatch = line.match(/^[-*]\s+(.*)$/)
+        if (bulletMatch) {
+          return (
+            <div key={idx} className='flex items-start gap-2 pl-5'>
+              <span className='mt-1.5 size-1 shrink-0 rounded-full bg-[var(--text-muted)]' />
+              <span className='flex-1'>{renderSummaryInline(bulletMatch[1])}</span>
+            </div>
+          )
+        }
+
+        return <p key={idx}>{renderSummaryInline(line)}</p>
+      })}
+    </div>
+  )
+}
 
 interface DeployAndTestResult {
   workflowId: string
@@ -58,7 +143,9 @@ export function AgentStep({
 }: AgentStepProps) {
   const workflowStateQuery = useWorkflowState(workflowId ?? undefined)
   const [fitViewKey, setFitViewKey] = useState(0)
+  const [isSummaryExpanded, setIsSummaryExpanded] = useState(true)
   const deployProgressRef = useRef<HTMLDivElement>(null)
+  const cleanedSummary = workflowSummary ? cleanWorkflowSummary(workflowSummary) : ''
 
   useEffect(() => {
     if (!isDeploying) return
@@ -148,10 +235,9 @@ export function AgentStep({
             className='ml-12 bg-[var(--bg)]'
           />
 
-          {workflowSummary && (
-            <div className='ml-12 whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 text-[var(--text-body)] text-caption leading-relaxed'>
-              {workflowSummary}
-              <span className='ml-0.5 inline-block h-3 w-1 animate-pulse bg-[var(--text-muted)] align-middle' />
+          {cleanedSummary && (
+            <div className='ml-12 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3'>
+              <WorkflowSummaryContent text={cleanedSummary} />
             </div>
           )}
         </div>
@@ -164,48 +250,85 @@ export function AgentStep({
         </div>
       ) : workflowId ? (
         <div className='flex flex-col gap-5'>
-          <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
-            <div className='flex items-center gap-3'>
-              <span className='flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]'>
-                <Check className='size-4' />
-              </span>
-              <div className='flex flex-col gap-0.5'>
-                <p className='font-medium text-[var(--text-primary)] text-small'>
-                  Workflow created
-                </p>
-                <p className='text-[var(--text-muted)] text-caption'>
-                  {workflowSummary ||
-                    'Your workflow is ready. Generate the API to create an API key, deploy the workflow, and capture a live test response.'}
-                </p>
+          <div className='flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-5)]'>
+            <div className='flex items-center justify-between gap-4 px-5 py-4'>
+              <div className='flex min-w-0 items-center gap-3'>
+                <span className='flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]'>
+                  <Check className='size-4' />
+                </span>
+                <div className='flex min-w-0 flex-col gap-0.5'>
+                  <p className='font-medium text-[var(--text-primary)] text-small'>
+                    {cleanedSummary.toLowerCase().includes('updated')
+                      ? 'Workflow updated'
+                      : 'Workflow created'}
+                  </p>
+                  <p className='truncate text-[var(--text-muted)] text-caption'>
+                    Your workflow is ready. Generate the API to deploy it and capture a live test
+                    response.
+                  </p>
+                </div>
+              </div>
+
+              <div className='flex shrink-0 items-center gap-2'>
+                <Button
+                  variant='outline'
+                  disabled={isDeploying}
+                  onClick={onFixWorkflow}
+                  className='shrink-0 gap-1.5'
+                >
+                  Fix Workflow
+                </Button>
+                {(!deployResult || deployResult.executeStatus >= 400) && (
+                  <Button
+                    variant='primary'
+                    disabled={isDeploying}
+                    onClick={onDeployAndTest}
+                    className='shrink-0 gap-1.5'
+                  >
+                    {isDeploying ? (
+                      <>
+                        <Loader className='size-[14px] animate-spin' />
+                        Generating API...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className='size-[14px]' />
+                        {deployResult ? 'Retry Deploy & Test' : 'Generate API'}
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
             </div>
 
-            <div className='flex shrink-0 items-center gap-2'>
-              <Button variant='outline' onClick={onFixWorkflow} className='shrink-0 gap-1.5'>
-                Fix Workflow
-              </Button>
-              {(!deployResult || deployResult.executeStatus >= 400) && (
-                <Button
-                  variant='primary'
-                  disabled={isDeploying}
-                  onClick={onDeployAndTest}
-                  className='shrink-0 gap-1.5'
+            {cleanedSummary && (
+              <div className='border-[var(--border)] border-t bg-[var(--bg)]'>
+                <button
+                  type='button'
+                  onClick={() => setIsSummaryExpanded((prev) => !prev)}
+                  className='flex w-full items-center justify-between px-5 py-2.5 text-left text-[var(--text-secondary)] text-caption transition-colors hover:text-[var(--text-primary)]'
                 >
-                  {isDeploying ? (
-                    <>
-                      <Loader className='size-[14px] animate-spin' />
-                      Generating API...
-                    </>
+                  <span className='font-medium'>Summary of changes</span>
+                  {isSummaryExpanded ? (
+                    <ChevronDown className='size-3.5 text-[var(--text-muted)]' />
                   ) : (
-                    <>
-                      <Sparkles className='size-[14px]' />
-                      {deployResult ? 'Retry Deploy & Test' : 'Generate API'}
-                    </>
+                    <ChevronRight className='size-3.5 text-[var(--text-muted)]' />
                   )}
-                </Button>
-              )}
-            </div>
+                </button>
+                {isSummaryExpanded && (
+                  <div className='max-h-60 overflow-y-auto border-[var(--border)] border-t px-5 py-3.5'>
+                    <WorkflowSummaryContent text={cleanedSummary} />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
+
+          {workflowError && (
+            <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
+              {workflowError}
+            </div>
+          )}
 
           {isDeploying && (
             <div
@@ -255,7 +378,7 @@ export function AgentStep({
               </div>
             ) : workflowStateQuery.data ? (
               <PreviewWorkflow
-                key={fitViewKey}
+                key={`${fitViewKey}-${workflowStateQuery.dataUpdatedAt}`}
                 workflowState={workflowStateQuery.data}
                 workspaceId={workspaceId}
                 height={480}
