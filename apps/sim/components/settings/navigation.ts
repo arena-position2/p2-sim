@@ -570,6 +570,8 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
   arenaAgentsBilling,
   arenaAgentsUsage,
   {
+    // Arena seam: `/settings/access` (Teammates + Workspace tabs). Re-apply on
+    // upstream sync; do not fold this into Teammates/Members or drop the id.
     label: 'Access',
     icon: Users,
     unified: {

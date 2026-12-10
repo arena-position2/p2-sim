@@ -1,14 +1,15 @@
 import { parseAsStringLiteral } from 'nuqs/server'
 
-/** Access settings tabs: org members vs workspace teammates. */
+/**
+ * Arena seam: Access settings tabs — Teammates (org members) vs Workspace
+ * (workspace teammates). Keep with `/settings/access` on upstream sync.
+ */
 export const ACCESS_TABS = ['teammates', 'workspace'] as const
 
 export type AccessTab = (typeof ACCESS_TABS)[number]
 
 /**
- * Co-located URL query params for the Access settings page.
- *
- * `tab` selects Teammates (organization members) or Workspace (workspace teammates).
+ * Co-located URL query params for the Access settings page (`?tab=`).
  */
 export const accessParsers = {
   tab: parseAsStringLiteral(ACCESS_TABS).withDefault('teammates'),

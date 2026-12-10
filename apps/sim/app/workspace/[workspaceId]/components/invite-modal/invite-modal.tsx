@@ -66,6 +66,12 @@ interface InviteModalProps {
   canInvite?: boolean
   /** Target-organization authority when this modal is rendered outside a workspace. */
   isOrganizationAdmin?: boolean
+  /**
+   * Arena seam: Access → Workspace invite hides Organization membership.
+   * Invitees still join as organization `member` when an org is in scope.
+   * Re-apply if upstream restores a mandatory membership field on this modal.
+   */
+  hideOrganizationMembership?: boolean
 }
 
 /**
@@ -82,6 +88,7 @@ export function InviteModal({
   inviteDisabledReason = null,
   canInvite = true,
   isOrganizationAdmin,
+  hideOrganizationMembership = false,
 }: InviteModalProps) {
   const [emails, setEmails] = useState<string[]>([])
   const [selectedWorkspaceIds, setSelectedWorkspaceIds] = useState<string[]>(
@@ -307,7 +314,8 @@ export function InviteModal({
             />
           </>
         )}
-        {isOrganizationInvite && (
+        {/* Arena: Access Workspace invite keeps this field off (`hideOrganizationMembership`). */}
+        {isOrganizationInvite && !hideOrganizationMembership && (
           <ChipModalField
             type='dropdown'
             title={organizationOnly ? 'Role' : 'Organization membership'}

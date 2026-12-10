@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, toast } from '@sim/emcn'
+import { ChipInput, Plus, toast } from '@sim/emcn'
+import { Search } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { isOrgAdminRole } from '@sim/platform-authz/predicates'
 import { getErrorMessage } from '@sim/utils/errors'
@@ -49,12 +50,19 @@ interface TeamManagementProps {
    * legacy workspace settings.
    */
   billingHref: string
+  /**
+   * Arena seam (Access settings): search under the Access tabs, Invite to
+   * organization deferred, Copy email omitted. Re-apply with `/settings/access`
+   * on upstream sync — standalone Members keeps the default header CTAs.
+   */
+  embedded?: boolean
 }
 
 export function TeamManagement({
   organizationId,
   billingHref,
   canInviteMembers,
+  embedded = false,
 }: TeamManagementProps) {
   const { data: session } = useSession()
   const { billingEnabled } = useDeploymentShape()
@@ -392,11 +400,15 @@ export function TeamManagement({
   return (
     <>
       <SettingsPanel
-        search={{
-          value: memberQuery,
-          onChange: setMemberQuery,
-          placeholder: 'Search members...',
-        }}
+        search={
+          embedded
+            ? undefined
+            : {
+                value: memberQuery,
+                onChange: setMemberQuery,
+                placeholder: 'Search by email...',
+              }
+        }
         actions={[
           ...(canLeave
             ? [
@@ -408,7 +420,7 @@ export function TeamManagement({
                 },
               ]
             : []),
-          ...(adminOrOwner
+          ...(!embedded && adminOrOwner
             ? [
                 {
                   id: 'invite',
@@ -423,55 +435,69 @@ export function TeamManagement({
             : []),
         ]}
       >
-        {billingEnabled &&
-          adminOrOwner &&
-          ((organizationBillingError ||
-            (isOrganizationBillingFetching && isOrganizationBillingFetchedAfterMount)) &&
-          organizationBillingData === undefined ? (
+        <div className='flex flex-col gap-6'>
+          {embedded ? (
+            <ChipInput
+              icon={Search}
+              placeholder='Search by email...'
+              value={memberQuery}
+              onChange={(event) => setMemberQuery(event.target.value)}
+              autoComplete='off'
+              className='w-full'
+            />
+          ) : null}
+
+          {billingEnabled &&
+            adminOrOwner &&
+            ((organizationBillingError ||
+              (isOrganizationBillingFetching && isOrganizationBillingFetchedAfterMount)) &&
+            organizationBillingData === undefined ? (
+              <SettingsQueryErrorState
+                error={organizationBillingError}
+                fallback='Failed to load seat information'
+                isRetrying={isOrganizationBillingFetching}
+                onRetry={() => void refetchOrganizationBilling()}
+                variant='inline'
+              />
+            ) : (
+              <TeamSeatsOverview
+                billingHref={billingHref}
+                subscriptionData={orgSubscription}
+                isLoadingSubscription={isOrgBillingLoading}
+                totalSeats={totalSeats}
+                usedSeats={usedSeats}
+                pendingSeats={pendingSeats}
+              />
+            ))}
+
+          {isLoadingRoster && !isRosterFetchedAfterMount ? (
+            <SettingsEmptyState variant='inline'>Loading members…</SettingsEmptyState>
+          ) : (rosterError || (isRosterFetching && isRosterFetchedAfterMount)) &&
+            roster === undefined ? (
             <SettingsQueryErrorState
-              error={organizationBillingError}
-              fallback='Failed to load seat information'
-              isRetrying={isOrganizationBillingFetching}
-              onRetry={() => void refetchOrganizationBilling()}
+              error={rosterError}
+              fallback='Failed to load organization members'
+              isRetrying={isRosterFetching}
+              onRetry={() => void refetchRoster()}
               variant='inline'
             />
           ) : (
-            <TeamSeatsOverview
-              billingHref={billingHref}
-              subscriptionData={orgSubscription}
-              isLoadingSubscription={isOrgBillingLoading}
-              totalSeats={totalSeats}
-              usedSeats={usedSeats}
-              pendingSeats={pendingSeats}
+            <OrganizationMemberLists
+              canManage={adminOrOwner}
+              organizationId={displayOrganization.id}
+              roster={roster ?? null}
+              isLoadingRoster={false}
+              currentUserId={session?.user?.id ?? ''}
+              query={memberQuery}
+              onRemoveMember={handleRemoveMember}
+              onTransferOwnership={handleOpenTransferDialog}
+              hideCopyEmail={embedded}
             />
-          ))}
-
-        {isLoadingRoster && !isRosterFetchedAfterMount ? (
-          <SettingsEmptyState variant='inline'>Loading members…</SettingsEmptyState>
-        ) : (rosterError || (isRosterFetching && isRosterFetchedAfterMount)) &&
-          roster === undefined ? (
-          <SettingsQueryErrorState
-            error={rosterError}
-            fallback='Failed to load organization members'
-            isRetrying={isRosterFetching}
-            onRetry={() => void refetchRoster()}
-            variant='inline'
-          />
-        ) : (
-          <OrganizationMemberLists
-            canManage={adminOrOwner}
-            organizationId={displayOrganization.id}
-            roster={roster ?? null}
-            isLoadingRoster={false}
-            currentUserId={session?.user?.id ?? ''}
-            query={memberQuery}
-            onRemoveMember={handleRemoveMember}
-            onTransferOwnership={handleOpenTransferDialog}
-          />
-        )}
+          )}
+        </div>
       </SettingsPanel>
 
-      {adminOrOwner && (
+      {!embedded && adminOrOwner && (
         <InviteModal
           open={inviteModalOpen}
           onOpenChange={setInviteModalOpen}

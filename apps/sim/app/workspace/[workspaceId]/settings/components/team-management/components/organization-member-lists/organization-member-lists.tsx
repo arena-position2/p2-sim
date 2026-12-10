@@ -81,6 +81,11 @@ interface OrganizationMemberListsProps {
   query: string
   onRemoveMember: (member: Member) => void
   onTransferOwnership?: () => void
+  /**
+   * Arena seam: Access tabs omit Copy email. Keep when syncing
+   * organization-member-lists with upstream Members UI.
+   */
+  hideCopyEmail?: boolean
 }
 
 /**
@@ -98,6 +103,7 @@ export function OrganizationMemberLists({
   query,
   onRemoveMember,
   onTransferOwnership,
+  hideCopyEmail = false,
 }: OrganizationMemberListsProps) {
   const [creditsTarget, setCreditsTarget] = useState<ManageCreditsTarget | null>(null)
 
@@ -158,7 +164,9 @@ export function OrganizationMemberLists({
           )
         }
         menu={buildActionsMenu([
-          { label: 'Copy email', onSelect: () => copyToClipboard(member.email) },
+          ...(!hideCopyEmail
+            ? [{ label: 'Copy email', onSelect: () => copyToClipboard(member.email) }]
+            : []),
           ...(canManage && !isOwner
             ? [
                 {
@@ -212,7 +220,9 @@ export function OrganizationMemberLists({
       status='Invite pending'
       roleControl={roleControl}
       menu={buildActionsMenu([
-        { label: 'Copy email', onSelect: () => copyToClipboard(invitation.email) },
+        ...(!hideCopyEmail
+          ? [{ label: 'Copy email', onSelect: () => copyToClipboard(invitation.email) }]
+          : []),
         ...(canManage
           ? [
               {
@@ -316,7 +326,9 @@ export function OrganizationMemberLists({
           </RoleLockTooltip>
         }
         menu={buildActionsMenu([
-          { label: 'Copy email', onSelect: () => copyToClipboard(member.email) },
+          ...(!hideCopyEmail
+            ? [{ label: 'Copy email', onSelect: () => copyToClipboard(member.email) }]
+            : []),
           ...(canRemoveFromWorkspace
             ? [
                 {

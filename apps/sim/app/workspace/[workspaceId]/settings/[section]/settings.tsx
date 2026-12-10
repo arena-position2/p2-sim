@@ -185,6 +185,7 @@ function SettingsPageContent({ section }: SettingsPageProps) {
           creditUsageHref={`/workspace/${hostContext.workspace.id}/settings/billing/credit-usage`}
         />
       )}
+      {/* Arena seam: `/settings/access` — keep beside teammates/organization on sync. */}
       {effectiveSection === 'access' && (
         <Access
           organizationId={organizationId}

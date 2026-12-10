@@ -22,12 +22,13 @@ interface AccessProps {
 }
 
 /**
- * Access settings: Teammates renders organization members; Workspace renders
- * workspace teammates. Existing panels keep their invite/search behavior.
- *
- * No outer {@link SettingsPanel} — nested panels would overwrite each other's
- * header registration. Title/description come from the Access nav meta; the
- * active child panel owns search and actions.
+ * Arena seam (re-apply on upstream sync): settings `/access` with Teammates /
+ * Workspace tabs. Teammates embeds {@link TeamManagement}; Workspace embeds
+ * {@link Teammates}. Children must keep `embedded` so search/CTAs sit under
+ * these tabs — Invite to organization is deferred; Workspace CTA is "Add to
+ * workspace"; Copy email and Organization membership are suppressed via the
+ * embedded props. Do not drop this page, its nav id `access`, or the
+ * `embedded` wiring on the child panels when taking upstream settings.
  */
 export function Access({ organizationId, billingHref, canInviteMembers }: AccessProps) {
   const [{ tab }, setAccessParams] = useQueryStates(accessParsers, accessUrlKeys)
@@ -63,11 +64,13 @@ export function Access({ organizationId, billingHref, canInviteMembers }: Access
         })}
       </div>
 
+      {/* Arena: keep `embedded` — standalone Members/Teammates pages stay unchanged. */}
       {tab === 'teammates' && organizationId ? (
         <TeamManagement
           organizationId={organizationId}
           billingHref={billingHref}
           canInviteMembers={canInviteMembers}
+          embedded
         />
       ) : null}
       {tab === 'teammates' && !organizationId ? (
@@ -75,7 +78,7 @@ export function Access({ organizationId, billingHref, canInviteMembers }: Access
           Join or create an organization to manage teammates.
         </p>
       ) : null}
-      {tab === 'workspace' ? <Teammates /> : null}
+      {tab === 'workspace' ? <Teammates embedded /> : null}
     </div>
   )
 }

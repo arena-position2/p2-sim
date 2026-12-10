@@ -45,6 +45,7 @@ export const SECTION_MODULES = {
   'self-host': () =>
     import('@/app/workspace/[workspaceId]/settings/components/self-host/self-host'),
   billing: () => import('@/app/workspace/[workspaceId]/settings/components/billing/billing'),
+  // Arena seam: Access settings chunk — keep registered with nav id `access`.
   access: () => import('@/app/workspace/[workspaceId]/settings/components/access/access'),
   teammates: () => import('@/app/workspace/[workspaceId]/settings/components/teammates/teammates'),
   organization: () =>
