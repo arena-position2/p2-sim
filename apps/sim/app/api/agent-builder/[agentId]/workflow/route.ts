@@ -6,6 +6,7 @@ import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
+import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
@@ -329,6 +330,9 @@ export const POST = withRouteHandler(
             if (proposedPatchIds.length > 0) {
               await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
             }
+            if (prdContent) {
+              await syncStartInputFormatFromPrd(workflowId, prdContent)
+            }
 
             if (copilotError && !summary && proposedPatchIds.length === 0) {
               send({ type: 'error', message: copilotError })
@@ -422,6 +426,9 @@ export const POST = withRouteHandler(
 
       if (proposedPatchIds.length > 0) {
         await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+      }
+      if (prdContent) {
+        await syncStartInputFormatFromPrd(workflowId, prdContent)
       }
     } catch (error) {
       copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')

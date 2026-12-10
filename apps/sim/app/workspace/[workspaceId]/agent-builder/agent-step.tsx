@@ -99,7 +99,7 @@ export function AgentStep({
         <div className='flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-6'>
           <div className='flex items-center gap-3'>
             <div className='flex size-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
-              <Loader className='size-4 animate-spin' />
+              <Sparkles className='size-4' />
             </div>
             <div className='flex flex-col gap-0.5'>
               <p className='font-medium text-[var(--text-primary)] text-small'>
@@ -124,7 +124,7 @@ export function AgentStep({
                     className='flex items-center gap-2 text-[var(--text-muted)] text-caption'
                   >
                     {isCurrent ? (
-                      <Loader className='size-3 shrink-0 animate-spin text-[var(--brand-blue)]' />
+                      <span className='size-2 shrink-0 rounded-full bg-[var(--brand-blue)]' />
                     ) : (
                       <Check className='size-3 shrink-0 text-[var(--brand-blue)]' />
                     )}
@@ -207,7 +207,7 @@ export function AgentStep({
             >
               <div className='flex items-center gap-3'>
                 <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
-                  <Loader className='size-4 animate-spin' />
+                  <Sparkles className='size-4' />
                 </div>
                 <div className='flex flex-col gap-0.5'>
                   <p className='font-medium text-[var(--text-primary)] text-small'>

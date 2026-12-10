@@ -318,11 +318,7 @@ export function ClarifyChat({
               {isStreaming && (
                 <div className='flex items-start gap-3'>
                   <div className='mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-5)] text-[var(--text-icon)]'>
-                    {streamingText ? (
-                      <Sparkles className='size-[14px]' />
-                    ) : (
-                      <Loader className='size-[14px] animate-spin' />
-                    )}
+                    <Sparkles className='size-[14px]' />
                   </div>
                   <div className='flex min-w-0 flex-1 flex-col gap-3 text-[var(--text-body)] text-sm leading-relaxed'>
                     <ThinkingStatus

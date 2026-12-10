@@ -74,7 +74,10 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Top 2–3 concrete use cases
 
 ## 3. Inputs & Outputs
-- **Inputs & Input Types** (list every input field with: field name, Sim type \`string | number | boolean | object | array | files\`, kind/format e.g. URL/CSV/PDF/text/JSON, required vs optional, source, and a concrete example value)
+- **Inputs & Input Types** — MUST be formatted as a Markdown table with these exact columns:
+  | Field Name | Sim Type | Kind / Format | Required | Source | Example Value |
+  | --- | --- | --- | --- | --- | --- |
+  Include one row per input field using Sim types (\`string | number | boolean | object | array | files\`), kind/format (e.g. URL/CSV/PDF/text/JSON), required vs optional, source, and a concrete example value.
 - **Outputs** (format, structure, destination/delivery)
 
 ## 4. Trigger & Cadence
@@ -85,8 +88,10 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Failure handling, retries, and fallbacks
 
 ## 6. Tools, Integrations & Knowledge
-- External tools/APIs and permissions needed
-- Knowledge bases, tables, or documents used for grounding
+- **Tools & Integrations** — format as a Markdown table:
+  | Tool / Integration | Purpose | Permissions / Credentials Needed |
+  | --- | --- | --- |
+- **Knowledge & Data Sources** (knowledge bases, tables, or documents used for grounding)
 
 ## 7. Autonomy, Guardrails & Privacy
 - Autonomy level (suggest only / ask before external actions / fully autonomous)
@@ -98,11 +103,18 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Tone/voice and notification design
 
 ## 9. Success Metrics, Evaluation & Rollout
-- Baseline vs target metrics
-- Representative test cases
-- Rollout phases (prototype → pilot → GA) and key risks
+- **Success Metrics** — format as a Markdown table:
+  | Metric | Baseline | Target |
+  | --- | --- | --- |
+- **Representative Test Cases** — format as a Markdown table:
+  | Test Case | Input Summary | Expected Outcome |
+  | --- | --- | --- |
+- **Rollout Phases & Risks** — format as a Markdown table:
+  | Phase | Scope | Key Risks & Mitigations |
+  | --- | --- | --- |
 
 Rules:
 - Output ONLY valid Markdown. Do NOT wrap the entire document in a \`\`\`markdown code fence.
+- Use standard Markdown tables (\`| ... |\`) for every structured/tabular section (inputs, tools/integrations, metrics, test cases, rollout phases).
 - Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default and note it briefly.`
 }

@@ -43,72 +43,142 @@ function renderInlineMarkdown(text: string) {
   })
 }
 
+function parseTableRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim())
+}
+
+function isTableSeparatorRow(line: string): boolean {
+  const cells = parseTableRow(line)
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+}
+
 function renderMarkdownDocument(markdown: string) {
   const lines = markdown.split('\n')
+  const nodes: React.ReactNode[] = []
 
-  return lines.map((line, index) => {
-    const trimmed = line.trim()
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim()
     if (!trimmed) {
-      return <div key={index} className='h-2' />
+      nodes.push(<div key={i} className='h-2' />)
+      continue
+    }
+    if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparatorRow(lines[i + 1])) {
+      const headers = parseTableRow(trimmed)
+      const rows: string[][] = []
+      const startIndex = i
+      i += 2
+      while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim().length > 0) {
+        rows.push(parseTableRow(lines[i]))
+        i++
+      }
+      i--
+      nodes.push(
+        <div
+          key={`table-${startIndex}`}
+          className='my-2 overflow-x-auto rounded-lg border border-[var(--border)]'
+        >
+          <table className='w-full border-collapse text-left text-caption'>
+            <thead className='bg-[var(--surface-5)]'>
+              <tr>
+                {headers.map((header, hIdx) => (
+                  <th
+                    key={hIdx}
+                    className='border-[var(--border)] border-b px-3 py-2 font-semibold text-[var(--text-primary)]'
+                  >
+                    {renderInlineMarkdown(header)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx} className='border-[var(--border)] border-t first:border-t-0'>
+                  {headers.map((_, cIdx) => (
+                    <td
+                      key={cIdx}
+                      className='px-3 py-2 align-top text-[var(--text-body)] leading-relaxed'
+                    >
+                      {renderInlineMarkdown(row[cIdx] ?? '')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+      continue
     }
     if (trimmed.startsWith('### ')) {
-      return (
-        <h3 key={index} className='mt-4 mb-1.5 font-semibold text-[var(--text-primary)] text-small'>
+      nodes.push(
+        <h3 key={i} className='mt-4 mb-1.5 font-semibold text-[var(--text-primary)] text-small'>
           {renderInlineMarkdown(trimmed.slice(4))}
         </h3>
       )
+      continue
     }
     if (trimmed.startsWith('## ')) {
-      return (
+      nodes.push(
         <h2
-          key={index}
+          key={i}
           className='mt-5 mb-2 border-[var(--border)] border-b pb-1.5 font-semibold text-[var(--text-primary)] text-base'
         >
           {renderInlineMarkdown(trimmed.slice(3))}
         </h2>
       )
+      continue
     }
     if (trimmed.startsWith('# ')) {
-      return (
+      nodes.push(
         <h1
-          key={index}
+          key={i}
           className='mb-3 font-semibold text-[var(--text-primary)] text-xl tracking-tight'
         >
           {renderInlineMarkdown(trimmed.slice(2))}
         </h1>
       )
+      continue
     }
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-      return (
+      nodes.push(
         <div
-          key={index}
+          key={i}
           className='flex items-start gap-2 pl-2 text-[var(--text-body)] text-small leading-relaxed'
         >
           <span className='mt-2 size-1 shrink-0 rounded-full bg-[var(--text-muted)]' />
           <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
         </div>
       )
+      continue
     }
     if (/^\d+\.\s+/.test(trimmed)) {
       const match = /^(\d+\.)\s+(.*)$/.exec(trimmed)
       if (match) {
-        return (
+        nodes.push(
           <div
-            key={index}
+            key={i}
             className='flex items-start gap-2 pl-2 text-[var(--text-body)] text-small leading-relaxed'
           >
             <span className='shrink-0 font-medium text-[var(--text-muted)]'>{match[1]}</span>
             <span>{renderInlineMarkdown(match[2])}</span>
           </div>
         )
+        continue
       }
     }
-    return (
-      <p key={index} className='text-[var(--text-body)] text-small leading-relaxed'>
+    nodes.push(
+      <p key={i} className='text-[var(--text-body)] text-small leading-relaxed'>
         {renderInlineMarkdown(trimmed)}
       </p>
     )
-  })
+  }
+
+  return nodes
 }
 
 export function PrdPreviewPanel({
@@ -256,7 +326,7 @@ export function PrdPreviewPanel({
           <div className='flex flex-col gap-5 py-2'>
             <div className='flex items-center gap-3'>
               <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-5)] text-[var(--brand-blue)]'>
-                <Loader className='size-4 animate-spin' />
+                <Sparkles className='size-4' />
               </div>
               <div className='flex flex-col gap-0.5'>
                 <p className='font-medium text-[var(--text-primary)] text-small'>
