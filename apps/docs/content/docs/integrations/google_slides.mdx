@@ -19,7 +19,7 @@ Sim requests these scopes when someone connects a Google Drive account. For a se
 
 | Setting | Value |
 | ------- | ----- |
-| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-drive` |
+| Redirect URI | `<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-drive`<br />`<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-docs`<br />`<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-sheets`<br />`<NEXT_PUBLIC_APP_URL>/api/auth/oauth2/callback/google-forms` |
 | Environment variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 
 | Scope | Description |
@@ -37,7 +37,7 @@ Build, edit, and export branded Google Slides presentations end-to-end. Copy a t
 
 ### Read Google Slides Presentation
 
-Read content from a Google Slides presentation
+Read content from a Google Slides presentation. Pass structureOnly=true for a cheap TOC (titles + slide ids). Pass startSlide/endSlide (1-based) to load only that range.
 
 <ReferenceDetails>
 
@@ -46,6 +46,9 @@ Read content from a Google Slides presentation
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `presentationId` | string | Yes | Google Slides presentation ID |
+| `structureOnly` | boolean | No | When true, return only slide index, objectId, and title \(first text line\) — use before editing a slide range |
+| `startSlide` | number | No | 1-based inclusive start slide when loading a range \(ignored when structureOnly\) |
+| `endSlide` | number | No | 1-based inclusive end slide when loading a range \(ignored when structureOnly\) |
 
 #### Output
 

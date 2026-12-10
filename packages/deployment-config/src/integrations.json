@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-10",
   "integrations": [
     {
       "type": "onepassword",
@@ -12264,7 +12264,7 @@
       "operations": [
         {
           "name": "Read Presentation",
-          "description": "Read content from a Google Slides presentation"
+          "description": "Read content from a Google Slides presentation. Pass structureOnly=true for a cheap TOC (titles + slide ids). Pass startSlide/endSlide (1-based) to load only that range."
         },
         {
           "name": "Write to Presentation",
@@ -12495,7 +12495,7 @@
       "category": "tools",
       "integrationType": "documents",
       "tags": ["google-workspace", "document-processing", "content-management"],
-      "updatedAt": "2026-11-18"
+      "updatedAt": "2026-12-10"
     },
     {
       "type": "google_tasks",

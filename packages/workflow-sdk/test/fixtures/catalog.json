@@ -9135,7 +9135,10 @@
           "serviceId": "google-sheets",
           "credentialProviders": [
             "google-sheets",
-            "google-service-account"
+            "google-service-account",
+            "google-drive",
+            "google-docs",
+            "google-forms"
           ]
         },
         {
@@ -9775,7 +9778,10 @@
           "serviceId": "google-sheets",
           "credentialProviders": [
             "google-sheets",
-            "google-service-account"
+            "google-service-account",
+            "google-drive",
+            "google-docs",
+            "google-forms"
           ]
         },
         {
@@ -36568,7 +36574,10 @@
           "serviceId": "google-sheets",
           "credentialProviders": [
             "google-sheets",
-            "google-service-account"
+            "google-service-account",
+            "google-drive",
+            "google-docs",
+            "google-forms"
           ]
         },
         {
