@@ -1,11 +1,10 @@
 import { createLogger } from '@sim/logger'
-import { resolveFigmaTarget } from '@/tools/figma/utils'
+import { normalizeNodeIds } from '@/tools/figma/utils'
 import type { ToolConfig, WorkflowToolExecutionContext } from '@/tools/types'
 
 // Parameters for the tool
 export interface FigmaToHTMLAIParams {
-  figmaUrl?: string
-  fileKey?: string
+  fileKey: string
   nodeId?: string
   includeStyles?: boolean
   responsive?: boolean
@@ -20,6 +19,8 @@ export interface FigmaToHTMLAIResponse {
   success: boolean
   output: {
     content: string
+    /** Public page link where the generated HTML opens in its own browser tab. */
+    pageUrl?: string
     metadata: {
       fileKey: string
       nodeId?: string
@@ -29,6 +30,9 @@ export interface FigmaToHTMLAIResponse {
       inputTokens: number
       outputTokens: number
       combinedHtml: string
+      pageUrl?: string
+      fileId?: string
+      fileName?: string
     }
     /** Overall tool price (= LLM cost). */
     cost?: {
@@ -57,26 +61,18 @@ export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIRes
   id: 'figma_to_html_ai',
   name: 'Convert Figma to HTML with AI',
   description:
-    'Convert the Figma frame at a link into one HTML document. The file and the layer are read from the link. A file key and node ID can be used instead.',
+    'Convert a Figma file, or one frame of it, into one HTML document. Takes a file key and an optional node ID. The HTML is saved as a workspace file and published at pageUrl, where it opens as its own page.',
   version: '1.0.0',
   params: {
-    figmaUrl: {
-      type: 'string',
-      description:
-        'Figma file, design, prototype, or board link. The file key and the layer it points at are read from it, and that layer is rendered as HTML',
-      required: false,
-      visibility: 'user-or-llm',
-    },
     fileKey: {
       type: 'string',
-      description: 'Figma file key. Not needed when figmaUrl is provided',
-      required: false,
+      description: 'Figma file key',
+      required: true,
       visibility: 'user-or-llm',
     },
     nodeId: {
       type: 'string',
-      description:
-        'Specific node ID to convert. Overrides the layer in figmaUrl. Converts the whole file when neither is provided',
+      description: 'Specific node ID to convert. Converts the whole file when not provided',
       required: false,
       visibility: 'user-or-llm',
     },
@@ -113,14 +109,13 @@ export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIRes
     }),
     timeout: 900_000,
     body: (params) => {
-      const target = resolveFigmaTarget({
-        figmaUrl: params.figmaUrl,
-        fileKey: params.fileKey,
-        ids: params.nodeId,
-      })
+      const fileKey = typeof params.fileKey === 'string' ? params.fileKey.trim() : ''
+      if (!fileKey) {
+        throw new Error('A Figma file key is required')
+      }
       return {
-        fileKey: target.fileKey,
-        nodeId: target.ids[0],
+        fileKey,
+        nodeId: normalizeNodeIds(params.nodeId)[0],
         includeStyles: params.includeStyles,
         responsive: params.responsive,
         outputFormat: params.outputFormat,
@@ -161,6 +156,7 @@ export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIRes
       success: true,
       output: {
         content: metadata.combinedHtml,
+        pageUrl: metadata.pageUrl,
         metadata: {
           fileKey: metadata.fileKey || params.fileKey || '',
           nodeId: metadata.nodeId ?? params.nodeId,
@@ -170,6 +166,9 @@ export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIRes
           inputTokens: metadata.inputTokens ?? 0,
           outputTokens: metadata.outputTokens ?? 0,
           combinedHtml: metadata.combinedHtml,
+          pageUrl: metadata.pageUrl,
+          fileId: metadata.fileId,
+          fileName: metadata.fileName,
         },
       },
     }
@@ -179,6 +178,11 @@ export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIRes
     content: {
       type: 'string',
       description: 'HTML document rendered from the Figma frame',
+    },
+    pageUrl: {
+      type: 'string',
+      description: 'Public link where the generated HTML opens as its own page in a new tab',
+      optional: true,
     },
     metadata: {
       type: 'object',
@@ -192,6 +196,21 @@ export const figmaToHTMLAITool: ToolConfig<FigmaToHTMLAIParams, FigmaToHTMLAIRes
         combinedHtml: {
           type: 'string',
           description: 'Generated HTML document with embedded CSS styles',
+        },
+        pageUrl: {
+          type: 'string',
+          description: 'Public link to the published HTML page',
+          optional: true,
+        },
+        fileId: {
+          type: 'string',
+          description: 'Workspace file ID of the saved HTML page',
+          optional: true,
+        },
+        fileName: {
+          type: 'string',
+          description: 'Workspace file name of the saved HTML page',
+          optional: true,
         },
       },
     },
