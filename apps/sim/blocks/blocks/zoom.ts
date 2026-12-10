@@ -670,6 +670,9 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
           return {
             meetingId: summaryMeetingId || undefined,
             meetingTopic: summaryMeetingTopic || undefined,
+            // null overwrites a saved Zoom account. undefined is dropped and the account is refreshed.
+            oauthCredential: null,
+            credential: null,
           }
         }
 

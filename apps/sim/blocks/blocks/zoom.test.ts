@@ -138,17 +138,29 @@ function toolCall(args: Record<string, unknown>, operation: string) {
   return { ...args, ...mapParams(args, { operation }) }
 }
 
+/** Executor merge: stored inputs remain unless the mapper overwrites them with a defined value. */
+function executedCall(args: Record<string, unknown>, operation: string) {
+  const inputs = { oauthCredential: 'cred', credential: 'cred', ...args }
+  const defined = Object.fromEntries(
+    Object.entries(mapParams(args, { operation })).filter(([, value]) => value !== undefined)
+  )
+  return { ...inputs, ...defined }
+}
+
 describe('Zoom tool calls', () => {
   it('reads a stored summary by meeting id without a Zoom credential', () => {
-    const sent = toolCall({ summaryMeetingId: '85746065432' }, 'zoom_get_summary')
+    const sent = executedCall({ summaryMeetingId: '85746065432' }, 'zoom_get_summary')
     expect(sent.meetingId).toBe('85746065432')
-    expect(sent.credential).toBeUndefined()
+    expect(sent.oauthCredential).toBeNull()
+    expect(sent.credential).toBeNull()
   })
 
   it('reads a stored summary by meeting title when no meeting id is set', () => {
-    const sent = toolCall({ summaryMeetingTopic: 'Weekly standup' }, 'zoom_get_summary')
+    const sent = executedCall({ summaryMeetingTopic: 'Weekly standup' }, 'zoom_get_summary')
     expect(sent.meetingTopic).toBe('Weekly standup')
     expect(sent.meetingId).toBeUndefined()
+    expect(sent.oauthCredential).toBeNull()
+    expect(sent.credential).toBeNull()
   })
 
   it('sends a stored From/To Date range on List Recordings', () => {
