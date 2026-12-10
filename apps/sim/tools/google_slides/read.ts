@@ -7,10 +7,30 @@ import {
 } from '@/tools/google_slides/utils'
 import type { ToolConfig } from '@/tools/types'
 
+function firstLineTitle(text: string): string {
+  const line = text
+    .split(/\r?\n/)
+    .map((part) => part.trim())
+    .find(Boolean)
+  return line || '(untitled slide)'
+}
+
+function parsePositiveInt(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 1) {
+    return Math.floor(value)
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number.parseInt(value.trim(), 10)
+    if (Number.isFinite(parsed) && parsed >= 1) return parsed
+  }
+  return undefined
+}
+
 export const readTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesReadResponse> = {
   id: 'google_slides_read',
   name: 'Read Google Slides Presentation',
-  description: 'Read content from a Google Slides presentation',
+  description:
+    'Read content from a Google Slides presentation. Pass structureOnly=true for a cheap TOC (titles + slide ids). Pass startSlide/endSlide (1-based) to load only that range.',
   version: '1.0',
 
   oauth: {
@@ -30,6 +50,26 @@ export const readTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesReadRespon
       required: true,
       visibility: 'user-or-llm',
       description: 'Google Slides presentation ID',
+    },
+    structureOnly: {
+      type: 'boolean',
+      required: false,
+      visibility: 'user-or-llm',
+      description:
+        'When true, return only slide index, objectId, and title (first text line) — use before editing a slide range',
+    },
+    startSlide: {
+      type: 'number',
+      required: false,
+      visibility: 'user-or-llm',
+      description:
+        '1-based inclusive start slide when loading a range (ignored when structureOnly)',
+    },
+    endSlide: {
+      type: 'number',
+      required: false,
+      visibility: 'user-or-llm',
+      description: '1-based inclusive end slide when loading a range (ignored when structureOnly)',
     },
   },
 
@@ -51,21 +91,39 @@ export const readTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesReadRespon
     },
   },
 
-  transformResponse: async (response: Response) => {
+  transformResponse: async (response: Response, params?: GoogleSlidesToolParams) => {
     const data = await response.json()
-    // Extract slides from the response
     const slides = data.slides || []
-    const slideContents = (Array.isArray(slides) ? (slides as SlidesPage[]) : []).map(
-      (slide, index) => ({
-        objectId: slide.objectId ?? null,
-        index,
-        text: extractPageText(slide),
-        speakerNotes: extractSpeakerNotes(slide),
-        isSkipped: slide.slideProperties?.isSkipped ?? false,
-      })
-    )
+    const pages = Array.isArray(slides) ? (slides as SlidesPage[]) : []
+    const structureOnly =
+      params?.structureOnly === true || String(params?.structureOnly ?? '').toLowerCase() === 'true'
 
-    // Create presentation metadata
+    let slideContents = pages.map((slide, index) => ({
+      objectId: slide.objectId ?? null,
+      index,
+      text: extractPageText(slide),
+      speakerNotes: extractSpeakerNotes(slide),
+      isSkipped: slide.slideProperties?.isSkipped ?? false,
+    }))
+
+    if (structureOnly) {
+      slideContents = slideContents.map((slide) => ({
+        objectId: slide.objectId,
+        index: slide.index,
+        text: firstLineTitle(slide.text),
+        speakerNotes: '',
+        isSkipped: slide.isSkipped,
+      }))
+    } else {
+      const startSlide = parsePositiveInt(params?.startSlide)
+      const endSlide = parsePositiveInt(params?.endSlide)
+      if (startSlide !== undefined || endSlide !== undefined) {
+        const from = (startSlide ?? 1) - 1
+        const to = endSlide ?? slideContents.length
+        slideContents = slideContents.filter((slide) => slide.index >= from && slide.index < to)
+      }
+    }
+
     const metadata = {
       presentationId: data.presentationId,
       title: data.title || 'Untitled Presentation',
@@ -74,12 +132,15 @@ export const readTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesReadRespon
       url: `https://docs.google.com/presentation/d/${data.presentationId}/edit`,
       revisionId: data.revisionId ?? null,
       locale: data.locale ?? null,
+      structureOnly,
+      slideCount: pages.length,
     }
 
     return {
       success: true,
       output: {
-        slides,
+        // Omit raw slide graphs when structure/range-trimmed to keep Copilot context small.
+        slides: structureOnly ? [] : pages,
         slideContents,
         metadata,
       },

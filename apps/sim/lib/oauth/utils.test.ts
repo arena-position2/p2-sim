@@ -175,6 +175,7 @@ describe('providerIdsForService', () => {
 
 describe('credentialProviderMatchesService', () => {
   const salesforce = OAUTH_PROVIDERS.salesforce.services.salesforce
+  const googleDrive = OAUTH_PROVIDERS.google.services['google-drive']
 
   it('matches the primary OAuth id, an alternate server, and the service account', () => {
     expect(credentialProviderMatchesService('salesforce', salesforce)).toBe(true)
@@ -182,6 +183,14 @@ describe('credentialProviderMatchesService', () => {
     // to every surface that resolves a credential to its service.
     expect(credentialProviderMatchesService('salesforce-sandbox', salesforce)).toBe(true)
     expect(credentialProviderMatchesService('salesforce-service-account', salesforce)).toBe(true)
+  })
+
+  it('treats Docs/Sheets/Forms credentials as valid for Drive (Slides tools)', () => {
+    expect(credentialProviderMatchesService('google-drive', googleDrive)).toBe(true)
+    expect(credentialProviderMatchesService('google-docs', googleDrive)).toBe(true)
+    expect(credentialProviderMatchesService('google-sheets', googleDrive)).toBe(true)
+    expect(credentialProviderMatchesService('google-forms', googleDrive)).toBe(true)
+    expect(credentialProviderMatchesService('google-email', googleDrive)).toBe(false)
   })
 })
 

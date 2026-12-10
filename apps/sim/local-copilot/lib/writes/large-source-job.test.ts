@@ -1,0 +1,113 @@
+/**
+ * @vitest-environment node
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  buildCreateFromLargeSourceJobSystemMessage,
+  buildEditRangeJobSystemMessage,
+  hasGoogleWorkspaceSourceUrl,
+  looksLikeCreateFromLargeSourceIntent,
+  looksLikeEditRangeIntent,
+} from '@/local-copilot/lib/writes/large-source-job'
+import { resolveTurnJob } from '@/local-copilot/lib/writes/turn-job'
+
+const BUSINESS_PLAN_DECK =
+  'Prepare the 2027 Position2 Business plan deck using the uploaded pdf. ' +
+  'Ensure the output is in Google Slides in Position2 format. Emphasize bullet points.'
+
+describe('looksLikeCreateFromLargeSourceIntent', () => {
+  it('detects PDF → Google Slides / deck asks', () => {
+    expect(looksLikeCreateFromLargeSourceIntent(BUSINESS_PLAN_DECK)).toBe(true)
+    expect(
+      looksLikeCreateFromLargeSourceIntent('Create a Google Slides presentation from this PDF')
+    ).toBe(true)
+    expect(looksLikeCreateFromLargeSourceIntent('Turn this doc into a slide deck')).toBe(true)
+  })
+
+  it('does not steal HTML prototype or plain summarize', () => {
+    expect(
+      looksLikeCreateFromLargeSourceIntent('Build an HTML prototype page from this brief')
+    ).toBe(false)
+    expect(looksLikeCreateFromLargeSourceIntent('Summarise the PDF content.')).toBe(false)
+  })
+})
+
+describe('looksLikeEditRangeIntent', () => {
+  it('detects slide/page range rewrite asks', () => {
+    expect(
+      looksLikeEditRangeIntent('Analyse the 15-20 pages of Google Slide and rewrite them')
+    ).toBe(true)
+    expect(looksLikeEditRangeIntent('Rewrite slides 15-20 to be shorter')).toBe(true)
+    expect(looksLikeEditRangeIntent('Edit pages 3 to 13 of the doc')).toBe(true)
+  })
+
+  it('ignores create-from-scratch deck asks', () => {
+    expect(looksLikeEditRangeIntent(BUSINESS_PLAN_DECK)).toBe(false)
+  })
+})
+
+describe('hasGoogleWorkspaceSourceUrl', () => {
+  it('detects Docs/Slides URLs', () => {
+    expect(
+      hasGoogleWorkspaceSourceUrl(
+        'Use https://docs.google.com/document/d/abc/edit pages 3-13 for a deck'
+      )
+    ).toBe(true)
+  })
+})
+
+describe('resolveTurnJob large-source lattice', () => {
+  it('classifies uploaded PDF → Google Slides as create_from_large_source', () => {
+    expect(
+      resolveTurnJob({
+        userMessage: BUSINESS_PLAN_DECK,
+        resolveReason: 'none',
+        preferredPath: null,
+        currentTurnUploadPaths: ['uploads/2027 Business Plan - Arena upload.pdf'],
+      })
+    ).toBe('create_from_large_source')
+  })
+
+  it('classifies Doc URL → Slides as create_from_large_source', () => {
+    expect(
+      resolveTurnJob({
+        userMessage:
+          'Prepare a Position2 Google Slides deck from https://docs.google.com/document/d/xyz/edit',
+        resolveReason: 'none',
+        preferredPath: null,
+        currentTurnUploadPaths: [],
+      })
+    ).toBe('create_from_large_source')
+  })
+
+  it('classifies slide range rewrite as edit_range', () => {
+    expect(
+      resolveTurnJob({
+        userMessage: 'Analyse slides 15-20 and rewrite them',
+        resolveReason: 'none',
+        preferredPath: null,
+        currentTurnUploadPaths: [],
+      })
+    ).toBe('edit_range')
+  })
+
+  it('keeps HTML prototype create_from_document distinct', () => {
+    expect(
+      resolveTurnJob({
+        userMessage: 'Create an HTML prototype page from this brief',
+        resolveReason: 'preferred',
+        preferredPath: 'uploads/brief.docx',
+        currentTurnUploadPaths: ['uploads/brief.docx'],
+      })
+    ).toBe('create_from_document')
+  })
+})
+
+describe('playbook system messages', () => {
+  it('encode durable outline + structureOnly guidance', () => {
+    expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/deck-outline\.md/)
+    expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/materialize/)
+    expect(buildEditRangeJobSystemMessage()).toMatch(/structureOnly/)
+    expect(buildEditRangeJobSystemMessage()).toMatch(/working set/i)
+  })
+})

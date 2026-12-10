@@ -25,6 +25,10 @@ const FILE_EXPLORE_MUTATION_TOOLS = new Set([
   'delete_file',
   'rename_file',
   'move_file',
+  // Transform jobs (deck-from-PDF, etc.): durable extract/materialize counts as progress
+  // even when the source PDF itself is never patched.
+  'materialize_file',
+  'function_execute',
 ])
 
 /**
@@ -258,6 +262,40 @@ export function buildFileExploreStopMessage(options: {
     )
   }
 
+  if (options.turnJob === 'create_from_large_source') {
+    if (options.reason === 'total') {
+      return (
+        `I inspected the source ${options.count} times but did not finish the deck. ` +
+        'Reply "Continue" to write the outline and emit Google Slides from it — do not re-upload.'
+      )
+    }
+    const label =
+      options.pathKey.startsWith('artifact:') || options.pathKey.startsWith('__')
+        ? 'the source'
+        : options.pathKey
+    return (
+      `I kept reading ${label} (${options.count} looks) without writing an outline or deck. ` +
+      'Reply "Continue" to create deck-outline.md then Google Slides from that outline.'
+    )
+  }
+
+  if (options.turnJob === 'edit_range') {
+    if (options.reason === 'total') {
+      return (
+        `I inspected the presentation ${options.count} times without rewriting the requested range. ` +
+        'Reply "Continue" to load only those slides and write them back.'
+      )
+    }
+    const label =
+      options.pathKey.startsWith('artifact:') || options.pathKey.startsWith('__')
+        ? 'the presentation'
+        : options.pathKey
+    return (
+      `I kept reading ${label} (${options.count} looks) without rewriting the slide/page range. ` +
+      'Reply "Continue" — use a structure-only read, then edit only that range.'
+    )
+  }
+
   if (options.reason === 'total') {
     return (
       `I inspected the file ${options.count} times but did not finish applying the fix. ` +
@@ -288,6 +326,24 @@ export function buildFileExploreSystemMessage(
       (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
       '. Do not call read, grep, glob, or load_copilot_artifact again this turn. ' +
       'If you can still call tools, call create_file once for the prototype; otherwise tell the user no file was created.'
+    )
+  }
+  if (options?.turnJob === 'create_from_large_source') {
+    return (
+      `[System] File-explore hard-stop: ${hit.reason === 'path' ? hit.count : hit.totalInspections} ` +
+      `inspection tool(s) without outline/deck progress` +
+      (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
+      '. Do not call read, grep, glob, or load_copilot_artifact again this turn. ' +
+      'If you can still call tools: create_file deck-outline.md (bullets) then emit Google Slides from it; ' +
+      'otherwise tell the user to reply Continue.'
+    )
+  }
+  if (options?.turnJob === 'edit_range') {
+    return (
+      `[System] File-explore hard-stop: ${hit.reason === 'path' ? hit.count : hit.totalInspections} ` +
+      `inspection tool(s) without a range write-back` +
+      (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
+      '. Do not re-read the full deck. Load only the requested slide/page range and write those slides back.'
     )
   }
   return (

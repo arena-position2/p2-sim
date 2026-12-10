@@ -130,9 +130,15 @@ export function assertInvokeLookBeforeWrite(params: {
   ) {
     return { ok: true }
   }
+  const hint =
+    toolId.includes('slides') || toolId.includes('presentation')
+      ? ' Valid Google Slides ids look like google_slides_create, google_slides_read, google_slides_write, google_slides_add_slide — call list_integration_tools({ integration: "google_slides" }) first.'
+      : toolId.includes('docs') || toolId.includes('drive')
+        ? ' Call list_integration_tools({ integration: "google_docs" }) or "google_drive" and use an exact listed toolId.'
+        : ''
   return {
     ok: false,
-    error: `Call list_integration_tools before invoke_integration_tool for "${toolId}".`,
+    error: `Call list_integration_tools before invoke_integration_tool for "${toolId}".${hint}`,
   }
 }
 

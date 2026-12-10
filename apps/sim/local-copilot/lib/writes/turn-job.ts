@@ -13,13 +13,27 @@ import {
   looksLikeHtmlAnalysisOnly,
   looksLikeHtmlEditIntent,
 } from '@/local-copilot/lib/writes/html-edit-intent'
+import {
+  hasGoogleWorkspaceSourceUrl,
+  looksLikeCreateFromLargeSourceIntent,
+  looksLikeEditRangeIntent,
+} from '@/local-copilot/lib/writes/large-source-job'
 
 export type LocalCopilotTurnJob =
   | 'summarize_upload'
   | 'create_from_image'
   | 'create_from_document'
+  | 'create_from_large_source'
+  | 'edit_range'
   | 'html_edit'
   | 'general'
+
+/** Jobs that transform a large source without patching the source file itself. */
+export const TRANSFORM_LARGE_SOURCE_JOBS = new Set<LocalCopilotTurnJob>([
+  'create_from_large_source',
+  'edit_range',
+  'create_from_document',
+])
 
 /**
  * Read / summarize an uploaded document — not an HTML edit.
@@ -151,6 +165,21 @@ export function resolveTurnJob(input: ResolveTurnJobInput): LocalCopilotTurnJob 
     return 'general'
   }
 
+  const largeSourceAsk = looksLikeCreateFromLargeSourceIntent(input.userMessage)
+  const largeSourceFocus =
+    hasDocumentUploadFocus({
+      userMessage: input.userMessage,
+      currentTurnUploadPaths: input.currentTurnUploadPaths,
+    }) || hasGoogleWorkspaceSourceUrl(input.userMessage)
+
+  // Deck/Slides from PDF/Doc beats HTML-prototype and summarize misreads.
+  if (largeSourceAsk && (largeSourceFocus || createArtifact)) {
+    return 'create_from_large_source'
+  }
+  if (largeSourceAsk && !looksLikeCreateFromDocumentIntent(input.userMessage)) {
+    return 'create_from_large_source'
+  }
+
   // Create/prototype from an uploaded brief beats HTML-edit misclassification
   // ("this page" + preferred docx).
   if (
@@ -161,6 +190,10 @@ export function resolveTurnJob(input: ResolveTurnJobInput): LocalCopilotTurnJob 
     })
   ) {
     return 'create_from_document'
+  }
+
+  if (looksLikeEditRangeIntent(input.userMessage)) {
+    return 'edit_range'
   }
 
   if (

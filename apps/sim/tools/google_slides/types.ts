@@ -13,6 +13,8 @@ interface GoogleSlidesMetadata {
   url?: string
   revisionId?: string | null
   locale?: string | null
+  structureOnly?: boolean
+  slideCount?: number
 }
 
 interface GoogleSlidesSlideContent {
@@ -53,4 +55,15 @@ export interface GoogleSlidesToolParams {
   slideIndex?: number
   folderId?: string
   folderSelector?: string
+  /**
+   * When true, `google_slides_read` returns titles + slide ids + indices only
+   * (cheap TOC). Use before loading a slide range for edit.
+   */
+  structureOnly?: boolean
+  /**
+   * Optional 1-based inclusive slide range (e.g. startSlide=15, endSlide=20).
+   * When set, only those slides' text is returned (full content for the range).
+   */
+  startSlide?: number
+  endSlide?: number
 }

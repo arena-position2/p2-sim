@@ -200,4 +200,26 @@ describe('file explore hard-stop', () => {
     expect(tracker.record('read', JSON.stringify({ path: contentPath }), false)).toBeNull()
     expect(tracker.record('read', JSON.stringify({ path: contentPath }), true)).toBeNull()
   })
+
+  it('resets after materialize_file / function_execute for large-source jobs', () => {
+    const tracker = createFileExploreTracker(3, 100, 'create_from_large_source')
+    const planPath = 'files/Position2 Business Plan/plan-text.txt/content'
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 0 }), true)).toBeNull()
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 50 }), true)).toBeNull()
+    expect(
+      tracker.record('materialize_file', JSON.stringify({ fileNames: ['plan.pdf'] }), true)
+    ).toBeNull()
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 0 }), true)).toBeNull()
+    expect(
+      tracker.record('function_execute', JSON.stringify({ code: 'print(1)' }), true)
+    ).toBeNull()
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 10 }), true)).toBeNull()
+  })
+
+  it('uses create_from_large_source closer copy', () => {
+    const tracker = createFileExploreTracker(2, 100, 'create_from_large_source')
+    tracker.record('read', JSON.stringify({ path: contentPath, offset: 0 }), true)
+    const hit = tracker.record('read', JSON.stringify({ path: contentPath, offset: 100 }), true)
+    expect(hit?.message).toMatch(/outline|Google Slides|Continue/i)
+  })
 })

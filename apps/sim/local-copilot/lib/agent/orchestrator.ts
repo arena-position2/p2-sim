@@ -303,6 +303,11 @@ import {
   shouldStopHtmlEditWithoutWrite,
 } from '@/local-copilot/lib/writes/html-edit-intent'
 import {
+  buildCreateFromLargeSourceJobSystemMessage,
+  buildEditRangeJobSystemMessage,
+  buildLargeDocumentJobLatticeHint,
+} from '@/local-copilot/lib/writes/large-source-job'
+import {
   buildSummarizeUploadJobSystemMessage,
   filterSummarizeUploadForcedTools,
   resolveTurnJob,
@@ -668,6 +673,8 @@ export async function* runLocalCopilotAgent(
   })
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
+  const createFromLargeSourceJob = turnJob === 'create_from_large_source'
+  const editRangeJob = turnJob === 'edit_range'
   const summarizeUploadJob = turnJob === 'summarize_upload'
 
   const pinnedDirective =
@@ -762,6 +769,18 @@ export async function* runLocalCopilotAgent(
         : []),
       ...(createFromDocumentJob
         ? [{ role: 'system' as const, content: buildCreateFromDocumentJobSystemMessage() }]
+        : []),
+      ...(createFromLargeSourceJob
+        ? [
+            { role: 'system' as const, content: buildLargeDocumentJobLatticeHint() },
+            { role: 'system' as const, content: buildCreateFromLargeSourceJobSystemMessage() },
+          ]
+        : []),
+      ...(editRangeJob
+        ? [
+            { role: 'system' as const, content: buildLargeDocumentJobLatticeHint() },
+            { role: 'system' as const, content: buildEditRangeJobSystemMessage() },
+          ]
         : []),
       ...(summarizeUploadJob
         ? [
@@ -1148,7 +1167,7 @@ export async function* runLocalCopilotAgent(
   const fileExploreTracker = createFileExploreTracker(
     undefined,
     undefined,
-    createFromDocumentJob ? 'create_from_document' : undefined
+    createFromDocumentJob || createFromLargeSourceJob || editRangeJob ? turnJob : undefined
   )
   let stagnationStopMessage: string | null = null
   /**
@@ -1175,7 +1194,9 @@ export async function* runLocalCopilotAgent(
         skipModelRound: true,
         systemMessage: buildFileExploreSystemMessage(
           exploreHit,
-          createFromDocumentJob ? { turnJob: 'create_from_document' } : undefined
+          createFromDocumentJob || createFromLargeSourceJob || editRangeJob
+            ? { turnJob }
+            : undefined
         ),
         userMessage: exploreHit.message,
       }

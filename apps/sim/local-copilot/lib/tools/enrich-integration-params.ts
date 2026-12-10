@@ -1,5 +1,6 @@
 import { createLogger } from '@sim/logger'
 import { pickPreferredOAuthCredential } from '@/lib/credentials/pick-oauth-credential'
+import { credentialProviderMatchesService, getServiceConfigByProviderId } from '@/lib/oauth/utils'
 import type { LocalCopilotConnectedIntegration } from '@/local-copilot/lib/types'
 import { resolveGoogleSheetsV2RangeParams } from '@/tools/google_sheets/range'
 import { getTool, resolveToolId, stripVersionSuffix } from '@/tools/utils'
@@ -31,6 +32,48 @@ function findMatchingCredential(
     connectedIntegrations.filter(isUsableOAuthCredential),
     provider
   )
+}
+
+function findCredentialById(
+  connectedIntegrations: LocalCopilotConnectedIntegration[],
+  credentialId: string
+): LocalCopilotConnectedIntegration | undefined {
+  return connectedIntegrations.find((row) => row.credentialId === credentialId)
+}
+
+/**
+ * When the model passes a credential that token-resolution would reject for
+ * this tool (e.g. Gmail id on Slides), swap in a matching connected account.
+ */
+function remapMismatchedToolCredential(
+  connectedIntegrations: LocalCopilotConnectedIntegration[],
+  toolProvider: string,
+  params: Record<string, unknown>
+): Record<string, unknown> {
+  const credentialId = typeof params.credentialId === 'string' ? params.credentialId.trim() : ''
+  if (!credentialId) return params
+
+  const selected = findCredentialById(connectedIntegrations, credentialId)
+  if (!selected) return params
+
+  const service =
+    getServiceConfigByProviderId(toolProvider) ??
+    getServiceConfigByProviderId(toolProvider.replace(/-v\d+$/, ''))
+  if (service && credentialProviderMatchesService(selected.providerId, service)) {
+    return params
+  }
+
+  const remapped = findMatchingCredential(connectedIntegrations, toolProvider)
+  if (!remapped || remapped.credentialId === credentialId) return params
+
+  logger.info('Remapped mismatched OAuth credential for integration tool', {
+    toolProvider,
+    fromCredentialId: credentialId,
+    fromProvider: selected.providerId,
+    toCredentialId: remapped.credentialId,
+    toProvider: remapped.providerId,
+  })
+  return { ...params, credentialId: remapped.credentialId }
 }
 
 /** Internal marker: fan out one Gmail/Outlook draft per recipient. */
@@ -112,16 +155,20 @@ export function enrichLocalIntegrationToolParams(
   const tool = getTool(registryToolId)
   let next: Record<string, unknown> = { ...params }
 
-  if (tool?.oauth?.required && tool.oauth.provider && !hasExplicitCredentialSelector(next)) {
-    const match = findMatchingCredential(connectedIntegrations, tool.oauth.provider)
-    if (match) {
-      next.credentialId = match.credentialId
-      logger.info('Injected OAuth credentialId for integration tool', {
-        toolId: registryToolId,
-        provider: tool.oauth.provider,
-        credentialProvider: match.providerId,
-        credentialId: match.credentialId,
-      })
+  if (tool?.oauth?.required && tool.oauth.provider) {
+    if (!hasExplicitCredentialSelector(next)) {
+      const match = findMatchingCredential(connectedIntegrations, tool.oauth.provider)
+      if (match) {
+        next.credentialId = match.credentialId
+        logger.info('Injected OAuth credentialId for integration tool', {
+          toolId: registryToolId,
+          provider: tool.oauth.provider,
+          credentialProvider: match.providerId,
+          credentialId: match.credentialId,
+        })
+      }
+    } else {
+      next = remapMismatchedToolCredential(connectedIntegrations, tool.oauth.provider, next)
     }
   }
 
