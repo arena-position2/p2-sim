@@ -3,11 +3,15 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  buildCreateFromLargeSourceContinuationMessage,
   buildCreateFromLargeSourceJobSystemMessage,
   buildEditRangeJobSystemMessage,
+  filterCreateFromLargeSourceForcedTools,
   hasGoogleWorkspaceSourceUrl,
   looksLikeCreateFromLargeSourceIntent,
   looksLikeEditRangeIntent,
+  shouldActivateCreateFromLargeSourceMidStreamSuppress,
+  turnHasLargeSourceEmitProgress,
 } from '@/local-copilot/lib/writes/large-source-job'
 import { resolveTurnJob } from '@/local-copilot/lib/writes/turn-job'
 
@@ -107,7 +111,84 @@ describe('playbook system messages', () => {
   it('encode durable outline + structureOnly guidance', () => {
     expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/deck-outline\.md/)
     expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/materialize/)
+    expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/hard-stop/)
+    expect(buildCreateFromLargeSourceContinuationMessage()).toMatch(/unavailable this round/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/structureOnly/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/working set/i)
+  })
+})
+
+describe('mid-stream large-source force (source-text thrash fix)', () => {
+  it('activates immediately after successful function_execute extract', () => {
+    expect(
+      shouldActivateCreateFromLargeSourceMidStreamSuppress({
+        turnJob: 'create_from_large_source',
+        alreadyActive: false,
+        inspectionCount: 0,
+        inspectionsBeforeEmitNudge: 3,
+        hasSuccessfulFunctionExecute: true,
+        hasEmitProgress: false,
+        forcedContinuations: 0,
+        maxForcedContinuations: 2,
+      })
+    ).toBe(true)
+  })
+
+  it('activates after 3 inspects without waiting for extract', () => {
+    expect(
+      shouldActivateCreateFromLargeSourceMidStreamSuppress({
+        turnJob: 'create_from_large_source',
+        alreadyActive: false,
+        inspectionCount: 3,
+        inspectionsBeforeEmitNudge: 3,
+        hasSuccessfulFunctionExecute: false,
+        hasEmitProgress: false,
+        forcedContinuations: 0,
+        maxForcedContinuations: 2,
+      })
+    ).toBe(true)
+  })
+
+  it('does not activate once outline/slides progress exists', () => {
+    expect(
+      shouldActivateCreateFromLargeSourceMidStreamSuppress({
+        turnJob: 'create_from_large_source',
+        alreadyActive: false,
+        inspectionCount: 10,
+        inspectionsBeforeEmitNudge: 3,
+        hasSuccessfulFunctionExecute: true,
+        hasEmitProgress: true,
+        forcedContinuations: 0,
+        maxForcedContinuations: 2,
+      })
+    ).toBe(false)
+  })
+
+  it('treats create_file and google_slides invoke as emit progress', () => {
+    expect(turnHasLargeSourceEmitProgress([{ name: 'read', success: true }])).toBe(false)
+    expect(turnHasLargeSourceEmitProgress([{ name: 'create_file', success: true }])).toBe(true)
+    expect(
+      turnHasLargeSourceEmitProgress([
+        {
+          name: 'invoke_integration_tool',
+          success: true,
+          result: { toolId: 'google_slides_create' },
+        },
+      ])
+    ).toBe(true)
+  })
+
+  it('strips read/grep after suppress so source-text cannot be paged again', () => {
+    const tools = [
+      { name: 'read' },
+      { name: 'create_file' },
+      { name: 'invoke_integration_tool' },
+      { name: 'function_execute' },
+      { name: 'load_copilot_artifact' },
+    ]
+    expect(filterCreateFromLargeSourceForcedTools(tools, true).map((t) => t.name)).toEqual([
+      'create_file',
+      'invoke_integration_tool',
+    ])
   })
 })

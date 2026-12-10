@@ -72,6 +72,19 @@ export const MAX_CREATE_FROM_DOCUMENT_CONTINUATION_ROUNDS = 2
  */
 export const CREATE_FROM_DOCUMENT_INSPECTIONS_BEFORE_CREATE_NUDGE = 3
 
+/** Soft forces to outline/emit on create-from-large-source before explore thrash. */
+export const MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS = 2
+
+/**
+ * Successful inspects of source-text before mid-stream outline force.
+ * Kept far below file_explore_hard_stop (16) — the PDF→deck failure mode is
+ * "extract once then re-read source-text forever".
+ */
+export const CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE = 3
+
+/** Soft forces on edit_range before the model reloads the whole deck again. */
+export const MAX_EDIT_RANGE_CONTINUATION_ROUNDS = 2
+
 /**
  * Successful read/grep/glob/load_copilot_artifact calls on the same path
  * (offset/limit ignored) before hard-stopping when no file mutation ran.

@@ -10,11 +10,14 @@ import type { VfsSnapshotV1 } from '@/lib/mothership/generated/vfs-snapshot-v1'
 import { iterateWithIdleStatus } from '@/local-copilot/lib/agent/iterate-with-idle-status'
 import {
   CREATE_FROM_DOCUMENT_INSPECTIONS_BEFORE_CREATE_NUDGE,
+  CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
   EMPTY_GREPS_BEFORE_HTML_WRITE_NUDGE,
   HTML_EDIT_INSPECTIONS_BEFORE_WRITE_NUDGE,
   MAX_CREATE_FROM_DOCUMENT_CONTINUATION_ROUNDS,
   MAX_CREATE_FROM_IMAGE_CONTINUATION_ROUNDS,
+  MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
   MAX_DEBUG_EXPLANATION_CONTINUATION_ROUNDS,
+  MAX_EDIT_RANGE_CONTINUATION_ROUNDS,
   MAX_FILE_EDIT_CONTINUATION_ROUNDS,
   MAX_FORCED_FOLLOW_UP_ROUNDS,
   MAX_HTML_EDIT_GREP_NUDGE_ROUNDS,
@@ -303,9 +306,17 @@ import {
   shouldStopHtmlEditWithoutWrite,
 } from '@/local-copilot/lib/writes/html-edit-intent'
 import {
+  buildCreateFromLargeSourceContinuationMessage,
   buildCreateFromLargeSourceJobSystemMessage,
+  buildEditRangeContinuationMessage,
   buildEditRangeJobSystemMessage,
   buildLargeDocumentJobLatticeHint,
+  filterCreateFromLargeSourceForcedTools,
+  shouldActivateCreateFromLargeSourceMidStreamSuppress,
+  shouldActivateEditRangeMidStreamSuppress,
+  shouldForceCreateFromLargeSourceContinuation,
+  shouldForceEditRangeContinuation,
+  turnHasLargeSourceEmitProgress,
 } from '@/local-copilot/lib/writes/large-source-job'
 import {
   buildSummarizeUploadJobSystemMessage,
@@ -1152,6 +1163,8 @@ export async function* runLocalCopilotAgent(
   let forcedHtmlEditWriteNudges = 0
   let forcedCreateFromImageContinuations = 0
   let forcedCreateFromDocumentContinuations = 0
+  let forcedCreateFromLargeSourceContinuations = 0
+  let forcedEditRangeContinuations = 0
   /** Once set, subsequent model rounds strip search and/or inspect tools. */
   let htmlEditToolSuppressMode: HtmlEditToolSuppressMode = 'none'
   let forcedResearchSearchContinuations = 0
@@ -1311,16 +1324,26 @@ export async function* runLocalCopilotAgent(
       createFromDocumentJob &&
       forcedCreateFromDocumentContinuations > 0 &&
       !turnHasSuccessfulCreateFile(turnToolRecords)
+    const hasLargeSourceEmitProgress = turnHasLargeSourceEmitProgress(turnToolRecords)
+    const createFromLargeSourceSuppressActive =
+      createFromLargeSourceJob &&
+      forcedCreateFromLargeSourceContinuations > 0 &&
+      !hasLargeSourceEmitProgress
+    const editRangeSuppressActive =
+      editRangeJob && forcedEditRangeContinuations > 0 && !hasLargeSourceEmitProgress
     const roundTools = filterSummarizeUploadForcedTools(
-      filterCreateFromDocumentForcedTools(
-        filterCreateFromImageForcedTools(
-          filterHtmlEditForcedTools(
-            resolvePostBuildRoundTools(postBuildToolMode, tools),
-            htmlEditToolSuppressMode
+      filterCreateFromLargeSourceForcedTools(
+        filterCreateFromDocumentForcedTools(
+          filterCreateFromImageForcedTools(
+            filterHtmlEditForcedTools(
+              resolvePostBuildRoundTools(postBuildToolMode, tools),
+              htmlEditToolSuppressMode
+            ),
+            createFromImageSuppressActive
           ),
-          createFromImageSuppressActive
+          createFromDocumentSuppressActive
         ),
-        createFromDocumentSuppressActive
+        createFromLargeSourceSuppressActive || editRangeSuppressActive
       ),
       summarizeUploadJob
     )
@@ -1863,6 +1886,61 @@ export async function* runLocalCopilotAgent(
           round,
           forcedCreateFromDocumentContinuations,
           resolveReason: activeEditTarget.reason,
+        })
+        continue
+      }
+
+      const hasLargeSourceEmitForForce = turnHasLargeSourceEmitProgress(turnToolRecords)
+      const canForceCreateFromLargeSource = shouldForceCreateFromLargeSourceContinuation({
+        postBuildToolMode,
+        isCreateFromLargeSourceJob: createFromLargeSourceJob,
+        forcedContinuations: forcedCreateFromLargeSourceContinuations,
+        maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+        round,
+        maxToolRounds,
+        hasEmitProgress: hasLargeSourceEmitForForce,
+      })
+
+      if (canForceCreateFromLargeSource) {
+        forcedCreateFromLargeSourceContinuations += 1
+        if (intentDisplay.trim()) {
+          messages.push({ role: 'assistant', content: intentDisplay })
+          assistantText = ''
+        }
+        messages.push({
+          role: 'user',
+          content: buildCreateFromLargeSourceContinuationMessage(),
+        })
+        logger.info('Arena Copilot forcing create-from-large-source continuation', {
+          round,
+          forcedCreateFromLargeSourceContinuations,
+        })
+        continue
+      }
+
+      const canForceEditRange = shouldForceEditRangeContinuation({
+        postBuildToolMode,
+        isEditRangeJob: editRangeJob,
+        forcedContinuations: forcedEditRangeContinuations,
+        maxForcedContinuations: MAX_EDIT_RANGE_CONTINUATION_ROUNDS,
+        round,
+        maxToolRounds,
+        hasEmitProgress: hasLargeSourceEmitForForce,
+      })
+
+      if (canForceEditRange) {
+        forcedEditRangeContinuations += 1
+        if (intentDisplay.trim()) {
+          messages.push({ role: 'assistant', content: intentDisplay })
+          assistantText = ''
+        }
+        messages.push({
+          role: 'user',
+          content: buildEditRangeContinuationMessage(),
+        })
+        logger.info('Arena Copilot forcing edit-range continuation', {
+          round,
+          forcedEditRangeContinuations,
         })
         continue
       }
@@ -3219,6 +3297,62 @@ export async function* runLocalCopilotAgent(
           inspectionCount: countSuccessfulFileInspections(turnToolRecords),
           hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
           preferredPath: activeEditTarget.preferredPath,
+        })
+      }
+    }
+
+    // Mid-stream create-from-large-source: after extract or N inspects, force outline/emit
+    // (prevents source-text.txt 16× re-read → file_explore_hard_stop).
+    {
+      const hasEmitProgressMid = turnHasLargeSourceEmitProgress(turnToolRecords)
+      const wasLargeSourceSuppressActive = forcedCreateFromLargeSourceContinuations > 0
+      const activateLargeSourceSuppress = shouldActivateCreateFromLargeSourceMidStreamSuppress({
+        turnJob,
+        alreadyActive: wasLargeSourceSuppressActive,
+        inspectionCount: countSuccessfulFileInspections(turnToolRecords),
+        inspectionsBeforeEmitNudge: CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
+        hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
+        hasEmitProgress: hasEmitProgressMid,
+        forcedContinuations: forcedCreateFromLargeSourceContinuations,
+        maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+      })
+      if (activateLargeSourceSuppress && !wasLargeSourceSuppressActive && !hasEmitProgressMid) {
+        forcedCreateFromLargeSourceContinuations += 1
+        messages.push({
+          role: 'user',
+          content: buildCreateFromLargeSourceContinuationMessage(),
+        })
+        logger.info('Arena Copilot mid-stream create-from-large-source suppress', {
+          round,
+          forcedCreateFromLargeSourceContinuations,
+          inspectionCount: countSuccessfulFileInspections(turnToolRecords),
+          hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
+        })
+      }
+    }
+
+    {
+      const hasEmitProgressMid = turnHasLargeSourceEmitProgress(turnToolRecords)
+      const wasEditRangeSuppressActive = forcedEditRangeContinuations > 0
+      const activateEditRangeSuppress = shouldActivateEditRangeMidStreamSuppress({
+        turnJob,
+        alreadyActive: wasEditRangeSuppressActive,
+        inspectionCount: countSuccessfulFileInspections(turnToolRecords),
+        inspectionsBeforeEmitNudge: CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
+        hasEmitProgress: hasEmitProgressMid,
+        forcedContinuations: forcedEditRangeContinuations,
+        maxForcedContinuations: MAX_EDIT_RANGE_CONTINUATION_ROUNDS,
+      })
+      if (activateEditRangeSuppress && !wasEditRangeSuppressActive && !hasEmitProgressMid) {
+        forcedEditRangeContinuations += 1
+        messages.push({
+          role: 'user',
+          content: buildEditRangeContinuationMessage(),
+        })
+        logger.info('Arena Copilot mid-stream edit-range suppress', {
+          round,
+          forcedEditRangeContinuations,
+          inspectionCount: countSuccessfulFileInspections(turnToolRecords),
         })
       }
     }
