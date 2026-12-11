@@ -20,12 +20,42 @@ const EDIT_RANGE_SIGNAL =
 const GOOGLE_DOC_OR_SLIDES_URL = /docs\.google\.com\/(document|presentation|spreadsheets)\//i
 
 /**
+ * Skill / workflow names that imply a themed deck generator (e.g. Position2 template).
+ * When matched, prefer run_workflow over DIY google_slides_create.
+ */
+const DECK_WORKFLOW_ROUTE_SIGNAL =
+  /\b(deck|slides?|presentation|pptx|powerpoint|position\s*2|position2|themed\s*presentation|ppt\s*generator|template\s*generator|slide\s*generator)\b/i
+
+/**
  * True when the user wants a new deck/Slides/presentation from a large source.
  */
 export function looksLikeCreateFromLargeSourceIntent(message: string): boolean {
   const text = message.trim()
   if (!text) return false
   return CREATE_FROM_LARGE_SOURCE_SIGNAL.test(text)
+}
+
+/**
+ * True when a loaded skill or workspace workflow is a deck/template generator.
+ * Drives the skill-first route so Case-3 (run_workflow with Doc URL) is the
+ * default whenever that path exists — not a lucky late pivot after export thrash.
+ */
+export function prefersDeckWorkflowRoute(options: {
+  skillNames?: readonly string[]
+  skillGuidance?: string | null
+  workflowNames?: readonly string[]
+}): boolean {
+  const parts: string[] = []
+  for (const name of options.skillNames ?? []) {
+    if (name.trim()) parts.push(name)
+  }
+  for (const name of options.workflowNames ?? []) {
+    if (name.trim()) parts.push(name)
+  }
+  const guidance = options.skillGuidance?.trim()
+  if (guidance) parts.push(guidance)
+  if (parts.length === 0) return false
+  return DECK_WORKFLOW_ROUTE_SIGNAL.test(parts.join('\n'))
 }
 
 /**
@@ -44,13 +74,33 @@ export function hasGoogleWorkspaceSourceUrl(message: string): boolean {
   return GOOGLE_DOC_OR_SLIDES_URL.test(message)
 }
 
+export type CreateFromLargeSourceRoute = 'workflow' | 'diy'
+
 /**
- * System fence for create-from-large-source: durable ingest → outline → emit.
+ * System fence for create-from-large-source: durable ingest → outline → emit,
+ * or skill/workflow-first when a deck generator is available.
  */
-export function buildCreateFromLargeSourceJobSystemMessage(): string {
+export function buildCreateFromLargeSourceJobSystemMessage(options?: {
+  route?: CreateFromLargeSourceRoute
+}): string {
+  if (options?.route === 'workflow') {
+    return (
+      '[System] Create-from-large-source job — matching deck skill/workflow route (PREFERRED).\n' +
+      '1) Call get_workflow_run_options then run_workflow on the deck/template workflow FIRST ' +
+      '(from the loaded skill or workspaceWorkflows). Do this before DIY google_slides_create.\n' +
+      '2) Pass workflow_input.input with the source Doc/PDF URL (or a durable files/… path) and ' +
+      'any page range (e.g. "pages 3–13 ONLY"). files: [] is OK when the workflow can open the URL.\n' +
+      '3) Do NOT thrash google_drive_export → download_to_workspace_file on /api/files/serve/ ' +
+      'or mount copilot/ paths into function_execute — those fail.\n' +
+      '4) DIY google_slides_create / outline only if run_workflow fails or no matching workflow exists.\n' +
+      '5) Return the presentation link from the workflow result. If page range was only instructed ' +
+      '(not locally extracted), say so briefly — do not invent page fidelity.'
+    )
+  }
+
   return (
-    '[System] Create-from-large-source job (deck/Slides/doc from a long brief). ' +
-    'Do NOT try to hold the full PDF/Doc in chat context. Follow this pipeline:\n' +
+    '[System] Create-from-large-source job (deck/Slides/doc from a long brief) — DIY route ' +
+    '(no matching deck skill/workflow). Do NOT try to hold the full PDF/Doc in chat context.\n' +
     '1) Ingest once: materialize uploads/… into files/…; for a Google Doc/Drive URL use ' +
     'authenticated google_docs_read / google_drive_* (or export) into files/ — never ' +
     'download_to_workspace_file on an unauthenticated /api/files/serve/ URL.\n' +
@@ -59,11 +109,14 @@ export function buildCreateFromLargeSourceJobSystemMessage(): string {
     'Skim at most 1–2 short slices if needed, then outline from what you have.\n' +
     '3) Outline once: create_file files/…/deck-outline.md with bullet sections (one slide ' +
     'per heading). Emphasize bullets over paragraphs when the user asked for that.\n' +
-    '4) Emit in batches from the outline: prefer list_integration_tools({ integration: ' +
-    '"google_slides" }) then google_slides_create / add_slide / write (or workspace PPTX ' +
-    'then Drive upload). Do not invent tool ids. Do not require a Position2 workflow unless ' +
-    'the user named one.\n' +
-    '5) Verify with google_slides_read (structureOnly or the new slides) and return the link.\n' +
+    '4) Emit in ONE or few batches (CRITICAL): list_integration_tools google_slides → ' +
+    'google_slides_create once → prefer google_slides_batch_update with multiple createSlide ' +
+    'requests for remaining shells (one atomic call). Then google_slides_write with mode=replace ' +
+    'per outline slide. Do NOT fire many parallel google_slides_add_slide with the same args — ' +
+    'they serialize and stall. Always keep/return the presentation URL.\n' +
+    '5) Verify with google_slides_read (structureOnly or slideTextAfter) and return the link. ' +
+    'If shells exist but content is incomplete, share the link + how many slides remain ' +
+    '(ask the user to reply Continue) — never end silent after create.\n' +
     'Progress = durable files + API writes, not reloading the same artifact.'
   )
 }
@@ -71,13 +124,27 @@ export function buildCreateFromLargeSourceJobSystemMessage(): string {
 /**
  * Soft continuation when the model is still paging the source.
  */
-export function buildCreateFromLargeSourceContinuationMessage(): string {
+export function buildCreateFromLargeSourceContinuationMessage(options?: {
+  route?: CreateFromLargeSourceRoute
+}): string {
+  if (options?.route === 'workflow') {
+    return (
+      '[System] Create-from-large-source: stop re-reading/exporting the source. A matching deck ' +
+      'skill/workflow is available — call get_workflow_run_options then run_workflow NOW with the ' +
+      'source Doc/PDF URL and page-range instructions in workflow_input.input. Do not create_file ' +
+      'outline or google_slides_create this round unless the workflow run fails. ' +
+      'read/grep/load_copilot_artifact are unavailable this round.'
+    )
+  }
+
   return (
     '[System] Create-from-large-source: stop re-reading source-text. You already have ' +
     '(or can skim) enough of the brief. Call create_file NOW for files/…/deck-outline.md ' +
     '(bullet sections, one slide per heading), then list_integration_tools google_slides and ' +
-    'emit the deck from that outline. Do not read/grep/load_copilot_artifact the source again — ' +
-    'those tools are unavailable this round. Do not try to hold the full 20KB plan in context.'
+    'emit via google_slides_create + google_slides_batch_update (multiple createSlide) + writes ' +
+    '(mode=replace). Do not N× parallel google_slides_add_slide. ' +
+    'Do not read/grep/load_copilot_artifact the source again — those tools are unavailable this ' +
+    'round. Do not try to hold the full 20KB plan in context.'
   )
 }
 
@@ -114,10 +181,15 @@ export function buildEditRangeContinuationMessage(): string {
 /**
  * Compact lattice reminder injected for large-source / range jobs.
  */
-export function buildLargeDocumentJobLatticeHint(): string {
+export function buildLargeDocumentJobLatticeHint(options?: {
+  preferDeckWorkflow?: boolean
+}): string {
+  const createRow = options?.preferDeckWorkflow
+    ? '- create_from_large_source: matching deck skill/workflow → run_workflow(URL + page range) first; DIY only on failure\n'
+    : '- create_from_large_source: materialize → source-text → outline → batch emit Slides/doc\n'
   return (
     '[System] Large-document job lattice — pick one row and keep a small working set:\n' +
-    '- create_from_large_source: materialize → source-text → outline → emit Slides/doc in batches\n' +
+    createRow +
     '- edit_range: structure (ids/titles) → load range only → write-back → verify\n' +
     '- edit_by_topic: TOC/search → matching ids → same write-back as edit_range\n' +
     '- analyze_qa: TOC or chunks → answer in chat (no full rewrite)\n' +
@@ -139,7 +211,8 @@ function integrationToolIdFromResult(result: unknown): string {
 }
 
 /**
- * Outline file, office edit, or Google Slides API write counts as emit progress.
+ * Outline file, office edit, Google Slides API write, or deck workflow run
+ * counts as emit progress (stops mid-stream DIY force after a successful path).
  */
 export function turnHasLargeSourceEmitProgress(
   records: ReadonlyArray<{ name: string; success: boolean; result?: unknown }>
@@ -149,7 +222,8 @@ export function turnHasLargeSourceEmitProgress(
     if (
       record.name === 'create_file' ||
       record.name === 'workspace_file' ||
-      record.name === 'edit_content'
+      record.name === 'edit_content' ||
+      record.name === 'run_workflow'
     ) {
       return true
     }

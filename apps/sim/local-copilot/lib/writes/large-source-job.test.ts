@@ -10,6 +10,7 @@ import {
   hasGoogleWorkspaceSourceUrl,
   looksLikeCreateFromLargeSourceIntent,
   looksLikeEditRangeIntent,
+  prefersDeckWorkflowRoute,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
   turnHasLargeSourceEmitProgress,
 } from '@/local-copilot/lib/writes/large-source-job'
@@ -107,16 +108,75 @@ describe('resolveTurnJob large-source lattice', () => {
   })
 })
 
+describe('prefersDeckWorkflowRoute', () => {
+  it('matches Position2 / deck skills and workflows', () => {
+    expect(
+      prefersDeckWorkflowRoute({
+        skillNames: ['position2-deck-default'],
+        workflowNames: [],
+      })
+    ).toBe(true)
+    expect(
+      prefersDeckWorkflowRoute({
+        skillNames: [],
+        workflowNames: ['Position2 Template/Themed Presentation/Slides/PPT Generator'],
+      })
+    ).toBe(true)
+    expect(
+      prefersDeckWorkflowRoute({
+        skillNames: [],
+        skillGuidance: 'Use the themed presentation generator for Position2 decks.',
+        workflowNames: [],
+      })
+    ).toBe(true)
+  })
+
+  it('is false without deck-related skills or workflows', () => {
+    expect(
+      prefersDeckWorkflowRoute({
+        skillNames: ['email-drafter'],
+        workflowNames: ['Weekly standup notifier'],
+      })
+    ).toBe(false)
+    expect(prefersDeckWorkflowRoute({ skillNames: [], workflowNames: [] })).toBe(false)
+  })
+})
+
 describe('playbook system messages', () => {
-  it('encode durable outline + structureOnly guidance', () => {
+  it('encode durable outline + batch emit guidance on DIY route', () => {
     expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/deck-outline\.md/)
     expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/materialize/)
     expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/hard-stop/)
+    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'diy' })).toMatch(
+      /google_slides_batch_update/
+    )
+    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'diy' })).toMatch(
+      /parallel google_slides_add_slide/
+    )
     expect(buildCreateFromLargeSourceContinuationMessage()).toMatch(/unavailable this round/)
+    expect(buildCreateFromLargeSourceContinuationMessage({ route: 'diy' })).toMatch(/batch_update/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/structureOnly/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/working set/i)
     expect(buildEditRangeJobSystemMessage()).toMatch(/mode=replace/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/slideTextAfter/)
+  })
+
+  it('encodes run_workflow-first guidance on workflow route', () => {
+    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'workflow' })).toMatch(
+      /run_workflow/
+    )
+    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'workflow' })).toMatch(
+      /get_workflow_run_options/
+    )
+    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'workflow' })).not.toMatch(
+      /deck-outline\.md/
+    )
+    expect(buildCreateFromLargeSourceContinuationMessage({ route: 'workflow' })).toMatch(
+      /run_workflow NOW/
+    )
+    expect(buildCreateFromLargeSourceContinuationMessage({ route: 'workflow' })).toMatch(
+      /Do not create_file outline/
+    )
   })
 })
 
@@ -169,6 +229,7 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
   it('treats create_file and google_slides invoke as emit progress', () => {
     expect(turnHasLargeSourceEmitProgress([{ name: 'read', success: true }])).toBe(false)
     expect(turnHasLargeSourceEmitProgress([{ name: 'create_file', success: true }])).toBe(true)
+    expect(turnHasLargeSourceEmitProgress([{ name: 'run_workflow', success: true }])).toBe(true)
     expect(
       turnHasLargeSourceEmitProgress([
         {

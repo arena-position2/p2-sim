@@ -42,17 +42,37 @@ describe('invoke_integration_tool google slides follow-up hints', () => {
     expect(String(parsed.followUpHint)).toMatch(/Only keep this/)
   })
 
-  it('hints write after create / add_slide', () => {
-    for (const toolId of ['google_slides_create', 'google_slides_add_slide'] as const) {
-      const formatted = formatToolResultForLlm('invoke_integration_tool', {
-        success: true,
-        toolId,
-        output: { metadata: { presentationId: 'abc' } },
-      })
-      const parsed = JSON.parse(formatted) as Record<string, unknown>
-      expect(String(parsed.followUpHint)).toMatch(/google_slides_write/)
-      expect(String(parsed.followUpHint)).toMatch(/mode=replace/)
-      expect(String(parsed.followUpHint)).toMatch(/slideTextAfter/)
-    }
+  it('hints batch populate after create and keeps the presentation link', () => {
+    const formatted = formatToolResultForLlm('invoke_integration_tool', {
+      success: true,
+      toolId: 'google_slides_create',
+      output: {
+        metadata: {
+          presentationId: 'abc',
+          url: 'https://docs.google.com/presentation/d/abc/edit',
+        },
+      },
+    })
+    const parsed = JSON.parse(formatted) as Record<string, unknown>
+    expect(parsed.needsFollowUpSlidesPopulate).toBe(true)
+    expect(String(parsed.followUpHint)).toMatch(/batch_update/)
+    expect(String(parsed.followUpHint)).toMatch(/createSlide/)
+    expect(String(parsed.followUpHint)).toMatch(/parallel google_slides_add_slide/)
+    expect(String(parsed.followUpHint)).toMatch(/mode=replace/)
+    expect(String(parsed.followUpHint)).toMatch(/docs\.google\.com\/presentation/)
+    expect(String(parsed.followUpHint)).toMatch(/Continue/)
+  })
+
+  it('hints batch remaining shells after add_slide', () => {
+    const formatted = formatToolResultForLlm('invoke_integration_tool', {
+      success: true,
+      toolId: 'google_slides_add_slide',
+      output: { metadata: { presentationId: 'abc' } },
+    })
+    const parsed = JSON.parse(formatted) as Record<string, unknown>
+    expect(parsed.needsFollowUpSlidesPopulate).toBe(true)
+    expect(String(parsed.followUpHint)).toMatch(/batch_update/)
+    expect(String(parsed.followUpHint)).toMatch(/mode=replace/)
+    expect(String(parsed.followUpHint)).toMatch(/empty shells/)
   })
 })

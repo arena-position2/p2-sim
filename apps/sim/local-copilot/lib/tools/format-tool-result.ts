@@ -705,15 +705,51 @@ function enrichInvokeIntegrationResultForLlm(
     }
   }
 
-  if (
-    (toolId === 'google_slides_create' || toolId === 'google_slides_add_slide') &&
-    record.success !== false
-  ) {
+  if (toolId === 'google_slides_create' && record.success !== false) {
+    const nested = asRecord(output)
+    const deep = asRecord(nested.output)
+    const metadata = asRecord(nested.metadata)
+    const deepMeta = asRecord(deep.metadata)
+    const url =
+      (typeof metadata.url === 'string' && metadata.url) ||
+      (typeof deepMeta.url === 'string' && deepMeta.url) ||
+      ''
+    const presentationId =
+      (typeof metadata.presentationId === 'string' && metadata.presentationId) ||
+      (typeof deepMeta.presentationId === 'string' && deepMeta.presentationId) ||
+      ''
     return {
       ...record,
+      needsFollowUpSlidesPopulate: true,
       followUpHint:
-        'Slide shell created. Write non-empty title/bullets with google_slides_write ' +
-        '(mode=replace when overwriting a slide). Check slideTextAfter / read the slide before Done.',
+        'Presentation created' +
+        (url ? ` (${url})` : presentationId ? ` (id=${presentationId})` : '') +
+        '. Prefer google_slides_batch_update with multiple createSlide requests in ONE call ' +
+        'for remaining shells — do not fire many parallel google_slides_add_slide. ' +
+        'Then google_slides_write mode=replace per outline slide. Always return the presentation ' +
+        'link to the user when finishing; if content is incomplete, share the link and how many ' +
+        'slides remain (ask them to reply Continue).',
+    }
+  }
+
+  if (toolId === 'google_slides_add_slide' && record.success !== false) {
+    return {
+      ...record,
+      needsFollowUpSlidesPopulate: true,
+      followUpHint:
+        'Slide shell added. Prefer google_slides_batch_update for remaining shells in one call ' +
+        'instead of more parallel add_slide. Write content with google_slides_write mode=replace. ' +
+        'Keep the presentation URL for the user — do not end the turn on empty shells.',
+    }
+  }
+
+  if (toolId === 'google_slides_batch_update' && record.success !== false) {
+    return {
+      ...record,
+      needsFollowUpSlidesPopulate: true,
+      followUpHint:
+        'Batch update applied. Write non-empty title/bullets with google_slides_write ' +
+        '(mode=replace). Verify slideTextAfter / structureOnly read, then return the presentation link.',
     }
   }
 

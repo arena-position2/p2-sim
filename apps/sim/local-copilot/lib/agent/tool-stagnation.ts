@@ -130,6 +130,12 @@ export function createToolStagnationTracker(threshold = TOOL_STAGNATION_THRESHOL
       if (STAGNATION_EXEMPT_TOOLS.has(toolName)) {
         return null
       }
+      // Each successful google_slides_add_slide creates a new shell — identical
+      // presentationId args are expected. Coalescing them to stagnation killed
+      // DIY deck emit after ~3 adds (Cases 1/4).
+      if (success && isSuccessfulGoogleSlidesAddSlide(toolName, argsJson, result)) {
+        return null
+      }
 
       const fingerprint = fingerprintToolCall(toolName, argsJson, success, result)
       const count = (counts.get(fingerprint) ?? 0) + 1
@@ -659,4 +665,34 @@ function successOutcomeSignature(toolName: string, result: unknown): string {
     return `needs_follow_up:${outcomeSignature(result)}`
   }
   return 'ok'
+}
+
+/**
+ * True when invoke_integration_tool successfully added a Google Slides slide.
+ */
+export function isSuccessfulGoogleSlidesAddSlide(
+  toolName: string,
+  argsJson: string,
+  result: unknown
+): boolean {
+  if (toolName !== 'invoke_integration_tool') return false
+  const toolId = integrationToolIdFromArgsOrResult(argsJson, result)
+  return toolId === 'google_slides_add_slide'
+}
+
+function integrationToolIdFromArgsOrResult(argsJson: string, result: unknown): string {
+  try {
+    const parsed = JSON.parse(argsJson.trim() || '{}') as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const toolId = (parsed as Record<string, unknown>).toolId
+      if (typeof toolId === 'string' && toolId.trim()) return toolId.trim()
+    }
+  } catch {
+    // Fall through to result.
+  }
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    const record = result as Record<string, unknown>
+    if (typeof record.toolId === 'string' && record.toolId.trim()) return record.toolId.trim()
+  }
+  return ''
 }

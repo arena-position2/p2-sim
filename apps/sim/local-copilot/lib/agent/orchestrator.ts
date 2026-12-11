@@ -312,6 +312,7 @@ import {
   buildEditRangeJobSystemMessage,
   buildLargeDocumentJobLatticeHint,
   filterCreateFromLargeSourceForcedTools,
+  prefersDeckWorkflowRoute,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
   shouldActivateEditRangeMidStreamSuppress,
   shouldForceCreateFromLargeSourceContinuation,
@@ -685,6 +686,20 @@ export async function* runLocalCopilotAgent(
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
+  const largeSourceRoute = prefersDeckWorkflowRoute({
+    skillNames: relevantSkills.names,
+    skillGuidance: relevantSkills.message?.content ?? null,
+    workflowNames: (structuredContext.workspaceWorkflows ?? []).map((workflow) => workflow.name),
+  })
+    ? ('workflow' as const)
+    : ('diy' as const)
+  if (createFromLargeSourceJob) {
+    logger.info('Arena Copilot create-from-large-source route', {
+      route: largeSourceRoute,
+      skillNames: relevantSkills.names,
+      workflowCount: structuredContext.workspaceWorkflows?.length ?? 0,
+    })
+  }
   const editRangeJob = turnJob === 'edit_range'
   const summarizeUploadJob = turnJob === 'summarize_upload'
 
@@ -783,8 +798,16 @@ export async function* runLocalCopilotAgent(
         : []),
       ...(createFromLargeSourceJob
         ? [
-            { role: 'system' as const, content: buildLargeDocumentJobLatticeHint() },
-            { role: 'system' as const, content: buildCreateFromLargeSourceJobSystemMessage() },
+            {
+              role: 'system' as const,
+              content: buildLargeDocumentJobLatticeHint({
+                preferDeckWorkflow: largeSourceRoute === 'workflow',
+              }),
+            },
+            {
+              role: 'system' as const,
+              content: buildCreateFromLargeSourceJobSystemMessage({ route: largeSourceRoute }),
+            },
           ]
         : []),
       ...(editRangeJob
@@ -1909,11 +1932,12 @@ export async function* runLocalCopilotAgent(
         }
         messages.push({
           role: 'user',
-          content: buildCreateFromLargeSourceContinuationMessage(),
+          content: buildCreateFromLargeSourceContinuationMessage({ route: largeSourceRoute }),
         })
         logger.info('Arena Copilot forcing create-from-large-source continuation', {
           round,
           forcedCreateFromLargeSourceContinuations,
+          route: largeSourceRoute,
         })
         continue
       }
@@ -3320,11 +3344,12 @@ export async function* runLocalCopilotAgent(
         forcedCreateFromLargeSourceContinuations += 1
         messages.push({
           role: 'user',
-          content: buildCreateFromLargeSourceContinuationMessage(),
+          content: buildCreateFromLargeSourceContinuationMessage({ route: largeSourceRoute }),
         })
         logger.info('Arena Copilot mid-stream create-from-large-source suppress', {
           round,
           forcedCreateFromLargeSourceContinuations,
+          route: largeSourceRoute,
           inspectionCount: countSuccessfulFileInspections(turnToolRecords),
           hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
         })
