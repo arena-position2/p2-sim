@@ -42,7 +42,7 @@ export function Access({ organizationId, billingHref, canInviteMembers }: Access
     <div className='flex flex-col gap-6'>
       {/* Arena: Access tablist — keep under the settings header on sync. */}
       <div
-        className='flex gap-4 border-[var(--border)] border-b'
+        className='flex gap-6 border-[var(--border)] border-b'
         role='tablist'
         aria-label='Access sections'
       >
@@ -55,10 +55,10 @@ export function Access({ organizationId, billingHref, canInviteMembers }: Access
               role='tab'
               aria-selected={active}
               className={cn(
-                '-mb-px border-b-2 px-0 pb-2 text-sm transition-colors',
+                '-mb-px border-b-2 px-0.5 pb-2.5 text-sm transition-colors',
                 active
-                  ? 'border-[var(--text-body)] text-[var(--text-body)]'
-                  : 'border-transparent text-[var(--text-muted)] hover-hover:text-[var(--text-body)]'
+                  ? 'border-[var(--text-body)] font-medium text-[var(--text-body)]'
+                  : 'border-transparent text-[var(--text-muted)] hover-hover:text-[var(--text-secondary)]'
               )}
               onClick={() => {
                 if (item.id !== tab) void setAccessParams({ tab: item.id })

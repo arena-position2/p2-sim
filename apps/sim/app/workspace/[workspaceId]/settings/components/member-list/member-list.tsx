@@ -81,12 +81,12 @@ export function MemberSection({
     return (
       <section className='flex flex-col'>
         <div className='flex items-center gap-2 pl-0.5'>
-          <span className='text-[var(--text-body)] text-sm'>{label}</span>
-          <span className='inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--surface-5)] text-[var(--text-muted)] text-caption'>
+          <span className='font-medium text-[var(--text-body)] text-sm'>{label}</span>
+          <span className='inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--surface-5)] px-1.5 text-[var(--text-muted)] text-caption tabular-nums'>
             {countBadge}
           </span>
         </div>
-        <div className='mt-[9px] mb-3 h-px bg-[var(--border)]' />
+        <div className='mt-2.5 mb-2 h-px bg-[var(--border)]' />
         {body}
       </section>
     )
