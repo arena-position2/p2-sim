@@ -27,11 +27,11 @@ import {
   MemberRow,
   MemberSection,
 } from '@/app/workspace/[workspaceId]/settings/components/member-list'
-import { SettingsEmptyState } from '@/app/workspace/[workspaceId]/settings/components/settings-empty-state'
 import {
   type RowAction,
   RowActionsMenu,
 } from '@/app/workspace/[workspaceId]/settings/components/row-actions-menu'
+import { SettingsEmptyState } from '@/app/workspace/[workspaceId]/settings/components/settings-empty-state'
 import {
   useRemoveWorkspaceMember,
   useUpdateWorkspacePermissions,
@@ -531,9 +531,7 @@ export function OrganizationMemberLists({
           return (
             <MemberSection
               key={`workspace-${workspace.id}`}
-              label={
-                useWorkspaceCountBadge ? workspace.name : `${workspace.name} (${totalCount})`
-              }
+              label={useWorkspaceCountBadge ? workspace.name : `${workspace.name} (${totalCount})`}
               countBadge={useWorkspaceCountBadge ? totalCount : undefined}
               isEmpty={visibleMembers.length + visibleInvites.length === 0}
               emptyText={

@@ -38,8 +38,14 @@ export function EmailLayout({
 }: EmailLayoutProps) {
   const baseUrl = getBaseUrl()
   // Arena: same getBrandConfig() as email-footer — keep on sync.
+  // Prefer dark-text / wordmark on white cards. Upstream used:
+  // `${baseUrl}/brand/color/email/wordmark.png` (Sim raster).
   const brand = getBrandConfig()
-  const wordmarkSrc = brand.logoUrlBlacktext || brand.wordmarkUrl || brand.logoUrl
+  const wordmarkSrc =
+    brand.logoUrlBlacktext ||
+    brand.wordmarkUrl ||
+    brand.logoUrl ||
+    `${baseUrl}/brand/color/email/wordmark.png`
 
   return (
     <Html>

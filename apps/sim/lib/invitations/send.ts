@@ -20,7 +20,6 @@ import {
   renderWorkspaceInvitationEmail,
 } from '@/components/emails'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
-import { getBrandConfig } from '@/ee/whitelabeling'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import type { DbOrTx, DbTransaction } from '@/lib/db/types'
 import { computeInvitationExpiry, lockInvitationForMutation } from '@/lib/invitations/core'
@@ -29,6 +28,7 @@ import { acquireInvitationMutationLocks } from '@/lib/invitations/locks'
 import { lockInvitationResendPolicy } from '@/lib/invitations/resend-policy'
 import { sendEmail } from '@/lib/messaging/email/mailer'
 import { getFromEmailAddress } from '@/lib/messaging/email/utils'
+import { getBrandConfig } from '@/ee/whitelabeling'
 
 interface WorkspaceGrantInput {
   workspaceId: string
