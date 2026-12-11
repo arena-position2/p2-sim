@@ -113,6 +113,71 @@ export async function fillEmptyOAuthCredentials(params: {
       blockFilled += 1
     }
 
+    // Also fill OAuth credentials on tools attached inside an Agent block's `tools` array
+    const rawToolsValue = readSubBlockValue(subBlocks.tools)
+    if (Array.isArray(rawToolsValue)) {
+      let toolsModified = false
+      const updatedTools = rawToolsValue.map((rawTool) => {
+        if (!rawTool || typeof rawTool !== 'object' || Array.isArray(rawTool)) return rawTool
+        const toolEntry = rawTool as Record<string, unknown>
+        const toolType = typeof toolEntry.type === 'string' ? toolEntry.type : null
+        if (!toolType) return rawTool
+
+        const toolConfig = getBlock(toolType)
+        if (!toolConfig || !Array.isArray(toolConfig.subBlocks)) return rawTool
+
+        const oauthSubBlock = toolConfig.subBlocks.find(
+          (sb) =>
+            sb.type === 'oauth-input' && typeof sb.serviceId === 'string' && sb.serviceId.length > 0
+        )
+        if (!oauthSubBlock?.serviceId) return rawTool
+
+        const existingParams =
+          toolEntry.params &&
+          typeof toolEntry.params === 'object' &&
+          !Array.isArray(toolEntry.params)
+            ? { ...(toolEntry.params as Record<string, unknown>) }
+            : {}
+
+        const currentVal = existingParams[oauthSubBlock.id] ?? existingParams.oauthCredential
+        const hasValidCredential =
+          !isEmptyCredentialValue(currentVal) &&
+          typeof currentVal === 'string' &&
+          accessibleIds.has(currentVal.trim())
+        if (hasValidCredential) return rawTool
+
+        const canonicalProviderId = getProviderIdFromServiceId(oauthSubBlock.serviceId)
+        const picked =
+          pickPreferredOAuthCredential(credentials, canonicalProviderId, params.userId) ??
+          pickPreferredOAuthCredential(credentials, oauthSubBlock.serviceId, params.userId)
+        if (!picked) return rawTool
+
+        existingParams[oauthSubBlock.id] = picked.id
+        toolsModified = true
+        blockFilled += 1
+        return {
+          ...toolEntry,
+          params: existingParams,
+        }
+      })
+
+      if (toolsModified) {
+        const currentToolsSubBlock = subBlocks.tools
+        const baseTools: Record<string, unknown> =
+          currentToolsSubBlock &&
+          typeof currentToolsSubBlock === 'object' &&
+          !Array.isArray(currentToolsSubBlock)
+            ? { ...(currentToolsSubBlock as Record<string, unknown>) }
+            : {}
+        subBlocks.tools = {
+          id: 'tools',
+          type: 'tool-input',
+          ...baseTools,
+          value: updatedTools,
+        }
+      }
+    }
+
     if (blockFilled === 0) continue
 
     try {

@@ -1,22 +1,81 @@
+import { stripVersionSuffix } from '@sim/utils/string'
 import { getAllBlocks } from '@/blocks/registry'
 
 const ALLOWED_EXACT_TOOL_TYPES = new Set([
-  'algolia',
-  'apollo',
-  'bing_ads',
-  'browser_use',
-  'exa',
-  'facebook_ads',
-  'gmail',
-  'gmail_v2',
-  'google_ads',
-  'huggingface',
-  'image_fusion',
-  'monday',
-  'mysql',
-  'notion_v2',
+  // Core blocks
+  'a2a',
+  'agent',
+  'api',
+  'arena_development',
+  'chart_generator',
+  'condition',
+  'file',
+  'function',
+  'image_generator',
+  'knowledge',
+  'router',
+  'table',
+  'video_generator',
+  'workflow',
+  'workflow_input',
+  // AWS blocks
+  'appconfig',
+  'athena',
+  'cloudwatch',
+  'dynamodb',
+  'ec2',
+  'iam',
+  'identity_center',
+  'lambda',
+  'rds',
+  's3',
+  'secrets_manager',
+  'ses',
+  'sqs',
+  'ssm',
+  'sts',
+  'textract',
+  // Microsoft / Azure blocks
+  'intune',
+  'mssql',
   'onedrive',
   'outlook',
+  'sharepoint',
+  // Integrations & triggers
+  'algolia',
+  'apollo',
+  'arena',
+  'bing_ads',
+  'bitbucket',
+  'browser_use',
+  'confluence',
+  'crunchbase',
+  'databricks',
+  'datadog',
+  'discord',
+  'duckduckgo',
+  'elasticsearch',
+  'elevenlabs',
+  'exa',
+  'facebook_ads',
+  'fireflies',
+  'fivetran',
+  'github',
+  'gitlab',
+  'gmail',
+  'google_ads',
+  'hubspot',
+  'huggingface',
+  'image_fusion',
+  'jira',
+  'jira_service_management',
+  'jotform',
+  'mailchimp',
+  'monday',
+  'mongodb',
+  'mysql',
+  'notion',
+  'p2_docs',
   'perplexity',
   'pinecone',
   'postgresql',
@@ -24,43 +83,52 @@ const ALLOWED_EXACT_TOOL_TYPES = new Set([
   'rabbitmq',
   'railway',
   'redis',
-  'reducto_v2',
-  's3',
+  'reducto',
+  'rss',
+  'salesforce',
   'semrush',
   'sendgrid',
-  'sharepoint',
-  'sharepoint_v2',
+  'servicenow',
   'shopify',
   'sim_workspace_event',
   'slack',
   'snowflake',
   'splunk',
+  'stripe',
   'supabase',
   'tavily',
   'trello',
   'unipile',
+  'vercel',
   'whatsapp',
   'wikipedia',
   'x',
   'youtube',
+  'zoho_desk',
   'zoom',
   'zoominfo',
 ])
 
 const ALLOWED_TOOL_PREFIXES = [
-  'google',
-  'gmail',
-  'microsoft',
-  'outlook',
-  'onedrive',
-  'sharepoint',
   'aws',
+  'azure',
+  'gmail',
+  'google',
+  'microsoft',
+  'onedrive',
+  'outlook',
+  'sharepoint',
 ] as const
 
 export function isAllowedAgentBuilderTool(blockType: string): boolean {
   const normalized = blockType.toLowerCase()
-  if (ALLOWED_EXACT_TOOL_TYPES.has(normalized)) return true
-  return ALLOWED_TOOL_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  const base = stripVersionSuffix(normalized)
+  if (ALLOWED_EXACT_TOOL_TYPES.has(normalized) || ALLOWED_EXACT_TOOL_TYPES.has(base)) {
+    return true
+  }
+  return ALLOWED_TOOL_PREFIXES.some(
+    (prefix) => normalized.startsWith(prefix) || base.startsWith(prefix)
+  )
 }
 
 let cachedSummary: string | null = null
@@ -72,7 +140,9 @@ export function getAvailableSimToolsSummary(): string {
     .filter(
       (block) =>
         !block.hideFromToolbar &&
-        (block.category === 'tools' || block.category === 'triggers') &&
+        (block.category === 'tools' ||
+          block.category === 'triggers' ||
+          block.category === 'blocks') &&
         isAllowedAgentBuilderTool(block.type)
     )
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -84,6 +154,7 @@ export function getAvailableSimToolsSummary(): string {
 
   cachedSummary = [
     'IMPORTANT: For any web search requirement, ALWAYS use Exa (`exa`) — the Exa API key is already configured.',
+    'IMPORTANT: Use the Agent block (`agent`) only when the workflow needs AI reasoning. Do not add it by default.',
     ...lines,
   ].join('\n')
 

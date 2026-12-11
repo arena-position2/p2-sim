@@ -102,8 +102,53 @@ interface DeployAndTestResult {
   responseFilePath: string
   responseFileName: string
   responseBody: string
+  linkedWorkflows: LinkedWorkflowDeployResult[]
   status: string
   currentStage: string
+}
+
+interface LinkedWorkflowDeployResult {
+  workflowId: string
+  workflowName: string
+  error: string | null
+  apiKeyName: string | null
+  executeStatus: number | null
+  curlCommand: string | null
+  responseFileName: string | null
+  responseBody: string
+}
+
+function LinkedWorkflowCard({ linked }: { linked: LinkedWorkflowDeployResult }) {
+  return (
+    <div className='flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-3'>
+      <div className='flex items-center justify-between gap-3'>
+        <span className='font-medium text-[var(--text-primary)] text-small'>
+          {linked.workflowName}
+        </span>
+        {linked.executeStatus !== null && (
+          <span className='rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-0.5 font-medium text-[var(--text-secondary)] text-caption'>
+            HTTP {linked.executeStatus}
+          </span>
+        )}
+      </div>
+      {linked.error ? (
+        <p className='text-[var(--text-error)] text-caption'>{linked.error}</p>
+      ) : (
+        <>
+          <span className='text-[var(--text-muted)] text-caption'>
+            API Key created:{' '}
+            <strong className='text-[var(--text-primary)]'>{linked.apiKeyName}</strong>
+          </span>
+          <pre className='overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-[var(--text-primary)] text-caption'>
+            {linked.curlCommand}
+          </pre>
+          <pre className='max-h-56 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-[var(--text-primary)] text-caption'>
+            {linked.responseBody}
+          </pre>
+        </>
+      )}
+    </div>
+  )
 }
 
 interface AgentStepProps {
@@ -513,6 +558,17 @@ export function AgentStep({
                   {deployResult.responseBody}
                 </pre>
               </div>
+
+              {deployResult.linkedWorkflows.length > 0 && (
+                <div className='flex flex-col gap-3 border-[var(--border)] border-t pt-4'>
+                  <span className='font-medium text-[var(--text-primary)] text-small'>
+                    Linked workflows ({deployResult.linkedWorkflows.length})
+                  </span>
+                  {deployResult.linkedWorkflows.map((linked) => (
+                    <LinkedWorkflowCard key={linked.workflowId} linked={linked} />
+                  ))}
+                </div>
+              )}
 
               <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
                 <p className='text-[var(--text-muted)] text-caption'>

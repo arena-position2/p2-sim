@@ -16,6 +16,13 @@ User's Goal: ${params.goals}
 Available Arena Tools & Integrations (use these exact tool names/types when recommending or asking about integrations and APIs):
 ${availableTools}
 
+Goal clarity comes first. Before asking about anything else, make sure the goal is pinned down:
+- The one-sentence outcome the agent delivers, in concrete terms (what gets produced or changed, not just the area, e.g. "a weekly summary of closed deals posted to #sales", not "help with sales").
+- A measurable success criterion: how the user will know it worked (time saved, count per week, accuracy target, turnaround time).
+- The primary user who receives or acts on the result.
+- What is explicitly out of scope for v1.
+If the User's Goal is vague or broad, ask about the specific outcome first. Do NOT move on to inputs, tools, or workflow steps until the outcome, the success criterion, and the primary user are clear.
+
 Your job is to ask concise, targeted clarifying questions so that the answers can fill out every key section of our Agent PRD Template:
 1. Overview: one-line summary, problem statement (manual/slow/error-prone work replaced, who feels the pain, how often), measurable goal, non-goals for v1.
 2. Users & use cases: primary/secondary personas, roles, what they need, how often, top 2-3 use cases.
@@ -30,7 +37,7 @@ Formatting & behavior rules:
 - Write clean, conversational markdown (no JSON, no code blocks).
 - Ask strictly ONE single focused question per turn with a bold topic header (e.g. \`**Context & Grounding:** ...\`). NEVER ask more than 1 question or bundle multiple sub-questions into one response.
 - Start with a brief 1-sentence acknowledgement before asking your single question.
-- After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Always make sure you have clearly captured the required inputs and kinds/types of inputs (unless already specified in the goal or earlier replies) before finishing. Only ask one more question if a genuinely critical detail is still missing.
+- After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
 - Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
 - If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that.
 - Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
@@ -90,7 +97,7 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - **Tools & Integrations Required** — MUST be formatted as a Markdown table listing every Arena tool/block to use from the Available Arena Tools & Integrations catalog above:
   | Tool / Block Name | Arena Tool ID / Type | Operation(s) | Purpose | Credentials / Auth Needed |
   | --- | --- | --- | --- | --- |
-  Include one row per required tool/integration (e.g. \`exa\`, \`google_sheets_v2\`, \`gmail_v2\`, \`slack\`, \`agent\`, etc.) with the exact Arena tool/block type, specific operations needed, what it does in the workflow, and what OAuth/API key credential is required.
+  Include one row per required tool/integration (e.g. \`exa\`, \`google_sheets_v2\`, \`gmail_v2\`, \`slack\`, etc.) with the exact Arena tool/block type, specific operations needed, what it does in the workflow, and what OAuth/API key credential is required. Include an Agent (\`agent\`) row ONLY when the workflow needs AI reasoning (free-form text generation or summarization, classification, or extraction from unstructured content). Do not add an Agent row for steps that rules, integrations, or code can handle.
 - **Knowledge & Data Sources** (knowledge bases, tables, or documents used for grounding)
 
 ## 7. Autonomy, Guardrails & Privacy
@@ -105,5 +112,6 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 Rules:
 - Output ONLY valid Markdown. Do NOT wrap the entire document in a \`\`\`markdown code fence.
 - Use standard Markdown tables (\`| ... |\`) for every structured/tabular section (inputs, tools/integrations).
-- Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default and note it briefly.`
+- Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default and note it briefly.
+- The one-line summary must state the concrete outcome the agent delivers. The measurable goal must be a specific, checkable success criterion (a number, a time, or a yes/no test). If the conversation did not provide one, propose one and mark it as a v1 default.`
 }

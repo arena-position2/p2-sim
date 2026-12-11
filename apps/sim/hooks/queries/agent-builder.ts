@@ -245,6 +245,11 @@ export function useCreateAgentBuilderWorkflow() {
   })
 }
 
+/**
+ * Connection status for the agent's tools. OAuth completes in a separate tab, so
+ * this refetches on window focus (the default is off on the web) and the step
+ * reflects the new connection as soon as the user returns to the builder.
+ */
 export function useAgentBuilderTools(workspaceId: string, agentId?: string, enabled = true) {
   return useQuery({
     queryKey: agentBuilderKeys.tools(workspaceId, agentId ?? ''),
@@ -255,6 +260,8 @@ export function useAgentBuilderTools(workspaceId: string, agentId?: string, enab
         signal,
       }),
     enabled: Boolean(workspaceId && agentId && enabled),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   })
 }
 

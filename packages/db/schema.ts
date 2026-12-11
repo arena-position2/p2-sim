@@ -10514,6 +10514,7 @@ export const agentBuilder = pgTable(
     conversationId: text('conversation_id'),
     prdPath: text('prd_path'),
     workflowId: text('workflow_id'),
+    workflowIds: jsonb('workflow_ids').$type<string[]>(),
     requiredTools: jsonb('required_tools').$type<string[]>(),
     deployResult: jsonb('deploy_result').$type<{
       apiKeyId: string
@@ -10523,6 +10524,19 @@ export const agentBuilder = pgTable(
       executeStatus: number
       responseFilePath: string
       responseFileName: string
+      /** Deploy and test results for each linked sub-workflow, in `workflowIds` order. */
+      linkedWorkflows?: Array<{
+        workflowId: string
+        workflowName: string
+        error: string | null
+        apiKeyId: string | null
+        apiKeyName: string | null
+        deploymentVersion: number | null
+        curlCommand: string | null
+        executeStatus: number | null
+        responseFilePath: string | null
+        responseFileName: string | null
+      }>
     }>(),
     testCasesResult: jsonb('test_cases_result').$type<{
       docFilePath: string

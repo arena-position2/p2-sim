@@ -276,6 +276,20 @@ const deployAndTestAgentBuilderBodySchema = z.object({
   workspaceId: workspaceIdSchema,
 })
 
+const agentBuilderLinkedWorkflowResultSchema = z.object({
+  workflowId: z.string(),
+  workflowName: z.string(),
+  error: z.string().nullable(),
+  apiKeyId: z.string().nullable(),
+  apiKeyName: z.string().nullable(),
+  deploymentVersion: z.number().nullable(),
+  curlCommand: z.string().nullable(),
+  executeStatus: z.number().nullable(),
+  responseFilePath: z.string().nullable(),
+  responseFileName: z.string().nullable(),
+  responseBody: z.string(),
+})
+
 const deployAndTestAgentBuilderResponseSchema = z.object({
   workflowId: z.string(),
   deploymentVersion: z.number().nullable(),
@@ -286,6 +300,7 @@ const deployAndTestAgentBuilderResponseSchema = z.object({
   responseFilePath: z.string(),
   responseFileName: z.string(),
   responseBody: z.string(),
+  linkedWorkflows: z.array(agentBuilderLinkedWorkflowResultSchema),
   status: z.string(),
   currentStage: z.string(),
 })

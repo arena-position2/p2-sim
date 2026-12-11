@@ -2802,6 +2802,7 @@ export const GENERATED_SCHEMA_TABLES = {
     'conversationId',
     'prdPath',
     'workflowId',
+    'workflowIds',
     'requiredTools',
     'deployResult',
     'testCasesResult',

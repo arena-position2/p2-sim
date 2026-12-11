@@ -217,7 +217,7 @@ export function ToolsStep({
                   ? 'Your workflow is already saved. View it on the Agent page.'
                   : allConnected
                     ? 'Generate the workflow based on your PRD and connected tools.'
-                    : 'Connect the tools above and click Refresh, or skip to generate the workflow now.'}
+                    : 'Connect each tool in its new tab. This list updates when you return here, or click Refresh. You can also skip to generate the workflow now.'}
               </p>
             </div>
             <div className='flex shrink-0 items-center gap-2'>
