@@ -23,14 +23,13 @@ interface AccessProps {
 
 /**
  * Arena seam (re-apply on upstream sync): settings `/access` with Teammates /
- * Workspace tabs. Teammates embeds {@link TeamManagement} with org Members
- * only; Workspace embeds {@link TeamManagement} with every workspace's access
- * list (owners/admins) or {@link Teammates} for the current workspace otherwise.
- * Children must keep `embedded` / `listSections` so search/CTAs sit under these
- * tabs — Invite to organization is deferred; Workspace CTA is "Add to
- * workspace"; Copy email and Organization membership are suppressed via the
- * embedded props. Do not drop this page, its nav id `access`, or the
- * `embedded` wiring on the child panels when taking upstream settings.
+ * Workspace tabs.
+ * - Teammates: {@link TeamManagement} `embedded` + Members-only roster
+ * - Workspace: {@link Teammates} `embedded` (same as `/settings/teammates`)
+ * Keep `embedded` so search/CTAs sit under these tabs. Invite to organization
+ * is deferred; Workspace CTA is "Add to workspace"; Copy email and Organization
+ * membership are suppressed. Do not drop this page, nav id `access`, or the
+ * embedded wiring when taking upstream settings.
  */
 export function Access({ organizationId, billingHref, canInviteMembers }: AccessProps) {
   const [{ tab }, setAccessParams] = useQueryStates(accessParsers, accessUrlKeys)
@@ -66,14 +65,13 @@ export function Access({ organizationId, billingHref, canInviteMembers }: Access
         })}
       </div>
 
-      {/* Arena: keep `embedded` + `listSections` — standalone Members/Teammates unchanged. */}
+      {/* Arena: keep `embedded` — standalone Members/Teammates pages stay unchanged. */}
       {tab === 'teammates' && organizationId ? (
         <TeamManagement
           organizationId={organizationId}
           billingHref={billingHref}
           canInviteMembers={canInviteMembers}
           embedded
-          listSections='members'
         />
       ) : null}
       {tab === 'teammates' && !organizationId ? (
@@ -81,16 +79,7 @@ export function Access({ organizationId, billingHref, canInviteMembers }: Access
           Join or create an organization to manage teammates.
         </p>
       ) : null}
-      {tab === 'workspace' && organizationId ? (
-        <TeamManagement
-          organizationId={organizationId}
-          billingHref={billingHref}
-          canInviteMembers={canInviteMembers}
-          embedded
-          listSections='workspaces'
-        />
-      ) : null}
-      {tab === 'workspace' && !organizationId ? <Teammates embedded /> : null}
+      {tab === 'workspace' ? <Teammates embedded /> : null}
     </div>
   )
 }

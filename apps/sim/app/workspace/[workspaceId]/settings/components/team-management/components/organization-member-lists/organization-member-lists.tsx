@@ -64,6 +64,9 @@ function copyToClipboard(text: string) {
 }
 
 function buildActionsMenu(actions: RowAction[]) {
+  // Members (and Access with Copy email hidden) can end up with zero actions —
+  // skip the trigger so the empty ··· menu never shows.
+  if (actions.length === 0) return undefined
   return <RowActionsMenu label='Member actions' actions={actions} />
 }
 
@@ -87,12 +90,11 @@ interface OrganizationMemberListsProps {
    */
   hideCopyEmail?: boolean
   /**
-   * Arena seam (Access settings): which roster blocks to show.
-   * - `all` — Members page (default): org Members + every workspace
-   * - `members` — Access → Teammates: org Members only
-   * - `workspaces` — Access → Workspace: per-workspace lists only
+   * Arena seam (Access → Teammates): `'members'` shows only the org Members
+   * list. `'workspaces'` shows per-workspace sections. Default `'all'` is the
+   * standalone Members page. Re-apply on upstream sync.
    */
-  sections?: 'all' | 'members' | 'workspaces'
+  rosterSections?: 'all' | 'members' | 'workspaces'
 }
 
 /**
@@ -111,7 +113,7 @@ export function OrganizationMemberLists({
   onRemoveMember,
   onTransferOwnership,
   hideCopyEmail = false,
-  sections = 'all',
+  rosterSections = 'all',
 }: OrganizationMemberListsProps) {
   const [creditsTarget, setCreditsTarget] = useState<ManageCreditsTarget | null>(null)
 
@@ -438,8 +440,8 @@ export function OrganizationMemberLists({
     }))
   }, [workspaces, members, pendingInvitations])
 
-  const showOrgMembers = sections === 'all' || sections === 'members'
-  const showWorkspaces = sections === 'all' || sections === 'workspaces'
+  const showOrgMembers = rosterSections === 'all' || rosterSections === 'members'
+  const showWorkspaceSections = rosterSections === 'all' || rosterSections === 'workspaces'
 
   return (
     <>
@@ -454,7 +456,7 @@ export function OrganizationMemberLists({
         </MemberSection>
       )}
 
-      {showWorkspaces &&
+      {showWorkspaceSections &&
         workspaceGroups.map(({ workspace, workspaceMembers, workspaceInvites }) => {
           const visibleMembers = workspaceMembers.filter(({ member }) =>
             matches(member.name, member.email)

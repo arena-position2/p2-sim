@@ -1,17 +1,14 @@
 'use client'
 
-import { useCallback, useState } from 'react'
-import { Chip, ChipInput, Plus, Tooltip, toast } from '@sim/emcn'
+import { useState } from 'react'
+import { ChipInput, Plus, toast } from '@sim/emcn'
 import { Search } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { isOrgAdminRole } from '@sim/platform-authz/predicates'
 import { getErrorMessage } from '@sim/utils/errors'
-import { useQueryClient } from '@tanstack/react-query'
-import { useParams, useRouter } from 'next/navigation'
 import { useSettingsUnsavedGuard } from '@/components/settings/use-settings-unsaved-guard'
 import { useSession } from '@/lib/auth/client'
 import { getSubscriptionAccessState } from '@/lib/billing/client/utils'
-import { buildUpgradeHref } from '@/lib/billing/upgrade-reasons'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import { APP_ENTRY_PATH } from '@/lib/navigation/paths'
@@ -29,7 +26,6 @@ import {
   TeamSeatsOverview,
   TransferOwnershipDialog,
 } from '@/app/workspace/[workspaceId]/settings/components/team-management/components'
-import { Teammates } from '@/app/workspace/[workspaceId]/settings/components/teammates/teammates'
 import { useSettingsSearch } from '@/app/workspace/[workspaceId]/settings/components/use-settings-search'
 import {
   useCreateOrganization,
@@ -41,14 +37,8 @@ import {
   useTransferOwnership,
 } from '@/hooks/queries/organization'
 import { useOrganizationPlanSeats } from '@/hooks/queries/organization-plan-seats'
-import {
-  prefetchUpgradeBillingData,
-  useOpenBillingPortal,
-  useSubscriptionData,
-} from '@/hooks/queries/subscription'
-import { prefetchWorkspaceSettings, useWorkspacesQuery } from '@/hooks/queries/workspace'
+import { useOpenBillingPortal, useSubscriptionData } from '@/hooks/queries/subscription'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
-import { useWorkspaceInvitePolicy } from '@/hooks/use-workspace-invite-policy'
 
 const logger = createLogger('TeamManagement')
 
@@ -62,16 +52,11 @@ interface TeamManagementProps {
   billingHref: string
   /**
    * Arena seam (Access settings): search under the Access tabs, Invite to
-   * organization deferred, Copy email omitted. Re-apply with `/settings/access`
-   * on upstream sync — standalone Members keeps the default header CTAs.
+   * organization deferred, Copy email omitted, Members-only roster. Re-apply
+   * with `/settings/access` on upstream sync — standalone Members keeps the
+   * default header CTAs and full roster.
    */
   embedded?: boolean
-  /**
-   * Arena seam (Access settings): which OrganizationMemberLists blocks to show.
-   * Access → Teammates uses `members`; Access → Workspace uses `workspaces`.
-   * Standalone Members keeps the default `all`.
-   */
-  listSections?: 'all' | 'members' | 'workspaces'
 }
 
 export function TeamManagement({
@@ -79,32 +64,13 @@ export function TeamManagement({
   billingHref,
   canInviteMembers,
   embedded = false,
-  listSections = 'all',
 }: TeamManagementProps) {
-  const params = useParams()
-  const router = useRouter()
-  const workspaceId = (params?.workspaceId as string) || ''
   const { data: session } = useSession()
   const { billingEnabled } = useDeploymentShape()
   const { isInvitationsDisabled } = usePermissionConfig()
   const invitationsDisabled =
     canInviteMembers === undefined ? isInvitationsDisabled : !canInviteMembers
   const [memberQuery, setMemberQuery] = useSettingsSearch()
-  const { data: workspaces } = useWorkspacesQuery()
-  const activeWorkspace = workspaces?.find((workspace) => workspace.id === workspaceId)
-  const queryClient = useQueryClient()
-  const {
-    isInvitationsDisabled: workspaceInviteDisabled,
-    inviteDisabledReason: workspaceInviteDisabledReason,
-    inviteUpgradeRequired: workspaceInviteUpgradeRequired,
-  } = useWorkspaceInvitePolicy(workspaceId)
-  const upgradeHref = buildUpgradeHref(workspaceId, 'seats')
-  const prefetchUpgrade = useCallback(() => {
-    if (!billingEnabled) return
-    router.prefetch(upgradeHref)
-    prefetchUpgradeBillingData(queryClient)
-    prefetchWorkspaceSettings(queryClient, workspaceId)
-  }, [billingEnabled, router, upgradeHref, queryClient, workspaceId])
 
   const {
     data: organization,
@@ -432,52 +398,6 @@ export function TeamManagement({
     )
   }
 
-  /**
-   * Arena: Access → Workspace is the org-wide workspace access lists for
-   * owners/admins. Non-admins keep the current-workspace Teammates panel.
-   */
-  if (embedded && listSections === 'workspaces' && !adminOrOwner) {
-    return <Teammates embedded />
-  }
-
-  const showWorkspaceInvite = embedded && listSections === 'workspaces' && adminOrOwner
-  const workspaceInviteBlocked =
-    invitationsDisabled || (workspaceInviteDisabled && !workspaceInviteUpgradeRequired)
-  const workspaceInviteReason = invitationsDisabled
-    ? 'Invitations are disabled'
-    : workspaceInviteDisabledReason
-  const handleWorkspaceInvite = () => {
-    if (workspaceInviteUpgradeRequired) {
-      if (billingEnabled) router.push(upgradeHref)
-      return
-    }
-    if (invitationsDisabled || workspaceInviteDisabled) return
-    setInviteModalOpen(true)
-  }
-  const workspaceInviteButton = showWorkspaceInvite ? (
-    <Chip
-      variant='primary'
-      leftIcon={Plus}
-      disabled={workspaceInviteBlocked}
-      onClick={handleWorkspaceInvite}
-      onMouseEnter={workspaceInviteUpgradeRequired ? prefetchUpgrade : undefined}
-      onFocus={workspaceInviteUpgradeRequired ? prefetchUpgrade : undefined}
-    >
-      Add to workspace
-    </Chip>
-  ) : null
-  const workspaceInviteAction =
-    showWorkspaceInvite && workspaceInviteReason ? (
-      <Tooltip.Root>
-        <Tooltip.Trigger asChild tabIndex={workspaceInviteBlocked ? 0 : undefined}>
-          <span className='inline-flex'>{workspaceInviteButton}</span>
-        </Tooltip.Trigger>
-        <Tooltip.Content>{workspaceInviteReason}</Tooltip.Content>
-      </Tooltip.Root>
-    ) : (
-      workspaceInviteButton
-    )
-
   return (
     <>
       <SettingsPanel
@@ -518,17 +438,14 @@ export function TeamManagement({
       >
         <div className='flex flex-col gap-6'>
           {embedded ? (
-            <div className='flex items-center gap-3'>
-              <ChipInput
-                icon={Search}
-                placeholder='Search by email...'
-                value={memberQuery}
-                onChange={(event) => setMemberQuery(event.target.value)}
-                autoComplete='off'
-                className='min-w-0 flex-1'
-              />
-              {workspaceInviteAction}
-            </div>
+            <ChipInput
+              icon={Search}
+              placeholder='Search by email...'
+              value={memberQuery}
+              onChange={(event) => setMemberQuery(event.target.value)}
+              autoComplete='off'
+              className='w-full'
+            />
           ) : null}
 
           {!embedded &&
@@ -577,7 +494,8 @@ export function TeamManagement({
               onRemoveMember={handleRemoveMember}
               onTransferOwnership={handleOpenTransferDialog}
               hideCopyEmail={embedded}
-              sections={listSections}
+              // Arena: Access → Teammates shows only Members (N), not per-workspace groups.
+              rosterSections={embedded ? 'members' : 'all'}
             />
           )}
         </div>
@@ -590,19 +508,6 @@ export function TeamManagement({
           organizationId={displayOrganization.id}
           isOrganizationAdmin={adminOrOwner}
           canInvite={adminOrOwner && !invitationsDisabled}
-        />
-      )}
-
-      {showWorkspaceInvite && (
-        <InviteModal
-          open={inviteModalOpen}
-          onOpenChange={setInviteModalOpen}
-          workspaceId={workspaceId}
-          workspaceName={activeWorkspace?.name ?? 'Workspace'}
-          inviteDisabledReason={workspaceInviteReason}
-          organizationId={displayOrganization.id}
-          canInvite={adminOrOwner && !workspaceInviteBlocked}
-          hideOrganizationMembership
         />
       )}
 

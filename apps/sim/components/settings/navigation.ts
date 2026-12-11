@@ -572,6 +572,8 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
   {
     // Arena seam: `/settings/access` (Teammates + Workspace tabs). Re-apply on
     // upstream sync; do not fold this into Teammates/Members or drop the id.
+    // Teammates + Members catalog rows below stay for route resolution but are
+    // filtered out of the left nav (settings-sidebar + use-visible-settings-navigation).
     label: 'Access',
     icon: Users,
     unified: {
@@ -582,6 +584,8 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
       order: 0,
     },
   },
+  // Arena: left-nav hidden — Access replaces this. Keep the catalog entry so
+  // `/settings/teammates` still resolves (sidebar filters `teammates` out).
   {
     label: 'Teammates',
     icon: Users,
@@ -596,6 +600,8 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
       workspace: { id: 'teammates', group: 'workspace', order: 0 },
     },
   },
+  // Arena: left-nav hidden — Access replaces this. Keep the catalog entry so
+  // `/settings/organization` still resolves (sidebar filters `organization` out).
   {
     label: 'Members',
     icon: Users,

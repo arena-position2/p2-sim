@@ -176,6 +176,13 @@ export function SettingsSidebar({
         return false
       }
 
+      // Arena: hide Teammates + Members from the left nav — Access replaces them.
+      // Catalog entries stay so old routes still resolve. Match
+      // use-visible-settings-navigation.ts on sync.
+      if (item.id === 'teammates' || item.id === 'organization') {
+        return false
+      }
+
       if (
         item.id === 'arena-billing' &&
         !(billingEnabled && canManageWorkspaceBilling(hostContext, userId))
