@@ -1,22 +1,31 @@
 import type { ToolConfig } from '@/tools/types'
 import type { GetFileImagesParams, GetFileImagesResponse } from './types'
+import { resolveFigmaTarget } from './utils'
 
 export const getFileImagesTool: ToolConfig<GetFileImagesParams, GetFileImagesResponse> = {
   id: 'get_file_images',
   name: 'Get Figma File Images',
-  description: 'Export nodes from a Figma file as images',
+  description: 'Export nodes from a Figma link or file key as images',
   version: '1.0.0',
   params: {
+    figmaUrl: {
+      type: 'string',
+      description:
+        'Figma file, design, prototype, or board link. The file key is read from it, along with the node it points at',
+      required: false,
+      visibility: 'user-or-llm',
+    },
     fileKey: {
       type: 'string',
-      description: 'Figma file key',
-      required: true,
+      description: 'Figma file key. Not needed when figmaUrl is provided',
+      required: false,
       visibility: 'user-or-llm',
     },
     ids: {
       type: 'array',
-      description: 'Node IDs to export as images',
-      required: true,
+      description:
+        'Node IDs to export as images. Overrides the node in figmaUrl. Required when figmaUrl has no node-id',
+      required: false,
       visibility: 'user-or-llm',
     },
     format: {
@@ -58,23 +67,15 @@ export const getFileImagesTool: ToolConfig<GetFileImagesParams, GetFileImagesRes
   },
   request: {
     url: (params) => {
+      const { fileKey, ids } = resolveFigmaTarget(params)
+      if (ids.length === 0) {
+        throw new Error(
+          'Node IDs are required to export images. Enter Node IDs or use a Figma URL that includes a node-id.'
+        )
+      }
+
       const queryParams = new URLSearchParams()
-
-      // Handle ids parameter - convert string to array if needed
-      let idsArray: string[] = []
-      if (Array.isArray(params.ids)) {
-        idsArray = params.ids
-      } else if (typeof params.ids === 'string' && params.ids.trim()) {
-        idsArray = params.ids
-          .split(',')
-          .map((id) => id.trim())
-          .filter((id) => id.length > 0)
-      }
-
-      if (idsArray.length > 0) {
-        queryParams.append('ids', idsArray.join(','))
-      }
-
+      queryParams.append('ids', ids.join(','))
       queryParams.append('format', params.format || 'png')
       queryParams.append('scale', (params.scale || 1).toString())
       queryParams.append('svg_include_id', (params.svg_include_id || false).toString())
@@ -82,14 +83,14 @@ export const getFileImagesTool: ToolConfig<GetFileImagesParams, GetFileImagesRes
       queryParams.append('use_absolute_bounds', (params.use_absolute_bounds || false).toString())
       if (params.version) queryParams.append('version', params.version)
 
-      return `https://api.figma.com/v1/images/${params.fileKey}?${queryParams.toString()}`
+      return `https://api.figma.com/v1/images/${fileKey}?${queryParams.toString()}`
     },
     method: 'GET',
     headers: () => ({
       'X-Figma-Token': process.env.FIGMA_API_KEY || '',
     }),
   },
-  transformResponse: async (response) => {
+  transformResponse: async (response, params) => {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}))
       throw new Error(
@@ -108,7 +109,7 @@ export const getFileImagesTool: ToolConfig<GetFileImagesParams, GetFileImagesRes
         content: `Successfully exported ${Object.keys(images).length} images from Figma file`,
         metadata: {
           images,
-          fileKey: data.file_key || '',
+          fileKey: data.file_key || (params ? resolveFigmaTarget(params).fileKey : ''),
         },
       },
     }
