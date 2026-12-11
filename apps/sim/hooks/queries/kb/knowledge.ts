@@ -1,5 +1,6 @@
 import { toast } from '@sim/emcn'
 import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiClientError } from '@/lib/api/client/errors'
 import { contractUrl, requestJson } from '@/lib/api/client/request'
@@ -66,6 +67,7 @@ import {
   resourceScopeKey,
 } from '@/lib/core/resource-scope'
 import type { DocumentSortField, SortOrder } from '@/lib/knowledge/documents/types'
+import { saveBlob } from '@/lib/uploads/client/download'
 import { connectorKeys } from '@/hooks/queries/kb/connectors'
 import { folderKeys } from '@/hooks/queries/utils/folder-keys'
 import {
@@ -854,6 +856,79 @@ export function downloadKnowledgeBaseExport(knowledgeBaseId: string): void {
   document.body.appendChild(anchor)
   anchor.click()
   document.body.removeChild(anchor)
+}
+
+async function loadDocumentChunkText(
+  knowledgeBaseId: string,
+  documentId: string
+): Promise<string | null> {
+  const parts: string[] = []
+  let offset = 0
+  const limit = 100
+
+  for (;;) {
+    const page = await fetchKnowledgeChunks({
+      knowledgeBaseId,
+      documentId,
+      limit,
+      offset,
+      sortBy: 'chunkIndex',
+      sortOrder: 'asc',
+    })
+    if (page.chunks.length === 0) break
+    for (const chunk of page.chunks) {
+      if (chunk.content) parts.push(chunk.content)
+    }
+    if (!page.pagination.hasMore) break
+    offset += page.chunks.length
+  }
+
+  const text = parts.join('\n\n').trim()
+  return text.length > 0 ? text : null
+}
+
+function textDownloadFileName(filename: string): string {
+  return filename.includes('.') ? filename : `${filename}.txt`
+}
+
+/**
+ * Downloads each selected knowledge document as its own file (not a zip).
+ *
+ * Prefers the stored original via `fileUrl`. When that is missing or unreadable
+ * (connector pages with no stored artifact), falls back to the indexed chunk text
+ * so every selected document that has content still downloads.
+ */
+export async function downloadKnowledgeDocuments(
+  knowledgeBaseId: string,
+  documents: readonly Pick<DocumentData, 'id' | 'filename' | 'fileUrl'>[]
+): Promise<void> {
+  if (documents.length === 0) return
+
+  for (const doc of documents) {
+    try {
+      if (doc.fileUrl.trim() !== '') {
+        // boundary-raw-fetch: binary download of a knowledge document original via serve URL
+        const response = await fetch(doc.fileUrl, { cache: 'no-store' })
+        if (response.ok) {
+          saveBlob(await response.blob(), doc.filename)
+          continue
+        }
+      }
+
+      const text = await loadDocumentChunkText(knowledgeBaseId, doc.id)
+      if (!text) {
+        toast.error(`"${doc.filename}" has no downloadable content`)
+        continue
+      }
+      saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), textDownloadFileName(doc.filename))
+    } catch (error) {
+      logger.error('Failed to download knowledge document', {
+        documentId: doc.id,
+        error: getErrorMessage(error),
+      })
+      toast.error(getErrorMessage(error, `Failed to download "${doc.filename}"`))
+    }
+  }
 }
 
 export function useDeleteKnowledgeBase() {
