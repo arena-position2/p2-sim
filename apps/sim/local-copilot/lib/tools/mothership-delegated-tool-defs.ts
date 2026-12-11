@@ -1,5 +1,6 @@
 import { TOOL_RUNTIME_SCHEMAS } from '@/lib/mothership/generated/tool-schemas-v1'
 import { toServerRegistryToolName } from '@/local-copilot/lib/tools/resolve-tool-name-alias'
+import { LOCAL_USER_TABLE_OPERATIONS } from '@/local-copilot/lib/tools/user-table-operations'
 import type { LocalCopilotToolDefinition } from '@/local-copilot/lib/types'
 
 const DELEGATED_TOOL_DESCRIPTIONS: Record<string, string> = {
@@ -31,7 +32,7 @@ const DELEGATED_TOOL_DESCRIPTIONS: Record<string, string> = {
   download_to_workspace_file:
     'Downloads an http(s) URL into a workspace file. Pass url and path like files/Reports/data.csv. Private and link-local hosts are refused.',
   user_table:
-    'Creates, reads, and updates workspace tables (create, get, get_schema, insert_row, batch_insert_rows, query_rows, update_row, add_column, import_file, create_from_file).',
+    'Creates, reads, and updates workspace tables. Local ops include create, create_from_file, import_file, get, get_schema, rename, insert_row, batch_insert_rows, query_rows, update_row, add_column, delete. Table/column names must be snake_case identifiers (letters, digits, underscore) — put the human title in description. Prefer create_from_file / import_file with a files/…csv path for CSV loads (mode append|replace on import_file).',
   knowledge_base:
     'Manages knowledge bases (create/list/get/query/add_file/update/delete/connectors). add_file accepts files/ paths only — materialize uploads/ first; never a markdown transcript of a PDF. When not: do not VFS-read knowledgebases/connectors — use get_connector_schema.',
   open_resource:
@@ -306,6 +307,53 @@ export function isMothershipDelegatedTool(
  * list / delete / get_connector_schema and points connector config at the tool
  * instead of the unsupported `knowledgebases/connectors/*.json` VFS path.
  */
+/**
+ * Narrows Cloud `user_table` parameters to the Local-supported operation set
+ * so the model does not pick import_file / create_from_file from the shared enum.
+ */
+export function patchUserTableToolParameters(
+  baseParameters: Record<string, unknown>
+): Record<string, unknown> {
+  const existingProperties = (baseParameters.properties as Record<string, unknown>) ?? {}
+  const operationProp = (existingProperties.operation as Record<string, unknown> | undefined) ?? {
+    type: 'string',
+  }
+  const argsProp = (existingProperties.args as Record<string, unknown> | undefined) ?? {
+    type: 'object',
+  }
+  const argsProperties = (argsProp.properties as Record<string, unknown> | undefined) ?? {}
+  const nameProp = (argsProperties.name as Record<string, unknown> | undefined) ?? {
+    type: 'string',
+  }
+
+  return {
+    ...baseParameters,
+    properties: {
+      ...existingProperties,
+      operation: {
+        ...operationProp,
+        type: 'string',
+        description:
+          'Local Copilot table operation. Use create_from_file / import_file with args.filePath under files/… for CSV/TSV loads.',
+        enum: [...LOCAL_USER_TABLE_OPERATIONS],
+      },
+      args: {
+        ...argsProp,
+        type: 'object',
+        properties: {
+          ...argsProperties,
+          name: {
+            ...nameProp,
+            type: 'string',
+            description:
+              'Table name for create/rename: snake_case identifier matching ^[A-Za-z_][A-Za-z0-9_]*$ (e.g. casa_onboarding_questionnaire). Put the human title in description — spaces are not allowed in name.',
+          },
+        },
+      },
+    },
+  }
+}
+
 export function patchKnowledgeBaseToolParameters(
   baseParameters: Record<string, unknown>
 ): Record<string, unknown> {
@@ -493,6 +541,11 @@ export function buildMothershipDelegatedToolDefinitions(): LocalCopilotToolDefin
         },
         required: ['url'],
       }
+    }
+    // Cloud advertises import_file / create_from_file; Local does not implement them yet.
+    // Narrow Cloud's full operation enum to the Local-supported set (incl. CSV import).
+    if (name === 'user_table' && baseParameters.type === 'object') {
+      parameters = patchUserTableToolParameters(baseParameters)
     }
 
     if (name === 'create_file' && baseParameters.type === 'object') {

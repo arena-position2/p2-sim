@@ -675,6 +675,164 @@ async function switchToMainContent(driver: WebDriver): Promise<void> {
 }
 
 /**
+ * Thrown when the html.to.design plugin cannot be opened or driven in Figma.
+ * Unlike the other automation hiccups this is NOT swallowed: without the plugin
+ * nothing is placed on the canvas, so continuing would hand back a blank file.
+ */
+class FigmaPluginError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'FigmaPluginError'
+  }
+}
+
+/**
+ * The primary shortcut modifier for the machine Chrome runs on. Selenium's
+ * Key.COMMAND is only meaningful on macOS; on Linux (the Docker image) it is
+ * ignored, so every shortcut must use CONTROL there.
+ */
+const PRIMARY_MODIFIER = process.platform === 'darwin' ? Key.COMMAND : Key.CONTROL
+
+/** Presses `modifier + key` with the modifier held, which is what Figma's shortcuts need. */
+async function pressShortcut(driver: WebDriver, key: string): Promise<void> {
+  await driver.actions().keyDown(PRIMARY_MODIFIER).sendKeys(key).keyUp(PRIMARY_MODIFIER).perform()
+}
+
+/**
+ * Saves a screenshot of what Chrome currently shows plus the visible controls
+ * on the page, so a failed step can be diagnosed from the server logs instead
+ * of guessed at. Never throws.
+ */
+async function captureFigmaDebugState(driver: WebDriver, label: string): Promise<void> {
+  try {
+    await driver.switchTo().defaultContent()
+    const safeLabel = label.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()
+    const screenshotPath = `/tmp/figma-debug-${safeLabel}-${Date.now()}.png`
+    const png = await driver.takeScreenshot()
+    await fs.writeFile(screenshotPath, Buffer.from(png, 'base64'))
+    const visibleControls = await driver.executeScript<string[]>(`
+      return Array.from(document.querySelectorAll('button, input, [role="tab"], [role="menuitem"], [role="option"]'))
+        .filter((el) => el.offsetParent !== null)
+        .map((el) => (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent || '').trim().slice(0, 60))
+        .filter(Boolean)
+        .slice(0, 80);
+    `)
+    logger.error(`[${label}] Figma automation debug state`, {
+      screenshot: screenshotPath,
+      url: await driver.getCurrentUrl(),
+      visibleControls,
+    })
+  } catch (error) {
+    logger.warn(`[${label}] Could not capture Figma debug state`, {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+/** Whether a plugin window is open in the file: Figma hosts every plugin UI in an iframe. */
+async function isPluginWindowOpen(driver: WebDriver, timeoutMs = 4000): Promise<boolean> {
+  await driver.switchTo().defaultContent()
+  try {
+    await driver.wait(
+      until.elementLocated(By.css('iframe[src*="plugin"], iframe[name*="plugin"]')),
+      timeoutMs
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Opens the Actions menu (Ctrl/Cmd+K), or Quick Actions (Ctrl/Cmd+P), and returns its search box. */
+async function openFigmaSearchPalette(driver: WebDriver, shortcutKey: 'k' | 'p') {
+  await driver.switchTo().defaultContent()
+  // Close anything that might be open and make sure the keystroke reaches Figma, not an input.
+  await driver.actions().sendKeys(Key.ESCAPE).perform()
+  await driver.sleep(400)
+  await driver.executeScript(
+    'if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();'
+  )
+  await pressShortcut(driver, shortcutKey)
+  return driver.wait(
+    until.elementLocated(
+      By.css(
+        '[role="dialog"] input, [role="combobox"] input, input[role="combobox"], input[placeholder*="Search" i], input[type="search"]'
+      )
+    ),
+    5000
+  )
+}
+
+/**
+ * Opens the html.to.design plugin the way Figma works today: through the
+ * Actions menu (Ctrl/Cmd+K) with Quick Actions (Ctrl/Cmd+P) as a fallback.
+ * The result is matched by its text, never by a hard-coded element path.
+ * Throws {@link FigmaPluginError} with a saved screenshot when it cannot.
+ */
+async function openHtmlToDesignPlugin(
+  driver: WebDriver,
+  pluginName: string,
+  label: string
+): Promise<void> {
+  const lowerName = pluginName.toLowerCase()
+  const attempts: Array<{ name: string; key: 'k' | 'p' }> = [
+    { name: 'Actions menu (Ctrl/Cmd+K)', key: 'k' },
+    { name: 'Quick Actions (Ctrl/Cmd+P)', key: 'p' },
+  ]
+
+  for (const attempt of attempts) {
+    try {
+      logger.info(`[${label}] Opening ${pluginName} via ${attempt.name}...`)
+      const searchInput = await openFigmaSearchPalette(driver, attempt.key)
+      await searchInput.sendKeys(pluginName)
+      await driver.sleep(2500)
+
+      // Click the innermost element whose text names the plugin, through its
+      // closest clickable ancestor, so a highlighted row or a nested span both work.
+      const clicked = await driver.executeScript<boolean>(
+        `
+        const name = arguments[0];
+        const nodes = Array.from(document.querySelectorAll('[role="option"], [role="menuitem"], button, a, div, span'))
+          .filter((el) => el.offsetParent !== null)
+          .filter((el) => (el.textContent || '').toLowerCase().includes(name))
+          .filter((el) => !Array.from(el.children).some((child) => (child.textContent || '').toLowerCase().includes(name)));
+        const target = nodes.find((el) => el.tagName !== 'INPUT');
+        if (!target) return false;
+        const clickable = target.closest('[role="option"], [role="menuitem"], button, a') || target;
+        clickable.click();
+        return true;
+        `,
+        lowerName
+      )
+      if (clicked) {
+        logger.info(`[${label}] ✓ Clicked ${pluginName} in ${attempt.name}`)
+      } else {
+        // The palette highlights the first match; Enter runs it.
+        logger.info(`[${label}] No clickable ${pluginName} result, pressing Enter on the top match`)
+        await searchInput.sendKeys(Key.ENTER)
+      }
+      await driver.sleep(3000)
+
+      if (await isPluginWindowOpen(driver, 10000)) {
+        logger.info(`[${label}] ✓ ${pluginName} plugin window is open`)
+        return
+      }
+      logger.info(`[${label}] ${attempt.name} did not open the plugin window`)
+    } catch (error) {
+      logger.info(
+        `[${label}] ${attempt.name} failed:`,
+        error instanceof Error ? error.message : String(error)
+      )
+    }
+  }
+
+  await captureFigmaDebugState(driver, label)
+  throw new FigmaPluginError(
+    `Could not open the "${pluginName}" plugin in Figma. Make sure the plugin is available to the Figma account used by Arena Developer (open it once manually in any file), then run Generate Design again.`
+  )
+}
+
+/**
  * Helper function to check if running in headless mode
  */
 async function isHeadlessMode(): Promise<boolean> {
@@ -1207,7 +1365,7 @@ async function automateDesignCreation(
     } catch {
       logger.info('Could not find Create/Design button, trying keyboard shortcut...')
       // Fallback: Use keyboard shortcut Ctrl+N (Cmd+N on Mac) to create new file
-      await driver.actions().sendKeys(Key.chord(Key.COMMAND, 'n')).perform()
+      await driver.actions().sendKeys(Key.chord(PRIMARY_MODIFIER, 'n')).perform()
     }
 
     // Wait for new file to be created
@@ -1301,201 +1459,17 @@ async function runHtmlToDesignWorkflow(
     logger.info(`[${label}] Cleanup completed (or no cleanup needed)`)
   }
 
-  // Step 6: Open HTML to Figma plugin
-  // Using multiple fallback methods for maximum reliability
+  // Step 6: Open the html.to.design plugin through Figma's Actions menu.
+  // Throws FigmaPluginError (re-thrown below) when the plugin cannot be opened,
+  // so a run never silently ends with an empty file.
   const pluginName = process.env.FIGMA_HTML_PLUGIN_NAME || 'html.to.design'
-  logger.info(`Opening plugin: ${pluginName} for ${label}...`)
+  logger.info(`[${label}] Handling ${pluginName} plugin workflow...`)
+  let pluginFailure: FigmaPluginError | null = null
+
   try {
     await driver.sleep(2000)
-    // Method 1: Direct click on plugin button using specific XPath
-    logger.info('Clicking on plugin button using specific XPath...')
-
-    const pluginButton = await driver.wait(
-      until.elementLocated(
-        By.xpath(
-          "//*[@id='react-page']/div/div/div/div[1]/div[2]/div/div/div/div/div/div/div[1]/div/div/div[2]/div/div/div/button[2]"
-        )
-      ),
-      5000
-    )
-
-    await pluginButton.click()
-    logger.info('✓ Clicked on plugin button - modal should open')
-    await driver.sleep(3000) // Wait for modal to open
-  } catch (error) {
-    logger.info(
-      'Direct plugin button click failed, trying keyboard shortcut...',
-      error instanceof Error ? error.message : String(error)
-    )
-
-    // Fallback: Try keyboard shortcut
-    try {
-      await driver.actions().sendKeys(Key.chord(Key.COMMAND, 'p')).perform()
-      await driver.sleep(2000)
-      logger.info('✓ Used keyboard shortcut as fallback')
-    } catch {
-      // For Linux/Windows
-      try {
-        await driver.actions().sendKeys(Key.chord(Key.CONTROL, 'p')).perform()
-        await driver.sleep(2000)
-        logger.info('All methods failed - manual intervention may be required')
-      } catch {
-        logger.info('Keyboard shortcut also failed')
-      }
-    }
-  }
-
-  // Verify modal opened by looking for search input
-  await driver.sleep(2000)
-  try {
-    await driver.wait(
-      until.elementLocated(By.css('input[placeholder*="Search"], input[type="search"]')),
-      5000
-    )
-    logger.info('✓ Plugin modal confirmed open - search input found')
-  } catch (modalError) {
-    logger.info('⚠️ error in searching for plugin', modalError)
-  }
-
-  // Wait for plugin to open
-  await driver.sleep(3000)
-
-  // Step 7: Handle html.to.design plugin workflow in Manage Plugins modal
-  logger.info(`[${label}] Handling html.to.design plugin workflow...`)
-
-  try {
-    // Step 7.1: Search for html.to.design plugin using specific XPath
-    logger.info('Searching for html.to.design plugin using specific XPath...')
-    try {
-      // Use specific XPath for search input
-      const searchInput = await driver.wait(
-        until.elementLocated(
-          By.xpath(
-            "//*[@id='react-page']/div/div/div/div[1]/div[1]/div/div[1]/div[12]/div/div/div/div/div/div/div/div[1]/input"
-          )
-        ),
-        5000
-      )
-      await searchInput.clear()
-      await searchInput.sendKeys('html.to.design')
-      logger.info('✓ Searched for html.to.design plugin using specific XPath')
-      await driver.sleep(1500)
-    } catch {
-      logger.info('Specific search input XPath failed, trying generic search...')
-      // Fallback: Try generic search input
-      try {
-        const searchInput = await driver.findElement(
-          By.css('input[placeholder*="Search"], input[type="search"], input[class*="search"]')
-        )
-        await searchInput.clear()
-        await searchInput.sendKeys('html.to.design')
-        logger.info('✓ Searched for html.to.design plugin using generic search')
-        await driver.sleep(1500)
-      } catch {
-        logger.info('Generic search input not found, trying to find plugin directly...')
-      }
-    }
-
-    // Step 7.2: Click on the first html.to.design plugin using specific XPath
-    logger.info('Clicking on first html.to.design plugin using specific XPath...')
-    let pluginClicked = false
-    try {
-      const pluginOption = await driver.wait(
-        until.elementLocated(
-          By.xpath(
-            "//*[@id='react-page']/div/div/div/div[1]/div[1]/div/div[1]/div[12]/div/div/div/div/div/div/div/div[3]/div/div/div/div/div/div/div[1]/button[1]"
-          )
-        ),
-        5000
-      )
-      await pluginOption.click()
-      logger.info('✓ Clicked on first html.to.design plugin using specific XPath')
-      pluginClicked = true
-      await driver.sleep(3000)
-    } catch {
-      logger.info('Specific plugin XPath failed, trying alternative selectors...')
-      // Fallback: Try different possible selectors for the plugin
-      const pluginSelectors = [
-        "//div[contains(text(), 'html.to.design')]",
-        "//span[contains(text(), 'html.to.design')]",
-        "//button[contains(text(), 'html.to.design')]",
-        "//a[contains(text(), 'html.to.design')]",
-        "//div[contains(., 'html.to.design')]",
-      ]
-
-      for (const selector of pluginSelectors) {
-        try {
-          const pluginElement = await driver.findElement(By.xpath(selector))
-          await pluginElement.click()
-          logger.info(`✓ Clicked on html.to.design using selector: ${selector}`)
-          pluginClicked = true
-          break
-        } catch {
-          // Continue to next selector
-        }
-      }
-
-      if (!pluginClicked) {
-        throw new Error('Could not find html.to.design plugin')
-      }
-      await driver.sleep(3000)
-    }
-
-    // Verify that the plugin popup actually opened
-    if (pluginClicked) {
-      logger.info('Verifying plugin popup opened...')
-      let popupOpened = false
-      try {
-        // Wait for plugin UI elements to appear (Editor tab, container-tabs, etc.)
-        await driver.wait(until.elementLocated(By.xpath("//*[@id='container-tabs']")), 10000)
-        logger.info('✓ Plugin popup confirmed open - container-tabs found')
-        popupOpened = true
-      } catch {
-        logger.info('container-tabs not found, trying alternative verification...')
-        // Try alternative verification methods
-        try {
-          // Check for plugin iframe
-          await driver.wait(until.elementLocated(By.css('iframe[src*="plugin"]')), 5000)
-          logger.info('✓ Plugin popup confirmed open - iframe found')
-          popupOpened = true
-        } catch {
-          logger.info('Plugin iframe not found, trying to find Editor tab...')
-          try {
-            await driver.wait(
-              until.elementLocated(
-                By.xpath("//label[contains(text(), 'Editor') or contains(., 'Editor')]")
-              ),
-              5000
-            )
-            logger.info('✓ Plugin popup confirmed open - Editor tab found')
-            popupOpened = true
-          } catch {
-            logger.info('⚠️ Could not verify plugin popup opened, but continuing...')
-          }
-        }
-      }
-
-      if (!popupOpened) {
-        logger.info('⚠️ Plugin popup may not have opened properly. Trying to reopen...')
-        // Try pressing Escape and reopening
-        try {
-          await driver.actions().sendKeys(Key.ESCAPE).perform()
-          await driver.sleep(1000)
-          // Try clicking plugin button again
-          const pluginOption = await driver.findElement(
-            By.xpath(
-              "//*[@id='react-page']/div/div/div/div[1]/div[1]/div/div[1]/div[12]/div/div/div/div/div/div/div/div[3]/div/div/div/div/div/div/div[1]/button[1]"
-            )
-          )
-          await pluginOption.click()
-          await driver.sleep(3000)
-          logger.info('✓ Retried opening plugin')
-        } catch {
-          logger.info('⚠️ Retry failed, continuing anyway...')
-        }
-      }
-    }
-
+    await openHtmlToDesignPlugin(driver, pluginName, label)
+    await driver.sleep(2000)
     // Step 7.3: Select the "Editor" tab in the plugin popup
     logger.info('Selecting Editor tab in the plugin popup...')
 
@@ -1544,7 +1518,7 @@ async function runHtmlToDesignWorkflow(
             const specificEditorTab = document.querySelector('#container-tabs div div:nth-child(1) label:nth-child(4)');
             if (specificEditorTab) {
               specificEditorTab.click();
-              logger.info('Clicked Editor tab via JavaScript using specific selector');
+              console.log('Clicked Editor tab via JavaScript using specific selector');
               return true;
             }
             
@@ -1553,7 +1527,7 @@ async function runHtmlToDesignWorkflow(
             for (let tab of possibleTabs) {
               if (tab.textContent && tab.textContent.toLowerCase().includes('editor')) {
                 tab.click();
-                logger.info('Clicked Editor tab via JavaScript: ' + tab.textContent);
+                console.log('Clicked Editor tab via JavaScript: ' + tab.textContent);
                 return true;
               }
             }
@@ -1562,7 +1536,7 @@ async function runHtmlToDesignWorkflow(
             const allTabs = document.querySelectorAll('[role="tab"], label, button');
             if (allTabs.length > 0) {
               allTabs[allTabs.length - 1].click(); // Click the last tab (usually Editor)
-              logger.info('Clicked last available tab via JavaScript');
+              console.log('Clicked last available tab via JavaScript');
               return true;
             }
             
@@ -1578,11 +1552,16 @@ async function runHtmlToDesignWorkflow(
       if (editorTabClicked) {
         logger.info('✓ Editor tab clicked successfully')
         await driver.sleep(2000) // Wait for tab content to load
-      } else {
-        logger.info('⚠️ Could not click Editor tab, continuing anyway...')
       }
     } catch (e) {
       logger.info('Error clicking Editor tab:', e)
+    }
+
+    if (!editorTabClicked) {
+      await captureFigmaDebugState(driver, label)
+      throw new FigmaPluginError(
+        `The "${pluginName}" plugin opened but its Editor tab could not be found, so the HTML could not be pasted. The plugin layout may have changed; see the saved screenshot in the server logs.`
+      )
     }
 
     // Step 7.4: Click the container-settings button after navigating to editor section
@@ -1644,7 +1623,7 @@ async function runHtmlToDesignWorkflow(
       // Clear the input using multiple methods to ensure it's cleared
       try {
         // Method 1: Select all and delete using keyboard shortcuts
-        await driver.actions().keyDown(Key.COMMAND).sendKeys('a').keyUp(Key.COMMAND).perform()
+        await driver.actions().keyDown(PRIMARY_MODIFIER).sendKeys('a').keyUp(PRIMARY_MODIFIER).perform()
         await driver.sleep(100)
         await driver.actions().sendKeys(Key.DELETE).perform()
       } catch {
@@ -1696,7 +1675,7 @@ async function runHtmlToDesignWorkflow(
             // Clear the input using multiple methods
             try {
               // Method 1: Select all and delete using keyboard shortcuts
-              await driver.actions().keyDown(Key.COMMAND).sendKeys('a').keyUp(Key.COMMAND).perform()
+              await driver.actions().keyDown(PRIMARY_MODIFIER).sendKeys('a').keyUp(PRIMARY_MODIFIER).perform()
               await driver.sleep(100)
               await driver.actions().sendKeys(Key.DELETE).perform()
             } catch {
@@ -1865,10 +1844,10 @@ async function runHtmlToDesignWorkflow(
                 const element = arguments[0];
                 const content = arguments[1];
                 
-                logger.info('[JS] Starting fast HTML injection...');
-                logger.info('[JS] Content length:', content.length);
-                logger.info('[JS] Element type:', element.tagName);
-                logger.info('[JS] Element classes:', element.className);
+                console.log('[JS] Starting fast HTML injection...');
+                console.log('[JS] Content length:', content.length);
+                console.log('[JS] Element type:', element.tagName);
+                console.log('[JS] Element classes:', element.className);
                 
                 // Focus the element first
                 element.focus();
@@ -1882,7 +1861,7 @@ async function runHtmlToDesignWorkflow(
                 const isCodeMirror = element.className.includes('cm-') || element.closest('.cm-editor');
                 
                 if (isCodeMirror) {
-                  logger.info('[JS] Detected CodeMirror editor, using special handling');
+                  console.log('[JS] Detected CodeMirror editor, using special handling');
                   
                   // For CodeMirror, try to find the editor instance
                   const cmEditor = element.closest('.cm-editor');
@@ -1891,7 +1870,7 @@ async function runHtmlToDesignWorkflow(
                     const cmInstance = cmEditor.CodeMirror || cmEditor._cm;
                     if (cmInstance) {
                       cmInstance.setValue(content);
-                      logger.info('[JS] Set content via CodeMirror API');
+                      console.log('[JS] Set content via CodeMirror API');
                     } else {
                       element.innerHTML = content;
                       element.textContent = content;
@@ -1903,18 +1882,18 @@ async function runHtmlToDesignWorkflow(
                   }
                 } else if (element.tagName === 'DIV' || element.contentEditable === 'true') {
                   // For contentEditable divs - use innerHTML for HTML rendering
-                  logger.info('[JS] Using innerHTML for HTML content');
+                  console.log('[JS] Using innerHTML for HTML content');
                   element.innerHTML = content;
                   
                   // Also set textContent as fallback
                   element.textContent = content;
                 } else if (element.tagName === 'TEXTAREA') {
                   // For textarea elements - use value
-                  logger.info('[JS] Using value for textarea');
+                  console.log('[JS] Using value for textarea');
                   element.value = content;
                 } else {
                   // For other input elements - try both methods
-                  logger.info('[JS] Using both value and innerHTML');
+                  console.log('[JS] Using both value and innerHTML');
                   element.value = content;
                   element.innerHTML = content;
                 }
@@ -1938,7 +1917,7 @@ async function runHtmlToDesignWorkflow(
                 const setContent = element.value || element.textContent || element.innerHTML;
                 const success = setContent.length > 0 && setContent.length >= content.length * 0.8;
                 
-                logger.info('[JS] Fast injection result:', {
+                console.log('[JS] Fast injection result:', {
                   success,
                   expectedLength: content.length,
                   actualLength: setContent.length,
@@ -1974,7 +1953,7 @@ async function runHtmlToDesignWorkflow(
                   const element = arguments[0];
                   const content = arguments[1];
                   
-                  logger.info('[JS] Trying clipboard simulation...');
+                  console.log('[JS] Trying clipboard simulation...');
                   
                   // Focus and select all
                   element.focus();
@@ -1997,7 +1976,7 @@ async function runHtmlToDesignWorkflow(
                   element.dispatchEvent(new Event('input', { bubbles: true }));
                   element.dispatchEvent(new Event('change', { bubbles: true }));
                   
-                  logger.info('[JS] Clipboard simulation completed');
+                  console.log('[JS] Clipboard simulation completed');
                   return { success: true, method: 'clipboard' };
                 `,
                 htmlInput,
@@ -2013,7 +1992,7 @@ async function runHtmlToDesignWorkflow(
                   const element = arguments[0];
                   const content = arguments[1];
                   
-                  logger.info('[JS] Direct HTML setting...');
+                  console.log('[JS] Direct HTML setting...');
                   
                   // Direct HTML assignment (fastest)
                   if (element.tagName === 'DIV' || element.contentEditable === 'true' || element.className.includes('cm-')) {
@@ -2027,7 +2006,7 @@ async function runHtmlToDesignWorkflow(
                   element.dispatchEvent(new Event('input', { bubbles: true }));
                   element.dispatchEvent(new Event('change', { bubbles: true }));
                   
-                  logger.info('[JS] Direct HTML setting completed');
+                  console.log('[JS] Direct HTML setting completed');
                   return { success: true, method: 'direct' };
                 `,
                 htmlInput,
@@ -2062,13 +2041,13 @@ async function runHtmlToDesignWorkflow(
         try {
           const injectionResult = await driver.executeScript(
             `
-            logger.info('[JS] Starting HTML injection...');
+            console.log('[JS] Starting HTML injection...');
             
             const textareas = document.querySelectorAll('textarea');
             const inputs = document.querySelectorAll('input[type="text"]');
             const codeMirrorElements = document.querySelectorAll('.cm-activeLine.cm-line');
             
-            logger.info('[JS] Found elements:', {
+            console.log('[JS] Found elements:', {
               textareas: textareas.length,
               inputs: inputs.length,
               codeMirror: codeMirrorElements.length
@@ -2081,13 +2060,13 @@ async function runHtmlToDesignWorkflow(
             const fullHtmlInput = document.getElementById('fullHtmlInput');
             if (fullHtmlInput) {
               htmlField = fullHtmlInput;
-              logger.info('[JS] Found by ID: fullHtmlInput');
+              console.log('[JS] Found by ID: fullHtmlInput');
             } else {
               // Try CodeMirror elements first
               for (let cmElement of codeMirrorElements) {
                 if (cmElement.contentEditable === 'true' || cmElement.tagName === 'DIV') {
                   htmlField = cmElement;
-                  logger.info('[JS] Found CodeMirror element');
+                  console.log('[JS] Found CodeMirror element');
                   break;
                 }
               }
@@ -2097,7 +2076,7 @@ async function runHtmlToDesignWorkflow(
                 for (let textarea of textareas) {
                   if (textarea.placeholder && textarea.placeholder.toLowerCase().includes('html')) {
                     htmlField = textarea;
-                    logger.info('[JS] Found by placeholder in textarea');
+                    console.log('[JS] Found by placeholder in textarea');
                     break;
                   }
                 }
@@ -2107,7 +2086,7 @@ async function runHtmlToDesignWorkflow(
                 for (let input of inputs) {
                   if (input.placeholder && input.placeholder.toLowerCase().includes('html')) {
                     htmlField = input;
-                    logger.info('[JS] Found by placeholder in input');
+                    console.log('[JS] Found by placeholder in input');
                     break;
                   }
                 }
@@ -2115,12 +2094,12 @@ async function runHtmlToDesignWorkflow(
               
               if (!htmlField && textareas.length > 0) {
                 htmlField = textareas[0]; // Use first textarea as fallback
-                logger.info('[JS] Using first textarea as fallback');
+                console.log('[JS] Using first textarea as fallback');
               }
             }
             
             if (htmlField) {
-              logger.info('[JS] Setting HTML content...');
+              console.log('[JS] Setting HTML content...');
               const htmlContent = arguments[0];
               
               // Clear existing content first
@@ -2147,7 +2126,7 @@ async function runHtmlToDesignWorkflow(
               const setContent = htmlField.value || htmlField.textContent || htmlField.innerHTML;
               const success = setContent.length > 0 && setContent.length >= htmlContent.length * 0.8;
               
-              logger.info('[JS] HTML content injection result:', {
+              console.log('[JS] HTML content injection result:', {
                 success,
                 expectedLength: htmlContent.length,
                 actualLength: setContent.length,
@@ -2161,7 +2140,7 @@ async function runHtmlToDesignWorkflow(
                 expectedLength: htmlContent.length
               };
             } else {
-              logger.error('[JS] Could not find HTML input field');
+              console.error('[JS] Could not find HTML input field');
               return { success: false, error: 'No suitable input field found' };
             }
           `,
@@ -2244,13 +2223,13 @@ async function runHtmlToDesignWorkflow(
           logger.info('[NextJS] Could not find Create button, trying JavaScript...')
           try {
             const jsResult = await driver.executeScript(`
-              logger.info('[JS] Looking for Create button...');
+              console.log('[JS] Looking for Create button...');
               
               // First try to find by ID
               const createBtn = document.getElementById('createBtn');
               if (createBtn) {
                 createBtn.click();
-                logger.info('[JS] Clicked Create button via JavaScript (by ID)');
+                console.log('[JS] Clicked Create button via JavaScript (by ID)');
                 return { success: true, method: 'byId' };
               } else {
                 // Fallback to text search
@@ -2258,13 +2237,13 @@ async function runHtmlToDesignWorkflow(
                 for (let button of buttons) {
                   if (button.textContent && button.textContent.toLowerCase().includes('create')) {
                     button.click();
-                    logger.info('[JS] Clicked Create button via JavaScript (by text)');
+                    console.log('[JS] Clicked Create button via JavaScript (by text)');
                     return { success: true, method: 'byText' };
                   }
                 }
               }
               
-              logger.info('[JS] No Create button found');
+              console.log('[JS] No Create button found');
               return { success: false, error: 'No Create button found' };
             `)
 
@@ -2286,7 +2265,10 @@ async function runHtmlToDesignWorkflow(
           logger.info('[NextJS] ✓ Create button clicked successfully')
           await driver.sleep(5000) // Wait for design to be created
         } else {
-          logger.info('[NextJS] ⚠️ Could not find or click Create button')
+          await captureFigmaDebugState(driver, label)
+          throw new FigmaPluginError(
+            `The HTML was pasted into "${pluginName}" but its Create button could not be found, so nothing was added to the canvas. See the saved screenshot in the server logs.`
+          )
         }
       }
 
@@ -2312,7 +2294,12 @@ async function runHtmlToDesignWorkflow(
     logger.info(`✓ html.to.design plugin workflow completed for ${label}!`)
   } catch (error) {
     logger.error(`Error in html.to.design plugin workflow for ${label}:`, error)
-    logger.info('⚠️ Plugin workflow failed - design may need manual creation')
+    if (error instanceof FigmaPluginError) {
+      // Nothing reached the canvas: fail the run instead of returning an empty file.
+      pluginFailure = error
+    } else {
+      logger.info('⚠️ Plugin workflow failed - design may need manual creation')
+    }
   } finally {
     logger.info(`[${label}] Closing plugin workflow...`)
     try {
@@ -2406,9 +2393,9 @@ async function runHtmlToDesignWorkflow(
               try {
                 await driver
                   .actions()
-                  .keyDown(Key.COMMAND)
+                  .keyDown(PRIMARY_MODIFIER)
                   .sendKeys('a')
-                  .keyUp(Key.COMMAND)
+                  .keyUp(PRIMARY_MODIFIER)
                   .perform()
                 await driver.sleep(100)
                 await driver.actions().sendKeys(Key.DELETE).perform()
@@ -2462,9 +2449,9 @@ async function runHtmlToDesignWorkflow(
               try {
                 await driver
                   .actions()
-                  .keyDown(Key.COMMAND)
+                  .keyDown(PRIMARY_MODIFIER)
                   .sendKeys('a')
-                  .keyUp(Key.COMMAND)
+                  .keyUp(PRIMARY_MODIFIER)
                   .perform()
                 await driver.sleep(100)
                 await driver.actions().sendKeys(Key.DELETE).perform()
@@ -2511,6 +2498,10 @@ async function runHtmlToDesignWorkflow(
     } catch (error) {
       logger.info(`[${label}] Error during plugin cleanup:`, error)
     }
+  }
+
+  if (pluginFailure) {
+    throw pluginFailure
   }
 }
 

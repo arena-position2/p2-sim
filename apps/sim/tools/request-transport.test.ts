@@ -87,7 +87,8 @@ function hasDotDotPathSegment(url: string): boolean {
 }
 
 function createRequestTool(
-  url: string | ((params: Record<string, unknown>) => string)
+  url: string | ((params: Record<string, unknown>) => string),
+  requestExtras: Partial<ToolConfig['request']> = {}
 ): ToolConfig {
   return {
     id: 'request_transport_probe',
@@ -99,6 +100,7 @@ function createRequestTool(
       url,
       method: 'GET',
       headers: () => ({}),
+      ...requestExtras,
     },
   }
 }
@@ -134,6 +136,22 @@ describe('external request transport', () => {
         {}
       ).url
     ).toBe('https://example.com')
+  })
+
+  it('uses tool.request.timeout when params.timeout is absent', () => {
+    const prepared = prepareToolRequest(
+      createRequestTool('https://example.com/convert', { timeout: 900_000 }),
+      {}
+    )
+    expect(prepared.timeout).toBe(900_000)
+  })
+
+  it('prefers params.timeout over tool.request.timeout', () => {
+    const prepared = prepareToolRequest(
+      createRequestTool('https://example.com/convert', { timeout: 900_000 }),
+      { timeout: 120_000 }
+    )
+    expect(prepared.timeout).toBe(120_000)
   })
 
   it.each([

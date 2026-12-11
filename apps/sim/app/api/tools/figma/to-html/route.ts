@@ -9,15 +9,17 @@ import { getValidationErrorMessage, parseRequest } from '@/lib/api/server'
 import { checkInternalAuth } from '@/lib/auth/hybrid'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import { upsertFileShare } from '@/lib/public-shares/manager'
 import { uploadWorkspaceFile } from '@/lib/uploads/contexts/workspace'
 import { getMaxOutputTokensForModel } from '@/providers/models'
+import { validatePublicFileSharing } from '@/ee/access-control/utils/permission-check'
 
 const logger = createLogger('FigmaToHTMLAPI')
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+export const maxDuration = 900
 
-const FIGMA_AI_MODEL = 'claude-opus-4-8'
+const FIGMA_AI_MODEL = 'claude-opus-5-5'
 const FIGMA_AI_MAX_OUTPUT_TOKENS = getMaxOutputTokensForModel(FIGMA_AI_MODEL)
 
 const VECTOR_NODE_TYPES = new Set([
@@ -171,22 +173,33 @@ function buildServeUrl(storageKey: string): string {
   return `${getBaseUrl()}/api/files/serve/${encodedPath}?context=workspace`
 }
 
+/** Downloaded bytes of an asset, keyed later by the URL the generated HTML uses for it. */
+interface AssetBytes {
+  buffer: Buffer
+  contentType: string
+}
+
 /**
  * Downloads Figma's temporary S3 asset URLs and rehosts them as workspace
  * files (visible in the workspace Files page) so the generated HTML keeps
  * working after Figma's links expire (~14 days). Falls back to the original
  * URL if download or upload fails, or when no workspace context is available.
+ *
+ * Also returns the downloaded bytes, keyed by the URL that ends up in the HTML,
+ * so the published page can embed them (see {@link embedImageAssets}).
  */
 async function rehostAssets(
   assets: FigmaImageAssets,
   workspaceId: string | undefined,
   userId: string | undefined
-): Promise<FigmaImageAssets> {
+): Promise<{ assets: FigmaImageAssets; bytes: Map<string, AssetBytes> }> {
+  const bytes = new Map<string, AssetBytes>()
   if (!workspaceId || !userId) {
-    return assets
+    return { assets, bytes }
   }
 
   async function rehostUrl(url: string, fileName: (contentType: string) => string) {
+    let downloaded: AssetBytes | null = null
     try {
       const response = await fetch(url)
       if (!response.ok) {
@@ -199,6 +212,7 @@ async function rehostAssets(
         logger.warn('Skipping Figma asset with invalid size', { url, size: buffer.length })
         return url
       }
+      downloaded = { buffer, contentType }
       const userFile = await uploadWorkspaceFile(
         workspaceId!,
         userId!,
@@ -206,12 +220,16 @@ async function rehostAssets(
         fileName(contentType),
         contentType
       )
-      return buildServeUrl(userFile.key)
+      const servedUrl = buildServeUrl(userFile.key)
+      bytes.set(servedUrl, downloaded)
+      return servedUrl
     } catch (error) {
       logger.warn('Failed to rehost Figma asset, keeping original URL', {
         url,
         error: getErrorMessage(error),
       })
+      // The download succeeded even though the upload did not, so the page can still embed it.
+      if (downloaded) bytes.set(url, downloaded)
       return url
     }
   }
@@ -235,7 +253,60 @@ async function rehostAssets(
   const imageFills = await rehostMap(assets.imageFills, 'image')
   const nodeRenders = await rehostMap(assets.nodeRenders, 'node')
 
-  return { imageFills, nodeRenders }
+  return { assets: { imageFills, nodeRenders }, bytes }
+}
+
+/** Total size of images that may be embedded into one published page. */
+const MAX_EMBEDDED_ASSET_BYTES = 10 * 1024 * 1024
+
+/** Escapes a string for use inside a RegExp. */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Replaces every asset URL in the HTML with a `data:` URI holding the asset's
+ * bytes, so the page is self-contained. The page viewer only allows embedded
+ * images (`img-src data: blob:`) and blocks URL-loaded ones, and an embedded
+ * page also keeps working offline and after the asset links expire.
+ *
+ * Both the raw URL and its HTML-escaped form (`&` as `&amp;`) are replaced, as
+ * the model may emit either. Only assets the HTML actually references count,
+ * and they are embedded in order until {@link MAX_EMBEDDED_ASSET_BYTES} is
+ * reached; any beyond that keep their URLs.
+ */
+function embedImageAssets(html: string, bytes: Map<string, AssetBytes>): string {
+  if (bytes.size === 0) return html
+  let result = html
+  let embeddedBytes = 0
+  let embeddedCount = 0
+  let skippedCount = 0
+  for (const [url, asset] of bytes) {
+    if (!result.includes(url) && !result.includes(url.replace(/&/g, '&amp;'))) continue
+    if (embeddedBytes + asset.buffer.length > MAX_EMBEDDED_ASSET_BYTES) {
+      skippedCount++
+      continue
+    }
+    const dataUri = `data:${asset.contentType};base64,${asset.buffer.toString('base64')}`
+    const pattern = new RegExp(
+      `${escapeRegExp(url)}|${escapeRegExp(url.replace(/&/g, '&amp;'))}`,
+      'g'
+    )
+    const next = result.replace(pattern, () => dataUri)
+    if (next !== result) {
+      result = next
+      embeddedBytes += asset.buffer.length
+      embeddedCount++
+    }
+  }
+  if (embeddedCount > 0 || skippedCount > 0) {
+    logger.info('Embedded image assets into Figma HTML page', {
+      embeddedCount,
+      embeddedBytes,
+      skippedCount,
+    })
+  }
+  return result
 }
 
 /** Optimizes Figma data for AI processing by stripping unnecessary fields. */
@@ -387,7 +458,7 @@ async function callAIService(prompt: string): Promise<{
       )
     }
 
-    const anthropic = new Anthropic({ apiKey })
+    const anthropic = new Anthropic({ apiKey, timeout: maxDuration * 1000 })
 
     const message = await createAnthropicMessage(anthropic, {
       model: FIGMA_AI_MODEL,
@@ -422,6 +493,70 @@ async function callAIService(prompt: string): Promise<{
       inputTokens: 0,
       outputTokens: 0,
     }
+  }
+}
+
+/** Published page for the generated HTML: a workspace file plus its public share link. */
+interface PublishedHtmlPage {
+  pageUrl: string
+  fileId: string
+  fileName: string
+}
+
+/** Builds a safe `.html` file name from the Figma file key and node ID. */
+function buildHtmlPageFileName(fileKey: string, nodeId?: string): string {
+  const safe = (value: string) => value.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  const parts = ['figma', safe(fileKey), nodeId ? safe(nodeId) : 'file'].filter(Boolean)
+  return `${parts.join('-')}.html`
+}
+
+/**
+ * Saves the generated HTML as a workspace file and enables a public share for
+ * it, so the result opens as its own page (`/f/<token>`) in a new browser tab,
+ * outside the Sim editor. Returns null when there is no workspace context or
+ * when saving/sharing fails; the HTML is still returned to the caller.
+ */
+async function publishHtmlPage(
+  html: string,
+  fileKey: string,
+  nodeId: string | undefined,
+  workspaceId: string | undefined,
+  userId: string | undefined
+): Promise<PublishedHtmlPage | null> {
+  if (!workspaceId || !userId) {
+    logger.warn('Skipping Figma HTML page publish: no workspace context', { fileKey, nodeId })
+    return null
+  }
+
+  const fileName = buildHtmlPageFileName(fileKey, nodeId)
+  try {
+    const file = await uploadWorkspaceFile(
+      workspaceId,
+      userId,
+      Buffer.from(html, 'utf8'),
+      fileName,
+      'text/html'
+    )
+
+    await validatePublicFileSharing(userId, workspaceId, 'public')
+    const share = await upsertFileShare({
+      workspaceId,
+      fileId: file.id,
+      userId,
+      isActive: true,
+      authType: 'public',
+    })
+
+    logger.info('Published Figma HTML page', { fileKey, nodeId, fileId: file.id, url: share.url })
+    return { pageUrl: share.url, fileId: file.id, fileName: file.name }
+  } catch (error) {
+    logger.error('Failed to publish Figma HTML page', {
+      fileKey,
+      nodeId,
+      fileName,
+      error: getErrorMessage(error),
+    })
+    return null
   }
 }
 
@@ -485,10 +620,29 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     const source = getFigmaSource(figmaData, nodeId)
     const figmaAssets = await fetchImageAssets(fileKey, source?.document ?? figmaData.document)
 
-    const assets = await rehostAssets(figmaAssets, workspaceId, authResult.userId)
+    const { assets, bytes: assetBytes } = await rehostAssets(
+      figmaAssets,
+      workspaceId,
+      authResult.userId
+    )
 
     const prompt = generateAIPrompt(figmaData, body, assets)
     const aiResult = await callAIService(prompt)
+    const combinedHtml = cleanGeneratedHtml(aiResult.combinedHtml)
+
+    // Only a real conversion is published as a page; the fallback placeholder is not.
+    // The published page embeds the images so it renders them in the page viewer
+    // and stands alone; the returned HTML keeps the (smaller) URL form.
+    const page =
+      aiResult.model === 'fallback'
+        ? null
+        : await publishHtmlPage(
+            embedImageAssets(combinedHtml, assetBytes),
+            fileKey,
+            nodeId,
+            workspaceId,
+            authResult.userId
+          )
 
     logger.info('Figma to HTML conversion completed', {
       fileKey,
@@ -496,6 +650,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       aiModel: aiResult.model,
       inputTokens: aiResult.inputTokens,
       outputTokens: aiResult.outputTokens,
+      pageUrl: page?.pageUrl,
     })
 
     return NextResponse.json({
@@ -507,7 +662,10 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
         tokensUsed: aiResult.inputTokens + aiResult.outputTokens,
         inputTokens: aiResult.inputTokens,
         outputTokens: aiResult.outputTokens,
-        combinedHtml: cleanGeneratedHtml(aiResult.combinedHtml),
+        combinedHtml,
+        pageUrl: page?.pageUrl,
+        fileId: page?.fileId,
+        fileName: page?.fileName,
       },
     })
   } catch (error) {

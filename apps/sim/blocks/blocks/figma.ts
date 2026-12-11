@@ -6,6 +6,22 @@ import {
   type SubBlockType,
 } from '@/blocks/types'
 
+/** Operations that can identify their file, and node, from a pasted Figma link. */
+const FIGMA_URL_OPERATIONS = ['figma_get_file', 'figma_get_file_nodes', 'figma_get_file_images']
+
+/** Operations that only accept a file key (Convert to HTML takes a file key and node ID only). */
+const FILE_KEY_ONLY_OPERATIONS = [
+  'figma_convert',
+  'figma_to_html_ai',
+  'figma_get_comments',
+  'figma_post_comment',
+  'figma_delete_comment',
+]
+
+function hasFigmaUrl(values?: Record<string, unknown>): boolean {
+  return typeof values?.figmaUrl === 'string' && values.figmaUrl.trim().length > 0
+}
+
 export const FigmaBlock: BlockConfig = {
   type: 'figma',
   name: 'Figma',
@@ -28,11 +44,11 @@ export const FigmaBlock: BlockConfig = {
         { label: 'Get Comments', id: 'figma_get_comments' },
         { label: 'Post Comment', id: 'figma_post_comment' },
         { label: 'Delete Comment', id: 'figma_delete_comment' },
-        { label: 'Get Team Projects', id: 'figma_get_team_projects' },
+        { label: 'Get Team Folders', id: 'figma_get_team_projects' },
         { label: 'Get File', id: 'figma_get_file' },
         { label: 'Get File Nodes', id: 'figma_get_file_nodes' },
         { label: 'Get File Images', id: 'figma_get_file_images' },
-        { label: 'Get Project Files', id: 'figma_get_project_files' },
+        { label: 'Get Folder Files', id: 'figma_get_project_files' },
       ],
       value: () => 'figma_get_comments',
     },
@@ -120,6 +136,15 @@ export const FigmaBlock: BlockConfig = {
       description: 'Additional text information to guide the design generation',
       condition: { field: 'operation', value: 'figma_create' },
     },
+    {
+      id: 'figmaUrl',
+      title: 'Figma URL',
+      type: 'short-input',
+      placeholder: 'https://www.figma.com/design/abc123/My-Design?node-id=1-23',
+      description:
+        'Paste a Figma link. The file and the layer it points at are read from the link, so File Key and Node ID can be left empty.',
+      condition: { field: 'operation', value: FIGMA_URL_OPERATIONS },
+    },
     // Convert to Code parameters
     {
       id: 'fileKey',
@@ -128,18 +153,14 @@ export const FigmaBlock: BlockConfig = {
       placeholder: 'e.g., abc123def456',
       condition: {
         field: 'operation',
-        value: [
-          'figma_convert',
-          'figma_to_html_ai',
-          'figma_get_comments',
-          'figma_post_comment',
-          'figma_delete_comment',
-          'figma_get_file',
-          'figma_get_file_nodes',
-          'figma_get_file_images',
-        ],
+        value: [...FILE_KEY_ONLY_OPERATIONS, ...FIGMA_URL_OPERATIONS],
       },
-      required: true,
+      required: (values) => ({
+        field: 'operation',
+        value: hasFigmaUrl(values)
+          ? FILE_KEY_ONLY_OPERATIONS
+          : [...FILE_KEY_ONLY_OPERATIONS, ...FIGMA_URL_OPERATIONS],
+      }),
     },
     {
       id: 'nodeId',
@@ -213,14 +234,17 @@ export const FigmaBlock: BlockConfig = {
       title: 'Team ID',
       type: 'short-input',
       placeholder: 'e.g., 123456789',
+      description: 'Team ID from the Figma team URL (.../team/{teamId}/...)',
       condition: { field: 'operation', value: 'figma_get_team_projects' },
       required: true,
     },
     {
       id: 'projectId',
-      title: 'Project ID',
+      title: 'Folder / Project ID',
       type: 'short-input',
       placeholder: 'e.g., 987654321',
+      description:
+        'Folder ID (Figma used to call these projects). Same ID from Get Team Folders.',
       condition: { field: 'operation', value: 'figma_get_project_files' },
       required: true,
     },
@@ -244,7 +268,10 @@ export const FigmaBlock: BlockConfig = {
         field: 'operation',
         value: ['figma_get_file_nodes', 'figma_get_file_images'],
       },
-      required: true,
+      required: (values) => ({
+        field: 'operation',
+        value: hasFigmaUrl(values) ? [] : ['figma_get_file_nodes', 'figma_get_file_images'],
+      }),
     },
     {
       id: 'format',
@@ -317,6 +344,7 @@ export const FigmaBlock: BlockConfig = {
     operation: { type: 'string', description: 'Operation to perform' },
     name: { type: 'string', description: 'File name' },
     description: { type: 'string', description: 'File description' },
+    figmaUrl: { type: 'string', description: 'Figma file, design, prototype, or board link' },
     fileKey: { type: 'string', description: 'Figma file key' },
     nodeId: { type: 'string', description: 'Node ID' },
     outputFormat: { type: 'string', description: 'Output format for conversion' },
@@ -325,7 +353,7 @@ export const FigmaBlock: BlockConfig = {
     message: { type: 'string', description: 'Comment message' },
     commentId: { type: 'string', description: 'Comment ID to delete' },
     teamId: { type: 'string', description: 'Team ID' },
-    projectId: { type: 'string', description: 'Project ID' },
+    projectId: { type: 'string', description: 'Folder / project ID' },
     version: { type: 'string', description: 'File version' },
     ids: { type: 'string', description: 'Comma-separated node IDs' },
     format: { type: 'string', description: 'Image format' },
@@ -352,6 +380,11 @@ export const FigmaBlock: BlockConfig = {
   },
   outputs: {
     content: { type: 'string', description: 'Response content' },
+    pageUrl: {
+      type: 'string',
+      description: 'Public link where the generated HTML opens as its own page in a new tab',
+      condition: { field: 'operation', value: 'figma_to_html_ai' },
+    },
     metadata: { type: 'json', description: 'Response metadata' },
   },
 }

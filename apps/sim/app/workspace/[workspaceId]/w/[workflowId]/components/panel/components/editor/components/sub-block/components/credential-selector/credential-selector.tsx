@@ -11,7 +11,11 @@ import {
   type OAuthProvider,
   parseProvider,
 } from '@/lib/oauth'
-import { getMissingRequiredScopes, getServiceConfigByServiceId } from '@/lib/oauth/utils'
+import {
+  getMissingRequiredScopes,
+  getServiceConfigByProviderId,
+  getServiceConfigByServiceId,
+} from '@/lib/oauth/utils'
 import { ConnectOAuthModal } from '@/app/workspace/[workspaceId]/components/connect-oauth-modal'
 import {
   ConnectServiceAccountModal,
@@ -30,10 +34,25 @@ import type { SubBlockConfig } from '@/blocks/types'
 import { useWorkspaceCredential, useWorkspaceCredentials } from '@/hooks/queries/credentials'
 import { useIntegrationAvailability } from '@/hooks/queries/integration-availability'
 import { useOAuthCredentials } from '@/hooks/queries/oauth/credentials'
+import { useCanUseZoomAdmin } from '@/hooks/queries/workspace'
 import { useCredentialRefreshTriggers } from '@/hooks/use-credential-refresh-triggers'
 import { useIntegrationAccess } from '@/hooks/use-integration-access'
 import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
 import { useWorkflowStore } from '@/stores/workflows/workflow/store'
+
+const EXTRA_CONNECT_VALUE_PREFIX = '__connect_service__:'
+
+/** Sibling accounts (Zoom Admin listed beside Zoom) keep their service name in the menu. */
+function credentialMenuLabel(
+  name: string,
+  credentialProvider: string,
+  pickerProvider: string
+): string {
+  if (credentialProvider === pickerProvider) return name
+  const serviceName = getServiceConfigByProviderId(credentialProvider)?.name
+  if (!serviceName || name.includes(serviceName)) return name
+  return `${name} (${serviceName})`
+}
 
 interface CredentialSelectorProps {
   blockId: string
@@ -57,6 +76,7 @@ export function CredentialSelector({
   const [showConnectModal, setShowConnectModal] = useState(false)
   const [showOAuthModal, setShowOAuthModal] = useState(false)
   const [showSetupModal, setShowSetupModal] = useState(false)
+  const [extraConnectServiceId, setExtraConnectServiceId] = useState<string | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [isEditing, setIsEditing] = useState(false)
   const activeWorkflowId = useWorkflowRegistry((state) => state.activeWorkflowId)
@@ -81,6 +101,8 @@ export function CredentialSelector({
   const selectedId = typeof effectiveValue === 'string' ? effectiveValue : ''
 
   const provider = effectiveProviderId
+  const { canUseZoomAdmin } = useCanUseZoomAdmin(isAllCredentials ? null : workspaceId)
+  const additionalConnectOptions = subBlock.additionalConnectOptions ?? []
 
   const isTriggerMode = subBlock.mode === 'trigger' || subBlock.mode === 'trigger-advanced'
 
@@ -187,7 +209,7 @@ export function CredentialSelector({
   const resolvedLabel = selectedAllCredential
     ? selectedAllCredential.displayName
     : selectedCredential
-      ? selectedCredential.name
+      ? credentialMenuLabel(selectedCredential.name, selectedCredential.provider, provider)
       : inaccessibleCredentialName || ''
 
   const displayValue = isEditing ? editingValue : resolvedLabel
@@ -209,6 +231,19 @@ export function CredentialSelector({
   )
 
   useCredentialRefreshTriggers(refetch, effectiveProviderId, workspaceId)
+
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const updatedProviderId = (event as CustomEvent<{ providerId?: string }>).detail?.providerId
+      if (!updatedProviderId || updatedProviderId === effectiveProviderId) return
+      const listsUpdatedProvider = additionalConnectOptions.some(
+        (option) => getProviderIdFromServiceId(option.serviceId) === updatedProviderId
+      )
+      if (listsUpdatedProvider) void refetch()
+    }
+    window.addEventListener('oauth-credentials-updated', onUpdated)
+    return () => window.removeEventListener('oauth-credentials-updated', onUpdated)
+  }, [additionalConnectOptions, effectiveProviderId, refetch])
 
   const handleOpenChange = useCallback(
     (isOpen: boolean) => {
@@ -289,7 +324,7 @@ export function CredentialSelector({
     if (isMergedKinds) return []
 
     const options = credentials.map((cred) => ({
-      label: cred.name,
+      label: credentialMenuLabel(cred.name, cred.provider ?? provider, provider),
       value: cred.id,
       iconElement: getProviderIcon((cred.provider ?? provider) as OAuthProvider),
     }))
@@ -314,6 +349,16 @@ export function CredentialSelector({
       })
     }
 
+    for (const option of additionalConnectOptions) {
+      const optionProviderId = getProviderIdFromServiceId(option.serviceId)
+      if (optionProviderId === 'zoom-admin' && !canUseZoomAdmin) continue
+      options.push({
+        label: option.label,
+        value: `${EXTRA_CONNECT_VALUE_PREFIX}${option.serviceId}`,
+        iconElement: <SquareArrowUpRight className='size-3' />,
+      })
+    }
+
     return options
   }, [
     isAllCredentials,
@@ -328,6 +373,8 @@ export function CredentialSelector({
     provider,
     getProviderIcon,
     getProviderName,
+    additionalConnectOptions,
+    canUseZoomAdmin,
   ])
 
   const comboboxGroups = useMemo<ComboboxOptionGroup[] | undefined>(() => {
@@ -437,6 +484,13 @@ export function CredentialSelector({
         handleAddCredential()
         return
       }
+      if (value.startsWith(EXTRA_CONNECT_VALUE_PREFIX)) {
+        const serviceId = value.slice(EXTRA_CONNECT_VALUE_PREFIX.length)
+        if (additionalConnectOptions.some((option) => option.serviceId === serviceId)) {
+          setExtraConnectServiceId(serviceId)
+        }
+        return
+      }
       if (value === '__connect_service_account__') {
         setShowSetupModal(true)
         return
@@ -455,7 +509,14 @@ export function CredentialSelector({
       setIsEditing(true)
       setEditingValue(value)
     },
-    [isAllCredentials, allWorkspaceCredentials, credentials, handleAddCredential, handleSelect]
+    [
+      isAllCredentials,
+      allWorkspaceCredentials,
+      credentials,
+      handleAddCredential,
+      handleSelect,
+      additionalConnectOptions,
+    ]
   )
 
   return (
@@ -533,6 +594,25 @@ export function CredentialSelector({
           workflowId={activeWorkflowId || ''}
           requireDataverseEnvironment={dataversePolicy.applies}
           dataverseEnvironmentUrl={dataversePolicy.environmentUrl}
+        />
+      )}
+
+      {extraConnectServiceId && (
+        <ConnectOAuthModal
+          mode='connect'
+          origin='workflow'
+          open
+          onOpenChange={(open) => {
+            if (!open) setExtraConnectServiceId(null)
+          }}
+          provider={getProviderIdFromServiceId(extraConnectServiceId) as OAuthProvider}
+          serviceId={extraConnectServiceId}
+          providerId={getProviderIdFromServiceId(extraConnectServiceId)}
+          requiredScopes={getCanonicalScopesForProvider(
+            getProviderIdFromServiceId(extraConnectServiceId)
+          )}
+          workspaceId={workspaceId}
+          workflowId={activeWorkflowId || ''}
         />
       )}
 
