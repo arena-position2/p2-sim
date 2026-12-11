@@ -920,7 +920,10 @@ export async function downloadKnowledgeDocuments(
         toast.error(`"${doc.filename}" has no downloadable content`)
         continue
       }
-      saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), textDownloadFileName(doc.filename))
+      saveBlob(
+        new Blob([text], { type: 'text/plain;charset=utf-8' }),
+        textDownloadFileName(doc.filename)
+      )
     } catch (error) {
       logger.error('Failed to download knowledge document', {
         documentId: doc.id,
