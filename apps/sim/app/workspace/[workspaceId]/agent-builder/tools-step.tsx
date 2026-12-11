@@ -2,6 +2,11 @@
 
 import { Button, cn, Loader } from '@sim/emcn'
 import { Check, RefreshCw, Sparkles } from '@sim/emcn/icons'
+import { INTEGRATIONS } from '@/lib/integrations'
+import {
+  CONNECT_MODE,
+  CONNECT_QUERY_PARAM,
+} from '@/app/workspace/[workspaceId]/integrations/connect-route'
 import { useAgentBuilderTools } from '@/hooks/queries/agent-builder'
 
 interface ToolsStepProps {
@@ -31,11 +36,30 @@ export function ToolsStep({
   const allConnected = toolsQuery.data?.allConnected ?? true
   const resolvedWorkflowId = toolsQuery.data?.workflowId ?? workflowId
 
-  const handleConnectTool = (tool: { blockType: string }) => {
-    const targetUrl = tool.blockType
-      ? `/workspace/${workspaceId}/integrations/${encodeURIComponent(tool.blockType)}`
-      : `/workspace/${workspaceId}/integrations`
-    window.open(targetUrl, '_blank', 'noopener')
+  const handleConnectTool = (tool: {
+    blockType: string
+    authType?: 'oauth' | 'api_key' | 'none'
+    providerId?: string
+  }) => {
+    const normalizedBlock = tool.blockType.toLowerCase()
+    const strippedSlug = normalizedBlock.replace(/_v\d+$/, '').replaceAll('_', '-')
+    const matchedIntegration = INTEGRATIONS.find(
+      (item) =>
+        item.type.toLowerCase() === normalizedBlock ||
+        item.slug.toLowerCase() === normalizedBlock ||
+        item.slug.toLowerCase() === strippedSlug ||
+        (tool.providerId ? item.slug.toLowerCase() === tool.providerId.toLowerCase() : false)
+    )
+
+    if (matchedIntegration) {
+      const base = `/workspace/${workspaceId}/integrations/${encodeURIComponent(matchedIntegration.slug)}`
+      const targetUrl =
+        tool.authType === 'oauth' ? `${base}?${CONNECT_QUERY_PARAM}=${CONNECT_MODE.oauth}` : base
+      window.open(targetUrl, '_blank', 'noopener')
+      return
+    }
+
+    window.open(`/workspace/${workspaceId}/integrations`, '_blank', 'noopener')
   }
 
   return (

@@ -8,6 +8,7 @@ import {
   getAccessibleOAuthCredentials,
 } from '@/lib/credentials/environment'
 import { pickPreferredOAuthCredential } from '@/lib/credentials/pick-oauth-credential'
+import { getProviderIdFromServiceId } from '@/lib/oauth/utils'
 import { getBlock } from '@/blocks/registry'
 
 const logger = createLogger('AgentBuilderFillOAuthCredentials')
@@ -92,7 +93,10 @@ export async function fillEmptyOAuthCredentials(params: {
         accessibleIds.has(existingValue.trim())
       if (hasValidCredential) continue
 
-      const picked = pickPreferredOAuthCredential(credentials, subBlock.serviceId, params.userId)
+      const canonicalProviderId = getProviderIdFromServiceId(subBlock.serviceId)
+      const picked =
+        pickPreferredOAuthCredential(credentials, canonicalProviderId, params.userId) ??
+        pickPreferredOAuthCredential(credentials, subBlock.serviceId, params.userId)
       if (!picked) continue
 
       const current = subBlocks[subBlock.id]

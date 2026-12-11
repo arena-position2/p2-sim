@@ -18,6 +18,7 @@ import {
   getAccessibleOAuthCredentials,
 } from '@/lib/credentials/environment'
 import { pickPreferredOAuthCredential } from '@/lib/credentials/pick-oauth-credential'
+import { getProviderIdFromServiceId } from '@/lib/oauth/utils'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
 import {
   fetchWorkspaceFileBuffer,
@@ -313,13 +314,21 @@ export const GET = withRouteHandler(
       workspaceId,
       userId
     )
-    const userOwnedCredentials = accessibleCredentials.filter((cred) => cred.ownerUserId === userId)
+    const userOwnedCredentials = accessibleCredentials.filter(
+      (cred) => cred.ownerUserId === userId || cred.type === 'service_account'
+    )
     const connectedProviders = new Set(userOwnedCredentials.map((cred) => cred.providerId))
     for (const block of getAllBlocks()) {
       const oauthSubBlock = block.subBlocks.find((sb) => sb.type === 'oauth-input')
       const serviceId = oauthSubBlock?.serviceId
-      if (serviceId && pickPreferredOAuthCredential(userOwnedCredentials, serviceId, userId)) {
+      if (!serviceId) continue
+      const canonicalProviderId = getProviderIdFromServiceId(serviceId)
+      if (
+        pickPreferredOAuthCredential(userOwnedCredentials, canonicalProviderId, userId) ||
+        pickPreferredOAuthCredential(userOwnedCredentials, serviceId, userId)
+      ) {
         connectedProviders.add(serviceId)
+        connectedProviders.add(canonicalProviderId)
       }
     }
 
