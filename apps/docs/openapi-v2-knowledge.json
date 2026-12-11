@@ -5866,7 +5866,7 @@
         "schema": {
           "type": "string",
           "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
           "title": "Rate limit reset",
           "description": "ISO 8601 timestamp when the current rate-limit window resets."
         }
@@ -6086,6 +6086,54 @@
       }
     },
     "schemas": {
+      "V2Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation of the error."
+              },
+              "details": {
+                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
+                  },
+                  {
+                    "description": "Other structured context defined by the specific error."
+                  }
+                ]
+              },
+              "requestId": {
+                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false,
+            "description": "Canonical error details."
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false,
+        "title": "v2 error response",
+        "description": "Canonical error envelope returned by the public v2 API.",
+        "examples": [
+          {
+            "error": {
+              "code": "BAD_REQUEST",
+              "message": "The request is invalid."
+            }
+          }
+        ]
+      },
       "V2ActionableForbiddenDetails": {
         "type": "object",
         "properties": {
@@ -6136,59 +6184,31 @@
         "title": "Forbidden detail code",
         "description": "Stable cause code for an actionable `403` response."
       },
-      "V2Error": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Stable machine-readable error code."
-              },
-              "message": {
-                "type": "string",
-                "description": "Human-readable explanation of the error."
-              },
-              "details": {
-                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
-                  },
-                  {
-                    "description": "Other structured context defined by the specific error."
-                  }
-                ]
-              },
-              "requestId": {
-                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
-                "type": "string"
-              }
-            },
-            "required": ["code", "message"],
-            "additionalProperties": false,
-            "description": "Canonical error details."
-          }
-        },
-        "required": ["error"],
-        "additionalProperties": false,
-        "title": "v2 error response",
-        "description": "Canonical error envelope returned by the public v2 API.",
-        "examples": [
-          {
-            "error": {
-              "code": "BAD_REQUEST",
-              "message": "The request is invalid."
-            }
-          }
-        ]
-      },
       "FolderPathInput": {
         "title": "Folder path input",
         "description": "Folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
         "maxLength": 4096,
         "type": "string"
+      },
+      "V2KnowledgeBaseListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2KnowledgeBase"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "Knowledge base list response",
+        "description": "A cursor-paginated page of knowledge bases."
       },
       "V2KnowledgeBase": {
         "type": "object",
@@ -6204,16 +6224,9 @@
             "examples": ["Product Documentation"]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "Knowledge base description, or null when none is set.",
-            "examples": ["All product documentation and guides"]
+            "examples": ["All product documentation and guides"],
+            "type": ["string", "null"]
           },
           "tokenCount": {
             "type": "number",
@@ -6282,7 +6295,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -6371,33 +6384,6 @@
         "title": "Knowledge chunking configuration",
         "description": "How documents in a knowledge base are split into chunks before embedding."
       },
-      "V2KnowledgeBaseListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2KnowledgeBase"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
-          }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "Knowledge base list response",
-        "description": "A cursor-paginated page of knowledge bases."
-      },
       "V2KnowledgeBaseResponse": {
         "type": "object",
         "properties": {
@@ -6410,6 +6396,47 @@
         "additionalProperties": false,
         "title": "Knowledge base response",
         "description": "A single knowledge base."
+      },
+      "CreateKnowledgeBaseRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Workspace in which to create the knowledge base."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Human-readable knowledge base name.",
+            "examples": ["Product Documentation"]
+          },
+          "description": {
+            "description": "Optional knowledge base description.",
+            "examples": ["All product documentation and guides"],
+            "type": "string",
+            "maxLength": 10000
+          },
+          "chunkingConfig": {
+            "default": {
+              "maxSize": 1024,
+              "minSize": 100,
+              "overlap": 200
+            },
+            "description": "Chunking configuration; defaults are applied when omitted.",
+            "$ref": "#/components/schemas/V2KnowledgeChunkingConfigInput"
+          },
+          "folderPath": {
+            "description": "Containing folder path; omission creates the knowledge base at the root.",
+            "$ref": "#/components/schemas/FolderPathInput"
+          }
+        },
+        "required": ["workspaceId", "name"],
+        "additionalProperties": false,
+        "title": "Create knowledge base request",
+        "description": "Workspace, name, description, chunking configuration, and folder placement."
       },
       "V2KnowledgeChunkingConfigInput": {
         "type": "object",
@@ -6478,46 +6505,18 @@
         "title": "Knowledge chunking configuration input",
         "description": "Chunking configuration applied when processing documents. On update this object is replaced wholesale rather than merged, so a caller preserving one key must read, modify, and write the whole object back."
       },
-      "CreateKnowledgeBaseRequest": {
+      "V2CreateKnowledgeImportResponse": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Workspace in which to create the knowledge base."
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255,
-            "description": "Human-readable knowledge base name.",
-            "examples": ["Product Documentation"]
-          },
-          "description": {
-            "description": "Optional knowledge base description.",
-            "examples": ["All product documentation and guides"],
-            "type": "string",
-            "maxLength": 10000
-          },
-          "chunkingConfig": {
-            "default": {
-              "maxSize": 1024,
-              "minSize": 100,
-              "overlap": 200
-            },
-            "description": "Chunking configuration; defaults are applied when omitted.",
-            "$ref": "#/components/schemas/V2KnowledgeChunkingConfigInput"
-          },
-          "folderPath": {
-            "description": "Containing folder path; omission creates the knowledge base at the root.",
-            "$ref": "#/components/schemas/FolderPathInput"
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2CreateKnowledgeImportData"
           }
         },
-        "required": ["workspaceId", "name"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "Create knowledge base request",
-        "description": "Workspace, name, description, chunking configuration, and folder placement."
+        "title": "Create knowledge base import response",
+        "description": "The import and the instructions for uploading its bundle."
       },
       "V2KnowledgeImportFailure": {
         "type": "object",
@@ -6553,15 +6552,8 @@
             "description": "Current import lifecycle state."
           },
           "knowledgeBaseId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Knowledge base the import created, or null until it exists."
+            "description": "Knowledge base the import created, or null until it exists.",
+            "type": ["string", "null"]
           },
           "documentsTotal": {
             "type": "integer",
@@ -6593,26 +6585,19 @@
             "description": "Bounded sample of the documents that could not be imported."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Terminal failure reason, or null."
+            "description": "Terminal failure reason, or null.",
+            "type": ["string", "null"]
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 creation timestamp."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 last-update timestamp."
           },
           "completedAt": {
@@ -6620,7 +6605,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -6674,7 +6659,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 expiration time for this signed URL. This is the URL's own expiry and is normally earlier than the upload session's expiresAt: the session stays open for later part, status, completion, and abort requests, but the bytes must be uploaded before this time. Once it passes, the storage provider rejects the upload and a new upload session must be created."
           }
         },
@@ -6738,51 +6723,6 @@
         "title": "Create knowledge base import data",
         "description": "Created import and the instructions for uploading its bundle."
       },
-      "V2CreateKnowledgeImportResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2CreateKnowledgeImportData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create knowledge base import response",
-        "description": "The import and the instructions for uploading its bundle."
-      },
-      "V2KnowledgeImportSource": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "upload",
-            "description": "Upload-backed import discriminator."
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255,
-            "description": "Bundle filename, as produced by a knowledge base export."
-          },
-          "contentType": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255,
-            "description": "Bundle MIME type, normally application/zip."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 5368709120,
-            "description": "Exact bundle size in bytes; the maximum is 5 GiB."
-          }
-        },
-        "required": ["type", "name", "contentType", "size"],
-        "additionalProperties": false,
-        "title": "Knowledge base import source",
-        "description": "Bundle archive uploaded through signed transfer instructions."
-      },
       "CreateKnowledgeImportRequest": {
         "type": "object",
         "properties": {
@@ -6820,6 +6760,38 @@
           }
         ]
       },
+      "V2KnowledgeImportSource": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upload",
+            "description": "Upload-backed import discriminator."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Bundle filename, as produced by a knowledge base export."
+          },
+          "contentType": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Bundle MIME type, normally application/zip."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5368709120,
+            "description": "Exact bundle size in bytes; the maximum is 5 GiB."
+          }
+        },
+        "required": ["type", "name", "contentType", "size"],
+        "additionalProperties": false,
+        "title": "Knowledge base import source",
+        "description": "Bundle archive uploaded through signed transfer instructions."
+      },
       "V2KnowledgeImportResponse": {
         "type": "object",
         "properties": {
@@ -6845,6 +6817,19 @@
         "additionalProperties": false,
         "title": "Cancel knowledge base import response",
         "description": "The canceled knowledge base import."
+      },
+      "V2CreateKnowledgeImportPartUrlsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2PartUrlsData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create knowledge base import part URLs response",
+        "description": "Signed URLs and required headers for each requested upload part."
       },
       "V2UploadPartUrl": {
         "type": "object",
@@ -6873,7 +6858,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 expiration time for the signed URL."
           }
         },
@@ -6898,19 +6883,6 @@
         "additionalProperties": false,
         "title": "Upload part URLs",
         "description": "Signed transfer URLs for the requested multipart upload parts."
-      },
-      "V2CreateKnowledgeImportPartUrlsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2PartUrlsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create knowledge base import part URLs response",
-        "description": "Signed URLs and required headers for each requested upload part."
       },
       "CreateKnowledgeImportPartUrlsRequest": {
         "type": "object",
@@ -6986,6 +6958,19 @@
         "title": "Update knowledge base request",
         "description": "Workspace scope and fields to update. At least one mutable field is required."
       },
+      "V2KnowledgeDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2KnowledgeDeleteData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Knowledge deletion response",
+        "description": "Deletion acknowledgement containing the removed resource identifier."
+      },
       "V2KnowledgeDeleteData": {
         "type": "object",
         "properties": {
@@ -7005,163 +6990,6 @@
         "title": "Knowledge deletion data",
         "description": "Acknowledgement for a deleted knowledge base or document."
       },
-      "V2KnowledgeDeleteResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeDeleteData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Knowledge deletion response",
-        "description": "Deletion acknowledgement containing the removed resource identifier."
-      },
-      "V2KnowledgeConnector": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Unique connector identifier."
-          },
-          "knowledgeBaseId": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Knowledge base synced by the connector."
-          },
-          "connectorType": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Registered external source type."
-          },
-          "credentialId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "OAuth credential identifier, or the saved credential an `apiKey` source syncs with (see `auth.savedCredential`); null for unauthenticated sources and for `apiKey` sources that use an inline API key."
-          },
-          "sourceConfig": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "description": "Connector-specific source configuration value."
-            },
-            "description": "Connector-specific source selection and filtering configuration."
-          },
-          "syncMode": {
-            "type": "string",
-            "description": "Synchronization mode used by the connector."
-          },
-          "syncIntervalMinutes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Scheduled synchronization interval in minutes; zero disables scheduled syncs."
-          },
-          "status": {
-            "type": "string",
-            "enum": ["active", "paused", "pending", "syncing", "error", "disabled"],
-            "description": "Current connector state. `pending` means a sync is queued but not yet running."
-          },
-          "lastSyncAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Time of the most recent synchronization, or null before the first sync."
-          },
-          "lastSyncError": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Most recent synchronization error, or null when none is recorded."
-          },
-          "lastSyncDocCount": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Documents observed by the most recent synchronization."
-          },
-          "nextSyncAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Next scheduled synchronization time, or null when not scheduled."
-          },
-          "consecutiveFailures": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Number of consecutive synchronization failures."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-            "description": "Time the connector was created."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-            "description": "Time the connector was last updated."
-          }
-        },
-        "required": [
-          "id",
-          "knowledgeBaseId",
-          "connectorType",
-          "credentialId",
-          "sourceConfig",
-          "syncMode",
-          "syncIntervalMinutes",
-          "status",
-          "lastSyncAt",
-          "lastSyncError",
-          "lastSyncDocCount",
-          "nextSyncAt",
-          "consecutiveFailures",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false,
-        "title": "Knowledge connector",
-        "description": "An external document source linked to a knowledge base, without secret material."
-      },
       "V2KnowledgeConnectorListResponse": {
         "type": "object",
         "properties": {
@@ -7173,15 +7001,8 @@
             "description": "Items in the current page."
           },
           "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
         "required": ["data", "nextCursor"],
@@ -7214,6 +7035,136 @@
             "nextCursor": null
           }
         ]
+      },
+      "V2KnowledgeConnector": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique connector identifier."
+          },
+          "knowledgeBaseId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Knowledge base synced by the connector."
+          },
+          "connectorType": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Registered external source type."
+          },
+          "credentialId": {
+            "description": "OAuth credential identifier, or the saved credential an `apiKey` source syncs with (see `auth.savedCredential`); null for unauthenticated sources and for `apiKey` sources that use an inline API key.",
+            "type": ["string", "null"]
+          },
+          "sourceConfig": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "description": "Connector-specific source configuration value."
+            },
+            "description": "Connector-specific source selection and filtering configuration."
+          },
+          "syncMode": {
+            "type": "string",
+            "description": "Synchronization mode used by the connector."
+          },
+          "syncIntervalMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Scheduled synchronization interval in minutes; zero disables scheduled syncs."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "paused", "pending", "syncing", "error", "disabled"],
+            "description": "Current connector state. `pending` means a sync is queued but not yet running."
+          },
+          "lastSyncAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time of the most recent synchronization, or null before the first sync."
+          },
+          "lastSyncError": {
+            "description": "Most recent synchronization error, or null when none is recorded.",
+            "type": ["string", "null"]
+          },
+          "lastSyncDocCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Documents observed by the most recent synchronization."
+          },
+          "nextSyncAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Next scheduled synchronization time, or null when not scheduled."
+          },
+          "consecutiveFailures": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Number of consecutive synchronization failures."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "Time the connector was created."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "Time the connector was last updated."
+          }
+        },
+        "required": [
+          "id",
+          "knowledgeBaseId",
+          "connectorType",
+          "credentialId",
+          "sourceConfig",
+          "syncMode",
+          "syncIntervalMinutes",
+          "status",
+          "lastSyncAt",
+          "lastSyncError",
+          "lastSyncDocCount",
+          "nextSyncAt",
+          "consecutiveFailures",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "title": "Knowledge connector",
+        "description": "An external document source linked to a knowledge base, without secret material."
       },
       "V2KnowledgeConnectorResponse": {
         "type": "object",
@@ -7312,6 +7263,43 @@
           }
         ]
       },
+      "V2KnowledgeConnectorDetailResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2KnowledgeConnectorDetail"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Knowledge connector detail response",
+        "description": "A connector and recent synchronization history without secret material.",
+        "examples": [
+          {
+            "data": {
+              "id": "kc-9f8e7d6c",
+              "knowledgeBaseId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "connectorType": "notion",
+              "credentialId": "cred-4b3a2c1d",
+              "sourceConfig": {
+                "pageIds": ["page-123"]
+              },
+              "syncMode": "full",
+              "syncIntervalMinutes": 1440,
+              "status": "active",
+              "lastSyncAt": "2026-06-20T14:02:11.000Z",
+              "lastSyncError": null,
+              "lastSyncDocCount": 42,
+              "nextSyncAt": "2026-06-21T14:02:11.000Z",
+              "consecutiveFailures": 0,
+              "createdAt": "2026-06-01T09:14:00.000Z",
+              "updatedAt": "2026-06-20T14:02:11.000Z",
+              "syncLogs": []
+            }
+          }
+        ]
+      },
       "V2KnowledgeConnectorSyncLog": {
         "type": "object",
         "properties": {
@@ -7333,7 +7321,7 @@
           "startedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "Time synchronization started."
           },
           "completedAt": {
@@ -7341,7 +7329,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -7387,15 +7375,8 @@
             "description": "Documents that failed to synchronize."
           },
           "errorMessage": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Synchronization error, or null."
+            "description": "Synchronization error, or null.",
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -7435,15 +7416,8 @@
             "description": "Registered external source type."
           },
           "credentialId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "OAuth credential identifier, or the saved credential an `apiKey` source syncs with (see `auth.savedCredential`); null for unauthenticated sources and for `apiKey` sources that use an inline API key."
+            "description": "OAuth credential identifier, or the saved credential an `apiKey` source syncs with (see `auth.savedCredential`); null for unauthenticated sources and for `apiKey` sources that use an inline API key.",
+            "type": ["string", "null"]
           },
           "sourceConfig": {
             "type": "object",
@@ -7475,7 +7449,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -7484,15 +7458,8 @@
             "description": "Time of the most recent synchronization, or null before the first sync."
           },
           "lastSyncError": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Most recent synchronization error, or null when none is recorded."
+            "description": "Most recent synchronization error, or null when none is recorded.",
+            "type": ["string", "null"]
           },
           "lastSyncDocCount": {
             "anyOf": [
@@ -7512,7 +7479,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -7529,13 +7496,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "Time the connector was created."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "Time the connector was last updated."
           },
           "syncLogs": {
@@ -7567,43 +7534,6 @@
         "additionalProperties": false,
         "title": "Knowledge connector detail",
         "description": "A knowledge connector and its recent synchronization history."
-      },
-      "V2KnowledgeConnectorDetailResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeConnectorDetail"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Knowledge connector detail response",
-        "description": "A connector and recent synchronization history without secret material.",
-        "examples": [
-          {
-            "data": {
-              "id": "kc-9f8e7d6c",
-              "knowledgeBaseId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-              "connectorType": "notion",
-              "credentialId": "cred-4b3a2c1d",
-              "sourceConfig": {
-                "pageIds": ["page-123"]
-              },
-              "syncMode": "full",
-              "syncIntervalMinutes": 1440,
-              "status": "active",
-              "lastSyncAt": "2026-06-20T14:02:11.000Z",
-              "lastSyncError": null,
-              "lastSyncDocCount": 42,
-              "nextSyncAt": "2026-06-21T14:02:11.000Z",
-              "consecutiveFailures": 0,
-              "createdAt": "2026-06-01T09:14:00.000Z",
-              "updatedAt": "2026-06-20T14:02:11.000Z",
-              "syncLogs": []
-            }
-          }
-        ]
       },
       "UpdateKnowledgeConnectorResponse": {
         "type": "object",
@@ -7683,6 +7613,29 @@
           }
         ]
       },
+      "V2KnowledgeConnectorDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2KnowledgeConnectorDeleteData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Knowledge connector delete response",
+        "description": "Deletion acknowledgement and affected document counts.",
+        "examples": [
+          {
+            "data": {
+              "id": "kc-9f8e7d6c",
+              "deleted": true,
+              "documentsDeleted": 0,
+              "documentsKept": 42
+            }
+          }
+        ]
+      },
       "V2KnowledgeConnectorDeleteData": {
         "type": "object",
         "properties": {
@@ -7714,25 +7667,23 @@
         "title": "Knowledge connector deletion data",
         "description": "Connector deletion acknowledgement and affected document counts."
       },
-      "V2KnowledgeConnectorDeleteResponse": {
+      "V2KnowledgeConnectorSyncResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeConnectorDeleteData"
+            "$ref": "#/components/schemas/V2KnowledgeConnectorSyncData"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Knowledge connector delete response",
-        "description": "Deletion acknowledgement and affected document counts.",
+        "title": "Knowledge connector sync response",
+        "description": "Acknowledgement that synchronization was queued.",
         "examples": [
           {
             "data": {
               "id": "kc-9f8e7d6c",
-              "deleted": true,
-              "documentsDeleted": 0,
-              "documentsKept": 42
+              "syncTriggered": true
             }
           }
         ]
@@ -7755,27 +7706,6 @@
         "additionalProperties": false,
         "title": "Knowledge connector sync data",
         "description": "Acknowledgement that connector synchronization was queued."
-      },
-      "V2KnowledgeConnectorSyncResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeConnectorSyncData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Knowledge connector sync response",
-        "description": "Acknowledgement that synchronization was queued.",
-        "examples": [
-          {
-            "data": {
-              "id": "kc-9f8e7d6c",
-              "syncTriggered": true
-            }
-          }
-        ]
       },
       "SyncKnowledgeConnectorRequest": {
         "type": "object",
@@ -7803,74 +7733,6 @@
           }
         ]
       },
-      "V2KnowledgeConnectorDocument": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Unique document identifier."
-          },
-          "filename": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Document filename."
-          },
-          "externalId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Identifier assigned by the external source."
-          },
-          "sourceUrl": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Original external source URL."
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether the document is enabled for knowledge search."
-          },
-          "userExcluded": {
-            "type": "boolean",
-            "description": "Whether a user explicitly excluded the document from connector sync results."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-            "description": "Time the document was first synchronized."
-          },
-          "processingStatus": {
-            "type": "string",
-            "description": "Current document processing state."
-          }
-        },
-        "required": [
-          "id",
-          "filename",
-          "externalId",
-          "sourceUrl",
-          "enabled",
-          "userExcluded",
-          "createdAt",
-          "processingStatus"
-        ],
-        "additionalProperties": false,
-        "title": "Knowledge connector document",
-        "description": "A knowledge document produced by an external connector."
-      },
       "V2KnowledgeConnectorDocumentListResponse": {
         "type": "object",
         "properties": {
@@ -7882,15 +7744,8 @@
             "description": "Items in the current page."
           },
           "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
         "required": ["data", "nextCursor"],
@@ -7912,6 +7767,82 @@
               }
             ],
             "nextCursor": null
+          }
+        ]
+      },
+      "V2KnowledgeConnectorDocument": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique document identifier."
+          },
+          "filename": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Document filename."
+          },
+          "externalId": {
+            "description": "Identifier assigned by the external source.",
+            "type": ["string", "null"]
+          },
+          "sourceUrl": {
+            "description": "Original external source URL.",
+            "type": ["string", "null"]
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the document is enabled for knowledge search."
+          },
+          "userExcluded": {
+            "type": "boolean",
+            "description": "Whether a user explicitly excluded the document from connector sync results."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "Time the document was first synchronized."
+          },
+          "processingStatus": {
+            "type": "string",
+            "description": "Current document processing state."
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "externalId",
+          "sourceUrl",
+          "enabled",
+          "userExcluded",
+          "createdAt",
+          "processingStatus"
+        ],
+        "additionalProperties": false,
+        "title": "Knowledge connector document",
+        "description": "A knowledge document produced by an external connector."
+      },
+      "V2KnowledgeConnectorDocumentsUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2KnowledgeConnectorDocumentsUpdateData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Knowledge connector documents update response",
+        "description": "Operation result and identifiers actually changed.",
+        "examples": [
+          {
+            "data": {
+              "operation": "exclude",
+              "updatedCount": 1,
+              "documentIds": ["doc-8a7b6c5d"]
+            }
           }
         ]
       },
@@ -7941,28 +7872,6 @@
         "additionalProperties": false,
         "title": "Knowledge connector documents update data",
         "description": "Outcome of restoring or excluding connector documents."
-      },
-      "V2KnowledgeConnectorDocumentsUpdateResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeConnectorDocumentsUpdateData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Knowledge connector documents update response",
-        "description": "Operation result and identifiers actually changed.",
-        "examples": [
-          {
-            "data": {
-              "operation": "exclude",
-              "updatedCount": 1,
-              "documentIds": ["doc-8a7b6c5d"]
-            }
-          }
-        ]
       },
       "UpdateKnowledgeConnectorDocumentsRequest": {
         "type": "object",
@@ -8002,6 +7911,19 @@
           }
         ]
       },
+      "V2KnowledgeSearchResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2KnowledgeSearchData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Knowledge search response",
+        "description": "Matching chunks and search execution context."
+      },
       "V2KnowledgeSearchResult": {
         "type": "object",
         "properties": {
@@ -8016,27 +7938,13 @@
             "examples": ["b2d4f8a0-1c3e-4a5b-9d7c-2e6f0a8b4c12"]
           },
           "documentName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "Filename of the source document, or null when unavailable.",
-            "examples": ["getting-started.pdf"]
+            "examples": ["getting-started.pdf"],
+            "type": ["string", "null"]
           },
           "sourceUrl": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Original source URL, or null for a directly uploaded document."
+            "description": "Original source URL, or null for a directly uploaded document.",
+            "type": ["string", "null"]
           },
           "content": {
             "type": "string",
@@ -8161,83 +8069,6 @@
         "title": "Knowledge search data",
         "description": "Results and execution context for a knowledge search."
       },
-      "V2KnowledgeSearchResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeSearchData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Knowledge search response",
-        "description": "Matching chunks and search execution context."
-      },
-      "V2KnowledgeSearchTagFilter": {
-        "type": "object",
-        "properties": {
-          "tagName": {
-            "type": "string",
-            "description": "Display name of the tag to filter.",
-            "examples": ["category"]
-          },
-          "fieldType": {
-            "description": "Tag field type.",
-            "type": "string",
-            "enum": ["text", "number", "date", "boolean"]
-          },
-          "operator": {
-            "default": "eq",
-            "description": "Comparison operator; valid operators depend on the field type. Text tags accept eq, neq, contains, not_contains, starts_with, ends_with; number and date tags accept eq, neq, gt, gte, lt, lte, between; boolean tags accept eq, neq. An operator the tag's field type does not implement is rejected, never ignored.",
-            "examples": ["eq"],
-            "type": "string",
-            "enum": [
-              "eq",
-              "neq",
-              "contains",
-              "not_contains",
-              "starts_with",
-              "ends_with",
-              "gt",
-              "gte",
-              "lt",
-              "lte",
-              "between"
-            ]
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "boolean"
-              }
-            ],
-            "description": "Tag value to compare against.",
-            "examples": ["billing"]
-          },
-          "valueTo": {
-            "description": "Upper bound for the `between` operator, and required whenever that operator is used.",
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              }
-            ]
-          }
-        },
-        "required": ["tagName", "value"],
-        "additionalProperties": false,
-        "title": "Knowledge search tag filter",
-        "description": "A structured tag filter applied to knowledge search."
-      },
       "SearchKnowledgeRequest": {
         "type": "object",
         "properties": {
@@ -8321,6 +8152,73 @@
         "title": "Search knowledge request",
         "description": "Knowledge bases, query, result limit, retrieval mode, and optional tag filters."
       },
+      "V2KnowledgeSearchTagFilter": {
+        "type": "object",
+        "properties": {
+          "tagName": {
+            "type": "string",
+            "description": "Display name of the tag to filter.",
+            "examples": ["category"]
+          },
+          "fieldType": {
+            "description": "Tag field type.",
+            "type": "string",
+            "enum": ["text", "number", "date", "boolean"]
+          },
+          "operator": {
+            "default": "eq",
+            "description": "Comparison operator; valid operators depend on the field type. Text tags accept eq, neq, contains, not_contains, starts_with, ends_with; number and date tags accept eq, neq, gt, gte, lt, lte, between; boolean tags accept eq, neq. An operator the tag's field type does not implement is rejected, never ignored.",
+            "examples": ["eq"],
+            "type": "string",
+            "enum": [
+              "eq",
+              "neq",
+              "contains",
+              "not_contains",
+              "starts_with",
+              "ends_with",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "between"
+            ]
+          },
+          "value": {
+            "description": "Tag value to compare against.",
+            "examples": ["billing"],
+            "type": ["string", "number", "boolean"]
+          },
+          "valueTo": {
+            "description": "Upper bound for the `between` operator, and required whenever that operator is used.",
+            "type": ["string", "number"]
+          }
+        },
+        "required": ["tagName", "value"],
+        "additionalProperties": false,
+        "title": "Knowledge search tag filter",
+        "description": "A structured tag filter applied to knowledge search."
+      },
+      "V2KnowledgeTagListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2KnowledgeTag"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "Knowledge tag list response",
+        "description": "The full tag vocabulary of one knowledge base."
+      },
       "V2KnowledgeTag": {
         "type": "object",
         "properties": {
@@ -8349,32 +8247,25 @@
         "title": "Knowledge tag",
         "description": "A tag defined on a knowledge base, and the slot it is stored in."
       },
-      "V2KnowledgeTagListResponse": {
+      "V2KnowledgeDocumentListResponse": {
         "type": "object",
         "properties": {
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/V2KnowledgeTag"
+              "$ref": "#/components/schemas/V2KnowledgeTaggedDocument"
             },
             "description": "Items in the current page."
           },
           "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
         "required": ["data", "nextCursor"],
         "additionalProperties": false,
-        "title": "Knowledge tag list response",
-        "description": "The full tag vocabulary of one knowledge base."
+        "title": "Knowledge document list response",
+        "description": "A cursor-paginated page of knowledge documents."
       },
       "V2KnowledgeTaggedDocument": {
         "type": "object",
@@ -8431,17 +8322,10 @@
             "examples": [true]
           },
           "createdAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when the document was uploaded, or null.",
             "format": "date-time",
-            "examples": ["2025-06-18T16:45:00Z"]
+            "examples": ["2025-06-18T16:45:00Z"],
+            "type": ["string", "null"]
           },
           "tags": {
             "type": "object",
@@ -8449,21 +8333,8 @@
               "type": "string"
             },
             "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Tag value; dates are ISO 8601 strings and an unset tag is null."
+              "description": "Tag value; dates are ISO 8601 strings and an unset tag is null.",
+              "type": ["string", "number", "boolean", "null"]
             },
             "description": "Document tag values keyed by display name. Writes use slots such as `tag1`; use List tags to map names to slots.",
             "examples": [
@@ -8492,32 +8363,18 @@
         "title": "Knowledge document list item",
         "description": "Document summary with the document tag values keyed by display name."
       },
-      "V2KnowledgeDocumentListResponse": {
+      "V2BulkKnowledgeDocumentsResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2KnowledgeTaggedDocument"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2BulkKnowledgeDocumentsData"
           }
         },
-        "required": ["data", "nextCursor"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "Knowledge document list response",
-        "description": "A cursor-paginated page of knowledge documents."
+        "title": "Bulk knowledge document response",
+        "description": "Outcome of a bulk enable or disable."
       },
       "V2BulkKnowledgeDocumentsData": {
         "type": "object",
@@ -8546,19 +8403,6 @@
         "additionalProperties": false,
         "title": "Bulk knowledge document update data",
         "description": "Outcome of a bulk enable or disable across knowledge documents."
-      },
-      "V2BulkKnowledgeDocumentsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2BulkKnowledgeDocumentsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Bulk knowledge document response",
-        "description": "Outcome of a bulk enable or disable."
       },
       "BulkUpdateKnowledgeDocumentsRequest": {
         "type": "object",
@@ -8606,6 +8450,19 @@
             "documentIds": ["b2d4f8a0-1c3e-4a5b-9d7c-2e6f0a8b4c12"]
           }
         ]
+      },
+      "V2KnowledgeDocumentSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2KnowledgeDocumentSummary"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Knowledge document summary response",
+        "description": "An accepted knowledge document summary."
       },
       "V2KnowledgeDocumentSummary": {
         "type": "object",
@@ -8662,17 +8519,10 @@
             "examples": [true]
           },
           "createdAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when the document was uploaded, or null.",
             "format": "date-time",
-            "examples": ["2025-06-18T16:45:00Z"]
+            "examples": ["2025-06-18T16:45:00Z"],
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -8692,19 +8542,6 @@
         "title": "Knowledge document summary",
         "description": "Summary returned by document lists and upload acknowledgements."
       },
-      "V2KnowledgeDocumentSummaryResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeDocumentSummary"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Knowledge document summary response",
-        "description": "An accepted knowledge document summary."
-      },
       "UploadKnowledgeDocumentForm": {
         "type": "object",
         "properties": {
@@ -8722,6 +8559,19 @@
         },
         "title": "Upload knowledge document form",
         "description": "Multipart form containing the document file."
+      },
+      "V2CreateKnowledgeDocumentUploadResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2CreateKnowledgeDocumentUploadData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create knowledge document upload response",
+        "description": "Upload session, signed control token, and transfer instructions."
       },
       "V2KnowledgeDocumentUpload": {
         "type": "object",
@@ -8765,19 +8615,12 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 upload-session expiration time."
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Terminal upload error, or null when none occurred."
+            "description": "Terminal upload error, or null when none occurred.",
+            "type": ["string", "null"]
           },
           "document": {
             "anyOf": [
@@ -8836,19 +8679,6 @@
         "required": ["session", "uploadToken", "transfer"],
         "additionalProperties": false,
         "title": "Create knowledge document upload data",
-        "description": "Upload session, signed control token, and transfer instructions."
-      },
-      "V2CreateKnowledgeDocumentUploadResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2CreateKnowledgeDocumentUploadData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Create knowledge document upload response",
         "description": "Upload session, signed control token, and transfer instructions."
       },
       "CreateKnowledgeDocumentUploadRequest": {
@@ -8999,6 +8829,19 @@
           }
         ]
       },
+      "V2KnowledgeDocumentResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2KnowledgeDocument"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Knowledge document response",
+        "description": "Full knowledge document detail."
+      },
       "V2KnowledgeDocument": {
         "type": "object",
         "properties": {
@@ -9054,17 +8897,10 @@
             "examples": [true]
           },
           "createdAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when the document was uploaded, or null.",
             "format": "date-time",
-            "examples": ["2025-06-18T16:45:00Z"]
+            "examples": ["2025-06-18T16:45:00Z"],
+            "type": ["string", "null"]
           },
           "tags": {
             "type": "object",
@@ -9072,21 +8908,8 @@
               "type": "string"
             },
             "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Tag value; dates are ISO 8601 strings and an unset tag is null."
+              "description": "Tag value; dates are ISO 8601 strings and an unset tag is null.",
+              "type": ["string", "number", "boolean", "null"]
             },
             "description": "Document tag values keyed by display name. Writes use slots such as `tag1`; use List tags to map names to slots.",
             "examples": [
@@ -9097,74 +8920,32 @@
             ]
           },
           "processingError": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Processing error message, or null when processing has not failed."
+            "description": "Processing error message, or null when processing has not failed.",
+            "type": ["string", "null"]
           },
           "processingStartedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when processing started, or null.",
             "format": "date-time",
-            "examples": ["2025-06-18T16:45:05Z"]
+            "examples": ["2025-06-18T16:45:05Z"],
+            "type": ["string", "null"]
           },
           "processingCompletedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "ISO 8601 timestamp when processing completed, or null.",
             "format": "date-time",
-            "examples": ["2025-06-18T16:45:42Z"]
+            "examples": ["2025-06-18T16:45:42Z"],
+            "type": ["string", "null"]
           },
           "connectorId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Connector identifier for a synced document, or null for a direct upload."
+            "description": "Connector identifier for a synced document, or null for a direct upload.",
+            "type": ["string", "null"]
           },
           "connectorType": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Connector type for a synced document, or null for a direct upload."
+            "description": "Connector type for a synced document, or null for a direct upload.",
+            "type": ["string", "null"]
           },
           "sourceUrl": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Original source URL for a synced document, or null for a direct upload."
+            "description": "Original source URL for a synced document, or null for a direct upload.",
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -9191,18 +8972,25 @@
         "title": "Knowledge document",
         "description": "Full document detail including processing state and connector provenance."
       },
-      "V2KnowledgeDocumentResponse": {
+      "V2UpdateKnowledgeDocumentResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2KnowledgeDocument"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/V2KnowledgeTaggedDocument"
+              },
+              {
+                "$ref": "#/components/schemas/V2KnowledgeDocumentProcessing"
+              }
+            ],
+            "description": "Response data."
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Knowledge document response",
-        "description": "Full knowledge document detail."
+        "title": "Update knowledge document response",
+        "description": "The updated document, or the processing requeue acknowledgement."
       },
       "V2KnowledgeDocumentProcessing": {
         "type": "object",
@@ -9230,26 +9018,6 @@
         "additionalProperties": false,
         "title": "Knowledge document processing acknowledgement",
         "description": "Acknowledgement returned when a document is requeued for processing."
-      },
-      "V2UpdateKnowledgeDocumentResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/V2KnowledgeTaggedDocument"
-              },
-              {
-                "$ref": "#/components/schemas/V2KnowledgeDocumentProcessing"
-              }
-            ],
-            "description": "Response data."
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Update knowledge document response",
-        "description": "The updated document, or the processing requeue acknowledgement."
       },
       "UpdateKnowledgeDocumentRequest": {
         "type": "object",
@@ -9366,6 +9134,26 @@
           }
         ]
       },
+      "V2KnowledgeFolderListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2Folder"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "Knowledge folder list response",
+        "description": "The whole bounded set of knowledge-base folders, in one page."
+      },
       "V2Folder": {
         "type": "object",
         "properties": {
@@ -9401,33 +9189,6 @@
         "title": "Folder",
         "description": "A canonical workspace folder."
       },
-      "V2KnowledgeFolderListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2Folder"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
-          }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "Knowledge folder list response",
-        "description": "The whole bounded set of knowledge-base folders, in one page."
-      },
       "V2KnowledgeFolderResponse": {
         "type": "object",
         "properties": {
@@ -9440,12 +9201,6 @@
         "additionalProperties": false,
         "title": "Knowledge folder response",
         "description": "A single knowledge-base folder."
-      },
-      "NonRootFolderPathInput": {
-        "title": "Non-root folder path input",
-        "description": "Non-root folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
-        "maxLength": 4096,
-        "type": "string"
       },
       "CreateKnowledgeFolderRequest": {
         "type": "object",
@@ -9465,6 +9220,12 @@
         "additionalProperties": false,
         "title": "Create knowledge folder request",
         "description": "Workspace and canonical path for a new knowledge-base folder."
+      },
+      "NonRootFolderPathInput": {
+        "title": "Non-root folder path input",
+        "description": "Non-root folder path. A missing leading slash is normalized before validation. Segments are percent-encoded, so a folder shown as \"New folder\" is `/New%20folder`: everything outside `A-Z a-z 0-9 - _ . ~` is escaped as uppercase hex, and only that exact encoding is accepted. A trailing slash, an empty segment, and a literal `.` or `..` segment are rejected. At most 64 segments and 4096 encoded bytes.",
+        "maxLength": 4096,
+        "type": "string"
       },
       "RelocateKnowledgeFolderRequest": {
         "type": "object",
@@ -9488,6 +9249,19 @@
         "additionalProperties": false,
         "title": "Relocate knowledge folder request",
         "description": "Current and destination canonical paths for a knowledge-base folder."
+      },
+      "V2DeleteKnowledgeFolderResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteKnowledgeFolderData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete knowledge folder response",
+        "description": "Folder deletion acknowledgement and deleted-resource counts."
       },
       "V2DeleteKnowledgeFolderData": {
         "type": "object",
@@ -9529,19 +9303,6 @@
         "title": "Delete knowledge folder data",
         "description": "Folder deletion acknowledgement and deleted-resource counts."
       },
-      "V2DeleteKnowledgeFolderResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteKnowledgeFolderData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Delete knowledge folder response",
-        "description": "Folder deletion acknowledgement and deleted-resource counts."
-      },
       "RestoreKnowledgeBaseRequest": {
         "type": "object",
         "properties": {
@@ -9561,6 +9322,19 @@
             "workspaceId": "a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64"
           }
         ]
+      },
+      "V2AddWorkspaceFilesToKnowledgeBaseResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2AddWorkspaceFilesToKnowledgeBaseData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Index workspace files response",
+        "description": "Documents queued for indexing and references that could not be."
       },
       "V2AddedWorkspaceFileDocument": {
         "type": "object",
@@ -9616,19 +9390,6 @@
         "title": "Add workspace files data",
         "description": "Outcome of indexing workspace files into a knowledge base."
       },
-      "V2AddWorkspaceFilesToKnowledgeBaseResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2AddWorkspaceFilesToKnowledgeBaseData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Index workspace files response",
-        "description": "Documents queued for indexing and references that could not be."
-      },
       "AddWorkspaceFilesToKnowledgeBaseRequest": {
         "type": "object",
         "properties": {
@@ -9659,6 +9420,26 @@
             "fileReferences": ["handbook.pdf"]
           }
         ]
+      },
+      "V2KnowledgeChunkListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2KnowledgeChunk"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["data", "nextCursor"],
+        "additionalProperties": false,
+        "title": "Knowledge chunk list response",
+        "description": "A cursor-paginated page of document chunks."
       },
       "V2KnowledgeChunk": {
         "type": "object",
@@ -9711,92 +9492,43 @@
             "description": "Character offset just past the end of the chunk."
           },
           "tag1": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Text tag value inherited from the document, or null when the slot is unset."
+            "description": "Text tag value inherited from the document, or null when the slot is unset.",
+            "type": ["string", "null"]
           },
           "tag2": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Text tag value inherited from the document, or null when the slot is unset."
+            "description": "Text tag value inherited from the document, or null when the slot is unset.",
+            "type": ["string", "null"]
           },
           "tag3": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Text tag value inherited from the document, or null when the slot is unset."
+            "description": "Text tag value inherited from the document, or null when the slot is unset.",
+            "type": ["string", "null"]
           },
           "tag4": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Text tag value inherited from the document, or null when the slot is unset."
+            "description": "Text tag value inherited from the document, or null when the slot is unset.",
+            "type": ["string", "null"]
           },
           "tag5": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Text tag value inherited from the document, or null when the slot is unset."
+            "description": "Text tag value inherited from the document, or null when the slot is unset.",
+            "type": ["string", "null"]
           },
           "tag6": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Text tag value inherited from the document, or null when the slot is unset."
+            "description": "Text tag value inherited from the document, or null when the slot is unset.",
+            "type": ["string", "null"]
           },
           "tag7": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Text tag value inherited from the document, or null when the slot is unset."
+            "description": "Text tag value inherited from the document, or null when the slot is unset.",
+            "type": ["string", "null"]
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the chunk was created."
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 timestamp when the chunk was last modified."
           }
         },
@@ -9822,33 +9554,6 @@
         "additionalProperties": false,
         "title": "Knowledge chunk",
         "description": "One embedded passage of a knowledge document."
-      },
-      "V2KnowledgeChunkListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2KnowledgeChunk"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
-          }
-        },
-        "required": ["data", "nextCursor"],
-        "additionalProperties": false,
-        "title": "Knowledge chunk list response",
-        "description": "A cursor-paginated page of document chunks."
       },
       "V2KnowledgeChunkResponse": {
         "type": "object",
@@ -9895,6 +9600,19 @@
           }
         ]
       },
+      "V2BulkKnowledgeChunksResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2BulkKnowledgeChunksData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Bulk knowledge chunk response",
+        "description": "Counts and per-chunk failures from a bulk chunk operation."
+      },
       "V2BulkKnowledgeChunksData": {
         "type": "object",
         "properties": {
@@ -9922,19 +9640,6 @@
         "additionalProperties": false,
         "title": "Bulk knowledge chunk update data",
         "description": "Outcome of a bulk enable, disable, or delete across knowledge chunks."
-      },
-      "V2BulkKnowledgeChunksResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2BulkKnowledgeChunksData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Bulk knowledge chunk response",
-        "description": "Counts and per-chunk failures from a bulk chunk operation."
       },
       "BulkUpdateKnowledgeChunksRequest": {
         "type": "object",
@@ -10111,6 +9816,19 @@
           }
         ]
       },
+      "V2DeleteKnowledgeTagResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteKnowledgeTagData"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete knowledge tag response",
+        "description": "Acknowledgement naming the deleted definition and the slot it freed."
+      },
       "V2DeleteKnowledgeTagData": {
         "type": "object",
         "properties": {
@@ -10137,33 +9855,26 @@
         "title": "Delete knowledge tag data",
         "description": "Acknowledgement for a deleted tag definition."
       },
-      "V2DeleteKnowledgeTagResponse": {
+      "V2NextKnowledgeTagSlotResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteKnowledgeTagData"
+            "$ref": "#/components/schemas/V2NextKnowledgeTagSlotData"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Delete knowledge tag response",
-        "description": "Acknowledgement naming the deleted definition and the slot it freed."
+        "title": "Next knowledge tag slot response",
+        "description": "Slot availability for one tag field type."
       },
       "V2NextKnowledgeTagSlotData": {
         "type": "object",
         "properties": {
           "nextAvailableSlot": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "The free slot a create would take, or null when the field type is exhausted.",
-            "examples": ["tag3"]
+            "examples": ["tag3"],
+            "type": ["string", "null"]
           },
           "fieldType": {
             "type": "string",
@@ -10194,18 +9905,25 @@
         "title": "Next knowledge tag slot",
         "description": "Slot availability for one tag field type."
       },
-      "V2NextKnowledgeTagSlotResponse": {
+      "V2KnowledgeTagUsageListResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2NextKnowledgeTagSlotData"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2KnowledgeTagUsage"
+            },
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits.",
+            "type": ["string", "null"]
           }
         },
-        "required": ["data"],
+        "required": ["data", "nextCursor"],
         "additionalProperties": false,
-        "title": "Next knowledge tag slot response",
-        "description": "Slot availability for one tag field type."
+        "title": "Knowledge tag usage response",
+        "description": "Usage counts for every tag defined on one knowledge base."
       },
       "V2KnowledgeTagUsage": {
         "type": "object",
@@ -10248,32 +9966,18 @@
         "title": "Knowledge tag usage",
         "description": "How widely one tag is populated across a knowledge base."
       },
-      "V2KnowledgeTagUsageListResponse": {
+      "V2BulkSaveKnowledgeTagDefinitionsResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2KnowledgeTagUsage"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always `null`. This list has no `cursor` or `limit` parameters; see the operation for inventory limits."
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2BulkSaveKnowledgeTagDefinitionsData"
           }
         },
-        "required": ["data", "nextCursor"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "Knowledge tag usage response",
-        "description": "Usage counts for every tag defined on one knowledge base."
+        "title": "Bulk save tag definitions response",
+        "description": "Definitions created and updated, with any per-definition failures."
       },
       "V2BulkSaveKnowledgeTagDefinitionsData": {
         "type": "object",
@@ -10305,18 +10009,41 @@
         "title": "Bulk save knowledge tag definitions data",
         "description": "Definitions created and updated by a bulk tag-definition save."
       },
-      "V2BulkSaveKnowledgeTagDefinitionsResponse": {
+      "BulkSaveKnowledgeTagDefinitionsRequest": {
         "type": "object",
         "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2BulkSaveKnowledgeTagDefinitionsData"
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Workspace that owns the knowledge base."
+          },
+          "definitions": {
+            "minItems": 1,
+            "maxItems": 17,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2BulkSaveKnowledgeTagDefinition"
+            },
+            "description": "Tag definitions to create or update on the knowledge base."
           }
         },
-        "required": ["data"],
+        "required": ["workspaceId", "definitions"],
         "additionalProperties": false,
-        "title": "Bulk save tag definitions response",
-        "description": "Definitions created and updated, with any per-definition failures."
+        "title": "Bulk save tag definitions request",
+        "description": "Workspace scope and the tag definitions to create or update.",
+        "examples": [
+          {
+            "workspaceId": "a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64",
+            "definitions": [
+              {
+                "tagSlot": "tag1",
+                "displayName": "category",
+                "fieldType": "text"
+              }
+            ]
+          }
+        ]
       },
       "V2BulkSaveKnowledgeTagDefinition": {
         "type": "object",
@@ -10371,41 +10098,18 @@
         "title": "Knowledge tag definition input",
         "description": "One tag definition declared in a bulk save."
       },
-      "BulkSaveKnowledgeTagDefinitionsRequest": {
+      "V2DeleteKnowledgeTagDefinitionsResponse": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Workspace that owns the knowledge base."
-          },
-          "definitions": {
-            "minItems": 1,
-            "maxItems": 17,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2BulkSaveKnowledgeTagDefinition"
-            },
-            "description": "Tag definitions to create or update on the knowledge base."
+          "data": {
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2DeleteKnowledgeTagDefinitionsData"
           }
         },
-        "required": ["workspaceId", "definitions"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "Bulk save tag definitions request",
-        "description": "Workspace scope and the tag definitions to create or update.",
-        "examples": [
-          {
-            "workspaceId": "a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64",
-            "definitions": [
-              {
-                "tagSlot": "tag1",
-                "displayName": "category",
-                "fieldType": "text"
-              }
-            ]
-          }
-        ]
+        "title": "Delete tag definitions response",
+        "description": "Number of tag definitions that were removed."
       },
       "V2DeleteKnowledgeTagDefinitionsData": {
         "type": "object",
@@ -10425,19 +10129,6 @@
         "additionalProperties": false,
         "title": "Delete knowledge tag definitions data",
         "description": "Outcome of a knowledge-base tag-definition delete."
-      },
-      "V2DeleteKnowledgeTagDefinitionsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2DeleteKnowledgeTagDefinitionsData"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Delete tag definitions response",
-        "description": "Number of tag definitions that were removed."
       }
     }
   },

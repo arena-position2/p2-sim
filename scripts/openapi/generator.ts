@@ -1,14 +1,14 @@
 import { omit } from '@sim/utils/object'
 import Ajv2020 from 'ajv/dist/2020'
 import { z } from 'zod'
-import type { AnyApiRouteContract, ApiSchema } from '@/lib/api/contracts/types'
+import type { AnyApiRouteContract, ApiSchema } from '../../apps/sim/lib/api/contracts/types'
 import type {
   OpenApiDocumentDefinition,
   OpenApiOperationMetadata,
   OpenApiRouteDefinition,
   OpenApiSecurityRequirement,
   OpenApiStatusSuccessMetadata,
-} from '@/lib/api/openapi/types'
+} from '../../apps/sim/lib/api/openapi/types'
 
 type JsonObject = Record<string, unknown>
 type SchemaIo = 'input' | 'output'
@@ -46,7 +46,7 @@ const outputExampleValidator = new Ajv2020({
 const comparableSchemaCache = new WeakMap<ApiSchema, Map<SchemaIo, unknown>>()
 const generatedSchemaCache = new WeakMap<ApiSchema, Map<SchemaIo, JsonObject>>()
 const outputValidatorCache = new WeakMap<
-  ApiSchema,
+  z.core.$ZodType,
   ReturnType<typeof outputExampleValidator.compile>
 >()
 
@@ -118,17 +118,47 @@ function omitEnumValuesFromOpenApi(
     Array.isArray(omittedValues) && omittedValues.length > 0,
     `${label} omitEnumValuesFromOpenApi must be a non-empty array`
   )
-  invariant(
-    Array.isArray(schema.enum),
-    `${label} omitEnumValuesFromOpenApi requires an enum schema`
-  )
+  const enumerants = schema.enum
+  invariant(Array.isArray(enumerants), `${label} omitEnumValuesFromOpenApi requires an enum schema`)
   for (const value of omittedValues) {
-    invariant(schema.enum.includes(value), `${label} omits an enum value that does not exist`)
+    invariant(enumerants.includes(value), `${label} omits an enum value that does not exist`)
   }
 
-  schema.enum = schema.enum.filter((value) => !omittedValues.includes(value))
-  invariant(schema.enum.length > 0, `${label} cannot omit every enum value`)
+  const remaining = enumerants.filter((value) => !omittedValues.includes(value))
+  invariant(remaining.length > 0, `${label} cannot omit every enum value`)
+  schema.enum = remaining
   Reflect.deleteProperty(schema, 'omitEnumValuesFromOpenApi')
+}
+
+/**
+ * Zod 4.5+ extracts `metadata.id` into `$defs` and emits a root `$ref`. Contract
+ * schemas often lack that id, so comparison must use the object body, not the
+ * packaging.
+ */
+function flattenRootJsonSchema(schema: JsonObject): JsonObject {
+  const defs =
+    schema.$defs && typeof schema.$defs === 'object' && !Array.isArray(schema.$defs)
+      ? (schema.$defs as JsonObject)
+      : undefined
+  const { $defs: _defs, ...rest } = schema
+  if (typeof rest.$ref !== 'string') return rest
+
+  const name = rest.$ref.startsWith('#/components/schemas/')
+    ? rest.$ref.slice('#/components/schemas/'.length)
+    : rest.$ref.startsWith('#/$defs/')
+      ? rest.$ref.slice('#/$defs/'.length)
+      : undefined
+  if (!name) return rest
+
+  const resolved = defs?.[name]
+  invariant(
+    resolved && typeof resolved === 'object' && !Array.isArray(resolved),
+    `JSON Schema $ref ${rest.$ref} does not resolve`
+  )
+  return flattenRootJsonSchema({
+    ...(resolved as JsonObject),
+    ...(defs ? { $defs: defs } : {}),
+  })
 }
 
 function comparableSchema(schema: ApiSchema, io: SchemaIo): unknown {
@@ -136,14 +166,16 @@ function comparableSchema(schema: ApiSchema, io: SchemaIo): unknown {
   if (cached) return cached
 
   const comparable = stripSchemaDocumentation(
-    sanitizeSchema(
-      z.toJSONSchema(schema, {
-        io,
-        target: 'draft-2020-12',
-        unrepresentable: 'any',
-        cycles: 'ref',
-        reused: 'inline',
-      })
+    flattenRootJsonSchema(
+      sanitizeSchema(
+        z.toJSONSchema(schema, {
+          io,
+          target: 'draft-2020-12',
+          unrepresentable: 'any',
+          cycles: 'ref',
+          reused: 'inline',
+        })
+      )
     )
   )
   const byIo = comparableSchemaCache.get(schema) ?? new Map<SchemaIo, unknown>()
@@ -233,10 +265,9 @@ function generateSchema(
       cycles: 'ref',
       reused: 'inline',
       override: ({ zodSchema, jsonSchema, path }) => {
-        const current = zodSchema as ApiSchema
-        const metadata = z.globalRegistry.get(current)
+        const metadata = z.globalRegistry.get(zodSchema)
         const schemaLabel = `${label} at ${path.join('.') || '<root>'}`
-        validateExamples(current, metadata?.examples, io, schemaLabel)
+        validateExamples(zodSchema, metadata?.examples, io, schemaLabel)
         omitEnumValuesFromOpenApi(metadata, jsonSchema as JsonObject, schemaLabel)
       },
     }) as JsonObject
@@ -245,22 +276,41 @@ function generateSchema(
     generatedSchemaCache.set(schema, byIo)
   }
   const { $defs: definitions, ...generated } = generatedWithDefinitions
+  const name = metadata.id
+  nonEmpty(name ?? '', `${label} metadata.id`)
 
   if (definitions !== undefined) {
     invariant(
       definitions && typeof definitions === 'object' && !Array.isArray(definitions),
       `${label} emitted invalid $defs`
     )
-    for (const [name, definition] of Object.entries(definitions as JsonObject)) {
+    for (const [defName, definition] of Object.entries(definitions as JsonObject)) {
+      // Params/query stay inline. Publishing the root id from `$defs` would collide
+      // when two operations reuse that id with different titles.
+      if (!includeRootComponent && defName === name) continue
       const component = sanitizeSchema(definition)
-      validateNoSilentOpaqueSchemas(component, `${label} component ${name}`)
-      addComponent(components, name, component, label)
+      validateNoSilentOpaqueSchemas(component, `${label} component ${defName}`)
+      addComponent(components, defName, component, label)
     }
   }
 
-  const name = metadata.id
-  nonEmpty(name ?? '', `${label} metadata.id`)
-  const output = sanitizeSchema(generated)
+  let output = sanitizeSchema(generated)
+  // Zod 4.5+ emits a schema with `metadata.id` as `{ $ref: #/$defs/<id> }` plus that
+  // definition. Keep the object body, not a second component whose only field is a
+  // self-`$ref`.
+  const selfRef = `#/components/schemas/${name}`
+  if (output.$ref === selfRef) {
+    const fromDefs =
+      definitions && typeof definitions === 'object' && !Array.isArray(definitions)
+        ? (definitions as JsonObject)[name as string]
+        : undefined
+    const resolved = fromDefs !== undefined ? sanitizeSchema(fromDefs) : components[name as string]
+    invariant(
+      resolved && typeof resolved === 'object' && !Array.isArray(resolved),
+      `${label} root $ref does not resolve to ${name}`
+    )
+    output = resolved as JsonObject
+  }
   validateNoSilentOpaqueSchemas(output, label)
   if (includeRootComponent) addComponent(components, name as string, output, label)
   return { name: name as string, schema: output, metadata }
@@ -422,7 +472,12 @@ function statusSuccessContent(
   return content
 }
 
-function validateExamples(schema: ApiSchema, examples: unknown, io: SchemaIo, label: string): void {
+function validateExamples(
+  schema: z.core.$ZodType,
+  examples: unknown,
+  io: SchemaIo,
+  label: string
+): void {
   if (examples === undefined) return
   invariant(
     Array.isArray(examples) && examples.length > 0,
@@ -430,7 +485,7 @@ function validateExamples(schema: ApiSchema, examples: unknown, io: SchemaIo, la
   )
   for (const [index, example] of examples.entries()) {
     if (io === 'input') {
-      const result = schema.safeParse(example)
+      const result = z.safeParse(schema, example)
       invariant(
         result.success,
         `${label} example ${index + 1} is invalid for the input schema: ${result.error?.issues[0]?.message ?? 'validation failed'}`
@@ -446,7 +501,12 @@ function validateExamples(schema: ApiSchema, examples: unknown, io: SchemaIo, la
         cycles: 'ref',
         reused: 'inline',
       })
-      validate = outputExampleValidator.compile(stripLegacySchemaIds(outputSchema))
+      const compiled = stripLegacySchemaIds(outputSchema)
+      invariant(
+        compiled && typeof compiled === 'object' && !Array.isArray(compiled),
+        `${label} emitted a non-object JSON Schema`
+      )
+      validate = outputExampleValidator.compile(compiled)
       outputValidatorCache.set(schema, validate)
     }
     invariant(
@@ -460,9 +520,10 @@ function schemaMediaFor(
   generated: ReturnType<typeof generateSchema>,
   exampleKind: 'Request' | 'Response'
 ): JsonObject {
-  const examples = generated.metadata.examples
+  const documentedExamples = generated.metadata.examples
+  const examples = Array.isArray(documentedExamples)
     ? Object.fromEntries(
-        generated.metadata.examples.map((value, index) => [
+        documentedExamples.map((value, index) => [
           `example${index + 1}`,
           { summary: `${exampleKind} example ${index + 1}`, value },
         ])
@@ -948,12 +1009,14 @@ export function generateOpenApiDocument(definition: OpenApiDocumentDefinition): 
             name,
             {
               description: metadata.description,
-              schema: sanitizeSchema(
-                z.toJSONSchema(header.schema, {
-                  io: 'output',
-                  unrepresentable: 'throw',
-                  cycles: 'throw',
-                })
+              schema: flattenRootJsonSchema(
+                sanitizeSchema(
+                  z.toJSONSchema(header.schema, {
+                    io: 'output',
+                    unrepresentable: 'throw',
+                    cycles: 'throw',
+                  })
+                )
               ),
             },
           ]

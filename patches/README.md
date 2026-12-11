@@ -124,7 +124,7 @@ and retain the HTTP regression check.
 
 # Zod collection size bounds
 
-`zod@4.3.6` runs an array's `.max()`/`.length()` (and a set's or map's `.max()`/`.size()`)
+`zod@4.5.4` runs an array's `.max()`/`.length()` (and a set's or map's `.max()`/`.size()`)
 only after it has parsed every element, so a small body against a bounded schema builds an
 issue per malformed element before the bound is reported. An unauthenticated request to the
 public chat endpoint can turn under a megabyte of JSON into gigabytes of issues
@@ -137,7 +137,8 @@ and returns unchanged; its own size check then reports the single `too_big` issu
 within its bounds parses exactly as before. The bound check is skipped, as upstream, for
 `skipChecks` and backward (encode) parses.
 
-Zod 4.6 is not a drop-in upgrade: it rejects absent `unknown`/`any` object keys, requires
-seconds in ISO datetimes, and emits root `$ref` JSON Schema for schemas with an `id`.
-`@trigger.dev/core`, which the root override puts on this zod, relies on the first.
-Remove this patch when upgrading zod to 4.6.6 or later.
+Stay on 4.5.x until a 4.6.6+ upgrade is planned: Zod 4.6 rejects absent `unknown`/`any`
+object keys, requires seconds in ISO datetimes, and emits root `$ref` JSON Schema for
+schemas with an `id`. `@trigger.dev/core`, which the root override puts on this zod, relies
+on the first. Better Auth 1.7.7 needs `z.validate`, which landed in 4.5.0. Remove this
+patch when upgrading zod to 4.6.6 or later.

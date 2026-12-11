@@ -63,6 +63,11 @@ function toTypeScript(schema: JsonSchema, indent: number, refs?: Map<string, str
       .join(' & ')
   }
 
+  // Zod 4.5+ emits nullable as `type: ['string', 'null']` instead of `anyOf`.
+  if (Array.isArray(schema.type)) {
+    return schema.type.map((type) => toTypeScript({ ...schema, type }, indent, refs)).join(' | ')
+  }
+
   switch (schema.type) {
     case 'string':
       return 'string'

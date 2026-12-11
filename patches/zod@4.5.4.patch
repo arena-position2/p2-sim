@@ -1,8 +1,8 @@
 diff --git a/v4/core/schemas.cjs b/v4/core/schemas.cjs
-index 8444c1fa122b0502f56b141ffa2939906b49baf9..b1dc056dfe24e7e17927b5b61cbf528fc3830eb8 100644
+index f50d3ea98c74cda3294443d104b9999b96afead4..5c413350d3cff55cd62b121ad07131c026874f9e 100644
 --- a/v4/core/schemas.cjs
 +++ b/v4/core/schemas.cjs
-@@ -685,6 +685,48 @@ function handleArrayResult(result, final, index) {
+@@ -807,6 +807,48 @@ function handleArrayResult(result, final, index) {
      }
      final.value[index] = result.value;
  }
@@ -28,7 +28,7 @@ index 8444c1fa122b0502f56b141ffa2939906b49baf9..b1dc056dfe24e7e17927b5b61cbf528f
 +        return;
 +    const cap = Math.min(...caps.map((c) => c[0]));
 +    const run = inst._zod.run;
-+    // gates `run`, not `parse`: 4.3.6 runs `when`-guarded checks even after an abort, so the
++    // gates `run`, not `parse`: 4.5.4 runs `when`-guarded checks even after an abort, so the
 +    // failing bound reports once here and no later check reads the unparsed elements
 +    inst._zod.run = (payload, ctx) => {
 +        const n = size(payload.value);
@@ -50,16 +50,16 @@ index 8444c1fa122b0502f56b141ffa2939906b49baf9..b1dc056dfe24e7e17927b5b61cbf528f
 +const setSize = (input) => (input instanceof Set ? input.size : -1);
  exports.$ZodArray = core.$constructor("$ZodArray", (inst, def) => {
      exports.$ZodType.init(inst, def);
-     inst._zod.parse = (payload, ctx) => {
-@@ -718,6 +760,7 @@ exports.$ZodArray = core.$constructor("$ZodArray", (inst, def) => {
+     const memo = core.globalConfig.memoizer;
+@@ -842,6 +884,7 @@ exports.$ZodArray = core.$constructor("$ZodArray", (inst, def) => {
          }
          return payload; //handleArrayResultsAsync(parseResults, final);
      };
 +    capSize(inst, arraySize);
  });
- function handlePropertyResult(result, final, key, input, isOptionalOut) {
-     if (result.issues.length) {
-@@ -1480,6 +1523,7 @@ exports.$ZodMap = core.$constructor("$ZodMap", (inst, def) => {
+ function handlePropertyResult(result, final, key, input, optin, optout) {
+     const isPresent = key in input;
+@@ -1830,6 +1873,7 @@ exports.$ZodMap = core.$constructor("$ZodMap", (inst, def) => {
              return Promise.all(proms).then(() => payload);
          return payload;
      };
@@ -67,7 +67,7 @@ index 8444c1fa122b0502f56b141ffa2939906b49baf9..b1dc056dfe24e7e17927b5b61cbf528f
  });
  function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
      if (keyResult.issues.length) {
-@@ -1540,6 +1584,7 @@ exports.$ZodSet = core.$constructor("$ZodSet", (inst, def) => {
+@@ -1892,6 +1936,7 @@ exports.$ZodSet = core.$constructor("$ZodSet", (inst, def) => {
              return Promise.all(proms).then(() => payload);
          return payload;
      };
@@ -76,10 +76,10 @@ index 8444c1fa122b0502f56b141ffa2939906b49baf9..b1dc056dfe24e7e17927b5b61cbf528f
  function handleSetResult(result, final) {
      if (result.issues.length) {
 diff --git a/v4/core/schemas.js b/v4/core/schemas.js
-index 29c61bc5fcf2ca90c2bb0121b7f02e16fdf19f11..1123f503df65ff9993a0e04a4c78dfb3e216b961 100644
+index b6834cb19b65373e4aeb42b07e19901bcc0842b7..e22c9ec4d8bf1ead29e4df40b593d8ea74b62f8d 100644
 --- a/v4/core/schemas.js
 +++ b/v4/core/schemas.js
-@@ -654,6 +654,48 @@ function handleArrayResult(result, final, index) {
+@@ -766,6 +766,48 @@ function handleArrayResult(result, final, index) {
      }
      final.value[index] = result.value;
  }
@@ -105,7 +105,7 @@ index 29c61bc5fcf2ca90c2bb0121b7f02e16fdf19f11..1123f503df65ff9993a0e04a4c78dfb3
 +        return;
 +    const cap = Math.min(...caps.map((c) => c[0]));
 +    const run = inst._zod.run;
-+    // gates `run`, not `parse`: 4.3.6 runs `when`-guarded checks even after an abort, so the
++    // gates `run`, not `parse`: 4.5.4 runs `when`-guarded checks even after an abort, so the
 +    // failing bound reports once here and no later check reads the unparsed elements
 +    inst._zod.run = (payload, ctx) => {
 +        const n = size(payload.value);
@@ -127,16 +127,16 @@ index 29c61bc5fcf2ca90c2bb0121b7f02e16fdf19f11..1123f503df65ff9993a0e04a4c78dfb3
 +const setSize = (input) => (input instanceof Set ? input.size : -1);
  export const $ZodArray = /*@__PURE__*/ core.$constructor("$ZodArray", (inst, def) => {
      $ZodType.init(inst, def);
-     inst._zod.parse = (payload, ctx) => {
-@@ -687,6 +729,7 @@ export const $ZodArray = /*@__PURE__*/ core.$constructor("$ZodArray", (inst, def
+     const memo = core.globalConfig.memoizer;
+@@ -801,6 +843,7 @@ export const $ZodArray = /*@__PURE__*/ core.$constructor("$ZodArray", (inst, def
          }
          return payload; //handleArrayResultsAsync(parseResults, final);
      };
 +    capSize(inst, arraySize);
  });
- function handlePropertyResult(result, final, key, input, isOptionalOut) {
-     if (result.issues.length) {
-@@ -1449,6 +1492,7 @@ export const $ZodMap = /*@__PURE__*/ core.$constructor("$ZodMap", (inst, def) =>
+ function handlePropertyResult(result, final, key, input, optin, optout) {
+     const isPresent = key in input;
+@@ -1789,6 +1832,7 @@ export const $ZodMap = /*@__PURE__*/ core.$constructor("$ZodMap", (inst, def) =>
              return Promise.all(proms).then(() => payload);
          return payload;
      };
@@ -144,7 +144,7 @@ index 29c61bc5fcf2ca90c2bb0121b7f02e16fdf19f11..1123f503df65ff9993a0e04a4c78dfb3
  });
  function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
      if (keyResult.issues.length) {
-@@ -1509,6 +1553,7 @@ export const $ZodSet = /*@__PURE__*/ core.$constructor("$ZodSet", (inst, def) =>
+@@ -1851,6 +1895,7 @@ export const $ZodSet = /*@__PURE__*/ core.$constructor("$ZodSet", (inst, def) =>
              return Promise.all(proms).then(() => payload);
          return payload;
      };

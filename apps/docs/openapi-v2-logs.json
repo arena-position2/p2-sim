@@ -103,7 +103,7 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Only include runs started at or after this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant."
             }
           },
@@ -115,7 +115,7 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Only include runs started at or before this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant."
             }
           },
@@ -651,7 +651,7 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Only include runs started at or after this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant."
             }
           },
@@ -663,7 +663,7 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Only include runs started at or before this UTC ISO 8601 timestamp, e.g. `2026-08-06T00:00:00Z`. A date without a time, or a timestamp carrying a UTC offset instead of `Z`, is rejected, as is year `0000`, which names no storable instant."
             }
           },
@@ -686,7 +686,6 @@
             "required": false,
             "description": "Whether buckets with no runs are included in every series. Off by default, so each series carries only the buckets that hold at least one run; set it to publish exactly `segmentCount` buckets per series, empty ones included. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.",
             "schema": {
-              "default": "false",
               "description": "Whether buckets with no runs are included in every series. Off by default, so each series carries only the buckets that hold at least one run; set it to publish exactly `segmentCount` buckets per series, empty ones included. The listed spellings are the whole accepted vocabulary and are case-sensitive; any other value is rejected.",
               "enum": [
                 "true",
@@ -850,7 +849,7 @@
         "schema": {
           "type": "string",
           "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
           "title": "Rate limit reset",
           "description": "ISO 8601 timestamp when the current rate-limit window resets."
         }
@@ -1022,6 +1021,54 @@
       }
     },
     "schemas": {
+      "V2Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation of the error."
+              },
+              "details": {
+                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
+                  },
+                  {
+                    "description": "Other structured context defined by the specific error."
+                  }
+                ]
+              },
+              "requestId": {
+                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false,
+            "description": "Canonical error details."
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false,
+        "title": "v2 error response",
+        "description": "Canonical error envelope returned by the public v2 API.",
+        "examples": [
+          {
+            "error": {
+              "code": "BAD_REQUEST",
+              "message": "The request is invalid."
+            }
+          }
+        ]
+      },
       "V2ActionableForbiddenDetails": {
         "type": "object",
         "properties": {
@@ -1072,51 +1119,55 @@
         "title": "Forbidden detail code",
         "description": "Stable cause code for an actionable `403` response."
       },
-      "V2Error": {
+      "V2LogListResponse": {
         "type": "object",
         "properties": {
-          "error": {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Stable machine-readable error code."
-              },
-              "message": {
-                "type": "string",
-                "description": "Human-readable explanation of the error."
-              },
-              "details": {
-                "description": "Structured error context whose keys depend on the error. Actionable `403` responses use the `V2ActionableForbiddenDetails` shape; validation failures may return issue arrays instead.",
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/V2ActionableForbiddenDetails"
-                  },
-                  {
-                    "description": "Other structured context defined by the specific error."
-                  }
-                ]
-              },
-              "requestId": {
-                "description": "Identifier of this request, the same id as the `x-request-id` response header. Quote it when contacting support.",
-                "type": "string"
-              }
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2LogListItem"
             },
-            "required": ["code", "message"],
-            "additionalProperties": false,
-            "description": "Canonical error details."
+            "description": "Items in the current page."
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself.",
+            "type": ["string", "null"]
           }
         },
-        "required": ["error"],
+        "required": ["data", "nextCursor"],
         "additionalProperties": false,
-        "title": "v2 error response",
-        "description": "Canonical error envelope returned by the public v2 API.",
+        "title": "Log list response",
+        "description": "A cursor-paginated page of workflow execution logs.",
         "examples": [
           {
-            "error": {
-              "code": "BAD_REQUEST",
-              "message": "The request is invalid."
-            }
+            "data": [
+              {
+                "kind": "workflow",
+                "runId": "e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13",
+                "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
+                "deploymentVersionId": "dep_2c4e6a8b0d1f",
+                "status": "completed",
+                "level": "info",
+                "trigger": "api",
+                "startedAt": "2026-01-15T10:30:00.000Z",
+                "endedAt": "2026-01-15T10:30:01.250Z",
+                "totalDurationMs": 1250,
+                "cost": {
+                  "total": 0.0072
+                },
+                "hasHandledErrors": false,
+                "files": [
+                  {
+                    "id": "f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04",
+                    "name": "summary.pdf",
+                    "size": 18422,
+                    "type": "application/pdf",
+                    "downloadPath": "/api/v2/workflows/3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36/runs/e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13/files/f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04"
+                  }
+                ]
+              }
+            ],
+            "nextCursor": "eyJzdGFydGVkQXQiOiIyMDI2LTAxLTE1VDEwOjMwOjAwMFoifQ=="
           }
         ]
       },
@@ -1133,26 +1184,12 @@
             "description": "Unique run identifier."
           },
           "workflowId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Workflow identifier, or null when unavailable."
+            "description": "Workflow identifier, or null when unavailable.",
+            "type": ["string", "null"]
           },
           "deploymentVersionId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Deployment version identifier, or null when unavailable."
+            "description": "Deployment version identifier, or null when unavailable.",
+            "type": ["string", "null"]
           },
           "status": {
             "type": "string",
@@ -1178,7 +1215,7 @@
           "startedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 execution start timestamp."
           },
           "endedAt": {
@@ -1186,7 +1223,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -1195,15 +1232,8 @@
             "description": "ISO 8601 execution end timestamp, or null while the run is active."
           },
           "totalDurationMs": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Total execution duration in milliseconds, or null while unavailable."
+            "description": "Total execution duration in milliseconds, or null while unavailable.",
+            "type": ["number", "null"]
           },
           "cost": {
             "anyOf": [
@@ -1246,30 +1276,16 @@
             "type": "object",
             "properties": {
               "id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Workflow identifier, or null when unavailable."
+                "description": "Workflow identifier, or null when unavailable.",
+                "type": ["string", "null"]
               },
               "name": {
                 "type": "string",
                 "description": "Workflow name."
               },
               "description": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Workflow description, or null when unset."
+                "description": "Workflow description, or null when unset.",
+                "type": ["string", "null"]
               },
               "deleted": {
                 "type": "boolean",
@@ -1514,62 +1530,81 @@
           "description": "Additional provider-specific trace-span metadata."
         }
       },
-      "V2LogListResponse": {
+      "V2LogDetailResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/V2LogListItem"
-            },
-            "description": "Items in the current page."
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque cursor for the next page. Send it back as `cursor`; `null` means there are no more pages. Do not construct a cursor yourself."
+            "description": "Response data.",
+            "$ref": "#/components/schemas/V2LogDetail"
           }
         },
-        "required": ["data", "nextCursor"],
+        "required": ["data"],
         "additionalProperties": false,
-        "title": "Log list response",
-        "description": "A cursor-paginated page of workflow execution logs.",
+        "title": "Log detail response",
+        "description": "The complete diagnostic representation of a workflow run.",
         "examples": [
           {
-            "data": [
-              {
-                "kind": "workflow",
-                "runId": "e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13",
-                "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
-                "deploymentVersionId": "dep_2c4e6a8b0d1f",
-                "status": "completed",
-                "level": "info",
-                "trigger": "api",
-                "startedAt": "2026-01-15T10:30:00.000Z",
-                "endedAt": "2026-01-15T10:30:01.250Z",
-                "totalDurationMs": 1250,
-                "cost": {
-                  "total": 0.0072
-                },
-                "hasHandledErrors": false,
-                "files": [
+            "data": {
+              "runId": "e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13",
+              "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
+              "deploymentVersionId": "dep_2c4e6a8b0d1f",
+              "status": "completed",
+              "level": "info",
+              "trigger": "api",
+              "startedAt": "2026-01-15T10:30:00.000Z",
+              "endedAt": "2026-01-15T10:30:01.250Z",
+              "totalDurationMs": 1250,
+              "files": [
+                {
+                  "id": "f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04",
+                  "name": "summary.pdf",
+                  "size": 18422,
+                  "type": "application/pdf",
+                  "downloadPath": "/api/v2/workflows/3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36/runs/e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13/files/f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04"
+                }
+              ],
+              "executedByEmail": "billing@example.com",
+              "workflow": {
+                "id": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
+                "name": "Customer Support Agent",
+                "description": "Routes incoming support tickets and drafts responses",
+                "folderPath": "/",
+                "ownerEmail": "jane@example.com",
+                "workspaceId": "a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64",
+                "createdAt": "2025-01-10T09:00:00.000Z",
+                "updatedAt": "2025-06-18T16:45:00.000Z",
+                "deleted": false
+              },
+              "workflowState": {
+                "blocks": {},
+                "edges": []
+              },
+              "traceSpans": [],
+              "finalOutput": {
+                "result": "Hello, world!"
+              },
+              "cost": {
+                "total": 0.0072,
+                "items": [
                   {
-                    "id": "f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04",
-                    "name": "summary.pdf",
-                    "size": 18422,
-                    "type": "application/pdf",
-                    "downloadPath": "/api/v2/workflows/3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36/runs/e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13/files/f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04"
+                    "category": "fixed",
+                    "description": "Base execution charge",
+                    "cost": 0.005
+                  },
+                  {
+                    "category": "model",
+                    "description": "gpt-5",
+                    "cost": 0.0022,
+                    "inputTokens": 1840,
+                    "outputTokens": 260
                   }
                 ]
-              }
-            ],
-            "nextCursor": "eyJzdGFydGVkQXQiOiIyMDI2LTAxLTE1VDEwOjMwOjAwMFoifQ=="
+              },
+              "workflowInput": {
+                "ticketId": "T-4821"
+              },
+              "createdAt": "2026-01-15T10:30:00.000Z"
+            }
           }
         ]
       },
@@ -1581,26 +1616,12 @@
             "description": "Unique run identifier."
           },
           "workflowId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Workflow identifier, or null when unavailable."
+            "description": "Workflow identifier, or null when unavailable.",
+            "type": ["string", "null"]
           },
           "deploymentVersionId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Deployment version identifier, or null when unavailable."
+            "description": "Deployment version identifier, or null when unavailable.",
+            "type": ["string", "null"]
           },
           "status": {
             "type": "string",
@@ -1626,7 +1647,7 @@
           "startedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 execution start timestamp."
           },
           "endedAt": {
@@ -1634,7 +1655,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -1643,15 +1664,8 @@
             "description": "ISO 8601 execution end timestamp, or null while the run is active."
           },
           "totalDurationMs": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Total execution duration in milliseconds, or null while unavailable."
+            "description": "Total execution duration in milliseconds, or null while unavailable.",
+            "type": ["number", "null"]
           },
           "files": {
             "anyOf": [
@@ -1684,30 +1698,16 @@
             "type": "object",
             "properties": {
               "id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Workflow identifier, or null when unavailable."
+                "description": "Workflow identifier, or null when unavailable.",
+                "type": ["string", "null"]
               },
               "name": {
                 "type": "string",
                 "description": "Workflow name."
               },
               "description": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Workflow description, or null when unset."
+                "description": "Workflow description, or null when unset.",
+                "type": ["string", "null"]
               },
               "folderPath": {
                 "anyOf": [
@@ -1738,22 +1738,15 @@
                 "deprecated": true
               },
               "workspaceId": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Owning workspace identifier, or null when unavailable."
+                "description": "Owning workspace identifier, or null when unavailable.",
+                "type": ["string", "null"]
               },
               "createdAt": {
                 "anyOf": [
                   {
                     "type": "string",
                     "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                   },
                   {
                     "type": "null"
@@ -1766,7 +1759,7 @@
                   {
                     "type": "string",
                     "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                   },
                   {
                     "type": "null"
@@ -1899,7 +1892,7 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 log creation timestamp."
           }
         },
@@ -1927,80 +1920,55 @@
         "title": "Execution log detail",
         "description": "Detailed workflow execution log including state, trace, output, and cost."
       },
-      "V2LogDetailResponse": {
+      "V2LogStatsResponse": {
         "type": "object",
         "properties": {
           "data": {
             "description": "Response data.",
-            "$ref": "#/components/schemas/V2LogDetail"
+            "$ref": "#/components/schemas/V2LogStats"
           }
         },
         "required": ["data"],
         "additionalProperties": false,
-        "title": "Log detail response",
-        "description": "The complete diagnostic representation of a workflow run.",
+        "title": "Log statistics response",
+        "description": "Bucketed success rate, error count, and latency for a workspace and its workflows.",
         "examples": [
           {
             "data": {
-              "runId": "e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13",
-              "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
-              "deploymentVersionId": "dep_2c4e6a8b0d1f",
-              "status": "completed",
-              "level": "info",
-              "trigger": "api",
-              "startedAt": "2026-01-15T10:30:00.000Z",
-              "endedAt": "2026-01-15T10:30:01.250Z",
-              "totalDurationMs": 1250,
-              "files": [
+              "workflows": [
                 {
-                  "id": "f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04",
-                  "name": "summary.pdf",
-                  "size": 18422,
-                  "type": "application/pdf",
-                  "downloadPath": "/api/v2/workflows/3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36/runs/e4f8d2b6-9a1c-4e3d-8b7f-5c0a2d9e6f13/files/f1c3a7d0-4b52-4a8e-9f61-2d7c8b3e5a04"
+                  "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
+                  "workflowName": "Customer Support Agent",
+                  "segments": [
+                    {
+                      "timestamp": "2026-01-15T10:00:00.000Z",
+                      "totalExecutions": 40,
+                      "successfulExecutions": 38,
+                      "avgDurationMs": 1180
+                    }
+                  ],
+                  "totalExecutions": 40,
+                  "totalSuccessful": 38,
+                  "overallSuccessRate": 95
                 }
               ],
-              "executedByEmail": "billing@example.com",
-              "workflow": {
-                "id": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
-                "name": "Customer Support Agent",
-                "description": "Routes incoming support tickets and drafts responses",
-                "folderPath": "/",
-                "ownerEmail": "jane@example.com",
-                "workspaceId": "a91c4b2e-6d3f-4e8a-b5c7-0d9e2f1a8c64",
-                "createdAt": "2025-01-10T09:00:00.000Z",
-                "updatedAt": "2025-06-18T16:45:00.000Z",
-                "deleted": false
+              "workflowsTruncated": false,
+              "aggregateSegments": [
+                {
+                  "timestamp": "2026-01-15T10:00:00.000Z",
+                  "totalExecutions": 40,
+                  "successfulExecutions": 38,
+                  "avgDurationMs": 1180
+                }
+              ],
+              "totalRuns": 40,
+              "totalErrors": 2,
+              "avgLatency": 1180,
+              "timeBounds": {
+                "start": "2026-01-15T10:00:00.000Z",
+                "end": "2026-01-15T22:00:00.000Z"
               },
-              "workflowState": {
-                "blocks": {},
-                "edges": []
-              },
-              "traceSpans": [],
-              "finalOutput": {
-                "result": "Hello, world!"
-              },
-              "cost": {
-                "total": 0.0072,
-                "items": [
-                  {
-                    "category": "fixed",
-                    "description": "Base execution charge",
-                    "cost": 0.005
-                  },
-                  {
-                    "category": "model",
-                    "description": "gpt-5",
-                    "cost": 0.0022,
-                    "inputTokens": 1840,
-                    "outputTokens": 260
-                  }
-                ]
-              },
-              "workflowInput": {
-                "ticketId": "T-4821"
-              },
-              "createdAt": "2026-01-15T10:30:00.000Z"
+              "segmentMs": 600000
             }
           }
         ]
@@ -2054,7 +2022,7 @@
           "timestamp": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "ISO 8601 start of the bucket."
           },
           "totalExecutions": {
@@ -2118,13 +2086,13 @@
               "start": {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                 "description": "ISO 8601 start of the window."
               },
               "end": {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                 "description": "ISO 8601 end of the window."
               }
             },
@@ -2150,59 +2118,6 @@
         "additionalProperties": false,
         "title": "Execution log statistics",
         "description": "Bucketed success rate, error count, and latency for a workspace and each of its workflows."
-      },
-      "V2LogStatsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Response data.",
-            "$ref": "#/components/schemas/V2LogStats"
-          }
-        },
-        "required": ["data"],
-        "additionalProperties": false,
-        "title": "Log statistics response",
-        "description": "Bucketed success rate, error count, and latency for a workspace and its workflows.",
-        "examples": [
-          {
-            "data": {
-              "workflows": [
-                {
-                  "workflowId": "3b1f7c92-8d4e-4a6b-9c0d-5e2f8a714b36",
-                  "workflowName": "Customer Support Agent",
-                  "segments": [
-                    {
-                      "timestamp": "2026-01-15T10:00:00.000Z",
-                      "totalExecutions": 40,
-                      "successfulExecutions": 38,
-                      "avgDurationMs": 1180
-                    }
-                  ],
-                  "totalExecutions": 40,
-                  "totalSuccessful": 38,
-                  "overallSuccessRate": 95
-                }
-              ],
-              "workflowsTruncated": false,
-              "aggregateSegments": [
-                {
-                  "timestamp": "2026-01-15T10:00:00.000Z",
-                  "totalExecutions": 40,
-                  "successfulExecutions": 38,
-                  "avgDurationMs": 1180
-                }
-              ],
-              "totalRuns": 40,
-              "totalErrors": 2,
-              "avgLatency": 1180,
-              "timeBounds": {
-                "start": "2026-01-15T10:00:00.000Z",
-                "end": "2026-01-15T22:00:00.000Z"
-              },
-              "segmentMs": 600000
-            }
-          }
-        ]
       }
     }
   },

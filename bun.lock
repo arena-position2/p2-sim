@@ -33,7 +33,7 @@
         "unified": "11.0.5",
         "unist-util-visit": "5.2.0",
         "vitest": "^5.1.0",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "optionalDependencies": {
         "@next/swc-darwin-arm64": "16.4.5",
@@ -126,7 +126,7 @@
         "unified": "11.0.5",
         "unist-util-visit": "5.2.0",
         "vfile": "6.0.3",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@modelcontextprotocol/client": "2.4.0",
@@ -158,7 +158,7 @@
         "lru-cache": "11.5.3",
         "react": "19.2.4",
         "react-dom": "19.2.4",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@playwright/test": "1.64.1",
@@ -201,7 +201,7 @@
         "socket.io-adapter": "2.5.9",
         "y-protocols": "1.0.7",
         "yjs": "13.6.33",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@sim/testing": "workspace:*",
@@ -463,7 +463,7 @@
         "y-protocols": "1.0.7",
         "yauzl": "3.4.0",
         "yjs": "13.6.33",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
         "zustand": "^5.0.16",
       },
       "devDependencies": {
@@ -572,7 +572,7 @@
       "name": "@sim/browser-extension-protocol",
       "version": "0.1.0",
       "dependencies": {
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@sim/tsconfig": "workspace:*",
@@ -627,7 +627,7 @@
         "@sim/terminal-protocol": "workspace:*",
         "@sim/utils": "workspace:*",
         "micromatch": "4.0.8",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@sim/tsconfig": "workspace:*",
@@ -643,7 +643,7 @@
         "@sim/utils": "workspace:*",
         "clsx": "^2.1.1",
         "tailwind-merge": "3.7.0",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@radix-ui/react-avatar": "1.3.1",
@@ -727,7 +727,7 @@
       "name": "@sim/realtime-protocol",
       "version": "0.1.0",
       "dependencies": {
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@sim/tsconfig": "workspace:*",
@@ -821,7 +821,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@sim/utils": "workspace:*",
-        "zod": "4.3.6",
+        "zod": "4.5.4",
       },
       "devDependencies": {
         "@sim/testing": "workspace:*",
@@ -1006,10 +1006,10 @@
   ],
   "patchedDependencies": {
     "echarts@6.1.0": "patches/echarts@6.1.0.patch",
+    "zod@4.5.4": "patches/zod@4.5.4.patch",
     "drizzle-kit@0.31.11": "patches/drizzle-kit@0.31.11.patch",
     "next@16.4.5": "patches/next@16.4.5.patch",
     "oracledb@7.0.1": "patches/oracledb@7.0.1.patch",
-    "zod@4.3.6": "patches/zod@4.3.6.patch",
     "postgres@3.4.9": "patches/postgres@3.4.9.patch",
   },
   "overrides": {
@@ -1054,7 +1054,7 @@
     "source-map-js": "1.2.2",
     "systeminformation": "5.33.16",
     "ws": "8.22.1",
-    "zod": "4.3.6",
+    "zod": "4.5.4",
   },
   "packages": {
     "@1password/sdk": ["@1password/sdk@0.5.0", "", { "dependencies": { "@1password/sdk-core": "0.5.0" } }, "sha512-k6kov3pcA7PRg2tev9CgTfEf/3JSyAp11BPQNCEsqAD32QbqM032OXC1rfjyC8Ba0sfH+NHYZxcifUZToyGyYA=="],
@@ -4829,7 +4829,7 @@
 
     "zip-stream": ["zip-stream@7.0.5", "", { "dependencies": { "compress-commons": "^7.0.0", "normalize-path": "^3.0.0", "readable-stream": "^4.0.0" } }, "sha512-dSvYKdvLsAHCDqPOhIwk/q5CvuWtTB3Dgpoe0uVEFjTzIOAmsQpprX25InCvrvJsirEbu1OHyy67n/kAj1Sw/w=="],
 
-    "zod": ["zod@4.3.6", "", {}, "sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg=="],
+    "zod": ["zod@4.5.4", "", {}, "sha512-sC95tT5iHHH9gtpj6A81kh+NEaRAUFN+qlUPDUbRfOMvNf5QCBqsb3WgvnpVtK5Y+4UfA6KqufotuTvMGiTlsA=="],
 
     "zod-to-json-schema": ["zod-to-json-schema@3.25.2", "", { "peerDependencies": { "zod": "^3.25.28 || ^4" } }, "sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA=="],
 

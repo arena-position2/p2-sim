@@ -153,7 +153,7 @@
     "postgres": "3.4.9",
     "marked": "18.0.11",
     "mermaid": "11.16.1",
-    "zod": "4.3.6",
+    "zod": "4.5.4",
     "e2b": "2.62.1",
     "@ai-sdk/provider-utils": "3.0.28",
     "@azure/identity": "4.14.1",
@@ -224,7 +224,7 @@
     "unified": "11.0.5",
     "unist-util-visit": "5.2.0",
     "vitest": "^5.1.0",
-    "zod": "4.3.6"
+    "zod": "4.5.4"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,css,scss}": [
@@ -240,6 +240,6 @@
     "oracledb@7.0.1": "patches/oracledb@7.0.1.patch",
     "echarts@6.1.0": "patches/echarts@6.1.0.patch",
     "next@16.4.5": "patches/next@16.4.5.patch",
-    "zod@4.3.6": "patches/zod@4.3.6.patch"
+    "zod@4.5.4": "patches/zod@4.5.4.patch"
   }
 }

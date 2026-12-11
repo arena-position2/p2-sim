@@ -29,11 +29,10 @@
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { pascal, schemaToTypeScript } from '../apps/sim/lib/api/contracts/typescript'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = path.resolve(__dirname, '..')
 const CONTRACTS_DIR = path.join(ROOT, 'apps/sim/lib/api/contracts/v2')
 const OUTPUT = path.join(ROOT, 'packages/sim-cli/src/generated/v2-api.ts')
 const DOCS_DIR = path.join(ROOT, 'apps/docs')
@@ -252,6 +251,21 @@ export async function collectOperations(): Promise<Operation[]> {
 
 type JsonSchema = Record<string, any>
 
+/** Follow `$ref` into `$defs`. Zod 4.5+ puts `metadata.id` schemas behind a root `$ref`. */
+function derefJsonSchema(schema: JsonSchema, defs: Record<string, JsonSchema>): JsonSchema {
+  let current = schema
+  for (let depth = 0; typeof current.$ref === 'string' && depth < 10; depth++) {
+    const resolved = defs[current.$ref.replace('#/$defs/', '')]
+    if (!resolved) break
+    current = resolved
+  }
+  return current
+}
+
+function jsonSchemaFromZod(schema: z.ZodType, io: 'input' | 'output'): JsonSchema {
+  return z.toJSONSchema(schema, { io, unrepresentable: 'any' }) as JsonSchema
+}
+
 /** Path params the CLI must substitute, e.g. `/api/v2/workflows/[id]` → `['id']`. */
 function pathParams(routePath: string): string[] {
   return [...routePath.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1])
@@ -268,11 +282,14 @@ function pathParams(routePath: string): string[] {
 function pathParamDocs(schema: z.ZodType | undefined): Record<string, string> {
   if (!schema) return {}
 
-  const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
+  const json = jsonSchemaFromZod(schema, 'input')
+  const defs = (json.$defs ?? {}) as Record<string, JsonSchema>
+  const root = derefJsonSchema(json, defs)
   const docs: Record<string, string> = {}
 
-  for (const [key, property] of Object.entries(json.properties ?? {})) {
-    const description = (property as JsonSchema).description
+  for (const [key, property] of Object.entries(root.properties ?? {})) {
+    const resolved = derefJsonSchema(property as JsonSchema, defs)
+    const description = (property as JsonSchema).description ?? resolved.description
     if (typeof description === 'string' && description.trim()) docs[key] = description.trim()
   }
 
@@ -411,27 +428,20 @@ export function renderSlotMap(
 ): string | null {
   if (!schema) return null
 
-  const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
-  let properties: Record<string, JsonSchema> = json.properties ?? {}
-  let required = new Set<string>(json.required ?? [])
+  const json = jsonSchemaFromZod(schema, 'input')
   const discriminated = discriminatedSlot(schema)
   const defs = (json.$defs ?? {}) as Record<string, JsonSchema>
-  const deref = (value: JsonSchema): JsonSchema => {
-    let current = value
-    for (let depth = 0; typeof current.$ref === 'string' && depth < 10; depth++) {
-      const resolved = defs[current.$ref.replace('#/$defs/', '')]
-      if (!resolved) break
-      current = resolved
-    }
-    return current
-  }
+  const deref = (value: JsonSchema): JsonSchema => derefJsonSchema(value, defs)
+  const root = deref(json)
+  let properties: Record<string, JsonSchema> = root.properties ?? {}
+  let required = new Set<string>(root.required ?? [])
 
   // A union has no properties of its own, but the fields every branch agrees on
   // are still known and still have to be sent — `workspaceId` is required by
   // both branches of the row-insert body and comes from the profile, so
   // dropping it left `tables rows create` rejected as invalid input.
   if (Object.keys(properties).length === 0) {
-    const branches = ((json.anyOf ?? json.oneOf) as JsonSchema[] | undefined)?.map(deref)
+    const branches = ((root.anyOf ?? root.oneOf) as JsonSchema[] | undefined)?.map(deref)
     if (branches?.length) {
       const shared = branches.reduce<string[]>(
         (keys, branch) => keys.filter((key) => branch.properties?.[key] !== undefined),
@@ -710,4 +720,4 @@ async function main() {
 
 // Guarded so the pure helpers above can be imported by tests without the
 // generator writing a file as a side effect of the import.
-if (import.meta.main) main()
+if (require.main === module) main()

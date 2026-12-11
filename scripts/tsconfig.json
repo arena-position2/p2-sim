@@ -12,7 +12,8 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "paths": {
-      "@scripts/*": ["./*"]
+      "@scripts/*": ["./*"],
+      "@/*": ["../apps/sim/*"]
     },
     "jsx": "react-jsx"
   },

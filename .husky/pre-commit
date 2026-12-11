@@ -10,13 +10,30 @@ if git diff --cached --name-only | grep -qE '^\.agents/skills/.*/SKILL\.md$|^\.c
   git add .claude/skills .cursor/rules
 fi
 
-# Type-check the packages this commit changes, including their dependents.
-# `type-check` is `tsc --noEmit` (docs also runs `next typegen`). It does not
-# depend on the `build` task.
+# Same type-check and generate footprint as pre-push, so OpenAPI/docs/CLI
+# generator failures show up before the commit lands rather than at push.
 staged=$(git diff --cached --name-only --diff-filter=ACMRD)
-if printf '%s\n' "$staged" | grep -qE '\.(cjs|cts|js|jsx|json|mjs|mts|ts|tsx)$|^scripts/'; then
+if printf '%s\n' "$staged" | grep -qE '\.(cjs|cts|js|jsx|json|mjs|mts|ts|tsx)$|^scripts/|^package.json$|^bun.lock$|^patches/'; then
   if printf '%s\n' "$staged" | grep -q '^scripts/'; then
     bun run type-check:scripts:esm
   fi
-  bunx turbo run type-check --filter='...[HEAD]' --output-logs=errors-only
+
+  base=$(git merge-base HEAD origin/staging 2>/dev/null || true)
+  if [ -z "$base" ]; then
+    bun run type-check
+  else
+    TURBO_SCM_BASE="$base" bunx turbo run type-check --affected --output-logs=errors-only
+  fi
+
+  bun run generate
+  git add -u -- \
+    apps/docs \
+    packages/sim-cli/src/generated \
+    apps/sim/lib/api/mcp/generated \
+    apps/sim/lib/api/server/routes \
+    apps/sim/lib/permission-groups \
+    apps/sim/lib/block-metadata \
+    apps/sim/tools/generated \
+    packages/deployment-config \
+    packages/workflow-sdk
 fi
