@@ -6,6 +6,8 @@ import { Search } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { isOrgAdminRole } from '@sim/platform-authz/predicates'
 import { getErrorMessage } from '@sim/utils/errors'
+import { useParams } from 'next/navigation'
+import { canMutateWorkspaceSettingsSection } from '@/components/settings/navigation'
 import { useSettingsUnsavedGuard } from '@/components/settings/use-settings-unsaved-guard'
 import { useSession } from '@/lib/auth/client'
 import { getSubscriptionAccessState } from '@/lib/billing/client/utils'
@@ -14,6 +16,7 @@ import { getBaseUrl } from '@/lib/core/utils/urls'
 import { APP_ENTRY_PATH } from '@/lib/navigation/paths'
 import { generateSlug, type Member } from '@/lib/workspaces/organization'
 import { InviteModal } from '@/app/workspace/[workspaceId]/components/invite-modal'
+import { AccessMemberWorkspaces } from '@/app/workspace/[workspaceId]/settings/components/access/access-member-workspaces'
 import {
   SettingsEmptyState,
   SettingsQueryErrorState,
@@ -38,7 +41,9 @@ import {
 } from '@/hooks/queries/organization'
 import { useOrganizationPlanSeats } from '@/hooks/queries/organization-plan-seats'
 import { useOpenBillingPortal, useSubscriptionData } from '@/hooks/queries/subscription'
+import { useWorkspacePermissionsQuery, useWorkspacesQuery } from '@/hooks/queries/workspace'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
+import { useWorkspaceInvitePolicy } from '@/hooks/use-workspace-invite-policy'
 
 const logger = createLogger('TeamManagement')
 
@@ -79,6 +84,23 @@ export function TeamManagement({
   const invitationsDisabled =
     canInviteMembers === undefined ? isInvitationsDisabled : !canInviteMembers
   const [memberQuery, setMemberQuery] = useSettingsSearch()
+  const params = useParams()
+  const routeWorkspaceId = typeof params.workspaceId === 'string' ? params.workspaceId : undefined
+  const { data: workspaces = [] } = useWorkspacesQuery()
+  const routeWorkspace = workspaces.find((workspace) => workspace.id === routeWorkspaceId)
+  const { data: routeWorkspacePermissions } = useWorkspacePermissionsQuery(routeWorkspaceId)
+  const routeWorkspaceViewer = routeWorkspacePermissions?.viewer
+  // Arena: workspace admins (org members) can invite on Access → Workspace, same as Teammates.
+  const canManageRouteWorkspace = canMutateWorkspaceSettingsSection('teammates', {
+    canEdit:
+      routeWorkspaceViewer?.permissionType === 'write' ||
+      routeWorkspaceViewer?.permissionType === 'admin',
+    canAdmin: Boolean(routeWorkspaceViewer?.isAdmin),
+  })
+  const {
+    inviteDisabledReason: workspaceInviteDisabledReason,
+    isInvitationsDisabled: isWorkspaceInviteDisabled,
+  } = useWorkspaceInvitePolicy(routeWorkspaceId ?? '')
 
   const {
     data: organization,
@@ -129,6 +151,10 @@ export function TeamManagement({
       'member'
   )
   const canLeave = confirmedRole !== undefined && confirmedRole !== 'owner'
+  // Arena: Access → Workspace CTA for org admins OR workspace admins on this route.
+  const canAddToWorkspace =
+    embedded && embeddedRoster === 'workspaces' && (adminOrOwner || canManageRouteWorkspace)
+  const addToWorkspaceDisabled = adminOrOwner ? invitationsDisabled : isWorkspaceInviteDisabled
 
   const {
     data: organizationBillingData,
@@ -419,7 +445,9 @@ export function TeamManagement({
               }
         }
         actions={[
-          ...(canLeave
+          // Arena: Leave organization only on Teammates / standalone Members —
+          // hide on Access → Workspace.
+          ...(canLeave && (!embedded || embeddedRoster === 'members')
             ? [
                 {
                   id: 'leave-organization',
@@ -456,13 +484,21 @@ export function TeamManagement({
                 autoComplete='off'
                 className='min-w-0 flex-1'
               />
-              {/* Arena: Access → Workspace only; Teammates tab keeps org Invite deferred. */}
-              {embeddedRoster === 'workspaces' && adminOrOwner ? (
+              {/*
+                Arena: Access → Workspace CTA for org admins and workspace admins.
+                Teammates tab keeps org Invite deferred.
+              */}
+              {canAddToWorkspace ? (
                 <Chip
                   variant='primary'
                   leftIcon={Plus}
-                  disabled={invitationsDisabled}
+                  disabled={addToWorkspaceDisabled}
                   onClick={() => setInviteModalOpen(true)}
+                  title={
+                    addToWorkspaceDisabled
+                      ? (workspaceInviteDisabledReason ?? 'Invitations are disabled')
+                      : undefined
+                  }
                 >
                   Add to workspace
                 </Chip>
@@ -495,7 +531,13 @@ export function TeamManagement({
               />
             ))}
 
-          {isLoadingRoster && !isRosterFetchedAfterMount ? (
+          {/*
+            Arena: Access → Workspace for org members — roster redacts workspace
+            grants, so use workspace permissions instead of OrganizationMemberLists.
+          */}
+          {embedded && embeddedRoster === 'workspaces' && !adminOrOwner ? (
+            <AccessMemberWorkspaces organizationId={displayOrganization.id} query={memberQuery} />
+          ) : isLoadingRoster && !isRosterFetchedAfterMount ? (
             <SettingsEmptyState variant='inline'>Loading members…</SettingsEmptyState>
           ) : (rosterError || (isRosterFetching && isRosterFetchedAfterMount)) &&
             roster === undefined ? (
@@ -531,17 +573,24 @@ export function TeamManagement({
 
       {/*
         Arena seam: InviteModal for standalone Members OR Access → Workspace.
-        Access Workspace passes `hideOrganizationMembership`. Teammates tab
-        does not open this modal (org invite deferred).
+        Pass workspaceId so Workspaces + Workspace access fields render (not the
+        org-only emails modal). Workspace admins (org members) can invite too —
+        same gate as Teammates. hideOrganizationMembership for Access Workspace.
       */}
-      {((!embedded && adminOrOwner) ||
-        (embedded && embeddedRoster === 'workspaces' && adminOrOwner)) && (
+      {((!embedded && adminOrOwner) || canAddToWorkspace) && (
         <InviteModal
           open={inviteModalOpen}
           onOpenChange={setInviteModalOpen}
+          workspaceId={routeWorkspaceId}
+          workspaceName={routeWorkspace?.name ?? 'Workspace'}
           organizationId={displayOrganization.id}
           isOrganizationAdmin={adminOrOwner}
-          canInvite={adminOrOwner && !invitationsDisabled}
+          canInvite={
+            canAddToWorkspace ? !addToWorkspaceDisabled : adminOrOwner && !invitationsDisabled
+          }
+          inviteDisabledReason={
+            canAddToWorkspace && !adminOrOwner ? workspaceInviteDisabledReason : null
+          }
           hideOrganizationMembership={embedded && embeddedRoster === 'workspaces'}
         />
       )}

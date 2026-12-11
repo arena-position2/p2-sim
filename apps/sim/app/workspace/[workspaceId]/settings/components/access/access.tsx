@@ -22,13 +22,18 @@ interface AccessProps {
 
 /**
  * Arena seam (re-apply on upstream sync — see docs/upstream/sync-strategy.md
- * "Workspace settings: Access"): `/settings/access` with Teammates / Workspace
- * tabs. Both tabs embed {@link TeamManagement} (`embedded` + `embeddedRoster`).
- * - Teammates (`members`): flat org list — no `Members (N)` heading; org Invite deferred
- * - Workspace (`workspaces`): per-workspace groups (admin/owner = all org workspaces;
- *   member = workspaces they can access) + Add to workspace CTA
+ * "Workspace settings: Access"): `/settings/access` replaces left-nav Teammates
+ * + Members with one Access page and two tabs.
+ *
+ * Mapping (old → new):
+ * - Teammates tab = old Members — org member list only (no section label, no Copy
+ *   email; owner/admin/member role behavior unchanged; org Invite deferred)
+ * - Workspace tab = old Teammates scope, grouped by workspace —
+ *   owner/admin: every org workspace + its users
+ *   member: only workspaces they can access + those users
+ *
  * Left-nav Teammates/Members stay catalog-only (sidebar filters them out). Do not
- * drop this page, nav id `access`, or the embedded wiring when taking upstream settings.
+ * drop this page, nav id `access`, or the embedded wiring on sync.
  */
 export function Access({ organizationId, billingHref, canInviteMembers }: AccessProps) {
   const [{ tab }, setAccessParams] = useQueryStates(accessParsers, accessUrlKeys)
