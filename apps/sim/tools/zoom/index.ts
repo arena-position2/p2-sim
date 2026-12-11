@@ -7,6 +7,7 @@ export { zoomGetAccountRecordingsWithTranscriptTool } from './get_account_record
 export { zoomGetMeetingTool } from './get_meeting'
 export { zoomGetMeetingInvitationTool } from './get_meeting_invitation'
 export { zoomGetMeetingRecordingsTool } from './get_meeting_recordings'
+export { zoomGetSummaryTool } from './get_summary'
 export { zoomListAccountRecordingsTool } from './list_account_recordings'
 export { zoomListMeetingsTool } from './list_meetings'
 export { zoomListPastParticipantsTool } from './list_past_participants'

@@ -2408,7 +2408,9 @@ async function executeToolImplementation(
     let refreshCredential: ((signal: AbortSignal) => Promise<void>) | undefined
     // Set only by the credential resolution below, never from tool params.
     let authorizedServiceAccountCredential: AuthorizedServiceAccountCredential | undefined
-    if (contextParams.credential) {
+    // No oauth provider means the tool does not use a saved account. A leftover
+    // credential must not be refreshed — that check rejects it as the wrong provider.
+    if (contextParams.credential && tool?.oauth) {
       logger.info('Resolving tool access token', { requestId, toolId: normalizedToolId })
       try {
         const workflowId = scope.workflowId
