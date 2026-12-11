@@ -677,6 +677,34 @@ function enrichInvokeIntegrationResultForLlm(
     }
   }
 
+  if (
+    (toolId === 'google_drive_export' || toolId === 'google_drive_download') &&
+    record.success !== false
+  ) {
+    const nested = asRecord(output)
+    const deep = asRecord(nested.output)
+    const workspacePath =
+      (typeof nested.workspacePath === 'string' && nested.workspacePath) ||
+      (typeof deep.workspacePath === 'string' && deep.workspacePath) ||
+      ''
+    if (workspacePath.startsWith('files/')) {
+      return {
+        ...record,
+        followUpHint:
+          `Exported file promoted to ${workspacePath}. Mount that path via function_execute ` +
+          'inputs.files (e.g. extract PDF pages). Do NOT download_to_workspace_file the serve URL ' +
+          'and do NOT mount the copilot/ key.',
+      }
+    }
+    return {
+      ...record,
+      followUpHint:
+        'Export stored under copilot/ (not sandbox-mountable). Prefer a result that includes ' +
+        'workspacePath under files/, or write durable text with google_docs_read → create_file. ' +
+        'Do NOT download_to_workspace_file /api/files/serve/ URLs.',
+    }
+  }
+
   if (toolId === 'google_slides_write' && record.success !== false) {
     const nested = asRecord(output)
     const slideTextAfter =

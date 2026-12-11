@@ -66,8 +66,9 @@ export async function executeDownloadToWorkspaceFile(
   if (parsed.pathname.includes('/api/files/serve/')) {
     return fail(
       'download_to_workspace_file cannot fetch /api/files/serve/ URLs (they require auth and return 401). ' +
-        'For chat uploads use materialize_file. For Google Docs/Drive use list_integration_tools + ' +
-        'google_docs_read / google_drive_* with credentialId, then write durable text under files/.'
+        'For chat uploads use materialize_file. For Google Drive export/download, use the ' +
+        'workspacePath under files/ from the tool result (Arena promotes copilot/ exports automatically) ' +
+        'and mount it in function_execute — or google_docs_read and create_file for text.'
     )
   }
 

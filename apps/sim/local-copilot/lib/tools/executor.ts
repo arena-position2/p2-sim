@@ -1477,13 +1477,28 @@ async function executeLocalCopilotToolInner(
         executionContext
       )
 
+      let output: unknown = integrationResult.output ?? { error: integrationResult.error }
+      if (integrationResult.success) {
+        const { mergePromotedFileIntoOutput, promoteIntegrationFileToWorkspace } = await import(
+          '@/local-copilot/lib/tools/promote-integration-file-to-workspace'
+        )
+        const promoted = await promoteIntegrationFileToWorkspace({
+          toolId,
+          output,
+          ctx,
+        })
+        if (promoted) {
+          output = mergePromotedFileIntoOutput(output, promoted)
+        }
+      }
+
       return finishInvoke(
         attachToolBilling({
           toolName,
           success: integrationResult.success,
           result: {
             toolId,
-            output: integrationResult.output ?? { error: integrationResult.error },
+            output,
           },
           error: integrationResult.error,
         })

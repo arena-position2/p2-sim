@@ -75,4 +75,20 @@ describe('invoke_integration_tool google slides follow-up hints', () => {
     expect(String(parsed.followUpHint)).toMatch(/mode=replace/)
     expect(String(parsed.followUpHint)).toMatch(/empty shells/)
   })
+
+  it('hints mountable workspacePath after drive export promote', () => {
+    const formatted = formatToolResultForLlm('invoke_integration_tool', {
+      success: true,
+      toolId: 'google_drive_export',
+      output: {
+        file: { key: 'copilot/u1/Plan.pdf', name: 'Plan.pdf' },
+        workspacePath: 'files/Drive Exports/Plan.pdf',
+        workspaceFileId: 'wf_1',
+      },
+    })
+    const parsed = JSON.parse(formatted) as Record<string, unknown>
+    expect(String(parsed.followUpHint)).toMatch(/files\/Drive Exports\/Plan\.pdf/)
+    expect(String(parsed.followUpHint)).toMatch(/function_execute/)
+    expect(String(parsed.followUpHint)).toMatch(/Do NOT download_to_workspace_file/)
+  })
 })

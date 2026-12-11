@@ -90,8 +90,8 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
       '(from the loaded skill or workspaceWorkflows). Do this before DIY google_slides_create.\n' +
       '2) Pass workflow_input.input with the source Doc/PDF URL (or a durable files/… path) and ' +
       'any page range (e.g. "pages 3–13 ONLY"). files: [] is OK when the workflow can open the URL.\n' +
-      '3) Do NOT thrash google_drive_export → download_to_workspace_file on /api/files/serve/ ' +
-      'or mount copilot/ paths into function_execute — those fail.\n' +
+      '3) Do NOT thrash download_to_workspace_file on /api/files/serve/ or mount raw copilot/ keys. ' +
+      'If you already exported via google_drive_export, use output.workspacePath under files/.\n' +
       '4) DIY google_slides_create / outline only if run_workflow fails or no matching workflow exists.\n' +
       '5) Return the presentation link from the workflow result. If page range was only instructed ' +
       '(not locally extracted), say so briefly — do not invent page fidelity.'
@@ -102,9 +102,11 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
     '[System] Create-from-large-source job (deck/Slides/doc from a long brief) — DIY route ' +
     '(no matching deck skill/workflow). Do NOT try to hold the full PDF/Doc in chat context.\n' +
     '1) Ingest once: materialize uploads/… into files/…; for a Google Doc/Drive URL use ' +
-    'authenticated google_docs_read / google_drive_* (or export) into files/ — never ' +
-    'download_to_workspace_file on an unauthenticated /api/files/serve/ URL.\n' +
-    '2) Extract once: function_execute → durable files/…/source-text.txt (or plan-text.txt). ' +
+    'authenticated google_docs_read / google_drive_export (PDF) — export results include ' +
+    'workspacePath under files/ (promoted automatically). Never download_to_workspace_file on ' +
+    '/api/files/serve/ or mount copilot/ keys.\n' +
+    '2) Extract once: function_execute with inputs.files path=workspacePath (or files/…/export) → ' +
+    'durable files/…/source-text.txt (or plan-text.txt). ' +
     'After that file exists, do NOT keep reading it with offset/limit — you will hit a hard-stop. ' +
     'Skim at most 1–2 short slices if needed, then outline from what you have.\n' +
     '3) Outline once: create_file files/…/deck-outline.md with bullet sections (one slide ' +
