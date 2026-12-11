@@ -20,6 +20,7 @@ interface ClarifyChatProps {
   onGeneratePrd: () => void
   onContinueToTools: () => void
   onOpenWorkflow: (workflowId: string) => void
+  onPrdUpdated?: (updated: { prdPath: string; fileName: string; content: string }) => void
 }
 
 interface ChatMessageItem {
@@ -32,7 +33,10 @@ interface ChatMessageItem {
 }
 
 function renderFormattedText(text: string) {
-  const clean = text.replaceAll('[READY_FOR_PRD]', '').trim()
+  const clean = text
+    .replaceAll('[READY_FOR_PRD]', '')
+    .replace(/<UPDATED_PRD>[\s\S]*$/i, '')
+    .trim()
   const lines = clean.split('\n')
 
   return lines.map((line, index) => {
@@ -66,6 +70,7 @@ export function ClarifyChat({
   onGeneratePrd,
   onContinueToTools,
   onOpenWorkflow,
+  onPrdUpdated,
 }: ClarifyChatProps) {
   const queryClient = useQueryClient()
   const [input, setInput] = useState('')
@@ -167,6 +172,7 @@ export function ClarifyChat({
               conversationId?: string
               currentStage?: string
               message?: string
+              updatedPrd?: { prdPath: string; fileName: string; content: string }
             }
 
             if (event.type === 'meta') {
@@ -184,6 +190,7 @@ export function ClarifyChat({
               finalReady = Boolean(event.readyForPrd)
               if (event.conversationId) resolvedConversationId = event.conversationId
               if (event.currentStage) resolvedStage = event.currentStage
+              if (event.updatedPrd) onPrdUpdated?.(event.updatedPrd)
             } else if (event.type === 'error') {
               throw new Error(event.message || 'Streaming failed')
             }
@@ -235,7 +242,7 @@ export function ClarifyChat({
         setIsStreaming(false)
       }
     },
-    [agentGoal, agentId, agentName, isStreaming, queryClient, workspaceId]
+    [agentGoal, agentId, agentName, isStreaming, onPrdUpdated, queryClient, workspaceId]
   )
 
   useEffect(() => {
@@ -259,14 +266,34 @@ export function ClarifyChat({
 
   return (
     <div className='flex h-full min-h-0 w-full flex-col'>
-      <div className='shrink-0 border-[var(--border)] border-b px-7 py-2'>
-        <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>
-          <span className='font-semibold'>Clarify &amp; plan</span>{' '}
-          <span className='font-normal'>for {agentName || 'your agent'}</span>
-        </h1>
-        <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-          Answer a few quick questions so we have everything needed to generate your Agent PRD.
-        </p>
+      <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b px-7 py-2'>
+        <div className='min-w-0'>
+          <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>
+            <span className='font-semibold'>Clarify &amp; plan</span>{' '}
+            <span className='font-normal'>for {agentName || 'your agent'}</span>
+          </h1>
+          <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
+            {hasPrd
+              ? 'Ask questions or request tweaks to the PRD, or continue to connect tools.'
+              : 'Answer a few quick questions so we have everything needed to generate your Agent PRD.'}
+          </p>
+        </div>
+        {hasPrd &&
+          (workflowId ? (
+            <Button
+              variant='primary'
+              onClick={() => onOpenWorkflow(workflowId)}
+              className='shrink-0 gap-1.5'
+            >
+              <Sparkles className='size-[14px]' />
+              Open Workflow
+            </Button>
+          ) : (
+            <Button variant='primary' onClick={onContinueToTools} className='shrink-0 gap-1.5'>
+              <Sparkles className='size-[14px]' />
+              Continue to Tools
+            </Button>
+          ))}
       </div>
 
       <div className='min-h-0 flex-1 overflow-y-auto px-7 py-6'>
@@ -346,7 +373,7 @@ export function ClarifyChat({
         <div className='flex w-full flex-col gap-3'>
           {streamError && <p className='text-[var(--text-error)] text-caption'>{streamError}</p>}
 
-          {readyForPrd || hasPrd ? (
+          {readyForPrd && !hasPrd ? (
             <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
               <div className='flex items-center gap-3'>
                 <span className='flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]'>
@@ -354,55 +381,31 @@ export function ClarifyChat({
                 </span>
                 <div className='flex flex-col gap-0.5'>
                   <p className='font-medium text-[var(--text-primary)] text-small'>
-                    {workflowId
-                      ? 'Workflow created'
-                      : hasPrd
-                        ? 'Agent PRD generated'
-                        : 'Ready to generate your Agent PRD'}
+                    Ready to generate your Agent PRD
                   </p>
                   <p className='text-[var(--text-muted)] text-caption'>
-                    {workflowId
-                      ? 'Your agent workflow is ready to inspect and run.'
-                      : hasPrd
-                        ? 'Continue to review and connect required tools for your workflow.'
-                        : 'All required details have been captured from your answers.'}
+                    All required details have been captured from your answers.
                   </p>
                 </div>
               </div>
-              {workflowId ? (
-                <Button
-                  variant='primary'
-                  onClick={() => onOpenWorkflow(workflowId)}
-                  className='shrink-0 gap-1.5'
-                >
-                  <Sparkles className='size-[14px]' />
-                  Open Workflow
-                </Button>
-              ) : hasPrd ? (
-                <Button variant='primary' onClick={onContinueToTools} className='shrink-0 gap-1.5'>
-                  <Sparkles className='size-[14px]' />
-                  Continue to Tools
-                </Button>
-              ) : (
-                <Button
-                  variant='primary'
-                  disabled={isGeneratingPrd}
-                  onClick={onGeneratePrd}
-                  className='shrink-0 gap-1.5'
-                >
-                  {isGeneratingPrd ? (
-                    <>
-                      <Loader className='size-[14px] animate-spin' />
-                      Generating PRD...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className='size-[14px]' />
-                      Generate PRD
-                    </>
-                  )}
-                </Button>
-              )}
+              <Button
+                variant='primary'
+                disabled={isGeneratingPrd}
+                onClick={onGeneratePrd}
+                className='shrink-0 gap-1.5'
+              >
+                {isGeneratingPrd ? (
+                  <>
+                    <Loader className='size-[14px] animate-spin' />
+                    Generating PRD...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className='size-[14px]' />
+                    Generate PRD
+                  </>
+                )}
+              </Button>
             </div>
           ) : (
             <div className='flex items-end gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 transition-colors focus-within:border-[var(--text-muted)]'>
@@ -415,7 +418,11 @@ export function ClarifyChat({
                     handleSend()
                   }
                 }}
-                placeholder='Reply to continue...'
+                placeholder={
+                  hasPrd
+                    ? 'Ask questions about the PRD or request changes...'
+                    : 'Reply to continue...'
+                }
                 rows={2}
                 className='min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[var(--text-primary)] text-small leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
               />

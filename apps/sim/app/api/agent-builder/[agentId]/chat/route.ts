@@ -7,7 +7,9 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
   buildPrdClarificationSystemPrompt,
+  buildPrdRefinementSystemPrompt,
   extractReadyForPrd,
+  extractUpdatedPrd,
 } from '@/lib/agent-builder/prd-clarification-prompt'
 import {
   getAgentBuilderChatContract,
@@ -16,6 +18,12 @@ import {
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
+import {
+  fetchWorkspaceFileBuffer,
+  getWorkspaceFileByName,
+  updateWorkspaceFileContent,
+} from '@/lib/uploads/contexts/workspace/file-manager'
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 import {
   appendMessage,
@@ -174,13 +182,53 @@ export const POST = withRouteHandler(
     })
 
     const historyRows = await getMessages(conversationId)
+
+    let currentPrdContent: string | null = null
+    let prdFileRecord: Awaited<ReturnType<typeof getWorkspaceFileByName>> | null = null
+    if (agent.prdPath) {
+      try {
+        const segments = agent.prdPath.split('/').filter(Boolean)
+        const fileName = segments.pop()
+        if (fileName) {
+          const folderId =
+            segments.length > 0
+              ? await findWorkspaceFileFolderIdByPath(workspaceId, segments)
+              : null
+          prdFileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
+            folderId: folderId ?? null,
+          })
+          if (prdFileRecord) {
+            const buffer = await fetchWorkspaceFileBuffer(prdFileRecord, {
+              maxBytes: 2 * 1024 * 1024,
+            })
+            currentPrdContent = buffer.toString('utf-8')
+          }
+        }
+      } catch (error) {
+        logger.warn('Could not load existing PRD for chat refinement', {
+          agentId,
+          prdPath: agent.prdPath,
+          error: getErrorMessage(error),
+        })
+      }
+    }
+
+    const isRefiningPrd = Boolean(currentPrdContent)
+    const systemPrompt = currentPrdContent
+      ? buildPrdRefinementSystemPrompt({
+          agentName: agent.agentName,
+          goals: agent.goals,
+          currentPrd: currentPrdContent,
+        })
+      : buildPrdClarificationSystemPrompt({
+          agentName: agent.agentName,
+          goals: agent.goals,
+        })
+
     const llmMessages: ChatMessage[] = [
       {
         role: 'system',
-        content: buildPrdClarificationSystemPrompt({
-          agentName: agent.agentName,
-          goals: agent.goals,
-        }),
+        content: systemPrompt,
       },
       ...historyRows
         .filter((row) => row.role === 'user' || row.role === 'assistant')
@@ -228,7 +276,7 @@ export const POST = withRouteHandler(
             model: config.model,
             messages: llmMessages,
             temperature: 0.4,
-            maxTokens: 4096,
+            maxTokens: isRefiningPrd ? 8192 : 4096,
             thinkingLevel: 'high',
           })) {
             if (chunk.type === 'thinking' && chunk.content) {
@@ -240,7 +288,40 @@ export const POST = withRouteHandler(
             }
           }
 
-          const { cleanText, readyForPrd } = extractReadyForPrd(accumulated)
+          let cleanText: string
+          let readyForPrd = isRefiningPrd
+          let updatedPrd: { prdPath: string; fileName: string; content: string } | undefined
+
+          if (isRefiningPrd) {
+            const extracted = extractUpdatedPrd(accumulated)
+            cleanText = extracted.cleanText
+            if (extracted.updatedPrdContent && prdFileRecord && agent.prdPath) {
+              await updateWorkspaceFileContent(
+                workspaceId,
+                prdFileRecord.id,
+                userId,
+                Buffer.from(extracted.updatedPrdContent, 'utf-8'),
+                'text/markdown',
+                {
+                  version: { source: 'api', authorUserId: userId },
+                }
+              )
+              await db
+                .update(agentBuilder)
+                .set({ requiredTools: null })
+                .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+              updatedPrd = {
+                prdPath: agent.prdPath,
+                fileName: prdFileRecord.name,
+                content: extracted.updatedPrdContent,
+              }
+            }
+          } else {
+            const extracted = extractReadyForPrd(accumulated)
+            cleanText = extracted.cleanText
+            readyForPrd = extracted.readyForPrd
+          }
+
           const cleanThinking = accumulatedThinking.trim() || undefined
           await appendMessage({
             conversationId: activeConversationId,
@@ -260,6 +341,7 @@ export const POST = withRouteHandler(
             text: cleanText,
             thinking: cleanThinking,
             readyForPrd,
+            ...(updatedPrd ? { updatedPrd } : {}),
           })
         } catch (error) {
           logger.error('Agent builder chat stream error', { error: getErrorMessage(error) })

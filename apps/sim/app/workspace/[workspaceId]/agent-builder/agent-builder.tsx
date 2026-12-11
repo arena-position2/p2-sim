@@ -580,6 +580,20 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               onGeneratePrd={() => void handleGeneratePrd()}
               onContinueToTools={() => setCurrentStep(3)}
               onOpenWorkflow={handleOpenWorkflow}
+              onPrdUpdated={(updated) => {
+                setGeneratedPrdResult((prev) => ({
+                  prdPath: updated.prdPath,
+                  fileName: updated.fileName,
+                  content: updated.content,
+                  status: prev?.status ?? agentStatus ?? 'PRD_GENERATED',
+                }))
+                void queryClient.invalidateQueries({
+                  queryKey: ['agent-builder', 'prd', workspaceId, activeAgentId],
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
+                })
+              }}
             />
           </main>
           {showPrdPanel && (

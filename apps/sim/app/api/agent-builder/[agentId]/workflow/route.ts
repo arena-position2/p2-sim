@@ -7,10 +7,15 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
-import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import {
+  buildStartExecuteBody,
+  loadStartInputFormat,
+  syncStartInputFormatFromPrd,
+} from '@/lib/agent-builder/start-execute-input'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
+import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
@@ -30,7 +35,81 @@ import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
 const logger = createLogger('AgentBuilderWorkflowAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
+const MAX_AUTO_FIX_ATTEMPTS = 2
 const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'vertex-gemini-3.8-flash'
+
+async function runDraftWorkflowTest(params: {
+  workflowId: string
+  internalOrigin: string
+  cookieHeader: string
+  agentName: string
+  goals: string
+}): Promise<{ ok: true } | { ok: false; errorSummary: string }> {
+  const { workflowId, internalOrigin, cookieHeader, agentName, goals } = params
+  try {
+    const inputFormat = await loadStartInputFormat(workflowId)
+    const payload = buildStartExecuteBody(inputFormat, `Self-test run for ${agentName}: ${goals}`)
+    // boundary-raw-fetch: invoke internal workflow execute endpoint in draft mode for post-build self-test
+    const response = await fetch(`${internalOrigin}/api/workflows/${workflowId}/execute`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cookieHeader ? { cookie: cookieHeader } : {}),
+      },
+      body: JSON.stringify({
+        ...payload,
+        useDraftState: true,
+      }),
+    })
+
+    const rawText = await response.text()
+    let parsed: Record<string, unknown> | null = null
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>
+    } catch {
+      parsed = null
+    }
+
+    const failedLogs = Array.isArray(parsed?.logs)
+      ? (parsed.logs as Array<Record<string, unknown>>)
+          .filter((log) => log && (log.success === false || typeof log.error === 'string'))
+          .map((log) => {
+            const name =
+              typeof log.blockName === 'string'
+                ? log.blockName
+                : typeof log.blockId === 'string'
+                  ? log.blockId
+                  : 'unknown block'
+            const err = typeof log.error === 'string' ? log.error : JSON.stringify(log.output ?? '')
+            return `- Block "${name}": ${err}`
+          })
+      : []
+
+    const topError =
+      typeof parsed?.error === 'string'
+        ? parsed.error
+        : typeof parsed?.message === 'string'
+          ? parsed.message
+          : null
+
+    if (!response.ok || parsed?.success === false || topError || failedLogs.length > 0) {
+      const parts = [
+        `HTTP ${response.status}`,
+        topError ? `Error: ${topError}` : null,
+        failedLogs.length > 0 ? `Failed blocks:\n${failedLogs.join('\n')}` : null,
+        !topError && failedLogs.length === 0 ? `Response: ${rawText.slice(0, 1500)}` : null,
+      ].filter(Boolean)
+      return { ok: false, errorSummary: parts.join('\n').slice(0, 4000) }
+    }
+
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      errorSummary: getErrorMessage(error, 'Failed to execute draft workflow'),
+    }
+  }
+}
 
 function formatSSE(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`
@@ -474,6 +553,104 @@ export const POST = withRouteHandler(
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
+
+            // Post-generation self-test & auto-fix loop: execute the saved draft workflow
+            // after OAuth credentials and Start inputs are wired, and if it fails, feed the
+            // exact error back into Local Copilot to fix in place (up to MAX_AUTO_FIX_ATTEMPTS).
+            const internalOrigin = getInternalApiBaseUrl()
+            const cookieHeader = request.headers.get('cookie') ?? ''
+            for (let attempt = 1; attempt <= MAX_AUTO_FIX_ATTEMPTS; attempt++) {
+              send({
+                type: 'step',
+                label:
+                  attempt === 1
+                    ? 'Running workflow end-to-end to verify...'
+                    : `Re-running workflow after auto-fix (attempt ${attempt}/${MAX_AUTO_FIX_ATTEMPTS})...`,
+              })
+              const testResult = await runDraftWorkflowTest({
+                workflowId,
+                internalOrigin,
+                cookieHeader,
+                agentName: agent.agentName,
+                goals: agent.goals,
+              })
+              if (testResult.ok) {
+                send({ type: 'step', label: 'Workflow test run succeeded' })
+                break
+              }
+
+              logger.warn('Workflow self-test failed; triggering auto-fix', {
+                agentId,
+                workflowId,
+                attempt,
+                errorSummary: testResult.errorSummary,
+              })
+              send({
+                type: 'step',
+                label: `Detected error during test run — auto-fixing workflow (attempt ${attempt}/${MAX_AUTO_FIX_ATTEMPTS})...`,
+              })
+
+              const autoFixPrompt = [
+                `The Arena workflow "${agent.agentName}" (workflowId: ${workflowId}) failed during end-to-end test execution. Fix it in place now.`,
+                `\n--- Test Execution Error ---\n${testResult.errorSummary}`,
+                connectedCredentialsSummary
+                  ? `\n--- Connected User Credentials ---\n${connectedCredentialsSummary}`
+                  : '',
+                '\nInstructions:',
+                '- Call get_workflow_context to inspect the failing block(s), their subBlocks, and variable references.',
+                '- Fix the root cause directly with edit_workflow on this workflowId. Do NOT create a new workflow.',
+                '- Call validate_workflow to verify there are no validation or reference errors.',
+              ]
+                .filter(Boolean)
+                .join('\n')
+
+              const fixPatchIds: string[] = []
+              for await (const event of runLocalCopilotAgent({
+                userId,
+                workspaceId,
+                workflowId,
+                message: autoFixPrompt,
+                userPermission,
+                catalogId,
+                disabledTools: ['create_workflow', 'delete_workflow'],
+              })) {
+                if (event.type === 'thinking_delta' && event.content) {
+                  thinking += event.content
+                  send({ type: 'thinking', content: event.content })
+                } else if (event.type === 'tool_call_start') {
+                  const label = formatToolStep(event.toolName)
+                  if (label !== lastStepLabel) {
+                    lastStepLabel = label
+                    send({ type: 'step', label })
+                  }
+                } else if (event.type === 'text_delta' && event.content) {
+                  summary += event.content
+                  send({ type: 'text', content: event.content })
+                } else if (event.type === 'patch_proposed' && event.patchId) {
+                  fixPatchIds.push(event.patchId)
+                }
+              }
+
+              for (const patchId of fixPatchIds) {
+                await applyProposedPatch({
+                  patchId,
+                  userId,
+                  workspaceId,
+                  workflowId,
+                })
+              }
+              for (const targetWorkflowId of relatedWorkflowIds) {
+                await fillEmptyOAuthCredentials({
+                  workflowId: targetWorkflowId,
+                  workspaceId,
+                  userId,
+                })
+              }
+              if (prdContent) {
+                await syncStartInputFormatFromPrd(workflowId, prdContent)
+              }
+            }
+
             await db
               .update(agentBuilder)
               .set({

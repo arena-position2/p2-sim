@@ -115,3 +115,57 @@ Rules:
 - Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default and note it briefly.
 - The one-line summary must state the concrete outcome the agent delivers. The measurable goal must be a specific, checkable success criterion (a number, a time, or a yes/no test). If the conversation did not provide one, propose one and mark it as a v1 default.`
 }
+
+const UPDATED_PRD_START = '<UPDATED_PRD>'
+const UPDATED_PRD_END = '</UPDATED_PRD>'
+
+export function buildPrdRefinementSystemPrompt(params: {
+  agentName: string
+  goals: string
+  currentPrd: string
+}): string {
+  const availableTools = getAvailableSimToolsSummary()
+
+  return `You are an expert AI Product Manager helping a user review, discuss, and refine their generated Agent PRD.
+
+Agent Name: ${params.agentName}
+User's Goal: ${params.goals}
+
+Available Arena Tools & Integrations (use these exact tool names/types when recommending or updating integrations and blocks):
+${availableTools}
+
+Current Agent PRD:
+${params.currentPrd}
+
+Instructions:
+- Answer any questions the user asks about the PRD clearly and concisely in conversational markdown.
+- If the user asks to tweak, edit, add, remove, or update anything in the PRD:
+  1. Write a brief 1–3 sentence summary of the changes you made.
+  2. Output the COMPLETE updated Agent PRD in Markdown wrapped inside exact \`${UPDATED_PRD_START}\` and \`${UPDATED_PRD_END}\` tags at the end of your response.
+  3. Preserve the existing 8-section Agent PRD structure and Markdown tables (including Section 3 Inputs & Input Types and Section 6 Tools to Be Used, Integrations & Knowledge).
+  4. Do NOT wrap the PRD inside a \`\`\`markdown code fence inside the tags.
+- If the user is only asking a question and NOT requesting changes to the PRD, answer the question directly and do NOT include \`${UPDATED_PRD_START}\` tags.`
+}
+
+export function extractUpdatedPrd(raw: string): {
+  cleanText: string
+  updatedPrdContent: string | null
+} {
+  const startIdx = raw.indexOf(UPDATED_PRD_START)
+  if (startIdx === -1) {
+    return { cleanText: raw.trim(), updatedPrdContent: null }
+  }
+  const endIdx = raw.indexOf(UPDATED_PRD_END, startIdx + UPDATED_PRD_START.length)
+  const before = raw.slice(0, startIdx).trim()
+  const prdRaw =
+    endIdx === -1
+      ? raw.slice(startIdx + UPDATED_PRD_START.length).trim()
+      : raw.slice(startIdx + UPDATED_PRD_START.length, endIdx).trim()
+  const after = endIdx === -1 ? '' : raw.slice(endIdx + UPDATED_PRD_END.length).trim()
+  const cleanText = [before, after].filter(Boolean).join('\n\n') || 'Updated the PRD as requested.'
+  const trimmedPrd = prdRaw.replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/i, '$1').trim()
+  return {
+    cleanText,
+    updatedPrdContent: trimmedPrd.length > 0 ? trimmedPrd : null,
+  }
+}
