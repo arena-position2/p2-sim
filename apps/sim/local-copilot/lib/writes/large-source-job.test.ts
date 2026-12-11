@@ -115,6 +115,8 @@ describe('playbook system messages', () => {
     expect(buildCreateFromLargeSourceContinuationMessage()).toMatch(/unavailable this round/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/structureOnly/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/working set/i)
+    expect(buildEditRangeJobSystemMessage()).toMatch(/mode=replace/)
+    expect(buildEditRangeJobSystemMessage()).toMatch(/slideTextAfter/)
   })
 })
 

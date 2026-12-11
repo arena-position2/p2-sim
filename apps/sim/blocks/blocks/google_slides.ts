@@ -518,6 +518,17 @@ Return ONLY the slide content - no explanations, no markdown formatting markers,
         placeholder: 'Describe what you want on this slide...',
       },
     },
+    {
+      id: 'mode',
+      title: 'Write Mode',
+      type: 'dropdown',
+      options: [
+        { label: 'Append (add text box, keep existing)', id: 'append' },
+        { label: 'Replace (clear existing text, then write)', id: 'replace' },
+      ],
+      value: () => 'append',
+      condition: { field: 'operation', value: 'write' },
+    },
 
     {
       id: 'title',

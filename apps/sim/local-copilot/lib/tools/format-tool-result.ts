@@ -677,6 +677,46 @@ function enrichInvokeIntegrationResultForLlm(
     }
   }
 
+  if (toolId === 'google_slides_write' && record.success !== false) {
+    const nested = asRecord(output)
+    const slideTextAfter =
+      typeof nested.slideTextAfter === 'string'
+        ? nested.slideTextAfter
+        : typeof asRecord(nested.output).slideTextAfter === 'string'
+          ? (asRecord(nested.output).slideTextAfter as string)
+          : ''
+    const mode =
+      typeof nested.mode === 'string'
+        ? nested.mode
+        : typeof asRecord(nested.output).mode === 'string'
+          ? (asRecord(nested.output).mode as string)
+          : 'append'
+    return {
+      ...record,
+      needsFollowUpSlidesVerify: true,
+      followUpHint:
+        `google_slides_write used mode=${mode}. Read output.slideTextAfter` +
+        (slideTextAfter
+          ? ` (now: ${JSON.stringify(slideTextAfter.slice(0, 240))}${slideTextAfter.length > 240 ? '…' : ''})`
+          : '') +
+        ' — only tell the user Done if it matches the requested content. ' +
+        'For "keep only / replace / set content", you must pass mode=replace; append leaves old bullets. ' +
+        'Optional: google_slides_read with startSlide/endSlide (1-based) to double-check.',
+    }
+  }
+
+  if (
+    (toolId === 'google_slides_create' || toolId === 'google_slides_add_slide') &&
+    record.success !== false
+  ) {
+    return {
+      ...record,
+      followUpHint:
+        'Slide shell created. Write non-empty title/bullets with google_slides_write ' +
+        '(mode=replace when overwriting a slide). Check slideTextAfter / read the slide before Done.',
+    }
+  }
+
   return record
 }
 

@@ -92,9 +92,11 @@ export function buildEditRangeJobSystemMessage(): string {
     'indices only). For Docs page ranges, materialize/export to PDF or use heading map — ' +
     'plain Docs text has no reliable page numbers.\n' +
     '2) Working set: resolve the user range to slide object ids; load ONLY those via ' +
-    'google_slides_get_page (or filtered reads). Optionally write files/…/edit-plan.md.\n' +
-    '3) Write-back: rewrite/replace only those slides (batch write / replace).\n' +
-    '4) Verify: re-read the same range only; return the link and what changed.'
+    'google_slides_get_page or google_slides_read startSlide/endSlide. Optionally write ' +
+    'files/…/edit-plan.md.\n' +
+    '3) Write-back: google_slides_write with mode=replace and 0-based slideIndex for each ' +
+    'target slide (append leaves old bullets).\n' +
+    '4) Verify: check slideTextAfter (or re-read the same range) before saying Done.'
   )
 }
 

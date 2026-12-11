@@ -37,6 +37,13 @@ export interface GoogleSlidesWriteResponse extends ToolResponse {
   output: {
     updatedContent: boolean
     metadata: GoogleSlidesMetadata
+    /** append (default) or replace */
+    mode?: 'append' | 'replace'
+    slideIndex?: number
+    clearedShapeCount?: number
+    /** Plain text on the slide after write — confirm before claiming Done */
+    slideTextAfter?: string
+    verifyHint?: string
   }
 }
 
@@ -53,6 +60,11 @@ export interface GoogleSlidesToolParams {
   title?: string
   content?: string
   slideIndex?: number
+  /**
+   * `append` (default): add a new text box, leave existing text.
+   * `replace`: clear existing shape text on the slide, then write content.
+   */
+  mode?: 'append' | 'replace'
   folderId?: string
   folderSelector?: string
   /**
