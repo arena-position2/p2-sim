@@ -1,5 +1,5 @@
 import { db } from '@sim/db'
-import { account, agentBuilder } from '@sim/db/schema'
+import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
@@ -13,6 +13,11 @@ import { getAgentBuilderToolsContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import {
+  type AccessibleOAuthCredential,
+  getAccessibleOAuthCredentials,
+} from '@/lib/credentials/environment'
+import { pickPreferredOAuthCredential } from '@/lib/credentials/pick-oauth-credential'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
 import {
   fetchWorkspaceFileBuffer,
@@ -93,10 +98,7 @@ function inspectBlockForTool(params: {
 
   if (oauthSubBlock || config.authMode === 'oauth') {
     const providerId = oauthSubBlock?.serviceId ?? blockType
-    const credentialVal = subBlockValues.credential ?? subBlockValues.oauthCredential
-    const connected =
-      connectedProviders.has(providerId) ||
-      (typeof credentialVal === 'string' && credentialVal.trim().length > 0)
+    const connected = connectedProviders.has(providerId)
 
     return {
       id,
@@ -307,11 +309,19 @@ export const GET = withRouteHandler(
 
     const workflowId = agent.workflowId ?? null
 
-    const userAccounts = await db
-      .select({ providerId: account.providerId })
-      .from(account)
-      .where(eq(account.userId, userId))
-    const connectedProviders = new Set(userAccounts.map((a) => a.providerId))
+    const accessibleCredentials: AccessibleOAuthCredential[] = await getAccessibleOAuthCredentials(
+      workspaceId,
+      userId
+    )
+    const userOwnedCredentials = accessibleCredentials.filter((cred) => cred.ownerUserId === userId)
+    const connectedProviders = new Set(userOwnedCredentials.map((cred) => cred.providerId))
+    for (const block of getAllBlocks()) {
+      const oauthSubBlock = block.subBlocks.find((sb) => sb.type === 'oauth-input')
+      const serviceId = oauthSubBlock?.serviceId
+      if (serviceId && pickPreferredOAuthCredential(userOwnedCredentials, serviceId, userId)) {
+        connectedProviders.add(serviceId)
+      }
+    }
 
     const seen = new Set<string>()
     const tools: ExtractedTool[] = []
