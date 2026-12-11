@@ -721,13 +721,18 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 deployError={deployAndTest.error?.message ?? null}
                 deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
                 onRetryCreateWorkflow={() => void handleCreateWorkflow()}
-                onFixWorkflow={() => {
+                onFixWorkflow={(fixInstructions) => {
                   const activeDeploy = deployAndTest.data ?? deployResultQuery.data?.result ?? null
-                  const rawErrorContext =
+                  const deployFailure =
                     deployAndTest.error?.message ??
                     (activeDeploy && activeDeploy.executeStatus >= 400
                       ? `HTTP ${activeDeploy.executeStatus}: ${activeDeploy.responseBody}`
                       : undefined)
+                  const parts = [
+                    fixInstructions ? `User Fix Instructions:\n${fixInstructions}` : '',
+                    deployFailure ? `Last Deploy/Execution Error:\n${deployFailure}` : '',
+                  ].filter(Boolean)
+                  const rawErrorContext = parts.length > 0 ? parts.join('\n\n') : undefined
                   const errorContext = rawErrorContext ? rawErrorContext.slice(0, 8000) : undefined
                   void handleCreateWorkflow({ fix: true, errorContext })
                 }}

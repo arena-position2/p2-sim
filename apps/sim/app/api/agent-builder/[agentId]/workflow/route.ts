@@ -248,7 +248,7 @@ export const POST = withRouteHandler(
           `Inspect and fix the existing Sim workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place. Do NOT create a new workflow.`,
           `Goal: ${agent.goals}`,
           effectiveErrorContext
-            ? `\n--- Error / Failure Details ---\n${effectiveErrorContext}`
+            ? `\n--- Fix Instructions & Error Details (HIGHEST PRIORITY) ---\n${effectiveErrorContext}`
             : '',
           currentWorkflowSummary
             ? `\n--- Current Workflow Snapshot ---\n${currentWorkflowSummary}`

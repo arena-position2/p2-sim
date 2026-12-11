@@ -119,7 +119,7 @@ interface AgentStepProps {
   deployError: string | null
   deployResult: DeployAndTestResult | null
   onRetryCreateWorkflow: () => void
-  onFixWorkflow: () => void
+  onFixWorkflow: (fixInstructions?: string) => void
   onDeployAndTest: () => void
   onContinueToTest: () => void
 }
@@ -144,8 +144,17 @@ export function AgentStep({
   const workflowStateQuery = useWorkflowState(workflowId ?? undefined)
   const [fitViewKey, setFitViewKey] = useState(0)
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(true)
+  const [isFixPanelOpen, setIsFixPanelOpen] = useState(false)
+  const [fixInstructions, setFixInstructions] = useState('')
   const deployProgressRef = useRef<HTMLDivElement>(null)
   const cleanedSummary = workflowSummary ? cleanWorkflowSummary(workflowSummary) : ''
+
+  const handleSubmitFix = () => {
+    const trimmed = fixInstructions.trim()
+    setIsFixPanelOpen(false)
+    setFixInstructions('')
+    onFixWorkflow(trimmed || undefined)
+  }
 
   useEffect(() => {
     if (!isDeploying) return
@@ -273,7 +282,7 @@ export function AgentStep({
                 <Button
                   variant='outline'
                   disabled={isDeploying}
-                  onClick={onFixWorkflow}
+                  onClick={() => setIsFixPanelOpen((prev) => !prev)}
                   className='shrink-0 gap-1.5'
                 >
                   Fix Workflow
@@ -300,6 +309,48 @@ export function AgentStep({
                 )}
               </div>
             </div>
+
+            {isFixPanelOpen && (
+              <div className='flex flex-col gap-3 border-[var(--border)] border-t bg-[var(--bg)] px-5 py-4'>
+                <div className='flex flex-col gap-1'>
+                  <label
+                    htmlFor='agent-builder-fix-instructions'
+                    className='font-medium text-[var(--text-primary)] text-caption'
+                  >
+                    What should be fixed in this workflow?
+                  </label>
+                  <textarea
+                    id='agent-builder-fix-instructions'
+                    rows={3}
+                    value={fixInstructions}
+                    onChange={(event) => setFixInstructions(event.target.value)}
+                    onKeyDown={(event) => {
+                      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                        event.preventDefault()
+                        handleSubmitFix()
+                      }
+                    }}
+                    placeholder='Describe the issue or changes you want (e.g. "Use Gmail instead of Slack", "Fix the Google Sheets range", or leave blank to auto-inspect and fix)...'
+                    className='w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--surface-5)] px-3 py-2 text-[var(--text-primary)] text-caption placeholder:text-[var(--text-muted)] focus:border-[var(--brand-blue)] focus:outline-none'
+                  />
+                </div>
+                <div className='flex items-center justify-end gap-2'>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    onClick={() => {
+                      setIsFixPanelOpen(false)
+                      setFixInstructions('')
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button variant='primary' size='sm' onClick={handleSubmitFix}>
+                    Apply Fix
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {cleanedSummary && (
               <div className='border-[var(--border)] border-t bg-[var(--bg)]'>
