@@ -132,7 +132,7 @@ async function generateTwoSampleTestCases(params: {
         {
           role: 'system',
           content: [
-            'You are a QA engineer designing API test cases for a Sim workflow agent.',
+            'You are a QA engineer designing API test cases for an Arena workflow agent.',
             'Given the Start block fields, the Agent PRD, and the workflow cURL, generate EXACTLY 2 distinct, realistic sample test cases.',
             'Each case "input" is the full JSON request body. It must be an object whose "input" property is an object keyed by the Start field names, with values matching each field type.',
             'When the only Start field is the reserved string named input, "input" is a string instead of an object.',

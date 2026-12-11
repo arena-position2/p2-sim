@@ -13,7 +13,7 @@ export function buildPrdClarificationSystemPrompt(params: {
 Agent Name: ${params.agentName}
 User's Goal: ${params.goals}
 
-Available Sim Tools & Integrations (use these exact tool names/types when recommending or asking about integrations and APIs):
+Available Arena Tools & Integrations (use these exact tool names/types when recommending or asking about integrations and APIs):
 ${availableTools}
 
 Your job is to ask concise, targeted clarifying questions so that the answers can fill out every key section of our Agent PRD Template:
@@ -56,7 +56,7 @@ export function buildPrdGenerationSystemPrompt(params: {
 Agent Name: ${params.agentName}
 User's Goal: ${params.goals}
 
-Available Sim Tools & Integrations (reference exact Sim tool names/types and the APIs/credentials they require):
+Available Arena Tools & Integrations (reference exact Arena tool names/types and the APIs/credentials they require):
 ${availableTools}
 
 Follow this exact Agent PRD Template structure with Markdown headings:
@@ -74,9 +74,9 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 
 ## 3. Inputs & Outputs
 - **Inputs & Input Types** — MUST be formatted as a Markdown table with these exact columns:
-  | Field Name | Sim Type | Kind / Format | Required | Source | Example Value |
+  | Field Name | Arena Type | Kind / Format | Required | Source | Example Value |
   | --- | --- | --- | --- | --- | --- |
-  Include one row per input field using Sim types (\`string | number | boolean | object | array | files\`), kind/format (e.g. URL/CSV/PDF/text/JSON), required vs optional, source, and a concrete example value.
+  Include one row per input field using Arena types (\`string | number | boolean | object | array | files\`), kind/format (e.g. URL/CSV/PDF/text/JSON), required vs optional, source, and a concrete example value.
 - **Outputs** (format, structure, destination/delivery)
 
 ## 4. Trigger & Cadence
@@ -87,10 +87,10 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Failure handling, retries, and fallbacks
 
 ## 6. Tools to Be Used, Integrations & Knowledge
-- **Tools & Integrations Required** — MUST be formatted as a Markdown table listing every Sim tool/block to use from the Available Sim Tools & Integrations catalog above:
-  | Tool / Block Name | Sim Tool ID / Type | Operation(s) | Purpose | Credentials / Auth Needed |
+- **Tools & Integrations Required** — MUST be formatted as a Markdown table listing every Arena tool/block to use from the Available Arena Tools & Integrations catalog above:
+  | Tool / Block Name | Arena Tool ID / Type | Operation(s) | Purpose | Credentials / Auth Needed |
   | --- | --- | --- | --- | --- |
-  Include one row per required tool/integration (e.g. \`exa\`, \`google_sheets_v2\`, \`gmail_v2\`, \`slack\`, \`agent\`, etc.) with the exact Sim tool/block type, specific operations needed, what it does in the workflow, and what OAuth/API key credential is required.
+  Include one row per required tool/integration (e.g. \`exa\`, \`google_sheets_v2\`, \`gmail_v2\`, \`slack\`, \`agent\`, etc.) with the exact Arena tool/block type, specific operations needed, what it does in the workflow, and what OAuth/API key credential is required.
 - **Knowledge & Data Sources** (knowledge bases, tables, or documents used for grounding)
 
 ## 7. Autonomy, Guardrails & Privacy

@@ -151,8 +151,8 @@ async function extractToolsFromPrdWithLlm(
       messages: [
         {
           role: 'system',
-          content: `You identify the exact Sim tool block types required to implement an Agent PRD.
-Available Sim Tools:
+          content: `You identify the exact Arena tool block types required to implement an Agent PRD.
+Available Arena Tools:
 ${availableTools}
 
 Rules:
