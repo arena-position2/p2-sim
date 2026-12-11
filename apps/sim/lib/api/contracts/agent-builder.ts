@@ -305,11 +305,16 @@ const deployAndTestAgentBuilderResponseSchema = z.object({
   currentStage: z.string(),
 })
 
+const getAgentBuilderToolsQuerySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  refresh: z.enum(['true', 'false']).optional(),
+})
+
 export const getAgentBuilderToolsContract = defineRouteContract({
   method: 'GET',
   path: '/api/agent-builder/[agentId]/tools',
   params: agentBuilderIdParamsSchema,
-  query: listAgentBuildersQuerySchema,
+  query: getAgentBuilderToolsQuerySchema,
   response: { mode: 'json', schema: getAgentBuilderToolsResponseSchema },
 })
 

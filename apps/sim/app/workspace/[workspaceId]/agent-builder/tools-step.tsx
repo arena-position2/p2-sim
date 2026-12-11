@@ -1,7 +1,11 @@
 'use client'
 
+import { useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { Check, RefreshCw, Sparkles } from '@sim/emcn/icons'
+import { useQueryClient } from '@tanstack/react-query'
+import { requestJson } from '@/lib/api/client/request'
+import { getAgentBuilderToolsContract } from '@/lib/api/contracts/agent-builder'
 import { INTEGRATIONS } from '@/lib/integrations'
 import {
   CONNECT_MODE,
@@ -30,7 +34,23 @@ export function ToolsStep({
   onViewWorkflow,
   onOpenWorkflow,
 }: ToolsStepProps) {
+  const queryClient = useQueryClient()
   const toolsQuery = useAgentBuilderTools(workspaceId, agentId, Boolean(agentId))
+  const [isRefreshing, setIsRefreshing] = useState(false)
+
+  const handleRefresh = async () => {
+    if (!agentId || isRefreshing) return
+    setIsRefreshing(true)
+    try {
+      const fresh = await requestJson(getAgentBuilderToolsContract, {
+        params: { agentId },
+        query: { workspaceId, refresh: 'true' },
+      })
+      queryClient.setQueryData(['agent-builder', 'tools', workspaceId, agentId], fresh)
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
 
   const tools = toolsQuery.data?.tools ?? []
   const allConnected = toolsQuery.data?.allConnected ?? true
@@ -84,11 +104,16 @@ export function ToolsStep({
           <Button
             variant='outline'
             size='sm'
-            onClick={() => void toolsQuery.refetch()}
-            disabled={toolsQuery.isFetching}
+            onClick={() => void handleRefresh()}
+            disabled={toolsQuery.isFetching || isRefreshing}
             className='gap-1.5'
           >
-            <RefreshCw className={cn('size-[14px]', toolsQuery.isFetching && 'animate-spin')} />
+            <RefreshCw
+              className={cn(
+                'size-[14px]',
+                (toolsQuery.isFetching || isRefreshing) && 'animate-spin'
+              )}
+            />
             Refresh
           </Button>
         </div>

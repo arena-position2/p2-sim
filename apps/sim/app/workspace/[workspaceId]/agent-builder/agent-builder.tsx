@@ -763,7 +763,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
                 onGenerateTestCases={handleGenerateTestCases}
                 onGenerateUi={() => {
-                  setShouldGenerateUi(true)
+                  if (!existingAgent.data?.agent.uiResult) {
+                    setShouldGenerateUi(true)
+                  }
                   setCurrentStep(6)
                 }}
               />

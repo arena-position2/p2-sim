@@ -290,7 +290,8 @@ export const GET = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId } = parsed.data.query
+    const { workspaceId, refresh } = parsed.data.query
+    const forceRefresh = refresh === 'true'
     const userId = session.user.id
 
     const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
@@ -334,7 +335,8 @@ export const GET = withRouteHandler(
 
     const seen = new Set<string>()
     const tools: ExtractedTool[] = []
-    const storedToolTypes = Array.isArray(agent.requiredTools) ? agent.requiredTools : null
+    const storedToolTypes =
+      !forceRefresh && Array.isArray(agent.requiredTools) ? agent.requiredTools : null
 
     if (storedToolTypes !== null) {
       for (const blockType of storedToolTypes) {
