@@ -46,13 +46,16 @@ export function getEmailSubject(type: EmailSubjectType): string {
     case 'existing-account':
       return `Sign-up attempt with your Sim email`
     case 'invitation':
-      return `You've been invited to join a team on Sim`
+      // Arena branding (re-apply on subjects sync). Upstream: "… on Sim"
+      return `You've been invited to join a team on Arena`
     case 'enterprise-owner-invitation':
       return `Activate your Enterprise organization on Sim`
     case 'batch-invitation':
-      return `You've been invited to join a team and workspaces on Sim`
+      // Arena branding — upstream: "… on Sim"
+      return `You've been invited to join a team and workspaces on Arena`
     case 'workspace-added':
-      return `You've been added to a workspace on Sim`
+      // Arena branding — upstream: "… on Sim"
+      return `You've been added to a workspace on Arena`
     case 'permission-access-request-created':
       return `An access request needs review on Sim`
     case 'permission-access-request-decided':

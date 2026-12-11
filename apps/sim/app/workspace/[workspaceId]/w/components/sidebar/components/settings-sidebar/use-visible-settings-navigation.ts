@@ -103,6 +103,21 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
         return false
       }
 
+      if (item.id === 'teammates' || item.id === 'organization') {
+        /*
+         * Arena seam (Access — re-apply on sync; match settings-sidebar.tsx):
+         * Teammates + Members stay in the catalog for route resolution, but Access
+         * (`access`) replaces them in the sidebar. See sync-strategy.md
+         * "Workspace settings: Access".
+         *
+         * Upstream:
+         * - teammates: visible from catalog (no early return)
+         * - organization: gated later by ORGANIZATION_PLANE_UNIFIED_SECTIONS
+         *   (org-admin only). Restore by deleting this branch if Access is removed.
+         */
+        return false
+      }
+
       if (item.requiresSelfHosted && (isHosted || hosted)) {
         return false
       }

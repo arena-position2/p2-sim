@@ -131,6 +131,7 @@ export type UnifiedSettingsSection =
   | 'arena-billing'
   | 'arena-usage'
   | 'usage'
+  | 'access'
   | 'teammates'
   | 'organization'
   | 'oauth-apps'
@@ -569,6 +570,25 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
   arenaAgentsBilling,
   arenaAgentsUsage,
   {
+    // Arena seam (re-apply on upstream sync — see sync-strategy.md
+    // "Workspace settings: Access"): `/settings/access` Teammates + Workspace
+    // tabs. Do not fold into Teammates/Members or drop id `access`. Teammates +
+    // Members rows below stay for route resolution; left nav filters them out
+    // (settings-sidebar + use-visible-settings-navigation).
+    label: 'Access',
+    icon: Users,
+    unified: {
+      id: 'access',
+      description: 'Manage your teammates and what they can access in each workspace.',
+      // Lives under the General heading (account), not Configuration (workspace).
+      group: 'account',
+      order: 0,
+    },
+  },
+  // Arena seam: left-nav hidden — Access replaces Teammates. Keep this catalog
+  // entry so `/settings/teammates` still resolves (sidebar filters `teammates`).
+  // Do not delete on sync; do not put it back in the visible sidebar.
+  {
     label: 'Teammates',
     icon: Users,
     unified: {
@@ -576,12 +596,15 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
       description: 'Manage your teammates in this workspace.',
       // Lives under the General heading (account), not Configuration (workspace).
       group: 'account',
-      order: 0,
+      order: 1,
     },
     planes: {
       workspace: { id: 'teammates', group: 'workspace', order: 0 },
     },
   },
+  // Arena seam: left-nav hidden — Access replaces Members. Keep this catalog
+  // entry so `/settings/organization` still resolves (sidebar filters
+  // `organization`). Do not delete on sync; do not put it back in the sidebar.
   {
     label: 'Members',
     icon: Users,

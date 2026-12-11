@@ -152,9 +152,18 @@ export function SettingsSidebar({
         return Boolean(hostContext.hostOrganizationId)
       }
       if (item.id === 'organization') {
-        return Boolean(
-          hostContext.hostOrganizationId && hostContext.viewer.isHostOrganizationMember
-        )
+        /*
+         * Arena seam (Access — re-apply on settings-sidebar sync; match
+         * use-visible-settings-navigation): Members left-nav hidden — Access
+         * replaces it. Catalog entry stays so `/settings/organization` resolves.
+         * See docs/upstream/sync-strategy.md "Workspace settings: Access".
+         *
+         * Upstream visibility (restore only if Access is removed):
+         *   return Boolean(
+         *     hostContext.hostOrganizationId && hostContext.viewer.isHostOrganizationMember
+         *   )
+         */
+        return false
       }
       if (item.requiresSelfHosted && hosted) {
         return false
@@ -173,6 +182,20 @@ export function SettingsSidebar({
       // or the billed owner of a personal workspace. Re-apply both gates on sync;
       // use-visible-settings-navigation.ts must match. See sync-strategy.md.
       if (item.id === 'billing') {
+        return false
+      }
+
+      if (item.id === 'teammates') {
+        /*
+         * Arena seam (Access — see sync-strategy.md "Workspace settings: Access"):
+         * hide Teammates from the left nav. Catalog stays for `/settings/teammates`.
+         * Match use-visible-settings-navigation.ts. Members/`organization` is
+         * forced off in the branch above.
+         *
+         * Upstream: no special gate here — Teammates stayed visible from the
+         * catalog (permission / invite gates below). Restore by deleting this
+         * branch if Access is removed.
+         */
         return false
       }
 
