@@ -243,8 +243,7 @@ export const FigmaBlock: BlockConfig = {
       title: 'Folder / Project ID',
       type: 'short-input',
       placeholder: 'e.g., 987654321',
-      description:
-        'Folder ID (Figma used to call these projects). Same ID from Get Team Folders.',
+      description: 'Folder ID (Figma used to call these projects). Same ID from Get Team Folders.',
       condition: { field: 'operation', value: 'figma_get_project_files' },
       required: true,
     },

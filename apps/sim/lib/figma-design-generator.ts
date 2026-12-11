@@ -1623,7 +1623,12 @@ async function runHtmlToDesignWorkflow(
       // Clear the input using multiple methods to ensure it's cleared
       try {
         // Method 1: Select all and delete using keyboard shortcuts
-        await driver.actions().keyDown(PRIMARY_MODIFIER).sendKeys('a').keyUp(PRIMARY_MODIFIER).perform()
+        await driver
+          .actions()
+          .keyDown(PRIMARY_MODIFIER)
+          .sendKeys('a')
+          .keyUp(PRIMARY_MODIFIER)
+          .perform()
         await driver.sleep(100)
         await driver.actions().sendKeys(Key.DELETE).perform()
       } catch {
@@ -1675,7 +1680,12 @@ async function runHtmlToDesignWorkflow(
             // Clear the input using multiple methods
             try {
               // Method 1: Select all and delete using keyboard shortcuts
-              await driver.actions().keyDown(PRIMARY_MODIFIER).sendKeys('a').keyUp(PRIMARY_MODIFIER).perform()
+              await driver
+                .actions()
+                .keyDown(PRIMARY_MODIFIER)
+                .sendKeys('a')
+                .keyUp(PRIMARY_MODIFIER)
+                .perform()
               await driver.sleep(100)
               await driver.actions().sendKeys(Key.DELETE).perform()
             } catch {

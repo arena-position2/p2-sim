@@ -1,10 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, toast } from '@sim/emcn'
+import { Chip, ChipInput, Plus, toast } from '@sim/emcn'
+import { Search } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { isOrgAdminRole } from '@sim/platform-authz/predicates'
 import { getErrorMessage } from '@sim/utils/errors'
+import { useParams } from 'next/navigation'
+import { canMutateWorkspaceSettingsSection } from '@/components/settings/navigation'
 import { useSettingsUnsavedGuard } from '@/components/settings/use-settings-unsaved-guard'
 import { useSession } from '@/lib/auth/client'
 import { getSubscriptionAccessState } from '@/lib/billing/client/utils'
@@ -13,6 +16,7 @@ import { getBaseUrl } from '@/lib/core/utils/urls'
 import { APP_ENTRY_PATH } from '@/lib/navigation/paths'
 import { generateSlug, type Member } from '@/lib/workspaces/organization'
 import { InviteModal } from '@/app/workspace/[workspaceId]/components/invite-modal'
+import { AccessMemberWorkspaces } from '@/app/workspace/[workspaceId]/settings/components/access/access-member-workspaces'
 import {
   SettingsEmptyState,
   SettingsQueryErrorState,
@@ -37,7 +41,9 @@ import {
 } from '@/hooks/queries/organization'
 import { useOrganizationPlanSeats } from '@/hooks/queries/organization-plan-seats'
 import { useOpenBillingPortal, useSubscriptionData } from '@/hooks/queries/subscription'
+import { useWorkspacePermissionsQuery, useWorkspacesQuery } from '@/hooks/queries/workspace'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
+import { useWorkspaceInvitePolicy } from '@/hooks/use-workspace-invite-policy'
 
 const logger = createLogger('TeamManagement')
 
@@ -49,12 +55,28 @@ interface TeamManagementProps {
    * legacy workspace settings.
    */
   billingHref: string
+  /**
+   * Arena seam (Access — re-apply on upstream sync with `/settings/access`):
+   * search under the Access tabs; Copy email omitted; seats overview hidden.
+   * Standalone Members keeps default header CTAs and the full roster.
+   * See docs/upstream/sync-strategy.md "Workspace settings: Access".
+   */
+  embedded?: boolean
+  /**
+   * Arena seam (Access tabs — keep when merging team-management.tsx):
+   * - `members` — flat org list, no `Members (N)` heading, org Invite deferred
+   * - `workspaces` — per-workspace groups + Add to workspace + InviteModal
+   *   with `hideOrganizationMembership`
+   */
+  embeddedRoster?: 'members' | 'workspaces'
 }
 
 export function TeamManagement({
   organizationId,
   billingHref,
   canInviteMembers,
+  embedded = false,
+  embeddedRoster = 'members',
 }: TeamManagementProps) {
   const { data: session } = useSession()
   const { billingEnabled } = useDeploymentShape()
@@ -62,6 +84,23 @@ export function TeamManagement({
   const invitationsDisabled =
     canInviteMembers === undefined ? isInvitationsDisabled : !canInviteMembers
   const [memberQuery, setMemberQuery] = useSettingsSearch()
+  const params = useParams()
+  const routeWorkspaceId = typeof params.workspaceId === 'string' ? params.workspaceId : undefined
+  const { data: workspaces = [] } = useWorkspacesQuery()
+  const routeWorkspace = workspaces.find((workspace) => workspace.id === routeWorkspaceId)
+  const { data: routeWorkspacePermissions } = useWorkspacePermissionsQuery(routeWorkspaceId)
+  const routeWorkspaceViewer = routeWorkspacePermissions?.viewer
+  // Arena: workspace admins (org members) can invite on Access → Workspace, same as Teammates.
+  const canManageRouteWorkspace = canMutateWorkspaceSettingsSection('teammates', {
+    canEdit:
+      routeWorkspaceViewer?.permissionType === 'write' ||
+      routeWorkspaceViewer?.permissionType === 'admin',
+    canAdmin: Boolean(routeWorkspaceViewer?.isAdmin),
+  })
+  const {
+    inviteDisabledReason: workspaceInviteDisabledReason,
+    isInvitationsDisabled: isWorkspaceInviteDisabled,
+  } = useWorkspaceInvitePolicy(routeWorkspaceId ?? '')
 
   const {
     data: organization,
@@ -112,6 +151,10 @@ export function TeamManagement({
       'member'
   )
   const canLeave = confirmedRole !== undefined && confirmedRole !== 'owner'
+  // Arena: Access → Workspace CTA for org admins OR workspace admins on this route.
+  const canAddToWorkspace =
+    embedded && embeddedRoster === 'workspaces' && (adminOrOwner || canManageRouteWorkspace)
+  const addToWorkspaceDisabled = adminOrOwner ? invitationsDisabled : isWorkspaceInviteDisabled
 
   const {
     data: organizationBillingData,
@@ -391,14 +434,35 @@ export function TeamManagement({
 
   return (
     <>
+      {/*
+       * Arena Access (`embedded`): search moves under the Access tabs; SettingsPanel
+       * search stays off. Upstream standalone Members (restore if Access embedding
+       * is removed):
+       *   search={{
+       *     value: memberQuery,
+       *     onChange: setMemberQuery,
+       *     placeholder: 'Search members...',
+       *   }}
+       *   actions: canLeave → Leave; adminOrOwner → Invite
+       *   body: TeamSeatsOverview then OrganizationMemberLists (full roster)
+       *   InviteModal: open when adminOrOwner
+       */}
       <SettingsPanel
-        search={{
-          value: memberQuery,
-          onChange: setMemberQuery,
-          placeholder: 'Search members...',
-        }}
+        search={
+          embedded
+            ? undefined
+            : {
+                value: memberQuery,
+                onChange: setMemberQuery,
+                // Arena: Access + standalone Members share "Search by email...".
+                // Upstream standalone used: placeholder: 'Search members...',
+                placeholder: 'Search by email...',
+              }
+        }
         actions={[
-          ...(canLeave
+          // Arena: Leave organization only on Teammates / standalone Members —
+          // hide on Access → Workspace. Upstream: ...(canLeave ? […] : [])
+          ...(canLeave && (!embedded || embeddedRoster === 'members')
             ? [
                 {
                   id: 'leave-organization',
@@ -408,7 +472,9 @@ export function TeamManagement({
                 },
               ]
             : []),
-          ...(adminOrOwner
+          // Arena: header Invite stays on standalone Members only.
+          // Upstream: ...(adminOrOwner ? [{ text: 'Invite', … }] : [])
+          ...(!embedded && adminOrOwner
             ? [
                 {
                   id: 'invite',
@@ -423,61 +489,137 @@ export function TeamManagement({
             : []),
         ]}
       >
-        {billingEnabled &&
-          adminOrOwner &&
-          ((organizationBillingError ||
-            (isOrganizationBillingFetching && isOrganizationBillingFetchedAfterMount)) &&
-          organizationBillingData === undefined ? (
+        <div className='flex flex-col gap-6'>
+          {/* Arena seam: Access embeds search under tabs (SettingsPanel search stays off). */}
+          {embedded ? (
+            <div className='flex items-center gap-3'>
+              <ChipInput
+                icon={Search}
+                placeholder='Search by email...'
+                value={memberQuery}
+                onChange={(event) => setMemberQuery(event.target.value)}
+                autoComplete='off'
+                className='min-w-0 flex-1'
+              />
+              {/*
+                Arena: Access → Workspace CTA for org admins and workspace admins.
+                Teammates tab keeps org Invite deferred.
+              */}
+              {canAddToWorkspace ? (
+                <Chip
+                  variant='primary'
+                  leftIcon={Plus}
+                  disabled={addToWorkspaceDisabled}
+                  onClick={() => setInviteModalOpen(true)}
+                  title={
+                    addToWorkspaceDisabled
+                      ? (workspaceInviteDisabledReason ?? 'Invitations are disabled')
+                      : undefined
+                  }
+                >
+                  Add to workspace
+                </Chip>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Arena: seats overview stays on standalone Members — hide when `embedded`. */}
+          {!embedded &&
+            billingEnabled &&
+            adminOrOwner &&
+            ((organizationBillingError ||
+              (isOrganizationBillingFetching && isOrganizationBillingFetchedAfterMount)) &&
+            organizationBillingData === undefined ? (
+              <SettingsQueryErrorState
+                error={organizationBillingError}
+                fallback='Failed to load seat information'
+                isRetrying={isOrganizationBillingFetching}
+                onRetry={() => void refetchOrganizationBilling()}
+                variant='inline'
+              />
+            ) : (
+              <TeamSeatsOverview
+                billingHref={billingHref}
+                subscriptionData={orgSubscription}
+                isLoadingSubscription={isOrgBillingLoading}
+                totalSeats={totalSeats}
+                usedSeats={usedSeats}
+                pendingSeats={pendingSeats}
+              />
+            ))}
+
+          {/*
+            Arena: Access → Workspace for org members — roster redacts workspace
+            grants, so use workspace permissions instead of OrganizationMemberLists.
+          */}
+          {embedded && embeddedRoster === 'workspaces' && !adminOrOwner ? (
+            <AccessMemberWorkspaces organizationId={displayOrganization.id} query={memberQuery} />
+          ) : isLoadingRoster && !isRosterFetchedAfterMount ? (
+            <SettingsEmptyState variant='inline'>Loading members…</SettingsEmptyState>
+          ) : (rosterError || (isRosterFetching && isRosterFetchedAfterMount)) &&
+            roster === undefined ? (
             <SettingsQueryErrorState
-              error={organizationBillingError}
-              fallback='Failed to load seat information'
-              isRetrying={isOrganizationBillingFetching}
-              onRetry={() => void refetchOrganizationBilling()}
+              error={rosterError}
+              fallback='Failed to load organization members'
+              isRetrying={isRosterFetching}
+              onRetry={() => void refetchRoster()}
               variant='inline'
             />
           ) : (
-            <TeamSeatsOverview
-              billingHref={billingHref}
-              subscriptionData={orgSubscription}
-              isLoadingSubscription={isOrgBillingLoading}
-              totalSeats={totalSeats}
-              usedSeats={usedSeats}
-              pendingSeats={pendingSeats}
+            // Arena Access props on OrganizationMemberLists — re-apply on sync.
+            <OrganizationMemberLists
+              canManage={adminOrOwner}
+              organizationId={displayOrganization.id}
+              roster={roster ?? null}
+              isLoadingRoster={false}
+              currentUserId={session?.user?.id ?? ''}
+              query={memberQuery}
+              onRemoveMember={handleRemoveMember}
+              onTransferOwnership={handleOpenTransferDialog}
+              hideCopyEmail={embedded}
+              rosterSections={embedded ? embeddedRoster : 'all'}
+              hideMembersSectionLabel={embedded && embeddedRoster === 'members'}
+              limitWorkspacesToCurrentUser={
+                embedded && embeddedRoster === 'workspaces' && !adminOrOwner
+              }
+              hideRowStatus={embedded && embeddedRoster === 'workspaces'}
             />
-          ))}
-
-        {isLoadingRoster && !isRosterFetchedAfterMount ? (
-          <SettingsEmptyState variant='inline'>Loading members…</SettingsEmptyState>
-        ) : (rosterError || (isRosterFetching && isRosterFetchedAfterMount)) &&
-          roster === undefined ? (
-          <SettingsQueryErrorState
-            error={rosterError}
-            fallback='Failed to load organization members'
-            isRetrying={isRosterFetching}
-            onRetry={() => void refetchRoster()}
-            variant='inline'
-          />
-        ) : (
-          <OrganizationMemberLists
-            canManage={adminOrOwner}
-            organizationId={displayOrganization.id}
-            roster={roster ?? null}
-            isLoadingRoster={false}
-            currentUserId={session?.user?.id ?? ''}
-            query={memberQuery}
-            onRemoveMember={handleRemoveMember}
-            onTransferOwnership={handleOpenTransferDialog}
-          />
-        )}
+          )}
+        </div>
       </SettingsPanel>
 
-      {adminOrOwner && (
+      {/*
+       * Arena seam: InviteModal for standalone Members OR Access → Workspace.
+       * Pass workspaceId so Workspaces + Workspace access fields render (not the
+       * org-only emails modal). Workspace admins (org members) can invite too —
+       * same gate as Teammates. hideOrganizationMembership for Access Workspace.
+       *
+       * Upstream (standalone Members only):
+       *   {adminOrOwner && (
+       *     <InviteModal
+       *       open={inviteModalOpen}
+       *       onOpenChange={setInviteModalOpen}
+       *       organizationId={displayOrganization.id}
+       *       isOrganizationAdmin={adminOrOwner}
+       *       canInvite={adminOrOwner && !invitationsDisabled}
+       *     />
+       *   )}
+       */}
+      {((!embedded && adminOrOwner) || canAddToWorkspace) && (
         <InviteModal
           open={inviteModalOpen}
           onOpenChange={setInviteModalOpen}
+          workspaceId={routeWorkspaceId}
+          workspaceName={routeWorkspace?.name ?? 'Workspace'}
           organizationId={displayOrganization.id}
           isOrganizationAdmin={adminOrOwner}
-          canInvite={adminOrOwner && !invitationsDisabled}
+          canInvite={
+            canAddToWorkspace ? !addToWorkspaceDisabled : adminOrOwner && !invitationsDisabled
+          }
+          inviteDisabledReason={
+            canAddToWorkspace && !adminOrOwner ? workspaceInviteDisabledReason : null
+          }
+          hideOrganizationMembership={embedded && embeddedRoster === 'workspaces'}
         />
       )}
 

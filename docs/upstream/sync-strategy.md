@@ -211,6 +211,21 @@ The workspace settings left nav hides upstream Subscription and limits Arena Bil
 | `components/settings/navigation.ts` | Keep the unified `billing` catalog entry so `/settings/billing` and the `subscription` alias still resolve, and so the account plane still has its plan page. Do not put that row back in the workspace sidebar. |
 | Direct links | A viewer who cannot manage billing and opens Billing still lands on Usage (`/settings/arena-usage`). Usage stays in the Subscription section for every member. |
 
+### Workspace settings: Access
+
+Arena replaces left-nav **Teammates** and **Members** with one **Access** page (`/settings/access`) and two tabs. A clean merge of the settings sidebar, section switch, or organization roster will put Teammates/Members back in the nav and drop the Access route. Re-apply this seam when the sync touches any piece below, even if Git reports no conflict. Prefer keeping upstream snippets in block comments beside the Arena gate (do not delete the upstream shape).
+
+| Piece | Keep |
+|---|---|
+| `components/settings/navigation.ts` | Unified id `access` (General group). Keep catalog entries for `teammates` and `organization` so deep links resolve; left nav filters them out. |
+| `settings/components/access/**` | Exclusive Access page + tab URL state + member Workspace fallback. Do not delete on sync. |
+| `settings/[section]/settings.tsx` + `section-warmers.ts` | Register `Access` beside `Teammates` / `TeamManagement`. |
+| `settings-sidebar.tsx` + `use-visible-settings-navigation.ts` | Same gates in both: hide `teammates` and `organization`; show `access`. Upstream visibility snippets stay in comments for restore. |
+| `team-management.tsx` + `organization-member-lists.tsx` | `embedded` / `embeddedRoster` / Access roster props. Standalone Members keeps upstream header search, seats, Invite, Copy email. |
+| `invite-modal.tsx` | Optional `hideOrganizationMembership` for Access → Workspace. |
+| Invite branding | Auth shell Arena wordmark; invitation emails/subjects/copy say Arena (not Sim). Re-apply if upstream restores Sim marks. |
+| Starter invite entitlement | `getInvitePlanCategoryForOrganization` must treat active Arena Starter as invite-eligible (`hasOrganizationSeatEntitlement` → `'team'`). Upstream `getPlanType('starter')` is `'free'`, which sends Invite to Billing — do not drop the Starter branch on sync. |
+
 ### Local Copilot callers
 
 Local Copilot is its own tree, and it still calls upstream tools and modules by name. A clean merge will not show that a handler or export disappeared. Run [step 7](#7-diff-upstream-removals-arena-still-calls) on every sync, including when Git reports no conflict in these files.

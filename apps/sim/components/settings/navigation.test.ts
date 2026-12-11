@@ -88,6 +88,7 @@ describe('settings navigation boundaries', () => {
       'billing',
       'arena-billing',
       'arena-usage',
+      'access',
       'teammates',
       'organization',
       'usage',

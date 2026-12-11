@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-11",
   "integrations": [
     {
       "type": "onepassword",
@@ -9543,7 +9543,7 @@
         },
         {
           "name": "Convert to HTML",
-          "description": "Convert Figma designs to HTML and CSS using advanced AI processing. Extracts data from Figma API using file key and node ID, then generates responsive code with design system extraction."
+          "description": "Convert a Figma file, or one frame of it, into one HTML document. Takes a file key and an optional node ID. The HTML is saved as a workspace file and published at pageUrl, where it opens as its own page."
         },
         {
           "name": "Get Comments",
@@ -9558,7 +9558,7 @@
           "description": ""
         },
         {
-          "name": "Get Team Projects",
+          "name": "Get Team Folders",
           "description": ""
         },
         {
@@ -9574,7 +9574,7 @@
           "description": ""
         },
         {
-          "name": "Get Project Files",
+          "name": "Get Folder Files",
           "description": ""
         }
       ],
@@ -9585,7 +9585,7 @@
       "category": "tools",
       "integrationType": "documents",
       "tags": ["content-management"],
-      "updatedAt": "2026-11-18"
+      "updatedAt": "2026-12-11"
     },
     {
       "type": "findymail",
@@ -32455,11 +32455,15 @@
           "description": "Get all recordings for a specific Zoom meeting"
         },
         {
+          "name": "Zoom Get Summary",
+          "description": "Read a stored Zoom meeting summary by meeting ID, meeting title, or both."
+        },
+        {
           "name": "Zoom List Past Participants",
           "description": "List participants from a past Zoom meeting"
         }
       ],
-      "operationCount": 12,
+      "operationCount": 13,
       "triggers": [
         {
           "id": "zoom_meeting_started",
@@ -32498,7 +32502,7 @@
       "category": "tools",
       "integrationType": "communication",
       "tags": ["meeting", "calendar", "scheduling"],
-      "updatedAt": "2026-11-18"
+      "updatedAt": "2026-12-11"
     },
     {
       "type": "zoominfo_v2",

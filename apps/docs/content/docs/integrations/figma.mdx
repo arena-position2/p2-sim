@@ -69,13 +69,14 @@ Generate AI-powered Figma designs automatically using Claude AI and browser auto
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
 
 ### Convert Figma to HTML with AI
 
-Convert Figma designs to HTML and CSS using advanced AI processing. Extracts data from Figma API using file key and node ID, then generates responsive code with design system extraction.
+Convert a Figma file, or one frame of it, into one HTML document. Takes a file key and an optional node ID. The HTML is saved as a workspace file and published at pageUrl, where it opens as its own page.
 
 <ReferenceDetails>
 
@@ -83,8 +84,8 @@ Convert Figma designs to HTML and CSS using advanced AI processing. Extracts dat
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `fileKey` | string | Yes | Figma file key \(required\) |
-| `nodeId` | string | No | Specific node ID to convert \(optional - converts entire file if not provided\) |
+| `fileKey` | string | Yes | Figma file key |
+| `nodeId` | string | No | Specific node ID to convert. Converts the whole file when not provided |
 | `includeStyles` | boolean | No | Whether to include CSS styles \(default: true\) |
 | `responsive` | boolean | No | Whether to make the output responsive \(default: true\) |
 | `outputFormat` | string | No | Output format \(html, react, or vue\) |
@@ -94,6 +95,8 @@ Convert Figma designs to HTML and CSS using advanced AI processing. Extracts dat
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `content` | string | HTML document rendered from the Figma frame |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | object | Metadata about the conversion process including combined HTML/CSS |
 |   ↳ `fileKey` | string | Figma file key |
 |   ↳ `nodeId` | string | Figma node ID |
@@ -101,6 +104,9 @@ Convert Figma designs to HTML and CSS using advanced AI processing. Extracts dat
 |   ↳ `aiModel` | string | AI model used for conversion |
 |   ↳ `tokensUsed` | number | Number of tokens used |
 |   ↳ `combinedHtml` | string | Generated HTML document with embedded CSS styles |
+|   ↳ `pageUrl` | string | Public link to the published HTML page |
+|   ↳ `fileId` | string | Workspace file ID of the saved HTML page |
+|   ↳ `fileName` | string | Workspace file name of the saved HTML page |
 | `cost` | object | LLM cost for the conversion \(overall tool price\) |
 
 </ReferenceDetails>
@@ -123,6 +129,7 @@ Retrieve comments from a Figma file
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
@@ -145,6 +152,7 @@ Post a comment to a Figma file
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
@@ -167,13 +175,14 @@ Delete a comment from a Figma file
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
 
 ### Get Team Projects
 
-Retrieve projects from a Figma team
+Retrieve top-level folders (formerly projects) from a Figma team. Requires the folders:read token scope.
 
 <ReferenceDetails>
 
@@ -188,13 +197,14 @@ Retrieve projects from a Figma team
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
 
 ### Get Figma File
 
-Retrieve a Figma file and its contents
+Retrieve a Figma file and its contents from a Figma link or file key
 
 <ReferenceDetails>
 
@@ -202,7 +212,8 @@ Retrieve a Figma file and its contents
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `fileKey` | string | Yes | Figma file key |
+| `figmaUrl` | string | No | Figma file, design, prototype, or board link. The file key is read from it and the whole file is returned |
+| `fileKey` | string | No | Figma file key. Not needed when figmaUrl is provided |
 | `version` | string | No | Specific version to retrieve \(optional\) |
 | `ids` | array | No | Specific node IDs to retrieve \(optional\) |
 | `depth` | number | No | Depth of the document tree to retrieve \(optional\) |
@@ -215,13 +226,14 @@ Retrieve a Figma file and its contents
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
 
 ### Get Figma File Nodes
 
-Retrieve specific nodes from a Figma file
+Retrieve the design tree of specific nodes from a Figma link or file key
 
 <ReferenceDetails>
 
@@ -229,8 +241,9 @@ Retrieve specific nodes from a Figma file
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `fileKey` | string | Yes | Figma file key |
-| `ids` | array | Yes | Node IDs to retrieve |
+| `figmaUrl` | string | No | Figma file, design, prototype, or board link. The file key is read from it, along with the node it points at. A link without a node-id returns the whole file |
+| `fileKey` | string | No | Figma file key. Not needed when figmaUrl is provided |
+| `ids` | array | No | Node IDs to retrieve. Overrides the node in figmaUrl. Required when figmaUrl is not provided |
 | `version` | string | No | Specific version to retrieve \(optional\) |
 | `depth` | number | No | Depth of the document tree to retrieve \(optional\) |
 | `geometry` | string | No | Geometry format \(optional\) |
@@ -241,13 +254,14 @@ Retrieve specific nodes from a Figma file
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
 
 ### Get Figma File Images
 
-Export nodes from a Figma file as images
+Export nodes from a Figma link or file key as images
 
 <ReferenceDetails>
 
@@ -255,8 +269,9 @@ Export nodes from a Figma file as images
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `fileKey` | string | Yes | Figma file key |
-| `ids` | array | Yes | Node IDs to export as images |
+| `figmaUrl` | string | No | Figma file, design, prototype, or board link. The file key is read from it, along with the node it points at |
+| `fileKey` | string | No | Figma file key. Not needed when figmaUrl is provided |
+| `ids` | array | No | Node IDs to export as images. Overrides the node in figmaUrl. Required when figmaUrl has no node-id |
 | `format` | string | No | Image format \(optional\) |
 | `scale` | number | No | Scale factor \(optional\) |
 | `svg_include_id` | boolean | No | Include ID in SVG \(optional\) |
@@ -269,13 +284,14 @@ Export nodes from a Figma file as images
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>
 
 ### Get Project Files
 
-Retrieve files from a Figma project
+Retrieve files from a Figma folder (formerly project). Requires the folders:read token scope.
 
 <ReferenceDetails>
 
@@ -283,7 +299,7 @@ Retrieve files from a Figma project
 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `projectId` | string | Yes | Figma project ID |
+| `projectId` | string | Yes | Figma folder/project ID |
 | `branch_data` | boolean | No | Include branch data \(optional\) |
 
 #### Output
@@ -291,6 +307,7 @@ Retrieve files from a Figma project
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `content` | string | Response content |
+| `pageUrl` | string | Public link where the generated HTML opens as its own page in a new tab |
 | `metadata` | json | Response metadata |
 
 </ReferenceDetails>

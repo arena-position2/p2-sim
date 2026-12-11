@@ -15,9 +15,10 @@ export function WorkspaceInvitationEmail({
   invitationLink = '',
 }: WorkspaceInvitationEmailProps) {
   const isMultiple = workspaceNames.length > 1
+  // Arena branding (re-apply on invitation email sync). Upstream used "on Sim".
   const preview = isMultiple
-    ? `You've been invited to join ${workspaceNames.length} workspaces on Sim!`
-    : `You've been invited to join the "${workspaceNames[0]}" workspace on Sim!`
+    ? `You've been invited to join ${workspaceNames.length} workspaces on Arena!`
+    : `You've been invited to join the "${workspaceNames[0]}" workspace on Arena!`
 
   return (
     <EmailLayout preview={preview} showUnsubscribe={false}>
@@ -35,7 +36,8 @@ export function WorkspaceInvitationEmail({
             <EmailStrong>{name}</EmailStrong>
           </span>
         ))}{' '}
-        {isMultiple ? 'workspaces' : 'workspace'} on Sim.
+        {/* Arena branding — upstream: "on Sim." */}
+        {isMultiple ? 'workspaces' : 'workspace'} on Arena.
       </Text>
 
       <EmailButton href={invitationLink}>Accept Invitation</EmailButton>
