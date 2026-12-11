@@ -11,8 +11,8 @@ import { getBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { upsertFileShare } from '@/lib/public-shares/manager'
 import { uploadWorkspaceFile } from '@/lib/uploads/contexts/workspace'
-import { getMaxOutputTokensForModel } from '@/providers/models'
 import { validatePublicFileSharing } from '@/ee/access-control/utils/permission-check'
+import { getMaxOutputTokensForModel } from '@/providers/models'
 
 const logger = createLogger('FigmaToHTMLAPI')
 
