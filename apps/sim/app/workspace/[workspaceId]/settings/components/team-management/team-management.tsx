@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ChipInput, Plus, toast } from '@sim/emcn'
+import { Chip, ChipInput, Plus, toast } from '@sim/emcn'
 import { Search } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { isOrgAdminRole } from '@sim/platform-authz/predicates'
@@ -51,12 +51,19 @@ interface TeamManagementProps {
    */
   billingHref: string
   /**
-   * Arena seam (Access settings): search under the Access tabs, Invite to
-   * organization deferred, Copy email omitted, Members-only roster. Re-apply
-   * with `/settings/access` on upstream sync — standalone Members keeps the
-   * default header CTAs and full roster.
+   * Arena seam (Access — re-apply on upstream sync with `/settings/access`):
+   * search under the Access tabs; Copy email omitted; seats overview hidden.
+   * Standalone Members keeps default header CTAs and the full roster.
+   * See docs/upstream/sync-strategy.md "Workspace settings: Access".
    */
   embedded?: boolean
+  /**
+   * Arena seam (Access tabs — keep when merging team-management.tsx):
+   * - `members` — flat org list, no `Members (N)` heading, org Invite deferred
+   * - `workspaces` — per-workspace groups + Add to workspace + InviteModal
+   *   with `hideOrganizationMembership`
+   */
+  embeddedRoster?: 'members' | 'workspaces'
 }
 
 export function TeamManagement({
@@ -64,6 +71,7 @@ export function TeamManagement({
   billingHref,
   canInviteMembers,
   embedded = false,
+  embeddedRoster = 'members',
 }: TeamManagementProps) {
   const { data: session } = useSession()
   const { billingEnabled } = useDeploymentShape()
@@ -437,17 +445,32 @@ export function TeamManagement({
         ]}
       >
         <div className='flex flex-col gap-6'>
+          {/* Arena seam: Access embeds search under tabs (SettingsPanel search stays off). */}
           {embedded ? (
-            <ChipInput
-              icon={Search}
-              placeholder='Search by email...'
-              value={memberQuery}
-              onChange={(event) => setMemberQuery(event.target.value)}
-              autoComplete='off'
-              className='w-full'
-            />
+            <div className='flex items-center gap-3'>
+              <ChipInput
+                icon={Search}
+                placeholder='Search by email...'
+                value={memberQuery}
+                onChange={(event) => setMemberQuery(event.target.value)}
+                autoComplete='off'
+                className='min-w-0 flex-1'
+              />
+              {/* Arena: Access → Workspace only; Teammates tab keeps org Invite deferred. */}
+              {embeddedRoster === 'workspaces' && adminOrOwner ? (
+                <Chip
+                  variant='primary'
+                  leftIcon={Plus}
+                  disabled={invitationsDisabled}
+                  onClick={() => setInviteModalOpen(true)}
+                >
+                  Add to workspace
+                </Chip>
+              ) : null}
+            </div>
           ) : null}
 
+          {/* Arena: seats overview stays on standalone Members — hide when `embedded`. */}
           {!embedded &&
             billingEnabled &&
             adminOrOwner &&
@@ -484,6 +507,7 @@ export function TeamManagement({
               variant='inline'
             />
           ) : (
+            // Arena Access props on OrganizationMemberLists — re-apply on sync.
             <OrganizationMemberLists
               canManage={adminOrOwner}
               organizationId={displayOrganization.id}
@@ -494,20 +518,31 @@ export function TeamManagement({
               onRemoveMember={handleRemoveMember}
               onTransferOwnership={handleOpenTransferDialog}
               hideCopyEmail={embedded}
-              // Arena: Access → Teammates shows only Members (N), not per-workspace groups.
-              rosterSections={embedded ? 'members' : 'all'}
+              rosterSections={embedded ? embeddedRoster : 'all'}
+              hideMembersSectionLabel={embedded && embeddedRoster === 'members'}
+              limitWorkspacesToCurrentUser={
+                embedded && embeddedRoster === 'workspaces' && !adminOrOwner
+              }
+              hideRowStatus={embedded && embeddedRoster === 'workspaces'}
             />
           )}
         </div>
       </SettingsPanel>
 
-      {!embedded && adminOrOwner && (
+      {/*
+        Arena seam: InviteModal for standalone Members OR Access → Workspace.
+        Access Workspace passes `hideOrganizationMembership`. Teammates tab
+        does not open this modal (org invite deferred).
+      */}
+      {((!embedded && adminOrOwner) ||
+        (embedded && embeddedRoster === 'workspaces' && adminOrOwner)) && (
         <InviteModal
           open={inviteModalOpen}
           onOpenChange={setInviteModalOpen}
           organizationId={displayOrganization.id}
           isOrganizationAdmin={adminOrOwner}
           canInvite={adminOrOwner && !invitationsDisabled}
+          hideOrganizationMembership={embedded && embeddedRoster === 'workspaces'}
         />
       )}
 

@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import { Section, Text } from '@react-email/components'
 import { baseStyles } from '@/components/emails/_styles'
 import { EmailButton, EmailLayout, EmailStrong } from '@/components/emails/components'
+import { getBrandConfig } from '@/ee/whitelabeling'
 
 interface WorkspaceInvitation {
   workspaceId: string
@@ -51,6 +52,8 @@ export function BatchInvitationEmail({
   acceptUrl,
 }: BatchInvitationEmailProps) {
   const hasWorkspaces = workspaceInvitations.length > 0
+  // Arena seam: getBrandConfig().name — do not hardcode "Sim" on sync.
+  const brandName = getBrandConfig().name
 
   return (
     <EmailLayout
@@ -60,7 +63,7 @@ export function BatchInvitationEmail({
       <Text style={baseStyles.greeting}>Hello,</Text>
       <Text style={baseStyles.paragraph}>
         <EmailStrong>{inviterName}</EmailStrong> has invited you to join{' '}
-        <EmailStrong>{organizationName}</EmailStrong> on Sim.
+        <EmailStrong>{organizationName}</EmailStrong> on {brandName}.
       </Text>
 
       <Section style={baseStyles.infoBox}>

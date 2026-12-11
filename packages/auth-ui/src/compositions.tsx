@@ -110,6 +110,14 @@ interface AuthShellViewProps {
   navigation?: ReactNode
   footer?: ReactNode
   titlebar?: ReactNode
+  /**
+   * Host-supplied brand mark. When omitted, falls back to the package
+   * {@link AuthWordmark} (Sim outlines). Arena's AuthShell adapter passes its
+   * Arena / whitelabel wordmark here.
+   */
+  wordmark?: ReactNode
+  /** Accessible name for the home wordmark link. Defaults to `Home`. */
+  homeAriaLabel?: string
 }
 /** Lays out the wordmark and host-supplied navigation, native titlebar, and footer inside AuthRoot.
  * The shared column owns responsive sizing, while the host owns authentication and routing. */
@@ -119,14 +127,16 @@ export function AuthShellView({
   navigation,
   footer,
   titlebar,
+  wordmark,
+  homeAriaLabel = 'Home',
 }: AuthShellViewProps) {
   return (
     <div className={styles.page}>
       {titlebar}
       <header className={styles.header}>
         <nav className={styles.nav} aria-label='Authentication'>
-          <a className={styles.wordmark} href={homeHref} aria-label='Home'>
-            <AuthWordmark />
+          <a className={styles.wordmark} href={homeHref} aria-label={homeAriaLabel}>
+            {wordmark ?? <AuthWordmark />}
           </a>
           {navigation}
         </nav>

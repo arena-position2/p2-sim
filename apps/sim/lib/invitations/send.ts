@@ -20,6 +20,7 @@ import {
   renderWorkspaceInvitationEmail,
 } from '@/components/emails'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
+import { getBrandConfig } from '@/ee/whitelabeling'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import type { DbOrTx, DbTransaction } from '@/lib/db/types'
 import { computeInvitationExpiry, lockInvitationForMutation } from '@/lib/invitations/core'
@@ -575,10 +576,12 @@ export async function sendInvitationEmail(
       workspaceNames,
       inviteUrl
     )
+    // Arena seam: getBrandConfig().name — do not hardcode "Sim" on invitation send sync.
+    const brandName = getBrandConfig().name
     const subject =
       workspaceNames.length === 1
-        ? `You've been invited to join "${workspaceNames[0]}" on Sim`
-        : `You've been invited to join ${workspaceNames.length} workspaces on Sim`
+        ? `You've been invited to join "${workspaceNames[0]}" on ${brandName}`
+        : `You've been invited to join ${workspaceNames.length} workspaces on ${brandName}`
 
     const result = await sendEmail({
       to: input.email,

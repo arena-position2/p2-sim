@@ -185,13 +185,18 @@ function SettingsPageContent({ section }: SettingsPageProps) {
           creditUsageHref={`/workspace/${hostContext.workspace.id}/settings/billing/credit-usage`}
         />
       )}
-      {/* Arena seam: `/settings/access` — keep beside teammates/organization on sync. */}
+      {/*
+        Arena seam (Access — re-apply on settings.tsx sync): `/settings/access`.
+        Keep beside teammates/organization; do not drop when taking upstream
+        section switch. See sync-strategy.md "Workspace settings: Access".
+      */}
       {effectiveSection === 'access' && (
         <Access
           organizationId={organizationId}
           billingHref={`/workspace/${hostContext.workspace.id}/settings/billing`}
         />
       )}
+      {/* Arena: routes stay resolvable; left nav hides these in favor of Access. */}
       {effectiveSection === 'teammates' && <Teammates />}
       {effectiveSection === 'organization' && organizationId && (
         <TeamManagement

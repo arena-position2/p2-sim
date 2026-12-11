@@ -103,10 +103,10 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
         return false
       }
 
-      // Arena: Teammates + Members left-nav entries stay in the catalog so
-      // `/settings/teammates` and `/settings/organization` still resolve, but
-      // Access (`access`) replaces them in the sidebar. Keep with settings-sidebar
-      // (Members is forced off there in the `organization` branch).
+      // Arena seam (Access — re-apply on sync; match settings-sidebar.tsx):
+      // Teammates + Members stay in the catalog for route resolution, but Access
+      // (`access`) replaces them in the sidebar. See sync-strategy.md
+      // "Workspace settings: Access".
       if (item.id === 'teammates' || item.id === 'organization') {
         return false
       }

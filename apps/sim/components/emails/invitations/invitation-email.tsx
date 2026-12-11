@@ -2,6 +2,7 @@ import { Text } from '@react-email/components'
 import { createLogger } from '@sim/logger'
 import { baseStyles } from '@/components/emails/_styles'
 import { EmailButton, EmailLayout, EmailStrong } from '@/components/emails/components'
+import { getBrandConfig } from '@/ee/whitelabeling'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 
 interface InvitationEmailProps {
@@ -33,15 +34,18 @@ export function InvitationEmail({
     }
   }
 
+  // Arena seam: getBrandConfig().name — do not hardcode "Sim" on sync.
+  const brandName = getBrandConfig().name
+
   return (
     <EmailLayout
-      preview={`You've been invited to join ${organizationName} on Sim`}
+      preview={`You've been invited to join ${organizationName} on ${brandName}`}
       showUnsubscribe={false}
     >
       <Text style={baseStyles.greeting}>Hello,</Text>
       <Text style={baseStyles.paragraph}>
         <EmailStrong>{inviterName}</EmailStrong> invited you to join{' '}
-        <EmailStrong>{organizationName}</EmailStrong> on Sim.
+        <EmailStrong>{organizationName}</EmailStrong> on {brandName}.
       </Text>
 
       <EmailButton href={enhancedLink}>Accept Invitation</EmailButton>

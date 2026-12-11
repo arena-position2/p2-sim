@@ -211,6 +211,21 @@ The workspace settings left nav hides upstream Subscription and limits Arena Bil
 | `components/settings/navigation.ts` | Keep the unified `billing` catalog entry so `/settings/billing` and the `subscription` alias still resolve, and so the account plane still has its plan page. Do not put that row back in the workspace sidebar. |
 | Direct links | A viewer who cannot manage billing and opens Billing still lands on Usage (`/settings/arena-usage`). Usage stays in the Subscription section for every member. |
 
+### Workspace settings: Access (Teammates + Workspace)
+
+Arena replaces the left-nav **Teammates** and **Members** entries with a single **Access** page (`/settings/access`) that has Teammates / Workspace tabs. A clean merge of `navigation.ts`, `settings-sidebar.tsx`, `team-management.tsx`, or `organization-member-lists.tsx` will put Teammates/Members back in the sidebar and drop the Access tab behavior. Re-apply this seam when the sync touches any of those files, even if Git reports no conflict. Look for `Arena seam` / `Arena:` comments tagged Access.
+
+| Piece | Keep |
+|---|---|
+| `components/settings/navigation.ts` | Unified `access` catalog entry under General. Keep `teammates` and `organization` (Members) catalog rows so old routes still resolve; do not show them in the left nav. |
+| `settings-sidebar.tsx` and `use-visible-settings-navigation.ts` | Same gates in both: filter out `teammates` and `organization`. Members uses the early `organization` branch (`return false`, old Boolean visibility commented). |
+| `settings/components/access/` | Page + tab search-params. Both tabs embed `TeamManagement` with `embedded` + `embeddedRoster`. |
+| `section-warmers.ts` / `settings/[section]/settings.tsx` | Register and render `access` beside teammates/organization. |
+| `team-management.tsx` | `embedded` / `embeddedRoster`: Teammates = flat members (no org Invite); Workspace = workspace groups + Add to workspace + `hideOrganizationMembership` on InviteModal. |
+| `organization-member-lists.tsx` | Access props: `rosterSections`, `hideMembersSectionLabel`, `limitWorkspacesToCurrentUser` (members see only workspaces they can access), `hideCopyEmail`, `hideRowStatus`, empty `···` menu skipped. |
+| `member-list.tsx` | Optional `status`; `countBadge` header for Access → Workspace (name + circular count). |
+| `invite-modal.tsx` | `hideOrganizationMembership` for Access → Workspace invites. |
+
 ### Local Copilot callers
 
 Local Copilot is its own tree, and it still calls upstream tools and modules by name. A clean merge will not show that a handler or export disappeared. Run [step 7](#7-diff-upstream-removals-arena-still-calls) on every sync, including when Git reports no conflict in these files.

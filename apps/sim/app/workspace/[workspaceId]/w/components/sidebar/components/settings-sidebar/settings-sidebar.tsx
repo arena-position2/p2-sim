@@ -152,8 +152,10 @@ export function SettingsSidebar({
         return Boolean(hostContext.hostOrganizationId)
       }
       if (item.id === 'organization') {
-        // Arena: Members left-nav hidden — Access replaces it. Catalog entry stays
-        // so `/settings/organization` still resolves. Previous visibility:
+        // Arena seam (Access — re-apply on settings-sidebar sync; match
+        // use-visible-settings-navigation): Members left-nav hidden — Access
+        // replaces it. Catalog entry stays so `/settings/organization` resolves.
+        // Previous visibility (restore only if Access is removed):
         // return Boolean(
         //   hostContext.hostOrganizationId && hostContext.viewer.isHostOrganizationMember
         // )
@@ -179,10 +181,10 @@ export function SettingsSidebar({
         return false
       }
 
-      // Arena: hide Teammates from the left nav — Access replaces it. Catalog entry
-      // stays so `/settings/teammates` still resolves. Match
-      // use-visible-settings-navigation.ts on sync. (`organization` / Members is
-      // hidden in the branch above.)
+      // Arena seam (Access — see sync-strategy.md "Workspace settings: Access"):
+      // hide Teammates from the left nav. Catalog stays for `/settings/teammates`.
+      // Match use-visible-settings-navigation.ts. Members/`organization` is
+      // forced off in the branch above.
       if (item.id === 'teammates') {
         return false
       }

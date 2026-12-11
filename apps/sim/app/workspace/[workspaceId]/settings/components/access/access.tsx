@@ -8,7 +8,6 @@ import {
   accessUrlKeys,
 } from '@/app/workspace/[workspaceId]/settings/components/access/search-params'
 import { TeamManagement } from '@/app/workspace/[workspaceId]/settings/components/team-management/team-management'
-import { Teammates } from '@/app/workspace/[workspaceId]/settings/components/teammates/teammates'
 
 const TABS: { id: AccessTab; label: string }[] = [
   { id: 'teammates', label: 'Teammates' },
@@ -22,20 +21,21 @@ interface AccessProps {
 }
 
 /**
- * Arena seam (re-apply on upstream sync): settings `/access` with Teammates /
- * Workspace tabs.
- * - Teammates: {@link TeamManagement} `embedded` + Members-only roster
- * - Workspace: {@link Teammates} `embedded` (same as `/settings/teammates`)
- * Keep `embedded` so search/CTAs sit under these tabs. Invite to organization
- * is deferred; Workspace CTA is "Add to workspace"; Copy email and Organization
- * membership are suppressed. Do not drop this page, nav id `access`, or the
- * embedded wiring when taking upstream settings.
+ * Arena seam (re-apply on upstream sync — see docs/upstream/sync-strategy.md
+ * "Workspace settings: Access"): `/settings/access` with Teammates / Workspace
+ * tabs. Both tabs embed {@link TeamManagement} (`embedded` + `embeddedRoster`).
+ * - Teammates (`members`): flat org list — no `Members (N)` heading; org Invite deferred
+ * - Workspace (`workspaces`): per-workspace groups (admin/owner = all org workspaces;
+ *   member = workspaces they can access) + Add to workspace CTA
+ * Left-nav Teammates/Members stay catalog-only (sidebar filters them out). Do not
+ * drop this page, nav id `access`, or the embedded wiring when taking upstream settings.
  */
 export function Access({ organizationId, billingHref, canInviteMembers }: AccessProps) {
   const [{ tab }, setAccessParams] = useQueryStates(accessParsers, accessUrlKeys)
 
   return (
     <div className='flex flex-col gap-6'>
+      {/* Arena: Access tablist — keep under the settings header on sync. */}
       <div
         className='flex gap-4 border-[var(--border)] border-b'
         role='tablist'
@@ -65,21 +65,26 @@ export function Access({ organizationId, billingHref, canInviteMembers }: Access
         })}
       </div>
 
-      {/* Arena: keep `embedded` — standalone Members/Teammates pages stay unchanged. */}
-      {tab === 'teammates' && organizationId ? (
-        <TeamManagement
-          organizationId={organizationId}
-          billingHref={billingHref}
-          canInviteMembers={canInviteMembers}
-          embedded
-        />
-      ) : null}
-      {tab === 'teammates' && !organizationId ? (
+      {/*
+        Arena seam: both tabs use TeamManagement `embedded` + `embeddedRoster`.
+        Standalone `/settings/organization` (Members) and `/settings/teammates`
+        stay unchanged — do not replace them with this page on sync.
+      */}
+      {organizationId ? (
+        tab === 'teammates' || tab === 'workspace' ? (
+          <TeamManagement
+            organizationId={organizationId}
+            billingHref={billingHref}
+            canInviteMembers={canInviteMembers}
+            embedded
+            embeddedRoster={tab === 'workspace' ? 'workspaces' : 'members'}
+          />
+        ) : null
+      ) : (
         <p className='text-[var(--text-muted)] text-sm'>
-          Join or create an organization to manage teammates.
+          Join or create an organization to manage access.
         </p>
-      ) : null}
-      {tab === 'workspace' ? <Teammates embedded /> : null}
+      )}
     </div>
   )
 }

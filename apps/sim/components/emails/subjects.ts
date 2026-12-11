@@ -1,4 +1,5 @@
 import { UPGRADE_REASON_COPY, type UpgradeReason } from '@/lib/billing/upgrade-reasons'
+import { getBrandConfig } from '@/ee/whitelabeling'
 
 /** Email subject type for all supported email templates */
 export type EmailSubjectType =
@@ -28,59 +29,60 @@ export type EmailSubjectType =
 
 /**
  * Returns the email subject line for a given email type.
- * @param type - The type of email being sent
- * @returns The subject line for the email
+ * Arena seam: {@link getBrandConfig}.name instead of hardcoded "Sim".
+ * Re-apply when merging subjects.ts with upstream.
  */
 export function getEmailSubject(type: EmailSubjectType): string {
+  const brand = getBrandConfig().name
   switch (type) {
     case 'sign-in':
-      return `Sign in to Sim`
+      return `Sign in to ${brand}`
     case 'email-verification':
-      return `Verify your email for Sim`
+      return `Verify your email for ${brand}`
     case 'change-email':
-      return `Verify your new email for Sim`
+      return `Verify your new email for ${brand}`
     case 'forget-password':
-      return `Reset your Sim password`
+      return `Reset your ${brand} password`
     case 'reset-password':
-      return `Reset your Sim password`
+      return `Reset your ${brand} password`
     case 'existing-account':
-      return `Sign-up attempt with your Sim email`
+      return `Sign-up attempt with your ${brand} email`
     case 'invitation':
-      return `You've been invited to join a team on Sim`
+      return `You've been invited to join a team on ${brand}`
     case 'enterprise-owner-invitation':
-      return `Activate your Enterprise organization on Sim`
+      return `Activate your Enterprise organization on ${brand}`
     case 'batch-invitation':
-      return `You've been invited to join a team and workspaces on Sim`
+      return `You've been invited to join a team and workspaces on ${brand}`
     case 'workspace-added':
-      return `You've been added to a workspace on Sim`
+      return `You've been added to a workspace on ${brand}`
     case 'permission-access-request-created':
-      return `An access request needs review on Sim`
+      return `An access request needs review on ${brand}`
     case 'permission-access-request-decided':
-      return `Your access request was updated on Sim`
+      return `Your access request was updated on ${brand}`
     case 'enterprise-subscription':
-      return `Your Enterprise Plan is now active on Sim`
+      return `Your Enterprise Plan is now active on ${brand}`
     case 'usage-threshold':
-      return `You're nearing your monthly budget on Sim`
+      return `You're nearing your monthly budget on ${brand}`
     case 'free-tier-upgrade':
-      return `You're at 80% of your free credits on Sim`
+      return `You're at 80% of your free credits on ${brand}`
     case 'payment-failed':
-      return `Payment failed on Sim — action required`
+      return `Payment failed on ${brand} — action required`
     case 'credit-purchase':
-      return `Credits added to your Sim account`
+      return `Credits added to your ${brand} account`
     case 'abandoned-checkout':
       return `Quick question`
     case 'free-tier-exhausted':
-      return `You've run out of free credits on Sim`
+      return `You've run out of free credits on ${brand}`
     case 'schedule-disabled':
-      return `A schedule was turned off on Sim`
+      return `A schedule was turned off on ${brand}`
     case 'subprocessor-change':
-      return `Upcoming change to Sim sub-processors`
+      return `Upcoming change to ${brand} sub-processors`
     case 'onboarding-followup':
-      return `Quick question about Sim`
+      return `Quick question about ${brand}`
     case 'welcome':
-      return `Welcome to Sim`
+      return `Welcome to ${brand}`
     default:
-      return 'Sim'
+      return brand
   }
 }
 
@@ -92,12 +94,12 @@ export function getEmailSubject(type: EmailSubjectType): string {
 export function getLimitEmailSubject(reason: UpgradeReason, kind: 'warning' | 'reached'): string {
   const copy = UPGRADE_REASON_COPY[reason]
   const subject = kind === 'reached' ? copy.reachedSubject : copy.warningSubject
-  return `${subject} on Sim`
+  return `${subject} on ${getBrandConfig().name}`
 }
 
 /** The plan's display name is resolved at send time; it carries tier qualifiers. */
 export function getPlanWelcomeSubject(planDisplayName: string): string {
-  return `Your ${planDisplayName} plan is now active on Sim`
+  return `Your ${planDisplayName} plan is now active on ${getBrandConfig().name}`
 }
 
 /** Echoes the sender's own subject line so the reply threads correctly. */
@@ -120,7 +122,8 @@ export function getCredentialGroupInvitationSubject(
   inviterName: string | undefined,
   workspaceName: string
 ): string {
+  const brand = getBrandConfig().name
   return inviterName
-    ? `${inviterName} invited you to connect accounts for ${workspaceName} on Sim`
-    : `You have been invited to connect accounts for ${workspaceName} on Sim`
+    ? `${inviterName} invited you to connect accounts for ${workspaceName} on ${brand}`
+    : `You have been invited to connect accounts for ${workspaceName} on ${brand}`
 }

@@ -67,8 +67,9 @@ interface InviteModalProps {
   /** Target-organization authority when this modal is rendered outside a workspace. */
   isOrganizationAdmin?: boolean
   /**
-   * Arena seam: Access → Workspace invite hides Organization membership.
-   * Invitees still join as organization `member` when an org is in scope.
+   * Arena seam (Access → Workspace — re-apply on invite-modal sync): hide
+   * Organization membership. Invitees still join as organization `member` when
+   * an org is in scope. See sync-strategy.md "Workspace settings: Access".
    * Re-apply if upstream restores a mandatory membership field on this modal.
    */
   hideOrganizationMembership?: boolean
@@ -314,7 +315,10 @@ export function InviteModal({
             />
           </>
         )}
-        {/* Arena: Access Workspace invite keeps this field off (`hideOrganizationMembership`). */}
+        {/*
+          Arena seam: Access → Workspace keeps Organization membership off
+          (`hideOrganizationMembership`). Standalone invites still show it.
+        */}
         {isOrganizationInvite && !hideOrganizationMembership && (
           <ChipModalField
             type='dropdown'

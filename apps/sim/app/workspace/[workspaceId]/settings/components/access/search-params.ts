@@ -1,8 +1,9 @@
 import { parseAsStringLiteral } from 'nuqs/server'
 
 /**
- * Arena seam: Access settings tabs — Teammates (org members) vs Workspace
- * (workspace teammates). Keep with `/settings/access` on upstream sync.
+ * Arena seam (re-apply on upstream sync — see sync-strategy.md
+ * "Workspace settings: Access"): Access settings tabs — Teammates (org members
+ * list) vs Workspace (per-workspace access groups). Keep with `/settings/access`.
  */
 export const ACCESS_TABS = ['teammates', 'workspace'] as const
 

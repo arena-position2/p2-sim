@@ -27,6 +27,7 @@ import {
   MemberRow,
   MemberSection,
 } from '@/app/workspace/[workspaceId]/settings/components/member-list'
+import { SettingsEmptyState } from '@/app/workspace/[workspaceId]/settings/components/settings-empty-state'
 import {
   type RowAction,
   RowActionsMenu,
@@ -64,8 +65,8 @@ function copyToClipboard(text: string) {
 }
 
 function buildActionsMenu(actions: RowAction[]) {
-  // Members (and Access with Copy email hidden) can end up with zero actions —
-  // skip the trigger so the empty ··· menu never shows.
+  // Arena seam (Access): with Copy email hidden, members often have zero
+  // actions — skip the ··· trigger. Keep when merging this helper with upstream.
   if (actions.length === 0) return undefined
   return <RowActionsMenu label='Member actions' actions={actions} />
 }
@@ -85,16 +86,33 @@ interface OrganizationMemberListsProps {
   onRemoveMember: (member: Member) => void
   onTransferOwnership?: () => void
   /**
-   * Arena seam: Access tabs omit Copy email. Keep when syncing
-   * organization-member-lists with upstream Members UI.
+   * Arena seam (Access — re-apply on upstream sync of this file): omit Copy
+   * email. Standalone Members keeps Copy email. See sync-strategy.md
+   * "Workspace settings: Access".
    */
   hideCopyEmail?: boolean
   /**
-   * Arena seam (Access → Teammates): `'members'` shows only the org Members
-   * list. `'workspaces'` shows per-workspace sections. Default `'all'` is the
-   * standalone Members page. Re-apply on upstream sync.
+   * Arena seam (Access): `'members'` = Teammates tab (org list only);
+   * `'workspaces'` = Workspace tab (per-workspace groups); `'all'` = standalone
+   * Members page. Do not drop when taking upstream roster UI.
    */
   rosterSections?: 'all' | 'members' | 'workspaces'
+  /**
+   * Arena seam (Access → Teammates): omit the `Members (N)` heading — flat list
+   * under search. Standalone Members keeps the labeled section.
+   */
+  hideMembersSectionLabel?: boolean
+  /**
+   * Arena seam (Access → Workspace): when true (org member, not admin/owner),
+   * only workspaces the current user can access. Admins/owners see every org
+   * workspace.
+   */
+  limitWorkspacesToCurrentUser?: boolean
+  /**
+   * Arena seam (Access → Workspace): hide Joined/pending status (avatar · email
+   * · role only). Standalone Members keeps status text.
+   */
+  hideRowStatus?: boolean
 }
 
 /**
@@ -102,6 +120,9 @@ interface OrganizationMemberListsProps {
  * "Members" section followed by one section per workspace, each listing that
  * workspace's members and pending grants. A single search box filters every
  * section; sections with no matches collapse while a search is active.
+ *
+ * Arena Access (`/settings/access`) passes the optional props above; default
+ * args preserve upstream standalone Members behavior on sync.
  */
 export function OrganizationMemberLists({
   canManage,
@@ -114,6 +135,9 @@ export function OrganizationMemberLists({
   onTransferOwnership,
   hideCopyEmail = false,
   rosterSections = 'all',
+  hideMembersSectionLabel = false,
+  limitWorkspacesToCurrentUser = false,
+  hideRowStatus = false,
 }: OrganizationMemberListsProps) {
   const [creditsTarget, setCreditsTarget] = useState<ManageCreditsTarget | null>(null)
 
@@ -148,9 +172,11 @@ export function OrganizationMemberLists({
         email={member.email}
         image={member.image}
         status={
-          member.suspendedAt
-            ? 'Deactivated by your directory'
-            : `Joined ${formatDate(new Date(member.createdAt))}`
+          hideRowStatus
+            ? undefined
+            : member.suspendedAt
+              ? 'Deactivated by your directory'
+              : `Joined ${formatDate(new Date(member.createdAt))}`
         }
         roleControl={
           editable ? (
@@ -227,7 +253,7 @@ export function OrganizationMemberLists({
       name={invitation.inviteeName ?? invitation.email}
       email={invitation.email}
       image={invitation.inviteeImage}
-      status='Invite pending'
+      status={hideRowStatus ? undefined : 'Invite pending'}
       roleControl={roleControl}
       menu={buildActionsMenu([
         ...(!hideCopyEmail
@@ -310,9 +336,11 @@ export function OrganizationMemberLists({
         email={member.email}
         image={member.image}
         status={
-          member.suspendedAt
-            ? 'Deactivated by your directory'
-            : `Joined ${formatDate(new Date(member.createdAt))}`
+          hideRowStatus
+            ? undefined
+            : member.suspendedAt
+              ? 'Deactivated by your directory'
+              : `Joined ${formatDate(new Date(member.createdAt))}`
         }
         roleControl={
           <RoleLockTooltip reason={lockReason}>
@@ -440,24 +468,55 @@ export function OrganizationMemberLists({
     }))
   }, [workspaces, members, pendingInvitations])
 
+  // Arena: Access tabs drive section visibility via `rosterSections` (defaults = all).
   const showOrgMembers = rosterSections === 'all' || rosterSections === 'members'
   const showWorkspaceSections = rosterSections === 'all' || rosterSections === 'workspaces'
+  // Arena: Access → Workspace uses name + circular count badge (MemberSection.countBadge).
+  const useWorkspaceCountBadge = rosterSections === 'workspaces'
+
+  // Arena: Access → Workspace member view — only workspaces the caller can access.
+  const visibleWorkspaceGroups = useMemo(() => {
+    if (!limitWorkspacesToCurrentUser) return workspaceGroups
+    return workspaceGroups.filter(({ workspaceMembers }) =>
+      workspaceMembers.some(({ member }) => member.userId === currentUserId)
+    )
+  }, [workspaceGroups, limitWorkspacesToCurrentUser, currentUserId])
+
+  const membersEmpty =
+    !isLoadingRoster && filteredOrgMembers.length + filteredOrgPending.length === 0
+  const membersEmptyText = isActiveSearch ? `No members matching “${query}”` : 'No members yet'
+  const memberRows = (
+    <>
+      {filteredOrgMembers.map(renderOrgMemberRow)}
+      {filteredOrgPending.map(renderOrgInviteRow)}
+    </>
+  )
 
   return (
     <>
-      {showOrgMembers && showMembersSection && (
+      {/* Arena: Access → Teammates — flat list, no `Members (N)` heading. */}
+      {showOrgMembers && showMembersSection && hideMembersSectionLabel ? (
+        membersEmpty ? (
+          <SettingsEmptyState variant='inline'>{membersEmptyText}</SettingsEmptyState>
+        ) : (
+          <div className='-mx-2 flex flex-col gap-y-0.5'>{memberRows}</div>
+        )
+      ) : null}
+
+      {/* Upstream / standalone Members keeps the labeled section. */}
+      {showOrgMembers && showMembersSection && !hideMembersSectionLabel ? (
         <MemberSection
           label={`Members (${orgRowCount})`}
-          isEmpty={!isLoadingRoster && filteredOrgMembers.length + filteredOrgPending.length === 0}
-          emptyText={isActiveSearch ? `No members matching “${query}”` : 'No members yet'}
+          isEmpty={membersEmpty}
+          emptyText={membersEmptyText}
         >
-          {filteredOrgMembers.map(renderOrgMemberRow)}
-          {filteredOrgPending.map(renderOrgInviteRow)}
+          {memberRows}
         </MemberSection>
-      )}
+      ) : null}
 
+      {/* Arena: Access → Workspace groups; admin sees all, member sees accessible only. */}
       {showWorkspaceSections &&
-        workspaceGroups.map(({ workspace, workspaceMembers, workspaceInvites }) => {
+        visibleWorkspaceGroups.map(({ workspace, workspaceMembers, workspaceInvites }) => {
           const visibleMembers = workspaceMembers.filter(({ member }) =>
             matches(member.name, member.email)
           )
@@ -472,7 +531,10 @@ export function OrganizationMemberLists({
           return (
             <MemberSection
               key={`workspace-${workspace.id}`}
-              label={`${workspace.name} (${totalCount})`}
+              label={
+                useWorkspaceCountBadge ? workspace.name : `${workspace.name} (${totalCount})`
+              }
+              countBadge={useWorkspaceCountBadge ? totalCount : undefined}
               isEmpty={visibleMembers.length + visibleInvites.length === 0}
               emptyText={
                 isActiveSearch ? `No members matching “${query}”` : 'No members in this workspace'

@@ -44,6 +44,8 @@ After those checks, run `bun run test:sanity:suggest` and give the user that com
 
 Re-apply this on every sync, including a clean merge of `settings-sidebar.tsx`. General → Subscription (`billing`) stays hidden for every viewer. Subscription → Billing (`arena-billing`) stays visible only when billing is enabled and `canManageWorkspaceBilling` is true (organization admin, or the billed owner of a personal workspace). Keep the same gates in `use-visible-settings-navigation.ts`. Leave the `billing` catalog entry so the route still resolves. Detail is in [docs/upstream/sync-strategy.md](docs/upstream/sync-strategy.md) under "Workspace settings nav: Subscription and Billing".
 
+Also re-apply **Access** (`/settings/access`): left-nav Teammates + Members stay catalog-only (sidebar filters them out); Access Teammates/Workspace tabs embed `TeamManagement` with the Arena props tagged `Arena seam` / `Arena:` in `access/`, `team-management.tsx`, and `organization-member-lists.tsx`. Detail is under "Workspace settings: Access" in the same sync-strategy doc.
+
 ## Any other task
 
 Do not treat `main` as the product branch. Do not overwrite Arena behavior while editing an upstream file.

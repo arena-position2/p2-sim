@@ -2,17 +2,15 @@ import { Body, Container, Font, Head, Html, Img, Preview, Section } from '@react
 import { baseStyles } from '@/components/emails/_styles'
 import { EmailFooter } from '@/components/emails/components/email-footer'
 import { getBaseUrl } from '@/lib/core/utils/urls'
+import { getBrandConfig } from '@/ee/whitelabeling'
 
 /**
- * Display box for `public/brand/color/email/wordmark.png`, a raster export of the
- * brand outlines since email clients strip inline SVG. Both dimensions are pinned
- * because email clients do no responsive image selection.
- *
- * The PNG's 272x164 canvas is frozen: sent mail refetches that URL forever with
- * the size it was sent with, so re-export onto the same canvas. This box is safe
- * to retune on its own; the canvas is 6x it, so the mark stays crisp.
+ * Arena seam (email header — re-apply on email-layout sync): wordmark from
+ * {@link getBrandConfig} (same as email-footer), not upstream's hardcoded
+ * `/brand/color/email/wordmark.png` (Sim). Email clients strip inline SVG and
+ * do no responsive image selection, so both dimensions are pinned.
  */
-const WORDMARK_SIZE = { width: '43', height: '26' } as const
+const WORDMARK_SIZE = { width: '120', height: '32' } as const
 
 interface EmailLayoutProps {
   /** Preview text shown in email client list view */
@@ -39,6 +37,9 @@ export function EmailLayout({
   showUnsubscribe,
 }: EmailLayoutProps) {
   const baseUrl = getBaseUrl()
+  // Arena: same getBrandConfig() as email-footer — keep on sync.
+  const brand = getBrandConfig()
+  const wordmarkSrc = brand.logoUrlBlacktext || brand.wordmarkUrl || brand.logoUrl
 
   return (
     <Html>
@@ -66,8 +67,8 @@ export function EmailLayout({
         <Container style={baseStyles.container}>
           <Section style={baseStyles.header}>
             <Img
-              src={`${baseUrl}/brand/color/email/wordmark.png`}
-              alt='Sim'
+              src={wordmarkSrc}
+              alt={brand.name}
               {...WORDMARK_SIZE}
               style={{ display: 'block' }}
             />
