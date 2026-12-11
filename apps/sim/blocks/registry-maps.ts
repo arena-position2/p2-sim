@@ -167,13 +167,7 @@ import { GoogleTasksBlock, GoogleTasksBlockMeta } from '@/blocks/blocks/google_t
 import { GoogleTranslateBlock, GoogleTranslateBlockMeta } from '@/blocks/blocks/google_translate'
 import { GoogleVaultBlock, GoogleVaultBlockMeta } from '@/blocks/blocks/google_vault'
 import { GrafanaBlock, GrafanaBlockMeta, GrafanaV2Block } from '@/blocks/blocks/grafana'
-import {
-  GrainBlock,
-  GrainBlockMeta,
-  GrainV2Block,
-  GrainV2BlockMeta,
-  GrainV3Block,
-} from '@/blocks/blocks/grain'
+import { GrainBlock, GrainBlockMeta, GrainV2Block, GrainV3Block } from '@/blocks/blocks/grain'
 import { GranolaBlock, GranolaBlockMeta, GranolaV2Block } from '@/blocks/blocks/granola'
 import {
   GreenhouseBlock,
@@ -327,6 +321,7 @@ import { OrganizationBlock } from '@/blocks/blocks/organization'
 import { OtterBlock, OtterBlockMeta, OtterV2Block } from '@/blocks/blocks/otter'
 import { OutlookBlock, OutlookBlockMeta } from '@/blocks/blocks/outlook'
 import { PagerDutyBlock, PagerDutyBlockMeta, PagerDutyV2Block } from '@/blocks/blocks/pagerduty'
+import { PalantirFoundryBlock, PalantirFoundryBlockMeta } from '@/blocks/blocks/palantir_foundry'
 import { ParallelBlock, ParallelBlockMeta } from '@/blocks/blocks/parallel'
 import { PeopleDataLabsBlock, PeopleDataLabsBlockMeta } from '@/blocks/blocks/peopledatalabs'
 import { PerplexityBlock, PerplexityBlockMeta } from '@/blocks/blocks/perplexity'
@@ -815,6 +810,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   outlook: OutlookBlock,
   pagerduty: PagerDutyBlock,
   pagerduty_v2: PagerDutyV2Block,
+  palantir_foundry: PalantirFoundryBlock,
   parallel_ai: ParallelBlock,
   peopledatalabs: PeopleDataLabsBlock,
   perplexity: PerplexityBlock,
@@ -1017,9 +1013,9 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
  * has a corresponding entry in `packages/deployment-config/src/integrations.json`. Blocks
  * absent from the catalog (core blocks like `agent`/`api`, superseded base
  * versions, and hidden tools) carry no meta because the only consumers are
- * integration surfaces: `getTemplatesForBlock` (the integration detail pages)
- * and `getAllBlockMeta()` (suggested actions). The toolbar and search modal
- * read block *configs*, not metas.
+ * integration surfaces: the catalog projection (`getBlockMeta`), and the client pages,
+ * which read its generated projections in `@/blocks/templates` and `@/blocks/skills`. The
+ * toolbar and search modal read block *configs*, not metas.
  */
 export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   affinity: AffinityBlockMeta,
@@ -1135,7 +1131,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   google_vault: GoogleVaultBlockMeta,
   grafana: GrafanaBlockMeta,
   grain: GrainBlockMeta,
-  grain_v2: GrainV2BlockMeta,
+  grain_v2: GrainBlockMeta,
   granola: GranolaBlockMeta,
   greenhouse: GreenhouseBlockMeta,
   greenhouse_v2: GreenhouseV2BlockMeta,
@@ -1221,6 +1217,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   otter: OtterBlockMeta,
   outlook: OutlookBlockMeta,
   pagerduty: PagerDutyBlockMeta,
+  palantir_foundry: PalantirFoundryBlockMeta,
   parallel_ai: ParallelBlockMeta,
   peopledatalabs: PeopleDataLabsBlockMeta,
   perplexity: PerplexityBlockMeta,

@@ -14,6 +14,7 @@ import {
   organization,
   permissionGroupMember,
   permissions,
+  subscriptionSponsorship,
   subscription as subscriptionTable,
   user,
   userStats,
@@ -23,7 +24,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
 import { normalizeEmail } from '@sim/utils/string'
-import { and, count, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, getTableColumns, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { revokeUserOAuthGrants } from '@/lib/auth/oauth-access-token'
 import {
   invalidateMembershipCache,
@@ -36,6 +37,7 @@ import { acquireUserBillingIdentityLock } from '@/lib/billing/organizations/iden
 import { setOrgMemberUsageLimit } from '@/lib/billing/organizations/member-limits'
 import { MEMBER_BILLING_RECONCILIATION_EVENT_TYPE } from '@/lib/billing/organizations/membership-reconciliation-event'
 import { reassignOrganizationSharedResourcesTx } from '@/lib/billing/organizations/resource-handoff'
+import { resolveOrganizationSeatPolicyTx } from '@/lib/billing/organizations/seat-policy'
 import { isPaid, sqlIsPro } from '@/lib/billing/plan-helpers'
 import { changeOrganizationWorkspaceBilledAccountsInTx } from '@/lib/billing/storage/payer-transfer'
 import { ENTITLED_SUBSCRIPTION_STATUSES } from '@/lib/billing/subscriptions/utils'
@@ -73,7 +75,6 @@ import { WorkspaceBillingAccountRemovalError } from '@/lib/workspaces/utils'
 import { endDirectoryMembershipTx } from '@/ee/scim/lib/identity/end-directory-membership'
 import { assertSelfLeaveNotScimManaged } from '@/ee/scim/lib/managed-membership'
 
-export { acquireUserBillingIdentityLock } from '@/lib/billing/organizations/identity-lock'
 export { WORKSPACE_BILLING_ACCOUNT_REMOVAL_ERROR } from '@/lib/workspaces/utils'
 
 const logger = createLogger('OrganizationMembership')
@@ -148,7 +149,7 @@ export type BillingBlockReason = 'payment_failed' | 'dispute'
 /**
  * Get all member user IDs for an organization
  */
-export async function getOrgMemberIds(organizationId: string): Promise<string[]> {
+async function getOrgMemberIds(organizationId: string): Promise<string[]> {
   const members = await db
     .select({ userId: member.userId })
     .from(member)
@@ -474,7 +475,7 @@ export interface AddMemberParams {
   acceptingInvitationId?: string
 }
 
-export interface AddMemberResult {
+interface AddMemberResult {
   success: boolean
   memberId?: string
   error?: string
@@ -565,7 +566,7 @@ export interface RemoveExternalWorkspaceAccessResult {
   stoppedRuns: StoppedRun[]
 }
 
-export type MembershipAdditionFailureCode =
+type MembershipAdditionFailureCode =
   | 'user-not-found'
   | 'organization-not-found'
   | 'already-member'
@@ -733,8 +734,12 @@ export async function ensureUserInOrganizationTx(
 
   if (isBillingEnabled && !skipSeatValidation) {
     const [organizationSubscription] = await tx
-      .select()
+      .select({ ...getTableColumns(subscriptionTable), sponsorship: subscriptionSponsorship })
       .from(subscriptionTable)
+      .leftJoin(
+        subscriptionSponsorship,
+        eq(subscriptionSponsorship.subscriptionId, subscriptionTable.id)
+      )
       .where(
         and(
           eq(subscriptionTable.referenceId, organizationId),
@@ -1164,16 +1169,10 @@ export async function transferUserBetweenOrganizations(
           )
         }
 
-        const [destinationSubscription] = await tx
-          .select({ plan: subscriptionTable.plan })
-          .from(subscriptionTable)
-          .where(
-            and(
-              eq(subscriptionTable.referenceId, params.destinationOrganizationId),
-              inArray(subscriptionTable.status, ENTITLED_SUBSCRIPTION_STATUSES)
-            )
-          )
-          .limit(1)
+        const destinationSeatPolicy = await resolveOrganizationSeatPolicyTx(
+          tx,
+          params.destinationOrganizationId
+        )
 
         const deleted = await tx
           .delete(member)
@@ -1270,7 +1269,7 @@ export async function transferUserBetweenOrganizations(
           userId: params.userId,
           organizationId: params.destinationOrganizationId,
           role: params.role,
-          skipSeatValidation: destinationSubscription?.plan.startsWith('team') ?? false,
+          skipSeatValidation: destinationSeatPolicy.skipSeatValidation ?? false,
         })
         if (!added.success || !added.memberId || added.alreadyMember) {
           throw new Error(added.error ?? 'Failed to add member to destination organization')
@@ -2186,7 +2185,7 @@ export async function ensureUserInOrganization(
  * - Pro subscription cancellation at period end
  * - Usage limit sync
  */
-export async function addUserToOrganization(params: AddMemberParams): Promise<AddMemberResult> {
+async function addUserToOrganization(params: AddMemberParams): Promise<AddMemberResult> {
   const {
     userId,
     organizationId,

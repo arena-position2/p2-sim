@@ -1,3 +1,4 @@
+import { collectWorkflowsInFolder } from '@/lib/folders/tree'
 /**
  * GET /api/v1/admin/folders/[id]/export
  *
@@ -29,7 +30,7 @@ import { encodeFilenameForHeader } from '@/lib/uploads/server/delivery'
 import { exportFolderToZip, sanitizePathSegment } from '@/lib/workflows/operations/import-export'
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { parseWorkflowVariables } from '@/lib/workflows/variables/parse'
-import { withAdminAuthParams } from '@/app/api/v1/admin/middleware'
+import { withFullAdminAuthParams } from '@/app/api/v1/admin/middleware'
 import {
   adminInternalErrorResponse,
   adminNotFoundResponse,
@@ -41,37 +42,6 @@ const logger = createLogger('AdminFolderExportAPI')
 
 interface RouteParams {
   id: string
-}
-
-interface CollectedWorkflow {
-  id: string
-  folderId: string | null
-}
-
-/**
- * Recursively collects all workflows within a folder and its subfolders.
- */
-function collectWorkflowsInFolder(
-  folderId: string,
-  allWorkflows: Array<{ id: string; folderId: string | null }>,
-  allFolders: Array<{ id: string; parentId: string | null }>
-): CollectedWorkflow[] {
-  const collected: CollectedWorkflow[] = []
-
-  for (const wf of allWorkflows) {
-    if (wf.folderId === folderId) {
-      collected.push({ id: wf.id, folderId: wf.folderId })
-    }
-  }
-
-  for (const folder of allFolders) {
-    if (folder.parentId === folderId) {
-      const childWorkflows = collectWorkflowsInFolder(folder.id, allWorkflows, allFolders)
-      collected.push(...childWorkflows)
-    }
-  }
-
-  return collected
 }
 
 /**
@@ -102,7 +72,7 @@ function collectSubfolders(
 }
 
 export const GET = withRouteHandler(
-  withAdminAuthParams<RouteParams>(async (request, context) => {
+  withFullAdminAuthParams<RouteParams>(async (request, context) => {
     const parsed = await parseRequest(adminV1ExportFolderContract, request, context)
     if (!parsed.success) return parsed.response
 

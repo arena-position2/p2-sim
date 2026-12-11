@@ -25,8 +25,8 @@ import {
 } from '@/components/emails/billing'
 import {
   BatchInvitationEmail,
-  EnterpriseOwnerInvitationEmail,
   InvitationEmail,
+  SubscriptionOfferEmail,
   WorkspaceAddedEmail,
   WorkspaceInvitationEmail,
 } from '@/components/emails/invitations'
@@ -83,13 +83,15 @@ export async function renderPasswordResetEmail(
 export async function renderInvitationEmail(
   inviterName: string,
   organizationName: string,
-  invitationUrl: string
+  invitationUrl: string,
+  expiresAt: Date
 ): Promise<string> {
   return await render(
     InvitationEmail({
       inviterName,
       organizationName,
       inviteLink: invitationUrl,
+      expiresAt,
     })
   )
 }
@@ -99,7 +101,8 @@ export async function renderBatchInvitationEmail(
   organizationName: string,
   organizationRole: 'admin' | 'member',
   workspaceInvitations: WorkspaceInvitation[],
-  acceptUrl: string
+  acceptUrl: string,
+  expiresAt: Date
 ): Promise<string> {
   return await render(
     BatchInvitationEmail({
@@ -108,18 +111,15 @@ export async function renderBatchInvitationEmail(
       organizationRole,
       workspaceInvitations,
       acceptUrl,
+      expiresAt,
     })
   )
 }
 
-export async function renderEnterpriseOwnerInvitationEmail(
-  organizationName: string,
-  inviteLink: string,
-  expiresInDays: number
+export async function renderSubscriptionOfferEmail(
+  params: Parameters<typeof SubscriptionOfferEmail>[0]
 ): Promise<string> {
-  return await render(
-    EnterpriseOwnerInvitationEmail({ organizationName, inviteLink, expiresInDays })
-  )
+  return await render(SubscriptionOfferEmail(params))
 }
 
 export async function renderHelpConfirmationEmail(
@@ -130,7 +130,6 @@ export async function renderHelpConfirmationEmail(
     HelpConfirmationEmail({
       type,
       attachmentCount,
-      submittedDate: new Date(),
     })
   )
 }
@@ -306,7 +305,6 @@ export async function renderCreditPurchaseEmail(params: {
       userName: params.userName,
       amount: params.amount,
       newBalance: params.newBalance,
-      purchaseDate: new Date(),
     })
   )
 }
@@ -314,13 +312,15 @@ export async function renderCreditPurchaseEmail(params: {
 export async function renderWorkspaceInvitationEmail(
   inviterName: string,
   workspaceNames: string[],
-  invitationLink: string
+  invitationLink: string,
+  expiresAt: Date
 ): Promise<string> {
   return await render(
     WorkspaceInvitationEmail({
       inviterName,
       workspaceNames,
       invitationLink,
+      expiresAt,
     })
   )
 }

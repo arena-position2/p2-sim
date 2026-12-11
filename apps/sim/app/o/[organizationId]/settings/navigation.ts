@@ -30,14 +30,12 @@ export type OrganizationSurfaceSettingsSection =
  * them in the Account group. Platform administration keeps the account plane's
  * access rules; Browser and Terminal stay with the workspace chats that drive them.
  */
-export const ORGANIZATION_SURFACE_ACCOUNT_ITEMS: SettingsNavigationItem<AccountSettingsSection>[] =
+const ORGANIZATION_SURFACE_ACCOUNT_ITEMS: SettingsNavigationItem<AccountSettingsSection>[] =
   ACCOUNT_SETTINGS_ITEMS.filter(
     (item) => item.id === 'general' || item.id === 'desktop' || item.group === 'platform'
   )
 
-export function resolveOrganizationSettingsSection(
-  path: string
-): OrganizationSettingsSection | null {
+function resolveOrganizationSettingsSection(path: string): OrganizationSettingsSection | null {
   return parseSettingsPathSection<OrganizationSettingsSection, null>({
     path,
     items: ORGANIZATION_SETTINGS_ITEMS,
@@ -81,7 +79,7 @@ export function resolveOrganizationSurfaceHeaderMeta(path: string): SettingsHead
   return item ? toSettingsHeaderMeta(item) : null
 }
 
-export function organizationSettingsNavigation(
+function organizationSettingsNavigation(
   isAdmin: boolean,
   features: OrganizationSettingsFeatures,
   availability: { connectedAccounts: boolean; search: boolean; knowledgeGraphs?: boolean }

@@ -309,6 +309,9 @@ Skip validation when using existing secrets or External Secrets Operator
 {{- end }}
 {{- if .Values.realtime.enabled }}
 {{- include "sim.rejectPlaceholderSecret" (list "realtime.env.BETTER_AUTH_SECRET" .Values.realtime.env.BETTER_AUTH_SECRET) }}
+{{- if lt (len (toString (.Values.app.env.INTERNAL_API_SECRET | default ""))) 32 }}
+{{- fail "app.env.INTERNAL_API_SECRET must be at least 32 characters: the realtime server refuses to start with a shorter one. Generate one with: openssl rand -hex 32" }}
+{{- end }}
 {{- end }}
 {{- /* CRON_SECRET is required when cronjobs are enabled — pods reference it via secretKeyRef and would fail to start if the key is missing from the Secret. */ -}}
 {{- if and .Values.cronjobs.enabled (not .Values.app.env.CRON_SECRET) }}
@@ -598,7 +601,7 @@ Ollama URL
 {{- $port := .Values.ollama.service.port }}
 {{- printf "http://%s:%v" $serviceName $port }}
 {{- else }}
-{{- .Values.app.env.OLLAMA_URL | default "http://localhost:11434" }}
+{{- .Values.app.env.OLLAMA_URL }}
 {{- end }}
 {{- end }}
 
@@ -793,7 +796,17 @@ Validate Copilot configuration
   {{- end -}}
   {{- if .Values.copilot.server.secret.create -}}
     {{- $useExternalSecrets := and .Values.externalSecrets .Values.externalSecrets.enabled -}}
-    {{- $required := list "INTERNAL_API_SECRET" "LICENSE_KEY" "COPILOT_INBOUND_API_KEY" "SIM_ENDPOINT" "REDIS_URL" -}}
+    {{- /* configmap-copilot.yaml defaults SIM_ENDPOINT while the chart runs the app, and REDIS_URL while it runs Redis; secrets-copilot.yaml falls back to the app's INTERNAL_API_SECRET. */ -}}
+    {{- $required := list "LICENSE_KEY" "COPILOT_INBOUND_API_KEY" -}}
+    {{- if or $useExternalSecrets (not (include "sim.nonEmptyEnv" (list .Values.app.env "INTERNAL_API_SECRET"))) -}}
+      {{- $required = prepend $required "INTERNAL_API_SECRET" -}}
+    {{- end -}}
+    {{- if not .Values.app.enabled -}}
+      {{- $required = append $required "SIM_ENDPOINT" -}}
+    {{- end -}}
+    {{- if not (include "sim.chartManagesRedis" .) -}}
+      {{- $required = append $required "REDIS_URL" -}}
+    {{- end -}}
     {{- range $key := $required -}}
       {{- $inEnv := and $env (index $env $key) (ne (index $env $key) "") -}}
       {{- $mapped := index $remoteRefs $key -}}
@@ -956,8 +969,9 @@ is the source of truth there, and app.env (inlined in that mode) carries overrid
 
 {{/*
 BETTER_AUTH_URL for a component (dict "root" $ "component" "app"|"realtime") when the operator set
-it nowhere the chart can see: it follows NEXT_PUBLIC_APP_URL through dependent env expansion, which
-resolves against envFrom and every earlier env entry, so it is emitted last.
+it nowhere the chart can see. Current images ignore it; a realtime image older than the chart
+(an image.tag pin) refuses to start without it. It follows NEXT_PUBLIC_APP_URL through dependent
+env expansion, which resolves against envFrom and every earlier env entry, so it is emitted last.
 Never in existingSecret mode, where the pre-created Secret may hold it and an inline entry would
 mask it.
 */}}
@@ -1117,6 +1131,24 @@ Kubernetes sandbox provider: the port the in-sandbox agent listens on
 */}}
 {{- define "sim.sandbox.agentPort" -}}
 49983
+{{- end }}
+
+{{/*
+Kubernetes sandbox provider: the port the network gate probes between the app and
+sandbox pods (SANDBOX_NETWORK_GATE_PORT in @sim/sandbox-agent-protocol). Only the
+app's own policy names it: the sandbox policy must keep refusing it both ways.
+*/}}
+{{- define "sim.sandbox.networkGatePort" -}}
+19984
+{{- end }}
+
+{{/*
+Kubernetes sandbox provider: the network gate mode. YAML reads an unquoted `off` as
+false, so both spell it; null, as `--reuse-values` from an older chart leaves it, is the default.
+*/}}
+{{- define "sim.sandbox.networkGate" -}}
+{{- $mode := .Values.sandbox.kubernetes.networkGate -}}
+{{- if kindIs "invalid" $mode }}enforce{{ else if eq (toString $mode) "false" }}off{{ else }}{{ $mode }}{{ end -}}
 {{- end }}
 
 {{/*
@@ -1459,6 +1491,8 @@ Kubernetes sandbox provider: env entries for the app container.
 - name: SANDBOX_K8S_ALLOW_UNISOLATED
   value: "true"
 {{- end }}
+- name: SANDBOX_K8S_NETWORK_GATE
+  value: {{ include "sim.sandbox.networkGate" . | quote }}
 {{- with include "sim.sandbox.defaultImageRegistry" . }}
 - name: SANDBOX_K8S_IMAGE_REGISTRY
   value: {{ . | quote }}
@@ -1505,5 +1539,17 @@ Usage: {{ include "sim.sandbox.podRequest" (dict "limit" "1" "unit" "cpu" "init"
 {{- else -}}
 {{- $half := max 1 (int64 (ceil (divf (round $limit 0) 2))) -}}
 {{- printf "%d" (max $half (int64 (round $init 0))) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The `from` of the ingress-controller rules, or nothing for any source. Kubernetes rejects an empty
+peer (`- {}`), the documented any-source value, so one in the list drops `from` instead.
+*/}}
+{{- define "sim.networkPolicy.ingressFrom" -}}
+{{- $peers := default (list) .Values.networkPolicy.ingressFrom -}}
+{{- if and $peers (not (has (dict) $peers)) -}}
+from:
+  {{- toYaml $peers | nindent 2 }}
 {{- end -}}
 {{- end }}

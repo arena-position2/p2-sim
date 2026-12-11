@@ -9,9 +9,9 @@ import { getBaseUrl } from '@/lib/core/utils/urls'
 
 const logger = createLogger('AdminUsersQuery')
 
-export const ADMIN_USER_LIST_STALE_TIME = 30 * 1000
+const ADMIN_USER_LIST_STALE_TIME = 30 * 1000
 
-export const adminUserKeys = {
+const adminUserKeys = {
   all: ['adminUsers'] as const,
   lists: () => [...adminUserKeys.all, 'list'] as const,
   list: (offset: number, limit: number, searchQuery: string) =>
@@ -28,7 +28,7 @@ export interface AdminUser {
   banReason: string | null
 }
 
-export interface AddUserInput {
+interface AddUserInput {
   name: string
   email: string
   /**
@@ -63,7 +63,7 @@ function mapUser(u: {
   }
 }
 
-export interface AddUserResult {
+interface AddUserResult {
   user: AdminUser
   /**
    * Why the provisioning reset email could not be sent, when the account itself
@@ -75,7 +75,7 @@ export interface AddUserResult {
   resetEmailError?: string
 }
 
-export async function addUser({
+async function addUser({
   name,
   email,
   password,

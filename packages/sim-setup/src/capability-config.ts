@@ -4,6 +4,7 @@
  *
  * @packageDocumentation
  */
+
 import {
   ASYNC_JOBS_CAPABILITY,
   type CapabilityDefinition,
@@ -20,6 +21,7 @@ import {
   SANDBOX_CAPABILITY,
   STORAGE_CAPABILITY,
 } from '@sim/deployment-config/env-capabilities'
+import { isTruthyEnv } from '@sim/utils/coerce'
 
 /** Where the configuration being written runs: a source checkout, Compose, or a cluster. */
 export type SetupDeployment = 'development' | 'compose' | 'kubernetes'
@@ -39,7 +41,7 @@ export type SetupCondition =
   | { kind: 'any'; conditions: readonly SetupCondition[] }
   | { kind: 'not'; condition: SetupCondition }
 
-export interface SetupFieldPrompt {
+interface SetupFieldPrompt {
   type: 'field'
   key: string
   input: 'text' | 'secret'
@@ -51,7 +53,7 @@ export interface SetupFieldPrompt {
   when?: SetupCondition
 }
 
-export interface SetupConfirmPrompt {
+interface SetupConfirmPrompt {
   type: 'confirm'
   key: string
   message: string
@@ -59,7 +61,7 @@ export interface SetupConfirmPrompt {
   when?: SetupCondition
 }
 
-export interface SetupChoiceOption {
+interface SetupChoiceOption {
   id: string
   label: string
   hint?: string
@@ -68,7 +70,7 @@ export interface SetupChoiceOption {
   prompts?: readonly SetupPrompt[]
 }
 
-export interface SetupChoicePrompt {
+interface SetupChoicePrompt {
   type: 'choice'
   id: string
   message: string
@@ -80,7 +82,7 @@ export type SetupPrompt = SetupFieldPrompt | SetupConfirmPrompt | SetupChoicePro
 
 type ProviderId<TDefinition extends CapabilityDefinition> = TDefinition['providers'][number]['id']
 
-export interface ProviderSetupDefinition {
+interface ProviderSetupDefinition {
   hint?: SetupHint
   env?: Readonly<Record<string, string>>
   prompts: readonly SetupPrompt[]
@@ -547,6 +549,13 @@ export const STORAGE_SETUP = defineCapabilitySetup(STORAGE_CAPABILITY, {
 
 /** Every override the Kubernetes Customize choice prompts for; any one set makes it current. */
 const KUBERNETES_OVERRIDE_PROMPTS = [
+  {
+    type: 'field',
+    key: 'SANDBOX_K8S_NETWORK_GATE',
+    input: 'text',
+    validate: true,
+    hint: 'enforce, ingress, or off; required when Sim runs outside the cluster',
+  },
   { type: 'field', key: 'SANDBOX_K8S_AGENT_IMAGE', input: 'text' },
   { type: 'field', key: 'SANDBOX_K8S_FUNCTION_IMAGE', input: 'text' },
   { type: 'field', key: 'SANDBOX_K8S_PI_IMAGE', input: 'text' },
@@ -778,7 +787,7 @@ export const JOBS_SETUP = defineCapabilitySetup(ASYNC_JOBS_CAPABILITY, {
   optionOrder: ['database', 'trigger-dev'],
 })
 
-export const KNOWLEDGE_SETUP = defineCapabilitySetup(OCR_CAPABILITY, {
+const KNOWLEDGE_SETUP = defineCapabilitySetup(OCR_CAPABILITY, {
   label: 'Knowledge and OCR',
   message: 'PDF OCR provider?',
   actions: {},
@@ -1062,7 +1071,7 @@ export const KNOWLEDGE_EMBEDDINGS_SETUP = defineCapabilitySetup(KNOWLEDGE_EMBEDD
   optionOrder: ['openai', 'azure-openai', 'gemini', 'ollama', 'openrouter'],
 })
 
-export const CAPABILITY_SETUPS = [
+const CAPABILITY_SETUPS = [
   EMAIL_SETUP,
   STORAGE_SETUP,
   SANDBOX_SETUP,
@@ -1081,7 +1090,7 @@ if (missingCapabilitySetups.length > 0) {
   )
 }
 
-export type CapabilitySetupId = (typeof CAPABILITY_SETUPS)[number]['definition']['id']
+type CapabilitySetupId = (typeof CAPABILITY_SETUPS)[number]['definition']['id']
 export type SetupFeatureId = CapabilitySetupId | 'chat' | 'llm' | 'integration'
 
 export const SETUP_FEATURES: readonly { id: SetupFeatureId; label: string }[] = [
@@ -1109,7 +1118,7 @@ type OAuthClientSetupFields = {
   >
 }
 
-export const OAUTH_CLIENT_SETUP_FIELDS = {
+const OAUTH_CLIENT_SETUP_FIELDS = {
   apollo: {
     APOLLO_CLIENT_ID: { input: 'text' },
     APOLLO_CLIENT_SECRET: { input: 'secret' },
@@ -1284,11 +1293,11 @@ export function matchesSetupCondition(
 ): boolean {
   if (condition.kind === 'present') return hasEnvCapabilityValue(values, condition.key)
   if (condition.kind === 'truthy') {
-    const value =
+    return isTruthyEnv(
       values instanceof Map
         ? values.get(condition.key)
         : (values as Readonly<Record<string, unknown>>)[condition.key]
-    return value === true || value === 1 || String(value).toLowerCase() === 'true'
+    )
   }
   if (condition.kind === 'equals') {
     const value =

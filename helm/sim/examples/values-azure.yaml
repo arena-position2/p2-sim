@@ -46,7 +46,6 @@
 
 # Global configuration
 global:
-  imageRegistry: "ghcr.io"
   # Use "managed-csi-premium" for Premium SSD, "managed-csi" for Standard SSD
   # IMPORTANT: For production, use a StorageClass with reclaimPolicy: Retain
   # to protect database volumes from accidental deletion.
@@ -72,7 +71,6 @@ app:
   # Production URLs (REQUIRED - update with your actual domain names)
   env:
     NEXT_PUBLIC_APP_URL: "https://simstudio.acme.com"
-    BETTER_AUTH_URL: "https://simstudio.acme.com"
     # SOCKET_SERVER_URL is auto-detected (uses internal service http://sim-realtime:3002)
     NEXT_PUBLIC_SOCKET_URL: "https://simstudio-ws.acme.com"  # Public WebSocket URL for browsers
     
@@ -119,13 +117,7 @@ app:
     # Or use connection string instead of account name/key:
     # AZURE_CONNECTION_STRING: "DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net"
     AZURE_STORAGE_CONTAINER_NAME: "workspace-files"       # Workspace files container
-    AZURE_STORAGE_KB_CONTAINER_NAME: "knowledge-base"     # Knowledge base documents container
     AZURE_STORAGE_EXECUTION_FILES_CONTAINER_NAME: "execution-files"  # Workflow execution outputs
-    AZURE_STORAGE_CHAT_CONTAINER_NAME: "chat-files"       # Deployed chat assets container
-    AZURE_STORAGE_COPILOT_CONTAINER_NAME: "copilot-files" # Copilot attachments container
-    AZURE_STORAGE_PROFILE_PICTURES_CONTAINER_NAME: "profile-pictures"  # User avatars container
-    AZURE_STORAGE_OG_IMAGES_CONTAINER_NAME: "og-images"   # OpenGraph preview images container
-    AZURE_STORAGE_WORKSPACE_LOGOS_CONTAINER_NAME: "workspace-logos"  # Workspace logos container
 
 # Realtime service
 realtime:
@@ -149,9 +141,7 @@ realtime:
   
   env:
     NEXT_PUBLIC_APP_URL: "https://simstudio.acme.com"
-    BETTER_AUTH_URL: "https://simstudio.acme.com"
     BETTER_AUTH_SECRET: ""  # Inherits app.env.BETTER_AUTH_SECRET when empty
-    ALLOWED_ORIGINS: "https://simstudio.acme.com"
     NODE_ENV: "production"
 
 # Database migrations
@@ -169,7 +159,6 @@ postgresql:
   
   # Database authentication (REQUIRED - set secure credentials)
   auth:
-    username: postgres
     password: ""  # Set via --set flag or external secret manager
     database: simstudio
   
@@ -185,13 +174,9 @@ postgresql:
   persistence:
     enabled: true
     storageClass: "managed-csi"
-    size: 10Gi
-  
   # SSL/TLS configuration (requires cert-manager to be installed)
   tls:
     enabled: false  # Set to true if cert-manager is installed
-    certificatesSecret: postgres-tls-secret
-  
   # PostgreSQL performance tuning for Azure infrastructure
   config:
     maxConnections: 1000
@@ -203,8 +188,6 @@ postgresql:
 # Set ollama.enabled: false if you don't need local AI models
 ollama:
   enabled: false
-  replicaCount: 1
-
   # GPU node targeting - uncomment and customize for GPU node pools
   # Recommended: NC6s_v3 or NC12s_v3 VMs
   # nodeSelector:
@@ -219,8 +202,6 @@ ollama:
   # GPU resource allocation for AI model serving
   gpu:
     enabled: true
-    count: 1
-  
   resources:
     limits:
       memory: "8Gi"
@@ -233,8 +214,6 @@ ollama:
   persistence:
     enabled: true
     storageClass: "managed-csi-premium"
-    size: 100Gi
-  
   env:
     NVIDIA_DRIVER_CAPABILITIES: "all"
     OLLAMA_LOAD_TIMEOUT: "-1"
@@ -244,10 +223,7 @@ ollama:
 # Ingress configuration
 ingress:
   enabled: true
-  className: nginx
-
   annotations:
-    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
     # cert-manager issues the certificate into ingress.tls.secretName below —
     # without this annotation (and cert-manager installed) nginx serves its
     # self-signed fake certificate forever.
@@ -256,10 +232,6 @@ ingress:
   # Main application
   app:
     host: simstudio.acme.com
-    paths:
-      - path: /
-        pathType: Prefix
-
   # Realtime service
   realtime:
     host: simstudio-ws.acme.com
@@ -283,17 +255,9 @@ ingressInternal:
   # Main application
   app:
     host: simstudio-internal.acme.local
-    paths:
-      - path: /
-        pathType: Prefix
-
   # Realtime service
   realtime:
     host: simstudio-internal.acme.local
-    paths:
-      - path: /socket.io
-        pathType: Prefix
-
   # TLS configuration
   tls:
     enabled: true

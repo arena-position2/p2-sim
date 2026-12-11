@@ -108,6 +108,7 @@ import { isAppOrigin, openExternalSafe } from '@/main/navigation'
 import type { ScopedEventRouter } from '@/main/scoped-event-router'
 import type { TerminalRegistry } from '@/main/terminal/registry'
 import { findCachedTerminalThemeProfile, listTerminalThemeProfiles } from '@/main/terminal-themes'
+import { type DesktopFeatures, desktopFeatures } from '@/shared/platform-features'
 
 const logger = createLogger('DesktopIpc')
 
@@ -150,7 +151,7 @@ const MICROPHONE_SETTINGS_URLS: Partial<Record<NodeJS.Platform, string>> = {
 }
 
 /** Opens the native microphone privacy pane without accepting a renderer-provided URL. */
-export async function openMicrophoneSettings(
+async function openMicrophoneSettings(
   platform: NodeJS.Platform = process.platform
 ): Promise<boolean> {
   const settingsUrl = MICROPHONE_SETTINGS_URLS[platform]
@@ -180,7 +181,7 @@ function isDesktopToolCallId(raw: unknown): raw is string {
   return typeof raw === 'string' && raw.length >= 1 && raw.length <= 256
 }
 
-export interface OAuthConnectScope {
+interface OAuthConnectScope {
   sourceRequestId?: string
   workspaceId?: string
   credentialId?: string
@@ -193,7 +194,7 @@ export interface OAuthConnectScope {
  * scope must be an object whose ids are opaque tokens (they are embedded into
  * the /desktop/connect URL). Returns undefined for malformed payloads.
  */
-export function parseOAuthConnectScope(raw: unknown): OAuthConnectScope | undefined {
+function parseOAuthConnectScope(raw: unknown): OAuthConnectScope | undefined {
   if (raw === undefined || raw === null) {
     return {}
   }
@@ -240,7 +241,7 @@ export function parseOAuthConnectScope(raw: unknown): OAuthConnectScope | undefi
  * `NaN <= 0` is false, so a bare typeof check lets an unfinite value through
  * every downstream positivity guard untouched.
  */
-export function isPositiveFinite(value: unknown): value is number {
+function isPositiveFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
@@ -251,12 +252,12 @@ export function isPositiveFinite(value: unknown): value is number {
  * `> 0` and floors to 0, and a zero-column pty is either a broken shell or a
  * spawn failure. The floor of one cell is applied here so every caller gets it.
  */
-export function toCellCount(value: unknown, fallback: number): number {
+function toCellCount(value: unknown, fallback: number): number {
   return isPositiveFinite(value) ? Math.max(1, Math.floor(value)) : fallback
 }
 
 /** Validates a renderer-reported panel rect (finite numbers or explicit null). */
-export function parsePanelBounds(
+function parsePanelBounds(
   raw: unknown
 ): { x: number; y: number; width: number; height: number } | null | undefined {
   if (raw === null) {
@@ -283,7 +284,7 @@ export function parsePanelBounds(
  * the panel falls back to the measured rect alone — an anchor is an
  * optimization, never a requirement.
  */
-export function parsePanelAnchor(raw: unknown): BrowserPanelAnchor | undefined {
+function parsePanelAnchor(raw: unknown): BrowserPanelAnchor | undefined {
   if (!isRecordLike(raw)) {
     return undefined
   }
@@ -326,7 +327,7 @@ function parseMenuAnchor(raw: unknown): { x: number; y: number } | null {
   return { x, y }
 }
 
-export function parseDesktopNotificationPayload(raw: unknown): DesktopNotificationPayload | null {
+function parseDesktopNotificationPayload(raw: unknown): DesktopNotificationPayload | null {
   if (typeof raw !== 'object' || raw === null) {
     return null
   }
@@ -410,6 +411,8 @@ export interface IpcDeps {
   }
   /** The device a new chat turn may bind to, or null while Sim has not enabled one. */
   getExecutorDevice: () => DesktopExecutorDevice | null
+  /** Selects the {@link desktopFeatures} whose channels are registered. Defaults to the host. */
+  platform?: NodeJS.Platform
 }
 
 /**
@@ -437,6 +440,12 @@ type ChannelFeature = 'browser' | 'terminal'
 
 interface ChannelSpecBase {
   gate: ChannelGate
+  /**
+   * The platform feature the channel belongs to; absent when every platform has it. The preload
+   * omits these surfaces where the platform lacks them, and main never registers the channel
+   * there, so a renderer that calls one anyway finds no handler.
+   */
+  platformFeature?: keyof DesktopFeatures
   passSender?: boolean
   requires?: ChannelFeature
   /** Account-bearing storage must be readable and writable before this channel can run. */
@@ -726,6 +735,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:get-activity': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       denied: null,
       handler: () => deps.computerUse?.getActivity() ?? null,
@@ -733,6 +743,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:status': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       denied: null,
       handler: () => deps.computerUse?.getStatus(),
@@ -740,6 +751,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:set-enabled': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       needsUserActivation: true,
       denied: null,
@@ -752,6 +764,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:request-permission': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       needsUserActivation: true,
       denied: null,
@@ -764,6 +777,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:set-ask-for-apps': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       needsUserActivation: true,
       denied: null,
@@ -776,6 +790,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:list-permissions': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       denied: [],
       handler: () => deps.computerUse?.listAppPermissions() ?? [],
@@ -783,6 +798,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:revoke-app': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       needsUserActivation: true,
       denied: undefined,
@@ -795,6 +811,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:cancel': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       denied: undefined,
       handler: (toolCallId) => {
         if (toolCallId !== undefined && !isDesktopToolCallId(toolCallId))
@@ -805,6 +822,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'computer-use:execute-tool': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'computerUse',
       requiresAccountData: true,
       denied: undefined,
       handler: (scopeId, toolCallId, params) => {
@@ -1003,6 +1021,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'terminal-themes:list-profiles': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'terminalThemes',
       requires: 'terminal',
       denied: [],
       handler: () => listTerminalThemeProfiles(),
@@ -1010,6 +1029,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'terminal-themes:select-profile': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'terminalThemes',
       requires: 'terminal',
       needsUserActivation: true,
       denied: null,
@@ -1502,6 +1522,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:list-profiles': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requires: 'browser',
       denied: [],
       handler: () => listChromeImportProfiles(),
@@ -1509,6 +1530,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:cookies': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requires: 'browser',
       needsUserActivation: true,
       denied: { cookiesImported: 0, cookiesSkipped: 0, error: 'unknown' },
@@ -1525,6 +1547,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:all': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requires: 'browser',
       needsUserActivation: true,
       denied: {
@@ -1560,6 +1583,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:continue-sign-in': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requires: 'browser',
       passSender: true,
       needsUserActivation: true,
@@ -1579,6 +1603,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:bring-sign-in-back': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requires: 'browser',
       passSender: true,
       needsUserActivation: true,
@@ -1615,6 +1640,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:cancel-sign-in': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requires: 'browser',
       passSender: true,
       denied: undefined,
@@ -1626,6 +1652,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:pending-sign-in': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requires: 'browser',
       passSender: true,
       denied: null,
@@ -1782,6 +1809,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-import:sites': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       requiresAccountData: true,
       deviationReason:
         'a read of already-imported data; settings lists these hosts to show what an import brought over, which is what you look at while deciding whether to enable the browser',
@@ -1804,6 +1832,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-credentials:copy': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'passwordCopy',
       deviationReason:
         'OS-authenticated password copying does not require an active browser surface',
       requiresAccountData: true,
@@ -1834,6 +1863,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     'browser-credentials:import': {
       kind: 'invoke',
       gate: 'app-origin',
+      platformFeature: 'browserImport',
       deviationReason:
         "unlike its siblings this WRITES new credentials by driving the embedded browser's import path, so it needs the surface the rest of the family deliberately does without",
       requires: 'browser',
@@ -2271,7 +2301,10 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     args: readonly unknown[]
   ): boolean => (typeof requirement === 'function' ? requirement(args) : requirement === true)
 
+  const features = desktopFeatures(deps.platform ?? process.platform)
+
   for (const [channel, spec] of Object.entries(channels)) {
+    if (spec.platformFeature && !features[spec.platformFeature]) continue
     if (spec.kind === 'invoke') {
       ipcMain.handle(channel, async (event, ...args) => {
         if (

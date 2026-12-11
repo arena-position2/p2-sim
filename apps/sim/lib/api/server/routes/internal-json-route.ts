@@ -47,7 +47,11 @@ import {
   messageForOrchestrationError,
   statusForOrchestrationError,
 } from '@/lib/core/orchestration/types'
-import { enforceUserRateLimit, type TokenBucketConfig } from '@/lib/core/rate-limiter'
+import {
+  enforceResourceRateLimit,
+  enforceUserRateLimit,
+  type TokenBucketConfig,
+} from '@/lib/core/rate-limiter'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 
 export class InternalUnauthenticatedError extends Error {
@@ -134,9 +138,38 @@ interface InternalUserRateLimitPolicy {
   enforce(request: NextRequest, principal: Principal): Promise<NextResponse | null>
 }
 
-export type InternalRateLimitPolicy = InternalNoRateLimitPolicy | InternalUserRateLimitPolicy
+interface InternalPrincipalRateLimitPolicy {
+  readonly kind: 'principal'
+  readonly bucketName: string
+  enforce(request: NextRequest, principal: Principal): Promise<NextResponse | null>
+}
+
+export type InternalRateLimitPolicy =
+  | InternalNoRateLimitPolicy
+  | InternalUserRateLimitPolicy
+  | InternalPrincipalRateLimitPolicy
 
 export const internalRateLimits = {
+  principal({
+    bucketName,
+    subject,
+    config,
+  }: {
+    bucketName: string
+    subject(principal: Principal): string
+    config: TokenBucketConfig
+  }): InternalPrincipalRateLimitPolicy {
+    if (!bucketName.trim()) throw new Error('A principal rate-limit bucket name is required')
+    return {
+      kind: 'principal',
+      bucketName,
+      async enforce(_request, principal) {
+        const subjectId = subject(principal)
+        if (!subjectId.trim()) throw new Error('Principal rate-limit subject is required')
+        return enforceResourceRateLimit(bucketName, subjectId, config)
+      },
+    }
+  },
   none({ reason }: { reason: string }): InternalNoRateLimitPolicy {
     if (!reason.trim()) throw new Error('A rate-limit exemption reason is required')
     return {
@@ -266,7 +299,11 @@ export interface InternalJsonResponseFinalization {
 
 type InternalJsonParseOptions = Pick<
   ParseRequestOptions,
-  'maxBodyBytes' | 'bypassesProxy' | 'validationErrorResponse' | 'optionalJsonBody'
+  | 'maxBodyBytes'
+  | 'bypassesProxy'
+  | 'validationErrorResponse'
+  | 'invalidJsonResponse'
+  | 'optionalJsonBody'
 >
 
 /**
@@ -280,7 +317,7 @@ type InternalJsonParseOptions = Pick<
  * {@link InternalJsonRouteOptions.finalizeResponse} already receive this pair;
  * this closes the same gap for `present`.
  */
-export interface InternalJsonPresenterContext<I, P extends Principal> {
+interface InternalJsonPresenterContext<I, P extends Principal> {
   principal: P
   input: I
 }
@@ -345,7 +382,8 @@ type InternalJsonRouteOptions<
   }): InternalJsonResponseFinalization | Promise<InternalJsonResponseFinalization>
 } & InternalJsonPresenter<C, I, R, P>
 
-function createJsonErrorResponse(descriptor: JsonErrorResponseDescriptor): NextResponse {
+/** Renders an error descriptor as a JSON response carrying the request id. */
+export function createJsonErrorResponse(descriptor: JsonErrorResponseDescriptor): NextResponse {
   return NextResponse.json(withRequestId(descriptor.body), {
     status: descriptor.status,
     headers: descriptor.headers,

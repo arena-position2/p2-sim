@@ -8995,6 +8995,11 @@ export type GetSelectorBody = {
     | 'harmonic.savedSearches'
     | 'jama.projects'
     | 'jama.itemTypes'
+    | 'foundry.ontologies'
+    | 'foundry.objectTypes'
+    | 'foundry.actionTypes'
+    | 'foundry.queryTypes'
+    | 'foundry.linkTypes'
     | 'flow.projects'
     | 'flow.categories'
     | 'flow.branches'
@@ -9252,6 +9257,7 @@ export type GetSourceCatalogResponse = {
                 | {
                     opaque: true
                   }
+              requiredForModel?: Record<string, boolean>
               dependsOn?: {
                 all: Array<string>
                 any: Array<string>
@@ -9484,6 +9490,7 @@ export type GetSourceCatalogResponse = {
                 | {
                     opaque: true
                   }
+              requiredForModel?: Record<string, boolean>
               dependsOn?: {
                 all: Array<string>
                 any: Array<string>
@@ -9676,6 +9683,7 @@ export type GetSourceCatalogResponse = {
         | {
             opaque: true
           }
+      requiredForModel?: Record<string, boolean>
       dependsOn?: {
         all: Array<string>
         any: Array<string>
@@ -13553,6 +13561,11 @@ export type ListSelectorBody = {
     | 'harmonic.savedSearches'
     | 'jama.projects'
     | 'jama.itemTypes'
+    | 'foundry.ontologies'
+    | 'foundry.objectTypes'
+    | 'foundry.actionTypes'
+    | 'foundry.queryTypes'
+    | 'foundry.linkTypes'
     | 'flow.projects'
     | 'flow.categories'
     | 'flow.branches'
@@ -20246,6 +20259,7 @@ export type UpdateWorkflowGroupBody = {
     columnName: string
     blockId: string
     path: string
+    newName?: string
   }>
   inputMappings?: Array<{
     inputName: string
@@ -24423,6 +24437,11 @@ export const V2_OPERATIONS = {
           'harmonic.savedSearches',
           'jama.projects',
           'jama.itemTypes',
+          'foundry.ontologies',
+          'foundry.objectTypes',
+          'foundry.actionTypes',
+          'foundry.queryTypes',
+          'foundry.linkTypes',
           'flow.projects',
           'flow.categories',
           'flow.branches',
@@ -26963,6 +26982,11 @@ export const V2_OPERATIONS = {
           'harmonic.savedSearches',
           'jama.projects',
           'jama.itemTypes',
+          'foundry.ontologies',
+          'foundry.objectTypes',
+          'foundry.actionTypes',
+          'foundry.queryTypes',
+          'foundry.linkTypes',
           'flow.projects',
           'flow.categories',
           'flow.branches',

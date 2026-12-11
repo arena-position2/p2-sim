@@ -100,7 +100,6 @@ export type {
   SandboxExecutionRequest,
   SandboxExecutionResult,
   SandboxFile,
-  SandboxPrivateInput,
   SandboxShellExecutionRequest,
 } from '@/lib/execution/remote-sandbox/types'
 
@@ -1048,13 +1047,17 @@ async function executeInSandboxWithinBudget(
       signal,
       persistent: Boolean(lease.session),
     })
-    await ensureSandboxOutputDir(sandbox, req.outputSandboxDir, signal)
-    privateInputFiles = await writeSandboxPrivateInputs(
-      sandbox,
-      req.privateInputs,
-      signal,
-      Boolean(lease.session)
-    )
+    // Separate paths, so the two writes overlap; private inputs that landed are still cleaned up
+    // when the output directory fails.
+    const [outputDir, privateInputs] = await Promise.allSettled([
+      ensureSandboxOutputDir(sandbox, req.outputSandboxDir, signal),
+      writeSandboxPrivateInputs(sandbox, req.privateInputs, signal, Boolean(lease.session)),
+    ])
+    if (privateInputs.status === 'rejected') {
+      throw outputDir.status === 'rejected' ? outputDir.reason : privateInputs.reason
+    }
+    privateInputFiles = privateInputs.value
+    if (outputDir.status === 'rejected') throw outputDir.reason
     endPrepare()
     const executionEnvironment = {
       ...selected?.envs,
@@ -1436,7 +1439,7 @@ export function executeShellInSandbox(
 }
 
 /** Result of one command run inside a Pi sandbox. */
-export interface PiSandboxCommandResult {
+interface PiSandboxCommandResult {
   stdout: string
   stderr: string
   exitCode: number

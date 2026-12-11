@@ -4,6 +4,8 @@
  *
  * @packageDocumentation
  */
+
+import { isTruthyEnv } from '@sim/utils/coerce'
 import {
   IMMUTABLE_DAYTONA_SNAPSHOT_REF_ERROR,
   IMMUTABLE_E2B_TEMPLATE_REF_ERROR,
@@ -13,18 +15,9 @@ import {
   type SANDBOX_PROVIDER_IDS,
   SANDBOX_RELEASE_GENERATION_ERROR,
 } from '@sim/utils/sandbox-references'
+import { DEPLOYMENT_SETTINGS } from './deployment-settings'
 
 export type EnvCapabilityValue = string | number | boolean | null | undefined
-
-export const CORE_CONFIGURATION_KEYS = [
-  'DATABASE_URL',
-  'BETTER_AUTH_SECRET',
-  'BETTER_AUTH_URL',
-  'NEXT_PUBLIC_APP_URL',
-  'ENCRYPTION_KEY',
-  'INTERNAL_API_SECRET',
-  'REDIS_URL',
-] as const
 
 export type EnvCapabilityValues =
   | ReadonlyMap<string, EnvCapabilityValue>
@@ -208,11 +201,7 @@ function hasValue(values: EnvCapabilityValues, key: string): boolean {
 }
 
 function isTruthyValue(values: EnvCapabilityValues, key: string): boolean {
-  const value = readValue(values, key)
-  if (value === true || value === 1) return true
-  if (typeof value !== 'string') return false
-  const normalized = value.toLowerCase()
-  return normalized === 'true' || normalized === '1'
+  return isTruthyEnv(readValue(values, key))
 }
 
 /** Returns whether an environment field contains a usable configuration value. */
@@ -1117,6 +1106,8 @@ export function kubernetesQuantityValue(quantity: string): number | null {
 
 /** A namespace name as Kubernetes accepts it: a DNS-1123 label of at most 63 characters. */
 export const KUBERNETES_NAMESPACE_PATTERN = /^(?=.{1,63}$)[a-z0-9]([-a-z0-9]*[a-z0-9])?$/
+/** Values of `SANDBOX_K8S_NETWORK_GATE`; `enforce` is the default inside the cluster. */
+export const KUBERNETES_NETWORK_GATE_MODES = ['enforce', 'ingress', 'off'] as const
 /** A RuntimeClass name: a DNS-1123 subdomain, as the API server requires. */
 export const KUBERNETES_RUNTIME_CLASS_PATTERN =
   /^(?=.{1,253}$)[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/
@@ -1288,7 +1279,7 @@ export const SANDBOX_CAPABILITY = defineCapability({
         envField('SANDBOX_K8S_ALLOW_UNISOLATED', {
           validation: {
             kind: 'pattern',
-            // The values `isTruthy` accepts, which the provider's own settings parse with.
+            // The values `isTruthyEnv` accepts, which the provider's own settings parse with.
             pattern: /^(?:true|1)$/i,
             message: 'must be true to run sandboxes without SANDBOX_K8S_RUNTIME_CLASS',
           },
@@ -1301,6 +1292,13 @@ export const SANDBOX_CAPABILITY = defineCapability({
             pattern: KUBERNETES_NAMESPACE_PATTERN,
             message:
               'must be a DNS-1123 label: at most 63 lowercase letters, digits, or hyphens, starting and ending with a letter or digit',
+          },
+        }),
+        envField('SANDBOX_K8S_NETWORK_GATE', {
+          validation: {
+            kind: 'pattern',
+            pattern: new RegExp(`^(?:${KUBERNETES_NETWORK_GATE_MODES.join('|')})$`),
+            message: `must be one of ${KUBERNETES_NETWORK_GATE_MODES.join(', ')}`,
           },
         }),
         envField('SANDBOX_K8S_AGENT_IMAGE'),
@@ -1842,7 +1840,7 @@ export const LLM_KEY_POOLS = {
  */
 export const DEPLOYMENT_CONFIGURATION_KEYS: readonly string[] = [
   ...new Set([
-    ...CORE_CONFIGURATION_KEYS,
+    ...DEPLOYMENT_SETTINGS.map((setting) => setting.key),
     ...ENV_CAPABILITIES.flatMap(capabilityKeys),
     'REDIS_TLS_SERVERNAME',
     'COPILOT_API_KEY',

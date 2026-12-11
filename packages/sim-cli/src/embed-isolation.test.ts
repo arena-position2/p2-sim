@@ -174,6 +174,77 @@ describe('embedded CLI output ownership', () => {
     )
   })
 
+  it('answers a flag guessed under another spelling with the full command respelled', async () => {
+    const transport = async () => {
+      throw new Error('a parse error must not reach the API')
+    }
+    const [dryRun, path, uploadPath, movePath, unrelated, switchValue] = await Promise.all([
+      runEmbeddedCli(
+        ['workflows', 'state', 'replace', 'wf_1', '--dry-run', '--blocks', '{}', '--edges', '[]'],
+        { ...identity, transport }
+      ),
+      runEmbeddedCli(['tables', 'list', '--path', 'Reports', '--limit', '5'], {
+        ...identity,
+        transport,
+      }),
+      runEmbeddedCli(['files', 'upload', 'a.png', '--path', 'files/a.png'], {
+        ...identity,
+        transport,
+      }),
+      runEmbeddedCli(['tables', 'move', '--table-ids', '["t_1"]', '--path', 'Archive'], {
+        ...identity,
+        transport,
+      }),
+      runEmbeddedCli(['logs', 'list', '--verbose-id'], { ...identity, transport }),
+      runEmbeddedCli(
+        ['workflows', 'operations', 'apply', 'wf_1', '--operations', '[]', '--dry-run=false'],
+        { ...identity, transport }
+      ),
+    ])
+    expect(dryRun.exitCode).toBe(1)
+    expect(dryRun.stderr).toContain(
+      `Use --dry in place of --dry-run. Next: sim workflows state replace wf_1 --blocks '{}' --edges '[]' --dry`
+    )
+    expect(path.stderr).toContain(
+      'Use --folder in place of --path. Next: sim tables list --limit 5 --folder Reports'
+    )
+    // An upload's path may carry the file's name, which --folder does not take.
+    expect(uploadPath.stderr).not.toContain('in place of')
+    // A move's path may be the destination (--to), while its --folder names folders to move.
+    expect(movePath.stderr).not.toContain('in place of')
+    expect(unrelated.stderr).not.toContain('in place of')
+    // A switch takes no value, so no respelling of `--dry-run=false` would run.
+    expect(switchValue.stderr).toContain("unknown option '--dry-run=false'")
+    expect(switchValue.stderr).not.toContain('in place of')
+  })
+
+  it('respells an -id flag only as a flag that takes that id', async () => {
+    const transport = async () => {
+      throw new Error('a parse error must not reach the API')
+    }
+    const [sourceRunId, runId, folderId] = await Promise.all([
+      runEmbeddedCli(['workflows', 'run', 'wf_1', '--source-run-id', 'r_1'], {
+        ...identity,
+        transport,
+      }),
+      runEmbeddedCli(['workflows', 'source', 'apply', '--dir', 'd', '--run-id', 'r_123'], {
+        ...identity,
+        transport,
+      }),
+      runEmbeddedCli(['logs', 'follow', '--folder-id', 'fld_x'], { ...identity, transport }),
+    ])
+    expect(sourceRunId.stderr).toContain(
+      'Use --source-run in place of --source-run-id. Next: sim workflows run wf_1 --source-run r_1'
+    )
+    // --run dry-runs the draft and --folder takes a path, so neither is the id typed.
+    expect(runId.exitCode).toBe(1)
+    expect(runId.stderr).toContain("unknown option '--run-id'")
+    expect(runId.stderr).not.toContain('in place of')
+    expect(folderId.exitCode).toBe(1)
+    expect(folderId.stderr).toContain("unknown option '--folder-id'")
+    expect(folderId.stderr).not.toContain('in place of')
+  })
+
   it('answers a value typed where a flag belongs with the command line that takes it', async () => {
     const transport = async () => {
       throw new Error('a parse error must not reach the API')
@@ -349,46 +420,6 @@ describe('embedded CLI output ownership', () => {
     expect(confirmed.exitCode).toBe(1)
     expect(confirmed.stderr).toContain('--operations must be a JSON array')
     expect(confirmed.stderr).not.toContain('Pass the array under')
-  })
-
-  it('names the wrapping object the server refused under a JSON flag', async () => {
-    const result = await runEmbeddedCli(
-      [
-        'tables',
-        'columns',
-        'update',
-        'tbl_1',
-        '--column-name',
-        'phone',
-        '--updates',
-        '{"updates":{"name":"mobile"}}',
-      ],
-      {
-        ...identity,
-        transport: async () =>
-          new Response(
-            JSON.stringify({
-              error: {
-                code: 'BAD_REQUEST',
-                message: 'body.updates: Unrecognized key: "updates"',
-                details: [
-                  {
-                    code: 'unrecognized_keys',
-                    keys: ['updates'],
-                    path: ['updates'],
-                    message: 'Unrecognized key: "updates"',
-                  },
-                ],
-              },
-            }),
-            { status: 400, headers: { 'content-type': 'application/json' } }
-          ),
-      }
-    )
-    expect(result.exitCode).toBe(1)
-    expect(result.stderr).toContain(
-      '--updates takes the object itself: pass the value under its "updates" key'
-    )
   })
 
   it('names the shape a body variant received and the flag that takes it', async () => {

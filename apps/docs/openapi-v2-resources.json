@@ -421,7 +421,7 @@
       "get": {
         "operationId": "listWorkspaceMembers",
         "summary": "List workspace members",
-        "description": "List effective workspace members, ordered by email, including explicit grants and inherited organization Admin access. Use each member’s `userId` for member administration. Requires workspace read access.\n\nOAuth scope: `api:read`.",
+        "description": "List effective workspace members, ordered by email, including explicit grants and inherited organization Admin access. When the organization withholds its member directory, only organization Admins see members whose access is inherited. Use each member’s `userId` for member administration. Requires workspace read access.\n\nOAuth scope: `api:read`.",
         "x-sim-operation": "workspaces.members.list_public",
         "x-oauth-scope": "api:read",
         "tags": ["Workspaces"],
@@ -32565,6 +32565,16 @@
                                   }
                                 ]
                               },
+                              "requiredForModel": {
+                                "description": "Per model id: whether an opaque required condition requires this field.",
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "boolean"
+                                }
+                              },
                               "dependsOn": {
                                 "description": "Editor clearing and fetch ordering hints; never visibility.",
                                 "type": "object",
@@ -33615,6 +33625,16 @@
                                   }
                                 ]
                               },
+                              "requiredForModel": {
+                                "description": "Per model id: whether an opaque required condition requires this field.",
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "boolean"
+                                }
+                              },
                               "dependsOn": {
                                 "description": "Editor clearing and fetch ordering hints; never visibility.",
                                 "type": "object",
@@ -34472,6 +34492,16 @@
                           "description": "A condition clause, or `{ opaque: true }` (treat as possibly holding)."
                         }
                       ]
+                    },
+                    "requiredForModel": {
+                      "description": "Per model id: whether an opaque required condition requires this field.",
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "boolean"
+                      }
                     },
                     "dependsOn": {
                       "description": "Editor clearing and fetch ordering hints; never visibility.",

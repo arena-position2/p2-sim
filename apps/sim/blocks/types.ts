@@ -546,6 +546,8 @@ export interface SubBlockConfig {
   acceptedTypes?: string
   multiple?: boolean
   maxSize?: number
+  /** Combined size limit in MB for every file on a multi-file upload; it also caps each file. */
+  maxTotalSize?: number
   /**
    * When true, FileUpload checks for S3/Blob and warns / disables new uploads if missing.
    * Used by providers (e.g. Instagram) that need a Meta-fetchable public HTTPS URL.
@@ -792,6 +794,28 @@ export interface BlockConfig {
     available: string[] // List of trigger IDs this block supports
   }
 }
+
+/**
+ * The {@link BlockConfig} fields that surfaces showing or listing a block read: its
+ * identity, icon, colors and visibility flags. `scripts/generate-block-display.ts` emits
+ * exactly these for every registered block into `blocks/generated/display.ts`.
+ */
+export const BLOCK_DISPLAY_FIELDS = [
+  'type',
+  'name',
+  'category',
+  'bgColor',
+  'iconColor',
+  'icon',
+  'hideFromToolbar',
+  'preview',
+] as const
+
+/**
+ * A block's display data, read through `@/blocks/display` so those surfaces never import
+ * the executable registry. Custom blocks satisfy it structurally.
+ */
+export type BlockDisplay = Pick<BlockConfig, (typeof BLOCK_DISPLAY_FIELDS)[number]>
 
 /** The params a block's `tools.config.params` builder receives. */
 export type BlockToolParams = Parameters<

@@ -1,7 +1,8 @@
+import { isTruthyEnv } from '@sim/utils/coerce'
 import { fetchAppConfigProfile } from '@/lib/core/config/appconfig'
 import type { AppConfigGateContext, AppConfigGateRule } from '@/lib/core/config/appconfig-rules'
 import { matchesRule, parseGateConfig } from '@/lib/core/config/appconfig-rules'
-import { env, isTruthy } from '@/lib/core/config/env'
+import { env } from '@/lib/core/config/env'
 import { isAppConfigEnabled } from '@/lib/core/config/env-flags'
 
 /**
@@ -149,6 +150,15 @@ const FEATURE_FLAGS = {
       'Off by default, so takeovers run unless this is turned on.',
     fallback: null,
   },
+  'sponsored-subscriptions': {
+    description:
+      'Allow issuing sponsorships: the admin sponsored Team and Enterprise pilot issue, and ' +
+      'sponsored subscription offers. Paid Enterprise offers are unaffected. Global on/off only; ' +
+      'off by default. Keep it off on prod until the previous release has fully drained: that ' +
+      'release treats a sponsored Team as a paid Team. Remove in SIM-941. Off-AppConfig falls ' +
+      'back to SPONSORED_SUBSCRIPTIONS.',
+    fallback: 'SPONSORED_SUBSCRIPTIONS',
+  },
 } satisfies Record<string, FeatureFlagDefinition>
 
 /**
@@ -163,7 +173,7 @@ function fallbackFlags(): FeatureFlagsConfig {
   for (const [name, def] of Object.entries(FEATURE_FLAGS) as Array<
     [string, FeatureFlagDefinition]
   >) {
-    flags[name] = { enabled: def.fallback !== null && isTruthy(env[def.fallback]) }
+    flags[name] = { enabled: def.fallback !== null && isTruthyEnv(env[def.fallback]) }
   }
   return flags
 }

@@ -13,7 +13,7 @@ Review access, secrets, networking, and code execution before exposing a self-ho
 - Installed from a chart example older than 1.11.20? Those shipped literal placeholder secrets that passed validation; rotate any you did not override
 - A pinned chart version or `SIM_VERSION`, so app, realtime, and migrations run one release
 - TLS terminating at the ingress; HTTP redirected or disabled
-- `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` set to the real public origin
+- `NEXT_PUBLIC_APP_URL` set to the real public origin
 - `AUTH_TRUSTED_PROXIES` set if behind a load balancer
 - Signup restricted (`REGISTRATION_MODE=closed` or `ALLOWED_LOGIN_DOMAINS`)
 - `DISABLE_AUTH` **not** set
@@ -149,7 +149,7 @@ Guarded application requests refuse these metadata destinations regardless of th
 
 ### Optional Chat service NetworkPolicy
 
-The `copilot` and `copilot-postgresql` workloads deliberately have no policy of their own, and neither do the CronJob pods — nothing in the chart's policies selects them, so they are unisolated whenever `networkPolicy.enabled: true`. The `copilot` service requires `REDIS_URL` on a non-443 port, and the chart cannot know your Redis host at render time — a default egress rule would block Redis on most installs. If you run `networkPolicy.enabled: true` with `copilot.enabled: true`, those two pods are unisolated until you write dedicated NetworkPolicies for them. The chart-level `networkPolicy.egress` list does not reach them — it is only rendered into the policies the chart creates, and it creates none for these workloads.
+The `copilot` and `copilot-postgresql` workloads deliberately have no policy of their own, and neither do the CronJob pods — nothing in the chart's policies selects them, so they are unisolated whenever `networkPolicy.enabled: true`. The `copilot` service may use an external Redis or PostgreSQL on a port the chart cannot know at render time, so a default egress rule would block it. If you run `networkPolicy.enabled: true` with `copilot.enabled: true`, those two pods are unisolated until you write dedicated NetworkPolicies for them. The chart-level `networkPolicy.egress` list does not reach them — it is only rendered into the policies the chart creates, and it creates none for these workloads.
 
 ### Pod Security Standards
 

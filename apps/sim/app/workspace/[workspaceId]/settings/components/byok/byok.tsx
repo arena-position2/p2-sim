@@ -28,6 +28,7 @@ import {
   KimiIcon,
   LeadMagicIcon,
   LinkupIcon,
+  LitellmIcon,
   MillionVerifierIcon,
   MistralIcon,
   NeverBounceIcon,
@@ -41,6 +42,7 @@ import {
   TinyFishIcon,
   TogetherIcon,
   TypeSafeIcon,
+  VercelIcon,
   WizaIcon,
   xAIIcon,
   ZaiIcon,
@@ -51,7 +53,7 @@ import { NebiusIcon } from '@/components/icons/nebius'
 import { QwenIcon } from '@/components/icons/qwen'
 import { ThinkingMachinesIcon } from '@/components/icons/thinking-machines'
 import { canMutateWorkspaceSettingsSection } from '@/components/settings/navigation'
-import { type BYOKProviderId, MAX_BYOK_KEYS_PER_PROVIDER } from '@/lib/api/contracts/byok-keys'
+import { type BYOKProviderId, maxByokKeysForProvider } from '@/lib/api/contracts/byok-keys'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { useWorkspaceHostContext } from '@/app/workspace/[workspaceId]/providers/workspace-host-provider'
 import { useUserPermissionsContext } from '@/app/workspace/[workspaceId]/providers/workspace-permissions-provider'
@@ -177,6 +179,21 @@ const PROVIDERS: (BYOKManagerProvider & { id: BYOKProviderId })[] = [
     icon: OllamaIcon,
     description: 'LLM calls',
     placeholder: 'Enter your Ollama API key',
+  },
+  {
+    id: 'vercel-ai-gateway',
+    name: 'Vercel AI Gateway',
+    icon: VercelIcon,
+    description: 'LLM calls',
+    placeholder: 'Enter your Vercel AI Gateway API key',
+  },
+  {
+    id: 'litellm',
+    name: 'LiteLLM',
+    icon: LitellmIcon,
+    description: 'OpenAI-compatible endpoint',
+    placeholder: 'Enter your API key',
+    baseUrlPlaceholder: 'https://litellm.example.com',
   },
   {
     id: 'kie',
@@ -406,6 +423,8 @@ const PROVIDER_SECTIONS: BYOKProviderSection[] = [
       'baseten',
       'nebius',
       'ollama-cloud',
+      'vercel-ai-gateway',
+      'litellm',
       'kie',
       'thinkingmachines',
       'minimax',
@@ -514,7 +533,12 @@ export function BYOK() {
     const grouped = new Map<string, BYOKManagerKey[]>()
     for (const key of activeKeys ?? []) {
       const providerKeys = grouped.get(key.providerId) ?? []
-      providerKeys.push({ id: key.id, name: key.name, maskedKey: key.maskedKey })
+      providerKeys.push({
+        id: key.id,
+        name: key.name,
+        maskedKey: key.maskedKey,
+        baseUrl: key.baseUrl,
+      })
       grouped.set(key.providerId, providerKeys)
     }
     return grouped
@@ -585,7 +609,7 @@ export function BYOK() {
           providers={providers}
           sections={PROVIDER_SECTIONS}
           keysByProvider={keysByProvider}
-          maxKeysPerProvider={MAX_BYOK_KEYS_PER_PROVIDER}
+          maxKeysForProvider={maxByokKeysForProvider}
           isLoading={isLoading}
           isSaving={isSaving}
           isDeleting={isDeleting}
@@ -596,12 +620,13 @@ export function BYOK() {
           lastKeyDeleteMessage={lastKeyDeleteMessage}
           searchTerm={searchTerm}
           onSearchTermChange={setSearchTerm}
-          onSaveKey={async ({ providerId, apiKey, keyId, name }) => {
+          onSaveKey={async ({ providerId, apiKey, baseUrl, keyId, name }) => {
             if (isOrganizationScope && organizationQueryId) {
               await upsertOrganizationKey.mutateAsync({
                 organizationId: organizationQueryId,
                 providerId: providerId as BYOKProviderId,
                 apiKey,
+                baseUrl,
                 keyId,
                 name,
               })
@@ -612,6 +637,7 @@ export function BYOK() {
               workspaceId,
               providerId: providerId as BYOKProviderId,
               apiKey,
+              baseUrl,
               keyId,
               name,
             })

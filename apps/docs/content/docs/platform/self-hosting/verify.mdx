@@ -21,7 +21,7 @@ npx sim-setup doctor
 | Schema | Required keys are set, not placeholders, and well-formed. `ENCRYPTION_KEY` must be 64 hex characters. Optional secrets, including `API_ENCRYPTION_KEY`, are not shape-checked. |
 | Consistency | Shared secrets agree between app and realtime, and the app and migrations use the same database. |
 | Coherence | Feature flags agree with their dependencies, and storage configuration is complete. |
-| Live | Database reachability, pgvector, applied migrations, Redis, and HTTP health, where configured. |
+| Live | Database reachability, pgvector, applied migrations, Redis, and HTTP health, where configured. With the app running and `CRON_SECRET` set, also the app's own self-check (the one `helm test` runs, without the sandbox check). |
 
 Doctor reads env files, not running containers. Compose sets `DATABASE_URL` and `REDIS_URL` on the services, so those probes can be skipped; read the skipped findings. `--json` prints structured findings, the command exits `1` when a check fails, and `--fix` writes repairs you then apply by recreating the containers. Doctor does not inspect Helm releases.
 
@@ -34,7 +34,7 @@ Doctor reads env files, not running containers. Compose sets `DATABASE_URL` and 
 | # | Action | Expected result | If it fails |
 | --- | --- | --- | --- |
 | 1 | Open the public URL and create an account, or use a provisioned one. | App, database, TLS, and migrations work. | Read the app and migrations logs. |
-| 2 | Sign out and sign back in. | Sessions work at the public origin. | Compare `NEXT_PUBLIC_APP_URL`, `BETTER_AUTH_URL`, and the browser's address. |
+| 2 | Sign out and sign back in. | Sessions work at the public origin. | Compare `NEXT_PUBLIC_APP_URL` and the browser's address. |
 | 3 | Open a workflow in two browser windows and edit it. | Edits appear in both. | Check `/socket.io` routing, realtime, and Redis. |
 | 4 | Save a model API key and run a two-block workflow. | Encryption, execution, and provider egress work. | Check app logs, `ENCRYPTION_KEY`, and outbound access. |
 | 5 | Upload and download a small file in Files. | Storage works. | Check bucket CORS for cloud storage, or app and proxy logs for local storage. |
@@ -69,7 +69,7 @@ kubectl get cronjobs -n simstudio
 
 The migrations init container must complete before the app starts. Inspect failed CronJob pods and their logs; the presence of a schedule alone does not prove the endpoint call succeeded.
 
-Then run `helm test sim -n simstudio --logs --timeout 10m`. One test pod checks the app and realtime Services answer; the other calls the app's authenticated self-check, which passes only when the database answers and is migrated, Redis answers, realtime is healthy, and, with the Kubernetes sandbox provider, a sandbox runs user code confined (sandbox user, no cloud metadata credentials or Kubernetes API, no reach into the app, its data stores, or another sandbox). `--logs` prints each check's result. It skips, passing, when `CRON_SECRET` is not in the app Secret.
+Then run `helm test sim -n simstudio --logs --timeout 10m`. One test pod checks the app and realtime Services answer; the other calls the app's authenticated self-check, which passes only when the database answers and is migrated, Redis answers, realtime is healthy, the Mothership is healthy when the chart runs it, and, with the Kubernetes sandbox provider, a sandbox runs user code confined (sandbox user, no cloud metadata credentials or Kubernetes API, no reach into the app, its data stores, or another sandbox). `--logs` prints each check's result. It skips, passing, when `CRON_SECRET` is not in the app Secret.
 
 For Compose:
 

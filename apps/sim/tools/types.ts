@@ -21,6 +21,8 @@ export type BYOKProviderId =
   | 'nebius'
   | 'ollama-cloud'
   | 'kie'
+  | 'vercel-ai-gateway'
+  | 'litellm'
   | 'thinkingmachines'
   | 'minimax'
   | 'alibaba'

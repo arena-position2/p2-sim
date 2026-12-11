@@ -54,6 +54,7 @@ export function capabilityGovernedPrincipalUserId(principal: Principal): string 
     case 'scim_connection':
     case 'slack_installation':
     case 'slack_app':
+    case 'admin':
       return null
     case 'resource_delegated':
     case 'organization_delegated':
@@ -246,7 +247,7 @@ async function requireCapability(
  * does not, and should not: it answers only with facts about the credential
  * the caller already holds, so there is nothing there to withhold.
  */
-export async function requireCliAccessAllowed(
+async function requireCliAccessAllowed(
   clientId: string,
   userId: string,
   context: WorkspaceAuthorizationContext,
@@ -289,7 +290,7 @@ export async function requireUserCredentialCapabilities(
   }
 }
 
-export async function requirePersonalApiKeysAllowed(
+async function requirePersonalApiKeysAllowed(
   userId: string,
   context: WorkspaceAuthorizationContext,
   executor?: DbOrTx

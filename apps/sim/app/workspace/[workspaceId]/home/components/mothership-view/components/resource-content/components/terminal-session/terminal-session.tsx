@@ -21,6 +21,7 @@ import { useTheme } from 'next-themes'
 import { useContextMenu } from '@/hooks/use-context-menu'
 import '@xterm/xterm/css/xterm.css'
 import type { TerminalTabsState } from '@sim/terminal-protocol'
+import { formatShortcut } from '@/lib/core/utils/platform'
 import { getDesktopBridge } from '@/lib/desktop'
 import {
   loadDesktopTerminalAppearance,
@@ -158,7 +159,7 @@ function handleTerminalLocalShortcut(event: KeyboardEvent, clear: () => void): b
 }
 
 /** Scales xterm's 12px actual size without constraining shortcut-created rungs. */
-export function terminalFontSizeForZoom(zoom: number): number {
+function terminalFontSizeForZoom(zoom: number): number {
   return (TERMINAL_BASE_FONT_SIZE * zoom) / 100
 }
 
@@ -186,7 +187,7 @@ export function terminalSelectionSnapshot(
 }
 
 /** Human-readable chip label for the selected terminal buffer rows. */
-export function terminalSelectionLabel(selection: TerminalSelectionSnapshot): string {
+function terminalSelectionLabel(selection: TerminalSelectionSnapshot): string {
   return selection.startLine === selection.endLine
     ? `Terminal (L${selection.startLine})`
     : `Terminal (L${selection.startLine}-${selection.endLine})`
@@ -579,7 +580,7 @@ const TerminalView = memo(function TerminalView({
         })
         return
       }
-      toast.error('Could not paste from the clipboard. Press ⌘V to paste.')
+      toast.error(`Could not paste from the clipboard. Press ${formatShortcut('V')} to paste.`)
     })()
   }
 

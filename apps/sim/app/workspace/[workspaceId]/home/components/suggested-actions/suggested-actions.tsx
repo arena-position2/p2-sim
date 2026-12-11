@@ -5,14 +5,14 @@ import { INTEGRATION_METADATA } from '@sim/deployment-config/integration-metadat
 import { ArrowRight, cn, OverflowText } from '@sim/emcn'
 import { Table } from '@sim/emcn/icons'
 import { stripVersionSuffix } from '@sim/utils/string'
-import { useParams } from 'next/navigation'
-import { usePostHog } from 'posthog-js/react'
+import { useParams, useRouter } from 'next/navigation'
 import { HomeSection } from '@/components/home/home-section'
 import { GmailIcon, SlackIcon } from '@/components/icons'
 import {
   resolveOAuthServiceForIntegration,
   resolveOAuthServiceForSlug,
 } from '@/lib/integrations/oauth-service'
+import { isServiceConnected, type ServiceProviderIdentity } from '@/lib/oauth/utils'
 import { captureEvent } from '@/lib/posthog/client'
 import { ConnectOAuthModal } from '@/app/workspace/[workspaceId]/components/connect-oauth-modal'
 import { unconnectedIntegrations } from '@/app/workspace/[workspaceId]/home/components/suggested-actions/connect-candidates'
@@ -22,13 +22,18 @@ import type {
   OAuthConnectTarget,
 } from '@/app/workspace/[workspaceId]/home/components/suggested-actions/types'
 import { weightedSample } from '@/app/workspace/[workspaceId]/home/components/suggested-actions/weighted-sample'
+import {
+  CONNECT_MODE,
+  CONNECT_QUERY_PARAM,
+} from '@/app/workspace/[workspaceId]/integrations/connect-route'
 import { BrandIcon } from '@/blocks/brand-icon'
-import { getAllBlockMeta } from '@/blocks/registry'
+import { BLOCK_TEMPLATES } from '@/blocks/generated/templates'
 import type { ModuleTag } from '@/blocks/types'
 import { useWorkspaceCredentials } from '@/hooks/queries/credentials'
 import { useKnowledgeBasesQuery } from '@/hooks/queries/kb/knowledge'
 import { useOAuthConnections } from '@/hooks/queries/oauth/connections'
 import { useTablesList } from '@/hooks/queries/tables'
+import { usePostHog } from '@/hooks/use-posthog'
 
 /** Lookup base block type by catalog slug, for the connect-row popularity weight. */
 const TYPE_BY_SLUG: ReadonlyMap<string, string> = new Map(
@@ -37,8 +42,8 @@ const TYPE_BY_SLUG: ReadonlyMap<string, string> = new Map(
 
 /**
  * A scored suggestion candidate derived from the block template catalog (plus
- * a few generic table starters). `providerId` is set when the owning block is
- * an OAuth integration, enabling connectivity-aware scoring.
+ * a few generic table starters). `service` is set when the owning block
+ * connects through a saved credential, enabling connectivity-aware scoring.
  */
 interface Candidate {
   id: string
@@ -50,7 +55,7 @@ interface Candidate {
   modules: readonly ModuleTag[]
   featured: boolean
   popular: boolean
-  providerId: string | null
+  service: ServiceProviderIdentity | null
 }
 
 /** Generic table starters for workspaces without integration context. */
@@ -69,16 +74,16 @@ const TABLE_STARTERS: readonly Candidate[] = [
   modules: ['tables'] as const,
   featured: false,
   popular: true,
-  providerId: null,
+  service: null,
 }))
 
 /**
  * The full suggestion pool, built once at module load from the curated block
- * template catalog (`getAllBlockMeta`). Each block's templates are hand-written
+ * template catalog (`BLOCK_TEMPLATES`). Each block's templates are hand-written
  * catalog prompts; the owning block links a template to its integration so
  * connectivity can inform scoring. Blocks without a catalog entry (internal
  * blocks) are skipped. Catalog types may carry version suffixes (`gmail_v2`)
- * while meta-registry keys are base types (`gmail`), so the integration map
+ * while template-catalog keys are base types (`gmail`), so the integration map
  * is keyed by both forms.
  */
 const CANDIDATES: readonly Candidate[] = (() => {
@@ -89,11 +94,11 @@ const CANDIDATES: readonly Candidate[] = (() => {
     ])
   )
   const out: Candidate[] = [...TABLE_STARTERS]
-  for (const [blockType, meta] of Object.entries(getAllBlockMeta())) {
+  for (const [blockType, templates] of Object.entries(BLOCK_TEMPLATES)) {
     const integration = integrationByType.get(blockType)
     if (!integration) continue
-    const providerId = resolveOAuthServiceForIntegration(integration)?.providerId ?? null
-    for (const [i, template] of (meta.templates ?? []).entries()) {
+    const service = resolveOAuthServiceForIntegration(integration)
+    for (const [i, template] of templates.entries()) {
       out.push({
         id: `${blockType}-${i}`,
         blockType,
@@ -103,7 +108,7 @@ const CANDIDATES: readonly Candidate[] = (() => {
         modules: template.modules,
         featured: template.featured ?? false,
         popular: template.category === 'popular',
-        providerId,
+        service,
       })
     }
   }
@@ -114,7 +119,7 @@ const CANDIDATES: readonly Candidate[] = (() => {
 const TEMPLATE_COUNT_BY_TYPE: ReadonlyMap<string, number> = (() => {
   const counts = new Map<string, number>()
   for (const c of CANDIDATES) {
-    if (c.providerId) counts.set(c.blockType, (counts.get(c.blockType) ?? 0) + 1)
+    if (c.service) counts.set(c.blockType, (counts.get(c.blockType) ?? 0) + 1)
   }
   return counts
 })()
@@ -137,8 +142,8 @@ function scoreCandidate(c: Candidate, signals: Signals): number {
   let weight = 1
   if (c.featured) weight *= 3
   if (c.popular) weight *= 1.5
-  if (c.providerId) {
-    weight *= signals.connectedProviders.has(c.providerId) ? 4 : 0.4
+  if (c.service) {
+    weight *= isServiceConnected(signals.connectedProviders, c.service) ? 4 : 0.4
   }
   if (c.modules.includes('tables') && !signals.hasTables) weight *= 1.5
   if (c.modules.includes('knowledge-base') && signals.hasKnowledgeBases) weight *= 0.6
@@ -237,6 +242,7 @@ export function SuggestedActions({ onSelectPrompt, organizationId }: SuggestedAc
   const params = useParams<{ workspaceId?: string }>()
   const workspaceId = organizationId ? undefined : params.workspaceId
   const posthog = usePostHog()
+  const router = useRouter()
 
   const { data: credentials = EMPTY_CREDENTIALS } = useWorkspaceCredentials({
     workspaceId,
@@ -308,7 +314,14 @@ export function SuggestedActions({ onSelectPrompt, organizationId }: SuggestedAc
       return
     }
     const target = resolveOAuthServiceForSlug(action.slug)
-    if (target) setOAuthTarget(target)
+    if (!target) return
+    if (target.authType === 'oauth') {
+      setOAuthTarget(target)
+      return
+    }
+    router.push(
+      `/workspace/${workspaceId}/integrations/${action.slug}?${CONNECT_QUERY_PARAM}=${CONNECT_MODE.serviceAccount}`
+    )
   }
 
   const handleToggleExpanded = () => {
