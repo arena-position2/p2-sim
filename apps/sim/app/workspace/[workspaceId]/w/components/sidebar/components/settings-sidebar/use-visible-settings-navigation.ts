@@ -105,7 +105,8 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
 
       // Arena: Teammates + Members left-nav entries stay in the catalog so
       // `/settings/teammates` and `/settings/organization` still resolve, but
-      // Access (`access`) replaces them in the sidebar. Keep with settings-sidebar.
+      // Access (`access`) replaces them in the sidebar. Keep with settings-sidebar
+      // (Members is forced off there in the `organization` branch).
       if (item.id === 'teammates' || item.id === 'organization') {
         return false
       }

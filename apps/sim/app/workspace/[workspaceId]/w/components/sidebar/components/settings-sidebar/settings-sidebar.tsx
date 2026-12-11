@@ -152,9 +152,12 @@ export function SettingsSidebar({
         return Boolean(hostContext.hostOrganizationId)
       }
       if (item.id === 'organization') {
-        return Boolean(
-          hostContext.hostOrganizationId && hostContext.viewer.isHostOrganizationMember
-        )
+        // Arena: Members left-nav hidden — Access replaces it. Catalog entry stays
+        // so `/settings/organization` still resolves. Previous visibility:
+        // return Boolean(
+        //   hostContext.hostOrganizationId && hostContext.viewer.isHostOrganizationMember
+        // )
+        return false
       }
       if (item.requiresSelfHosted && hosted) {
         return false
@@ -176,10 +179,11 @@ export function SettingsSidebar({
         return false
       }
 
-      // Arena: hide Teammates + Members from the left nav — Access replaces them.
-      // Catalog entries stay so old routes still resolve. Match
-      // use-visible-settings-navigation.ts on sync.
-      if (item.id === 'teammates' || item.id === 'organization') {
+      // Arena: hide Teammates from the left nav — Access replaces it. Catalog entry
+      // stays so `/settings/teammates` still resolves. Match
+      // use-visible-settings-navigation.ts on sync. (`organization` / Members is
+      // hidden in the branch above.)
+      if (item.id === 'teammates') {
         return false
       }
 
