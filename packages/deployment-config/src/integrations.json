@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-11",
   "integrations": [
     {
       "type": "onepassword",
@@ -12268,7 +12268,7 @@
         },
         {
           "name": "Write to Presentation",
-          "description": "Write or update content in a Google Slides presentation"
+          "description": "Write content to a slide. Default mode=append adds a new text box and leaves existing text in place. "
         },
         {
           "name": "Create Presentation",
@@ -12495,7 +12495,7 @@
       "category": "tools",
       "integrationType": "documents",
       "tags": ["google-workspace", "document-processing", "content-management"],
-      "updatedAt": "2026-12-10"
+      "updatedAt": "2026-12-11"
     },
     {
       "type": "google_tasks",

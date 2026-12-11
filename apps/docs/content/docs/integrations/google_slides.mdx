@@ -76,7 +76,7 @@ Read content from a Google Slides presentation. Pass structureOnly=true for a ch
 
 ### Write to Google Slides Presentation
 
-Write or update content in a Google Slides presentation
+Write content to a slide. Default mode=append adds a new text box and leaves existing text in place. Use mode=replace to clear existing shape text on that slide then write the new content (required for "keep only / replace / set content to"). After writing, output.slideTextAfter is the slide plain text — confirm it matches before telling the user Done.
 
 <ReferenceDetails>
 
@@ -86,13 +86,19 @@ Write or update content in a Google Slides presentation
 | --------- | ---- | -------- | ----------- |
 | `presentationId` | string | Yes | Google Slides presentation ID |
 | `content` | string | Yes | The content to write to the slide |
-| `slideIndex` | number | No | The index of the slide to write to \(defaults to first slide\) |
+| `slideIndex` | number | No | Zero-based index of the slide to write to \(defaults to 0 = first slide\) |
+| `mode` | string | No | append \(default\): add a new text box, keep old text. replace: clear existing shape text on the slide, then write content \(use for keep-only / rewrite\). |
 
 #### Output
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
 | `updatedContent` | boolean | Indicates if presentation content was updated successfully |
+| `mode` | string | Write mode used: append or replace |
+| `slideIndex` | number | Zero-based slide index that was written |
+| `clearedShapeCount` | number | Number of shapes cleared when mode=replace |
+| `slideTextAfter` | string | Plain text on the slide after the write \(read-back verify\) |
+| `verifyHint` | string | Reminder to confirm slideTextAfter before claiming Done |
 | `metadata` | json | Updated presentation metadata including ID, title, and URL |
 |   ↳ `presentationId` | string | The presentation ID |
 |   ↳ `title` | string | The presentation title |
