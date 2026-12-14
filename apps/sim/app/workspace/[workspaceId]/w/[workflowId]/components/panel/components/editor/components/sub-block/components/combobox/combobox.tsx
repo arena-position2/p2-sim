@@ -326,9 +326,7 @@ export const ComboBox = memo(function ComboBox({
     // Arena seam: upstream looked up literal 'gpt-5'. Keep getPlatformDefaultAgentModel().
     if (subBlockId === 'model') {
       const platformDefault = getPlatformDefaultAgentModel()
-      const platformOption = evaluatedOptions.find(
-        (opt) => getOptionValue(opt) === platformDefault
-      )
+      const platformOption = evaluatedOptions.find((opt) => getOptionValue(opt) === platformDefault)
       if (platformOption) {
         return getOptionValue(platformOption)
       }
