@@ -229,6 +229,8 @@ const createAgentBuilderWorkflowBodySchema = z.object({
   fix: z.boolean().optional(),
   errorContext: z.string().max(10_000).optional(),
   prdContent: z.string().max(2_000_000).optional(),
+  /** Local Copilot catalog id. Absent uses the operator override or the chat default. */
+  model: z.string().trim().min(1).max(120).optional(),
 })
 
 const createAgentBuilderWorkflowResponseSchema = z.object({

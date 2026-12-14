@@ -2,6 +2,7 @@ import { db } from '@sim/db'
 import { agentBuilder, workflow } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { generateId } from '@sim/utils/id'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
@@ -22,26 +23,20 @@ import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-li
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
-import type { LocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
+import { resolveLocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
 import { applyWorkflowPatch } from '@/local-copilot/lib/patches/apply'
-import { getMessages } from '@/local-copilot/lib/persistence/store'
-import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
+import {
+  persistLocalClientWorkflowToolCall,
+  shouldRunLocalWorkflowToolOnClient,
+} from '@/local-copilot/lib/tools/client-workflow-run'
 
 const logger = createLogger('AgentBuilderWorkflowAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
 /** Max extra Local Copilot passes after the first build when the graph is still Start-only. */
 const MAX_BUILD_RETRIES = 2
-/** Keep Agent Builder from entering run→fix→run loops after the graph is built. */
-const BUILD_DISABLED_TOOLS = [
-  'delete_workflow',
-  'run_workflow',
-  'get_workflow_run_options',
-  'run_workflow_until_block',
-  'run_block',
-  'run_from_block',
-] as const
-const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'vertex-gemini-3.8-flash'
+/** Generation must not delete the shell the wizard just created. Run tools stay available. */
+const BUILD_DISABLED_TOOLS = ['delete_workflow'] as const
 
 const STARTER_ONLY_BLOCK_TYPES = new Set([
   'starter',
@@ -97,6 +92,86 @@ async function loadPrdContent(workspaceId: string, prdPath: string | null): Prom
     })
     return null
   }
+}
+
+/**
+ * Spec for one Copilot turn. Mechanics (connections, input types, when to stop)
+ * stay in the Copilot system prompt. This message only names the workflow and the PRD.
+ */
+function buildAgentWorkflowPrompt(params: {
+  mode: 'build' | 'fix' | 'populate'
+  agentName: string
+  goals: string
+  workflowId: string
+  prdPath: string | null
+  prdToolsSection: string | null
+  connectedCredentialsSummary: string
+  errorContext: string
+}): string {
+  const lead =
+    params.mode === 'fix'
+      ? `Fix the Arena workflow for "${params.agentName}" on workflowId ${params.workflowId}. Do not delete this workflow.`
+      : params.mode === 'populate'
+        ? `The workflow "${params.agentName}" (workflowId: ${params.workflowId}) still has only a Start block. Finish building it from the PRD on that workflow. Do not delete this workflow.`
+        : `Build the Arena workflow for "${params.agentName}" on workflowId ${params.workflowId}. Do not delete this workflow.`
+
+  return [
+    lead,
+    `Goal: ${params.goals}`,
+    params.errorContext ? `\n--- Fix instructions ---\n${params.errorContext}` : '',
+    params.prdPath
+      ? `\nThe PRD file is the spec. Read it and build the workflow from it.\nPRD path: ${params.prdPath}`
+      : '',
+    params.prdToolsSection
+      ? `\n--- Required tools from the PRD (include every one) ---\n${params.prdToolsSection}`
+      : '',
+    params.connectedCredentialsSummary
+      ? `\n--- Connected credentials (use these credentialId values) ---\n${params.connectedCredentialsSummary}`
+      : '',
+    '\nFollow your normal workflow rules: get_blocks_metadata, edit_workflow, validate_workflow, get_workflow_run_options, then run_workflow. If the run fails, fix that failure once.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * Persists the async tool row and tells the wizard to run the workflow in the
+ * browser, the same handoff Arena Copilot chat uses. Called while the agent
+ * generator is paused on tool_call_start, before it waits for the result.
+ */
+async function publishClientWorkflowTool(params: {
+  runId: string
+  userId: string
+  workflowId: string
+  toolCallId: string
+  toolName: string
+  args: Record<string, unknown> | undefined
+  send: (payload: Record<string, unknown>) => void
+}): Promise<void> {
+  if (!shouldRunLocalWorkflowToolOnClient(params.toolName)) return
+  let args = params.args ?? {}
+  try {
+    args = await persistLocalClientWorkflowToolCall({
+      runId: params.runId,
+      toolCallId: params.toolCallId,
+      toolName: params.toolName,
+      args,
+      userId: params.userId,
+      workflowId: params.workflowId,
+    })
+  } catch (error) {
+    logger.warn('Failed to persist agent builder client workflow tool call', {
+      toolCallId: params.toolCallId,
+      toolName: params.toolName,
+      error: getErrorMessage(error),
+    })
+  }
+  params.send({
+    type: 'client_tool',
+    toolCallId: params.toolCallId,
+    toolName: params.toolName,
+    arguments: args,
+  })
 }
 
 async function applyProposedPatch(params: {
@@ -156,6 +231,7 @@ export const POST = withRouteHandler(
       fix = false,
       errorContext,
       prdContent: requestPrdContent,
+      model: requestedModel,
     } = parsed.data.body
     const userId = session.user.id
 
@@ -251,18 +327,12 @@ export const POST = withRouteHandler(
         .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
     }
 
-    const historyRows = agent.conversationId ? await getMessages(agent.conversationId) : []
-    const transcript = historyRows
-      .filter((row) => row.role === 'user' || row.role === 'assistant')
-      .map((row) => {
-        const content = row.content as LocalCopilotMessageContent
-        return `${row.role.toUpperCase()}: ${content.text ?? ''}`
-      })
-      .join('\n\n')
-
     const prdContent =
       requestPrdContent?.trim() || (await loadPrdContent(workspaceId, agent.prdPath ?? null))
     const prdToolsSection = extractPrdToolsSection(prdContent)
+    if (prdContent) {
+      await syncStartInputFormatFromPrd(workflowId, prdContent)
+    }
 
     let connectedCredentialsSummary = ''
     try {
@@ -286,91 +356,29 @@ export const POST = withRouteHandler(
       })
     }
 
-    let currentWorkflowSummary = ''
-    if (fix) {
-      const existingState = await loadWorkflowFromNormalizedTables(workflowId)
-      if (existingState) {
-        const blockList = Object.values(existingState.blocks)
-          .map((b) => `- ${b.name} (id: ${b.id}, type: ${b.type})`)
-          .join('\n')
-        const edgeList = existingState.edges.map((e) => `- ${e.source} -> ${e.target}`).join('\n')
-        currentWorkflowSummary = [
-          `Blocks (${Object.keys(existingState.blocks).length}):`,
-          blockList || '(none)',
-          `Edges (${existingState.edges.length}):`,
-          edgeList || '(none)',
-        ].join('\n')
-      }
-    }
-
     const effectiveErrorContext =
       errorContext?.trim() ||
       (agent.deployResult && agent.deployResult.executeStatus >= 400
         ? `Last deploy/test returned HTTP ${agent.deployResult.executeStatus}`
         : '')
 
-    const buildPrompt = fix
-      ? [
-          `Inspect and fix the existing Arena workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place. Do NOT create a new workflow.`,
-          `Goal: ${agent.goals}`,
-          effectiveErrorContext
-            ? `\n--- Fix Instructions & Error Details (HIGHEST PRIORITY) ---\n${effectiveErrorContext}`
-            : '',
-          currentWorkflowSummary
-            ? `\n--- Current Workflow Snapshot ---\n${currentWorkflowSummary}`
-            : '',
-          prdToolsSection
-            ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
-            : '',
-          connectedCredentialsSummary
-            ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
-            : '',
-          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
-          transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
-          '\nFix Instructions:',
-          '- First call get_workflow_context to inspect all blocks, edges, subBlocks, and variable references on this workflow.',
-          '- MANDATORY: Verify that EVERY tool and integration listed in Section 6 (Tools & Integrations) of the PRD is present and properly wired in the workflow. If any listed tool is missing, call get_blocks_metadata for its Arena block type and add & connect it via edit_workflow.',
-          '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
-          "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
-          '- Do NOT add an Agent (AI/LLM) block to the workflow unless the PRD requires AI reasoning. If the workflow already has an Agent block the PRD does not need, replace it with the deterministic blocks the PRD names.',
-          `- You MUST call edit_workflow to apply your fixes directly to workflowId ${workflowId}. Do NOT only explain the fix in text.`,
-          '- After editing, call validate_workflow once. Fix at most 2 validation issues with edit_workflow, then STOP.',
-          '- Do NOT call run_workflow, get_workflow_run_options, or keep re-testing. The user tests later. When the graph is fixed and validated, stop calling tools.',
-        ]
-          .filter(Boolean)
-          .join('\n')
-      : [
-          `Build the complete, runnable Arena workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
-          `Goal: ${agent.goals}`,
-          prdToolsSection
-            ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
-            : '',
-          connectedCredentialsSummary
-            ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
-            : '',
-          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
-          transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
-          '\nInstructions:',
-          '- SINGLE-SHOT BUILD: In this turn you must build the COMPLETE runnable workflow from the PRD. Do NOT stop after configuring Start inputs. Leaving only a Start/starter block is a failed build.',
-          '- Inspect the current workflow and use edit_workflow to add ALL required blocks and connect them end-to-end from the Start trigger through every PRD step to the final delivery/response.',
-          '- Prefer one (or a few sequential) edit_workflow call(s) that add every block, wire connections, and set credentials/params together.',
-          '- Build the primary workflow on the current workflowId. If the PRD genuinely requires multiple workflows (such as sub-workflows or separate triggered flows), you may create additional workflows with create_workflow and link them from the main workflow (using the `workflow` block) so they are all saved and wired end-to-end.',
-          '- MANDATORY: You MUST include EVERY single tool and integration listed in Section 6 (Tools & Integrations) of the PRD. Do NOT skip or omit any listed tool. Call get_blocks_metadata for all required Arena tool/block types from Section 6 before calling edit_workflow, and wire every one of them into the workflow.',
-          '- Add an Agent (AI/LLM) block ONLY when the PRD requires AI reasoning: generating or summarizing free-form text, classification, extraction from unstructured content, or decisions that rules cannot express. If the PRD does not need AI, do NOT add an Agent block; build the workflow with the integration, function, condition, router, and other deterministic blocks the PRD names.',
-          '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
-          '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Arena input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
-          '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
-          "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
-          '- Before finishing, call get_workflow_context once and confirm there is more than a Start block and that edges connect the full PRD path.',
-          '- Then call validate_workflow once. If validation fails, fix with edit_workflow at most 2 times, then STOP.',
-          '- Do NOT call run_workflow or get_workflow_run_options. Do NOT keep re-validating or editing after the graph is complete. When blocks are wired and validated, stop calling tools immediately.',
-        ]
-          .filter(Boolean)
-          .join('\n')
+    const promptFields = {
+      agentName: agent.agentName,
+      goals: agent.goals,
+      workflowId,
+      prdPath: agent.prdPath,
+      prdToolsSection,
+      connectedCredentialsSummary,
+    }
+    const buildPrompt = buildAgentWorkflowPrompt({
+      ...promptFields,
+      mode: fix ? 'fix' : 'build',
+      errorContext: fix ? effectiveErrorContext : '',
+    })
 
-    const catalogId =
-      (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
-      DEFAULT_COPILOT_CATALOG_ID
+    const catalogId = resolveLocalCopilotCatalogId(
+      requestedModel || process.env.AGENT_BUILDER_COPILOT_CATALOG_ID
+    )
 
     if (wantsStream) {
       let streamClosed = false
@@ -391,6 +399,8 @@ export const POST = withRouteHandler(
             }
           }
           let copilotError: string | null = null
+          const runId = generateId()
+          const conversation = agent.conversationId ? { conversationId: agent.conversationId } : {}
 
           const send = (payload: Record<string, unknown>) => {
             if (streamClosed) return
@@ -402,6 +412,11 @@ export const POST = withRouteHandler(
           }
 
           try {
+            send({
+              type: 'workflow',
+              workflowId,
+              workflowName,
+            })
             send({
               type: 'step',
               label: fix
@@ -457,9 +472,9 @@ export const POST = withRouteHandler(
               message: buildPrompt,
               userPermission,
               catalogId,
-              disabledTools: fix
-                ? ['create_workflow', ...BUILD_DISABLED_TOOLS]
-                : [...BUILD_DISABLED_TOOLS],
+              runId,
+              ...conversation,
+              disabledTools: [...BUILD_DISABLED_TOOLS],
             })) {
               if (event.type === 'thinking_delta' && event.content) {
                 thinking += event.content
@@ -471,6 +486,15 @@ export const POST = withRouteHandler(
                   lastStepLabel = label
                   send({ type: 'step', label })
                 }
+                await publishClientWorkflowTool({
+                  runId,
+                  userId,
+                  workflowId,
+                  toolCallId: event.toolCallId,
+                  toolName: event.toolName,
+                  args: event.args,
+                  send,
+                })
               } else if (
                 event.type === 'tool_call_result' &&
                 event.toolName === 'create_workflow' &&
@@ -520,13 +544,8 @@ export const POST = withRouteHandler(
                 userId,
               })
             }
-            if (prdContent) {
-              await syncStartInputFormatFromPrd(workflowId, prdContent)
-            }
 
-            // At most MAX_BUILD_RETRIES extra passes if the first build left only Start.
-            // As soon as the graph has real blocks, stop — do not keep calling Local Copilot
-            // for self-test/auto-fix loops (that felt like generation never finishing).
+            // Extra passes only when the graph is still Start-only. The turn itself runs and fixes.
             for (let retry = 1; retry <= MAX_BUILD_RETRIES; retry++) {
               if (!(await isBareWorkflowShell(workflowId))) {
                 send({ type: 'step', label: 'Workflow graph built — finishing...' })
@@ -544,26 +563,11 @@ export const POST = withRouteHandler(
                 label: `Workflow incomplete (Start only) — retry ${retry}/${MAX_BUILD_RETRIES}...`,
               })
 
-              const populatePrompt = [
-                `The Arena workflow "${agent.agentName}" (workflowId: ${workflowId}) still has ONLY a Start/starter block. That is incomplete.`,
-                'Populate the COMPLETE runnable workflow from the PRD in this turn. Do NOT stop after Start inputs.',
-                'When the blocks are added and wired, stop. Do not keep calling tools in a loop.',
-                prdToolsSection
-                  ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
-                  : '',
-                connectedCredentialsSummary
-                  ? `\n--- Connected User Credentials ---\n${connectedCredentialsSummary}`
-                  : '',
-                prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
-                '\nInstructions:',
-                '- Call get_blocks_metadata for every required block type from Section 6, then edit_workflow to add ALL blocks and wire Start → … → final delivery.',
-                '- Include every Section 6 tool/integration. Prefer one or a few sequential edit_workflow calls.',
-                '- Add an Agent block ONLY if the PRD needs AI reasoning; otherwise use deterministic blocks.',
-                '- Set credentials from Connected User Credentials. Map Start inputFormat from Section 3 using only string|number|boolean|object|array|files.',
-                '- Call validate_workflow once, then stop. Do NOT create a new workflow. Do NOT re-run the same tools repeatedly.',
-              ]
-                .filter(Boolean)
-                .join('\n')
+              const populatePrompt = buildAgentWorkflowPrompt({
+                ...promptFields,
+                mode: 'populate',
+                errorContext: '',
+              })
 
               const populatePatchIds: string[] = []
               for await (const event of runLocalCopilotAgent({
@@ -573,7 +577,9 @@ export const POST = withRouteHandler(
                 message: populatePrompt,
                 userPermission,
                 catalogId,
-                disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+                runId,
+                ...conversation,
+                disabledTools: [...BUILD_DISABLED_TOOLS],
               })) {
                 if (event.type === 'thinking_delta' && event.content) {
                   thinking += event.content
@@ -584,6 +590,15 @@ export const POST = withRouteHandler(
                     lastStepLabel = label
                     send({ type: 'step', label })
                   }
+                  await publishClientWorkflowTool({
+                    runId,
+                    userId,
+                    workflowId,
+                    toolCallId: event.toolCallId,
+                    toolName: event.toolName,
+                    args: event.args,
+                    send,
+                  })
                 } else if (
                   event.type === 'tool_call_result' &&
                   event.toolName === 'create_workflow' &&
@@ -615,9 +630,6 @@ export const POST = withRouteHandler(
                   workspaceId,
                   userId,
                 })
-              }
-              if (prdContent) {
-                await syncStartInputFormatFromPrd(workflowId, prdContent)
               }
             }
 
@@ -715,7 +727,8 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         catalogId,
-        disabledTools: fix ? ['create_workflow', 'delete_workflow'] : ['delete_workflow'],
+        ...(agent.conversationId ? { conversationId: agent.conversationId } : {}),
+        disabledTools: [...BUILD_DISABLED_TOOLS],
       })) {
         if (event.type === 'text_delta' && event.content) {
           summary += event.content
@@ -741,9 +754,6 @@ export const POST = withRouteHandler(
       }
 
       await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
-      if (prdContent) {
-        await syncStartInputFormatFromPrd(workflowId, prdContent)
-      }
     } catch (error) {
       copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
       logger.error('Copilot workflow build step encountered an error', {

@@ -5,12 +5,14 @@ import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
 import { ChevronRight, PanelLeft } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
+import { executeRunToolOnClient } from '@/lib/mothership/tools/client/run-tool-execution'
 import { AgentStep } from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
 import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify-chat'
 import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
 import { TestStep } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ToolsStep } from '@/app/workspace/[workspaceId]/agent-builder/tools-step'
 import { UiStep } from '@/app/workspace/[workspaceId]/agent-builder/ui-step'
+import { Terminal } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/terminal/terminal'
 import {
   useAgentBuilder,
   useAgentBuilderDeployResult,
@@ -22,6 +24,8 @@ import {
   useUpdateAgentBuilder,
   useUpdateAgentBuilderPrd,
 } from '@/hooks/queries/agent-builder'
+import { useLocalCopilotCatalogSelection } from '@/local-copilot/hooks/use-copilot-backend-preference'
+import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
 
 const AGENT_BUILDER_STEPS = [
   { id: 1, label: 'Purpose' },
@@ -40,6 +44,7 @@ interface AgentBuilderProps {
 export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const { localCopilotCatalogId } = useLocalCopilotCatalogSelection()
   const [currentStep, setCurrentStep] = useState<number>(1)
   const [agentName, setAgentName] = useState('')
   const [agentGoal, setAgentGoal] = useState('')
@@ -156,6 +161,11 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     existingAgent.data?.agent.status
   const workflowId =
     createdWorkflowResult?.workflowId ?? existingAgent.data?.agent.workflowId ?? null
+
+  useEffect(() => {
+    if (currentStep !== 4 || !workflowId) return
+    void useWorkflowRegistry.getState().setActiveWorkflow(workflowId)
+  }, [currentStep, workflowId])
   const showPrdPanel = Boolean(
     currentStep === 2 &&
       activeAgentId &&
@@ -293,6 +303,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             },
             body: JSON.stringify({
               workspaceId,
+              model: localCopilotCatalogId,
               ...(prdContent ? { prdContent } : {}),
               ...(options?.fix ? { fix: true } : {}),
               ...(options?.errorContext ? { errorContext: options.errorContext } : {}),
@@ -324,6 +335,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               summary?: string
               thinking?: string
               message?: string
+              toolCallId?: string
+              toolName?: string
+              arguments?: Record<string, unknown>
             }
 
             if (event.type === 'thinking' && event.content) {
@@ -339,6 +353,26 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 }
                 return [...prev, label]
               })
+            } else if (event.type === 'workflow' && event.workflowId) {
+              const openedWorkflowId = event.workflowId
+              setCreatedWorkflowResult((prev) =>
+                prev?.workflowId === openedWorkflowId
+                  ? prev
+                  : {
+                      workflowId: openedWorkflowId,
+                      status: 'WORKFLOW_CREATED',
+                      summary: prev?.summary ?? '',
+                      thinking: prev?.thinking,
+                    }
+              )
+              void useWorkflowRegistry.getState().setActiveWorkflow(openedWorkflowId)
+            } else if (event.type === 'client_tool' && event.toolCallId && event.toolName) {
+              const label = 'Testing workflow end-to-end...'
+              setStreamingWorkflowSteps((prev) => {
+                if (prev[prev.length - 1] === label) return prev
+                return [...prev, label]
+              })
+              executeRunToolOnClient(event.toolCallId, event.toolName, event.arguments ?? {})
             } else if (event.type === 'done' && event.workflowId) {
               completed = true
               setCreatedWorkflowResult({
@@ -631,7 +665,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
           />
         </main>
       ) : (
-        <main className='flex-1 overflow-y-auto px-7 py-10'>
+        <main className='min-h-0 flex-1 overflow-y-auto px-7 py-10'>
           <div
             className={cn(
               currentStep === 3 || currentStep === 4 || currentStep === 5
@@ -784,6 +818,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
           </div>
         </main>
       )}
+
+      {currentStep === 4 && workflowId ? <Terminal /> : null}
 
       {currentStep === 1 && (
         <footer className='flex items-center justify-between border-[var(--border)] border-t px-7 py-4'>
