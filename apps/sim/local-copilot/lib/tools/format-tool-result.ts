@@ -754,8 +754,9 @@ function enrichInvokeIntegrationResultForLlm(
         (url ? ` (${url})` : presentationId ? ` (id=${presentationId})` : '') +
         '. Prefer google_slides_batch_update with multiple createSlide requests in ONE call ' +
         'for remaining shells — do not fire many parallel google_slides_add_slide. ' +
-        'Then google_slides_write mode=replace per outline slide. Always return the presentation ' +
-        'link to the user when finishing; if content is incomplete, share the link and how many ' +
+        'Then google_slides_write mode=replace per outline slide IMMEDIATELY — do NOT ' +
+        'function_execute / load_copilot_artifact to re-extract PDF pages. Always return the ' +
+        'presentation link when finishing; if content is incomplete, share the link and how many ' +
         'slides remain (ask them to reply Continue).',
     }
   }
@@ -766,8 +767,8 @@ function enrichInvokeIntegrationResultForLlm(
       needsFollowUpSlidesPopulate: true,
       followUpHint:
         'Slide shell added. Prefer google_slides_batch_update for remaining shells in one call ' +
-        'instead of more parallel add_slide. Write content with google_slides_write mode=replace. ' +
-        'Keep the presentation URL for the user — do not end the turn on empty shells.',
+        'instead of more parallel add_slide. Write content with google_slides_write mode=replace ' +
+        'now — do not re-page the source. Keep the presentation URL — do not end on empty shells.',
     }
   }
 
@@ -777,7 +778,8 @@ function enrichInvokeIntegrationResultForLlm(
       needsFollowUpSlidesPopulate: true,
       followUpHint:
         'Batch update applied. Write non-empty title/bullets with google_slides_write ' +
-        '(mode=replace). Verify slideTextAfter / structureOnly read, then return the presentation link.',
+        '(mode=replace) now — do not function_execute to re-extract pages. Verify slideTextAfter / ' +
+        'structureOnly read, then return the presentation link.',
     }
   }
 

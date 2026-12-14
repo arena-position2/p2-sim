@@ -59,6 +59,8 @@ describe('invoke_integration_tool google slides follow-up hints', () => {
     expect(String(parsed.followUpHint)).toMatch(/createSlide/)
     expect(String(parsed.followUpHint)).toMatch(/parallel google_slides_add_slide/)
     expect(String(parsed.followUpHint)).toMatch(/mode=replace/)
+    expect(String(parsed.followUpHint)).toMatch(/do NOT/)
+    expect(String(parsed.followUpHint)).toMatch(/function_execute/)
     expect(String(parsed.followUpHint)).toMatch(/docs\.google\.com\/presentation/)
     expect(String(parsed.followUpHint)).toMatch(/Continue/)
   })

@@ -11,8 +11,12 @@ import {
   looksLikeCreateFromLargeSourceIntent,
   looksLikeEditRangeIntent,
   prefersDeckWorkflowRoute,
+  resolveCreateFromLargeSourceForcePhase,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
+  shouldForceCreateFromLargeSourceContinuation,
   turnHasLargeSourceEmitProgress,
+  turnHasLargeSourcePopulateProgress,
+  turnHasLargeSourceShellProgress,
 } from '@/local-copilot/lib/writes/large-source-job'
 import { resolveTurnJob } from '@/local-copilot/lib/writes/turn-job'
 
@@ -189,7 +193,7 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
         inspectionCount: 0,
         inspectionsBeforeEmitNudge: 3,
         hasSuccessfulFunctionExecute: true,
-        hasEmitProgress: false,
+        hasPopulateProgress: false,
         forcedContinuations: 0,
         maxForcedContinuations: 2,
       })
@@ -204,14 +208,29 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
         inspectionCount: 3,
         inspectionsBeforeEmitNudge: 3,
         hasSuccessfulFunctionExecute: false,
-        hasEmitProgress: false,
+        hasPopulateProgress: false,
         forcedContinuations: 0,
         maxForcedContinuations: 2,
       })
     ).toBe(true)
   })
 
-  it('does not activate once outline/slides progress exists', () => {
+  it('stays active after slide shells until google_slides_write (empty-deck re-page bug)', () => {
+    expect(
+      shouldActivateCreateFromLargeSourceMidStreamSuppress({
+        turnJob: 'create_from_large_source',
+        alreadyActive: true,
+        inspectionCount: 10,
+        inspectionsBeforeEmitNudge: 3,
+        hasSuccessfulFunctionExecute: true,
+        hasPopulateProgress: false,
+        forcedContinuations: 1,
+        maxForcedContinuations: 8,
+      })
+    ).toBe(true)
+  })
+
+  it('clears only after populate (write / workflow), not after create_file alone', () => {
     expect(
       shouldActivateCreateFromLargeSourceMidStreamSuppress({
         turnJob: 'create_from_large_source',
@@ -219,29 +238,78 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
         inspectionCount: 10,
         inspectionsBeforeEmitNudge: 3,
         hasSuccessfulFunctionExecute: true,
-        hasEmitProgress: true,
+        hasPopulateProgress: true,
         forcedContinuations: 0,
         maxForcedContinuations: 2,
       })
     ).toBe(false)
   })
 
-  it('treats create_file and google_slides invoke as emit progress', () => {
+  it('splits shell vs populate vs outline emit progress', () => {
+    const createShell = {
+      name: 'invoke_integration_tool' as const,
+      success: true,
+      result: { toolId: 'google_slides_create' },
+    }
+    const batchShell = {
+      name: 'invoke_integration_tool' as const,
+      success: true,
+      result: { toolId: 'google_slides_batch_update' },
+    }
+    const write = {
+      name: 'invoke_integration_tool' as const,
+      success: true,
+      result: { toolId: 'google_slides_write' },
+    }
+
+    expect(turnHasLargeSourceShellProgress([createShell])).toBe(true)
+    expect(turnHasLargeSourceShellProgress([batchShell])).toBe(true)
+    expect(turnHasLargeSourcePopulateProgress([createShell, batchShell])).toBe(false)
+    expect(turnHasLargeSourcePopulateProgress([write])).toBe(true)
+    expect(turnHasLargeSourcePopulateProgress([{ name: 'run_workflow', success: true }])).toBe(true)
     expect(turnHasLargeSourceEmitProgress([{ name: 'read', success: true }])).toBe(false)
     expect(turnHasLargeSourceEmitProgress([{ name: 'create_file', success: true }])).toBe(true)
-    expect(turnHasLargeSourceEmitProgress([{ name: 'run_workflow', success: true }])).toBe(true)
-    expect(
-      turnHasLargeSourceEmitProgress([
-        {
-          name: 'invoke_integration_tool',
-          success: true,
-          result: { toolId: 'google_slides_create' },
-        },
-      ])
-    ).toBe(true)
+    expect(turnHasLargeSourceEmitProgress([createShell])).toBe(true)
   })
 
-  it('strips read/grep after suppress so source-text cannot be paged again', () => {
+  it('forces populate continuation after shells with no writes', () => {
+    expect(
+      shouldForceCreateFromLargeSourceContinuation({
+        postBuildToolMode: 'all',
+        isCreateFromLargeSourceJob: true,
+        forcedContinuations: 1,
+        maxForcedContinuations: 8,
+        round: 5,
+        maxToolRounds: 40,
+        hasPopulateProgress: false,
+      })
+    ).toBe(true)
+    expect(
+      shouldForceCreateFromLargeSourceContinuation({
+        postBuildToolMode: 'all',
+        isCreateFromLargeSourceJob: true,
+        forcedContinuations: 1,
+        maxForcedContinuations: 8,
+        round: 5,
+        maxToolRounds: 40,
+        hasPopulateProgress: true,
+      })
+    ).toBe(false)
+    expect(
+      resolveCreateFromLargeSourceForcePhase({
+        hasShellProgress: true,
+        hasPopulateProgress: false,
+      })
+    ).toBe('populate')
+    expect(buildCreateFromLargeSourceContinuationMessage({ phase: 'populate' })).toMatch(
+      /google_slides_write/
+    )
+    expect(buildCreateFromLargeSourceContinuationMessage({ phase: 'populate' })).toMatch(
+      /Empty shells are not Done/
+    )
+  })
+
+  it('strips read/grep/function_execute after suppress so source cannot be re-paged', () => {
     const tools = [
       { name: 'read' },
       { name: 'create_file' },

@@ -114,20 +114,25 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
     '4) Emit in ONE or few batches (CRITICAL): list_integration_tools google_slides → ' +
     'google_slides_create once → prefer google_slides_batch_update with multiple createSlide ' +
     'requests for remaining shells (one atomic call). Then google_slides_write with mode=replace ' +
-    'per outline slide. Do NOT fire many parallel google_slides_add_slide with the same args — ' +
+    'per outline slide IMMEDIATELY. Empty shells are not Done — do NOT re-extract PDF pages ' +
+    'after create. Do NOT fire many parallel google_slides_add_slide with the same args — ' +
     'they serialize and stall. Always keep/return the presentation URL.\n' +
     '5) Verify with google_slides_read (structureOnly or slideTextAfter) and return the link. ' +
-    'If shells exist but content is incomplete, share the link + how many slides remain ' +
-    '(ask the user to reply Continue) — never end silent after create.\n' +
-    'Progress = durable files + API writes, not reloading the same artifact.'
+    'If shells exist but content is incomplete, keep writing or share the link + remaining ' +
+    'slide count (Continue) — never end silent after create.\n' +
+    'Progress = google_slides_write (or run_workflow), not create/batch shells or artifact reloads.'
   )
 }
 
+export type CreateFromLargeSourceForcePhase = 'outline' | 'populate'
+
 /**
- * Soft continuation when the model is still paging the source.
+ * Soft continuation when the model is still paging the source, or has shells
+ * but has not written slide content yet.
  */
 export function buildCreateFromLargeSourceContinuationMessage(options?: {
   route?: CreateFromLargeSourceRoute
+  phase?: CreateFromLargeSourceForcePhase
 }): string {
   if (options?.route === 'workflow') {
     return (
@@ -136,6 +141,17 @@ export function buildCreateFromLargeSourceContinuationMessage(options?: {
       'source Doc/PDF URL and page-range instructions in workflow_input.input. Do not create_file ' +
       'outline or google_slides_create this round unless the workflow run fails. ' +
       'read/grep/load_copilot_artifact are unavailable this round.'
+    )
+  }
+
+  if (options?.phase === 'populate') {
+    return (
+      '[System] Create-from-large-source: slide shells already exist — stop re-extracting the ' +
+      'source PDF/pages. Write content NOW with google_slides_write mode=replace (one call per ' +
+      'slide, from deck-outline.md or the source-text you already saved). Do NOT function_execute ' +
+      'or load_copilot_artifact to re-page the brief — those tools are unavailable this round. ' +
+      'After writes, verify with google_slides_read / slideTextAfter and return the presentation URL. ' +
+      'Empty shells are not Done.'
     )
   }
 
@@ -212,32 +228,77 @@ function integrationToolIdFromResult(result: unknown): string {
   return ''
 }
 
+/** Presentation shell tools — create / add empty slides. Not content populate. */
+const GOOGLE_SLIDES_SHELL_TOOL_IDS = new Set([
+  'google_slides_create',
+  'google_slides_add_slide',
+  'google_slides_batch_update',
+])
+
+type LargeSourceToolRecord = { name: string; success: boolean; result?: unknown }
+
 /**
- * Outline file, office edit, Google Slides API write, or deck workflow run
- * counts as emit progress (stops mid-stream DIY force after a successful path).
+ * Durable outline / plan file progress (create_file deck-outline, edit_content, …).
  */
-export function turnHasLargeSourceEmitProgress(
-  records: ReadonlyArray<{ name: string; success: boolean; result?: unknown }>
+export function turnHasLargeSourceOutlineProgress(
+  records: ReadonlyArray<LargeSourceToolRecord>
 ): boolean {
   return records.some((record) => {
     if (!record.success) return false
-    if (
+    return (
       record.name === 'create_file' ||
       record.name === 'workspace_file' ||
-      record.name === 'edit_content' ||
-      record.name === 'run_workflow'
-    ) {
-      return true
-    }
+      record.name === 'edit_content'
+    )
+  })
+}
+
+/**
+ * Empty slide shells exist (create / batch createSlide / add_slide).
+ * Does NOT mean content was written — that is populate progress.
+ */
+export function turnHasLargeSourceShellProgress(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): boolean {
+  return records.some((record) => {
+    if (!record.success || record.name !== 'invoke_integration_tool') return false
+    return GOOGLE_SLIDES_SHELL_TOOL_IDS.has(integrationToolIdFromResult(record.result))
+  })
+}
+
+/**
+ * Real deck content progress: google_slides_write or a successful deck workflow run.
+ * Shells alone must not count — otherwise mid-stream suppress lifts and source re-page resumes.
+ */
+export function turnHasLargeSourcePopulateProgress(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): boolean {
+  return records.some((record) => {
+    if (!record.success) return false
+    if (record.name === 'run_workflow') return true
     if (record.name === 'invoke_integration_tool') {
-      return integrationToolIdFromResult(record.result).startsWith('google_slides_')
+      return integrationToolIdFromResult(record.result) === 'google_slides_write'
     }
     return false
   })
 }
 
 /**
- * Soft force: create-from-large-source turn with no outline/emit yet.
+ * Any forward progress past raw extract (outline, shells, or populate).
+ * Used by edit_range mid-stream; DIY create-from-large-source gates on populate instead.
+ */
+export function turnHasLargeSourceEmitProgress(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): boolean {
+  return (
+    turnHasLargeSourceOutlineProgress(records) ||
+    turnHasLargeSourceShellProgress(records) ||
+    turnHasLargeSourcePopulateProgress(records)
+  )
+}
+
+/**
+ * Soft force until slide content (or workflow) exists — shells alone are not enough.
  */
 export function shouldForceCreateFromLargeSourceContinuation(options: {
   postBuildToolMode: string
@@ -246,19 +307,32 @@ export function shouldForceCreateFromLargeSourceContinuation(options: {
   maxForcedContinuations: number
   round: number
   maxToolRounds: number
-  hasEmitProgress: boolean
+  /** True only after google_slides_write or run_workflow — not after create/batch shells. */
+  hasPopulateProgress: boolean
 }): boolean {
   if (!options.isCreateFromLargeSourceJob) return false
   if (options.postBuildToolMode !== 'all') return false
-  if (options.hasEmitProgress) return false
+  if (options.hasPopulateProgress) return false
   if (options.forcedContinuations >= options.maxForcedContinuations) return false
   if (options.round >= options.maxToolRounds - 1) return false
   return true
 }
 
 /**
- * Mid-stream: after extract or N inspects, strip explore and force outline/emit.
- * Fixes: materialize → extract → re-read source-text 16× → hard-stop.
+ * Which continuation copy to inject given current DIY progress.
+ */
+export function resolveCreateFromLargeSourceForcePhase(options: {
+  hasShellProgress: boolean
+  hasPopulateProgress: boolean
+}): CreateFromLargeSourceForcePhase {
+  if (options.hasPopulateProgress) return 'populate'
+  if (options.hasShellProgress) return 'populate'
+  return 'outline'
+}
+
+/**
+ * Mid-stream: after extract or N inspects, strip explore until populate completes.
+ * Shells must NOT clear this — otherwise function_execute re-paging resumes after create.
  */
 export function shouldActivateCreateFromLargeSourceMidStreamSuppress(options: {
   turnJob: string
@@ -266,12 +340,13 @@ export function shouldActivateCreateFromLargeSourceMidStreamSuppress(options: {
   inspectionCount: number
   inspectionsBeforeEmitNudge: number
   hasSuccessfulFunctionExecute: boolean
-  hasEmitProgress: boolean
+  /** True only after google_slides_write or run_workflow. */
+  hasPopulateProgress: boolean
   forcedContinuations: number
   maxForcedContinuations: number
 }): boolean {
   if (options.turnJob !== 'create_from_large_source') return false
-  if (options.hasEmitProgress) return false
+  if (options.hasPopulateProgress) return false
   if (options.alreadyActive) return true
   if (options.forcedContinuations >= options.maxForcedContinuations) return false
   if (options.hasSuccessfulFunctionExecute) return true

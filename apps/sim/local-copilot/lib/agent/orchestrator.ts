@@ -313,11 +313,14 @@ import {
   buildLargeDocumentJobLatticeHint,
   filterCreateFromLargeSourceForcedTools,
   prefersDeckWorkflowRoute,
+  resolveCreateFromLargeSourceForcePhase,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
   shouldActivateEditRangeMidStreamSuppress,
   shouldForceCreateFromLargeSourceContinuation,
   shouldForceEditRangeContinuation,
   turnHasLargeSourceEmitProgress,
+  turnHasLargeSourcePopulateProgress,
+  turnHasLargeSourceShellProgress,
 } from '@/local-copilot/lib/writes/large-source-job'
 import {
   buildSummarizeUploadJobSystemMessage,
@@ -1347,11 +1350,14 @@ export async function* runLocalCopilotAgent(
       createFromDocumentJob &&
       forcedCreateFromDocumentContinuations > 0 &&
       !turnHasSuccessfulCreateFile(turnToolRecords)
+    const hasLargeSourcePopulateProgress = turnHasLargeSourcePopulateProgress(turnToolRecords)
     const hasLargeSourceEmitProgress = turnHasLargeSourceEmitProgress(turnToolRecords)
+    // DIY: keep explore/function_execute stripped until google_slides_write (or run_workflow).
+    // Shells alone must not lift suppress — that was the empty-deck re-page failure mode.
     const createFromLargeSourceSuppressActive =
       createFromLargeSourceJob &&
       forcedCreateFromLargeSourceContinuations > 0 &&
-      !hasLargeSourceEmitProgress
+      !hasLargeSourcePopulateProgress
     const editRangeSuppressActive =
       editRangeJob && forcedEditRangeContinuations > 0 && !hasLargeSourceEmitProgress
     const roundTools = filterSummarizeUploadForcedTools(
@@ -1913,7 +1919,13 @@ export async function* runLocalCopilotAgent(
         continue
       }
 
+      const hasLargeSourcePopulateForForce = turnHasLargeSourcePopulateProgress(turnToolRecords)
+      const hasLargeSourceShellForForce = turnHasLargeSourceShellProgress(turnToolRecords)
       const hasLargeSourceEmitForForce = turnHasLargeSourceEmitProgress(turnToolRecords)
+      const largeSourceForcePhase = resolveCreateFromLargeSourceForcePhase({
+        hasShellProgress: hasLargeSourceShellForForce,
+        hasPopulateProgress: hasLargeSourcePopulateForForce,
+      })
       const canForceCreateFromLargeSource = shouldForceCreateFromLargeSourceContinuation({
         postBuildToolMode,
         isCreateFromLargeSourceJob: createFromLargeSourceJob,
@@ -1921,7 +1933,7 @@ export async function* runLocalCopilotAgent(
         maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
         round,
         maxToolRounds,
-        hasEmitProgress: hasLargeSourceEmitForForce,
+        hasPopulateProgress: hasLargeSourcePopulateForForce,
       })
 
       if (canForceCreateFromLargeSource) {
@@ -1932,12 +1944,17 @@ export async function* runLocalCopilotAgent(
         }
         messages.push({
           role: 'user',
-          content: buildCreateFromLargeSourceContinuationMessage({ route: largeSourceRoute }),
+          content: buildCreateFromLargeSourceContinuationMessage({
+            route: largeSourceRoute,
+            phase: largeSourceForcePhase,
+          }),
         })
         logger.info('Arena Copilot forcing create-from-large-source continuation', {
           round,
           forcedCreateFromLargeSourceContinuations,
           route: largeSourceRoute,
+          phase: largeSourceForcePhase,
+          hasShellProgress: hasLargeSourceShellForForce,
         })
         continue
       }
@@ -3326,9 +3343,10 @@ export async function* runLocalCopilotAgent(
     }
 
     // Mid-stream create-from-large-source: after extract or N inspects, force outline/emit
-    // (prevents source-text.txt 16× re-read → file_explore_hard_stop).
+    // and keep suppress until populate (write/workflow) — shells alone must not lift it.
     {
-      const hasEmitProgressMid = turnHasLargeSourceEmitProgress(turnToolRecords)
+      const hasPopulateProgressMid = turnHasLargeSourcePopulateProgress(turnToolRecords)
+      const hasShellProgressMid = turnHasLargeSourceShellProgress(turnToolRecords)
       const wasLargeSourceSuppressActive = forcedCreateFromLargeSourceContinuations > 0
       const activateLargeSourceSuppress = shouldActivateCreateFromLargeSourceMidStreamSuppress({
         turnJob,
@@ -3336,22 +3354,31 @@ export async function* runLocalCopilotAgent(
         inspectionCount: countSuccessfulFileInspections(turnToolRecords),
         inspectionsBeforeEmitNudge: CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
         hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
-        hasEmitProgress: hasEmitProgressMid,
+        hasPopulateProgress: hasPopulateProgressMid,
         forcedContinuations: forcedCreateFromLargeSourceContinuations,
         maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
       })
-      if (activateLargeSourceSuppress && !wasLargeSourceSuppressActive && !hasEmitProgressMid) {
+      if (activateLargeSourceSuppress && !wasLargeSourceSuppressActive && !hasPopulateProgressMid) {
         forcedCreateFromLargeSourceContinuations += 1
+        const phase = resolveCreateFromLargeSourceForcePhase({
+          hasShellProgress: hasShellProgressMid,
+          hasPopulateProgress: hasPopulateProgressMid,
+        })
         messages.push({
           role: 'user',
-          content: buildCreateFromLargeSourceContinuationMessage({ route: largeSourceRoute }),
+          content: buildCreateFromLargeSourceContinuationMessage({
+            route: largeSourceRoute,
+            phase,
+          }),
         })
         logger.info('Arena Copilot mid-stream create-from-large-source suppress', {
           round,
           forcedCreateFromLargeSourceContinuations,
           route: largeSourceRoute,
+          phase,
           inspectionCount: countSuccessfulFileInspections(turnToolRecords),
           hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
+          hasShellProgress: hasShellProgressMid,
         })
       }
     }

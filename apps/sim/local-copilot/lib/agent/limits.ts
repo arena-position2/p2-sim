@@ -72,8 +72,11 @@ export const MAX_CREATE_FROM_DOCUMENT_CONTINUATION_ROUNDS = 2
  */
 export const CREATE_FROM_DOCUMENT_INSPECTIONS_BEFORE_CREATE_NUDGE = 3
 
-/** Soft forces to outline/emit on create-from-large-source before explore thrash. */
-export const MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS = 2
+/**
+ * Soft forces on create-from-large-source (outline then populate). Prefer finishing
+ * writes over early stagnation — DIY decks often need many google_slides_write calls.
+ */
+export const MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS = 8
 
 /**
  * Successful inspects of source-text before mid-stream outline force.
