@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
-import { ArrowUp, Check, Sparkles } from '@sim/emcn/icons'
+import { ArrowUp, Check, ChevronRight, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useAgentBuilderChat } from '@/hooks/queries/agent-builder'
@@ -32,26 +32,110 @@ interface ChatMessageItem {
   readyForPrd?: boolean
 }
 
-function renderFormattedText(text: string) {
-  const clean = text
+function renderInlineFormatted(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
+  return parts.map((part, partIdx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={partIdx} className='font-semibold text-[var(--text-primary)]'>
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={partIdx}
+          className='rounded bg-[var(--surface-5)] px-1 py-0.5 font-mono text-[var(--text-primary)] text-caption'
+        >
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={partIdx} className='italic'>
+          {part.slice(1, -1)}
+        </em>
+      )
+    }
+    return <span key={partIdx}>{part}</span>
+  })
+}
+
+function cleanChatText(text: string): string {
+  return text
     .replaceAll('[READY_FOR_PRD]', '')
-    .replace(/<UPDATED_PRD>[\s\S]*$/i, '')
+    .replace(/<UPDATED_PRD>[\s\S]*?(?:<\/UPDATED_PRD>|$)/gi, '')
+    .replace(/<\/?UPDATED_PRD>/gi, '')
     .trim()
+}
+
+function renderFormattedText(text: string) {
+  const clean = cleanChatText(text)
   const lines = clean.split('\n')
 
   return lines.map((line, index) => {
-    const parts = line.split(/(\*\*[^*]+\*\*)/g)
+    const trimmed = line.trim()
+    if (!trimmed) {
+      return <span key={index} className='block h-2' />
+    }
+    if (trimmed.startsWith('### ')) {
+      return (
+        <span
+          key={index}
+          className={cn('block font-semibold text-[var(--text-primary)]', index > 0 && 'mt-2')}
+        >
+          {renderInlineFormatted(trimmed.slice(4))}
+        </span>
+      )
+    }
+    if (trimmed.startsWith('## ')) {
+      return (
+        <span
+          key={index}
+          className={cn(
+            'block font-semibold text-[var(--text-primary)] text-small',
+            index > 0 && 'mt-2'
+          )}
+        >
+          {renderInlineFormatted(trimmed.slice(3))}
+        </span>
+      )
+    }
+    if (trimmed.startsWith('# ')) {
+      return (
+        <span
+          key={index}
+          className={cn(
+            'block font-semibold text-[var(--text-primary)] text-base',
+            index > 0 && 'mt-2'
+          )}
+        >
+          {renderInlineFormatted(trimmed.slice(2))}
+        </span>
+      )
+    }
+    if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      return (
+        <span key={index} className={cn('flex items-start gap-2', index > 0 && 'mt-1')}>
+          <span className='mt-2 size-1 shrink-0 rounded-full bg-[var(--text-muted)]' />
+          <span>{renderInlineFormatted(trimmed.slice(2))}</span>
+        </span>
+      )
+    }
+    const numbered = /^(\d+)\.\s+(.*)$/.exec(trimmed)
+    if (numbered) {
+      return (
+        <span key={index} className={cn('flex items-start gap-2', index > 0 && 'mt-1')}>
+          <span className='shrink-0 font-medium text-[var(--text-muted)]'>{numbered[1]}.</span>
+          <span>{renderInlineFormatted(numbered[2])}</span>
+        </span>
+      )
+    }
     return (
-      <span key={index} className={cn(index > 0 && 'block', line.trim() === '' && 'h-2')}>
-        {parts.map((part, partIdx) =>
-          part.startsWith('**') && part.endsWith('**') ? (
-            <strong key={partIdx} className='font-semibold text-[var(--text-primary)]'>
-              {part.slice(2, -2)}
-            </strong>
-          ) : (
-            <span key={partIdx}>{part}</span>
-          )
-        )}
+      <span key={index} className={cn(index > 0 && 'mt-1 block')}>
+        {renderInlineFormatted(trimmed)}
       </span>
     )
   })
@@ -197,7 +281,7 @@ export function ClarifyChat({
           }
         }
 
-        const cleanFinal = fullText.replaceAll('[READY_FOR_PRD]', '').trim()
+        const cleanFinal = cleanChatText(fullText)
         const cleanThinking = fullThinking.trim() || undefined
         const assistantMsgItem: ChatMessageItem = {
           id: `assistant-${Date.now()}`,
@@ -283,15 +367,19 @@ export function ClarifyChat({
             <Button
               variant='primary'
               onClick={() => onOpenWorkflow(workflowId)}
-              className='shrink-0 gap-1.5'
+              className='shrink-0 gap-2 px-4 py-2.5 text-small'
             >
-              <Sparkles className='size-[14px]' />
               Open Workflow
+              <ChevronRight className='size-4' />
             </Button>
           ) : (
-            <Button variant='primary' onClick={onContinueToTools} className='shrink-0 gap-1.5'>
-              <Sparkles className='size-[14px]' />
+            <Button
+              variant='primary'
+              onClick={onContinueToTools}
+              className='shrink-0 gap-2 px-4 py-2.5 text-small'
+            >
               Continue to Tools
+              <ChevronRight className='size-4' />
             </Button>
           ))}
       </div>
@@ -363,6 +451,32 @@ export function ClarifyChat({
                 </div>
               )}
 
+              {hasPrd && !workflowId && (
+                <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/5 px-5 py-4'>
+                  <div className='flex items-center gap-3'>
+                    <span className='flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]'>
+                      <Check className='size-4' />
+                    </span>
+                    <div className='flex flex-col gap-0.5'>
+                      <p className='font-medium text-[var(--text-primary)] text-small'>
+                        PRD is ready — next, connect your tools
+                      </p>
+                      <p className='text-[var(--text-muted)] text-caption'>
+                        Review the PRD on the right, ask for tweaks here, then continue to Tools.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant='primary'
+                    onClick={onContinueToTools}
+                    className='shrink-0 gap-2 px-4 py-2.5 text-small'
+                  >
+                    Continue to Tools
+                    <ChevronRight className='size-4' />
+                  </Button>
+                </div>
+              )}
+
               <div ref={bottomRef} />
             </div>
           )}
@@ -372,6 +486,27 @@ export function ClarifyChat({
       <div className='shrink-0 border-[var(--border)] border-t bg-[var(--bg)] px-7 py-4'>
         <div className='flex w-full flex-col gap-3'>
           {streamError && <p className='text-[var(--text-error)] text-caption'>{streamError}</p>}
+
+          {hasPrd && !workflowId && (
+            <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/5 px-5 py-3.5'>
+              <div className='flex min-w-0 flex-col gap-0.5'>
+                <p className='font-medium text-[var(--text-primary)] text-small'>
+                  Ready for the next step?
+                </p>
+                <p className='text-[var(--text-muted)] text-caption'>
+                  Connect required tools, then generate your workflow.
+                </p>
+              </div>
+              <Button
+                variant='primary'
+                onClick={onContinueToTools}
+                className='shrink-0 gap-2 px-4 py-2.5 text-small'
+              >
+                Continue to Tools
+                <ChevronRight className='size-4' />
+              </Button>
+            </div>
+          )}
 
           {readyForPrd && !hasPrd ? (
             <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>

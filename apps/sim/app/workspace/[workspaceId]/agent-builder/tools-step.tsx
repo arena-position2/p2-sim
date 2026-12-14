@@ -217,7 +217,7 @@ export function ToolsStep({
                   </span>
                 </div>
 
-                {!tool.connected && (
+                {!tool.connected && tool.authType !== 'none' && (
                   <div className='flex justify-end'>
                     <Button variant='primary' size='sm' onClick={() => handleConnectTool(tool)}>
                       Connect

@@ -2,6 +2,7 @@ import { db } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { stripVersionSuffix } from '@sim/utils/string'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import {
@@ -28,6 +29,7 @@ import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/ut
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 import { getAllBlocks, getBlock } from '@/blocks/registry'
 
+/** Core canvas blocks that never need a Tools-step connection. */
 const BUILTIN_BLOCK_TYPES = new Set([
   'starter',
   'start_trigger',
@@ -42,7 +44,6 @@ const BUILTIN_BLOCK_TYPES = new Set([
   'function',
   'condition',
   'router',
-  'router_v2',
   'variables',
   'note',
   'evaluator',
@@ -58,6 +59,15 @@ const BUILTIN_BLOCK_TYPES = new Set([
   'api',
   'knowledge',
   'table',
+  'file',
+  'chart_generator',
+  'image_generator',
+  'video_generator',
+  'image_fusion',
+  'a2a',
+  'arena',
+  'arena_development',
+  'pi',
 ])
 
 const CREDENTIAL_FIELD_IDS = new Set([
@@ -67,7 +77,6 @@ const CREDENTIAL_FIELD_IDS = new Set([
   'botToken',
   'accessToken',
   'secretKey',
-  'password',
 ])
 
 interface ExtractedTool {
@@ -80,6 +89,13 @@ interface ExtractedTool {
   connected: boolean
 }
 
+function isBuiltinBlockType(blockType: string): boolean {
+  const normalized = blockType.toLowerCase()
+  return (
+    BUILTIN_BLOCK_TYPES.has(normalized) || BUILTIN_BLOCK_TYPES.has(stripVersionSuffix(normalized))
+  )
+}
+
 function inspectBlockForTool(params: {
   id: string
   blockType: string
@@ -87,19 +103,23 @@ function inspectBlockForTool(params: {
   connectedProviders: Set<string>
 }): ExtractedTool | null {
   const { id, blockType, subBlockValues, connectedProviders } = params
-  if (BUILTIN_BLOCK_TYPES.has(blockType)) return null
+  if (isBuiltinBlockType(blockType)) return null
 
   const config = getBlock(blockType)
   if (!config) return null
+  // Core blocks (File, Function, Condition, etc.) are not connectable integrations.
+  if (config.category === 'blocks') return null
 
   const oauthSubBlock = config.subBlocks.find((sb) => sb.type === 'oauth-input')
-  const apiKeySubBlock = config.subBlocks.find(
-    (sb) => CREDENTIAL_FIELD_IDS.has(sb.id) || sb.password === true
-  )
+  // Only treat dedicated credential field ids as API keys — not unrelated password fields
+  // (e.g. File share password), which incorrectly made File show up as a connectable tool.
+  const apiKeySubBlock = config.subBlocks.find((sb) => CREDENTIAL_FIELD_IDS.has(sb.id))
 
   if (oauthSubBlock || config.authMode === 'oauth') {
     const providerId = oauthSubBlock?.serviceId ?? blockType
-    const connected = connectedProviders.has(providerId)
+    const canonicalProviderId = getProviderIdFromServiceId(providerId)
+    const connected =
+      connectedProviders.has(providerId) || connectedProviders.has(canonicalProviderId)
 
     return {
       id,
@@ -158,7 +178,8 @@ ${availableTools}
 Rules:
 - Compare the Agent PRD against the Available Arena Tools list above.
 - Return ONLY a JSON array of exact tool \`type\` strings (e.g. ["exa", "google_docs"]) that are actually required to build and run the workflow.
-- Do NOT include built-in blocks (agent, start_trigger, response, function, condition, router, variables, api, knowledge, table).
+- Do NOT include built-in / non-connectable blocks (agent, start_trigger, response, function, condition, router, variables, api, knowledge, table, file, chart_generator, image_generator, video_generator, a2a, workflow).
+- Only include tools that need an OAuth connection or API key.
 - Do NOT include tools that are only mentioned as non-goals or examples.
 - If no external tools are required, return [].
 - Output raw JSON only, no markdown fences or explanation.`,
@@ -239,7 +260,7 @@ function extractToolsFromPrd(
   for (const meta of getAllBlocks()) {
     if (
       meta.hideFromToolbar ||
-      BUILTIN_BLOCK_TYPES.has(meta.type) ||
+      isBuiltinBlockType(meta.type) ||
       seen.has(meta.type) ||
       meta.category !== 'tools' ||
       !isAllowedAgentBuilderTool(meta.type)

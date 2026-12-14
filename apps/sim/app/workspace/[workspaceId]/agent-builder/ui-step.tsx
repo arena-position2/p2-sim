@@ -495,7 +495,7 @@ export function UiStep({
                     }
                   }}
                   placeholder='Ask to tweak the UI...'
-                  rows={2}
+                  rows={5}
                   disabled={isGenerating}
                   className='min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-[var(--text-primary)] text-caption leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
                 />
