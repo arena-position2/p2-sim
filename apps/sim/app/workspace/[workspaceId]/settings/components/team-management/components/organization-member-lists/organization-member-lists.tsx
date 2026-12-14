@@ -31,7 +31,6 @@ import {
   type RowAction,
   RowActionsMenu,
 } from '@/app/workspace/[workspaceId]/settings/components/row-actions-menu'
-import { SettingsEmptyState } from '@/app/workspace/[workspaceId]/settings/components/settings-empty-state'
 import {
   useRemoveWorkspaceMember,
   useUpdateWorkspacePermissions,
@@ -98,10 +97,12 @@ interface OrganizationMemberListsProps {
    */
   rosterSections?: 'all' | 'members' | 'workspaces'
   /**
-   * Arena seam (Access → Teammates): omit the `Members (N)` heading — flat list
-   * under search. Standalone Members keeps the labeled section.
+   * Arena seam (Access → Teammates — re-apply on upstream sync): section heading
+   * is `Teammates (N)` instead of upstream `Members (N)`. Standalone Members
+   * leaves this unset (defaults to Members). See sync-strategy.md
+   * "Workspace settings: Access".
    */
-  hideMembersSectionLabel?: boolean
+  membersSectionLabel?: string
   /**
    * Arena seam (Access → Workspace): when true (org member, not admin/owner),
    * only workspaces the current user can access. Admins/owners see every org
@@ -135,7 +136,7 @@ export function OrganizationMemberLists({
   onTransferOwnership,
   hideCopyEmail = false,
   rosterSections = 'all',
-  hideMembersSectionLabel = false,
+  membersSectionLabel = 'Members',
   limitWorkspacesToCurrentUser = false,
   hideRowStatus = false,
 }: OrganizationMemberListsProps) {
@@ -496,19 +497,13 @@ export function OrganizationMemberLists({
 
   return (
     <>
-      {/* Arena: Access → Teammates — flat list, no `Members (N)` heading. */}
-      {showOrgMembers && showMembersSection && hideMembersSectionLabel ? (
-        membersEmpty ? (
-          <SettingsEmptyState variant='inline'>{membersEmptyText}</SettingsEmptyState>
-        ) : (
-          <div className='-mx-2 flex flex-col gap-y-0.5'>{memberRows}</div>
-        )
-      ) : null}
-
-      {/* Upstream / standalone Members keeps the labeled section. */}
-      {showOrgMembers && showMembersSection && !hideMembersSectionLabel ? (
+      {/*
+        Arena Access → Teammates passes membersSectionLabel="Teammates".
+        Upstream / standalone Members: label={`Members (${orgRowCount})`}.
+      */}
+      {showOrgMembers && showMembersSection ? (
         <MemberSection
-          label={`Members (${orgRowCount})`}
+          label={`${membersSectionLabel} (${orgRowCount})`}
           isEmpty={membersEmpty}
           emptyText={membersEmptyText}
         >

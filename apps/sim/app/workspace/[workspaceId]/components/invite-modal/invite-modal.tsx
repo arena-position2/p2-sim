@@ -26,10 +26,31 @@ import { useAdminWorkspaces } from '@/hooks/queries/workspace'
 
 const logger = createLogger('InviteModal')
 
+/*
+ * Arena seam (invite-modal — re-apply on upstream sync of this file): Workspace
+ * access options include role descriptions and Read → Write → Admin order.
+ * Upstream is label-only (often Admin/Write/Read):
+ *   { value: 'admin', label: 'Admin' },
+ *   { value: 'write', label: 'Write' },
+ *   { value: 'read', label: 'Read' },
+ * Keep descriptions on sync so the invite dropdown explains each access level.
+ */
 const ACCESS_OPTIONS = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'write', label: 'Write' },
-  { value: 'read', label: 'Read' },
+  {
+    value: 'read',
+    label: 'Read',
+    description: "Can view everything in this workspace but can't make changes.",
+  },
+  {
+    value: 'write',
+    label: 'Write',
+    description: 'Can make changes in this workspace.',
+  },
+  {
+    value: 'admin',
+    label: 'Admin',
+    description: 'Admin can deploy. Has full read and write access in this workspace.',
+  },
 ] as const
 
 const MEMBERSHIP_OPTIONS = [

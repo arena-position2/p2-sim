@@ -26,7 +26,7 @@ interface AccessProps {
  * + Members with one Access page and two tabs.
  *
  * Mapping (old → new):
- * - Teammates tab = old Members — org member list only (no section label, no Copy
+ * - Teammates tab = old Members — org member list under `Teammates (N)` (no Copy
  *   email; owner/admin/member role behavior unchanged; org Invite deferred)
  * - Workspace tab = old Teammates scope, grouped by workspace —
  *   owner/admin: every org workspace + its users

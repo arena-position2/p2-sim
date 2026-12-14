@@ -64,7 +64,7 @@ interface TeamManagementProps {
   embedded?: boolean
   /**
    * Arena seam (Access tabs — keep when merging team-management.tsx):
-   * - `members` — flat org list, no `Members (N)` heading, org Invite deferred
+   * - `members` — org list under `Teammates (N)`, org Invite deferred
    * - `workspaces` — per-workspace groups + Add to workspace + InviteModal
    *   with `hideOrganizationMembership`
    */
@@ -578,7 +578,12 @@ export function TeamManagement({
               onTransferOwnership={handleOpenTransferDialog}
               hideCopyEmail={embedded}
               rosterSections={embedded ? embeddedRoster : 'all'}
-              hideMembersSectionLabel={embedded && embeddedRoster === 'members'}
+              // Arena Access → Teammates: `Teammates (N)`. Upstream Members: omit
+              // (defaults to Members). Restore by deleting this prop on sync if
+              // Access embedding is removed.
+              membersSectionLabel={
+                embedded && embeddedRoster === 'members' ? 'Teammates' : undefined
+              }
               limitWorkspacesToCurrentUser={
                 embedded && embeddedRoster === 'workspaces' && !adminOrOwner
               }

@@ -221,8 +221,8 @@ Arena replaces left-nav **Teammates** and **Members** with one **Access** page (
 | `settings/components/access/**` | Exclusive Access page + tab URL state + member Workspace fallback. Do not delete on sync. |
 | `settings/[section]/settings.tsx` + `section-warmers.ts` | Register `Access` beside `Teammates` / `TeamManagement`. |
 | `settings-sidebar.tsx` + `use-visible-settings-navigation.ts` | Same gates in both: hide `teammates` and `organization`; show `access`. Upstream visibility snippets stay in comments for restore. |
-| `team-management.tsx` + `organization-member-lists.tsx` | `embedded` / `embeddedRoster` / Access roster props. Standalone Members keeps upstream header search, seats, Invite, Copy email. |
-| `invite-modal.tsx` | Optional `hideOrganizationMembership` for Access → Workspace. |
+| `team-management.tsx` + `organization-member-lists.tsx` | `embedded` / `embeddedRoster` / Access roster props. Access → Teammates uses `membersSectionLabel="Teammates"` (`Teammates (N)`). Standalone Members keeps upstream `Members (N)`, header search, seats, Invite, Copy email. |
+| `invite-modal.tsx` | Optional `hideOrganizationMembership` for Access → Workspace. Workspace access dropdown keeps Arena role descriptions (Read/Write/Admin) — upstream is label-only; re-apply `ACCESS_OPTIONS` descriptions on sync. |
 | Invite branding | Auth shell Arena wordmark; invitation emails/subjects/copy say Arena (not Sim). Re-apply if upstream restores Sim marks. |
 | Starter invite entitlement | `getInvitePlanCategoryForOrganization` must treat active Arena Starter as invite-eligible (`hasOrganizationSeatEntitlement` → `'team'`). Upstream `getPlanType('starter')` is `'free'`, which sends Invite to Billing — do not drop the Starter branch on sync. |
 
