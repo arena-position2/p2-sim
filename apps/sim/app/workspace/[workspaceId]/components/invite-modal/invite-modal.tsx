@@ -286,13 +286,30 @@ export function InviteModal({
     (!organizationOnly && selectedWorkspaceIds.length === 0) ||
     (organizationOnly && !canGrantOrganizationAdmin)
 
+  /*
+   * Arena seam (Access → Workspace Add to workspace modal): title/CTA copy.
+   * Upstream / standalone invites keep "Invite teammates" / "Send invites".
+   */
+  const modalTitle = hideOrganizationMembership ? 'Invite workspace' : 'Invite teammates'
+  const primaryLabel = hideOrganizationMembership
+    ? isSubmitting
+      ? 'Adding...'
+      : 'Add to workspace'
+    : isSubmitting
+      ? 'Sending...'
+      : 'Send invites'
+
   return (
     <ChipModal
       open={open}
       onOpenChange={onOpenChange}
-      srTitle={`Invite teammates to ${organizationOnly ? 'organization' : workspaceName || 'workspace'}`}
+      srTitle={
+        hideOrganizationMembership
+          ? `Invite workspace${workspaceName ? ` — ${workspaceName}` : ''}`
+          : `Invite teammates to ${organizationOnly ? 'organization' : workspaceName || 'workspace'}`
+      }
     >
-      <ChipModalHeader onClose={() => onOpenChange(false)}>Invite teammates</ChipModalHeader>
+      <ChipModalHeader onClose={() => onOpenChange(false)}>{modalTitle}</ChipModalHeader>
       <ChipModalBody>
         <ChipModalField
           type='emails'
@@ -361,7 +378,7 @@ export function InviteModal({
         onCancel={() => onOpenChange(false)}
         cancelDisabled={isSubmitting}
         primaryAction={{
-          label: isSubmitting ? 'Sending...' : 'Send invites',
+          label: primaryLabel,
           onClick: handleSend,
           disabled: isSendDisabled,
         }}
