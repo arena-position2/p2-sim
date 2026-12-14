@@ -15,11 +15,12 @@ import {
 const logger = createLogger('AdminUpdateLlmModelStatusAPI')
 
 /**
- * PATCH /api/v1/admin/llm-catalog/models/status
+ * Arena sync: PATCH /api/v1/admin/llm-catalog/models/status
  *
- * Set one catalog model's `model_status` without re-syncing from
- * PROVIDER_DEFINITIONS. Clears the catalog cache, updates the row, then
- * reloads the full catalog into cache so GET /api/v1/admin/llm-catalog sees the change.
+ * Exclusive Arena ops route — keep on upstream merges. Flips
+ * `llm_model.model_status` without re-syncing from PROVIDER_DEFINITIONS.
+ * Catalog sync must not revive `deactive` rows from code. Deactivating the
+ * provider's current default reassigns `default_model` (see update-model-status).
  *
  * Body: `{ "id": "<model id>", "modelStatus": "active" | "deactive" }`
  *

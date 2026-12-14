@@ -20,13 +20,12 @@ import {
 const logger = createLogger('AdminUpdateLlmProviderDefaultModelAPI')
 
 /**
- * PATCH /api/v1/admin/llm-catalog/providers/default-model
+ * Arena sync: PATCH /api/v1/admin/llm-catalog/providers/default-model
  *
- * Set one provider's `default_model` without re-syncing from
- * PROVIDER_DEFINITIONS. The model must belong to that provider and be
- * `model_status = 'active'`. Clears the catalog cache, updates the row, then
- * reloads the full catalog into cache so GET /api/v1/admin/llm-catalog and the
- * client hydrate see the change.
+ * Exclusive Arena ops route — keep on upstream merges. Sets
+ * `llm_provider.default_model` without re-syncing from PROVIDER_DEFINITIONS.
+ * The model must belong to that provider and be `model_status = 'active'`.
+ * Catalog sync must not overwrite this field after first insert.
  *
  * Body: `{ "providerId": "openai", "defaultModel": "gpt-5" }`
  *

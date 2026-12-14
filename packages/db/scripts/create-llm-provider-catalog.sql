@@ -1,4 +1,9 @@
--- LLM provider + model catalog schema
+-- Arena sync: LLM provider + model catalog schema (exclusive Arena overlay).
+-- Upstream still owns apps/sim/providers/models.ts; these tables hold ops
+-- visibility (model_status) and ops default_model. Keep on upstream merges —
+-- see docs/upstream/sync-strategy.md ("LLM catalog"). Grep "Arena sync:" in
+-- apps/sim/lib/llm-catalog for the matching application seams.
+--
 -- Nested objects (pricing, capabilities, sunset, file_attachment) are jsonb —
 -- same shape as apps/sim/providers/models.ts PROVIDER_DEFINITIONS.
 --

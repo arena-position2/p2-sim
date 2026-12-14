@@ -31,17 +31,17 @@ export class LlmDefaultModelInvalidError extends Error {
 }
 
 /**
- * Ops flip for a provider's `default_model`.
+ * Arena sync: ops flip for `llm_provider.default_model` (not models.ts).
+ *
+ * Keep this file + PATCH .../providers/default-model on upstream merges.
+ * Sync must continue to omit `default_model` on provider ON CONFLICT updates.
  *
  * Cache flow:
  * 1. Validate provider / model without touching cache (failed ops must not
- *    leave the catalog cache empty)
+ *    leave the catalog cache empty — do not move clearLlmCatalogCache earlier)
  * 2. Clear the catalog cache
  * 3. Update `llm_provider.default_model`
  * 4. Reload the full catalog from DB and push it into the cache
- *
- * Sync does not overwrite an existing row's `default_model`, so this value
- * survives POST /api/v1/admin/llm-catalog/sync.
  */
 export async function updateLlmProviderDefaultModel(
   providerId: string,

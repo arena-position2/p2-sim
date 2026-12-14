@@ -1,10 +1,12 @@
 /**
- * Route contracts for the LLM provider catalog (all under /api/v1/admin/llm-catalog).
+ * Arena sync: route contracts for the LLM provider catalog
+ * (all under /api/v1/admin/llm-catalog). Exclusive Arena admin surface —
+ * keep on upstream merges; see docs/upstream/sync-strategy.md ("LLM catalog").
  *
  * Auth for every route below: signed-in session cookie OR x-admin-key: $CRON_SECRET.
  *
  * - GET   /api/v1/admin/llm-catalog                       — active models for UI hydrate
- * - POST  /api/v1/admin/llm-catalog/sync                  — code → DB upsert
+ * - POST  /api/v1/admin/llm-catalog/sync                  — code → DB upsert (preserves ops default_model + deactive)
  * - PATCH /api/v1/admin/llm-catalog/models/status         — flip one model_status
  * - PATCH /api/v1/admin/llm-catalog/providers/default-model — set provider default_model
  */

@@ -7284,7 +7284,12 @@ export function supportsForcedToolUse(modelId: string): boolean {
  * Client-side snapshot of GET /api/v1/admin/llm-catalog, shaped for
  * {@link applyActiveLlmCatalog}.
  *
- * Lifecycle reminder:
+ * Arena sync: do not remove this hydrate path or stop applying `defaultModel`
+ * from the DB catalog. Upstream still owns entries in this file; Arena product
+ * visibility / defaults are DB-owned (see docs/upstream/sync-strategy.md
+ * "LLM catalog"). Do not comment out models here for Arena filtering.
+ *
+ * Lifecycle:
  *   edit PROVIDER_DEFINITIONS in this file
  *     → POST /api/v1/admin/llm-catalog/sync  (code → DB; preserves ops default_model)
  *     → PATCH .../providers/default-model   (ops sets llm_provider.default_model)
@@ -7335,6 +7340,7 @@ export function applyActiveLlmCatalog(catalog: ActiveLlmCatalogSnapshot): void {
       sunset: model.sunset,
     }))
 
+    // Arena sync: DB default wins over the static defaultModel in this file.
     if (fromCatalog.defaultModel) {
       provider.defaultModel = fromCatalog.defaultModel
     }

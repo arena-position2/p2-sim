@@ -24,12 +24,16 @@ export class LlmModelNotFoundError extends Error {
 }
 
 /**
- * Ops flip for a single catalog row's `model_status`.
+ * Arena sync: ops flip for `llm_model.model_status` (active | deactive).
  *
- * Cache flow (same shape as sync):
+ * Keep this file + PATCH .../models/status on upstream merges. Sync must not
+ * revive `deactive` rows from PROVIDER_DEFINITIONS.
+ *
+ * Cache flow:
  * 1. Clear the catalog cache
  * 2. Update `llm_model.model_status` by id
- * 3. Reload the full catalog from DB and push it into the cache
+ * 3. If deactivating the provider's current default, reassign default_model
+ * 4. Reload the full catalog from DB and push it into the cache
  */
 export async function updateLlmModelStatus(
   modelId: string,
@@ -66,8 +70,9 @@ export async function updateLlmModelStatus(
     throw new LlmModelNotFoundError(modelId)
   }
 
-  // Deactivating the provider's current default would leave pickers pointing at
-  // a hidden model. Move default to the next active sibling (or clear it).
+  // Arena sync: deactivating the provider's current default must not leave
+  // pickers pointing at a hidden model. Reassign to the next active sibling
+  // (or clear). Do not drop this block on merge.
   if (modelStatus === 'deactive') {
     await db.execute(sql`
       UPDATE llm_provider AS p
