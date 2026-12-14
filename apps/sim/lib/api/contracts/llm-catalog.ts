@@ -3,9 +3,10 @@
  *
  * Auth for every route below: signed-in session cookie OR x-admin-key: $CRON_SECRET.
  *
- * - GET   /api/v1/admin/llm-catalog                 — active models for UI hydrate
- * - POST  /api/v1/admin/llm-catalog/sync            — code → DB upsert
- * - PATCH /api/v1/admin/llm-catalog/models/status   — flip one model_status
+ * - GET   /api/v1/admin/llm-catalog                       — active models for UI hydrate
+ * - POST  /api/v1/admin/llm-catalog/sync                  — code → DB upsert
+ * - PATCH /api/v1/admin/llm-catalog/models/status         — flip one model_status
+ * - PATCH /api/v1/admin/llm-catalog/providers/default-model — set provider default_model
  */
 import { z } from 'zod'
 import { defineRouteContract } from '@/lib/api/contracts/types'
@@ -86,6 +87,25 @@ export const adminUpdateLlmModelStatusContract = defineRouteContract({
         id: z.string(),
         modelStatus: llmModelStatusSchema,
         previousStatus: llmModelStatusSchema,
+      }),
+    }),
+  },
+})
+
+export const adminUpdateLlmProviderDefaultModelContract = defineRouteContract({
+  method: 'PATCH',
+  path: '/api/v1/admin/llm-catalog/providers/default-model',
+  body: z.object({
+    providerId: z.string().min(1),
+    defaultModel: z.string().min(1),
+  }),
+  response: {
+    mode: 'json',
+    schema: z.object({
+      data: z.object({
+        providerId: z.string(),
+        defaultModel: z.string(),
+        previousDefaultModel: z.string(),
       }),
     }),
   },

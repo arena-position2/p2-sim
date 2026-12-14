@@ -7286,8 +7286,9 @@ export function supportsForcedToolUse(modelId: string): boolean {
  *
  * Lifecycle reminder:
  *   edit PROVIDER_DEFINITIONS in this file
- *     → POST /api/v1/admin/llm-catalog/sync  (code → DB)
- *     → GET  /api/v1/admin/llm-catalog      (DB active rows)
+ *     → POST /api/v1/admin/llm-catalog/sync  (code → DB; preserves ops default_model)
+ *     → PATCH .../providers/default-model   (ops sets llm_provider.default_model)
+ *     → GET  /api/v1/admin/llm-catalog      (DB active rows + DB defaultModel)
  *     → applyActiveLlmCatalog                (DB → in-memory PROVIDER_DEFINITIONS)
  *
  * Icons / RegExp stay on the static definitions; only `models` and `defaultModel`

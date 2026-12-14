@@ -11,10 +11,13 @@
 --   3. Sync clears the catalog cache, then reloads DB → cache after upserts.
 --   4. PATCH /api/v1/admin/llm-catalog/models/status flips one model_status
 --      (clear cache → update row → reload DB → cache).
---   5. GET /api/v1/admin/llm-catalog reads cache (or DB on miss), returns only
+--   5. PATCH /api/v1/admin/llm-catalog/providers/default-model sets
+--      llm_provider.default_model (must be an active model on that provider).
+--      Sync does not overwrite an existing provider's default_model.
+--   6. GET /api/v1/admin/llm-catalog reads cache (or DB on miss), returns only
 --      model_status = 'active'.
---   6. The browser hydrates PROVIDER_DEFINITIONS from that response so pickers
---      keep using PROVIDER_DEFINITIONS but only see active models.
+--   7. The browser hydrates PROVIDER_DEFINITIONS from that response so pickers
+--      keep using PROVIDER_DEFINITIONS but only see active models / DB defaults.
 --
 -- Auth for catalog APIs: signed-in session cookie OR x-admin-key: $CRON_SECRET.
 --

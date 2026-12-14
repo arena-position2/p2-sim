@@ -66,6 +66,11 @@ function textArray(values: string[] | null) {
  * - still in code otherwise → `model_status = 'active'` (insert or update)
  * - present in DB but no longer in code → left in place, set to `deactive`
  *
+ * Default model rules:
+ * - new provider insert → `default_model` from PROVIDER_DEFINITIONS
+ * - existing provider → `default_model` left untouched (ops wins via
+ *   PATCH /api/v1/admin/llm-catalog/providers/default-model)
+ *
  * To bring an ops-deactivated model back under code sync: PATCH it to `active`
  * first, then sync (or PATCH alone if metadata is already current).
  */
@@ -113,7 +118,7 @@ export async function syncLlmCatalogFromDefinitions(): Promise<LlmCatalogSyncRes
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         description = EXCLUDED.description,
-        default_model = EXCLUDED.default_model,
+        -- default_model is ops-owned after first insert; do not overwrite from code.
         color = EXCLUDED.color,
         is_reseller = EXCLUDED.is_reseller,
         context_information_available = EXCLUDED.context_information_available,
