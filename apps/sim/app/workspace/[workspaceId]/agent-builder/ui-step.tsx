@@ -94,6 +94,7 @@ export function UiStep({
     Array<{ id: string; role: 'user' | 'assistant'; text: string }>
   >([])
   const chatBottomRef = useRef<HTMLDivElement>(null)
+  const chatInputRef = useRef<HTMLTextAreaElement>(null)
   const previewContainerRef = useRef<HTMLDivElement>(null)
   const appPath = `/workspace/${workspaceId}/agent-builder/${agentId}/app`
   const uiQuery = useAgentBuilderUi(workspaceId, agentId, Boolean(agentId))
@@ -150,6 +151,14 @@ export function UiStep({
     return replaceSimEmailInText(sections.join('\n\n---\n\n'), actorEmail)
   }, [actorEmail, deployResult, prdContent, testCasesResult])
 
+  const openRegenerateChat = useCallback(() => {
+    setIsChatOpen(true)
+    setError(null)
+    requestAnimationFrame(() => {
+      chatInputRef.current?.focus()
+    })
+  }, [])
+
   const generateUi = useCallback(
     async (customInstructions?: string) => {
       if (isGenerating || sessionPending) return
@@ -160,6 +169,17 @@ export function UiStep({
       const existingSpecSnapshot = isUsableSpec(spec) ? spec : null
       const existingHtmlSnapshot = previewContainerRef.current?.innerHTML?.trim() ?? ''
       const trimmedInstructions = customInstructions?.trim() ?? ''
+
+      // Never regenerate an existing UI without the user's change request — otherwise
+      // the builder invents a new layout that ignores what they already have.
+      if (existingSpecSnapshot && !trimmedInstructions) {
+        setError('Describe the changes you want before regenerating the UI.')
+        openRegenerateChat()
+        return {
+          ok: false as const,
+          error: 'Describe the changes you want before regenerating the UI.',
+        }
+      }
 
       setIsGenerating(true)
       setError(null)
@@ -180,10 +200,12 @@ export function UiStep({
 
         const promptParts = [
           existingSpecSnapshot
-            ? `Regenerate and update the interactive web application UI for "${agentName || 'this agent'}" based on the current UI below.`
+            ? `Regenerate and update the interactive web application UI for "${agentName || 'this agent'}" based on the current UI below. Keep what already works unless the user asked to change it. Apply only the requested changes.`
             : `Build an interactive web application UI for "${agentName || 'this agent'}".`,
           agentGoal ? `Goal: ${agentGoal}` : '',
-          trimmedInstructions ? `\nUser Requested Changes:\n${trimmedInstructions}` : '',
+          trimmedInstructions
+            ? `\nUser Requested Changes (REQUIRED — follow these):\n${trimmedInstructions}`
+            : '',
           existingSpecSnapshot
             ? `\nCurrent UI Spec (JSON):\n${JSON.stringify(existingSpecSnapshot).slice(0, 16000)}`
             : '',
@@ -290,6 +312,7 @@ export function UiStep({
       appPath,
       combinedPrdText,
       isGenerating,
+      openRegenerateChat,
       saveUi,
       sessionPending,
       spec,
@@ -393,43 +416,67 @@ export function UiStep({
           </p>
         </div>
 
-        {isUsableSpec(spec) || chatMessages.length > 0 ? (
-          <Button
-            variant='outline'
-            size='sm'
-            onClick={() => setIsChatOpen((prev) => !prev)}
-            className='shrink-0 gap-1.5'
-          >
-            <MessageSquareText className='size-[14px]' />
-            {isChatOpen ? 'Hide Chat' : 'Chat to Edit UI'}
-          </Button>
-        ) : (
-          <Button
-            variant='primary'
-            disabled={isGenerating || sourcesLoading || sessionPending}
-            onClick={() => void generateUi()}
-            className='shrink-0 gap-1.5'
-          >
-            {isGenerating ? (
-              <>
-                <Loader className='size-[14px] animate-spin' />
-                Generating UI...
-              </>
-            ) : (
-              <>
+        <div className='flex shrink-0 items-center gap-2'>
+          {isUsableSpec(spec) || chatMessages.length > 0 ? (
+            <>
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => setIsChatOpen((prev) => !prev)}
+                className='gap-1.5'
+              >
+                <MessageSquareText className='size-[14px]' />
+                {isChatOpen ? 'Hide Chat' : 'Show Chat'}
+              </Button>
+              <Button
+                variant='primary'
+                size='sm'
+                disabled={isGenerating || sourcesLoading || sessionPending}
+                onClick={openRegenerateChat}
+                className='gap-1.5'
+              >
                 <Sparkles className='size-[14px]' />
-                Generate UI
-              </>
-            )}
-          </Button>
-        )}
+                Regenerate UI
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant='primary'
+              disabled={isGenerating || sourcesLoading || sessionPending}
+              onClick={() => void generateUi()}
+              className='gap-1.5'
+            >
+              {isGenerating ? (
+                <>
+                  <Loader className='size-[14px] animate-spin' />
+                  Generating UI...
+                </>
+              ) : (
+                <>
+                  <Sparkles className='size-[14px]' />
+                  Generate UI
+                </>
+              )}
+            </Button>
+          )}
+        </div>
       </div>
 
       {error && (
         <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3'>
           <p className='text-[var(--text-error)] text-small'>{error}</p>
-          <Button variant='primary' onClick={() => void generateUi()} className='shrink-0'>
-            Retry
+          <Button
+            variant='primary'
+            onClick={() => {
+              if (isUsableSpec(spec) || chatMessages.length > 0) {
+                openRegenerateChat()
+              } else {
+                void generateUi()
+              }
+            }}
+            className='shrink-0'
+          >
+            {isUsableSpec(spec) || chatMessages.length > 0 ? 'Describe Changes' : 'Retry'}
           </Button>
         </div>
       )}
@@ -438,19 +485,24 @@ export function UiStep({
         {isChatOpen && (isUsableSpec(spec) || chatMessages.length > 0) && (
           <aside className='flex h-full w-[340px] shrink-0 flex-col border-[var(--border)] border-r bg-[var(--bg)]'>
             <div className='shrink-0 border-[var(--border)] border-b px-4 py-3'>
-              <p className='font-medium text-[var(--text-primary)] text-small'>Edit UI with Chat</p>
+              <p className='font-medium text-[var(--text-primary)] text-small'>
+                Regenerate UI with Chat
+              </p>
               <p className='mt-0.5 text-[var(--text-muted)] text-caption'>
-                Describe changes to update the current UI layout, components, or styling.
+                Tell us what to change. Regeneration always uses your current UI plus this prompt —
+                it will not invent a random new layout.
               </p>
             </div>
 
             <div className='min-h-0 flex-1 overflow-y-auto px-4 py-4'>
               {chatMessages.length === 0 ? (
                 <div className='flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-3.5 text-[var(--text-muted)] text-caption leading-relaxed'>
-                  <p className='font-medium text-[var(--text-secondary)]'>Try asking:</p>
+                  <p className='font-medium text-[var(--text-secondary)]'>
+                    Describe the changes you want, then send:
+                  </p>
                   <p>• &ldquo;Make it a two-column layout with results on the right&rdquo;</p>
                   <p>• &ldquo;Add a search/filter bar above the table&rdquo;</p>
-                  <p>• &ldquo;Use a cleaner card header and show status badges&rdquo;</p>
+                  <p>• &ldquo;Keep the current layout, but use a cleaner card header&rdquo;</p>
                 </div>
               ) : (
                 <div className='flex flex-col gap-3'>
@@ -486,6 +538,7 @@ export function UiStep({
             <div className='shrink-0 border-[var(--border)] border-t p-3'>
               <div className='flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2 transition-colors focus-within:border-[var(--text-muted)]'>
                 <textarea
+                  ref={chatInputRef}
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -494,7 +547,7 @@ export function UiStep({
                       void handleSendChat()
                     }
                   }}
-                  placeholder='Ask to tweak the UI...'
+                  placeholder='Describe what to change before regenerating...'
                   rows={5}
                   disabled={isGenerating}
                   className='min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-[var(--text-primary)] text-caption leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
