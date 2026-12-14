@@ -133,10 +133,6 @@ Return ONLY the JSON array.`,
       type: 'combobox',
       placeholder: 'Type or select a model...',
       required: true,
-      // Arena sync: still a static seed for new Agent cards. Provider
-      // defaultModel from the DB catalog hydrates PROVIDER_DEFINITIONS via
-      // applyActiveLlmCatalog; wiring this subblock to that DB default is a
-      // separate Arena follow-up — do not "fix" by deleting the catalog APIs.
       defaultValue: 'gpt-5',
       searchable: true,
       options: getAgentModelOptions,

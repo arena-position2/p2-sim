@@ -1,10 +1,3 @@
-/**
- * Arena sync: LLM catalog is Arena-owned (DB overlay on upstream models.ts).
- * On upstream merges, keep this module and the admin routes under
- * `app/api/v1/admin/llm-catalog/**`. Do not let sync overwrite ops
- * `default_model` or revive `deactive` rows — see docs/upstream/sync-strategy.md
- * ("LLM catalog").
- */
 import { db } from '@sim/db'
 import { createLogger } from '@sim/logger'
 import { sql } from 'drizzle-orm'
@@ -125,9 +118,7 @@ export async function syncLlmCatalogFromDefinitions(): Promise<LlmCatalogSyncRes
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         description = EXCLUDED.description,
-        -- Arena sync: intentionally omit default_model. After first insert it is
-        -- ops-owned via PATCH .../providers/default-model. Re-adding
-        -- default_model = EXCLUDED.default_model on merge undoes production flips.
+        -- default_model is ops-owned after first insert; do not overwrite from code.
         color = EXCLUDED.color,
         is_reseller = EXCLUDED.is_reseller,
         context_information_available = EXCLUDED.context_information_available,
@@ -145,7 +136,7 @@ export async function syncLlmCatalogFromDefinitions(): Promise<LlmCatalogSyncRes
       catalogModelIds.add(model.id)
       const existingStatus = existingById.get(model.id)
 
-      // Arena sync: ops-deactivated rows stay as-is; never revive from code.
+      // Ops-deactivated rows stay as-is; sync must not revive them from code.
       if (existingStatus === 'deactive') {
         modelsSkippedDeactive++
         modelSort++

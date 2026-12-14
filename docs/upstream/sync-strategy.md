@@ -236,20 +236,6 @@ Local Copilot is its own tree, and it still calls upstream tools and modules by 
 | `apps/sim/local-copilot/lib/prompts/sections.ts` | Prompt lines that tell the model to call those tools. Remove a line only when the report accepts the drop. |
 | Imports of `@/lib/mothership` and `@/lib/copilot` from `apps/sim/local-copilot` and `apps/sim/ee` | Re-point or wrap them when the upstream export moves or disappears. |
 
-### LLM catalog (DB active/deactive + default model)
-
-Arena owns which models appear and which model is each provider's default, in Postgres — not by editing upstream `providers/models.ts`. A clean merge of `models.ts`, provider loaders, or agent defaults will not surface this. Re-apply when the sync touches catalog hydrate, sync, or Agent model defaults, even if Git reports no conflict. Grep `Arena sync:` under `apps/sim/lib/llm-catalog` and the admin routes below.
-
-| Piece | Keep |
-|---|---|
-| `packages/db/scripts/create-llm-provider-catalog.sql` | Tables `llm_provider` / `llm_model`, enum `llm_model_status` (`active` \| `deactive`). Do not drop for an upstream-only catalog. |
-| `apps/sim/lib/llm-catalog/**` | Exclusive Arena tree: sync, cache, get-active, status flip, default-model flip. |
-| `POST /api/v1/admin/llm-catalog/sync` | Code → DB. **Never** overwrite an existing row's `default_model` from `PROVIDER_DEFINITIONS` (ops owns it). **Never** revive `model_status = 'deactive'` from code. |
-| `PATCH .../models/status` | Ops active/deactive. Deactivating the provider's current default must reassign `default_model` to another active model (or `''`). |
-| `PATCH .../providers/default-model` | Ops sets `llm_provider.default_model`; model must belong to that provider and be active. Validate **before** clearing the catalog cache. |
-| `GET /api/v1/admin/llm-catalog` + client hydrate | Returns active models + DB `defaultModel`. `applyActiveLlmCatalog` in `providers/models.ts` must keep applying both. |
-| `providers/models.ts` | Upstream still owns pricing/capabilities entries. Do not comment out models for Arena product filtering — use DB status. Keep the Arena hydrate lifecycle comments on `applyActiveLlmCatalog`. |
-
 ### Chat plan gate
 
 Upstream withholds Chat from a free plan unless prepaid `creditBalance` is above zero, and the composer opens a paid-plan dialog before Local or Cloud runs. Arena included credits are the usage allowance. A clean merge of `chat-access.ts`, `chat-plan.ts`, or the composer send path puts that refusal back. Re-apply this seam when the sync touches any of them, even if Git reports no conflict.

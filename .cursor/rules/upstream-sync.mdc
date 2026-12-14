@@ -48,10 +48,6 @@ Re-apply this on every sync, including a clean merge of `settings-sidebar.tsx`. 
 
 Re-apply on every sync: left-nav **Access** (`/settings/access`) replaces visible Teammates + Members. Keep catalog entries for `teammates` / `organization` so routes resolve; hide them in both sidebar filters. Keep `settings/components/access/**`, embedded TeamManagement roster props, and invite/email Arena branding. Prefer commenting upstream snippets beside Arena gates (do not delete upstream shape). Detail is in [docs/upstream/sync-strategy.md](docs/upstream/sync-strategy.md) under "Workspace settings: Access".
 
-## LLM catalog seam
-
-Arena owns model visibility and provider defaults in Postgres (`llm_provider` / `llm_model`), not by editing upstream `providers/models.ts`. Keep `apps/sim/lib/llm-catalog/**` and `/api/v1/admin/llm-catalog/**`. Sync must not overwrite ops `default_model` or revive `deactive` rows. Grep `Arena sync:` under those paths. Detail is in [docs/upstream/sync-strategy.md](docs/upstream/sync-strategy.md) under "LLM catalog".
-
 ## Any other task
 
 Do not treat `main` as the product branch. Do not overwrite Arena behavior while editing an upstream file.
