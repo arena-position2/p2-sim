@@ -367,20 +367,23 @@ export function ClarifyChat({
             <Button
               variant='primary'
               onClick={() => onOpenWorkflow(workflowId)}
-              className='shrink-0 gap-2 px-4 py-2.5 text-small'
+              className='shrink-0 gap-2 px-5 py-2.5 text-small'
             >
               Open Workflow
               <ChevronRight className='size-4' />
             </Button>
           ) : (
-            <Button
-              variant='primary'
-              onClick={onContinueToTools}
-              className='shrink-0 gap-2 px-4 py-2.5 text-small'
-            >
-              Continue to Tools
-              <ChevronRight className='size-4' />
-            </Button>
+            <div className='flex shrink-0 flex-col items-end gap-1'>
+              <Button
+                variant='primary'
+                onClick={onContinueToTools}
+                className='gap-2 px-5 py-2.5 text-small'
+              >
+                Continue to Tools
+                <ChevronRight className='size-4' />
+              </Button>
+              <p className='text-[var(--text-muted)] text-caption'>Next: connect required tools</p>
+            </div>
           ))}
       </div>
 
@@ -451,32 +454,6 @@ export function ClarifyChat({
                 </div>
               )}
 
-              {hasPrd && !workflowId && (
-                <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/5 px-5 py-4'>
-                  <div className='flex items-center gap-3'>
-                    <span className='flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]'>
-                      <Check className='size-4' />
-                    </span>
-                    <div className='flex flex-col gap-0.5'>
-                      <p className='font-medium text-[var(--text-primary)] text-small'>
-                        PRD is ready — next, connect your tools
-                      </p>
-                      <p className='text-[var(--text-muted)] text-caption'>
-                        Review the PRD on the right, ask for tweaks here, then continue to Tools.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    variant='primary'
-                    onClick={onContinueToTools}
-                    className='shrink-0 gap-2 px-4 py-2.5 text-small'
-                  >
-                    Continue to Tools
-                    <ChevronRight className='size-4' />
-                  </Button>
-                </div>
-              )}
-
               <div ref={bottomRef} />
             </div>
           )}
@@ -486,27 +463,6 @@ export function ClarifyChat({
       <div className='shrink-0 border-[var(--border)] border-t bg-[var(--bg)] px-7 py-4'>
         <div className='flex w-full flex-col gap-3'>
           {streamError && <p className='text-[var(--text-error)] text-caption'>{streamError}</p>}
-
-          {hasPrd && !workflowId && (
-            <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/5 px-5 py-3.5'>
-              <div className='flex min-w-0 flex-col gap-0.5'>
-                <p className='font-medium text-[var(--text-primary)] text-small'>
-                  Ready for the next step?
-                </p>
-                <p className='text-[var(--text-muted)] text-caption'>
-                  Connect required tools, then generate your workflow.
-                </p>
-              </div>
-              <Button
-                variant='primary'
-                onClick={onContinueToTools}
-                className='shrink-0 gap-2 px-4 py-2.5 text-small'
-              >
-                Continue to Tools
-                <ChevronRight className='size-4' />
-              </Button>
-            </div>
-          )}
 
           {readyForPrd && !hasPrd ? (
             <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
@@ -558,7 +514,7 @@ export function ClarifyChat({
                     ? 'Ask questions about the PRD or request changes...'
                     : 'Reply to continue...'
                 }
-                rows={2}
+                rows={5}
                 className='min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[var(--text-primary)] text-small leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
               />
               <button

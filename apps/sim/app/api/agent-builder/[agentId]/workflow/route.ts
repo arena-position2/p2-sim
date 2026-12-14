@@ -7,15 +7,10 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
-import {
-  buildStartExecuteBody,
-  loadStartInputFormat,
-  syncStartInputFormatFromPrd,
-} from '@/lib/agent-builder/start-execute-input'
+import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
-import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
@@ -35,80 +30,38 @@ import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
 const logger = createLogger('AgentBuilderWorkflowAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
-const MAX_AUTO_FIX_ATTEMPTS = 2
+/** Max extra Local Copilot passes after the first build when the graph is still Start-only. */
+const MAX_BUILD_RETRIES = 2
+/** Keep Agent Builder from entering run→fix→run loops after the graph is built. */
+const BUILD_DISABLED_TOOLS = [
+  'delete_workflow',
+  'run_workflow',
+  'get_workflow_run_options',
+  'run_workflow_until_block',
+  'run_block',
+  'run_from_block',
+] as const
 const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'vertex-gemini-3.8-flash'
 
-async function runDraftWorkflowTest(params: {
-  workflowId: string
-  internalOrigin: string
-  cookieHeader: string
-  agentName: string
-  goals: string
-}): Promise<{ ok: true } | { ok: false; errorSummary: string }> {
-  const { workflowId, internalOrigin, cookieHeader, agentName, goals } = params
-  try {
-    const inputFormat = await loadStartInputFormat(workflowId)
-    const payload = buildStartExecuteBody(inputFormat, `Self-test run for ${agentName}: ${goals}`)
-    // boundary-raw-fetch: invoke internal workflow execute endpoint in draft mode for post-build self-test
-    const response = await fetch(`${internalOrigin}/api/workflows/${workflowId}/execute`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(cookieHeader ? { cookie: cookieHeader } : {}),
-      },
-      body: JSON.stringify({
-        ...payload,
-        useDraftState: true,
-      }),
-    })
+const STARTER_ONLY_BLOCK_TYPES = new Set([
+  'starter',
+  'start_trigger',
+  'api_trigger',
+  'chat_trigger',
+  'manual_trigger',
+  'input_trigger',
+])
 
-    const rawText = await response.text()
-    let parsed: Record<string, unknown> | null = null
-    try {
-      parsed = JSON.parse(rawText) as Record<string, unknown>
-    } catch {
-      parsed = null
-    }
-
-    const failedLogs = Array.isArray(parsed?.logs)
-      ? (parsed.logs as Array<Record<string, unknown>>)
-          .filter((log) => log && (log.success === false || typeof log.error === 'string'))
-          .map((log) => {
-            const name =
-              typeof log.blockName === 'string'
-                ? log.blockName
-                : typeof log.blockId === 'string'
-                  ? log.blockId
-                  : 'unknown block'
-            const err = typeof log.error === 'string' ? log.error : JSON.stringify(log.output ?? '')
-            return `- Block "${name}": ${err}`
-          })
-      : []
-
-    const topError =
-      typeof parsed?.error === 'string'
-        ? parsed.error
-        : typeof parsed?.message === 'string'
-          ? parsed.message
-          : null
-
-    if (!response.ok || parsed?.success === false || topError || failedLogs.length > 0) {
-      const parts = [
-        `HTTP ${response.status}`,
-        topError ? `Error: ${topError}` : null,
-        failedLogs.length > 0 ? `Failed blocks:\n${failedLogs.join('\n')}` : null,
-        !topError && failedLogs.length === 0 ? `Response: ${rawText.slice(0, 1500)}` : null,
-      ].filter(Boolean)
-      return { ok: false, errorSummary: parts.join('\n').slice(0, 4000) }
-    }
-
-    return { ok: true }
-  } catch (error) {
-    return {
-      ok: false,
-      errorSummary: getErrorMessage(error, 'Failed to execute draft workflow'),
-    }
-  }
+/**
+ * True when the workflow still has only Start/trigger shell blocks and no
+ * real PRD steps yet — the usual incomplete first-build outcome.
+ */
+async function isBareWorkflowShell(workflowId: string): Promise<boolean> {
+  const state = await loadWorkflowFromNormalizedTables(workflowId)
+  if (!state) return true
+  const blocks = Object.values(state.blocks)
+  if (blocks.length === 0) return true
+  return blocks.every((block) => STARTER_ONLY_BLOCK_TYPES.has(block.type))
 }
 
 function formatSSE(payload: Record<string, unknown>): string {
@@ -225,31 +178,41 @@ export const POST = withRouteHandler(
 
     const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
 
+    // Only short-circuit when the saved workflow is already populated. A bare
+    // Start-only shell must continue into the build path so Generate Workflow
+    // can finish in one shot instead of requiring a manual Fix pass.
     if (agent.workflowId && !fix) {
-      const existingPayload = {
+      const bareShell = await isBareWorkflowShell(agent.workflowId)
+      if (!bareShell) {
+        const existingPayload = {
+          workflowId: agent.workflowId,
+          workflowName: agent.agentName,
+          status: agent.status ?? 'WORKFLOW_CREATED',
+          currentStage: agent.currentStage ?? 'WORKFLOW_CREATED',
+          summary: `Workflow "${agent.agentName}" is already created.`,
+        }
+        if (wantsStream) {
+          const encoder = new TextEncoder()
+          const doneStream = new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(formatSSE({ type: 'done', ...existingPayload })))
+              controller.close()
+            },
+          })
+          return new Response(doneStream, {
+            headers: {
+              'Content-Type': 'text/event-stream',
+              'Cache-Control': 'no-cache, no-transform',
+              Connection: 'keep-alive',
+            },
+          })
+        }
+        return NextResponse.json(existingPayload)
+      }
+      logger.info('Existing agent workflow is still a bare Start shell; continuing build', {
+        agentId,
         workflowId: agent.workflowId,
-        workflowName: agent.agentName,
-        status: agent.status ?? 'WORKFLOW_CREATED',
-        currentStage: agent.currentStage ?? 'WORKFLOW_CREATED',
-        summary: `Workflow "${agent.agentName}" is already created.`,
-      }
-      if (wantsStream) {
-        const encoder = new TextEncoder()
-        const doneStream = new ReadableStream({
-          start(controller) {
-            controller.enqueue(encoder.encode(formatSSE({ type: 'done', ...existingPayload })))
-            controller.close()
-          },
-        })
-        return new Response(doneStream, {
-          headers: {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache, no-transform',
-            Connection: 'keep-alive',
-          },
-        })
-      }
-      return NextResponse.json(existingPayload)
+      })
     }
 
     let workflowId = agent.workflowId ?? ''
@@ -371,7 +334,8 @@ export const POST = withRouteHandler(
           "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
           '- Do NOT add an Agent (AI/LLM) block to the workflow unless the PRD requires AI reasoning. If the workflow already has an Agent block the PRD does not need, replace it with the deterministic blocks the PRD names.',
           `- You MUST call edit_workflow to apply your fixes directly to workflowId ${workflowId}. Do NOT only explain the fix in text.`,
-          '- MANDATORY VERIFICATION BEFORE FINISHING: After editing, call validate_workflow and fix any validation/lint issues. Then call get_workflow_run_options and run_workflow with realistic sample inputs from Section 3 of the PRD to test the workflow end-to-end. If run_workflow fails, inspect the error, fix the workflow with edit_workflow, and re-run run_workflow until it succeeds cleanly. Do NOT mark the workflow as complete without testing it.',
+          '- After editing, call validate_workflow once. Fix at most 2 validation issues with edit_workflow, then STOP.',
+          '- Do NOT call run_workflow, get_workflow_run_options, or keep re-testing. The user tests later. When the graph is fixed and validated, stop calling tools.',
         ]
           .filter(Boolean)
           .join('\n')
@@ -387,7 +351,9 @@ export const POST = withRouteHandler(
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nInstructions:',
-          '- Inspect the current workflow and use edit_workflow to build all required blocks and connect them end-to-end starting from the Start trigger.',
+          '- SINGLE-SHOT BUILD: In this turn you must build the COMPLETE runnable workflow from the PRD. Do NOT stop after configuring Start inputs. Leaving only a Start/starter block is a failed build.',
+          '- Inspect the current workflow and use edit_workflow to add ALL required blocks and connect them end-to-end from the Start trigger through every PRD step to the final delivery/response.',
+          '- Prefer one (or a few sequential) edit_workflow call(s) that add every block, wire connections, and set credentials/params together.',
           '- Build the primary workflow on the current workflowId. If the PRD genuinely requires multiple workflows (such as sub-workflows or separate triggered flows), you may create additional workflows with create_workflow and link them from the main workflow (using the `workflow` block) so they are all saved and wired end-to-end.',
           '- MANDATORY: You MUST include EVERY single tool and integration listed in Section 6 (Tools & Integrations) of the PRD. Do NOT skip or omit any listed tool. Call get_blocks_metadata for all required Arena tool/block types from Section 6 before calling edit_workflow, and wire every one of them into the workflow.',
           '- Add an Agent (AI/LLM) block ONLY when the PRD requires AI reasoning: generating or summarizing free-form text, classification, extraction from unstructured content, or decisions that rules cannot express. If the PRD does not need AI, do NOT add an Agent block; build the workflow with the integration, function, condition, router, and other deterministic blocks the PRD names.',
@@ -395,7 +361,9 @@ export const POST = withRouteHandler(
           '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Arena input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
           '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
           "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
-          '- MANDATORY VERIFICATION BEFORE FINISHING: After building the workflow with edit_workflow, call validate_workflow and fix any validation/lint issues. Then call get_workflow_run_options and run_workflow with realistic sample inputs from Section 3 of the PRD to test the workflow end-to-end. If run_workflow returns an error, inspect the error, fix the workflow with edit_workflow, and re-run run_workflow until it executes cleanly. Do NOT finish without testing the workflow.',
+          '- Before finishing, call get_workflow_context once and confirm there is more than a Start block and that edges connect the full PRD path.',
+          '- Then call validate_workflow once. If validation fails, fix with edit_workflow at most 2 times, then STOP.',
+          '- Do NOT call run_workflow or get_workflow_run_options. Do NOT keep re-validating or editing after the graph is complete. When blocks are wired and validated, stop calling tools immediately.',
         ]
           .filter(Boolean)
           .join('\n')
@@ -489,7 +457,9 @@ export const POST = withRouteHandler(
               message: buildPrompt,
               userPermission,
               catalogId,
-              disabledTools: fix ? ['create_workflow', 'delete_workflow'] : ['delete_workflow'],
+              disabledTools: fix
+                ? ['create_workflow', ...BUILD_DISABLED_TOOLS]
+                : [...BUILD_DISABLED_TOOLS],
             })) {
               if (event.type === 'thinking_delta' && event.content) {
                 thinking += event.content
@@ -554,65 +524,56 @@ export const POST = withRouteHandler(
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
 
-            // Post-generation self-test & auto-fix loop: execute the saved draft workflow
-            // after OAuth credentials and Start inputs are wired, and if it fails, feed the
-            // exact error back into Local Copilot to fix in place (up to MAX_AUTO_FIX_ATTEMPTS).
-            const internalOrigin = getInternalApiBaseUrl()
-            const cookieHeader = request.headers.get('cookie') ?? ''
-            for (let attempt = 1; attempt <= MAX_AUTO_FIX_ATTEMPTS; attempt++) {
-              send({
-                type: 'step',
-                label:
-                  attempt === 1
-                    ? 'Running workflow end-to-end to verify...'
-                    : `Re-running workflow after auto-fix (attempt ${attempt}/${MAX_AUTO_FIX_ATTEMPTS})...`,
-              })
-              const testResult = await runDraftWorkflowTest({
-                workflowId,
-                internalOrigin,
-                cookieHeader,
-                agentName: agent.agentName,
-                goals: agent.goals,
-              })
-              if (testResult.ok) {
-                send({ type: 'step', label: 'Workflow test run succeeded' })
+            // At most MAX_BUILD_RETRIES extra passes if the first build left only Start.
+            // As soon as the graph has real blocks, stop — do not keep calling Local Copilot
+            // for self-test/auto-fix loops (that felt like generation never finishing).
+            for (let retry = 1; retry <= MAX_BUILD_RETRIES; retry++) {
+              if (!(await isBareWorkflowShell(workflowId))) {
+                send({ type: 'step', label: 'Workflow graph built — finishing...' })
                 break
               }
 
-              logger.warn('Workflow self-test failed; triggering auto-fix', {
+              logger.warn('Workflow build left a bare Start shell; retrying populate', {
                 agentId,
                 workflowId,
-                attempt,
-                errorSummary: testResult.errorSummary,
+                retry,
+                maxRetries: MAX_BUILD_RETRIES,
               })
               send({
                 type: 'step',
-                label: `Detected error during test run — auto-fixing workflow (attempt ${attempt}/${MAX_AUTO_FIX_ATTEMPTS})...`,
+                label: `Workflow incomplete (Start only) — retry ${retry}/${MAX_BUILD_RETRIES}...`,
               })
 
-              const autoFixPrompt = [
-                `The Arena workflow "${agent.agentName}" (workflowId: ${workflowId}) failed during end-to-end test execution. Fix it in place now.`,
-                `\n--- Test Execution Error ---\n${testResult.errorSummary}`,
+              const populatePrompt = [
+                `The Arena workflow "${agent.agentName}" (workflowId: ${workflowId}) still has ONLY a Start/starter block. That is incomplete.`,
+                'Populate the COMPLETE runnable workflow from the PRD in this turn. Do NOT stop after Start inputs.',
+                'When the blocks are added and wired, stop. Do not keep calling tools in a loop.',
+                prdToolsSection
+                  ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
+                  : '',
                 connectedCredentialsSummary
                   ? `\n--- Connected User Credentials ---\n${connectedCredentialsSummary}`
                   : '',
+                prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
                 '\nInstructions:',
-                '- Call get_workflow_context to inspect the failing block(s), their subBlocks, and variable references.',
-                '- Fix the root cause directly with edit_workflow on this workflowId. Do NOT create a new workflow.',
-                '- Call validate_workflow to verify there are no validation or reference errors.',
+                '- Call get_blocks_metadata for every required block type from Section 6, then edit_workflow to add ALL blocks and wire Start → … → final delivery.',
+                '- Include every Section 6 tool/integration. Prefer one or a few sequential edit_workflow calls.',
+                '- Add an Agent block ONLY if the PRD needs AI reasoning; otherwise use deterministic blocks.',
+                '- Set credentials from Connected User Credentials. Map Start inputFormat from Section 3 using only string|number|boolean|object|array|files.',
+                '- Call validate_workflow once, then stop. Do NOT create a new workflow. Do NOT re-run the same tools repeatedly.',
               ]
                 .filter(Boolean)
                 .join('\n')
 
-              const fixPatchIds: string[] = []
+              const populatePatchIds: string[] = []
               for await (const event of runLocalCopilotAgent({
                 userId,
                 workspaceId,
                 workflowId,
-                message: autoFixPrompt,
+                message: populatePrompt,
                 userPermission,
                 catalogId,
-                disabledTools: ['create_workflow', 'delete_workflow'],
+                disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
               })) {
                 if (event.type === 'thinking_delta' && event.content) {
                   thinking += event.content
@@ -623,15 +584,24 @@ export const POST = withRouteHandler(
                     lastStepLabel = label
                     send({ type: 'step', label })
                   }
+                } else if (
+                  event.type === 'tool_call_result' &&
+                  event.toolName === 'create_workflow' &&
+                  event.success &&
+                  event.output &&
+                  typeof event.output === 'object' &&
+                  typeof (event.output as { workflowId?: unknown }).workflowId === 'string'
+                ) {
+                  relatedWorkflowIds.add((event.output as { workflowId: string }).workflowId)
                 } else if (event.type === 'text_delta' && event.content) {
                   summary += event.content
                   send({ type: 'text', content: event.content })
                 } else if (event.type === 'patch_proposed' && event.patchId) {
-                  fixPatchIds.push(event.patchId)
+                  populatePatchIds.push(event.patchId)
                 }
               }
 
-              for (const patchId of fixPatchIds) {
+              for (const patchId of populatePatchIds) {
                 await applyProposedPatch({
                   patchId,
                   userId,
@@ -649,6 +619,20 @@ export const POST = withRouteHandler(
               if (prdContent) {
                 await syncStartInputFormatFromPrd(workflowId, prdContent)
               }
+            }
+
+            if (await isBareWorkflowShell(workflowId)) {
+              logger.error('Workflow still bare after max retries', {
+                agentId,
+                workflowId,
+                maxRetries: MAX_BUILD_RETRIES,
+              })
+              send({
+                type: 'error',
+                message:
+                  'Workflow generation stopped with only a Start block after 2 retries. Click Fix Workflow to continue building from the PRD.',
+              })
+              return
             }
 
             await db
