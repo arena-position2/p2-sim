@@ -878,8 +878,8 @@ export function getSubBlocksForToolInput(
       // Match block editor: never surface hidden subblocks in tool-input UI
       if (sb.hidden) continue
 
-      // Hide tool API key fields when running on hosted Sim or when env var is set
-      if (isSubBlockHidden(sb)) continue
+      // Hide fields the deployment supplies itself: tool API keys on hosted Sim, provider credentials it lends
+      if (isSubBlockHidden(sb, { values })) continue
 
       // A field the deployment has switched off is not offerable here either —
       // the canvas already hides it, and offering it in tool-input lets an author

@@ -1,7 +1,8 @@
 import { db } from '@sim/db'
-import { organization, subscription, userStats } from '@sim/db/schema'
+import { organization, subscription, subscriptionSponsorship, userStats } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { chunkArray } from '@sim/utils/helpers'
+import { and, desc, eq, getTableColumns, inArray } from 'drizzle-orm'
 import { getFlatOrgSubscriptionAmount } from '@/lib/billing/arena/org-pricing'
 import { applyArenaOrganizationSubscriptionPolicy } from '@/lib/billing/arena/subscription-resolution'
 import { defaultBillingPeriod } from '@/lib/billing/core/billing-period'
@@ -20,6 +21,7 @@ import {
   isPro,
   isTeam,
 } from '@/lib/billing/plan-helpers'
+import { type BillingPolicySponsorship, billingPolicy } from '@/lib/billing/subscriptions/policy'
 import {
   ENTITLED_SUBSCRIPTION_STATUSES,
   getFreeTierAllowance,
@@ -29,7 +31,6 @@ import {
   getPlanPricing,
   getSubscriptionWeeklyRefreshDollars,
   hasPaidSubscriptionStatus,
-  isHardCappedEnterprise,
   type OrgAllowanceInput,
   resolveBillingInterval,
 } from '@/lib/billing/subscriptions/utils'
@@ -46,6 +47,24 @@ interface GetOrganizationSubscriptionOptions {
   forUpdate?: boolean
 }
 
+/** Each listed organization's entitled subscriptions with their sponsorship, newest first. */
+function selectEntitledOrganizationSubscriptions(
+  executor: DbClient | DbOrTx,
+  organizationIds: string[]
+) {
+  return executor
+    .select({ ...getTableColumns(subscription), sponsorship: subscriptionSponsorship })
+    .from(subscription)
+    .leftJoin(subscriptionSponsorship, eq(subscriptionSponsorship.subscriptionId, subscription.id))
+    .where(
+      and(
+        inArray(subscription.referenceId, organizationIds),
+        inArray(subscription.status, ENTITLED_SUBSCRIPTION_STATUSES)
+      )
+    )
+    .orderBy(desc(subscription.periodStart), desc(subscription.id))
+}
+
 /**
  * Get the organization's subscription row when its status is one of
  * `ENTITLED_SUBSCRIPTION_STATUSES` (includes `past_due`). Use this
@@ -53,7 +72,8 @@ interface GetOrganizationSubscriptionOptions {
  * webhooks) where `past_due` still counts as an active paid tenant.
  * For product-access gating use `getOrganizationSubscriptionUsable`
  * (from `core/subscription.ts`), which excludes `past_due`.
- * Returns `null` when there is no entitled sub.
+ * Returns `null` when there is no entitled sub. The row carries its `sponsorship` record (null
+ * when it was never sponsored), so `billingPolicy(row, row.sponsorship)` needs no other read.
  *
  * Enforcement and webhook callers must read the primary. They may pass a
  * caller-owned primary transaction when the subscription must be revalidated
@@ -65,18 +85,8 @@ export async function getOrganizationSubscription(
 ) {
   const { onError = 'return-null', executor = db, forUpdate = false } = options
   try {
-    const query = executor
-      .select()
-      .from(subscription)
-      .where(
-        and(
-          eq(subscription.referenceId, organizationId),
-          inArray(subscription.status, ENTITLED_SUBSCRIPTION_STATUSES)
-        )
-      )
-      .orderBy(desc(subscription.periodStart), desc(subscription.id))
-      .limit(1)
-    const orgSubs = forUpdate ? await query.for('update') : await query
+    const query = selectEntitledOrganizationSubscriptions(executor, [organizationId]).limit(1)
+    const orgSubs = forUpdate ? await query.for('update', { of: subscription }) : await query
 
     const orgSub = orgSubs.length > 0 ? orgSubs[0] : null
     return applyArenaOrganizationSubscriptionPolicy(orgSub)
@@ -86,6 +96,44 @@ export async function getOrganizationSubscription(
       throw error
     }
     return null
+  }
+}
+
+/** Organizations one batched lookup reads per statement: bounds its bind parameters. */
+const ORGANIZATION_SUBSCRIPTION_CHUNK_SIZE = 1_000
+
+type OrganizationSubscription = NonNullable<Awaited<ReturnType<typeof getOrganizationSubscription>>>
+
+/**
+ * {@link getOrganizationSubscription} for many organizations, one statement per
+ * {@link ORGANIZATION_SUBSCRIPTION_CHUNK_SIZE}, keyed by organization id: each one's newest
+ * entitled subscription, or `null`. Every organization maps to `null` when the read fails under
+ * the default `onError`.
+ */
+export async function getOrganizationSubscriptionsByIds(
+  organizationIds: readonly string[],
+  options: Pick<GetOrganizationSubscriptionOptions, 'onError' | 'executor'> = {}
+): Promise<Map<string, OrganizationSubscription | null>> {
+  const { onError = 'return-null', executor = db } = options
+  const byOrganization = new Map<string, OrganizationSubscription | null>(
+    organizationIds.map((id) => [id, null])
+  )
+  if (byOrganization.size === 0) return byOrganization
+  const ids = [...byOrganization.keys()]
+  try {
+    for (const chunk of chunkArray(ids, ORGANIZATION_SUBSCRIPTION_CHUNK_SIZE)) {
+      const rows = await selectEntitledOrganizationSubscriptions(executor, chunk)
+      for (const row of rows) {
+        if (!byOrganization.get(row.referenceId)) byOrganization.set(row.referenceId, row)
+      }
+    }
+    return byOrganization
+  } catch (error) {
+    logger.error('Error getting organization subscriptions', { error, organizationIds: ids })
+    if (onError === 'throw') {
+      throw error
+    }
+    return new Map(ids.map((id) => [id, null]))
   }
 }
 
@@ -170,21 +218,33 @@ export async function computeOrgOverageAmount(params: {
  * Calculate overage amount for a subscription
  * Shared logic between invoice.finalized and customer.subscription.deleted handlers
  */
-export async function calculateSubscriptionOverage(sub: {
-  id: string
-  plan: string | null
-  referenceId: string
-  seats?: number | null
-  metadata?: unknown
-  billingInterval?: string | null
-  periodStart?: Date | null
-  periodEnd?: Date | null
-  trialEnd?: Date | null
-  allowancePeriodStart?: Date | null
-  allowanceSeatMonths?: number | string | null
-}): Promise<number> {
-  if (isHardCappedEnterprise(sub)) {
-    logger.info('Enterprise plan has no overages', {
+export async function calculateSubscriptionOverage(
+  sub: {
+    id: string
+    plan: string | null
+    referenceId: string
+    seats?: number | null
+    metadata?: unknown
+    billingInterval?: string | null
+    periodStart?: Date | null
+    periodEnd?: Date | null
+    trialEnd?: Date | null
+    allowancePeriodStart?: Date | null
+    allowanceSeatMonths?: number | string | null
+    /** The subscription's sponsorship record, or null when it was never sponsored. */
+    sponsorship: BillingPolicySponsorship | null
+  },
+  options: {
+    /**
+     * Measure a sponsored Team's usage past its allowance instead of returning 0: it is never
+     * invoiced, but the caller spends prepaid credit on it.
+     */
+    measureCreditFunded?: boolean
+  } = {}
+): Promise<number> {
+  const { overage } = billingPolicy(sub, sub.sponsorship)
+  if (overage === 'none' || (overage === 'credit' && !options.measureCreditFunded)) {
+    logger.info('Plan has no overages', {
       subscriptionId: sub.id,
       plan: sub.plan,
     })
@@ -227,7 +287,7 @@ export async function calculateSubscriptionOverage(sub: {
     })
   } else {
     // Ledger sums are read for the exact reference user (not via
-    // `getUserUsageData`). Priority lookup prefers org over personal within
+    // `getUserCurrentUsage`). Priority lookup prefers org over personal within
     // tier, so during a cancel-at-period-end grace window it would return
     // pooled org usage instead of this user's personal period — overbilling
     // the final personal invoice. Ledger entity stamps already attribute

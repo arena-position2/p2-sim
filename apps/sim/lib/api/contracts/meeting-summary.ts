@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { meetingParams, meetingResponse } from '@/lib/api/contracts/meetings'
 import { requiredFieldSchema } from '@/lib/api/contracts/primitives'
 import { defineRouteContract } from '@/lib/api/contracts/types'
 
@@ -68,4 +69,11 @@ export const meetingSummaryBodyContract = defineRouteContract({
     status: [200, 201],
     schema: savedSummaryResponseSchema,
   },
+})
+
+export const retryMeetingSummaryContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/organizations/[id]/meetings/[meetingId]/summary/retry',
+  params: meetingParams,
+  response: meetingResponse,
 })

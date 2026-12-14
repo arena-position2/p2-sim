@@ -27,9 +27,9 @@ import { type BillingEntity, getBillingPeriodUsageCost } from '@/lib/billing/cor
 import { formatCredits } from '@/lib/billing/credits/conversion'
 import { computeWeeklyRefreshConsumed } from '@/lib/billing/credits/weekly-refresh'
 import { isEnterprise, isFree, isPaid, isTeam } from '@/lib/billing/plan-helpers'
+import { billingPolicy } from '@/lib/billing/subscriptions/policy'
 import type { OrgAllowanceInput } from '@/lib/billing/subscriptions/utils'
 import {
-  canEditUsageLimit,
   formatTrialEndDate,
   getFreeTierAllowance,
   getFreeTierLimit,
@@ -83,32 +83,6 @@ export interface UsageLimitSubscription {
   billingInterval?: string | null
   metadata?: unknown
   usagePeriod?: ResolvedUsagePeriod | null
-}
-
-/**
- * Pooled previous-period bookkeeping total for an organization — the sum of
- * member `lastPeriodCost` rows, which the cycle-close sweep writes from
- * ledger sums. Current-period usage is never read here — it is always the
- * attributed usage_log ledger.
- *
- * Uses `LEFT JOIN` so members whose `userStats` row is missing still
- * count (contributing 0).
- */
-export async function getOrgLastPeriodCost(
-  organizationId: string,
-  executor: DbClient = db
-): Promise<number> {
-  const rows = await executor
-    .select({ lastPeriodCost: userStats.lastPeriodCost })
-    .from(member)
-    .leftJoin(userStats, eq(member.userId, userStats.userId))
-    .where(eq(member.organizationId, organizationId))
-
-  let lastPeriodCost = new Decimal(0)
-  for (const row of rows) {
-    lastPeriodCost = lastPeriodCost.plus(toDecimal(row.lastPeriodCost))
-  }
-  return toNumber(lastPeriodCost)
 }
 
 /**
@@ -507,6 +481,43 @@ export async function getUserUsageData(
 }
 
 /**
+ * Reads current-period usage from the ledger, less consumed weekly refresh credits: the pooled
+ * organization total for an org-scoped subscription, otherwise the user's own. Unlike
+ * {@link getEffectiveCurrentPeriodCost}, it never serves a cached or approximate total.
+ */
+export async function getUserCurrentUsage(userId: string): Promise<number> {
+  const subscription = await getHighestPrioritySubscription(userId)
+  const orgScoped = isOrgScopedSubscription(subscription, userId)
+  const billingEntity: BillingEntity =
+    orgScoped && subscription
+      ? { type: 'organization', id: subscription.referenceId }
+      : { type: 'user', id: userId }
+  const billingPeriod = subscription ? resolveSubscriptionUsagePeriod(subscription) : null
+  const currentUsage = await getBillingPeriodUsageCost(
+    billingEntity,
+    billingPeriod ?? {
+      ...defaultBillingPeriod(),
+      source: 'default',
+      anchorDate: null,
+      interval: null,
+    }
+  )
+  if (!subscription || !isPaid(subscription.plan) || !billingPeriod) return currentUsage
+
+  const weeklyRefreshDollars = getSubscriptionWeeklyRefreshDollars(subscription)
+  if (weeklyRefreshDollars <= 0) return currentUsage
+
+  const refreshConsumed = await computeWeeklyRefreshConsumed({
+    billingEntity,
+    periodStart: billingPeriod.start,
+    periodEnd: billingPeriod.end,
+    weeklyRefreshDollars,
+    seats: orgScoped ? subscription.seats || 1 : undefined,
+  })
+  return Math.max(0, currentUsage - refreshConsumed)
+}
+
+/**
  * Get usage limit information for a user
  */
 export async function getUserUsageLimitInfo(userId: string): Promise<UsageLimitInfo> {
@@ -537,7 +548,7 @@ export async function getUserUsageLimitInfo(userId: string): Promise<UsageLimitI
         ? toNumber(toDecimal(stats.currentUsageLimit))
         : getFreeTierAllowance(stats.freeTierEligible)
       minimumLimit = getPerUserMinimumLimit(subscription, stats.freeTierEligible)
-      canEdit = canEditUsageLimit(subscription)
+      canEdit = billingPolicy(subscription, subscription?.sponsorship).usageLimitEditable
     }
 
     return {
@@ -579,7 +590,7 @@ export async function updateUserUsageLimit(
       return { success: false, error: 'Free plan users cannot edit usage limits' }
     }
 
-    if (!canEditUsageLimit(subscription)) {
+    if (!billingPolicy(subscription, subscription.sponsorship).usageLimitEditable) {
       return {
         success: false,
         error: isTrialingSubscription(subscription)
@@ -726,33 +737,6 @@ export async function getUserUsageLimit(
   }
 
   return toNumber(toDecimal(userStatsQuery[0].currentUsageLimit))
-}
-
-/**
- * Check usage status with warning thresholds
- */
-export async function checkUsageStatus(userId: string): Promise<{
-  status: 'ok' | 'warning' | 'exceeded'
-  usageData: UsageData
-}> {
-  try {
-    const usageData = await getUserUsageData(userId)
-
-    let status: 'ok' | 'warning' | 'exceeded' = 'ok'
-    if (usageData.isExceeded) {
-      status = 'exceeded'
-    } else if (usageData.isWarning) {
-      status = 'warning'
-    }
-
-    return {
-      status,
-      usageData,
-    }
-  } catch (error) {
-    logger.error('Failed to check usage status', { userId, error })
-    throw error
-  }
 }
 
 /**
@@ -1052,4 +1036,30 @@ export async function maybeSendUsageThresholdEmail(params: {
       error,
     })
   }
+}
+
+/**
+ * Pooled previous-period bookkeeping total for an organization — the sum of
+ * member `lastPeriodCost` rows, which the cycle-close sweep writes from
+ * ledger sums. Current-period usage is never read here — it is always the
+ * attributed usage_log ledger.
+ *
+ * Uses `LEFT JOIN` so members whose `userStats` row is missing still
+ * count (contributing 0).
+ */
+export async function getOrgLastPeriodCost(
+  organizationId: string,
+  executor: DbClient = db
+): Promise<number> {
+  const rows = await executor
+    .select({ lastPeriodCost: userStats.lastPeriodCost })
+    .from(member)
+    .leftJoin(userStats, eq(member.userId, userStats.userId))
+    .where(eq(member.organizationId, organizationId))
+
+  let lastPeriodCost = new Decimal(0)
+  for (const row of rows) {
+    lastPeriodCost = lastPeriodCost.plus(toDecimal(row.lastPeriodCost))
+  }
+  return toNumber(lastPeriodCost)
 }

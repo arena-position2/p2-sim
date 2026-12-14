@@ -29,6 +29,8 @@ interface ChatSurfaceContextValue {
   chatId?: string
   /** Id of the user interacting with this surface. */
   userId?: string
+  /** Replies can only be copied: nothing keeps or moves their text outside this chat. */
+  copyOnly?: boolean
   /** Notifies the surface owner that a context chip was added to the input. */
   onContextAdd: (context: ChatContext) => void
   /**
@@ -61,6 +63,7 @@ interface ChatSurfaceProviderProps {
   SearchConnectionComponent?: ComponentType<SearchIntegrationConnectionProps>
   chatId?: string
   userId?: string
+  copyOnly?: boolean
   onContextAdd?: (context: ChatContext) => void
   onContextRemove?: (context: ChatContext, remaining: ChatContext[]) => void
   onViewSources?: (messageId: string, requestId?: string) => void
@@ -83,6 +86,7 @@ export function ChatSurfaceProvider({
   SearchConnectionComponent,
   chatId,
   userId,
+  copyOnly,
   onContextAdd,
   onContextRemove,
   onWorkspaceResourceSelect,
@@ -135,6 +139,7 @@ export function ChatSurfaceProvider({
       SearchConnectionComponent,
       chatId,
       userId,
+      copyOnly,
       onContextAdd: stableOnContextAdd,
       onContextRemove: stableOnContextRemove,
       onWorkspaceResourceSelect: stableOnWorkspaceResourceSelect,
@@ -152,6 +157,7 @@ export function ChatSurfaceProvider({
       SearchConnectionComponent,
       chatId,
       userId,
+      copyOnly,
       stableOnContextAdd,
       stableOnContextRemove,
       stableOnWorkspaceResourceSelect,

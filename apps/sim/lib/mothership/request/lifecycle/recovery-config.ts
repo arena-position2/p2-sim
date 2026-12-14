@@ -19,7 +19,7 @@ export type BillingAdmission = z.infer<typeof BillingAdmissionSchema>
  * `model` is the Arena Copilot catalog id. Hosted ChatRequest uses `modelSelection` and
  * rejects this key, so the Go dispatch drops it before the body leaves this process.
  */
-export const DurableChatRequestSchema = ChatPayloadSchema.safeExtend({
+const DurableChatRequestSchema = ChatPayloadSchema.safeExtend({
   messageId: z.uuid(),
   chatId: z.uuid(),
   model: z.string().min(1).max(100).optional(),

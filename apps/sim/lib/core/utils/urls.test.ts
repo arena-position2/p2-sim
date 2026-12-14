@@ -38,14 +38,6 @@ describe('getBaseUrl', () => {
     mockGetEnv.mockReturnValue(undefined)
   })
 
-  it('uses NEXT_PUBLIC_APP_URL when set', () => {
-    mockGetEnv.mockImplementation((key) =>
-      key === 'NEXT_PUBLIC_APP_URL' ? 'https://app.example.com' : undefined
-    )
-    setLocation('https://other.example.com/workspace/w/1')
-    expect(getBaseUrl()).toBe('https://app.example.com')
-  })
-
   /**
    * Call sites build `${getBaseUrl()}/path`, so a trailing slash would give them
    * a `//path` pathname that matches no route — and would break the

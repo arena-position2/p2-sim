@@ -28,6 +28,7 @@ import { thinkingMachinesProvider } from '@/providers/thinkingmachines'
 import { togetherProvider } from '@/providers/together'
 import type { ProviderConfig, ProviderId } from '@/providers/types'
 import { typesafeProvider } from '@/providers/typesafe'
+import { vercelAIGatewayProvider } from '@/providers/vercel-ai-gateway'
 import { vertexProvider } from '@/providers/vertex'
 import { vllmProvider } from '@/providers/vllm'
 import { xAIProvider } from '@/providers/xai'
@@ -67,6 +68,7 @@ const providerRegistry: Record<ProviderId, ProviderConfig> = {
   ollama: ollamaProvider,
   sambanova: sambanovaProvider,
   'ollama-cloud': ollamaCloudProvider,
+  'vercel-ai-gateway': vercelAIGatewayProvider,
   bedrock: bedrockProvider,
 }
 

@@ -81,8 +81,6 @@ export const SUPPORTED_CODE_EXTENSIONS = [
   'chart',
 ] as const
 
-export type SupportedCodeExtension = (typeof SUPPORTED_CODE_EXTENSIONS)[number]
-
 export const SUPPORTED_AUDIO_EXTENSIONS = [
   'mp3',
   'm4a',
@@ -120,14 +118,6 @@ const SUPPORTED_IMAGE_EXTENSIONS = [
 ] as const
 
 export type SupportedDocumentExtension = (typeof SUPPORTED_DOCUMENT_EXTENSIONS)[number]
-export type SupportedAudioExtension = (typeof SUPPORTED_AUDIO_EXTENSIONS)[number]
-export type SupportedVideoExtension = (typeof SUPPORTED_VIDEO_EXTENSIONS)[number]
-export type SupportedImageExtension = (typeof SUPPORTED_IMAGE_EXTENSIONS)[number]
-export type SupportedMediaExtension =
-  | SupportedDocumentExtension
-  | SupportedAudioExtension
-  | SupportedVideoExtension
-  | SupportedImageExtension
 
 export const SUPPORTED_MIME_TYPES: Record<SupportedDocumentExtension, string[]> = {
   pdf: ['application/pdf', 'application/x-pdf'],
@@ -169,7 +159,7 @@ export const SUPPORTED_MIME_TYPES: Record<SupportedDocumentExtension, string[]> 
 }
 
 export const ACCEPTED_FILE_TYPES = Object.values(SUPPORTED_MIME_TYPES).flat()
-export const ACCEPTED_FILE_EXTENSIONS = SUPPORTED_DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`)
+const ACCEPTED_FILE_EXTENSIONS = SUPPORTED_DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`)
 
 export const ACCEPT_ATTRIBUTE = [...ACCEPTED_FILE_TYPES, ...ACCEPTED_FILE_EXTENSIONS].join(',')
 
@@ -204,12 +194,16 @@ export const CHAT_ACCEPT_ATTRIBUTE = [
  * Accept attribute for the mothership copilot input only. Archives are scoped
  * here — NOT in {@link CHAT_ACCEPT_ATTRIBUTE} — because only the copilot flow
  * has zip handling (save_upload "extract"); a zip picked in a workflow or
- * deployed chat would flow into execution, where no parser exists.
+ * deployed chat would flow into execution, where no parser exists. Audio and
+ * video are listed because the copilot's file read transcribes and describes them.
  */
 export const MOTHERSHIP_ACCEPT_ATTRIBUTE = [
   CHAT_ACCEPT_ATTRIBUTE,
   ...SUPPORTED_ARCHIVE_MIME_TYPES,
   ...SUPPORTED_ARCHIVE_EXTENSIONS.map((ext) => `.${ext}`),
+  ...new Set(
+    [...SUPPORTED_AUDIO_EXTENSIONS, ...SUPPORTED_VIDEO_EXTENSIONS].map((ext) => `.${ext}`)
+  ),
 ].join(',')
 
 export interface FileValidationError {
@@ -218,7 +212,7 @@ export interface FileValidationError {
   supportedTypes: string[]
 }
 
-export const SUPPORTED_ATTACHMENT_EXTENSIONS = Array.from(
+const SUPPORTED_ATTACHMENT_EXTENSIONS = Array.from(
   new Set<string>([
     ...SUPPORTED_DOCUMENT_EXTENSIONS,
     ...SUPPORTED_CODE_EXTENSIONS,
@@ -309,7 +303,7 @@ const PNG_MAGIC_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0
 /**
  * Validate that a buffer contains valid PNG data by checking magic bytes
  */
-export function isValidPng(buffer: Buffer): boolean {
+function isValidPng(buffer: Buffer): boolean {
   return buffer.length >= 8 && buffer.subarray(0, 8).equals(PNG_MAGIC_BYTES)
 }
 

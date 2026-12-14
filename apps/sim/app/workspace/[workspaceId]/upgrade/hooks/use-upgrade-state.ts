@@ -71,7 +71,11 @@ export interface UpgradeState {
   isSessionPending: boolean
   /** True when the session query has a signed-in user. */
   hasAuthenticatedUser: boolean
-  doUpgrade: (targetPlan: 'pro' | 'team', creditTier: number) => Promise<void>
+  doUpgrade: (
+    targetPlan: 'pro' | 'team',
+    creditTier: number,
+    options?: { skipTrial?: boolean }
+  ) => Promise<void>
   handleSwitchInterval: (interval: 'month' | 'year') => Promise<void>
   upgradeOrSwitchToMax: () => Promise<void>
   onUpgradeToOtherTier: () => Promise<void>
@@ -162,12 +166,13 @@ export function useUpgradeState({
   )
 
   const doUpgrade = useCallback(
-    async (targetPlan: TargetPlan, creditTier: number) => {
+    async (targetPlan: TargetPlan, creditTier: number, options?: { skipTrial?: boolean }) => {
       if (!beginCheckout()) return
       try {
         await handleUpgrade(targetPlan, {
           creditTier,
           annual: isAnnual,
+          skipTrial: options?.skipTrial,
           ...(hostContext.hostOrganizationId
             ? { organizationId: hostContext.hostOrganizationId }
             : {}),

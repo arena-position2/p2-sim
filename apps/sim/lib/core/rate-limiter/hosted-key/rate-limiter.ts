@@ -759,10 +759,3 @@ export function getHostedKeyRateLimiter(): HostedKeyRateLimiter {
   }
   return cachedInstance
 }
-
-/**
- * Reset the cached rate limiter (for testing)
- */
-export function resetHostedKeyRateLimiter(): void {
-  cachedInstance = null
-}

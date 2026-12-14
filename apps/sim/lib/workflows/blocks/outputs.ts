@@ -409,7 +409,7 @@ export function getResponseFormatOutputs(
   return outputs
 }
 
-export function getEvaluatorMetricOutputs(
+function getEvaluatorMetricOutputs(
   subBlocks?: Record<string, SubBlockWithValue>
 ): OutputDefinition | undefined {
   const metricsValue = subBlocks?.metrics?.value

@@ -99,7 +99,7 @@ type CostTraceSpan = Pick<TraceSpan, 'cost' | 'model' | 'tokens' | 'output'> & {
   children?: CostTraceSpan[]
 }
 
-export interface CostSummaryModel {
+interface CostSummaryModel {
   input: number
   output: number
   total: number
@@ -117,7 +117,7 @@ export interface CostSummaryModel {
  * total cost but carry no `model`, so they live here rather than in `models`.
  * Summed per canvas display name; registry operation ids go on `toolName`.
  */
-export interface CostSummaryCharge {
+interface CostSummaryCharge {
   total: number
   /** Registry operation id (`exa_search`) when known from span input. */
   toolName?: string

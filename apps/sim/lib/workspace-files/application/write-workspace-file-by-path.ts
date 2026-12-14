@@ -14,7 +14,7 @@ import { updateWorkspaceFileContentFromBuffer } from '@/lib/workspace-files/appl
 import { parseWorkspaceFileCreatePath } from '@/lib/workspace-files/file-path'
 import { parseWorkspaceFileFolderDisplayPath } from '@/lib/workspace-files/folder-display-path'
 
-export interface WriteWorkspaceFileBufferByPathInput {
+interface WriteWorkspaceFileBufferByPathInput {
   workspaceId: string
   path: string
   content: Buffer

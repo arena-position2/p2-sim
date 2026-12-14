@@ -39,7 +39,7 @@ export function fetchWorkspaceCreditAvailability(
   })
 }
 
-export function fetchWorkspaceUsageGate(
+function fetchWorkspaceUsageGate(
   workspaceId: string,
   signal?: AbortSignal
 ): Promise<WorkspaceUsageGate> {

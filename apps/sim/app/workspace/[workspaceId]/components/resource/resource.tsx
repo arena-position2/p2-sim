@@ -102,7 +102,7 @@ export interface SelectableConfig {
  * Rows alone are not enough: a drag that spring-opens into an empty folder has nothing to land
  * on, so without this the gesture dead-ends and the item cannot be moved there at all.
  */
-export interface BodyDropConfig {
+interface BodyDropConfig {
   /** The drag is over the body and releasing would move something. */
   isActive: boolean
   onDragOver: (e: DragEvent<HTMLDivElement>) => void

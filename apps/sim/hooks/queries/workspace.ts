@@ -60,7 +60,7 @@ export const workspaceKeys = {
 export type { Workspace, WorkspaceCreationPolicy, WorkspaceMember, WorkspacePermissions }
 
 export const WORKSPACE_PERMISSIONS_STALE_TIME = 30 * 1000
-export const WORKSPACE_SETTINGS_STALE_TIME = 30 * 1000
+const WORKSPACE_SETTINGS_STALE_TIME = 30 * 1000
 export const WORKSPACE_MEMBERS_STALE_TIME = 5 * 60 * 1000
 export const WORKSPACE_ADMIN_LIST_STALE_TIME = 60 * 1000
 export const WORKSPACE_ZOOM_ADMIN_ACCESS_STALE_TIME = 60 * 1000

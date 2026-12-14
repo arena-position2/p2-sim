@@ -1,7 +1,8 @@
+import { DEFAULT_EXECUTION_TIMEOUT_MS } from '@/lib/core/execution-limits'
 import type { SandboxTaskId } from '@/sandboxes/registry'
 
-/** E2B rejects a sandbox lifetime over 1 hour. */
-export const DEFAULT_EXECUTION_TIMEOUT_MS = 3_600_000
+export { DEFAULT_EXECUTION_TIMEOUT_MS }
+
 /**
  * Maximum inline source size accepted by document preview endpoints.
  *

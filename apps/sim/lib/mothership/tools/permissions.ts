@@ -9,7 +9,6 @@ export function copilotToolCanWrite(userPermission: string | null | undefined): 
   return permissionSatisfies((userPermission ?? null) as PermissionType | null, 'write')
 }
 
-/** Renders the denial message shared by both copilot execution paths. */
 export function copilotWriteDeniedMessage(
   toolName: string,
   operation: string | undefined,

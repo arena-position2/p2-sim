@@ -1,4 +1,3 @@
-import type { Edge } from '@xyflow/react'
 import type { BillingAttributionSnapshot } from '@/lib/billing/core/attribution'
 import type { AssistantGeneratedImage } from '@/lib/chat/assistant-assets'
 import type { PersistedChatAttachment } from '@/lib/chat/history-persistence'
@@ -14,29 +13,6 @@ import type { ResolvedSecretTraceProvenanceV1 } from '@/executor/utils/resolved-
 import type { WorkflowState } from '@/stores/workflows/workflow/types'
 
 export type { WorkflowState }
-export type WorkflowEdge = Edge
-
-export interface PricingInfo {
-  input: number
-  output: number
-  cachedInput?: number
-  updatedAt: string
-}
-
-export interface TokenUsage {
-  input: number
-  output: number
-  total: number
-}
-
-export interface CostBreakdown {
-  input: number
-  output: number
-  total: number
-  tokens: TokenUsage
-  model: string
-  pricing: PricingInfo
-}
 
 export interface ToolCall {
   name: string
@@ -70,14 +46,7 @@ export interface ExecutionTrigger {
   timestamp: string
 }
 
-export interface ExecutionStatus {
-  status: 'running' | 'completed' | 'failed' | 'cancelled'
-  startedAt: string
-  endedAt?: string
-  durationMs?: number
-}
-
-export const EXECUTION_FINALIZATION_PATHS = [
+const EXECUTION_FINALIZATION_PATHS = [
   'completed',
   'fallback_completed',
   'force_failed',
@@ -264,7 +233,7 @@ export interface CompletedWorkflowExecutionLog extends WorkflowExecutionLog {
   persistedStatus: PersistedWorkflowExecutionStatus
 }
 
-export type TokenInfo = BlockTokens
+type TokenInfo = BlockTokens
 
 export interface ProviderTiming {
   duration: number

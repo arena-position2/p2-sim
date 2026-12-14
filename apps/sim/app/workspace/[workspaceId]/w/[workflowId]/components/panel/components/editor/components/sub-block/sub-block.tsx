@@ -996,6 +996,7 @@ function SubBlockComponent({
             allowStartFilesReference={config.allowStartFilesReference}
             conversationFileMode={config.conversationFileMode}
             defaultValue={config.defaultValue}
+            maxTotalSize={config.maxTotalSize}
             requiresCloudStorage={config.requiresCloudStorage === true}
             folderScope={config.folderScope}
             isPreview={isPreview}

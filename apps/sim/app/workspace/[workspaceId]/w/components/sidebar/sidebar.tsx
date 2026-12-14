@@ -41,7 +41,6 @@ import {
 } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { usePostHog } from 'posthog-js/react'
 import type { DesktopChatActivity } from '@/lib/api/contracts/desktop-executor'
 import { useSession } from '@/lib/auth/client'
 import { focusVisibleBrowserOmnibox } from '@/lib/browser-agent/renderer-shortcuts'
@@ -122,7 +121,6 @@ import {
   isSidebarBackgroundClick,
 } from '@/app/workspace/[workspaceId]/w/components/sidebar/utils'
 import { useImportWorkflow } from '@/app/workspace/[workspaceId]/w/hooks'
-import { useCustomBlockOverlayVersion } from '@/blocks/custom/client-overlay'
 import { useWorkspaceAccessRequestFeatures } from '@/ee/access-requests/components/permission-access-boundary'
 import { useOrgBrandConfig } from '@/ee/whitelabeling/components/branding-provider'
 import { useWorkspaceCredentials } from '@/hooks/queries/credentials'
@@ -146,12 +144,13 @@ import { useContextMenu } from '@/hooks/use-context-menu'
 import { useIntegrationAccess } from '@/hooks/use-integration-access'
 import { useMothershipChatEvents } from '@/hooks/use-mothership-chat-events'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
+import { usePostHog } from '@/hooks/use-posthog'
+import { prefetchSearchData, useSearchData } from '@/hooks/use-search-data'
 import { useSettingsNavigation } from '@/hooks/use-settings-navigation'
 import { useFolderStore } from '@/stores/folders/store'
 import type { WorkflowFolder } from '@/stores/folders/types'
 import { useFilterStore } from '@/stores/logs/filters/store'
 import { useSearchModalStore } from '@/stores/modals/search/store'
-import { useProvidersStore } from '@/stores/providers'
 import { useSettingsDirtyStore } from '@/stores/settings/dirty/store'
 
 const logger = createLogger('Sidebar')
@@ -417,37 +416,13 @@ export const Sidebar = memo(function Sidebar({
   const brand = useOrgBrandConfig()
   const { hosted, chatEnabled } = useDeploymentShape()
   const { canAdmin, canEdit, isLoading: permissionsLoading } = useUserPermissionsContext()
-  const {
-    config: permissionConfig,
-    filterBlocks,
-    isToolAllowed,
-    integrationAvailability,
-  } = usePermissionConfig()
+  const { config: permissionConfig, integrationAvailability } = usePermissionConfig()
+  useSearchData()
   const { getAccess: getIntegrationAccess } = useIntegrationAccess(workspaceId)
   const accessRequests = useWorkspaceAccessRequestFeatures()
   const requestableFeatureKeys = accessRequests.requestableFeatureKeys
   const { navigateToSettings, rememberSettingsReturnUrl, clearSettingsReturnUrl } =
     useSettingsNavigation()
-  const initializeSearchData = useSearchModalStore((state) => state.initializeData)
-  const customBlockOverlayVersion = useCustomBlockOverlayVersion()
-  const providers = useProvidersStore((state) => state.providers)
-  const providerModelSignature = useMemo(
-    () =>
-      Object.values(providers)
-        .map((provider) => provider.models.join('\x00'))
-        .join('\x01'),
-    [providers]
-  )
-
-  useEffect(() => {
-    initializeSearchData(filterBlocks, isToolAllowed)
-  }, [
-    initializeSearchData,
-    filterBlocks,
-    isToolAllowed,
-    providerModelSignature,
-    customBlockOverlayVersion,
-  ])
 
   const isMac = isMacPlatform()
   const showCollapsedTooltips = isCollapsed
@@ -1505,6 +1480,8 @@ export const Sidebar = memo(function Sidebar({
                     /* Called with no args — the store setter's first parameter is an
                        options object, which a raw handler would fill with the event. */
                     onClick={() => openSearchModal()}
+                    onPointerEnter={prefetchSearchData}
+                    onFocus={prefetchSearchData}
                     tabIndex={isCollapsed ? -1 : undefined}
                     className={DRAG_EXEMPT_CLASS}
                   />

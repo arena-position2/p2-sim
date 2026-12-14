@@ -13,6 +13,7 @@ import {
   getOpenRouterProviderModelsContract,
   getSambanovaProviderModelsContract,
   getTogetherProviderModelsContract,
+  getVercelAIGatewayProviderModelsContract,
   getVllmProviderModelsContract,
   type ProviderModelsResponse,
 } from '@/lib/api/contracts/providers'
@@ -31,11 +32,12 @@ interface ProviderModelList {
 
 const logger = createLogger('ProviderModelsQuery')
 
-export const PROVIDER_MODELS_STALE_TIME = 5 * 60 * 1000
+const PROVIDER_MODELS_STALE_TIME = 5 * 60 * 1000
 
 export const providerKeys = {
   all: ['provider-models'] as const,
   lists: () => [...providerKeys.all, 'list'] as const,
+  provider: (provider: string) => [...providerKeys.lists(), provider] as const,
   list: (provider: string, workspaceId?: string) =>
     [...providerKeys.lists(), provider, workspaceId ?? ''] as const,
 }
@@ -80,7 +82,10 @@ async function requestProviderModels(
     case 'vllm':
       return requestJson(getVllmProviderModelsContract, { signal })
     case 'litellm':
-      return requestJson(getLitellmProviderModelsContract, { signal })
+      return requestJson(getLitellmProviderModelsContract, {
+        query: { workspaceId },
+        signal,
+      })
     case 'openrouter':
       return requestJson(getOpenRouterProviderModelsContract, { signal })
     case 'sambanova':
@@ -102,10 +107,15 @@ async function requestProviderModels(
         query: { workspaceId },
         signal,
       })
+    case 'vercel-ai-gateway':
+      return requestJson(getVercelAIGatewayProviderModelsContract, {
+        query: { workspaceId },
+        signal,
+      })
   }
 }
 
-export function providerModelsQueryOptions(provider: ProviderModelSource, workspaceId?: string) {
+function providerModelsQueryOptions(provider: ProviderModelSource, workspaceId?: string) {
   return queryOptions({
     queryKey: providerKeys.list(provider, workspaceId),
     queryFn: ({ signal }) => fetchProviderModels(provider, signal, workspaceId),

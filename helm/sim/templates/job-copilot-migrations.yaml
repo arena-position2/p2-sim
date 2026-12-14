@@ -5,8 +5,7 @@ metadata:
   name: {{ include "sim.fullname" . }}-copilot-migrations
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "sim.labels" . | nindent 4 }}
-    app.kubernetes.io/component: copilot-migrations
+    {{- include "sim.componentLabels" (dict "ctx" . "component" "copilot-migrations") | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "-5"
@@ -66,6 +65,8 @@ spec:
           imagePullPolicy: {{ $jobImage.pullPolicy }}
           args: ["--migrate"]
           envFrom:
+            - configMapRef:
+                name: {{ include "sim.fullname" . }}-copilot-defaults
             - secretRef:
                 name: {{ include "sim.copilot.envSecretName" . }}
             - secretRef:

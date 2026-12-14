@@ -25,7 +25,7 @@ export const GET = defineInternalJsonRoute({
   errorPolicy: internalPermissionGroupErrorPolicy,
   mapInput: ({ params }) => ({ organizationId: params.id }),
   useCase: listPermissionGroups,
-  present: ({ data }) => ({
+  present: ({ data, unavailableFeatures }) => ({
     permissionGroups: data.map((group) => {
       const source = group as typeof group & {
         creatorName?: string | null
@@ -37,6 +37,7 @@ export const GET = defineInternalJsonRoute({
         creatorEmail: source.creatorEmail ?? null,
       })
     }),
+    unavailableFeatures,
   }),
 })
 

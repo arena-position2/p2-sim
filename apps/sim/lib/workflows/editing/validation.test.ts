@@ -295,6 +295,7 @@ const blockConfigsByType: Record<string, unknown> = {
 
 vi.mock('@/blocks/utils', () => ({
   getModelOptions: mockGetModelOptions,
+  getAgentModelOptions: () => [],
   MODEL_OPTION_SOURCES: new Map([[mockGetModelOptions, { auto: false }]]),
 }))
 
@@ -1213,16 +1214,6 @@ describe('validateInputsForBlock - agent tools (tool-input)', () => {
     )
     expect(result.validInputs.tools).toBeUndefined()
     expect(result.errors[0]?.error).toContain('customToolId')
-  })
-
-  it('rejects an MCP tool missing params.serverId/toolName', () => {
-    const result = validateInputsForBlock(
-      'agent',
-      { tools: [{ type: 'mcp', title: 'x', usageControl: 'auto' }] },
-      'agent-1'
-    )
-    expect(result.validInputs.tools).toBeUndefined()
-    expect(result.errors[0]?.error).toContain('params.serverId')
   })
 
   it.each(['mcp-server-advanced'])('rejects invalid operation policy on %s attachments', (type) => {

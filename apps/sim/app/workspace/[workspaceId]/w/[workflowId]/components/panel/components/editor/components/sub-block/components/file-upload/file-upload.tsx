@@ -81,10 +81,69 @@ const PICKER_PAGE_SIZE = 100
 
 const EMPTY_PICKER_FILES: WorkspaceFileRecord[] = []
 
+const BYTES_PER_MB = 1024 * 1024
+
+interface SizedFile {
+  name: string
+  size?: number
+}
+
+interface SizeBudget {
+  maxFileBytes: number
+  maxTotalBytes?: number
+}
+
+interface BudgetResult<T> {
+  admitted: T[]
+  /** Why the first rejected file was turned away, or null when every file fits. */
+  rejection: string | null
+}
+
+function formatMegabytes(bytes: number): string {
+  return `${Math.round(bytes / BYTES_PER_MB)}MB`
+}
+
+/**
+ * Admits candidate files, in order, while each fits the per-file cap and the running total
+ * (the files already on the field plus those admitted so far) stays within the total cap.
+ * A file over either cap is skipped; later, smaller files can still fit.
+ */
+function admitWithinSizeBudget<T extends SizedFile>(
+  existing: readonly SizedFile[],
+  candidates: readonly T[],
+  budget: SizeBudget
+): BudgetResult<T> {
+  const maxFileBytes =
+    budget.maxTotalBytes === undefined
+      ? budget.maxFileBytes
+      : Math.min(budget.maxFileBytes, budget.maxTotalBytes)
+  let totalBytes = existing.reduce((sum, file) => sum + (file.size ?? 0), 0)
+  const admitted: T[] = []
+  let rejection: string | null = null
+
+  for (const file of candidates) {
+    const size = file.size ?? 0
+    if (size > maxFileBytes) {
+      rejection ??= `${file.name} is larger than ${formatMegabytes(maxFileBytes)}`
+      continue
+    }
+    if (budget.maxTotalBytes !== undefined && totalBytes + size > budget.maxTotalBytes) {
+      rejection ??= `${file.name} goes over the ${formatMegabytes(budget.maxTotalBytes)} total limit`
+      continue
+    }
+    totalBytes += size
+    admitted.push(file)
+  }
+
+  return { admitted, rejection }
+}
+
 interface FileUploadProps {
   blockId: string
   subBlockId: string
   maxSize?: number // in MB
+  /** Combined size limit in MB for every file on the field; it also caps any single file. */
+  maxTotalSize?: number
   acceptedTypes?: string // comma separated MIME types
   multiple?: boolean // whether to allow multiple file uploads
   /** When 'image-fusion', API validates against all image extensions (e.g. svg, webp). */
@@ -295,6 +354,7 @@ export function FileUpload({
   blockId,
   subBlockId,
   maxSize = 10, // Default 10MB
+  maxTotalSize,
   acceptedTypes = '*',
   multiple = false, // Default to single file for backward compatibility
   allowStartFilesReference = false,
@@ -444,13 +504,22 @@ export function FileUpload({
   }, [fieldKey, storeValue, defaultValue, setStoreValue, isPreview, isControlled])
 
   const maxSizeInBytes = useMemo(() => {
-    const fallback = maxSize * 1024 * 1024
+    const fallback = maxSize * BYTES_PER_MB
     if (typeof modelValue !== 'string' || !modelValue) return fallback
     // sim-auto has no provider until routed, and may route images to an inline-only model.
     const provider = findConfiguredModelProvider(modelValue)
     return provider ? Math.max(fallback, getProviderAttachmentMaxBytes(provider)) : fallback
   }, [modelValue, maxSize])
-  const maxSizeLabel = `${Math.round(maxSizeInBytes / (1024 * 1024))}MB`
+  const sizeBudget = {
+    maxFileBytes: maxSizeInBytes,
+    maxTotalBytes: maxTotalSize === undefined ? undefined : maxTotalSize * BYTES_PER_MB,
+  }
+
+  const showRejection = (message: string) => {
+    logger.error(message, activeWorkflowId)
+    setUploadError(message)
+    setTimeout(() => setUploadError(null), 5000)
+  }
 
   /**
    * Checks if a file's MIME type matches the accepted types
@@ -680,27 +749,14 @@ export function FileUpload({
     const files = e.target.files
     if (!files || files.length === 0) return
 
-    const validFiles: File[] = []
-    let sizeExceededFile: string | null = null
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i]
-      if (file.size > maxSizeInBytes) {
-        const errorMessage = `${file.name} exceeds the maximum file size of ${maxSizeLabel}`
-        logger.error(errorMessage, activeWorkflowId)
-        if (!sizeExceededFile) {
-          sizeExceededFile = errorMessage
-        }
-      } else {
-        validFiles.push(file)
-      }
-    }
+    const { admitted: validFiles, rejection } = admitWithinSizeBudget(
+      multiple ? filesArray : [],
+      Array.from(files),
+      sizeBudget
+    )
 
     if (validFiles.length === 0) {
-      if (sizeExceededFile) {
-        setUploadError(sizeExceededFile)
-        setTimeout(() => setUploadError(null), 5000)
-      }
+      if (rejection) showRejection(rejection)
       return
     }
 
@@ -778,6 +834,8 @@ export function FileUpload({
           )
         }
       }
+
+      if (rejection) showRejection(rejection)
 
       if (uploadErrors.length > 0) {
         if (uploadErrors.length === 1) {
@@ -887,6 +945,20 @@ export function FileUpload({
       type: selectedFile.type,
       id: selectedFile.id,
       folderPath: selectedFile.folderPath ?? undefined,
+    }
+
+    const alreadyAttached =
+      effectiveMultiple && filesArray.some((file) => file.path === uploadedFile.path)
+    if (sizeBudget.maxTotalBytes !== undefined && !alreadyAttached) {
+      const { rejection } = admitWithinSizeBudget(
+        effectiveMultiple ? filesArray : [],
+        [uploadedFile],
+        sizeBudget
+      )
+      if (rejection) {
+        showRejection(rejection)
+        return
+      }
     }
 
     if (effectiveMultiple) {
@@ -1149,7 +1221,7 @@ export function FileUpload({
   const comboboxOptions = useMemo(
     () => [
       {
-        label: 'Upload New File',
+        label: 'Upload new file',
         value: '__upload_new__',
         disabled: cloudUploadBlocked || folderScopeUploadBlocked,
       },
@@ -1171,7 +1243,7 @@ export function FileUpload({
   const singleFileOptions = useMemo(
     () => [
       {
-        label: 'Upload New File',
+        label: 'Upload new file',
         value: '__upload_new__',
         disabled: cloudUploadBlocked || folderScopeUploadBlocked,
       },
@@ -1306,14 +1378,13 @@ export function FileUpload({
       )}
       {showCloudStorageWarning && (
         <div className='mb-2 text-muted-foreground text-xs'>
-          Cloud storage (S3 or Blob) is required for file uploads. Configure S3_BUCKET_NAME and
-          AWS_REGION, or Azure Blob env vars.
+          File uploads require cloud storage. Ask an admin to set up S3 or Azure Blob.
         </div>
       )}
 
       {folderScopeUploadBlocked && !loadingFolderScope && (
         <div className='mb-2 text-muted-foreground text-xs'>
-          Choose one available folder to upload a new file. Existing files can still be selected.
+          Choose one available folder to upload a new file.
         </div>
       )}
 

@@ -18,6 +18,7 @@ import {
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { truncate } from '@sim/utils/string'
+import dynamic from 'next/dynamic'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useQueryStates } from 'nuqs'
 import { EmptyState } from '@/components/empty-state/empty-state'
@@ -58,7 +59,6 @@ import { ResourceNotFound } from '@/app/workspace/[workspaceId]/components/resou
 import { SearchHighlight } from '@/app/workspace/[workspaceId]/components/search-highlight/search-highlight'
 import {
   ChunkContextMenu,
-  ChunkEditor,
   DeleteChunkModal,
   DocumentTagsModal,
 } from '@/app/workspace/[workspaceId]/knowledge/[id]/[documentId]/components'
@@ -89,6 +89,22 @@ import { useUrlSort } from '@/hooks/use-url-sort'
 const logger = createLogger('Document')
 
 /**
+ * The editor counts tokens exactly with `js-tiktoken`, whose BPE rank tables are ~2.5 MB gzip,
+ * so it loads only when a chunk is opened or created. Hovering a chunk row or the New chunk
+ * action starts the download first.
+ */
+const loadChunkEditor = () =>
+  import(
+    '@/app/workspace/[workspaceId]/knowledge/[id]/[documentId]/components/chunk-editor/chunk-editor'
+  )
+const ChunkEditor = dynamic(() => loadChunkEditor().then((m) => m.ChunkEditor), {
+  loading: () => null,
+})
+const prefetchChunkEditor = () => {
+  loadChunkEditor().catch(() => {})
+}
+
+/**
  * Debounce window for chunk-search URL writes and the query feed; the input
  * itself stays instant. Intentionally shorter than the shared
  * `SEARCH_DEBOUNCE_MS` (300) to match the chunk search's snappier feel.
@@ -108,11 +124,11 @@ function UnsavedChangesModal({ open, onOpenChange, onDiscard }: UnsavedChangesMo
     <ChipConfirmModal
       open={open}
       onOpenChange={onOpenChange}
-      srTitle='Unsaved Changes'
-      title='Unsaved Changes'
-      text='You have unsaved changes. Are you sure you want to discard them?'
+      srTitle='Unsaved changes'
+      title='Unsaved changes'
+      text='Discard your unsaved changes?'
       dismissLabel='Keep editing'
-      confirm={{ label: 'Discard Changes', onClick: onDiscard }}
+      confirm={{ label: 'Discard changes', onClick: onDiscard }}
     />
   )
 }
@@ -188,7 +204,7 @@ function ChunkLoadError({ message, kind }: ChunkLoadErrorProps) {
   return (
     <EmptyState
       graphic={<TriangleAlert className='size-[24px] text-[var(--text-error)]' />}
-      title={kind === 'search' ? 'Search failed' : "Couldn't load chunks"}
+      title={kind === 'search' ? 'Search failed' : 'Failed to load chunks'}
       description={truncate(message, ERROR_MESSAGE_MAX_LENGTH)}
     />
   )
@@ -1113,9 +1129,9 @@ export function Document({
                 <div className='flex items-center gap-2'>
                   <FileText className='size-5 shrink-0 text-[var(--text-muted)]' />
                   <span className='text-[var(--text-muted)] text-sm italic'>
-                    {processingStatus === 'pending' && 'Document processing pending...'}
-                    {processingStatus === 'processing' && 'Document processing in progress...'}
-                    {processingStatus === 'failed' && 'Document processing failed'}
+                    {processingStatus === 'pending' && 'Waiting to process...'}
+                    {processingStatus === 'processing' && 'Processing document...'}
+                    {processingStatus === 'failed' && 'Failed to process document'}
                     {processingStatus === 'skipped' &&
                       (processingError ? `Skipped · ${processingError}` : 'Document skipped')}
                     {!processingStatus && 'Document not ready'}
@@ -1178,11 +1194,11 @@ export function Document({
             ? 'Create failed'
             : 'Save failed'
           : isCreatingNewChunk
-            ? 'Create Chunk'
+            ? 'Create chunk'
             : 'Save'
 
   const newChunkBreadcrumbs = useMemo<BreadcrumbItem[]>(
-    () => documentTrail({ label: 'New Chunk', terminal: true }, handleBackAttempt),
+    () => documentTrail({ label: 'New chunk', terminal: true }, handleBackAttempt),
     [documentTrail, handleBackAttempt]
   )
 
@@ -1359,6 +1375,7 @@ export function Document({
               text: createAction.label,
               icon: Plus,
               onSelect: createAction.onClick,
+              onPrefetch: createAction.disabled ? undefined : prefetchChunkEditor,
               disabled: createAction.disabled,
               variant: 'primary',
             },
@@ -1380,12 +1397,13 @@ export function Document({
               <EmptyState
                 graphic={<FileX className='size-[24px] text-[var(--text-icon)]' />}
                 title='Nothing to index'
-                description='This image holds no searchable information, such as a logo or an icon.'
+                description='This image has no searchable content.'
               />
             ) : undefined
           }
           selectable={chunkError ? undefined : selectableConfig}
           onRowClick={isCompleted ? handleChunkClick : undefined}
+          onRowHover={isCompleted ? prefetchChunkEditor : undefined}
           onRowContextMenu={isCompleted ? handleChunkContextMenu : undefined}
           pagination={tablePagination}
         />
@@ -1422,26 +1440,21 @@ export function Document({
       <ChipConfirmModal
         open={showDeleteDocumentDialog}
         onOpenChange={setShowDeleteDocumentDialog}
-        srTitle='Delete Document'
-        title='Delete Document'
+        srTitle='Delete document'
+        title='Delete document'
         text={[
-          'Are you sure you want to delete ',
+          'Delete ',
           { text: effectiveDocumentName, bold: true },
           '? ',
           {
-            text: `This will permanently delete the document and all ${documentData?.chunkCount ?? 0} chunk${documentData?.chunkCount === 1 ? '' : 's'} within it.`,
+            text: documentData?.connectorId
+              ? 'It will be excluded from search and future syncs. To only hide it from search, disable it instead.'
+              : 'This cannot be undone.',
             error: true,
           },
-          ' ',
-          documentData?.connectorId
-            ? {
-                text: 'This document is synced from a connector. Deleting it will permanently exclude it from future syncs. To temporarily hide it from search, disable it instead.',
-                error: true,
-              }
-            : 'This action cannot be undone.',
         ]}
         confirm={{
-          label: 'Delete Document',
+          label: 'Delete document',
           onClick: handleDeleteDocument,
           pending: isDeletingDocument,
           pendingLabel: 'Deleting...',

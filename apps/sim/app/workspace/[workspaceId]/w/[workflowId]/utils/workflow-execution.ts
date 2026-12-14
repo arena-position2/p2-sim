@@ -76,7 +76,7 @@ function iterationFieldsFromBlockLog(
  * Updates the active blocks set and ref counts for a single block.
  * Ref counting ensures a block stays active until all parallel branches for it complete.
  */
-export function updateActiveBlockRefCount(
+function updateActiveBlockRefCount(
   refCounts: Map<string, number>,
   activeSet: Set<string>,
   blockId: string,
@@ -131,7 +131,7 @@ function shouldActivateEdgeClient(
   }
 }
 
-export function markOutgoingEdgesFromOutput(
+function markOutgoingEdgesFromOutput(
   blockId: string,
   output: Record<string, any> | undefined,
   workflowEdges: Array<{
@@ -831,7 +831,7 @@ interface ExecutionTimingFields {
 /**
  * Builds timing fields for an execution-level console entry.
  */
-export function buildExecutionTiming(durationMs?: number): ExecutionTimingFields {
+function buildExecutionTiming(durationMs?: number): ExecutionTimingFields {
   const normalizedDuration = durationMs || 0
   return {
     durationMs: normalizedDuration,
@@ -974,10 +974,7 @@ interface CancelledConsoleParams {
 /**
  * Adds a console entry for execution cancellation.
  */
-export function addCancelledConsoleEntry(
-  addConsole: AddConsoleFn,
-  params: CancelledConsoleParams
-): void {
+function addCancelledConsoleEntry(addConsole: AddConsoleFn, params: CancelledConsoleParams): void {
   const timing = buildExecutionTiming(params.durationMs)
   addConsole({
     input: {},

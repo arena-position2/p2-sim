@@ -29,6 +29,7 @@ import {
   updateOllamaProviderModels,
   updateOpenRouterProviderModels,
   updateTogetherProviderModels,
+  updateVercelAIGatewayProviderModels,
   updateVLLMProviderModels,
 } from '@/providers/utils'
 import { useSearchModalStore } from '@/stores/modals/search/store'
@@ -114,6 +115,8 @@ function useSyncProvider(provider: ProviderName, enabled: boolean, workspaceId?:
         void updateTogetherProviderModels(data.models)
       } else if (provider === 'baseten') {
         void updateBasetenProviderModels(data.models)
+      } else if (provider === 'vercel-ai-gateway') {
+        void updateVercelAIGatewayProviderModels(data.models)
       }
     } catch (syncError) {
       logger.warn(`Failed to sync provider definitions for ${provider}`, syncError as Error)
@@ -146,11 +149,12 @@ export function ProviderModelsLoader({
   useSyncProvider('ollama', shouldLoad)
   useSyncProvider('ollama-cloud', shouldLoad, workspaceId)
   useSyncProvider('vllm', shouldLoad)
-  useSyncProvider('litellm', shouldLoad)
+  useSyncProvider('litellm', shouldLoad, workspaceId)
   useSyncProvider('openrouter', shouldLoad)
   useSyncProvider('fireworks', shouldLoad, workspaceId)
   useSyncProvider('together', shouldLoad, workspaceId)
   useSyncProvider('baseten', shouldLoad, workspaceId)
+  useSyncProvider('vercel-ai-gateway', shouldLoad, workspaceId)
   return null
 }
 

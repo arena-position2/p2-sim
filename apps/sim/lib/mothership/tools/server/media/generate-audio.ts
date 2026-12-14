@@ -4,7 +4,8 @@ import {
   HostedKeyRequiresPaidPlanError,
   mayUseHostedKey,
 } from '@/lib/billing/core/hosted-key-access'
-import { MAX_MEDIA_BYTES } from '@/lib/media/falai'
+import { isModelProviderAllowlisted } from '@/lib/core/config/model-providers'
+import { FalAccountRefusedError, MAX_MEDIA_BYTES } from '@/lib/media/falai'
 import { type AudioType, generateFalAudio } from '@/lib/media/falai-audio'
 import {
   executeCopilotFileUseCase,
@@ -53,6 +54,8 @@ interface GenerateAudioArgs {
 interface GenerateAudioResult {
   success: boolean
   message: string
+  /** False when the failure is on the provider account's side, so the same call cannot succeed. */
+  retryable?: boolean
   fileId?: string
   fileName?: string
   vfsPath?: string
@@ -86,11 +89,20 @@ export const generateAudioServerTool: BaseServerTool<GenerateAudioArgs, Generate
     if (!params.prompt) {
       return { success: false, message: 'prompt is required' }
     }
-    // Generation always draws Sim's own fal key, so only a paid payer may run it.
-    if (!(await mayUseHostedKey(workspaceId, context.billingAttribution))) {
+    if (!isModelProviderAllowlisted('falai')) {
       return {
         success: false,
-        message: new HostedKeyRequiresPaidPlanError('Audio generation', { byok: false }).message,
+        message: `Audio generation is unavailable because this deployment's ALLOWED_MODEL_PROVIDERS does not include falai.`,
+      }
+    }
+    // Generation always draws Sim's own fal key, so only a paid payer past any trial may run it.
+    if (!(await mayUseHostedKey(workspaceId, context.billingAttribution, { refuseTrials: true }))) {
+      return {
+        success: false,
+        message: new HostedKeyRequiresPaidPlanError('Audio generation', {
+          byok: false,
+          refuseTrials: true,
+        }).message,
       }
     }
 
@@ -207,6 +219,9 @@ export const generateAudioServerTool: BaseServerTool<GenerateAudioArgs, Generate
         downloadUrl: written.downloadUrl,
       }
     } catch (error) {
+      if (error instanceof FalAccountRefusedError) {
+        return { success: false, retryable: false, message: error.message }
+      }
       const msg = getErrorMessage(error, 'Unknown error')
       logger.error('Audio generation failed', { error: msg })
       return { success: false, message: `Failed to generate audio: ${msg}` }

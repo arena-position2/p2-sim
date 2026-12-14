@@ -42,6 +42,7 @@ export const MICROSOFT_PROVIDERS = new Set([
   'microsoft-dataverse',
   'microsoft-excel',
   'microsoft-intune',
+  'microsoft-onenote',
   'microsoft-planner',
   'microsoft-powerbi',
   'microsoft-teams',

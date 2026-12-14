@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getRedisBudgetKeys, getRedisBudgetLimits } from '@/lib/core/redis/byte-budget.server'
+import { getRedisBudgetKeys } from '@/lib/core/redis/byte-budget.server'
 
 describe('getRedisBudgetKeys', () => {
   it('charges the owner only when no user is in scope', () => {

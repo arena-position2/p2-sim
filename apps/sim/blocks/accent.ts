@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { Repeat, Split } from '@sim/emcn/icons'
 import { hasWorkflowTypeRole } from '@sim/workflow-renderer'
-import { getBlock } from '@/blocks/registry'
+import { getBlockDisplay } from '@/blocks/display'
 
 /** Tile fill for a block that has no config of its own to colour it. */
 export const DEFAULT_BLOCK_TILE_COLOR = '#6B7280'
@@ -42,7 +42,7 @@ export function hasBlockAccent(blockType: string): boolean {
    * canvas type tags stay brand-aligned.
    */
   if (blockType === 'agent') return false
-  const config = getBlock(blockType)
+  const config = getBlockDisplay(blockType)
   return config ? config.category !== 'tools' : hasWorkflowTypeRole(blockType)
 }
 
@@ -50,10 +50,10 @@ export function hasBlockAccent(blockType: string): boolean {
 export function getBlockTileIcon(
   blockType: string
 ): ComponentType<{ className?: string }> | undefined {
-  return getBlock(blockType)?.icon ?? SUBFLOW_ICONS[blockType]
+  return getBlockDisplay(blockType)?.icon ?? SUBFLOW_ICONS[blockType]
 }
 
 /** A block's provider tile fill. Only reached when it takes no accent. */
 export function getBlockTileColor(blockType: string): string {
-  return getBlock(blockType)?.bgColor || DEFAULT_BLOCK_TILE_COLOR
+  return getBlockDisplay(blockType)?.bgColor || DEFAULT_BLOCK_TILE_COLOR
 }

@@ -4,7 +4,7 @@ import { EmptyState } from '@/components/empty-state/empty-state'
 interface ResourceNoResultsProps {
   /**
    * The query the rows were actually filtered by — the debounced value, never the instant
-   * URL one, or the copy names a query the list has not run yet. Empty when only filters
+   * URL one, or the copy describes a query the list has not run yet. Empty when only filters
    * narrowed the list.
    */
   search: string

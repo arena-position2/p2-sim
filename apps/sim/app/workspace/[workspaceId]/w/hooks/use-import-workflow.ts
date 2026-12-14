@@ -4,20 +4,15 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
-import { usePostHog } from 'posthog-js/react'
 import { captureEvent } from '@/lib/posthog/client'
-import {
-  extractWorkflowsFromFiles,
-  extractWorkflowsFromZip,
-  persistImportedWorkflow,
-  sanitizePathSegment,
-} from '@/lib/workflows/operations/import-export'
+import { loadImportExport } from '@/lib/workflows/operations/load-import-export'
 import { importWorkflowEvent } from '@/app/arenaMixpanelEvents/mixpanelEvents'
 import { useCreateFolder } from '@/hooks/queries/folders'
 import { folderKeys } from '@/hooks/queries/utils/folder-keys'
 import { invalidateWorkflowLists } from '@/hooks/queries/utils/invalidate-workflow-lists'
 import { useCreateWorkflow } from '@/hooks/queries/workflows'
-import { useWorkflowDiffStore } from '@/stores/workflow-diff/store'
+import { usePostHog } from '@/hooks/use-posthog'
+import { clearPendingWorkflowDiff } from '@/stores/workflow-diff/clear-pending'
 
 const logger = createLogger('useImportWorkflow')
 
@@ -40,7 +35,6 @@ export function useImportWorkflow({ workspaceId }: UseImportWorkflowProps) {
   const { mutateAsync: createWorkflow } = useCreateWorkflow()
   const queryClient = useQueryClient()
   const { mutateAsync: createFolder } = useCreateFolder()
-  const clearDiff = useWorkflowDiffStore((state) => state.clearDiff)
   const posthog = usePostHog()
   const posthogRef = useRef(posthog)
   posthogRef.current = posthog
@@ -51,7 +45,10 @@ export function useImportWorkflow({ workspaceId }: UseImportWorkflowProps) {
    */
   const importSingleWorkflow = useCallback(
     async (content: string, filename: string, folderId?: string, sortOrder?: number) => {
-      clearDiff()
+      const [{ persistImportedWorkflow }] = await Promise.all([
+        loadImportExport(),
+        clearPendingWorkflowDiff(),
+      ])
       const result = await persistImportedWorkflow({
         content,
         filename,
@@ -93,7 +90,7 @@ export function useImportWorkflow({ workspaceId }: UseImportWorkflowProps) {
 
       return result.workflowId
     },
-    [clearDiff, createWorkflow, workspaceId]
+    [createWorkflow, workspaceId]
   )
 
   /**
@@ -106,6 +103,8 @@ export function useImportWorkflow({ workspaceId }: UseImportWorkflowProps) {
 
       setIsImporting(true)
       try {
+        const { extractWorkflowsFromFiles, extractWorkflowsFromZip, sanitizePathSegment } =
+          await loadImportExport()
         const fileArray = Array.from(files)
         const hasZip = fileArray.some((f) => f.name.toLowerCase().endsWith('.zip'))
         const jsonFiles = fileArray.filter((f) => f.name.toLowerCase().endsWith('.json'))

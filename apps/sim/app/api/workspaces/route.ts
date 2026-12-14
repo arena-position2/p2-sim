@@ -105,7 +105,7 @@ export const GET = withRouteHandler(async (request: Request) => {
         })
         return NextResponse.json(refreshedPayload)
       }
-      /** A cached session cookie outlived the account it belongs to. */
+      /** The account was deleted while this request was in flight. */
       if (error instanceof WorkspaceOwnerMissingError) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
       }
@@ -229,7 +229,7 @@ export const POST = withRouteHandler(async (req: NextRequest) => {
         { status: 409 }
       )
     }
-    /** A cached session cookie outlived the account it belongs to. */
+    /** The account was deleted while this request was in flight. */
     if (error instanceof WorkspaceOwnerMissingError) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

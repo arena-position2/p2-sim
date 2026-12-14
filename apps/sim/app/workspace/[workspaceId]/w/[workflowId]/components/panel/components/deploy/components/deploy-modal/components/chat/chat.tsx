@@ -51,7 +51,6 @@ import type { ChatDetail } from '@/hooks/queries/deployments'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
 import { useWorkflowStore } from '@/stores/workflows/workflow/store'
 import {
-  getPasswordHelperText,
   getPasswordPlaceholder,
   hasExistingPassword,
   isPasswordRequired,
@@ -259,8 +258,16 @@ export function ChatDeploy({
     setErrors((prev) => ({ ...prev, [field]: message }))
   }
 
+  const IDENTIFIER_PATTERN = /^[a-z0-9-]+$/
+
   const validateForm = (): boolean => {
     const newErrors: FormErrors = {}
+
+    if (!formData.identifier.trim()) {
+      newErrors.identifier = 'URL is required'
+    } else if (!IDENTIFIER_PATTERN.test(formData.identifier)) {
+      newErrors.identifier = 'URL can only contain lowercase letters, numbers, and hyphens'
+    }
 
     if (!formData.title.trim()) {
       newErrors.title = 'Title is required'
@@ -271,7 +278,7 @@ export function ChatDeploy({
     }
 
     if (isPasswordRequired(formData.authType, formData.password, existingPassword)) {
-      newErrors.password = 'Password is required when using password protection'
+      newErrors.password = 'Password is required'
     } else if (formData.authType === 'password' && isWhitespaceOnlyPassword(formData.password)) {
       newErrors.password = 'Password cannot contain only whitespace'
     }
@@ -549,7 +556,7 @@ export function ChatDeploy({
       onDeploymentComplete?.()
     } catch (error: unknown) {
       logger.error('Failed to delete chat:', error)
-      setError('general', getErrorMessage(error) || 'An unexpected error occurred while deleting')
+      setError('general', getErrorMessage(error) || 'Failed to delete chat')
     } finally {
       setShowDeleteConfirmation(false)
     }
@@ -753,9 +760,6 @@ export function ChatDeploy({
               disabled={chatSubmitting}
               className='min-h-[80px] resize-none'
             />
-            <p className='mt-[6.5px] text-[var(--text-secondary)] text-xs'>
-              This message will be displayed when users first open the chat
-            </p>
           </div>
 
           <button
@@ -772,9 +776,9 @@ export function ChatDeploy({
         onOpenChange={setShowPasswordChangeConfirmation}
         srTitle='Change deployment password'
         title='Change deployment password?'
-        text='Are you sure you want to change the password for this deployment?'
+        text='The chat will be redeployed with the new password.'
         confirm={{
-          label: 'Change Password and Redeploy',
+          label: 'Change password and redeploy',
           onClick: handleConfirmPasswordChange,
           variant: 'primary',
           pending: chatSubmitting,
@@ -797,7 +801,7 @@ export function ChatDeploy({
               : `This will remove the chat at "${buildChatDeploymentUrl(existingChat?.identifier ?? '').replace(/^https?:\/\//, '')}" and make it unavailable to all users.`,
             error: true,
           },
-          ' This action cannot be undone.',
+          ' This cannot be undone.',
         ]}
         confirm={{
           label: 'Delete',
@@ -858,6 +862,7 @@ function LoadingSkeleton() {
  * Arena-extended access controls for chat/app deploy.
  * Upstream surface: authType + password + emails only.
  * Arena adds audience/visibility when showAudienceVisibilityControls is true.
+ * The deploy URL stays the workflow id; this form does not render a custom URL field.
  */
 interface AuthSelectorProps {
   chatId: string | null
@@ -937,17 +942,18 @@ function AuthSelector({
     onPasswordChange(value)
   }
 
-  const { config: permissionConfig } = usePermissionConfig()
-  const allowedAuthTypes = permissionConfig.allowedChatDeployAuthTypes
+  const { config: permissionConfig, isCapabilityAllowed } = usePermissionConfig()
 
   const ssoAvailable =
-    features.sso || savedAuthType === 'sso' || (allowedAuthTypes?.includes('sso') ?? false)
+    features.sso ||
+    savedAuthType === 'sso' ||
+    (permissionConfig.allowedChatDeployAuthTypes?.includes('sso') ?? false)
   const baseAuthOptions: AuthType[] = ssoAvailable
     ? ['public', 'password', 'email', 'sso']
     : ['public', 'password', 'email']
 
   const authOptions = baseAuthOptions.filter(
-    (type) => allowedAuthTypes === null || allowedAuthTypes.includes(type) || type === savedAuthType
+    (type) => isCapabilityAllowed('deploy.chat.auth_mode', type) || type === savedAuthType
   )
 
   useEffect(() => {
@@ -1111,9 +1117,11 @@ function AuthSelector({
               Failed to load the current password
             </p>
           )}
-          <p className='mt-[6.5px] text-[var(--text-secondary)] text-xs'>
-            {getPasswordHelperText(hasExistingPassword)}
-          </p>
+          {hasExistingPassword && (
+            <p className='mt-[6.5px] text-[var(--text-secondary)] text-xs'>
+              Leave empty to keep the current password
+            </p>
+          )}
         </div>
       )}
 

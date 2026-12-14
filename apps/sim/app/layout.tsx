@@ -10,13 +10,13 @@ import {
   setCreditsPerDollar,
 } from '@/lib/billing/credits/conversion'
 import { getCreditsPerDollarFromMasterConfig } from '@/lib/billing/credits/master-config'
-import { env } from '@/lib/core/config/env'
 import {
   isChatEnabled,
   isHosted,
   isReactGrabEnabled,
   isReactScanEnabled,
 } from '@/lib/core/config/env-flags'
+import { isTelemetryDisabled } from '@/lib/monitoring/otlp'
 import { ArenaSessionShell } from '@/app/_shell/arena-session-shell'
 import { ConsentProvider } from '@/app/_shell/consent/consent-provider'
 import { DesktopUpdateGate } from '@/app/_shell/desktop-update-gate'
@@ -65,10 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ThemeProvider>
           <QueryProvider>
             <SessionProvider>
-              <BrowserTelemetry
-                disabled={env.NEXT_TELEMETRY_DISABLED === '1'}
-                consentRequired={isHosted}
-              />
+              <BrowserTelemetry disabled={isTelemetryDisabled()} consentRequired={isHosted} />
               <ArenaSessionShell>
                 <TooltipProvider>
                   <BrandedLayout>{children}</BrandedLayout>
@@ -131,9 +128,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 // The macOS desktop shell overlays native traffic lights on the
                 // workspace. Mark it before first paint so the sidebar reserves
                 // its inset title-bar lane without a post-hydration layout shift.
+                // Shells that predate the platform field are all macOS.
                 var collapsedSidebarWidth = 48;
                 try {
-                  if (window.simDesktop && /Mac/i.test(navigator.userAgent)) {
+                  if (window.simDesktop && (window.simDesktop.platform || 'darwin') === 'darwin') {
                     document.documentElement.setAttribute('data-sim-desktop-title-bar', 'inset');
                     collapsedSidebarWidth = 0;
                   }

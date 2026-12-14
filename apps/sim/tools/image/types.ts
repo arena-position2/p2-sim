@@ -1,3 +1,5 @@
+import type { FalAICostMetadata } from '@/lib/tools/falai-pricing'
+import type { UserFile } from '@/executor/types'
 import type { ToolResponse } from '@/tools/types'
 
 export interface ImageGenerationParams {
@@ -24,6 +26,7 @@ export interface ImageGenerationParams {
   inputImageMimeType?: string
   inputImageWarning?: string
   numImages?: number
+  referenceImages?: UserFile[]
 }
 
 export interface ImageGenerationResponse extends ToolResponse {
@@ -63,15 +66,6 @@ export interface ImageGenerationResponse extends ToolResponse {
       costMultiplier: number
     }
     __falaiCostDollars?: number
-    __falaiBilling?: {
-      endpointId: string
-      requestId: string
-      source: 'billing_events' | 'historical_estimate' | 'fallback_floor'
-      outputUnits?: number | null
-      unitPrice?: number | null
-      percentDiscount?: number | null
-      currency?: string
-      error?: string
-    }
+    __falaiBilling?: FalAICostMetadata
   }
 }

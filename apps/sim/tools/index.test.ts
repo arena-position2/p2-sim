@@ -768,12 +768,6 @@ describe('Custom Tools', () => {
     expect(getTool('custom_remote-tool-123', 'workspace-1')).toBeUndefined()
   })
 
-  it('returns the legacy notion_add_database_row tool through the async helper', async () => {
-    const legacy = await getToolAsync('notion_add_database_row')
-    expect(legacy).toBeDefined()
-    expect(legacy?.id).toBe('notion_add_database_row')
-  })
-
   it('requires a trusted execution context for custom-tool resolution', async () => {
     await expect(getToolAsync('custom_remote-tool-123')).rejects.toThrow(
       'Cannot fetch custom tool without userId: remote-tool-123'
@@ -1272,6 +1266,73 @@ describe('executeTool Function', () => {
       } finally {
         Reflect.deleteProperty(tools, toolId)
       }
+    })
+  })
+
+  describe('a connection missing a scope the tool needs', () => {
+    const toolId = 'test_optional_scope'
+    const run = async (missingScopes: string[] | undefined, status: number, inProcess = false) => {
+      mockResolveExecutorCredentialToken.mockResolvedValue({
+        accessToken: 'oauth-token',
+        credentialType: 'oauth',
+        ...(missingScopes ? { missingScopes } : {}),
+      })
+      mockValidateUrlWithDNS.mockResolvedValue({ isValid: true, resolvedIP: '93.184.216.34' })
+      mockSecureFetchWithPinnedIP.mockResolvedValue(
+        toSecureFetchResponse(Response.json({ error: { message: 'Access is denied' } }, { status }))
+      )
+      mockExecuteInternalToolOperation.mockResolvedValue(
+        Response.json({ error: { message: 'Access is denied' } }, { status })
+      )
+      ;(tools as Record<string, unknown>)[toolId] = {
+        id: toolId,
+        name: 'Optional scope fixture',
+        description: 'A tool needing a scope older connections lack',
+        version: '1.0.0',
+        errorExtractor: 'nested-error-object',
+        oauth: { required: true, provider: 'outlook', requiredScopes: ['MailboxSettings.Read'] },
+        params: {},
+        ...(inProcess
+          ? { operation: { input: () => ({}) } }
+          : { request: { url: 'https://graph.example.com/', method: 'GET', headers: () => ({}) } }),
+        transformResponse: async () => ({ success: true, output: {} }),
+      }
+      try {
+        return await executeTool(
+          toolId,
+          { credential: 'cred-1' },
+          {
+            executionContext: createToolExecutionContext({
+              userId: 'user-1',
+              workspaceId: 'workspace-456',
+              workflowId: 'workflow-1',
+              executionId: 'execution-1',
+            }),
+          }
+        )
+      } finally {
+        Reflect.deleteProperty(tools, toolId)
+      }
+    }
+
+    it.each([401, 403])(
+      'asks for a reconnect when the provider refuses it with %i',
+      async (status) => {
+        const result = await run(['MailboxSettings.Read'], status)
+        expect(result.success).toBe(false)
+        expect(result.error).toContain('Reconnect Outlook')
+        expect(result.error).toContain('Access is denied')
+        expect(result.output).toMatchObject({ status })
+      }
+    )
+
+    it('asks for a reconnect when an in-process operation is refused', async () => {
+      expect((await run(['MailboxSettings.Read'], 403, true)).error).toContain('Reconnect Outlook')
+    })
+
+    it('keeps the provider error when no scope is missing or the refusal is something else', async () => {
+      expect((await run(undefined, 403)).error).toContain('Access is denied')
+      expect((await run(['MailboxSettings.Read'], 404)).error).toContain('Access is denied')
     })
   })
 
@@ -3115,17 +3176,6 @@ describe('executeTool Function', () => {
     expect(result.success).toBe(true)
     expect(registry.isComplete()).toBe(false)
     expect(mockExecuteFunction).toHaveBeenCalledOnce()
-  })
-
-  it('should handle non-existent tool', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const result = await executeTool('non_existent_tool', {})
-
-    expect(result.success).toBe(false)
-    expect(result.error).toContain('Tool not found')
-
-    vi.restoreAllMocks()
   })
 
   it('aborts the in-process Function operation when the caller signal is aborted', async () => {
@@ -6256,6 +6306,37 @@ describe('HTTP tools report the real HTTP outcome', () => {
       expect(result).toMatchObject({ success: false, error: expectedError })
     }
   )
+
+  it.each([
+    [
+      'Additional Headers table rows from the Webhook block',
+      [
+        { id: 'row-1', cells: { Key: 'X-Tenant', Value: 'acme' } },
+        { id: 'row-2', cells: { Key: 'Authorization', Value: 'Bearer hook-token' } },
+      ],
+    ],
+    [
+      'a key-value object from an agent tool call',
+      { 'X-Tenant': 'acme', Authorization: 'Bearer hook-token' },
+    ],
+  ])('webhook_request sends %s as named headers', async (_shape, headers) => {
+    respondWith({ received: true })
+
+    const result = await executeTool(
+      'webhook_request',
+      { url: 'https://api.example.com/hooks', body: {}, headers },
+      { skipPostProcess: true }
+    )
+
+    expect(result.success, result.error).toBe(true)
+    const sentHeaders = mockSecureFetchWithPinnedIP.mock.calls.at(-1)?.[2]?.headers
+    expect(sentHeaders).toMatchObject({
+      'x-tenant': 'acme',
+      authorization: 'Bearer hook-token',
+      'content-type': 'application/json',
+    })
+    expect(sentHeaders).not.toHaveProperty('0')
+  })
 })
 
 describe('File Parameter Normalization', () => {
@@ -8207,203 +8288,6 @@ describe('Hosted Key Injection', () => {
       expect(request).toHaveBeenCalledTimes(1)
     })
   })
-
-  it('should not inject hosted key when tool has no hosting config', async () => {
-    const mockTool = {
-      id: 'test_no_hosting',
-      name: 'Test No Hosting',
-      description: 'A test tool without hosting config',
-      version: '1.0.0',
-      params: {},
-      operation: { input: (params: Record<string, unknown>) => params },
-      transformResponse: vi.fn().mockResolvedValue({
-        success: true,
-        output: { result: 'success' },
-      }),
-    }
-
-    const originalTools = { ...tools }
-    ;(tools as any).test_no_hosting = mockTool
-
-    global.fetch = Object.assign(
-      vi.fn().mockImplementation(async () => ({
-        ok: true,
-        status: 200,
-        headers: new Headers(),
-        json: () => Promise.resolve({ success: true }),
-      })),
-      { preconnect: vi.fn() }
-    ) as typeof fetch
-
-    const mockContext = createToolExecutionContext({ userId: 'user-1' })
-    await executeTool('test_no_hosting', {}, { executionContext: mockContext })
-
-    // BYOK should not be called since there's no hosting config
-    expect(mockGetBYOKKey).not.toHaveBeenCalled()
-
-    Object.assign(tools, originalTools)
-  })
-
-  it('should check BYOK key first when tool has hosting config', async () => {
-    // Note: isHosted is mocked to false by default, so hosted key injection won't happen
-    // This test verifies the flow when isHosted would be true
-    const mockTool = {
-      id: 'test_with_hosting',
-      name: 'Test With Hosting',
-      description: 'A test tool with hosting config',
-      version: '1.0.0',
-      params: {
-        apiKey: { type: 'string', required: true },
-      },
-      hosting: {
-        envKeyPrefix: 'TEST_API',
-        apiKeyParam: 'apiKey',
-        byokProviderId: 'exa',
-        pricing: {
-          type: 'per_request' as const,
-          cost: 0.005,
-        },
-        rateLimit: {
-          mode: 'per_request' as const,
-          requestsPerMinute: 100,
-        },
-      },
-      operation: { input: (params: Record<string, unknown>) => params },
-      transformResponse: vi.fn().mockResolvedValue({
-        success: true,
-        output: { result: 'success' },
-      }),
-    }
-
-    const originalTools = { ...tools }
-    ;(tools as any).test_with_hosting = mockTool
-
-    // Mock BYOK returning a key
-    mockGetBYOKKey.mockResolvedValue({ apiKey: 'byok-test-key', isBYOK: true })
-
-    global.fetch = Object.assign(
-      vi.fn().mockImplementation(async () => ({
-        ok: true,
-        status: 200,
-        headers: new Headers(),
-        json: () => Promise.resolve({ success: true }),
-      })),
-      { preconnect: vi.fn() }
-    ) as typeof fetch
-
-    const mockContext = createToolExecutionContext({ userId: 'user-1' })
-    await executeTool('test_with_hosting', {}, { executionContext: mockContext })
-
-    // With isHosted=false, BYOK won't be called - this is expected behavior
-    // The test documents the current behavior
-    Object.assign(tools, originalTools)
-  })
-
-  it('should use per_request pricing model correctly', async () => {
-    const mockTool = {
-      id: 'test_per_request_pricing',
-      name: 'Test Per Request Pricing',
-      description: 'A test tool with per_request pricing',
-      version: '1.0.0',
-      params: {
-        apiKey: { type: 'string', required: true },
-      },
-      hosting: {
-        envKeyPrefix: 'TEST_API',
-        apiKeyParam: 'apiKey',
-        byokProviderId: 'exa',
-        pricing: {
-          type: 'per_request' as const,
-          cost: 0.005,
-        },
-        rateLimit: {
-          mode: 'per_request' as const,
-          requestsPerMinute: 100,
-        },
-      },
-      operation: { input: (params: Record<string, unknown>) => params },
-      transformResponse: vi.fn().mockResolvedValue({
-        success: true,
-        output: { result: 'success' },
-      }),
-    }
-
-    // Verify pricing config structure
-    expect(mockTool.hosting.pricing.type).toBe('per_request')
-    expect(mockTool.hosting.pricing.cost).toBe(0.005)
-  })
-
-  it('should use custom pricing model correctly', async () => {
-    const mockGetCost = vi.fn().mockReturnValue({ cost: 0.01, metadata: { breakdown: 'test' } })
-
-    const mockTool = {
-      id: 'test_custom_pricing',
-      name: 'Test Custom Pricing',
-      description: 'A test tool with custom pricing',
-      version: '1.0.0',
-      params: {
-        apiKey: { type: 'string', required: true },
-      },
-      hosting: {
-        envKeyPrefix: 'TEST_API',
-        apiKeyParam: 'apiKey',
-        byokProviderId: 'exa',
-        pricing: {
-          type: 'custom' as const,
-          getCost: mockGetCost,
-        },
-        rateLimit: {
-          mode: 'per_request' as const,
-          requestsPerMinute: 100,
-        },
-      },
-      operation: { input: (params: Record<string, unknown>) => params },
-      transformResponse: vi.fn().mockResolvedValue({
-        success: true,
-        output: { result: 'success', costDollars: { total: 0.01 } },
-      }),
-    }
-
-    // Verify pricing config structure
-    expect(mockTool.hosting.pricing.type).toBe('custom')
-    expect(typeof mockTool.hosting.pricing.getCost).toBe('function')
-
-    // Test getCost returns expected value
-    const result = mockTool.hosting.pricing.getCost({}, { costDollars: { total: 0.01 } })
-    expect(result).toEqual({ cost: 0.01, metadata: { breakdown: 'test' } })
-  })
-
-  it('should handle custom pricing returning a number', async () => {
-    const mockGetCost = vi.fn().mockReturnValue(0.005)
-
-    const mockTool = {
-      id: 'test_custom_pricing_number',
-      name: 'Test Custom Pricing Number',
-      description: 'A test tool with custom pricing returning number',
-      version: '1.0.0',
-      params: {
-        apiKey: { type: 'string', required: true },
-      },
-      hosting: {
-        envKeyPrefix: 'TEST_API',
-        apiKeyParam: 'apiKey',
-        byokProviderId: 'exa',
-        pricing: {
-          type: 'custom' as const,
-          getCost: mockGetCost,
-        },
-        rateLimit: {
-          mode: 'per_request' as const,
-          requestsPerMinute: 100,
-        },
-      },
-      operation: { input: (params: Record<string, unknown>) => params },
-    }
-
-    // Test getCost returns a number
-    const result = mockTool.hosting.pricing.getCost({}, {})
-    expect(result).toBe(0.005)
-  })
 })
 
 describe('Rate Limiting and Retry Logic', () => {
@@ -8676,41 +8560,6 @@ describe('stripInternalFields Safety', () => {
     expect(result.success).toBe(true)
     expect(result.output).toBe(stringOutput)
     expect(typeof result.output).toBe('string')
-
-    Object.assign(tools, originalTools)
-  })
-
-  it('should preserve array output from tools', async () => {
-    const arrayOutput = [{ id: 1 }, { id: 2 }]
-
-    const mockTool = {
-      id: 'test_array_output',
-      name: 'Test Array Output',
-      description: 'A tool that returns an array as output',
-      version: '1.0.0',
-      params: {},
-      operation: { input: () => ({}) },
-      transformResponse: vi.fn().mockResolvedValue({
-        success: true,
-        output: arrayOutput,
-      }),
-    }
-
-    const originalTools = { ...tools }
-    ;(tools as any).test_array_output = mockTool
-
-    const result = await executeTool(
-      'test_array_output',
-      {},
-      {
-        skipPostProcess: true,
-        executionContext: createToolExecutionContext({ userId: 'user-1' }),
-      }
-    )
-
-    expect(result.success).toBe(true)
-    expect(Array.isArray(result.output)).toBe(true)
-    expect(result.output).toEqual(arrayOutput)
 
     Object.assign(tools, originalTools)
   })

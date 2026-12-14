@@ -1,8 +1,8 @@
 import { cache } from 'react'
 import { db } from '@sim/db'
-import { member, organization, subscription, user } from '@sim/db/schema'
+import { member, organization, subscription, subscriptionSponsorship, user } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
 import type Stripe from 'stripe'
 import { isArenaStarterProductAccess } from '@/lib/billing/arena/access'
 import { isBlockingOrgSubscription } from '@/lib/billing/arena/checkout-policy'
@@ -33,6 +33,7 @@ import {
   hasUsableSubscriptionAccess,
   USABLE_SUBSCRIPTION_STATUSES,
 } from '@/lib/billing/subscriptions/utils'
+import type { TrialRefusal } from '@/lib/billing/trial'
 import { env } from '@/lib/core/config/env'
 import {
   isAccessControlEnabled,
@@ -211,8 +212,12 @@ export async function getOrganizationSubscriptionUsable(
   } = options
   try {
     const [orgSub] = await executor
-      .select()
+      .select({ ...getTableColumns(subscription), sponsorship: subscriptionSponsorship })
       .from(subscription)
+      .leftJoin(
+        subscriptionSponsorship,
+        eq(subscriptionSponsorship.subscriptionId, subscription.id)
+      )
       .where(
         and(
           eq(subscription.referenceId, organizationId),
@@ -380,30 +385,6 @@ export async function isProPlan(userId: string): Promise<boolean> {
     return !!isPro
   } catch (error) {
     logger.error('Error checking pro plan status', { error, userId })
-    return false
-  }
-}
-
-/**
- * Check if user is on Team plan (direct or via organization)
- */
-export async function isTeamPlan(userId: string): Promise<boolean> {
-  try {
-    if (!isBillingEnabled) {
-      return true
-    }
-
-    const subscription = await getHighestPrioritySubscription(userId)
-    const isTeam =
-      subscription && (checkTeamPlan(subscription) || checkEnterprisePlan(subscription))
-
-    if (isTeam) {
-      logger.info('User has team-level plan', { userId, plan: subscription.plan })
-    }
-
-    return !!isTeam
-  } catch (error) {
-    logger.error('Error checking team plan status', { error, userId })
     return false
   }
 }
@@ -1002,7 +983,7 @@ export async function hasWorkspaceSandboxRetentionAccess(
  */
 export async function sendPlanWelcomeEmail(
   subscription: any,
-  options: { trialEnd?: Date | null } = {}
+  options: { trialEnd?: Date | null; trialRefusal?: TrialRefusal } = {}
 ): Promise<void> {
   try {
     const subPlan = subscription.plan
@@ -1036,6 +1017,7 @@ export async function sendPlanWelcomeEmail(
           userName: users[0].name || undefined,
           loginLink: `${baseUrl}/login`,
           trial,
+          trialRefusal: options.trialRefusal,
         })
 
         await sendEmail({

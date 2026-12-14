@@ -11,7 +11,7 @@ import { messageForCopilotApplicationError } from '@/lib/mothership/application/
 import {
   COPILOT_APPLICATION_DELEGATION_TTL_MS,
   type CopilotExecutionContext,
-  createCopilotApplicationPrincipal,
+  type createCopilotApplicationPrincipal,
   createCopilotChatPrincipal,
   createTrustedOrganizationCopilotPrincipal,
   requireTrustedCopilotExecutionContext,
@@ -45,16 +45,6 @@ export function requireCopilotKnowledgeWorkspaceId(
   context: CopilotKnowledgeDelegationContext | undefined
 ): string {
   return requireTrustedCopilotExecutionContext(context).workspaceId
-}
-
-/** Normalizes immutable Copilot execution identity into a knowledge delegation. */
-export function resolveCopilotKnowledgePrincipal(
-  context: CopilotKnowledgeDelegationContext | undefined
-): DelegatedPrincipal {
-  return createCopilotApplicationPrincipal(
-    requireTrustedCopilotExecutionContext(context),
-    knowledgeDelegation
-  )
 }
 
 /** Creates the trusted Knowledge principal used while resolving Copilot chat context. */

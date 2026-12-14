@@ -52,6 +52,7 @@ interface EnvFlagsMockState {
   isOllamaConfigured: boolean
   isAzureConfigured: boolean
   isCohereConfigured: boolean
+  isBedrockDeploymentCredentialsEnabled: boolean
   isPiCloudEnabled: boolean
   isInvitationsDisabled: boolean
   isPublicApiDisabled: boolean
@@ -106,6 +107,7 @@ const defaultEnvFlagsState: EnvFlagsMockState = {
   isOllamaConfigured: false,
   isAzureConfigured: false,
   isCohereConfigured: false,
+  isBedrockDeploymentCredentialsEnabled: false,
   isPiCloudEnabled: false,
   isInvitationsDisabled: false,
   isPublicApiDisabled: false,
@@ -142,6 +144,7 @@ export const envFlagsMockFns = {
   getAllowedIntegrationsFromEnv: vi.fn<() => string[] | null>(() => null),
   getPreviewBlocksFromEnv: vi.fn<() => string[]>(() => []),
   getBlacklistedProvidersFromEnv: vi.fn<() => string[]>(() => []),
+  getAllowedModelProvidersFromEnv: vi.fn<() => string[] | null>(() => null),
   getAllowedMcpDomainsFromEnv: vi.fn<() => string[] | null>(() => null),
   getCostMultiplier: vi.fn<() => number>(() => 1),
   getRegistrationMode: vi.fn<() => RegistrationMode>(() => envFlagsState.registrationMode),
@@ -175,6 +178,7 @@ export function resetEnvFlagsMock(): void {
   envFlagsMockFns.getAllowedIntegrationsFromEnv.mockReset().mockImplementation(() => null)
   envFlagsMockFns.getPreviewBlocksFromEnv.mockReset().mockImplementation(() => [])
   envFlagsMockFns.getBlacklistedProvidersFromEnv.mockReset().mockImplementation(() => [])
+  envFlagsMockFns.getAllowedModelProvidersFromEnv.mockReset().mockImplementation(() => null)
   envFlagsMockFns.getAllowedMcpDomainsFromEnv.mockReset().mockImplementation(() => null)
   envFlagsMockFns.getCostMultiplier.mockReset().mockImplementation(() => 1)
   envFlagsMockFns.getRegistrationMode

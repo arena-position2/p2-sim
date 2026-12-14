@@ -29,7 +29,9 @@ import { parseQuickBooksAccountId } from '@/lib/oauth/quickbooks'
 import { extractSalesforceInstanceUrl, isSalesforceOAuthProviderId } from '@/lib/oauth/salesforce'
 import {
   credentialProviderMatchesService,
+  getAdditionalToolScopes,
   getDefaultToolScopesForProvider,
+  getMissingRequiredScopes,
   getServiceConfigByProviderId,
   getServiceConfigByServiceId,
 } from '@/lib/oauth/utils'
@@ -75,6 +77,11 @@ export interface CredentialTokenPayload extends ServiceAccountTokenResult {
   idToken?: string
   realmId?: string
   quickBooksEnvironment?: QuickBooksEnvironment
+  /**
+   * Scopes the tool needs that the connection did not record being granted. A hint, never a
+   * refusal: a token refresh does not update the record, so a provider may have granted one since.
+   */
+  missingScopes?: string[]
 }
 
 interface ResolveCredentialTokenInput {
@@ -586,7 +593,7 @@ async function resolveCredentialToken(
     )
     if (bindingError) return bindingError
 
-    return completeOAuthCredentialToken({
+    const result = await completeOAuthCredentialToken({
       requestId,
       credential,
       resolvedCredentialId,
@@ -595,6 +602,14 @@ async function resolveCredentialToken(
       workflowId,
       executionId,
     })
+    if (!result.ok || !input.toolId || !credential.scope) return result
+    const missingScopes = getMissingRequiredScopes(
+      { scopes: credential.scope.split(/[\s,]+/) },
+      getAdditionalToolScopes(toolCredentialPolicy(input.toolId, input.assistantConnectedAccount))
+    )
+    return missingScopes.length > 0
+      ? { ok: true, token: { ...result.token, missingScopes } }
+      : result
   } catch (error) {
     logger.error('Error getting access token', error, { requestId })
     return { ok: false, status: 500, error: 'Internal server error' }

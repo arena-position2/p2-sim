@@ -70,7 +70,7 @@ function shouldSerializeSubBlock(
   // would let a non-UI writer (copilot, YAML import) set an invisible secret
   // scope that the executor's env inlining does not honor.
   if (isToolInputOnlySubBlock(subBlockConfig)) return false
-  if (isSubBlockHidden(subBlockConfig)) return false
+  if (isSubBlockHidden(subBlockConfig, { values })) return false
 
   if (
     typeof subBlockConfig.condition === 'function' &&
@@ -520,7 +520,7 @@ export interface BlockFieldIssueOptions {
 /**
  * Select the tool id for a block given its resolved params.
  */
-export function selectToolId(blockConfig: any, params: Record<string, any>): string {
+function selectToolId(blockConfig: any, params: Record<string, any>): string {
   try {
     return blockConfig.tools.config?.tool
       ? blockConfig.tools.config.tool(params)

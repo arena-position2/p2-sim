@@ -1,5 +1,5 @@
 import { db } from '@sim/db'
-import { meetingSummary } from '@sim/db/schema'
+import { clientMeetingSummary } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { sql } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
@@ -48,12 +48,12 @@ export async function GET(request: NextRequest) {
     })
 
     const latestDateResult = await db
-      .select({ runDate: meetingSummary.runDate })
-      .from(meetingSummary)
+      .select({ runDate: clientMeetingSummary.runDate })
+      .from(clientMeetingSummary)
       .where(
-        sql`${meetingSummary.clientIdRef} = ${clientId} AND ${meetingSummary.type} = ${summaryType}`
+        sql`${clientMeetingSummary.clientIdRef} = ${clientId} AND ${clientMeetingSummary.type} = ${summaryType}`
       )
-      .orderBy(sql`${meetingSummary.runDate} DESC`)
+      .orderBy(sql`${clientMeetingSummary.runDate} DESC`)
       .limit(1)
 
     if (latestDateResult.length === 0) {
@@ -74,27 +74,27 @@ export async function GET(request: NextRequest) {
 
     const summaries = await db
       .select({
-        id: meetingSummary.id,
-        clientIdRef: meetingSummary.clientIdRef,
-        clientName: meetingSummary.clientName,
-        meetingType: meetingSummary.meetingType,
-        type: meetingSummary.type,
-        oneDaySummary: meetingSummary.oneDaySummary,
-        sevenDaySummary: meetingSummary.sevenDaySummary,
-        fourteenDaySummary: meetingSummary.fourteenDaySummary,
-        runDate: meetingSummary.runDate,
-        status: meetingSummary.status,
-        createdDate: meetingSummary.createdDate,
-        updatedDate: meetingSummary.updatedDate,
-        startTime: meetingSummary.startTime,
-        endTime: meetingSummary.endTime,
-        retryCount: meetingSummary.retryCount,
+        id: clientMeetingSummary.id,
+        clientIdRef: clientMeetingSummary.clientIdRef,
+        clientName: clientMeetingSummary.clientName,
+        meetingType: clientMeetingSummary.meetingType,
+        type: clientMeetingSummary.type,
+        oneDaySummary: clientMeetingSummary.oneDaySummary,
+        sevenDaySummary: clientMeetingSummary.sevenDaySummary,
+        fourteenDaySummary: clientMeetingSummary.fourteenDaySummary,
+        runDate: clientMeetingSummary.runDate,
+        status: clientMeetingSummary.status,
+        createdDate: clientMeetingSummary.createdDate,
+        updatedDate: clientMeetingSummary.updatedDate,
+        startTime: clientMeetingSummary.startTime,
+        endTime: clientMeetingSummary.endTime,
+        retryCount: clientMeetingSummary.retryCount,
       })
-      .from(meetingSummary)
+      .from(clientMeetingSummary)
       .where(
-        sql`${meetingSummary.clientIdRef} = ${clientId} AND ${meetingSummary.type} = ${summaryType} AND ${meetingSummary.runDate} = ${latestRunDate}`
+        sql`${clientMeetingSummary.clientIdRef} = ${clientId} AND ${clientMeetingSummary.type} = ${summaryType} AND ${clientMeetingSummary.runDate} = ${latestRunDate}`
       )
-      .orderBy(meetingSummary.createdDate)
+      .orderBy(clientMeetingSummary.createdDate)
 
     logger.info(`[${requestId}] Found meeting summaries for client`, {
       clientId,
@@ -185,15 +185,15 @@ export async function POST(request: NextRequest) {
 
     const existingRecord = await db
       .select()
-      .from(meetingSummary)
+      .from(clientMeetingSummary)
       .where(
-        sql`${meetingSummary.clientIdRef} = ${client_id} AND ${meetingSummary.runDate} = ${runDateValue} AND ${meetingSummary.type} = ${type ?? null}`
+        sql`${clientMeetingSummary.clientIdRef} = ${client_id} AND ${clientMeetingSummary.runDate} = ${runDateValue} AND ${clientMeetingSummary.type} = ${type ?? null}`
       )
       .limit(1)
 
     if (existingRecord.length > 0) {
       await db
-        .update(meetingSummary)
+        .update(clientMeetingSummary)
         .set({
           clientName: client_name || 'Unknown Client',
           meetingType: meeting_type,
@@ -209,10 +209,10 @@ export async function POST(request: NextRequest) {
           runDate: runDateValue,
         })
         .where(
-          sql`${meetingSummary.clientIdRef} = ${client_id} AND ${meetingSummary.runDate} = ${runDateValue} AND ${meetingSummary.type} = ${type ?? null}`
+          sql`${clientMeetingSummary.clientIdRef} = ${client_id} AND ${clientMeetingSummary.runDate} = ${runDateValue} AND ${clientMeetingSummary.type} = ${type ?? null}`
         )
     } else {
-      await db.insert(meetingSummary).values({
+      await db.insert(clientMeetingSummary).values({
         id,
         clientIdRef: client_id,
         clientName: client_name || 'Unknown Client',

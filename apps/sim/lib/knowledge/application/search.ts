@@ -58,7 +58,7 @@ import { calculateCost } from '@/providers/utils'
 
 const logger = createLogger('KnowledgeSearchApplication')
 
-export const KNOWLEDGE_SEARCH_COST_POLICY = {
+const KNOWLEDGE_SEARCH_COST_POLICY = {
   maxKnowledgeBases: 20,
   maxTopK: 100,
 } as const
@@ -115,7 +115,7 @@ type KnowledgeSearchContext = KnowledgeResourceContext & {
   access: KnowledgeAccessProvider
 }
 
-export interface KnowledgeSearchItem {
+interface KnowledgeSearchItem {
   /** Trusted embedding identity for provenance import; HTTP presenters omit it. */
   embeddingId: string
   /** Embedding row id; used by chat "View in Knowledge Base" deep links. */
@@ -176,7 +176,7 @@ interface SearchKnowledgeResult {
 }
 
 /** The request's shape, checked before anything is read for it. */
-export function validateKnowledgeSearchInput(input: SearchKnowledgeInput): void {
+function validateKnowledgeSearchInput(input: SearchKnowledgeInput): void {
   if (
     input.knowledgeBaseIds.length < 1 ||
     input.knowledgeBaseIds.length > KNOWLEDGE_SEARCH_COST_POLICY.maxKnowledgeBases
@@ -202,7 +202,7 @@ export function validateKnowledgeSearchInput(input: SearchKnowledgeInput): void 
  * The search context over bases already resolved and authorized under `context`: what the
  * caller may read across them comes from the principal, never from the input.
  */
-export function buildKnowledgeSearchContext(
+function buildKnowledgeSearchContext(
   principal: Principal,
   context: KnowledgeResourceContext,
   knowledgeBases: ActiveKnowledgeBaseReference[],
@@ -274,7 +274,7 @@ async function resolveKnowledgeSearchContext(
   return buildKnowledgeSearchContext(principal, workspaceContext, resolved, input)
 }
 
-export interface KnowledgeSearchExecution {
+interface KnowledgeSearchExecution {
   principal: Principal
   input: SearchKnowledgeInput
   context: KnowledgeSearchContext
@@ -284,7 +284,7 @@ export interface KnowledgeSearchExecution {
  * The search itself, over a context its caller has already resolved and authorized: the
  * operation each search surface shares once it has decided which bases the request may read.
  */
-export async function runKnowledgeSearch({
+async function runKnowledgeSearch({
   principal,
   input,
   context,
@@ -777,7 +777,7 @@ export async function runKnowledgeSearch({
 }
 
 /** Records the platform event after an authorized knowledge search. */
-export async function afterKnowledgeSearch({
+async function afterKnowledgeSearch({
   principal,
   context,
   input,

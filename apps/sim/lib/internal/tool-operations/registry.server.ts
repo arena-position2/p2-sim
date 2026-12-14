@@ -1020,10 +1020,13 @@ const SEARCH_TOOL_IDS = ['search_tool'] as const
 
 const SMS_TOOL_IDS = ['sms_send'] as const
 
+const POWERBI_TOOL_IDS = ['powerbi_export_report'] as const
+
 const MICROSOFT_WORD_TOOL_IDS = [
   'microsoft_word_append',
   'microsoft_word_create',
   'microsoft_word_create_from_template',
+  'microsoft_word_download',
   'microsoft_word_export_pdf',
   'microsoft_word_read',
   'microsoft_word_replace_text',
@@ -1139,6 +1142,7 @@ const ELEVENLABS_TOOL_IDS = [
 
 const JIRA_TOOL_IDS = [
   'jira_write',
+  'jira_bulk_create_issues',
   'jira_update',
   'jira_add_attachment',
   'jira_create_sprint',
@@ -1163,6 +1167,7 @@ const GOOGLE_DRIVE_TOOL_IDS = [
   'google_drive_export',
   'google_drive_move',
   'google_drive_upload',
+  'google_docs_export',
 ] as const
 
 const STAGEHAND_TOOL_IDS = ['stagehand_agent', 'stagehand_extract'] as const
@@ -1192,6 +1197,8 @@ const QUIVER_TOOL_IDS = [
 const TELEGRAM_TOOL_IDS = ['telegram_send_document'] as const
 
 const MICROSOFT_TEAMS_TOOL_IDS = [
+  'microsoft_teams_create_channel',
+  'microsoft_teams_create_chat',
   'microsoft_teams_delete_chat_message',
   'microsoft_teams_write_chat',
   'microsoft_teams_write_channel',
@@ -1244,7 +1251,7 @@ const SAILPOINT_TOOL_IDS = [
 
 const LATEX_TOOL_IDS = ['latex_compile'] as const
 
-const ONEDRIVE_TOOL_IDS = ['onedrive_download', 'onedrive_upload'] as const
+const ONEDRIVE_TOOL_IDS = ['onedrive_copy', 'onedrive_download', 'onedrive_upload'] as const
 
 const VANTA_TOOL_IDS = [
   'vanta_download_document_file',
@@ -1424,6 +1431,11 @@ const SENDGRID_TOOL_IDS = ['sendgrid_send_mail'] as const
 
 const SMTP_TOOL_IDS = ['smtp_send_mail'] as const
 
+const PALANTIR_FOUNDRY_TOOL_IDS = [
+  'palantir_foundry_upload_attachment',
+  'palantir_foundry_upload_dataset_file',
+] as const
+
 const BOX_TOOL_IDS = ['box_upload_file'] as const
 
 const DROPBOX_TOOL_IDS = ['dropbox_upload'] as const
@@ -1455,6 +1467,7 @@ const EMBEDDINGS_TOOL_IDS = [
   'embeddings_cohere',
   'embeddings_mistral',
   'embeddings_ollama',
+  'embeddings_bedrock',
   'openai_embeddings',
 ] as const
 
@@ -1780,6 +1793,9 @@ registerFamily(handlerLoaders, SEARCH_TOOL_IDS, async () => {
 registerFamily(handlerLoaders, SMS_TOOL_IDS, async () => {
   return (await import('@/lib/internal/sms/execute-tool')).executeSmsTool
 })
+registerFamily(handlerLoaders, POWERBI_TOOL_IDS, async () => {
+  return (await import('@/lib/internal/powerbi/execute-tool')).executePowerBITool
+})
 registerFamily(handlerLoaders, MICROSOFT_WORD_TOOL_IDS, async () => {
   return (await import('@/lib/internal/microsoft-word/execute-tool')).executeMicrosoftWordTool
 })
@@ -1916,6 +1932,9 @@ registerFamily(handlerLoaders, SENDGRID_TOOL_IDS, async () => {
 registerFamily(handlerLoaders, SMTP_TOOL_IDS, async () => {
   return (await import('@/lib/internal/smtp/execute-tool')).executeSmtpTool
 })
+registerFamily(handlerLoaders, PALANTIR_FOUNDRY_TOOL_IDS, async () => {
+  return (await import('@/lib/internal/palantir-foundry/execute-tool')).executePalantirFoundryTool
+})
 registerFamily(handlerLoaders, BOX_TOOL_IDS, async () => {
   return (await import('@/lib/internal/box/execute-tool')).executeBoxTool
 })
@@ -2014,10 +2033,6 @@ handlerLoaders.set(
 
 export function isInternalToolOperationRegistered(toolId: string): boolean {
   return handlerLoaders.has(toolId) || isMcpTool(toolId)
-}
-
-export function getRegisteredInternalToolOperationIds(): string[] {
-  return [...handlerLoaders.keys()]
 }
 
 export async function getInternalToolOperationHandler(

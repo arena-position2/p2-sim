@@ -15,6 +15,7 @@ import {
   isBlockingOrgSubscription,
   isStripeUpgradeableSubscription,
 } from '@/lib/billing/arena/checkout-policy'
+import { SKIP_PRO_TRIAL_METADATA_KEY } from '@/lib/billing/constants'
 import { buildPlanName, getDisplayPlanName, isPaid } from '@/lib/billing/plan-helpers'
 import { hasPaidSubscriptionStatus } from '@/lib/billing/subscriptions/utils'
 import { ORGANIZATION_LIST_STALE_TIME, organizationKeys } from '@/hooks/queries/organization'
@@ -33,6 +34,8 @@ interface UpgradeOptions {
   creditTier?: number
   annual?: boolean
   organizationId?: string
+  /** Check out a paid plan without the free trial; the server honors it only where allowed. */
+  skipTrial?: boolean
 }
 
 interface CreatorOrganizationsResponse {
@@ -287,6 +290,7 @@ export function useSubscriptionUpgrade() {
           disableRedirect: true,
           ...(targetPlan === 'team' && { seats: CONSTANTS.INITIAL_TEAM_SEATS }),
           ...(annual && { annual: true }),
+          ...(options?.skipTrial && { metadata: { [SKIP_PRO_TRIAL_METADATA_KEY]: 'true' } }),
         } as const
 
         const finalParams = currentStripeSubscriptionId

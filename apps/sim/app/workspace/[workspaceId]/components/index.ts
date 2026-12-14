@@ -4,7 +4,7 @@ export {
 } from '@/app/workspace/[workspaceId]/components/resource/is-resource-list-empty'
 export { ResourceNotFound } from '@/app/workspace/[workspaceId]/components/resource/resource-not-found'
 export { ConversationListItem } from './conversation-list-item'
-export type { ErrorBoundaryProps, ErrorStateProps } from './error'
+export type { ErrorBoundaryProps } from './error'
 export { ErrorShell, ErrorState } from './error'
 export type { FindBarProps } from './find-bar/find-bar'
 export { FindBar } from './find-bar/find-bar'
@@ -28,10 +28,8 @@ export type {
 } from './resource/components/resource-header'
 export type {
   ColumnOption,
-  FilterConfig,
   FilterTag,
   SearchConfig,
-  SearchTag,
   SortConfig,
 } from './resource/components/resource-options'
 export {
@@ -42,7 +40,6 @@ export { timeCell } from './resource/components/time-cell'
 export type {
   PaginationConfig,
   ResourceCell,
-  ResourceCellEditing,
   ResourceColumn,
   ResourceRow,
   ResourceTableHandle,

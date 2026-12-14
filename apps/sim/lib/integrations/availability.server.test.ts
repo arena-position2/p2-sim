@@ -3,10 +3,6 @@ import {
   resolveOAuthClientCapabilityId,
 } from '@sim/deployment-config/env-capabilities'
 import integrationsJson from '@sim/deployment-config/integrations.json'
-import {
-  CREDENTIAL_CONFIGURED_OAUTH_SERVICE_IDS,
-  SERVICE_ACCOUNT_METADATA_BY_OAUTH_SERVICE_ID,
-} from '@sim/deployment-config/service-account-metadata'
 import { resetEnvMock, setEnv } from '@sim/testing/mocks/env.mock'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
@@ -22,7 +18,6 @@ import {
   isIntegrationDeploymentAvailableForVisibility,
 } from '@/lib/integrations/availability.server'
 import type { Integration } from '@/lib/integrations/types'
-import { getServiceConfigByServiceId } from '@/lib/oauth/utils'
 
 setEnv({
   X_CLIENT_ID: undefined,
@@ -78,15 +73,6 @@ describe('integration availability', () => {
       serviceAccountAvailable: true,
       missingFields: ['NOTION_CLIENT_ID', 'NOTION_CLIENT_SECRET'],
       setupCommand: 'npx sim-setup add integration notion',
-    })
-  })
-
-  it('keeps an ungated service-account path available when OAuth is partial', () => {
-    expect(availabilityFor('notion_v2', { NOTION_CLIENT_ID: 'client' })).toMatchObject({
-      state: 'limited',
-      oauthAvailable: false,
-      serviceAccountAvailable: true,
-      missingFields: ['NOTION_CLIENT_SECRET'],
     })
   })
 

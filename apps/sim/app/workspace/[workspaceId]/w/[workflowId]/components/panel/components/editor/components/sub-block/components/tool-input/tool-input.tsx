@@ -129,7 +129,7 @@ const ADVANCED_MCP_SERVER_TOOL_SCHEMA: McpToolSchema = {
   properties: {
     serverId: {
       type: 'string',
-      description: 'MCP server or managed connection ID, or upstream reference',
+      description: 'MCP server or managed connection ID, or reference',
     },
   },
   required: ['serverId'],
@@ -192,7 +192,7 @@ function WorkflowToolDeployBadge({
       <Tooltip.Content>
         <span className='text-sm'>
           {!userPermissions.canAdmin
-            ? 'Admin permission required to deploy'
+            ? 'Only workspace admins can deploy'
             : !isDeployed
               ? 'Click to deploy'
               : 'Click to redeploy'}
@@ -357,8 +357,8 @@ function IconComponent({
   return <Icon className={className} />
 }
 
-const UNSUPPORTED_CUSTOM_TOOL_MESSAGE = 'Custom tools are not supported by this block yet'
-const UNSUPPORTED_MCP_TOOL_MESSAGE = 'MCP tools are not supported by this block yet'
+const UNSUPPORTED_CUSTOM_TOOL_MESSAGE = 'This block does not support custom tools'
+const UNSUPPORTED_MCP_TOOL_MESSAGE = 'This block does not support MCP tools'
 
 /**
  * Trailing "Unavailable" affordance for a tool category the consuming block
@@ -611,9 +611,11 @@ export const ToolInput = memo(function ToolInput({
 
   const {
     filterBlocks,
-    config: permissionConfig,
+    isCapabilityAllowed,
     isLoading: isPermissionLoading,
   } = usePermissionConfig()
+  const canUseCustomTools = isCapabilityAllowed('custom_tools.use')
+  const canUseMcpTools = isCapabilityAllowed('mcp_tools.use')
   const { getDeniedOperations } = useOperationAccess()
 
   /**
@@ -1192,7 +1194,7 @@ export const ToolInput = memo(function ToolInput({
     // MCP Server drill-down: when navigated into a server, show only its tools
     if (
       mcpServerDrilldown &&
-      !permissionConfig.disableMcpTools &&
+      canUseMcpTools &&
       !mcpUnsupported &&
       mcpServers.some((server) => server.id === mcpServerDrilldown)
     ) {
@@ -1296,7 +1298,7 @@ export const ToolInput = memo(function ToolInput({
 
     // Root view: show all tool categories
     const actionItems: ComboboxOption[] = []
-    if (!permissionConfig.disableCustomTools) {
+    if (canUseCustomTools) {
       actionItems.push({
         label: 'Create Tool',
         value: 'action-create-tool',
@@ -1311,9 +1313,9 @@ export const ToolInput = memo(function ToolInput({
         ) : undefined,
       })
     }
-    if (!permissionConfig.disableMcpTools) {
+    if (canUseMcpTools) {
       actionItems.push({
-        label: 'Add MCP Server',
+        label: 'Add MCP server',
         value: 'action-add-mcp',
         icon: McpIcon,
         onSelect: () => {
@@ -1330,7 +1332,7 @@ export const ToolInput = memo(function ToolInput({
       groups.push({ items: actionItems })
     }
 
-    if (!permissionConfig.disableCustomTools && !customUnsupported && customTools.length > 0) {
+    if (canUseCustomTools && !customUnsupported && customTools.length > 0) {
       groups.push({
         section: 'Custom Tools',
         items: customTools.map((customTool) => {
@@ -1360,7 +1362,7 @@ export const ToolInput = memo(function ToolInput({
     }
 
     // MCP Servers — root folder view
-    if (!permissionConfig.disableMcpTools && !mcpUnsupported && mcpServers.length > 0) {
+    if (canUseMcpTools && !mcpUnsupported && mcpServers.length > 0) {
       const serverItems: ComboboxOption[] = []
 
       for (const server of mcpServers) {
@@ -1465,12 +1467,12 @@ export const ToolInput = memo(function ToolInput({
       })
     }
 
-    if (!permissionConfig.disableMcpTools && supportsAdvancedMcpServer) {
+    if (canUseMcpTools && supportsAdvancedMcpServer) {
       groups.push({
         section: 'Advanced',
         items: [
           {
-            label: 'MCP Server (Advanced)',
+            label: 'MCP server (advanced)',
             value: 'action-mcp-server-advanced',
             icon: Server,
             onSelect: () => {
@@ -1510,8 +1512,8 @@ export const ToolInput = memo(function ToolInput({
     setStoreValue,
     handleMcpToolSelect,
     handleSelectTool,
-    permissionConfig.disableCustomTools,
-    permissionConfig.disableMcpTools,
+    canUseCustomTools,
+    canUseMcpTools,
     mcpUnsupported,
     customUnsupported,
     supportsAdvancedMcpServer,
@@ -1620,7 +1622,7 @@ export const ToolInput = memo(function ToolInput({
           // (same policy as the canvas summary — see resolveStoredToolName).
           const toolDisplayName = isAdvancedMcpServer
             ? (mcpServers.find((server) => server.id === tool.params?.serverId)?.name ??
-              'MCP Server (Advanced)')
+              'MCP server (advanced)')
             : (resolveStoredToolName(tool, { customTools, mcpToolNamesById }) ?? 'Unknown Tool')
 
           /**

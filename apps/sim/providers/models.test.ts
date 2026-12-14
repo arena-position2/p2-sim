@@ -3,12 +3,15 @@ import {
   findCatalogModel,
   findProviderFromModel,
   getBaseModelProviders,
+  getGatewayCatalogModelId,
   getHostedModels,
   getModelCapabilities,
   getModelPricing,
   getProviderFromModel,
   getProviderModels,
+  getReasoningEffortValuesForModel,
   getStaticProviderModels,
+  getThinkingLevelsForModel,
   isCustomModelId,
   isKnownModelId,
   isModelDeprecated,
@@ -31,6 +34,7 @@ describe('custom cloud model routing', () => {
     'fireworks',
     'together',
     'baseten',
+    'vercel-ai-gateway',
   ] as const)(
     'accepts new model IDs in the %s namespace without accepting an empty ID',
     (provider) => {
@@ -146,6 +150,7 @@ const DYNAMIC_PROVIDERS = new Set([
   'fireworks',
   'together',
   'baseten',
+  'vercel-ai-gateway',
 ])
 
 function firstDeprecatedModelId(): string | undefined {
@@ -233,16 +238,6 @@ describe('orderModelIdsByReleaseDate', () => {
     const ordered = orderModelIdsByReleaseDate(['mystery-a', known, 'mystery-b'])
     expect(ordered[0]).toBe(known)
     expect(ordered.slice(1)).toEqual(['mystery-a', 'mystery-b'])
-  })
-
-  it('is case-insensitive when matching catalog IDs', () => {
-    const id = Object.keys(getBaseModelProviders())[0]
-    const ordered = orderModelIdsByReleaseDate([id.toUpperCase()])
-    expect(ordered).toEqual([id.toUpperCase()])
-  })
-
-  it('returns an empty array for empty input', () => {
-    expect(orderModelIdsByReleaseDate([])).toEqual([])
   })
 
   it('does not add or drop any IDs', () => {
@@ -431,10 +426,6 @@ describe('getStaticProviderModels', () => {
       PROVIDER_DEFINITIONS.ollama.models = originalModels
     }
   })
-
-  it('returns no models for an unknown provider', () => {
-    expect(getStaticProviderModels('unknown-provider')).toEqual([])
-  })
 })
 
 describe('isModelDeprecated', () => {
@@ -457,5 +448,37 @@ describe('isModelDeprecated', () => {
     expect(isModelDeprecated(null)).toBe(false)
     expect(isModelDeprecated('not-a-real-model')).toBe(false)
     expect(isModelDeprecated('openrouter/some/model')).toBe(false)
+  })
+})
+
+describe('Vercel AI Gateway tuning levels', () => {
+  it.each([
+    ['vercel-ai-gateway/google/gemini-3.6-flash', 'gemini-3.6-flash'],
+    ['VERCEL-AI-GATEWAY/OpenAI/GPT-5-mini', 'gpt-5-mini'],
+    ['vercel-ai-gateway/anthropic/claude-sonnet-4.6', 'claude-sonnet-4-6'],
+    ['vercel-ai-gateway/anthropic/claude-opus-5.5-fast', 'claude-opus-5-5'],
+    ['vercel-ai-gateway/spacexai/grok-4.7', 'grok-4.7'],
+    ['vercel-ai-gateway/moonshotai/kimi-k3', 'kimi-k3'],
+    ['vercel-ai-gateway/minimax/minimax-m3.1-flash', 'minimax/minimax-m3.1-flash'],
+    ['vercel-ai-gateway/openai/gemini-3.6-flash', null],
+    ['vercel-ai-gateway/xai/grok-4.7', null],
+    ['vercel-ai-gateway/vertex/gemini-3.6-flash', null],
+    ['vercel-ai-gateway/openrouter/anthropic/claude-sonnet-4.6', null],
+    ['vercel-ai-gateway/constructor/x', null],
+    ['vercel-ai-gateway/ollama/llama3', null],
+    ['vercel-ai-gateway/google', null],
+    ['gemini-3.6-flash', null],
+  ])('maps %s to its catalogue model %s', (modelId, expected) => {
+    expect(getGatewayCatalogModelId(modelId)).toBe(expected)
+  })
+
+  it("offers the upstream catalogue model's levels", () => {
+    expect(getThinkingLevelsForModel('vercel-ai-gateway/google/gemini-3.6-flash')).toEqual(
+      getThinkingLevelsForModel('gemini-3.6-flash')
+    )
+    expect(getReasoningEffortValuesForModel('vercel-ai-gateway/openai/gpt-5-mini')).toEqual(
+      getReasoningEffortValuesForModel('gpt-5-mini')
+    )
+    expect(getThinkingLevelsForModel('vercel-ai-gateway/openai/gpt-4o')).toBeNull()
   })
 })

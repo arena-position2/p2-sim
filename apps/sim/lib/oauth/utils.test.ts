@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { OAUTH_PROVIDERS } from './oauth'
-import type { OAuthProvider } from './types'
 import {
   canonicalizeServiceProviderId,
   credentialProviderMatchesService,

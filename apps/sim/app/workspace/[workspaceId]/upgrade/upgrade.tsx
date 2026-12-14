@@ -89,6 +89,7 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
     enabled: canManageBilling && isPersonalWorkspace,
   })
   const proTrialEligible = isPersonalWorkspace && viewerBilling?.data?.proTrialEligible === true
+  const proTrialSkippable = viewerBilling?.data?.proTrialSkippable === true
 
   const handleBack = useCallback(() => {
     router.replace(origin ?? `/workspace/${workspaceId}`)
@@ -110,11 +111,11 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
   if (!canManageBilling || state.billedThroughMarketplace || state.billingLookupFailed) {
     const description = !canManageBilling
       ? hostContext.hostOrganizationId
-        ? `Plans for ${hostContext.workspace.name} are managed by its organization administrators. Contact an organization admin to change this workspace’s plan.`
-        : `Only the owner of ${hostContext.workspace.name} can change this workspace’s plan.`
+        ? `Ask an organization admin to change the plan for ${hostContext.workspace.name}.`
+        : `Only the owner of ${hostContext.workspace.name} can change its plan.`
       : state.billedThroughMarketplace
         ? 'Your subscription is billed through AWS Marketplace, so plans can’t be changed here.'
-        : 'We couldn’t confirm how this workspace is billed.'
+        : 'Failed to load billing for this workspace.'
     const canRetryLookup = canManageBilling && state.billingLookupFailed
 
     return (
@@ -134,7 +135,7 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
                 disabled={state.isRetryingBillingLookup}
                 onClick={state.retryBillingLookup}
               >
-                {state.isRetryingBillingLookup ? 'Retrying…' : 'Try again'}
+                {state.isRetryingBillingLookup ? 'Retrying...' : 'Try again'}
               </Chip>
             )}
           </div>
@@ -163,7 +164,7 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
    */
   const resolveCta = (
     card: UpgradeCardId
-  ): PlanCardCta & { onClick: () => void; disabled?: boolean } => {
+  ): PlanCardCta & { onClick: () => void; disabled?: boolean; startsTrial?: boolean } => {
     const cta = getUpgradeCardCta(planTier, card)
 
     if (cta.intent === 'manage') {
@@ -180,7 +181,7 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
           onClick: () =>
             state
               .handleSwitchInterval(state.isAnnual ? 'year' : 'month')
-              .catch((e) => toast.error(getErrorMessage(e, 'Failed to switch interval'))),
+              .catch((e) => toast.error(getErrorMessage(e, 'Failed to switch billing period'))),
         }
       }
       return { ...cta, onClick: () => {}, disabled: true }
@@ -214,10 +215,25 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
           ? 'Start free trial'
           : cta.label
 
-    return { ...cta, label, onClick, disabled: isPending }
+    return {
+      ...cta,
+      label,
+      onClick,
+      disabled: isPending,
+      ...(startsTrial ? { startsTrial } : {}),
+    }
   }
 
   const proCta = resolveCta('pro')
+  const proSecondaryAction =
+    !state.isArena && proCta.startsTrial && proTrialSkippable
+      ? {
+          label: 'Subscribe without trial',
+          onClick: () => {
+            void state.doUpgrade('pro', state.proTier.credits, { skipTrial: true })
+          },
+        }
+      : undefined
   const maxCtaRaw = resolveCta('max')
   // Arena hides Pro, so Max is the next self-serve step up from Starter/free.
   const maxCta =
@@ -308,6 +324,7 @@ export function Upgrade({ workspaceId }: UpgradeProps) {
                     buttonText={proCta.label}
                     onButtonClick={proCta.onClick}
                     buttonDisabled={proCta.disabled}
+                    secondaryAction={proSecondaryAction}
                     highlighted={proCta.variant === 'primary'}
                     bannerText={proBanner}
                   />

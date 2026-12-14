@@ -1,6 +1,4 @@
-export { ChatMessageAttachments } from './chat-message-attachments'
-export { ChatSurfaceProvider, useChatSurface } from './chat-surface-context'
-export { ContextMentionIcon } from './context-mention-icon'
+export { ChatSurfaceProvider } from './chat-surface-context'
 export { CreditsChip } from './credits-chip'
 export { EmbedHtmlContent } from './embed-html-content'
 export {

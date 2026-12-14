@@ -181,7 +181,7 @@ export function InviteModal({
   const mayExceedSeatCapacity =
     hasSeatData && membership !== 'external' && emails.length > availableSeats
   const seatLimitReason = mayExceedSeatCapacity
-    ? `Only ${availableSeats} seat${availableSeats === 1 ? '' : 's'} available — invites beyond that may fail. External collaborators and existing members do not use seats.`
+    ? `Only ${availableSeats} seat${availableSeats === 1 ? '' : 's'} available. Invites beyond that may fail. External collaborators and existing members do not use seats.`
     : null
   /**
    * Tells the inviter what accepting costs, since the seat is charged then rather than now. An
@@ -258,7 +258,7 @@ export function InviteModal({
         },
         onError: (error) => {
           logger.error('Failed to invite teammates', { error })
-          setErrorMessage(error.message || 'An unexpected error occurred. Please try again.')
+          setErrorMessage(error.message || 'Failed to send invites. Try again.')
         },
       }
     )
@@ -288,9 +288,7 @@ export function InviteModal({
           validate={validateEmail}
           hint={inviteDisabledReason ?? seatLimitReason ?? seatChargeHint}
           placeholder={
-            canInvite
-              ? 'Enter emails'
-              : inviteDisabledReason || 'Only administrators can invite new teammates'
+            canInvite ? 'Enter emails' : inviteDisabledReason || 'Only admins can invite teammates'
           }
           disabled={isSubmitting || !canInvite}
         />

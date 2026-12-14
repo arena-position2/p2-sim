@@ -5,7 +5,7 @@ import { BILLING_USAGE_LOG_SOURCES } from '@/lib/billing/usage-sources'
 import { isSameOrigin } from '@/lib/core/utils/validation'
 import { AUTHORIZED_APPS_PAGE_SIZE } from '@/lib/users/constants'
 
-export const userProfileSchema = z.object({
+const userProfileSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
@@ -18,7 +18,7 @@ export const userProfileSchema = z.object({
 export type UserProfileApiUser = z.output<typeof userProfileSchema>
 
 /** An OAuth client the account has authorized, as the "Authorized apps" settings list shows it. */
-export const authorizedAppSchema = z.object({
+const authorizedAppSchema = z.object({
   clientId: z.string().min(1).max(200),
   name: z.string().min(1).max(200),
   scopes: z.array(z.string().min(1).max(100)).max(50),
@@ -30,16 +30,12 @@ export const authorizedAppSchema = z.object({
   authorizedAt: z.iso.datetime(),
 })
 
-export type AuthorizedApp = z.output<typeof authorizedAppSchema>
-
-export const listAuthorizedAppsQuerySchema = z.object({
+const listAuthorizedAppsQuerySchema = z.object({
   cursor: z.string().min(1, 'Cursor cannot be empty').max(512).optional(),
   search: z.string().trim().max(200, 'Search cannot exceed 200 characters').optional(),
 })
 
-export type ListAuthorizedAppsQuery = z.input<typeof listAuthorizedAppsQuerySchema>
-
-export const authorizedAppsPageSchema = z.object({
+const authorizedAppsPageSchema = z.object({
   apps: z.array(authorizedAppSchema).max(AUTHORIZED_APPS_PAGE_SIZE),
   nextCursor: z.string().min(1).max(512).nullable(),
 })
@@ -56,7 +52,7 @@ export const listAuthorizedAppsContract = defineRouteContract({
   },
 })
 
-export const authorizedAppParamsSchema = z.object({
+const authorizedAppParamsSchema = z.object({
   clientId: z.string().min(1, 'Client ID is required').max(200),
 })
 
@@ -112,7 +108,7 @@ export const updateUserProfileContract = defineRouteContract({
   },
 })
 
-export const userSettingsEmailPreferencesSchema = z.object({
+const userSettingsEmailPreferencesSchema = z.object({
   unsubscribeAll: z.boolean().optional(),
   unsubscribeMarketing: z.boolean().optional(),
   unsubscribeUpdates: z.boolean().optional(),
@@ -135,7 +131,7 @@ export const ianaTimezoneSchema = z.string().refine(
   { message: 'Must be a valid IANA timezone (e.g. America/New_York)' }
 )
 
-export const userSettingsSchema = z.object({
+const userSettingsSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']).default('light'),
   autoConnect: z.boolean().default(true),
   telemetryEnabled: z.boolean().default(true),
@@ -307,7 +303,7 @@ export const forgetPasswordContract = defineRouteContract({
   },
 })
 
-export const resetPasswordBodySchema = z.object({
+const resetPasswordBodySchema = z.object({
   token: z.string({ error: 'Token is required' }).min(1, 'Token is required'),
   newPassword: z
     .string({ error: 'Password is required' })
@@ -318,8 +314,6 @@ export const resetPasswordBodySchema = z.object({
     .regex(/[0-9]/, 'Password must contain at least one number')
     .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character'),
 })
-
-export type ResetPasswordBody = z.input<typeof resetPasswordBodySchema>
 
 export const resetPasswordContract = defineRouteContract({
   method: 'POST',
@@ -333,13 +327,13 @@ export const resetPasswordContract = defineRouteContract({
   },
 })
 
-export const unsubscribeBodySchema = z.object({
+const unsubscribeBodySchema = z.object({
   email: z.string().email('Invalid email address'),
   token: z.string().min(1, 'Token is required'),
   type: z.enum(['all', 'marketing', 'updates', 'notifications']).optional().default('all'),
 })
 
-export const unsubscribeQuerySchema = z.object({
+const unsubscribeQuerySchema = z.object({
   email: z.string().min(1),
   token: z.string().min(1),
 })
@@ -353,7 +347,7 @@ const unsubscribePreferencesSchema = z
   })
   .passthrough()
 
-export const unsubscribeGetResponseSchema = z.object({
+const unsubscribeGetResponseSchema = z.object({
   success: z.literal(true),
   email: z.string(),
   token: z.string(),
@@ -362,7 +356,7 @@ export const unsubscribeGetResponseSchema = z.object({
   currentPreferences: unsubscribePreferencesSchema,
 })
 
-export const unsubscribeActionResponseSchema = z.object({
+const unsubscribeActionResponseSchema = z.object({
   success: z.literal(true),
   message: z.string(),
   email: z.string(),
@@ -402,7 +396,7 @@ export const unsubscribePostContract = defineRouteContract({
 
 export type UnsubscribeData = ContractJsonResponse<typeof unsubscribeGetContract>
 export type UnsubscribeActionResponse = ContractJsonResponse<typeof unsubscribePostContract>
-export type UnsubscribeBody = z.input<typeof unsubscribeBodySchema>
+type UnsubscribeBody = z.input<typeof unsubscribeBodySchema>
 export type UnsubscribeType = NonNullable<UnsubscribeBody['type']>
 
 /** Billing-facing sources collapse both internal chat ledgers into `sim-chat`. */
@@ -447,7 +441,7 @@ const startDateRequiredForCustomPeriod = {
   path: ['startDate'],
 }
 
-export const usageLogsQuerySchema = usageLogsFilterSchema
+const usageLogsQuerySchema = usageLogsFilterSchema
   .extend({
     limit: z.coerce.number().min(1).max(100).optional().default(50),
     cursor: z.string().optional(),
@@ -464,12 +458,12 @@ export const usageLogsQuerySchema = usageLogsFilterSchema
   )
 
 /** Same filters as the list query, without pagination — the export route returns every match. */
-export const exportUsageLogsQuerySchema = usageLogsFilterSchema.refine(
+const exportUsageLogsQuerySchema = usageLogsFilterSchema.refine(
   (query) => query.period !== 'custom' || query.startDate !== undefined,
   startDateRequiredForCustomPeriod
 )
 
-export const usageLogEntrySchema = z.object({
+const usageLogEntrySchema = z.object({
   id: z.string(),
   createdAt: z.string(),
   source: usageLogSourceSchema,
@@ -496,7 +490,7 @@ export const usageLogEntrySchema = z.object({
   hasCost: z.boolean(),
 })
 
-export const usageLogsApiResponseSchema = z.object({
+const usageLogsApiResponseSchema = z.object({
   success: z.boolean(),
   logs: z.array(usageLogEntrySchema),
   summary: z.object({
@@ -539,13 +533,12 @@ export type UsageLogPeriod = z.output<typeof usageLogPeriodSchema>
 export type UsageLogSourceGroup = z.output<typeof usageLogSourceGroupSchema>
 export type UsageLogEntry = z.output<typeof usageLogEntrySchema>
 export type UsageLogsApiResponse = z.output<typeof usageLogsApiResponseSchema>
-export type ExportUsageLogsQuery = z.output<typeof exportUsageLogsQuerySchema>
 
-export const subscriptionTransferParamsSchema = z.object({
+const subscriptionTransferParamsSchema = z.object({
   id: z.string({ error: 'Subscription ID is required' }).min(1, 'Subscription ID is required'),
 })
 
-export const subscriptionTransferBodySchema = z.object({
+const subscriptionTransferBodySchema = z.object({
   organizationId: z
     .string({ error: 'organizationId is required' })
     .min(1, 'organizationId is required'),
@@ -566,7 +559,7 @@ export const subscriptionTransferContract = defineRouteContract({
 })
 
 /** Every reason an account cannot be erased on its own, as rendered to its owner. */
-export const accountDeletionBlockerSchema = z.object({
+const accountDeletionBlockerSchema = z.object({
   code: z.enum([
     'paid_organization_owner',
     'organization_member',
@@ -587,7 +580,7 @@ const accountDeletionResourceSchema = z.object({
 
 export type AccountDeletionResource = z.output<typeof accountDeletionResourceSchema>
 
-export const accountDeletionPlanSchema = z.object({
+const accountDeletionPlanSchema = z.object({
   blockers: z.array(accountDeletionBlockerSchema),
   /** Workspaces nobody else can reach — erased along with the account. */
   workspacesToDelete: z.array(accountDeletionResourceSchema),
@@ -613,7 +606,7 @@ export const getAccountDeletionPlanContract = defineRouteContract({
   },
 })
 
-export const deleteAccountBodySchema = z.object({
+const deleteAccountBodySchema = z.object({
   /**
    * The account's own email address, retyped. Checked server-side against the
    * session's account so a mis-wired client cannot delete anything else.

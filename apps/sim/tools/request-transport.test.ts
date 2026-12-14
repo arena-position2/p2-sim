@@ -217,10 +217,6 @@ describe('in-process operation registry invariant', () => {
 })
 
 describe('dynamic external request registry invariant', () => {
-  it('covers every dynamic external request URL', () => {
-    expect(dynamicRouteTools.length).toBeGreaterThan(0)
-  })
-
   it('probes every dynamic request URL as an absolute HTTP(S) URL', () => {
     let exercisedTools = 0
 

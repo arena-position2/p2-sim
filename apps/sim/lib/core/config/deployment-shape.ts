@@ -12,6 +12,7 @@ import {
   isAccessControlEnabled,
   isAuditLogsEnabled,
   isAzureConfigured,
+  isBedrockDeploymentCredentialsEnabled,
   isBillingEnabled,
   isChatEnabled,
   isCohereConfigured,
@@ -99,8 +100,9 @@ function browserFallbackShape(): DeploymentShape {
 /**
  * The shape this runtime's own configuration resolves to. On the server that is the
  * deployment's truth: what the root layout projects onto `<html>` and the workspace
- * host context carries. A new shape field added here reaches the browser through both
- * with no other change, so it must be safe for any visitor to read. In the browser
+ * host context carries, through `resolveServerDeploymentShape`, which adds the fields
+ * that need the model catalog. A new shape field added here reaches the browser through
+ * both with no other change, so it must be safe for any visitor to read. In the browser
  * this is the `env-flags` fallback, used only when no projection exists.
  *
  * `features.sandboxes` is Sandbox *availability* (entitlement and a ready remote
@@ -120,6 +122,7 @@ export function resolveDeploymentShape(): DeploymentShape {
     slackExtendedScopes: isSlackExtendedScopesEnabled,
     invitationsDisabled: isInvitationsDisabled,
     publicApiDisabled: isPublicApiDisabled,
+    bedrockDeploymentCredentials: isBedrockDeploymentCredentialsEnabled,
     features: {
       accessControl: isAccessControlEnabled,
       auditLogs: isAuditLogsEnabled,

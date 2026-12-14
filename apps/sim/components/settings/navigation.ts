@@ -11,6 +11,7 @@ import {
   ListChecks,
   Lock,
   LogIn,
+  Mic,
   Palette,
   PanelLeft,
   // Send,
@@ -81,6 +82,7 @@ export type OrganizationSettingsSection =
   | 'security'
   | 'data-retention'
   | 'data-drains'
+  | 'meetings'
   | 'whitelabeling'
 
 export type WorkspaceSettingsSection =
@@ -239,7 +241,7 @@ type SettingsPlaneProjections = {
   readonly [Plane in SettingsPlane]?: SettingsPlaneProjection<SettingsPlaneSectionMap[Plane]>
 }
 
-export interface SettingsSectionRegistryEntry {
+interface SettingsSectionRegistryEntry {
   label: string
   icon: ComponentType<{ className?: string }>
   docsLink?: string
@@ -587,7 +589,7 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
     icon: Users,
     unified: {
       id: 'organization',
-      description: 'Members and workspace access in your organization.',
+      description: 'Manage members and workspace access in your organization.',
       group: 'organization',
       order: 0,
       organizationSection: 'members',
@@ -855,8 +857,7 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] 
     docsLink: 'https://docs.sim.ai/platform/enterprise/data-retention',
     unified: {
       id: 'data-retention',
-      description:
-        'Control data retention windows and PII redaction. Workspaces without an override inherit the organization defaults.',
+      description: 'Control data retention and PII redaction.',
       group: 'organization',
       order: 9,
       requiresHosted: true,
@@ -1102,6 +1103,7 @@ const ORGANIZATION_SECTION_GROUPS: Record<OrganizationSettingsSection, Organizat
     security: 'governance',
     'data-retention': 'governance',
     'data-drains': 'governance',
+    meetings: 'governance',
     integrations: 'sim-search',
     'search-mcp': 'sim-search',
     'search-slack': 'sim-search',
@@ -1115,8 +1117,7 @@ export const ORGANIZATION_SETTINGS_ITEMS: SettingsNavigationItem<OrganizationSet
     return {
       id,
       label: 'Knowledge graphs',
-      description:
-        'Your private knowledge across this organization’s workspaces. New chats use the active graph; existing chats keep their original graph.',
+      description: 'Manage your private knowledge in this organization.',
       icon: Database,
       group,
     }
@@ -1145,6 +1146,15 @@ export const ORGANIZATION_SETTINGS_ITEMS: SettingsNavigationItem<OrganizationSet
       label: 'Sources',
       description: '',
       icon: Integration,
+      group,
+    }
+  }
+  if (id === 'meetings') {
+    return {
+      id,
+      label: 'Meeting notes',
+      description: 'Manage meeting recording and sharing.',
+      icon: Mic,
       group,
     }
   }
@@ -1285,7 +1295,8 @@ export function isOrganizationSettingsSectionAvailable(
     section === 'search-mcp' ||
     section === 'knowledge-graphs' ||
     section === 'recently-deleted' ||
-    section === 'requests'
+    section === 'requests' ||
+    section === 'meetings'
   )
     return true
   if (section === 'billing') return features.billingEnabled
@@ -1331,7 +1342,7 @@ export function getSettingsPermissionConfigKey(section: UnifiedSettingsSection) 
   return workspaceSection ? WORKSPACE_PERMISSION_CONFIG_KEYS[workspaceSection] : undefined
 }
 
-export interface WorkspaceSettingsEntitlements {
+interface WorkspaceSettingsEntitlements {
   customBlocks: boolean
   forks: boolean
   inbox: boolean

@@ -4,8 +4,8 @@ import { EmptyState, type EmptyStateProps } from '@/components/empty-state/empty
 import { KnowledgeIsoMark } from '@/app/workspace/[workspaceId]/components/resource/components/resource-empty-state/knowledge-iso'
 
 interface CreateKnowledgeEmptyStateProps {
-  /** Opens the create-base modal — the same action the header's primary chip runs. */
-  onCreate: () => void
+  /** Opens the create-base modal, as the header's primary chip does. Omit when creating is not allowed. */
+  onCreate?: () => void
   /** Mirrors the header chip's disabled state: no edit rights on the workspace. */
   createDisabled?: boolean
 }
@@ -18,13 +18,13 @@ export function KnowledgeEmptyState(props: KnowledgeEmptyStateProps) {
   return (
     <EmptyState
       graphic={<KnowledgeIsoMark />}
-      title={content?.title ?? 'Knowledge bases'}
+      title={content?.title ?? 'No knowledge bases yet'}
       description={
         content?.description ?? 'Upload documents to give your agents a memory they can search.'
       }
       action={
         <>
-          {'onCreate' in props ? (
+          {'onCreate' in props && props.onCreate && (
             <Chip
               variant='primary'
               onClick={props.onCreate}
@@ -33,10 +33,8 @@ export function KnowledgeEmptyState(props: KnowledgeEmptyStateProps) {
             >
               New base
             </Chip>
-          ) : (
-            content?.action
           )}
-          {/* <EmptyStateDocsLink href={KNOWLEDGE_DOCS_URL} /> */}
+          {content?.action}
         </>
       }
     />

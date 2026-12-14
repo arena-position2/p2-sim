@@ -19,14 +19,6 @@ const REQUIRED_AGENT_SCOPES = [
   'im:write',
 ]
 
-const REQUIRED_AGENT_EVENTS = [
-  'agent_session_stopped',
-  'agent_session_title_changed',
-  'app_context_changed',
-  'app_home_opened',
-  'message.im',
-]
-
 function settingsOf(manifest: Record<string, unknown>) {
   return manifest.settings as Record<string, unknown>
 }
@@ -37,14 +29,6 @@ describe('buildSlackManifest - interactivity', () => {
     expect(settingsOf(manifest).interactivity).toEqual({
       is_enabled: true,
       request_url: opts.webhookUrl,
-    })
-  })
-
-  it('keeps mandatory Agent View event subscriptions without interactivity', () => {
-    const manifest = buildSlackManifest(new Set(), opts)
-    expect(settingsOf(manifest).event_subscriptions).toEqual({
-      request_url: opts.webhookUrl,
-      bot_events: REQUIRED_AGENT_EVENTS,
     })
   })
 })

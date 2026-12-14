@@ -21,8 +21,6 @@ import {
   type OrganizationRoster,
   type RemovalImpactCredential,
   type RosterMember,
-  type RosterPendingInvitation,
-  type RosterWorkspaceAccess,
   removeOrganizationMemberContract,
   transferOwnershipContract,
   updateOrganizationContract,
@@ -53,7 +51,7 @@ export const ORGANIZATION_MY_MEMBER_CREDITS_STALE_TIME = 30 * 1000
  * refetch — a cached list may omit credentials added moments ago, and the
  * dialog holds its confirm on `isFetching` until fresh data lands.
  */
-export const ORGANIZATION_REMOVAL_IMPACT_STALE_TIME = 0
+const ORGANIZATION_REMOVAL_IMPACT_STALE_TIME = 0
 
 export { organizationKeys }
 export type { CreatorOrganization }
@@ -91,7 +89,7 @@ export function useOrganizationSummary(
   })
 }
 
-export type { OrganizationRoster, RosterMember, RosterPendingInvitation, RosterWorkspaceAccess }
+export type { OrganizationRoster, RosterMember }
 
 async function fetchOrganizationRoster(
   orgId: string,

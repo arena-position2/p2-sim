@@ -301,6 +301,11 @@ export interface UsageEntry {
   rawCost?: number
   /** Customer-facing amount after multiplier. When set, should mirror `cost` for legacy readers. */
   billableCost?: number
+  /**
+   * Covered by the payer's plan: recorded in its own category at cost 0, which no total counts.
+   * Only such an entry, or an unbilled one, is kept at cost 0.
+   */
+  includedInPlan?: boolean
   eventKey?: string
   sourceReference?: string
   metadata?: UsageLogMetadata
@@ -657,10 +662,15 @@ export async function getBillingPeriodUsageCostByUser(
  * Used by the cycle-close sweep, whose window is normally exactly one period
  * (`from` = the closed period's start, `to` = its end == the current period's
  * start); a wider window absorbs multi-period catch-up after missed sweeps.
+ *
+ * With `byStampedStart`, rows match on `billing_period_start` in `[from, to)`
+ * whatever their stamped end: a period cut short (a sponsorship continuing on
+ * paid at its end date) holds rows stamped with the longer period it was
+ * expected to run, which end after `to`.
  */
 export async function getStampedPeriodRangeUsageCostByUser(
   billingEntity: BillingEntity,
-  range: { from: Date; to: Date },
+  range: { from: Date; to: Date; byStampedStart?: boolean },
   source?: UsageLogSource | UsageLogSource[],
   executor: DbClient = db
 ): Promise<Map<string, number>> {
@@ -669,7 +679,9 @@ export async function getStampedPeriodRangeUsageCostByUser(
     eq(usageLog.billingEntityId, billingEntity.id),
     eq(usageLog.billable, true),
     gte(usageLog.billingPeriodStart, range.from),
-    lte(usageLog.billingPeriodEnd, range.to),
+    range.byStampedStart
+      ? lt(usageLog.billingPeriodStart, range.to)
+      : lte(usageLog.billingPeriodEnd, range.to),
   ]
   if (source) {
     conditions.push(
@@ -728,7 +740,11 @@ export async function recordUsage(params: RecordUsageParams): Promise<void> {
     workspaceId,
     workflowId,
     executionId,
-  })
+  }).filter((entry) =>
+    isUnbilledUsageCategory(entry.category) || entry.includedInPlan
+      ? entry.cost === 0
+      : entry.cost > 0
+  )
 
   if (scaledEntries.length === 0) {
     return
@@ -1102,6 +1118,18 @@ export class CumulativeUsagePeriodClosedError extends Error {
 }
 
 /**
+ * A cumulative charge that would roll its request into one billing period more than
+ * {@link MAX_CUMULATIVE_PERIOD_ROWS} allows. No retry can record it, so the callback is refused
+ * for reconciliation rather than retried.
+ */
+export class CumulativeUsagePeriodLimitError extends Error {
+  constructor(readonly eventKey: string) {
+    super(`Cumulative usage event "${eventKey}" spans too many billing periods`)
+    this.name = 'CumulativeUsagePeriodLimitError'
+  }
+}
+
+/**
  * Another attempt of the same request holds its ledger lock, so this one cannot know whether that
  * attempt's charge will land. Waiting would only hold a connection for an answer the caller gets by
  * retrying later: the monotonic top-up applies whichever cumulative arrives once.
@@ -1395,7 +1423,7 @@ export async function recordCumulativeUsage(
           ? { start: currentPeriod.start, end: currentPeriod.end }
           : null
       if (rolledPeriod && latest && chain.length >= MAX_CUMULATIVE_PERIOD_ROWS) {
-        throw new Error(`Cumulative usage event "${eventKey}" spans too many billing periods`)
+        throw new CumulativeUsagePeriodLimitError(eventKey)
       }
       // A marker at or past the target period's end means that period is already settled — a
       // terminal settlement marks it whatever the subscription's bounds — so nothing would

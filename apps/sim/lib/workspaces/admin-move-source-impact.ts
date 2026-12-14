@@ -75,6 +75,7 @@ const ENTERPRISE_GATED_SECTION_LABELS: Record<OrganizationSettingsSection, strin
   'data-retention': 'data retention policies',
   'data-drains': 'data drains',
   whitelabeling: 'whitelabel branding',
+  meetings: null,
 }
 
 /**
@@ -671,7 +672,7 @@ export function countRetentionRulesForWorkspace(
 }
 
 /** Removes every entry naming `workspaceId`, or `null` when nothing changed. */
-export function stripRetentionRulesForWorkspace(
+function stripRetentionRulesForWorkspace(
   settings: DataRetentionSettings | null | undefined,
   workspaceId: string
 ): DataRetentionSettings | null {

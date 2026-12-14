@@ -40,7 +40,6 @@ import {
   useUpdateNodeInternals,
 } from '@xyflow/react'
 import { isEqual } from 'es-toolkit'
-import { usePostHog } from 'posthog-js/react'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { getBaseUrl } from '@/lib/core/utils/urls'
@@ -132,6 +131,7 @@ import { useSkills } from '@/hooks/queries/skills'
 import { useTablesList } from '@/hooks/queries/tables'
 import { useUnipileAccountDisplayName } from '@/hooks/queries/unipile-accounts'
 import { useWorkflowMap } from '@/hooks/queries/workflows'
+import { usePostHog } from '@/hooks/use-posthog'
 import { useReactiveConditions } from '@/hooks/use-reactive-conditions'
 import { useSelectorDisplayName } from '@/hooks/use-selector-display-name'
 import { getModelSunsetStatus } from '@/providers/models'
@@ -773,7 +773,7 @@ export const WorkflowBlock = memo(function WorkflowBlock({
     isDisabled: isWebhookDisabled,
     webhookId,
     reactivateWebhook,
-  } = useWebhookInfo(id, currentWorkflowId)
+  } = useWebhookInfo(id, currentWorkflowId, workspaceId)
 
   const { scheduleInfo, isLoading: isLoadingScheduleInfo } = useScheduleInfo(
     currentWorkflowId,
@@ -1401,11 +1401,9 @@ export const WorkflowBlock = memo(function WorkflowBlock({
       isWebhookConfigured={isWebhookConfigured}
       isWebhookDisabled={isWebhookDisabled}
       webhookId={webhookId}
-      onReactivateWebhook={() => {
-        if (webhookId) {
-          reactivateWebhook(webhookId)
-        }
-      }}
+      onReactivateWebhook={
+        webhookId && reactivateWebhook ? () => void reactivateWebhook(webhookId) : undefined
+      }
       onSelect={handleClick}
       contentRef={contentRef}
       actionBar={

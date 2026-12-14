@@ -141,12 +141,6 @@ export interface EditWorkflowOperation {
   params?: Record<string, any>
 }
 
-export interface EditWorkflowParams {
-  operations: EditWorkflowOperation[]
-  workflowId: string
-  currentUserWorkflow?: string
-}
-
 export interface EdgeHandleValidationResult {
   valid: boolean
   error?: string
@@ -201,4 +195,10 @@ export interface OperationContext {
     blockId: string
     connections: Record<string, any>
   }>
+}
+
+export interface EditWorkflowParams {
+  operations: EditWorkflowOperation[]
+  workflowId: string
+  currentUserWorkflow?: string
 }

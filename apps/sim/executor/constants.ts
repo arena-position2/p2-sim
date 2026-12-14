@@ -5,13 +5,12 @@ import {
 import { getMaxExecutionTimeout } from '@/lib/core/execution-limits'
 import type { LoopType, ParallelType } from '@/lib/workflows/types'
 import { isCustomBlockType } from '@/blocks/custom/build-config'
-import { DEFAULT_BLOCK_MODEL } from '@/providers/default-model'
 
 /**
  * Runtime-injected keys for trigger blocks that should be hidden from logs/display.
  * These are added during execution but aren't part of the block's static output schema.
  */
-export const TRIGGER_INTERNAL_KEYS = ['webhook', 'workflowId'] as const
+const TRIGGER_INTERNAL_KEYS = ['webhook', 'workflowId'] as const
 export type TriggerInternalKey = (typeof TRIGGER_INTERNAL_KEYS)[number]
 
 export function isTriggerInternalKey(key: string): key is TriggerInternalKey {
@@ -76,17 +75,9 @@ export function isHumanInTheLoopBlock(blockType: string | undefined | null): boo
   return typeof blockType === 'string' && HUMAN_IN_THE_LOOP_BLOCK_TYPES.includes(blockType)
 }
 
-export const TRIGGER_BLOCK_TYPES = [
-  BlockType.START_TRIGGER,
-  BlockType.STARTER,
-  BlockType.TRIGGER,
-] as const
+const TRIGGER_BLOCK_TYPES = [BlockType.START_TRIGGER, BlockType.STARTER, BlockType.TRIGGER] as const
 
-export const METADATA_ONLY_BLOCK_TYPES = [
-  BlockType.LOOP,
-  BlockType.PARALLEL,
-  BlockType.NOTE,
-] as const
+const METADATA_ONLY_BLOCK_TYPES = [BlockType.LOOP, BlockType.PARALLEL, BlockType.NOTE] as const
 
 export type SentinelType = 'start' | 'end'
 
@@ -234,7 +225,6 @@ export const HTTP = {
 } as const
 
 export const AGENT = {
-  DEFAULT_MODEL: DEFAULT_BLOCK_MODEL,
   get DEFAULT_FUNCTION_TIMEOUT() {
     return getMaxExecutionTimeout()
   },
@@ -249,13 +239,11 @@ export const MCP = {
 } as const
 
 export const ROUTER = {
-  DEFAULT_MODEL: DEFAULT_BLOCK_MODEL,
   DEFAULT_TEMPERATURE: 0,
   INFERENCE_TEMPERATURE: 0.1,
 } as const
 
 export const EVALUATOR = {
-  DEFAULT_MODEL: DEFAULT_BLOCK_MODEL,
   DEFAULT_TEMPERATURE: 0.1,
   RESPONSE_SCHEMA_NAME: 'evaluation_response',
   JSON_INDENT: 2,
@@ -404,7 +392,7 @@ export function extractEnvVarName(reference: string): string {
   )
 }
 
-export function extractReferenceContent(reference: string): string {
+function extractReferenceContent(reference: string): string {
   return reference.substring(REFERENCE.START.length, reference.length - REFERENCE.END.length)
 }
 

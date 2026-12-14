@@ -32,7 +32,7 @@ export const chatDeploymentPasswordSchema = z
     `Password must be at least ${MIN_CHAT_PASSWORD_CHARS} characters`
   )
 
-export const chatIdParamsSchema = z.object({
+const chatIdParamsSchema = z.object({
   id: z.string().min(1),
 })
 
@@ -40,7 +40,7 @@ export const chatIdentifierParamsSchema = z.object({
   identifier: z.string().min(1),
 })
 
-export const chatOutputConfigSchema = z
+const chatOutputConfigSchema = z
   .object({
     workflowId: z.string().min(1).optional(),
     blockId: z.string().min(1),
@@ -54,7 +54,7 @@ export const chatOutputConfigSchema = z
     }
   })
 
-export const deployedChatOutputConfigSchema = z.object({
+const deployedChatOutputConfigSchema = z.object({
   workflowId: z.string().optional(),
   blockId: z.string(),
   path: z.string().optional(),
@@ -80,7 +80,7 @@ export const chatCustomizationsSchema = z.object({
   goldenQueries: z.array(z.string()).optional(),
 })
 
-export const createChatBodySchema = z.object({
+const createChatBodySchema = z.object({
   workflowId: z.string().min(1, 'Workflow ID is required'),
   identifier: z
     .string()
@@ -109,7 +109,7 @@ export const createChatBodySchema = z.object({
 })
 export type CreateChatBody = z.input<typeof createChatBodySchema>
 
-export const updateChatBodySchema = z.object({
+const updateChatBodySchema = z.object({
   workflowId: z.string().min(1, 'Workflow ID is required').optional(),
   identifier: z
     .string()
@@ -134,7 +134,7 @@ export const updateChatBodySchema = z.object({
 })
 export type UpdateChatBody = z.input<typeof updateChatBodySchema>
 
-export const createChatResponseSchema = z.object({
+const createChatResponseSchema = z.object({
   id: z.string(),
   chatId: z.string(),
   chatUrl: z.string(),
@@ -142,14 +142,14 @@ export const createChatResponseSchema = z.object({
 })
 export type CreateChatResponse = z.output<typeof createChatResponseSchema>
 
-export const updateChatResponseSchema = z.object({
+const updateChatResponseSchema = z.object({
   id: z.string(),
   chatUrl: z.string(),
   message: z.string(),
 })
 export type UpdateChatResponse = z.output<typeof updateChatResponseSchema>
 
-export const deleteChatResponseSchema = z.object({
+const deleteChatResponseSchema = z.object({
   message: z.string(),
 })
 
@@ -168,9 +168,8 @@ const deployedGoldenQuerySchema = z.object({
 export const chatPasswordResponseSchema = z.object({
   password: z.string(),
 })
-export type ChatPasswordResponse = z.output<typeof chatPasswordResponseSchema>
 
-export const deployedChatConfigSchema = z.object({
+const deployedChatConfigSchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.preprocess((value) => value ?? '', z.string()),
@@ -267,26 +266,24 @@ export const deployedChatPostBodySchema = z.object({
     .default([]),
   startBlockInputs: z.record(z.string(), z.unknown()).optional(),
 })
-export type DeployedChatPostBody = z.input<typeof deployedChatPostBodySchema>
 
-export const chatSSOBodySchema = z.object({
+const chatSSOBodySchema = z.object({
   email: z.string().email('Invalid email address'),
 })
 
-export const chatSSOResponseSchema = z.object({
+const chatSSOResponseSchema = z.object({
   eligible: z.boolean(),
 })
-export type ChatSSOResponse = z.output<typeof chatSSOResponseSchema>
 
-export const chatEmailOtpRequestBodySchema = z.object({
+const chatEmailOtpRequestBodySchema = z.object({
   email: z.string().email('Invalid email address'),
 })
 
-export const chatEmailOtpVerifyBodySchema = chatEmailOtpRequestBodySchema.extend({
+const chatEmailOtpVerifyBodySchema = chatEmailOtpRequestBodySchema.extend({
   otp: z.string().length(6, 'OTP must be 6 digits'),
 })
 
-export const chatEmailOtpRequestResponseSchema = z.object({
+const chatEmailOtpRequestResponseSchema = z.object({
   message: z.string(),
 })
 
@@ -298,7 +295,7 @@ export const identifierValidationQuerySchema = z.object({
     .max(100, 'Identifier must be 100 characters or less'),
 })
 
-export const identifierValidationResponseSchema = z.object({
+const identifierValidationResponseSchema = z.object({
   available: z.boolean(),
   error: z.string().nullable().optional(),
 })

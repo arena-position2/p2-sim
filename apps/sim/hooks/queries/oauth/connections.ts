@@ -2,7 +2,6 @@ import { createLogger } from '@sim/logger'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requestJson } from '@/lib/api/client/request'
 import {
-  type ConnectedAccount,
   disconnectOAuthContract,
   listOAuthConnectionsContract,
   type OAuthAccountSummary,
@@ -11,6 +10,7 @@ import {
 import { client } from '@/lib/auth/client'
 import { readOAuthReturnContext } from '@/lib/credentials/client-state'
 import { OAUTH_CREDENTIAL_DRAFT_CALLBACK_PARAM } from '@/lib/credentials/draft-constants'
+import { getDesktopBridge } from '@/lib/desktop'
 import { OAUTH_PROVIDERS, type OAuthServiceConfig } from '@/lib/oauth'
 import { requiresCustomOAuthApp } from '@/lib/oauth/custom-app-config'
 import { getPerRequestOAuthLinkScopes } from '@/lib/oauth/utils'
@@ -21,7 +21,7 @@ const OAUTH_CREDENTIALS_KEY = ['oauthCredentials'] as const
 
 const logger = createLogger('OAuthConnectionsQuery')
 
-export const OAUTH_CONNECTIONS_STALE_TIME = 30 * 1000
+const OAUTH_CONNECTIONS_STALE_TIME = 30 * 1000
 
 /**
  * `postMessage` `data.type` when Sim is embedded in Arena (`?from=arena_v3`) and the user starts OAuth.
@@ -255,6 +255,17 @@ export function useConnectOAuthService() {
       const callbackURL = resolveOAuthCallbackURLForArenaV3Embed(callerCallbackURL)
       const delegateToParent = isArenaV3OAuthParentDelegation()
       const origin = typeof window !== 'undefined' ? window.location.origin : ''
+      const desktopBridge = getDesktopBridge()
+      if (desktopBridge?.beginOAuthConnect) {
+        const opened = await desktopBridge.beginOAuthConnect(
+          providerId,
+          draftId ? { draftId } : undefined
+        )
+        if (!opened) {
+          throw new Error('Failed to open your browser. Try again.')
+        }
+        return { success: true }
+      }
 
       if (providerId === 'trello') {
         const returnUrl = encodeURIComponent(callbackURL)
@@ -442,4 +453,3 @@ export function useDisconnectOAuthService() {
 }
 
 /** Connected OAuth account for a specific provider. */
-export type { ConnectedAccount }

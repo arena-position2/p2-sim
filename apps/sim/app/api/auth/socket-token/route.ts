@@ -50,7 +50,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   if (ipLimited) return ipLimited
 
   try {
-    // A cookie-cached read, used only to key the bucket; the mint re-reads the database.
+    // Read only to key the bucket; the mint reads the session again itself.
     const session = await getSession()
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 })

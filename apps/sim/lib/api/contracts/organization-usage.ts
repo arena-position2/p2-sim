@@ -300,7 +300,7 @@ export const USAGE_WINDOW_PRESETS = [
   '30d',
   'custom',
 ] as const
-export const usageWindowPresetSchema = z.enum(USAGE_WINDOW_PRESETS).default('current-period')
+const usageWindowPresetSchema = z.enum(USAGE_WINDOW_PRESETS).default('current-period')
 export type UsageWindowPreset = z.output<typeof usageWindowPresetSchema>
 
 export const USAGE_BREAKDOWN_DIMENSIONS = [
@@ -311,7 +311,7 @@ export const USAGE_BREAKDOWN_DIMENSIONS = [
   'byok',
   'source',
 ] as const
-export const usageBreakdownDimensionSchema = z
+const usageBreakdownDimensionSchema = z
   .enum(USAGE_BREAKDOWN_DIMENSIONS)
   .describe('Usage grouping dimension.')
 export type UsageBreakdownDimension = z.output<typeof usageBreakdownDimensionSchema>
@@ -406,7 +406,6 @@ const usageWorkspaceScopeShape = {
 
 export const organizationUsageSummaryQuerySchema =
   organizationUsageWindowQuerySchema.extend(usageWorkspaceScopeShape)
-export type OrganizationUsageSummaryQuery = z.input<typeof organizationUsageSummaryQuerySchema>
 
 export const organizationUsageBreakdownQuerySchema = organizationUsageWindowQuerySchema.extend({
   ...usageWorkspaceScopeShape,
@@ -416,7 +415,6 @@ export const organizationUsageBreakdownQuerySchema = organizationUsageWindowQuer
     ORGANIZATION_USAGE_BREAKDOWN_DEFAULT_LIMIT
   ),
 })
-export type OrganizationUsageBreakdownQuery = z.input<typeof organizationUsageBreakdownQuerySchema>
 
 /**
  * Ledger sources, as an enum rather than free strings.
@@ -438,13 +436,11 @@ export const organizationUsageEventsQuerySchema = organizationUsageWindowQuerySc
   limit: usageLimitSchema(100, 50),
   cursor: z.string().min(1).optional(),
 })
-export type OrganizationUsageEventsQuery = z.input<typeof organizationUsageEventsQuerySchema>
 
-export const organizationUsageExportQuerySchema = organizationUsageEventsQuerySchema.omit({
+const organizationUsageExportQuerySchema = organizationUsageEventsQuerySchema.omit({
   limit: true,
   cursor: true,
 })
-export type OrganizationUsageExportQuery = z.input<typeof organizationUsageExportQuerySchema>
 
 /** Only the headline figure — see `readUsageTotals` for why nothing else lives here. */
 const usageTotalsSchema = z.object({
@@ -482,7 +478,7 @@ export const organizationUsageSummaryResponseSchema = z.object({
     .describe('Chronological usage buckets, including buckets with no usage.'),
 })
 
-export const organizationUsageBreakdownRowSchema = z.object({
+const organizationUsageBreakdownRowSchema = z.object({
   id: z.string().describe('Group identifier; an empty ID represents unattributed usage.'),
   label: z.string().describe('Display label for the usage group.'),
   credits: z.number().describe('Whole credits attributed to this total or group.'),
@@ -544,7 +540,7 @@ export const ORGANIZATION_USAGE_OVERVIEW_ROW_LIMIT = 5
 const billingUsageLogSourceSchema = z.enum(BILLING_USAGE_LOG_SOURCES)
 export type OrganizationUsageSource = z.output<typeof billingUsageLogSourceSchema>
 
-export const organizationUsageOverviewResponseSchema = organizationUsageSummaryResponseSchema
+const organizationUsageOverviewResponseSchema = organizationUsageSummaryResponseSchema
   .omit({ series: true })
   .extend({
     /**
@@ -571,7 +567,7 @@ export const organizationUsageOverviewResponseSchema = organizationUsageSummaryR
   })
 export type OrganizationUsageOverview = z.output<typeof organizationUsageOverviewResponseSchema>
 
-export const organizationUsageEventSchema = z.object({
+const organizationUsageEventSchema = z.object({
   id: z.string().describe('Unique usage-ledger event identifier.'),
   createdAt: z.string(),
   source: z.string(),
@@ -582,7 +578,7 @@ export const organizationUsageEventSchema = z.object({
 })
 export type OrganizationUsageEvent = z.output<typeof organizationUsageEventSchema>
 
-export const organizationUsageEventsResponseSchema = z.object({
+const organizationUsageEventsResponseSchema = z.object({
   events: z.array(organizationUsageEventSchema),
   nextCursor: z.string().optional(),
   hasMore: z.boolean(),

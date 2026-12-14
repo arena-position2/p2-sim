@@ -113,7 +113,6 @@ function createMockEdgeManager(
     processOutgoingEdges: mockFn,
     isNodeReady: vi.fn().mockReturnValue(true),
     deactivateEdgeAndDescendants: vi.fn(),
-    restoreIncomingEdge: vi.fn(),
     clearDeactivatedEdges: vi.fn(),
     clearDeactivatedEdgesForNodes: vi.fn(),
     getDeactivatedEdges: vi.fn(() => []),

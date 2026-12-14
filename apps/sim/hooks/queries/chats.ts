@@ -31,7 +31,7 @@ const logger = createLogger('ChatMutations')
 /**
  * Query keys for chat-related queries
  */
-export const chatKeys = {
+const chatKeys = {
   all: ['chats'] as const,
   configs: () => [...chatKeys.all, 'config'] as const,
   config: (identifier?: string) => [...chatKeys.configs(), identifier ?? ''] as const,

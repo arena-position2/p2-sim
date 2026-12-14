@@ -14,6 +14,8 @@ export const selectorContextKeys = [
   'projectId',
   'knowledgeBaseId',
   'planId',
+  'notebookId',
+  'sectionId',
   'mimeType',
   'fileId',
   'siteId',
@@ -41,6 +43,7 @@ export const selectorContextKeys = [
   'schema',
   'orgId',
   'workspaceSlug',
+  'ontology',
   'objectType',
   'customObjectTypeId',
   'pipelineId',
@@ -56,9 +59,9 @@ export const selectorContextKeys = [
 export type SelectorContextKey = (typeof selectorContextKeys)[number]
 export type SelectorContext = Partial<Record<SelectorContextKey, string>>
 
-export type SelectorClassification = 'local' | 'internal-server' | 'provider-server'
-export type SelectorScopeKind = 'workflow' | 'workspace' | 'organization'
-export type SelectorListMode = 'flat' | 'paginated'
+type SelectorClassification = 'local' | 'internal-server' | 'provider-server'
+type SelectorScopeKind = 'workflow' | 'workspace' | 'organization'
+type SelectorListMode = 'flat' | 'paginated'
 
 export interface SelectorReadiness {
   all?: readonly SelectorContextKey[]

@@ -19,7 +19,7 @@ const CELL_ICONS = { slack: SlackIcon } as const
  * Resolved CTA for a plan column, mirroring the upgrade-page plan cards so the
  * table and cards stay in lockstep (same label, variant, and disabled state).
  */
-export interface ComparisonPlanCta {
+interface ComparisonPlanCta {
   label: string
   variant: 'primary' | 'border-shadow'
   onClick: () => void
@@ -139,7 +139,7 @@ export function ComparisonTable({
         style={{ gridTemplateColumns: `1fr repeat(${planColCount}, minmax(0, 1fr))` }}
       >
         {/* ── Column headers ── */}
-        {/* Top-left cell: title, subtitle, and billing toggle */}
+        {/* Top-left cell: title and billing toggle */}
         <div className='flex h-full flex-col justify-between gap-3 border-[var(--border)] border-r bg-[var(--surface-1)] px-4 py-4'>
           <div className='flex flex-col gap-0.5'>
             <span className='text-[var(--text-primary)] text-base'>Compare plans</span>
@@ -168,7 +168,7 @@ export function ComparisonTable({
                   type='button'
                   onClick={cta.onClick}
                   disabled={cta.disabled}
-                  aria-label={`${cta.label} — ${col.name}`}
+                  aria-label={`${cta.label}, ${col.name}`}
                   className={cn(
                     chipVariants({ variant: cta.variant, fullWidth: true }),
                     'mt-2 w-full justify-center'

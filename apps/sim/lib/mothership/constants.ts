@@ -1,9 +1,12 @@
 import { resolveSimAgentApiUrl } from '@/local-copilot/lib/sim-agent-url'
 
-export const SIM_AGENT_API_URL_DEFAULT = 'https://www.copilot.sim.ai'
+const SIM_AGENT_API_URL_DEFAULT = 'https://www.copilot.sim.ai'
 export const SIM_AGENT_VERSION = '3.0.0'
 
-/** Resolved copilot backend URL — Arena Copilot uses the app origin; otherwise env/default. */
+/**
+ * Resolved copilot backend URL. A non-http value falls back to the default so Arena Copilot
+ * does not send a malformed URL at the hosted service. A valid http(s) value is used as written.
+ */
 export const SIM_AGENT_API_URL = resolveSimAgentApiUrl(SIM_AGENT_API_URL_DEFAULT)
 
 /**
@@ -109,18 +112,6 @@ export const COPILOT_CONFIRM_API_PATH = '/api/copilot/confirm'
 export const COPILOT_WORKFLOW_EXECUTION_CONFLICT_CODE =
   'COPILOT_WORKFLOW_EXECUTION_CONFLICT' as const
 
-/** Approximate max inline tool-result budget before artifact/error handling takes over. */
-export const TOOL_RESULT_MAX_INLINE_TOKENS = 50_000
-
-/** Rough chars-per-token estimate used when only serialized text length is available. */
-export const TOOL_RESULT_ESTIMATED_CHARS_PER_TOKEN = 4
-
-/** Approximate max inline tool-result size in characters. */
-export const TOOL_RESULT_MAX_INLINE_CHARS =
-  TOOL_RESULT_MAX_INLINE_TOKENS * TOOL_RESULT_ESTIMATED_CHARS_PER_TOKEN
-
-export const COPILOT_MODES = ['assistant', 'build', 'plan'] as const
-
 export const COPILOT_REQUEST_MODES = ['assistant', 'build', 'plan', 'agent'] as const
 
 /**
@@ -135,3 +126,16 @@ export const COPILOT_REQUEST_MODES = ['assistant', 'build', 'plan', 'agent'] as 
  * generates the title with, which that module owns separately.
  */
 export const MOTHERSHIP_CHAT_DEFAULT_MODEL = 'claude-opus-4-6'
+
+export const TOOL_RESULT_MAX_INLINE_TOKENS = 50_000
+
+/** Rough chars-per-token estimate used when only serialized text length is available. */
+
+export const TOOL_RESULT_ESTIMATED_CHARS_PER_TOKEN = 4
+
+/** Approximate max inline tool-result size in characters. */
+
+export const TOOL_RESULT_MAX_INLINE_CHARS =
+  TOOL_RESULT_MAX_INLINE_TOKENS * TOOL_RESULT_ESTIMATED_CHARS_PER_TOKEN
+
+export const COPILOT_MODES = ['assistant', 'build', 'plan'] as const

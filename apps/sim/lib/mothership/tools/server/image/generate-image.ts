@@ -2,6 +2,7 @@ import { GoogleGenAI, type Part } from '@google/genai'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage, toError } from '@sim/utils/errors'
 import { getRotatingApiKey } from '@/lib/core/config/api-keys'
+import { isModelProviderAllowlisted } from '@/lib/core/config/model-providers'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import {
   secureFetchWithPinnedIP,
@@ -200,6 +201,12 @@ export const generateImageServerTool: BaseServerTool<GenerateImageArgs, Generate
     const prompt = params.prompt
     if (!prompt) {
       return { success: false, message: 'prompt is required' }
+    }
+    if (!isModelProviderAllowlisted('google')) {
+      return {
+        success: false,
+        message: `Image generation is unavailable because this deployment's ALLOWED_MODEL_PROVIDERS does not include google.`,
+      }
     }
 
     if (typeof params.maxImages === 'number' && params.maxImages <= 0) {

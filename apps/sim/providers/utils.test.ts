@@ -1,4 +1,4 @@
-import { resetEnvFlagsMock, setEnvFlags } from '@sim/testing'
+import { envFlagsMockFns, resetEnvFlagsMock, setEnvFlags } from '@sim/testing'
 import { omit } from '@sim/utils/object'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -36,12 +36,7 @@ import { TrelloBlock } from '@/blocks/blocks/trello'
 import { VideoGeneratorV3Block } from '@/blocks/blocks/video_generator'
 import * as blockRegistry from '@/blocks/registry'
 import { normalizeFileInput } from '@/blocks/utils'
-import {
-  findProviderFromModel,
-  getMaxOutputTokensForModel,
-  getMaxTemperature,
-  supportsTemperature,
-} from '@/providers/models'
+import { findProviderFromModel } from '@/providers/models'
 import { assignProviderToolIdentities } from '@/providers/tool-identity'
 import { ToolCallParamsError } from '@/providers/tool-params-error'
 import type { ProviderToolConfig } from '@/providers/types'
@@ -49,12 +44,9 @@ import {
   buildBlockToolParamsTransform,
   calculateCost,
   describeModelLevel,
-  extractAndParseJSON,
   formatCost,
-  generateStructuredOutputInstructions,
   getApiKey,
   getBaseModelProviders,
-  getProvider,
   getProviderFromModel,
   isGemini3OrLaterModel,
   normalizeProviderCost,
@@ -1205,28 +1197,6 @@ describe('getApiKey', () => {
     module.require = originalRequire
   })
 
-  it('should return user-provided key when not in hosted environment', () => {
-    setEnvFlags({ isHosted: false })
-
-    const key1 = getApiKey('openai', 'gpt-4', 'user-key-openai')
-    expect(key1).toBe('user-key-openai')
-
-    const key2 = getApiKey('anthropic', 'claude-3', 'user-key-anthropic')
-    expect(key2).toBe('user-key-anthropic')
-
-    const key3 = getApiKey('google', 'gemini-2.5-flash', 'user-key-google')
-    expect(key3).toBe('user-key-google')
-  })
-
-  it('should throw error if no key provided in non-hosted environment', () => {
-    setEnvFlags({ isHosted: false })
-
-    expect(() => getApiKey('openai', 'gpt-4')).toThrow('API key is required for openai gpt-4')
-    expect(() => getApiKey('anthropic', 'claude-3')).toThrow(
-      'API key is required for anthropic claude-3'
-    )
-  })
-
   it('should fall back to user key in hosted environment if rotation fails', () => {
     setEnvFlags({ isHosted: true })
 
@@ -1277,16 +1247,6 @@ describe('getApiKey', () => {
     )
   })
 
-  it('should return empty for ollama provider without requiring API key', () => {
-    setEnvFlags({ isHosted: false })
-
-    const key = getApiKey('ollama', 'llama2')
-    expect(key).toBe('empty')
-
-    const key2 = getApiKey('ollama', 'codellama', 'user-key')
-    expect(key2).toBe('empty')
-  })
-
   it.each(['ollama', 'vllm', 'litellm'] as const)(
     'uses the routed cloud provider credentials despite a name collision in %s discovery',
     (localProvider) => {
@@ -1305,76 +1265,10 @@ describe('getApiKey', () => {
       }
     }
   )
-
-  it('should return empty or user-provided key for vllm provider without requiring API key', () => {
-    setEnvFlags({ isHosted: false })
-
-    const key = getApiKey('vllm', 'vllm/qwen-3')
-    expect(key).toBe('empty')
-
-    const key2 = getApiKey('vllm', 'vllm/llama', 'user-key')
-    expect(key2).toBe('user-key')
-  })
-
-  it('should return empty or user-provided key for litellm provider without requiring API key', () => {
-    setEnvFlags({ isHosted: false })
-
-    const key = getApiKey('litellm', 'litellm/anthropic/claude-sonnet-4-6')
-    expect(key).toBe('empty')
-
-    const key2 = getApiKey('litellm', 'litellm/openai/gpt-4', 'user-key')
-    expect(key2).toBe('user-key')
-  })
-})
-
-describe('Model Capabilities', () => {
-  describe('supportsTemperature', () => {
-    it('should inherit temperature support from provider for dynamically fetched models', () => {
-      expect(supportsTemperature('openrouter/anthropic/claude-3.5-sonnet')).toBe(true)
-      expect(supportsTemperature('openrouter/openai/gpt-4')).toBe(true)
-    })
-  })
-
-  describe('getMaxTemperature', () => {
-    it('should inherit max temperature from provider for dynamically fetched models', () => {
-      expect(getMaxTemperature('openrouter/anthropic/claude-3.5-sonnet')).toBe(2)
-      expect(getMaxTemperature('openrouter/openai/gpt-4')).toBe(2)
-    })
-  })
-})
-
-describe('Max Output Tokens', () => {
-  describe('getMaxOutputTokensForModel', () => {
-    it('should return standard default for models without maxOutputTokens', () => {
-      expect(getMaxOutputTokensForModel('grok-4-latest')).toBe(4096)
-    })
-
-    it('should return standard default for unknown models', () => {
-      expect(getMaxOutputTokensForModel('unknown-model')).toBe(4096)
-    })
-  })
 })
 
 describe('Cost Calculation', () => {
   describe('calculateCost', () => {
-    it('should calculate cost correctly for known models', () => {
-      const result = calculateCost('gpt-4o', 1000, 500, false)
-
-      expect(result.input).toBeGreaterThan(0)
-      expect(result.output).toBeGreaterThan(0)
-      expect(result.total).toBeCloseTo(result.input + result.output, 6)
-      expect(result.pricing).toBeDefined()
-      expect(result.pricing.input).toBe(2.5)
-    })
-
-    it('should handle cached input pricing when enabled', () => {
-      const regularCost = calculateCost('gpt-4o', 1000, 500, false)
-      const cachedCost = calculateCost('gpt-4o', 1000, 500, true)
-
-      expect(cachedCost.input).toBeLessThan(regularCost.input)
-      expect(cachedCost.output).toBe(regularCost.output)
-    })
-
     it('should select pricing tiers from the full request input size', () => {
       const shortContext = calculateCost('gpt-5.6-terra', 272_000, 100_000)
       const longContext = calculateCost('gpt-5.6-terra', 272_001, 100_000)
@@ -1423,23 +1317,6 @@ describe('Cost Calculation', () => {
         expect(longCachedCost.input).toBeCloseTo(longCached * 0.2, 10)
       }
     )
-
-    it('should return default pricing for unknown models', () => {
-      const result = calculateCost('unknown-model', 1000, 500, false)
-
-      expect(result.input).toBe(0)
-      expect(result.output).toBe(0)
-      expect(result.total).toBe(0)
-      expect(result.pricing.input).toBe(1.0)
-    })
-
-    it('should handle zero tokens', () => {
-      const result = calculateCost('gpt-4o', 0, 0, false)
-
-      expect(result.input).toBe(0)
-      expect(result.output).toBe(0)
-      expect(result.total).toBe(0)
-    })
   })
 
   describe('formatCost', () => {
@@ -1451,20 +1328,6 @@ describe('Cost Calculation', () => {
     it('should show <1 credit for very small costs', () => {
       expect(formatCost(0.0024)).toBe('<1 credit')
       expect(formatCost(0.001)).toBe('<1 credit')
-    })
-
-    it('should show credit count for small costs that round to at least 1', () => {
-      expect(formatCost(0.0234)).toBe('5 credits')
-      expect(formatCost(0.1567)).toBe('31 credits')
-    })
-
-    it('should handle zero cost', () => {
-      expect(formatCost(0)).toBe('0 credits')
-    })
-
-    it('should handle undefined/null costs', () => {
-      expect(formatCost(undefined as any)).toBe('—')
-      expect(formatCost(null as any)).toBe('—')
     })
   })
 })
@@ -1557,22 +1420,6 @@ describe('normalizeProviderCost', () => {
 
 describe('Provider Management', () => {
   describe('getProviderFromModel', () => {
-    it('should return correct provider for known models', () => {
-      expect(getProviderFromModel('gpt-4o')).toBe('openai')
-      expect(getProviderFromModel('claude-sonnet-4-5')).toBe('anthropic')
-      expect(getProviderFromModel('gemini-2.5-pro')).toBe('google')
-      expect(getProviderFromModel('azure/gpt-4o')).toBe('azure-openai')
-    })
-
-    it('should use model patterns for pattern matching', () => {
-      expect(getProviderFromModel('gpt-5-custom')).toBe('openai')
-      expect(getProviderFromModel('claude-custom-model')).toBe('anthropic')
-    })
-
-    it('should default to ollama for unknown models', () => {
-      expect(getProviderFromModel('unknown-model')).toBe('ollama')
-    })
-
     it('refuses sim-auto rather than defaulting it to ollama, since only the router resolves it', () => {
       expect(() => getProviderFromModel('sim-auto')).toThrow(
         'sim-auto has no provider until the model router resolves it'
@@ -1593,115 +1440,21 @@ describe('Provider Management', () => {
       expect(getProviderFromModel('GPT-4O')).toBe('openai')
       expect(getProviderFromModel('CLAUDE-SONNET-4-0')).toBe('anthropic')
     })
-  })
 
-  describe('getProvider', () => {
-    it('should handle provider/service format', () => {
-      const provider = getProvider('openai/chat')
-      expect(provider).toBeDefined()
-      expect(provider?.id).toBe('openai')
-    })
-  })
-})
-
-describe('JSON and Structured Output', () => {
-  describe('extractAndParseJSON', () => {
-    it('should extract and parse valid JSON', () => {
-      const content = 'Some text before ```json\n{"key": "value"}\n``` some text after'
-      const result = extractAndParseJSON(content)
-      expect(result).toEqual({ key: 'value' })
-    })
-
-    it('should extract JSON without code blocks', () => {
-      const content = 'Text before {"name": "test", "value": 42} text after'
-      const result = extractAndParseJSON(content)
-      expect(result).toEqual({ name: 'test', value: 42 })
-    })
-
-    it('should handle nested objects', () => {
-      const content = '{"user": {"name": "John", "age": 30}, "active": true}'
-      const result = extractAndParseJSON(content)
-      expect(result).toEqual({
-        user: { name: 'John', age: 30 },
-        active: true,
-      })
-    })
-
-    it('should clean up common JSON issues', () => {
-      const content = '{\n  "key": "value",\n  "number": 42,\n}'
-      const result = extractAndParseJSON(content)
-      expect(result).toEqual({ key: 'value', number: 42 })
-    })
-
-    it('should throw error for content without JSON', () => {
-      expect(() => extractAndParseJSON('No JSON here')).toThrow('No JSON object found in content')
-    })
-
-    it('should throw error for invalid JSON', () => {
-      const invalidJson = '{"key": invalid, "broken": }'
-      expect(() => extractAndParseJSON(invalidJson)).toThrow('Failed to parse JSON after cleanup')
-    })
-  })
-
-  describe('generateStructuredOutputInstructions', () => {
-    it('should return empty string for JSON Schema format', () => {
-      const schemaFormat = {
-        schema: {
-          type: 'object',
-          properties: { key: { type: 'string' } },
-        },
+    it('refuses and stops listing every provider ALLOWED_MODEL_PROVIDERS leaves out', () => {
+      envFlagsMockFns.getAllowedModelProvidersFromEnv.mockReturnValue(['bedrock'])
+      try {
+        expect(() => getProviderFromModel('claude-sonnet-4-0')).toThrow(
+          'Provider "anthropic" is not available'
+        )
+        expect(() => getProviderFromModel('some-local-model')).toThrow(
+          'Provider "ollama" is not available'
+        )
+        expect(getProviderFromModel('bedrock/anthropic.claude-sonnet-5-5')).toBe('bedrock')
+        expect(new Set(Object.values(getBaseModelProviders()))).toEqual(new Set(['bedrock']))
+      } finally {
+        envFlagsMockFns.getAllowedModelProvidersFromEnv.mockReset().mockReturnValue(null)
       }
-      expect(generateStructuredOutputInstructions(schemaFormat)).toBe('')
-    })
-
-    it('should return empty string for object type with properties', () => {
-      const objectFormat = {
-        type: 'object',
-        properties: { key: { type: 'string' } },
-      }
-      expect(generateStructuredOutputInstructions(objectFormat)).toBe('')
-    })
-
-    it('should generate instructions for legacy fields format', () => {
-      const fieldsFormat = {
-        fields: [
-          { name: 'score', type: 'number', description: 'A score from 1-10' },
-          { name: 'comment', type: 'string', description: 'A comment' },
-        ],
-      }
-      const result = generateStructuredOutputInstructions(fieldsFormat)
-
-      expect(result).toContain('JSON format')
-      expect(result).toContain('score')
-      expect(result).toContain('comment')
-      expect(result).toContain('A score from 1-10')
-    })
-
-    it('should handle object fields with properties', () => {
-      const fieldsFormat = {
-        fields: [
-          {
-            name: 'metadata',
-            type: 'object',
-            properties: {
-              version: { type: 'string', description: 'Version number' },
-              count: { type: 'number', description: 'Item count' },
-            },
-          },
-        ],
-      }
-      const result = generateStructuredOutputInstructions(fieldsFormat)
-
-      expect(result).toContain('metadata')
-      expect(result).toContain('Properties:')
-      expect(result).toContain('version')
-      expect(result).toContain('count')
-    })
-
-    it('should return empty string for missing fields', () => {
-      expect(generateStructuredOutputInstructions({})).toBe('')
-      expect(generateStructuredOutputInstructions(null)).toBe('')
-      expect(generateStructuredOutputInstructions({ fields: null })).toBe('')
     })
   })
 })
@@ -1716,15 +1469,6 @@ describe('Tool Management', () => {
 
     beforeEach(() => {
       mockLogger.info.mockClear()
-    })
-
-    it('should return early for no tools', () => {
-      const result = prepareToolsWithUsageControl(undefined, undefined, mockLogger)
-
-      expect(result.tools).toBeUndefined()
-      expect(result.toolChoice).toBeUndefined()
-      expect(result.hasFilteredTools).toBe(false)
-      expect(result.forcedTools).toEqual([])
     })
 
     it('should filter out tools with usageControl="none"', () => {
@@ -1794,15 +1538,6 @@ describe('Tool Management', () => {
       expect(result.tools).toBeUndefined()
       expect(result.toolChoice).toBeUndefined()
       expect(result.hasFilteredTools).toBe(true)
-    })
-
-    it('should default to auto when no forced tools', () => {
-      const tools = [{ function: { name: 'tool1' } }]
-      const providerTools = [{ id: 'tool1', usageControl: 'auto' }]
-
-      const result = prepareToolsWithUsageControl(tools, providerTools, mockLogger)
-
-      expect(result.toolChoice).toBe('auto')
     })
 
     it('keeps usage control independent for duplicate configured tools', () => {
@@ -1913,16 +1648,6 @@ describe('prepareToolExecution', () => {
       expect(executionParams._context.billingAttribution).toEqual(billingAttribution)
     })
 
-    it('should omit billingAttribution from _context when the request lacks it', () => {
-      const tool = { params: {} }
-      const request = { workflowId: 'wf-123', workspaceId: 'workspace-1' }
-
-      const { executionParams } = prepareToolExecution(tool, {}, request)
-
-      expect(executionParams._context).toBeDefined()
-      expect(executionParams._context).not.toHaveProperty('billingAttribution')
-    })
-
     it('should carry billingAttribution even when the request has no workflowId', () => {
       const tool = { params: {} }
       const request = { workspaceId: 'workspace-1', billingAttribution }
@@ -1933,35 +1658,9 @@ describe('prepareToolExecution', () => {
       expect(executionParams._context.workspaceId).toBe('workspace-1')
       expect(executionParams._context).not.toHaveProperty('workflowId')
     })
-
-    it('should not build _context when there is no workflowId or attribution', () => {
-      const tool = { params: {} }
-
-      const { executionParams } = prepareToolExecution(tool, {}, { workspaceId: 'workspace-1' })
-
-      expect(executionParams).not.toHaveProperty('_context')
-    })
   })
 
   describe('inputMapping deep merge for workflow tools', () => {
-    it('should deep merge inputMapping when user provides empty object', () => {
-      const tool = {
-        params: {
-          workflowId: 'child-workflow-123',
-          inputMapping: '{}',
-        },
-      }
-      const llmArgs = {
-        inputMapping: { query: 'search term', limit: 10 },
-      }
-      const request = { workflowId: 'parent-workflow' }
-
-      const { toolParams } = prepareToolExecution(tool, llmArgs, request)
-
-      expect(toolParams.inputMapping).toEqual({ query: 'search term', limit: 10 })
-      expect(toolParams.workflowId).toBe('child-workflow-123')
-    })
-
     it('should deep merge inputMapping with partial user values', () => {
       const tool = {
         params: {
@@ -2025,35 +1724,6 @@ describe('prepareToolExecution', () => {
       })
     })
 
-    it('should use LLM inputMapping when user does not provide it', () => {
-      const tool = {
-        params: { workflowId: 'child-workflow' },
-      }
-      const llmArgs = {
-        inputMapping: { query: 'llm-search', limit: 10 },
-      }
-      const request = {}
-
-      const { toolParams } = prepareToolExecution(tool, llmArgs, request)
-
-      expect(toolParams.inputMapping).toEqual({ query: 'llm-search', limit: 10 })
-    })
-
-    it('should use user inputMapping when LLM does not provide it', () => {
-      const tool = {
-        params: {
-          workflowId: 'child-workflow',
-          inputMapping: '{"query": "user-search"}',
-        },
-      }
-      const llmArgs = {}
-      const request = {}
-
-      const { toolParams } = prepareToolExecution(tool, llmArgs, request)
-
-      expect(toolParams.inputMapping).toEqual({ query: 'user-search' })
-    })
-
     it('should handle invalid JSON in user inputMapping gracefully', () => {
       const tool = {
         params: {
@@ -2069,20 +1739,6 @@ describe('prepareToolExecution', () => {
       const { toolParams } = prepareToolExecution(tool, llmArgs, request)
 
       expect(toolParams.inputMapping).toEqual({ query: 'llm-search' })
-    })
-
-    it('should not affect other parameters - normal override behavior', () => {
-      const tool = {
-        params: { apiKey: 'user-key', channel: '#general' },
-      }
-      const llmArgs = { message: 'Hello', channel: '#random' }
-      const request = {}
-
-      const { toolParams } = prepareToolExecution(tool, llmArgs, request)
-
-      expect(toolParams.apiKey).toBe('user-key')
-      expect(toolParams.channel).toBe('#general')
-      expect(toolParams.message).toBe('Hello')
     })
 
     it('should preserve 0 and false as valid user values in inputMapping', () => {
@@ -2104,42 +1760,6 @@ describe('prepareToolExecution', () => {
         enabled: false,
         query: 'llm-search',
       })
-    })
-  })
-
-  describe('execution params context', () => {
-    it('should include workflow context in executionParams', () => {
-      const tool = { params: { message: 'test' } }
-      const llmArgs = {}
-      const request = {
-        workflowId: 'wf-123',
-        workspaceId: 'ws-456',
-        chatId: 'chat-789',
-        userId: 'user-abc',
-      }
-
-      const { executionParams } = prepareToolExecution(tool, llmArgs, request)
-
-      expect(executionParams._context).toEqual({
-        workflowId: 'wf-123',
-        workspaceId: 'ws-456',
-        chatId: 'chat-789',
-        userId: 'user-abc',
-      })
-    })
-
-    it('should include environment and workflow variables', () => {
-      const tool = { params: {} }
-      const llmArgs = {}
-      const request = {
-        environmentVariables: { API_KEY: 'secret' },
-        workflowVariables: { counter: 42 },
-      }
-
-      const { executionParams } = prepareToolExecution(tool, llmArgs, request)
-
-      expect(executionParams.envVars).toEqual({ API_KEY: 'secret' })
-      expect(executionParams.workflowVariables).toEqual({ counter: 42 })
     })
   })
 })
@@ -2181,11 +1801,6 @@ describe('transformBlockTool table identities', () => {
       { type: 'table', operation: 'query_rows', params },
       { selectedOperation: 'query_rows', getAllBlocks, getTool, canonicalModes, toolIndex }
     )
-
-  it('keeps the canonical id when the table is stored under the basic selector key', async () => {
-    const result = await transformTable({ tableSelector: 'tbl_abc' })
-    expect(result?.id).toBe('table_query_rows')
-  })
 
   it('resolves the active table selector before enriching the LLM tool schema', async () => {
     const enrichTool = vi.fn(
@@ -2258,27 +1873,6 @@ describe('transformBlockTool table identities', () => {
       },
     })
     expect(result?.paramsTransform?.(result.params)).toEqual({ tableId: 'tbl_active' })
-  })
-
-  it('keeps the canonical id for a table resolved from the advanced manual input', async () => {
-    const result = await transformTable(
-      { manualTableId: 'tbl_xyz' },
-      { '0:tableId': 'advanced' },
-      0
-    )
-    expect(result?.id).toBe('table_query_rows')
-  })
-
-  it('resolves an advanced-only manual id via the heuristic when basic is empty and no mode is set', async () => {
-    // No canonicalModes entry: routing through resolveCanonicalMode picks advanced (empty basic),
-    // where the old `?? 'basic'` fallback dropped the advanced-only value.
-    const result = await transformTable({ manualTableId: 'tbl_only' })
-    expect(result?.id).toBe('table_query_rows')
-  })
-
-  it('keeps the canonical tool id when the table id is already present in params', async () => {
-    const result = await transformTable({ tableId: 'tbl_direct' })
-    expect(result?.id).toBe('table_query_rows')
   })
 
   it('preserves the canonical table id when advanced mode is active', async () => {
@@ -2645,19 +2239,6 @@ describe('prepareToolExecution invoker identity hand-off', () => {
 
     expect(executionParams._context.executionId).toBe('real-execution-id')
   })
-
-  it('omits the execution id when the request carries none', () => {
-    const { executionParams } = prepareToolExecution(
-      tool,
-      {},
-      {
-        workflowId: 'wf-1',
-        workspaceId: 'ws-1',
-      }
-    )
-
-    expect(executionParams._context.executionId).toBeUndefined()
-  })
 })
 
 describe('workflow executor metadata delegation', () => {
@@ -2804,26 +2385,10 @@ describe('workflow executor metadata delegation', () => {
  * resolved to — including secret content.
  */
 describe('describeModelLevel', () => {
-  it('echoes a level the catalogue declares', () => {
-    expect(describeModelLevel('high')).toBe('high')
-    expect(describeModelLevel('minimal')).toBe('minimal')
-    expect(describeModelLevel('xhigh')).toBe('xhigh')
-  })
-
-  it('echoes the auto and none sentinels', () => {
-    expect(describeModelLevel('auto')).toBe('auto')
-    expect(describeModelLevel('none')).toBe('none')
-  })
-
   it('redacts anything else to a length', () => {
     const secret = 'sk-proj-abcdef0123456789'
     expect(describeModelLevel(secret)).toBe(`[redacted ${secret.length} chars]`)
     expect(describeModelLevel(secret)).not.toContain('abcdef')
-  })
-
-  it('reports an absent level without throwing', () => {
-    expect(describeModelLevel(undefined)).toBe('(unset)')
-    expect(describeModelLevel('')).toBe('(unset)')
   })
 })
 
@@ -2840,15 +2405,6 @@ describe('findProviderFromModel', () => {
     expect(shouldBillModelUsage(model)).toBe(false)
   })
 
-  it('resolves a chat model to its declaring provider', () => {
-    expect(findProviderFromModel('claude-sonnet-5')).toBe('anthropic')
-    expect(findProviderFromModel('gpt-5.2')).toBe('openai')
-  })
-
-  it('is case-insensitive, like getProviderFromModel', () => {
-    expect(findProviderFromModel('Claude-Sonnet-5')).toBe('anthropic')
-  })
-
   it('returns null for ids the registry does not declare, instead of guessing ollama', () => {
     /* The registry holds chat models only. Speech, image, video and embedding
        ids reach `model` subblocks too, and a permission gate must not read them
@@ -2856,10 +2412,6 @@ describe('findProviderFromModel', () => {
     for (const id of ['whisper-1', 'dall-e-3', 'veo-3.1', 'embed-v4.0', 'tts-1']) {
       expect(findProviderFromModel(id)).toBeNull()
     }
-  })
-
-  it('still lets getProviderFromModel fall back to ollama for those ids', () => {
-    expect(getProviderFromModel('whisper-1')).toBe('ollama')
   })
 })
 

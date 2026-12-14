@@ -24,9 +24,9 @@ import { Check, Download, Link, Send } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage, toError } from '@sim/utils/errors'
 import { useQueryClient } from '@tanstack/react-query'
+import dynamic from 'next/dynamic'
 import { useParams, useRouter } from 'next/navigation'
 import { useQueryStates } from 'nuqs'
-import { usePostHog } from 'posthog-js/react'
 import { EmptyState } from '@/components/empty-state/empty-state'
 import { getDocumentIcon } from '@/components/icons/document-icons'
 import { useLimitUpgradeToast } from '@/lib/billing/client'
@@ -105,18 +105,21 @@ import { selectionLabel } from '@/app/workspace/[workspaceId]/components/resourc
 import { useResourceRowSelection } from '@/app/workspace/[workspaceId]/components/resource/use-resource-row-selection'
 import { DeleteConfirmModal } from '@/app/workspace/[workspaceId]/files/components/delete-confirm-modal'
 import { FileRowContextMenu } from '@/app/workspace/[workspaceId]/files/components/file-row-context-menu'
-import type { PreviewMode } from '@/app/workspace/[workspaceId]/files/components/file-viewer'
 import {
-  FileViewer,
   isCsvStreamOnly,
   isMarkdownFile,
   isPreviewable,
   isTextEditable,
-} from '@/app/workspace/[workspaceId]/files/components/file-viewer'
+  type PreviewMode,
+} from '@/app/workspace/[workspaceId]/files/components/file-viewer/file-capabilities'
 import { FileDocAvatars } from '@/app/workspace/[workspaceId]/files/components/file-viewer/rich-markdown-editor/collaboration/file-doc-avatars'
 import { FileDocRoomProvider } from '@/app/workspace/[workspaceId]/files/components/file-viewer/rich-markdown-editor/collaboration/file-doc-room-context'
 import { FilesListContextMenu } from '@/app/workspace/[workspaceId]/files/components/files-list-context-menu'
-import { ShareModal } from '@/app/workspace/[workspaceId]/files/components/share-modal'
+import {
+  canOpenFileShare,
+  ShareModal,
+  useCanOpenFileShare,
+} from '@/app/workspace/[workspaceId]/files/components/share-modal'
 import { useWorkspaceFilesRoom } from '@/app/workspace/[workspaceId]/files/hooks/use-workspace-files-room'
 import { mergeFileListEntries } from '@/app/workspace/[workspaceId]/files/list-entries'
 import FilesLoading from '@/app/workspace/[workspaceId]/files/loading'
@@ -168,6 +171,7 @@ import { useContextMenu } from '@/hooks/use-context-menu'
 import { useDebouncedSearchSetter } from '@/hooks/use-debounced-search-setter'
 import { useInlineRename } from '@/hooks/use-inline-rename'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
+import { usePostHog } from '@/hooks/use-posthog'
 import { useResourceListPreferences } from '@/hooks/use-resource-list-preferences'
 import { useSearchFilterValue } from '@/hooks/use-search-filter-value'
 import { useUrlSort } from '@/hooks/use-url-sort'
@@ -180,6 +184,21 @@ type FileResourceItem =
   | { kind: 'folder'; id: string; folder: WorkspaceFileFolderApi }
 
 const logger = createLogger('Files')
+
+/**
+ * The viewer brings every renderer a file can open in (charts, PDF, Office documents, the code
+ * and rich-text editors), so the list loads it only when a file opens. Hovering a file row or
+ * the New file action starts the download first. Capability checks come from
+ * `file-capabilities`, not the `file-viewer` barrel, which would pull the viewer back in.
+ */
+const loadFileViewer = () =>
+  import('@/app/workspace/[workspaceId]/files/components/file-viewer/file-viewer')
+const FileViewer = dynamic(() => loadFileViewer().then((m) => m.FileViewer), {
+  loading: () => null,
+})
+const prefetchFileViewer = () => {
+  loadFileViewer().catch(() => {})
+}
 
 /**
  * This list's private drag MIME, so a drag started on another list is never mistaken for one of
@@ -206,7 +225,7 @@ const COLUMNS: ResourceColumn[] = [
   { id: 'type', header: 'Type', widthMultiplier: 1.0 },
   { id: 'created', header: 'Created' },
   { id: 'owner', header: 'Owner' },
-  { id: 'updated', header: 'Last Updated' },
+  { id: 'updated', header: 'Last updated' },
 ]
 
 /**
@@ -289,19 +308,14 @@ function FilesContent() {
     typeof params?.fileId === 'string' && params.fileId.length > 0 ? params.fileId : null
   const userPermissions = useUserPermissionsContext()
   const canEdit = userPermissions.canEdit === true
-  const { config: permissionConfig } = usePermissionConfig()
+  const { isCapabilityAllowed } = usePermissionConfig()
+  const canDownloadArchive = isCapabilityAllowed('files.bulk_download')
   const { copied: copiedFileLink, copy: copyFileLink } = useCopyToClipboard({ resetMs: 1500 })
 
   // Joined for the live file tree: a `workspace-files-changed` broadcast invalidates the
   // browser. "Who's in this file" comes from the file-doc room (see FileDocRoomProvider),
   // not from who's browsing the Files section.
   useWorkspaceFilesRoom(workspaceId)
-
-  useEffect(() => {
-    if (permissionConfig.hideFilesTab) {
-      router.replace(`/workspace/${workspaceId}`)
-    }
-  }, [permissionConfig.hideFilesTab, router, workspaceId])
 
   const {
     data: folders = EMPTY_WORKSPACE_FILE_FOLDERS,
@@ -479,6 +493,7 @@ function FilesContent() {
     enabled: fileIdFromRoute !== null,
   })
   const selectedFile = fileIdFromRoute ? selectedFileRecord.data : null
+  const canShareSelected = useCanOpenFileShare(workspaceId, selectedFile?.id)
   const routedFile = fileIdFromRoute ? workspaceFileRecordState(selectedFileRecord) : 'none'
   /** A route naming no live file falls back to the list, which is then what is shown. */
   const isRoutedFileMissing = routedFile === 'missing'
@@ -1274,7 +1289,9 @@ function FilesContent() {
             ...(canEdit
               ? [
                   { label: 'Rename', icon: Pencil, onClick: handleStartHeaderRename },
-                  { label: 'Share', icon: Send, onClick: handleShareSelected },
+                  ...(canShareSelected
+                    ? [{ label: 'Share', icon: Send, onClick: handleShareSelected }]
+                    : []),
                   { label: 'Delete', icon: Trash, onClick: handleDeleteSelected },
                 ]
               : []),
@@ -1293,6 +1310,7 @@ function FilesContent() {
     handleStartHeaderRename,
     handleDownloadSelected,
     handleShareSelected,
+    canShareSelected,
     handleDeleteSelected,
   ])
 
@@ -1672,7 +1690,7 @@ function FilesContent() {
           : []),
       {
         id: 'copy-link',
-        text: copiedFileLink ? 'Copied!' : 'Copy Link',
+        text: copiedFileLink ? 'Copied' : 'Copy link',
         icon: copiedFileLink ? Check : Link,
         onSelect: () =>
           void copyFileLink(
@@ -1686,11 +1704,9 @@ function FilesContent() {
       },
       ...(canEdit
         ? [
-            {
-              text: 'Share',
-              icon: Send,
-              onSelect: handleShareSelected,
-            },
+            ...(canShareSelected
+              ? [{ text: 'Share', icon: Send, onSelect: handleShareSelected }]
+              : []),
             {
               id: 'delete',
               text: 'Delete',
@@ -1711,6 +1727,7 @@ function FilesContent() {
     copyFileLink,
     workspaceId,
     handleShareSelected,
+    canShareSelected,
     handleDeleteSelected,
   ])
 
@@ -1718,6 +1735,10 @@ function FilesContent() {
   listRenameRef.current = listRename
   const headerRenameRef = useRef(headerRename)
   headerRenameRef.current = headerRename
+
+  const handleRowHover = useCallback((rowId: string) => {
+    if (parseFolderedRowId(rowId).kind !== 'folder') prefetchFileViewer()
+  }, [])
 
   const handleRowClick = useCallback(
     (rowId: string) => {
@@ -1812,6 +1833,7 @@ function FilesContent() {
         text: 'New file',
         icon: Plus,
         onSelect: handleCreateFile,
+        onPrefetch: prefetchFileViewer,
         disabled: uploading || creatingFile || !canEdit,
         variant: 'primary',
       },
@@ -1929,7 +1951,7 @@ function FilesContent() {
         { id: 'size', label: 'Size' },
         { id: 'type', label: 'Type' },
         { id: 'created', label: 'Created' },
-        { id: 'updated', label: 'Last Updated' },
+        { id: 'updated', label: 'Last updated' },
         { id: 'owner', label: 'Owner' },
       ],
       active: activeSort,
@@ -1972,7 +1994,7 @@ function FilesContent() {
 
     return (
       <ResourceFilterPanel>
-        <ResourceFilterSection label='File Type'>
+        <ResourceFilterSection label='File type'>
           <ChipCombobox
             options={[
               { value: 'document', label: 'Documents' },
@@ -2008,7 +2030,7 @@ function FilesContent() {
           />
         </ResourceFilterSection>
         {memberOptions.length > 0 && (
-          <ResourceFilterSection label='Uploaded By'>
+          <ResourceFilterSection label='Uploaded by'>
             <ChipCombobox
               options={memberOptions}
               multiSelect
@@ -2131,7 +2153,7 @@ function FilesContent() {
         <Resource.Header icon={FILES_HEADER.rootIcon} breadcrumbs={loadingBreadcrumbs} />
         <div className='flex flex-1 items-center justify-center bg-[var(--bg)]'>
           <EmptyState
-            title='Could not load this file'
+            title='Failed to load file'
             description={getErrorMessage(selectedFileRecord.error, 'Try again in a moment.')}
             action={
               <Chip variant='border' onClick={() => void selectedFileRecord.refetch()}>
@@ -2178,11 +2200,11 @@ function FilesContent() {
             <ChipConfirmModal
               open={showUnsavedChangesAlert}
               onOpenChange={setShowUnsavedChangesAlert}
-              srTitle='Unsaved Changes'
-              title='Unsaved Changes'
-              text='You have unsaved changes. Are you sure you want to discard them?'
+              srTitle='Unsaved changes'
+              title='Unsaved changes'
+              text='Discard your unsaved changes?'
               dismissLabel='Keep editing'
-              confirm={{ label: 'Discard Changes', onClick: handleDiscardChanges }}
+              confirm={{ label: 'Discard changes', onClick: handleDiscardChanges }}
             />
           </Resource>
         </FileDocRoomProvider>
@@ -2208,6 +2230,7 @@ function FilesContent() {
    * this re-reads on the render that shows it.
    */
   const contextMenuItem = contextMenuItemRef.current
+  const isSingleFileSelected = selectedFileIds.length === 1 && selectedFolderIds.length === 0
   const isContextMenuItemPinned = contextMenuItem
     ? (contextMenuItem.kind === 'folder' ? pinnedFolderIds : pinnedFileIds).has(contextMenuItem.id)
     : false
@@ -2263,6 +2286,7 @@ function FilesContent() {
           selectable={selectableConfig}
           rowDragDrop={rowDragDropConfig}
           onRowClick={handleRowClick}
+          onRowHover={handleRowHover}
           onRowContextMenu={handleRowContextMenu}
           overlay={
             <>
@@ -2283,7 +2307,9 @@ function FilesContent() {
               )}
               <ResourceActionBar
                 selectedCount={selectedRowIds.size}
-                onDownload={handleBulkDownload}
+                onDownload={
+                  canDownloadArchive || isSingleFileSelected ? handleBulkDownload : undefined
+                }
                 onMove={canEdit ? handleContextMenuMove : undefined}
                 moveOptions={canEdit ? contextMenuMoveOptions : undefined}
                 onDelete={canEdit ? handleBulkDelete : undefined}
@@ -2294,12 +2320,7 @@ function FilesContent() {
               {isDraggingOver ? (
                 <div className='pointer-events-none absolute inset-0 z-[var(--z-dropdown)] flex flex-col items-center justify-center gap-2 border border-[var(--brand-secondary)] border-dashed bg-[var(--white)] transition-colors dark:bg-[var(--surface-4)]'>
                   <Upload className='size-5 text-[var(--brand-secondary)]' />
-                  <div className='flex flex-col gap-0.5 text-center'>
-                    <p className='text-[var(--brand-secondary)] text-sm'>Drop to upload</p>
-                    <p className='text-[var(--text-tertiary)] text-xs'>
-                      Release files here to add them to this workspace
-                    </p>
-                  </div>
+                  <p className='text-[var(--brand-secondary)] text-sm'>Drop to upload</p>
                 </div>
               ) : null}
             </>
@@ -2325,11 +2346,21 @@ function FilesContent() {
         onClose={closeContextMenu}
         onOpen={handleContextMenuOpen}
         onCopyLink={contextMenuItem?.kind === 'file' ? handleContextMenuCopyLink : undefined}
-        onDownload={handleContextMenuDownload}
+        onDownload={
+          canDownloadArchive || (selectedRowIds.size <= 1 && contextMenuItem?.kind === 'file')
+            ? handleContextMenuDownload
+            : undefined
+        }
         onRename={handleContextMenuRename}
         onDelete={handleContextMenuDelete}
         onMove={handleContextMenuMove}
-        onShare={canEdit && contextMenuItem?.kind === 'file' ? handleContextMenuShare : undefined}
+        onShare={
+          canEdit &&
+          contextMenuItem?.kind === 'file' &&
+          canOpenFileShare(contextMenuItem.file, isCapabilityAllowed)
+            ? handleContextMenuShare
+            : undefined
+        }
         onTogglePin={handleContextMenuTogglePin}
         pinned={isContextMenuItemPinned}
         moveOptions={contextMenuMoveOptions}
@@ -2353,9 +2384,9 @@ function FilesContent() {
         title='Unzip archive?'
         defaultAction='confirm'
         text={[
-          'This will unzip ',
+          'Unzip ',
           { text: extractTarget?.name ?? 'this archive', bold: true },
-          ' into a new folder beside it.',
+          ' into a new folder next to it.',
         ]}
         confirm={{
           label: 'Unzip',

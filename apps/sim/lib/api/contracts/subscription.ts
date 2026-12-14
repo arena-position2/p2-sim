@@ -34,14 +34,13 @@ export type BillingUpdateCostBody = z.input<typeof billingUpdateCostBodySchema>
 export const billingUpdateCostHeadersSchema = BillingCallbackHeaders
 export type BillingUpdateCostHeaders = z.input<typeof billingUpdateCostHeadersSchema>
 
-export const billingSwitchPlanBodySchema = z.object({
+const billingSwitchPlanBodySchema = z.object({
   targetPlanName: z.string(),
   interval: z.enum(['month', 'year']).optional(),
   workspaceId: workspaceIdSchema.optional(),
 })
-export type BillingSwitchPlanBody = z.input<typeof billingSwitchPlanBodySchema>
 
-export const billingQuerySchema = z.object({
+const billingQuerySchema = z.object({
   context: z.enum(['user', 'organization']).optional().default('user'),
   id: z.string().min(1).optional(),
   includeOrg: booleanQueryParamSchema,
@@ -54,7 +53,7 @@ export const billingQuerySchema = z.object({
   memberOffset: z.coerce.number().int().min(0).default(0),
 })
 
-export const billingUsageDataSchema = z
+const billingUsageDataSchema = z
   .object({
     current: z.number(),
     limit: z.number(),
@@ -70,7 +69,7 @@ export const billingUsageDataSchema = z
   })
   .passthrough()
 
-export const subscriptionBillingDataSchema = z
+const subscriptionBillingDataSchema = z
   .object({
     type: z.enum(['individual', 'organization']),
     plan: z.string(),
@@ -103,6 +102,11 @@ export const subscriptionBillingDataSchema = z
     upgradeWorkspaceId: workspaceIdSchema.nullable(),
     /** The viewer may still start Pro's free trial at checkout. Personal context only. */
     proTrialEligible: z.boolean().optional(),
+    /**
+     * The viewer's trial was canceled for a prepaid card, so Pro checkout may skip the trial.
+     * Personal context only.
+     */
+    proTrialSkippable: z.boolean().optional(),
     organization: z
       .object({
         id: z.string(),
@@ -112,7 +116,7 @@ export const subscriptionBillingDataSchema = z
   })
   .passthrough()
 
-export const subscriptionApiResponseSchema = z
+const subscriptionApiResponseSchema = z
   .object({
     success: z.boolean(),
     context: z.string(),
@@ -120,7 +124,7 @@ export const subscriptionApiResponseSchema = z
   })
   .passthrough()
 
-export const organizationBillingMemberSchema = z
+const organizationBillingMemberSchema = z
   .object({
     id: z.string().optional(),
     userId: z.string().optional(),
@@ -165,7 +169,7 @@ export const organizationBillingDataSchema = z
   })
   .passthrough()
 
-export const organizationBillingApiResponseSchema = z
+const organizationBillingApiResponseSchema = z
   .object({
     success: z.boolean(),
     context: z.literal('organization'),
@@ -177,7 +181,7 @@ export const organizationBillingApiResponseSchema = z
   })
   .passthrough()
 
-export const usageLimitDataSchema = z
+const usageLimitDataSchema = z
   .object({
     currentLimit: z.number(),
     canEdit: z.boolean(),
@@ -189,10 +193,10 @@ export const usageLimitDataSchema = z
   })
   .passthrough()
 
-export const usageQuerySchema = usageLimitReadSchema
-export const updateUsageLimitBodySchema = usageLimitUpdateSchema
+const usageQuerySchema = usageLimitReadSchema
+const updateUsageLimitBodySchema = usageLimitUpdateSchema
 
-export const usageLimitApiResponseSchema = z
+const usageLimitApiResponseSchema = z
   .object({
     success: z.boolean(),
     context: z.string(),
@@ -202,7 +206,7 @@ export const usageLimitApiResponseSchema = z
   })
   .passthrough()
 
-export const organizationUsageLimitApiResponseSchema = z
+const organizationUsageLimitApiResponseSchema = z
   .object({
     success: z.boolean(),
     context: z.literal('organization'),
@@ -223,12 +227,12 @@ export const billingPortalBodySchema = z.object({
   returnUrl: z.string().min(1).optional(),
 })
 
-export const invoicesQuerySchema = z.object({
+const invoicesQuerySchema = z.object({
   context: z.enum(['user', 'organization']).optional().default('user'),
   organizationId: z.string().min(1).optional(),
 })
 
-export const invoiceItemSchema = z.object({
+const invoiceItemSchema = z.object({
   id: z.string(),
   number: z.string().nullable(),
   /** Invoice creation time as a Unix timestamp in seconds. */
@@ -245,7 +249,7 @@ export const invoiceItemSchema = z.object({
   invoicePdf: z.string().nullable(),
 })
 
-export const invoicesApiResponseSchema = z.object({
+const invoicesApiResponseSchema = z.object({
   success: z.boolean(),
   invoices: z.array(invoiceItemSchema),
   /** True when Stripe has more invoices than the returned page (overflow). */
@@ -342,7 +346,7 @@ export const getInvoicesContract = defineRouteContract({
   },
 })
 
-export const billingSwitchPlanResponseSchema = z.object({
+const billingSwitchPlanResponseSchema = z.object({
   success: z.literal(true),
   plan: z.string().optional(),
   interval: z.enum(['month', 'year']).optional(),
@@ -369,7 +373,7 @@ export type UsageUpgradePayload = z.infer<typeof usageUpgradePayloadSchema>
  * `BillingCallbackResult` reads it, on a 200 and on a duplicate 409 alike. A worker that
  * predates the fields ignores them.
  */
-export const billingUsageVerdictSchema = z.discriminatedUnion('usageExceeded', [
+const billingUsageVerdictSchema = z.discriminatedUnion('usageExceeded', [
   z.object({
     /** The payer is within its usage limit, or its standing could not be read. */
     usageExceeded: z.literal(false),
@@ -384,7 +388,7 @@ export const billingUsageVerdictSchema = z.discriminatedUnion('usageExceeded', [
 ])
 export type BillingUsageVerdict = z.infer<typeof billingUsageVerdictSchema>
 
-export const billingUpdateCostResponseSchema = z
+const billingUpdateCostResponseSchema = z
   .object({
     success: z.literal(true),
     message: z.string().optional(),
@@ -431,9 +435,5 @@ export const billingUpdateCostContract = defineRouteContract({
   },
 })
 
-export type BillingUsageData = z.infer<typeof billingUsageDataSchema>
-export type SubscriptionBillingData = z.infer<typeof subscriptionBillingDataSchema>
 export type SubscriptionApiResponse = z.infer<typeof subscriptionApiResponseSchema>
-export type UsageLimitApiResponse = z.infer<typeof usageLimitApiResponseSchema>
-export type InvoiceItem = z.infer<typeof invoiceItemSchema>
 export type InvoicesApiResponse = z.infer<typeof invoicesApiResponseSchema>

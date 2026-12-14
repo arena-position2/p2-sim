@@ -242,7 +242,7 @@ export interface PreprocessExecutionSuccess {
   }
 }
 
-export interface PreprocessExecutionFailure {
+interface PreprocessExecutionFailure {
   success: false
   error: PreprocessExecutionError
 }

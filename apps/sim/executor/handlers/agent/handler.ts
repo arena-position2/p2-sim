@@ -12,7 +12,7 @@ import {
 } from '@/lib/execution/model-input-provenance'
 import { NonRetryableExecutionError } from '@/lib/execution/non-retryable-error'
 import { applyAgentChatFilesToImageGeneratorTools } from '@/lib/image-generation/reference-files'
-import { readAvailableCustomToolByIdOrTitleAsExecutor } from '@/lib/internal/custom-tools/read-available-by-id-or-title'
+import { readAvailableCustomToolsByIdsAsExecutor } from '@/lib/internal/custom-tools/read-available-by-id-or-title'
 import { resolveExecutorFileMaterializationContext } from '@/lib/internal/file/materialization-context'
 import { discoverMcpServerToolsAsExecutor } from '@/lib/internal/mcp/discover-tools'
 import {
@@ -136,6 +136,7 @@ import {
   copyNativeConversationMessage,
   isConversationHistoryNotice,
 } from '@/providers/conversation-metadata'
+import { resolveDeploymentDefaultModel } from '@/providers/deployment-default-model'
 import {
   canUseProviderLargeFilePath,
   getInlineHydrationMaxBytes,
@@ -283,6 +284,12 @@ class AgentToolInputSafetyError extends Error {
   }
 }
 
+/** The stored definition an agent uses in place of a custom tool's inline copy. */
+type ResolvedCustomTool = Pick<
+  Awaited<ReturnType<typeof readAvailableCustomToolsByIdsAsExecutor>>[number],
+  'schema' | 'title'
+>
+
 function projectAgentDiagnosticMetadata(
   ctx: ExecutionContext,
   metadata: Record<string, unknown>,
@@ -390,7 +397,7 @@ export class AgentBlockHandler implements BlockHandler {
     nodeMetadata?: BlockNodeMetadata
   ): Promise<BlockOutput | StreamingExecution> {
     /** Inactive fields can remain saved when the builder switches model modalities. */
-    inputs = isEvaluationModel(inputs.model || AGENT.DEFAULT_MODEL)
+    inputs = isEvaluationModel(inputs.model || resolveDeploymentDefaultModel())
       ? {
           model: inputs.model,
           apiKey: inputs.apiKey,
@@ -460,7 +467,7 @@ export class AgentBlockHandler implements BlockHandler {
           userPrompt: filteredInputs.userPrompt,
           messages: filteredInputs.messages,
           memories: filteredInputs.memories,
-          ...(isEvaluationModel(filteredInputs.model || AGENT.DEFAULT_MODEL) && {
+          ...(isEvaluationModel(filteredInputs.model || resolveDeploymentDefaultModel()) && {
             evaluationState: filteredInputs.evaluationState,
             evaluationQuestions: filteredInputs.evaluationQuestions,
           }),
@@ -486,7 +493,7 @@ export class AgentBlockHandler implements BlockHandler {
       await this.validateToolPermissions(ctx, filteredInputs.tools || [])
 
       const responseFormat = parseResponseFormat(modelInputs.responseFormat)
-      const configuredModel = filteredInputs.model || AGENT.DEFAULT_MODEL
+      const configuredModel = filteredInputs.model || resolveDeploymentDefaultModel()
 
       let model = configuredModel
       let autoRouting: AutoRoutingResult | null = null
@@ -504,7 +511,7 @@ export class AgentBlockHandler implements BlockHandler {
             },
             responseFormat
           ),
-          fallbackModel: AGENT.DEFAULT_MODEL,
+          fallbackModel: resolveDeploymentDefaultModel(),
         })
         model = autoRouting.model
         logger.info(
@@ -1023,6 +1030,12 @@ export class AgentBlockHandler implements BlockHandler {
       }
     }
 
+    const customToolsById = await this.fetchCustomToolsById(
+      ctx,
+      otherTools.flatMap(({ tool }) =>
+        tool.type === 'custom-tool' && tool.customToolId ? [tool.customToolId] : []
+      )
+    )
     const otherResults = await Promise.all(
       otherTools.map(async ({ tool, toolIndex }) => {
         try {
@@ -1031,7 +1044,13 @@ export class AgentBlockHandler implements BlockHandler {
           }
           if (tool.type === 'custom-tool' && (tool.schema || tool.customToolId)) {
             return trackInputProvenance(
-              await this.createCustomTool(ctx, tool, projectedToolInputs?.[toolIndex], toolIndex),
+              await this.createCustomTool(
+                ctx,
+                tool,
+                customToolsById,
+                projectedToolInputs?.[toolIndex],
+                toolIndex
+              ),
               {
                 tool,
                 toolIndex,
@@ -1142,6 +1161,7 @@ export class AgentBlockHandler implements BlockHandler {
   private async createCustomTool(
     ctx: ExecutionContext,
     tool: ToolInput,
+    customToolsById: ReadonlyMap<string, ResolvedCustomTool>,
     projectedTool?: ToolInput,
     toolIndex?: number
   ): Promise<any> {
@@ -1158,7 +1178,7 @@ export class AgentBlockHandler implements BlockHandler {
     let usesInlineDefinition = true
 
     if (tool.customToolId) {
-      const resolved = await this.fetchCustomToolById(ctx, tool.customToolId)
+      const resolved = customToolsById.get(tool.customToolId)
       if (resolved) {
         schema = resolved.schema
         modelSchema = resolved.schema
@@ -1261,58 +1281,56 @@ export class AgentBlockHandler implements BlockHandler {
   }
 
   /**
-   * Fetches a custom tool definition from the database by ID
+   * Reads every referenced custom tool in one authorized call, so an agent with many attached
+   * tools costs the same as one. A tool that is missing or unreadable is absent from the map and
+   * falls back to its inline schema.
    */
-  private async fetchCustomToolById(
+  private async fetchCustomToolsById(
     ctx: ExecutionContext,
-    customToolId: string
-  ): Promise<{ schema: any; title: string } | null> {
+    customToolIds: string[]
+  ): Promise<Map<string, ResolvedCustomTool>> {
+    const resolved = new Map<string, ResolvedCustomTool>()
+    const toolIds = [...new Set(customToolIds)]
+    if (toolIds.length === 0) return resolved
     if (!ctx.userId && !ctx.executorDelegationOrigin?.subjectUserId) {
       logger.error(
         'Cannot fetch custom tool without userId',
+        projectAgentDiagnosticMetadata(
+          ctx,
+          { customToolIds: toolIds },
+          { customToolCount: toolIds.length }
+        )
+      )
+      return resolved
+    }
+
+    try {
+      const tools = await readAvailableCustomToolsByIdsAsExecutor({ context: ctx, toolIds })
+      for (const tool of tools) resolved.set(tool.id, { schema: tool.schema, title: tool.title })
+    } catch (error) {
+      logger.error(
+        'Error fetching custom tool',
+        projectAgentDiagnosticMetadata(
+          ctx,
+          { customToolIds: toolIds, ...getErrorDiagnosticMetadata(error) },
+          { customToolCount: toolIds.length, ...getErrorDiagnosticFallback(error) }
+        )
+      )
+      return resolved
+    }
+
+    for (const customToolId of toolIds) {
+      if (resolved.has(customToolId)) continue
+      logger.warn(
+        'Custom tool not found by ID',
         projectAgentDiagnosticMetadata(
           ctx,
           { customToolId },
           { hasCustomToolId: customToolId.length > 0 }
         )
       )
-      return null
     }
-
-    try {
-      const tool = await readAvailableCustomToolByIdOrTitleAsExecutor({
-        context: ctx,
-        identifier: customToolId,
-        lookup: 'id',
-      })
-
-      if (!tool) {
-        logger.warn(
-          'Custom tool not found by ID',
-          projectAgentDiagnosticMetadata(
-            ctx,
-            { customToolId },
-            { hasCustomToolId: customToolId.length > 0 }
-          )
-        )
-        return null
-      }
-
-      return {
-        schema: tool.schema,
-        title: tool.title,
-      }
-    } catch (error) {
-      logger.error(
-        'Error fetching custom tool',
-        projectAgentDiagnosticMetadata(
-          ctx,
-          { customToolId, ...getErrorDiagnosticMetadata(error) },
-          { hasCustomToolId: customToolId.length > 0, ...getErrorDiagnosticFallback(error) }
-        )
-      )
-      return null
-    }
+    return resolved
   }
 
   /**
@@ -2583,7 +2601,7 @@ export class AgentBlockHandler implements BlockHandler {
 
   private getModelInputPaths(inputs: AgentInputs): ResolvedSecretInputPath[] {
     const paths: ResolvedSecretInputPath[] = [['systemPrompt'], ['userPrompt']]
-    if (isEvaluationModel(inputs.model || AGENT.DEFAULT_MODEL)) {
+    if (isEvaluationModel(inputs.model || resolveDeploymentDefaultModel())) {
       paths.push(['evaluationState'], ['evaluationQuestions'])
     }
     for (let index = 0; index < (inputs.messages?.length ?? 0); index++) {

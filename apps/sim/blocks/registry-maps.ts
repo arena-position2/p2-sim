@@ -177,13 +177,7 @@ import { GoogleTasksBlock, GoogleTasksBlockMeta } from '@/blocks/blocks/google_t
 import { GoogleTranslateBlock, GoogleTranslateBlockMeta } from '@/blocks/blocks/google_translate'
 import { GoogleVaultBlock, GoogleVaultBlockMeta } from '@/blocks/blocks/google_vault'
 import { GrafanaBlock, GrafanaBlockMeta, GrafanaV2Block } from '@/blocks/blocks/grafana'
-import {
-  GrainBlock,
-  GrainBlockMeta,
-  GrainV2Block,
-  GrainV2BlockMeta,
-  GrainV3Block,
-} from '@/blocks/blocks/grain'
+import { GrainBlock, GrainBlockMeta, GrainV2Block, GrainV3Block } from '@/blocks/blocks/grain'
 import { GranolaBlock, GranolaBlockMeta, GranolaV2Block } from '@/blocks/blocks/granola'
 import {
   GreenhouseBlock,
@@ -294,6 +288,7 @@ import {
   MicrosoftExcelV2Block,
   MicrosoftExcelV2BlockMeta,
 } from '@/blocks/blocks/microsoft_excel'
+import { MicrosoftOneNoteBlock, MicrosoftOneNoteBlockMeta } from '@/blocks/blocks/microsoft_onenote'
 import { MicrosoftPlannerBlock, MicrosoftPlannerBlockMeta } from '@/blocks/blocks/microsoft_planner'
 import { MicrosoftTeamsBlock, MicrosoftTeamsBlockMeta } from '@/blocks/blocks/microsoft_teams'
 import { MicrosoftWordBlock, MicrosoftWordBlockMeta } from '@/blocks/blocks/microsoft_word'
@@ -339,6 +334,7 @@ import { OtterBlock, OtterBlockMeta, OtterV2Block } from '@/blocks/blocks/otter'
 import { OutlookBlock, OutlookBlockMeta } from '@/blocks/blocks/outlook'
 import { P2DocsBlock, P2DocsBlockMeta } from '@/blocks/blocks/p2_docs'
 import { PagerDutyBlock, PagerDutyBlockMeta, PagerDutyV2Block } from '@/blocks/blocks/pagerduty'
+import { PalantirFoundryBlock, PalantirFoundryBlockMeta } from '@/blocks/blocks/palantir_foundry'
 import { ParallelBlock, ParallelBlockMeta } from '@/blocks/blocks/parallel'
 import { PeopleDataLabsBlock, PeopleDataLabsBlockMeta } from '@/blocks/blocks/peopledatalabs'
 import { PerplexityBlock, PerplexityBlockMeta } from '@/blocks/blocks/perplexity'
@@ -801,6 +797,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   microsoft_dynamics_365: MicrosoftDynamics365Block,
   microsoft_excel: MicrosoftExcelBlock,
   microsoft_excel_v2: MicrosoftExcelV2Block,
+  microsoft_onenote: MicrosoftOneNoteBlock,
   microsoft_planner: MicrosoftPlannerBlock,
   microsoft_teams: MicrosoftTeamsBlock,
   microsoft_word: MicrosoftWordBlock,
@@ -842,6 +839,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   p2_docs: P2DocsBlock,
   pagerduty: PagerDutyBlock,
   pagerduty_v2: PagerDutyV2Block,
+  palantir_foundry: PalantirFoundryBlock,
   parallel_ai: ParallelBlock,
   peopledatalabs: PeopleDataLabsBlock,
   perplexity: PerplexityBlock,
@@ -1047,9 +1045,9 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
  * has a corresponding entry in `packages/deployment-config/src/integrations.json`. Blocks
  * absent from the catalog (core blocks like `agent`/`api`, superseded base
  * versions, and hidden tools) carry no meta because the only consumers are
- * integration surfaces: `getTemplatesForBlock` (the integration detail pages)
- * and `getAllBlockMeta()` (suggested actions). The toolbar and search modal
- * read block *configs*, not metas.
+ * integration surfaces: the catalog projection (`getBlockMeta`), and the client pages,
+ * which read its generated projections in `@/blocks/templates` and `@/blocks/skills`. The
+ * toolbar and search modal read block *configs*, not metas.
  */
 
 export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
@@ -1172,7 +1170,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   google_vault: GoogleVaultBlockMeta,
   grafana: GrafanaBlockMeta,
   grain: GrainBlockMeta,
-  grain_v2: GrainV2BlockMeta,
+  grain_v2: GrainBlockMeta,
   granola: GranolaBlockMeta,
   greenhouse: GreenhouseBlockMeta,
   greenhouse_v2: GreenhouseV2BlockMeta,
@@ -1230,6 +1228,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   microsoft_dynamics_365: MicrosoftDynamics365BlockMeta,
   microsoft_excel: MicrosoftExcelBlockMeta,
   microsoft_excel_v2: MicrosoftExcelV2BlockMeta,
+  microsoft_onenote: MicrosoftOneNoteBlockMeta,
   microsoft_planner: MicrosoftPlannerBlockMeta,
   microsoft_teams: MicrosoftTeamsBlockMeta,
   microsoft_word: MicrosoftWordBlockMeta,
@@ -1260,6 +1259,7 @@ export const BLOCK_META_REGISTRY: Record<string, BlockMeta> = {
   outlook: OutlookBlockMeta,
   p2_docs: P2DocsBlockMeta,
   pagerduty: PagerDutyBlockMeta,
+  palantir_foundry: PalantirFoundryBlockMeta,
   parallel_ai: ParallelBlockMeta,
   peopledatalabs: PeopleDataLabsBlockMeta,
   perplexity: PerplexityBlockMeta,
