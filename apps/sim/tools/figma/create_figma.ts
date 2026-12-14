@@ -65,7 +65,7 @@ export const createFigmaTool: ToolConfig<CreateFigmaParams, CreateFigmaResponse>
     },
   },
   request: {
-    url: '/api/figma/generate-design-json',
+    url: '/api/tools/figma/generate-design',
     method: 'POST',
     headers: () => ({
       'Content-Type': 'application/json',

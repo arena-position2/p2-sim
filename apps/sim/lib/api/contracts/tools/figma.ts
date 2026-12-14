@@ -38,6 +38,11 @@ export const figmaToHtmlResponseSchema = z.object({
     inputTokens: z.number(),
     outputTokens: z.number(),
     combinedHtml: z.string(),
+    /** Public page link (`/f/<token>`) where the generated HTML opens in its own tab. */
+    pageUrl: z.string().optional(),
+    /** Workspace file the generated HTML was saved as. */
+    fileId: z.string().optional(),
+    fileName: z.string().optional(),
   }),
 })
 
