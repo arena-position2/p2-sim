@@ -3,9 +3,10 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button, Loader } from '@sim/emcn'
 import { Check, ChevronDown, ChevronRight, Download, Expand, Sparkles } from '@sim/emcn/icons'
+import { useQueryClient } from '@tanstack/react-query'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
-import { useWorkflowState } from '@/hooks/queries/workflows'
+import { useWorkflowState, workflowKeys } from '@/hooks/queries/workflows'
 
 function cleanWorkflowSummary(raw: string): string {
   return raw
@@ -169,6 +170,61 @@ interface AgentStepProps {
   onContinueToTest: () => void
 }
 
+function WorkflowCanvas({
+  workspaceId,
+  workflowStateQuery,
+  fitViewKey,
+  blockCount,
+  edgeCount,
+  onFit,
+}: {
+  workspaceId: string
+  workflowStateQuery: ReturnType<typeof useWorkflowState>
+  fitViewKey: number
+  blockCount: number
+  edgeCount: number
+  onFit: () => void
+}) {
+  return (
+    <div className='relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]'>
+      {workflowStateQuery.data ? (
+        <div className='absolute top-3 right-3 z-10 flex items-center gap-1.5'>
+          <Button
+            variant='outline'
+            size='sm'
+            onClick={onFit}
+            className='gap-1.5 bg-[var(--bg)]/90 backdrop-blur-sm'
+            aria-label='Fit workflow to screen'
+          >
+            <Expand className='size-[14px]' />
+            Fit to screen
+          </Button>
+        </div>
+      ) : null}
+      {workflowStateQuery.isLoading && !workflowStateQuery.data ? (
+        <div className='flex h-[480px] items-center justify-center gap-2.5 text-[var(--text-muted)] text-small'>
+          <Loader className='size-4 animate-spin' />
+          <span>Loading workflow preview...</span>
+        </div>
+      ) : workflowStateQuery.data ? (
+        <PreviewWorkflow
+          key={`${fitViewKey}-${blockCount}-${edgeCount}`}
+          workflowState={workflowStateQuery.data}
+          workspaceId={workspaceId}
+          height={480}
+          width='100%'
+          fitPadding={0.15}
+          isPannable
+        />
+      ) : (
+        <div className='flex h-[240px] items-center justify-center text-[var(--text-muted)] text-small'>
+          Workflow preview unavailable.
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AgentStep({
   workspaceId,
   agentName,
@@ -186,8 +242,13 @@ export function AgentStep({
   onDeployAndTest,
   onContinueToTest,
 }: AgentStepProps) {
+  const queryClient = useQueryClient()
   const workflowStateQuery = useWorkflowState(workflowId ?? undefined)
   const [fitViewKey, setFitViewKey] = useState(0)
+  const blockCount = workflowStateQuery.data
+    ? Object.keys(workflowStateQuery.data.blocks).length
+    : 0
+  const edgeCount = workflowStateQuery.data?.edges.length ?? 0
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(true)
   const [isFixPanelOpen, setIsFixPanelOpen] = useState(false)
   const [fixInstructions, setFixInstructions] = useState('')
@@ -205,6 +266,16 @@ export function AgentStep({
     if (!isDeploying) return
     deployProgressRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [isDeploying])
+
+  useEffect(() => {
+    if (!isCreatingWorkflow || !workflowId) return
+    const refresh = () => {
+      void queryClient.refetchQueries({ queryKey: workflowKeys.state(workflowId) })
+    }
+    refresh()
+    const timer = setInterval(refresh, 2000)
+    return () => clearInterval(timer)
+  }, [isCreatingWorkflow, queryClient, workflowId])
 
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
@@ -237,6 +308,17 @@ export function AgentStep({
           </p>
         </div>
       </div>
+
+      {isCreatingWorkflow && workflowId ? (
+        <WorkflowCanvas
+          workspaceId={workspaceId}
+          workflowStateQuery={workflowStateQuery}
+          fitViewKey={fitViewKey}
+          blockCount={blockCount}
+          edgeCount={edgeCount}
+          onFit={() => setFitViewKey((prev) => prev + 1)}
+        />
+      ) : null}
 
       {isCreatingWorkflow ? (
         <div className='flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-6'>
@@ -452,42 +534,14 @@ export function AgentStep({
             <ThinkingStatus variant='workflow' thinking={workflowThinking} />
           )}
 
-          <div className='relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]'>
-            {workflowStateQuery.data && (
-              <div className='absolute top-3 right-3 z-10 flex items-center gap-1.5'>
-                <Button
-                  variant='outline'
-                  size='sm'
-                  onClick={() => setFitViewKey((prev) => prev + 1)}
-                  className='gap-1.5 bg-[var(--bg)]/90 backdrop-blur-sm'
-                  aria-label='Fit workflow to screen'
-                >
-                  <Expand className='size-[14px]' />
-                  Fit to screen
-                </Button>
-              </div>
-            )}
-            {workflowStateQuery.isLoading ? (
-              <div className='flex h-[480px] items-center justify-center gap-2.5 text-[var(--text-muted)] text-small'>
-                <Loader className='size-4 animate-spin' />
-                <span>Loading workflow preview...</span>
-              </div>
-            ) : workflowStateQuery.data ? (
-              <PreviewWorkflow
-                key={`${fitViewKey}-${workflowStateQuery.dataUpdatedAt}`}
-                workflowState={workflowStateQuery.data}
-                workspaceId={workspaceId}
-                height={480}
-                width='100%'
-                fitPadding={0.15}
-                isPannable
-              />
-            ) : (
-              <div className='flex h-[240px] items-center justify-center text-[var(--text-muted)] text-small'>
-                Workflow preview unavailable.
-              </div>
-            )}
-          </div>
+          <WorkflowCanvas
+            workspaceId={workspaceId}
+            workflowStateQuery={workflowStateQuery}
+            fitViewKey={fitViewKey}
+            blockCount={blockCount}
+            edgeCount={edgeCount}
+            onFit={() => setFitViewKey((prev) => prev + 1)}
+          />
 
           {deployError && (
             <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>

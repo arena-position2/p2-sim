@@ -353,6 +353,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 }
                 return [...prev, label]
               })
+            } else if (event.type === 'graph_updated' && event.workflowId) {
+              void queryClient.refetchQueries({
+                queryKey: ['workflows', 'state', event.workflowId],
+              })
             } else if (event.type === 'workflow' && event.workflowId) {
               const openedWorkflowId = event.workflowId
               setCreatedWorkflowResult((prev) =>

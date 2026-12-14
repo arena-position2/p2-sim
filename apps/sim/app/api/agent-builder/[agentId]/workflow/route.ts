@@ -2,10 +2,10 @@ import { db } from '@sim/db'
 import { agentBuilder, workflow } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { generateId } from '@sim/utils/id'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { ensureAgentBuilderCopilotRun } from '@/lib/agent-builder/copilot-run'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
@@ -22,7 +22,7 @@ import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
-import { completeAsyncToolCall } from '@/lib/mothership/async-runs/repository'
+import { completeAsyncToolCall, updateRunStatus } from '@/lib/mothership/async-runs/repository'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
 import {
   fetchWorkspaceFileBuffer,
@@ -585,7 +585,7 @@ export const POST = withRouteHandler(
             }
           }
           let copilotError: string | null = null
-          const runId = generateId()
+          let admittedRunId: string | null = null
 
           const send = (payload: Record<string, unknown>) => {
             if (streamClosed) return
@@ -597,6 +597,15 @@ export const POST = withRouteHandler(
           }
 
           try {
+            const runId = await ensureAgentBuilderCopilotRun({
+              userId,
+              workspaceId,
+              agentId,
+              workflowId,
+              model: catalogEntry.model ?? catalogId,
+              provider: catalogEntry.provider,
+            })
+            admittedRunId = runId
             send({
               type: 'workflow',
               workflowId,
@@ -696,15 +705,18 @@ export const POST = withRouteHandler(
                   lastStepLabel = label
                   send({ type: 'step', label })
                 }
-              } else if (
-                event.type === 'tool_call_result' &&
-                event.toolName === 'create_workflow' &&
-                event.success &&
-                event.output &&
-                typeof event.output === 'object' &&
-                typeof (event.output as { workflowId?: unknown }).workflowId === 'string'
-              ) {
-                relatedWorkflowIds.add((event.output as { workflowId: string }).workflowId)
+              } else if (event.type === 'tool_call_result' && event.success) {
+                if (event.toolName === 'edit_workflow' || event.toolName === 'update_workflow') {
+                  send({ type: 'graph_updated', workflowId })
+                } else if (
+                  event.toolName === 'create_workflow' &&
+                  event.output &&
+                  typeof event.output === 'object' &&
+                  typeof (event.output as { workflowId?: unknown }).workflowId === 'string'
+                ) {
+                  relatedWorkflowIds.add((event.output as { workflowId: string }).workflowId)
+                  send({ type: 'graph_updated', workflowId })
+                }
               } else if (event.type === 'text_delta' && event.content) {
                 summary += event.content
                 send({ type: 'text', content: event.content })
@@ -824,15 +836,18 @@ export const POST = withRouteHandler(
                   })
                 } else if (event.type === 'confirmation_required') {
                   await rejectBuilderConfirmation(event.toolCallId)
-                } else if (
-                  event.type === 'tool_call_result' &&
-                  event.toolName === 'create_workflow' &&
-                  event.success &&
-                  event.output &&
-                  typeof event.output === 'object' &&
-                  typeof (event.output as { workflowId?: unknown }).workflowId === 'string'
-                ) {
-                  relatedWorkflowIds.add((event.output as { workflowId: string }).workflowId)
+                } else if (event.type === 'tool_call_result' && event.success) {
+                  if (event.toolName === 'edit_workflow' || event.toolName === 'update_workflow') {
+                    send({ type: 'graph_updated', workflowId })
+                  } else if (
+                    event.toolName === 'create_workflow' &&
+                    event.output &&
+                    typeof event.output === 'object' &&
+                    typeof (event.output as { workflowId?: unknown }).workflowId === 'string'
+                  ) {
+                    relatedWorkflowIds.add((event.output as { workflowId: string }).workflowId)
+                    send({ type: 'graph_updated', workflowId })
+                  }
                 } else if (event.type === 'text_delta' && event.content) {
                   summary += event.content
                   send({ type: 'text', content: event.content })
@@ -919,6 +934,17 @@ export const POST = withRouteHandler(
             })
             send({ type: 'error', message: msg })
           } finally {
+            if (admittedRunId) {
+              try {
+                await updateRunStatus(admittedRunId, 'completed')
+              } catch (error) {
+                logger.warn('Failed to complete agent builder copilot run', {
+                  agentId,
+                  workflowId,
+                  error: getErrorMessage(error),
+                })
+              }
+            }
             if (!streamClosed) {
               try {
                 controller.close()
