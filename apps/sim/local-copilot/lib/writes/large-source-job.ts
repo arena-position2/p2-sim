@@ -5,6 +5,21 @@
  */
 
 import { CREATE_FROM_DOCUMENT_SUPPRESSED_TOOLS } from '@/local-copilot/lib/writes/create-from-document-intent'
+import {
+  buildDiyCleanExtractContractHint,
+  LARGE_SOURCE_OUTLINE_FILE,
+  LARGE_SOURCE_SOURCE_TEXT_FILE,
+} from '@/local-copilot/lib/writes/pdf-extract-text'
+
+export {
+  buildDiyCleanExtractContractHint,
+  buildSourceTextFromPdfPages,
+  cleanPdfExtractedText,
+  isLargeSourceOutlinePath,
+  isLargeSourceSourceTextPath,
+  LARGE_SOURCE_OUTLINE_FILE,
+  LARGE_SOURCE_SOURCE_TEXT_FILE,
+} from '@/local-copilot/lib/writes/pdf-extract-text'
 
 /** Same explore/sandbox strip as create-from-document once outline/emit is forced. */
 export const CREATE_FROM_LARGE_SOURCE_SUPPRESSED_TOOLS = CREATE_FROM_DOCUMENT_SUPPRESSED_TOOLS
@@ -105,18 +120,18 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
     'authenticated google_docs_read / google_drive_export (PDF) — export results include ' +
     'workspacePath under files/ (promoted automatically). Never download_to_workspace_file on ' +
     '/api/files/serve/ or mount copilot/ keys.\n' +
-    '2) Extract once: function_execute with inputs.files path=workspacePath (or files/…/export) → ' +
-    'durable files/…/source-text.txt (or plan-text.txt). ' +
-    'After that file exists, do NOT keep reading it with offset/limit — you will hit a hard-stop. ' +
-    'Skim at most 1–2 short slices if needed, then outline from what you have.\n' +
-    '3) Outline once: create_file files/…/deck-outline.md with bullet sections (one slide ' +
-    'per heading). Emphasize bullets over paragraphs when the user asked for that.\n' +
+    `2) Clean extract once (CRITICAL): ${buildDiyCleanExtractContractHint()} ` +
+    `Canonical paths: files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} then files/…/${LARGE_SOURCE_OUTLINE_FILE}. ` +
+    'After source-text exists, do NOT re-print pages into chat — you will thrash on truncation.\n' +
+    `3) Outline once: create_file files/…/${LARGE_SOURCE_OUTLINE_FILE} with ## headings and ` +
+    'bullets (one slide per heading). Emphasize bullets over paragraphs when the user asked ' +
+    'for that. Do not put the full source-text into the outline file.\n' +
     '4) Emit in ONE or few batches (CRITICAL): list_integration_tools google_slides → ' +
     'google_slides_create once → prefer google_slides_batch_update with multiple createSlide ' +
     'requests for remaining shells (one atomic call). Then google_slides_write with mode=replace ' +
-    'per outline slide IMMEDIATELY. Empty shells are not Done — do NOT re-extract PDF pages ' +
-    'after create. Do NOT fire many parallel google_slides_add_slide with the same args — ' +
-    'they serialize and stall. Always keep/return the presentation URL.\n' +
+    `per ${LARGE_SOURCE_OUTLINE_FILE} slide IMMEDIATELY. Empty shells are not Done — do NOT ` +
+    're-extract PDF pages after create. Do NOT fire many parallel google_slides_add_slide with ' +
+    'the same args — they serialize and stall. Always keep/return the presentation URL.\n' +
     '5) Verify with google_slides_read (structureOnly or slideTextAfter) and return the link. ' +
     'If shells exist but content is incomplete, keep writing or share the link + remaining ' +
     'slide count (Continue) — never end silent after create.\n' +
@@ -148,19 +163,21 @@ export function buildCreateFromLargeSourceContinuationMessage(options?: {
     return (
       '[System] Create-from-large-source: slide shells already exist — stop re-extracting the ' +
       'source PDF/pages. Write content NOW with google_slides_write mode=replace (one call per ' +
-      'slide, from deck-outline.md or the source-text you already saved). Do NOT function_execute ' +
-      'or load_copilot_artifact to re-page the brief — those tools are unavailable this round. ' +
-      'After writes, verify with google_slides_read / slideTextAfter and return the presentation URL. ' +
-      'Empty shells are not Done.'
+      `slide, from files/…/${LARGE_SOURCE_OUTLINE_FILE} — or skim ${LARGE_SOURCE_SOURCE_TEXT_FILE} ` +
+      'only if the outline is missing). Do NOT function_execute or load_copilot_artifact to ' +
+      're-page the brief — those tools are unavailable this round. After writes, verify with ' +
+      'google_slides_read / slideTextAfter and return the presentation URL. Empty shells are not Done.'
     )
   }
 
   return (
-    '[System] Create-from-large-source: stop re-reading source-text. You already have ' +
-    '(or can skim) enough of the brief. Call create_file NOW for files/…/deck-outline.md ' +
-    '(bullet sections, one slide per heading), then list_integration_tools google_slides and ' +
-    'emit via google_slides_create + google_slides_batch_update (multiple createSlide) + writes ' +
-    '(mode=replace). Do not N× parallel google_slides_add_slide. ' +
+    '[System] Create-from-large-source: stop re-reading source pages into chat. ' +
+    `If files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} is missing, run the clean extract once ` +
+    `(newlines→spaces, outputs.files, tiny stdout). Then create_file NOW for ` +
+    `files/…/${LARGE_SOURCE_OUTLINE_FILE} (## headings + bullets, one slide per heading), then ` +
+    'list_integration_tools google_slides and emit via google_slides_create + ' +
+    'google_slides_batch_update (multiple createSlide) + writes (mode=replace). ' +
+    'Do not N× parallel google_slides_add_slide. ' +
     'Do not read/grep/load_copilot_artifact the source again — those tools are unavailable this ' +
     'round. Do not try to hold the full 20KB plan in context.'
   )
@@ -204,7 +221,7 @@ export function buildLargeDocumentJobLatticeHint(options?: {
 }): string {
   const createRow = options?.preferDeckWorkflow
     ? '- create_from_large_source: matching deck skill/workflow → run_workflow(URL + page range) first; DIY only on failure\n'
-    : '- create_from_large_source: materialize → source-text → outline → batch emit Slides/doc\n'
+    : `- create_from_large_source: materialize → clean ${LARGE_SOURCE_SOURCE_TEXT_FILE} → ${LARGE_SOURCE_OUTLINE_FILE} → batch emit Slides/doc\n`
   return (
     '[System] Large-document job lattice — pick one row and keep a small working set:\n' +
     createRow +

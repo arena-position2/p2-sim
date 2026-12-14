@@ -692,8 +692,10 @@ function enrichInvokeIntegrationResultForLlm(
         ...record,
         followUpHint:
           `Exported file promoted to ${workspacePath}. Mount that path via function_execute ` +
-          'inputs.files (e.g. extract PDF pages). Do NOT download_to_workspace_file the serve URL ' +
-          'and do NOT mount the copilot/ key.',
+          'inputs.files — clean-extract once to files/…/source-text.txt (collapse PDF newlines; ' +
+          'stdout only "wrote N pages, M chars"; do not save raw word-per-line extract as .md), ' +
+          'then create_file files/…/deck-outline.md, then emit Slides from the outline. ' +
+          'Do NOT download_to_workspace_file the serve URL and do NOT mount the copilot/ key.',
       }
     }
     return {

@@ -91,6 +91,8 @@ describe('invoke_integration_tool google slides follow-up hints', () => {
     const parsed = JSON.parse(formatted) as Record<string, unknown>
     expect(String(parsed.followUpHint)).toMatch(/files\/Drive Exports\/Plan\.pdf/)
     expect(String(parsed.followUpHint)).toMatch(/function_execute/)
+    expect(String(parsed.followUpHint)).toMatch(/source-text\.txt/)
+    expect(String(parsed.followUpHint)).toMatch(/deck-outline\.md/)
     expect(String(parsed.followUpHint)).toMatch(/Do NOT download_to_workspace_file/)
   })
 })

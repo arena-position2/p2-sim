@@ -147,17 +147,22 @@ describe('prefersDeckWorkflowRoute', () => {
 })
 
 describe('playbook system messages', () => {
-  it('encode durable outline + batch emit guidance on DIY route', () => {
-    expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/deck-outline\.md/)
-    expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/materialize/)
-    expect(buildCreateFromLargeSourceJobSystemMessage()).toMatch(/hard-stop/)
-    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'diy' })).toMatch(
-      /google_slides_batch_update/
-    )
-    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'diy' })).toMatch(
-      /parallel google_slides_add_slide/
-    )
+  it('encode clean source-text + deck-outline + batch emit on DIY route', () => {
+    const diy = buildCreateFromLargeSourceJobSystemMessage({ route: 'diy' })
+    expect(diy).toMatch(/source-text\.txt/)
+    expect(diy).toMatch(/deck-outline\.md/)
+    expect(diy).toMatch(/materialize/)
+    expect(diy).toMatch(/newlines with spaces|collapse whitespace|Clean extract/i)
+    expect(diy).toMatch(/google_slides_batch_update/)
+    expect(diy).toMatch(/parallel google_slides_add_slide/)
+    expect(diy).not.toMatch(/hard-stop/)
     expect(buildCreateFromLargeSourceContinuationMessage()).toMatch(/unavailable this round/)
+    expect(buildCreateFromLargeSourceContinuationMessage({ route: 'diy' })).toMatch(
+      /source-text\.txt/
+    )
+    expect(buildCreateFromLargeSourceContinuationMessage({ route: 'diy' })).toMatch(
+      /deck-outline\.md/
+    )
     expect(buildCreateFromLargeSourceContinuationMessage({ route: 'diy' })).toMatch(/batch_update/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/structureOnly/)
     expect(buildEditRangeJobSystemMessage()).toMatch(/working set/i)

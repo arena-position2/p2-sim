@@ -272,7 +272,7 @@ export function buildFileExploreStopMessage(options: {
     if (options.reason === 'total') {
       return (
         `I inspected the source ${options.count} times but did not finish the deck. ` +
-        'Reply "Continue" to write the outline and emit Google Slides from it — do not re-upload.'
+        'Reply "Continue" to write source-text.txt + deck-outline.md and emit Google Slides — do not re-upload.'
       )
     }
     const label =
@@ -281,7 +281,7 @@ export function buildFileExploreStopMessage(options: {
         : options.pathKey
     return (
       `I kept reading ${label} (${options.count} looks) without writing an outline or deck. ` +
-      'Reply "Continue" to create deck-outline.md then Google Slides from that outline.'
+      'Reply "Continue" to write source-text.txt + deck-outline.md then Google Slides from that outline.'
     )
   }
 
@@ -340,8 +340,8 @@ export function buildFileExploreSystemMessage(
       `inspection tool(s) without outline/deck progress` +
       (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
       '. Do not call read, grep, glob, or load_copilot_artifact again this turn. ' +
-      'If you can still call tools: create_file deck-outline.md (bullets) then emit Google Slides from it; ' +
-      'otherwise tell the user to reply Continue.'
+      'If you can still call tools: ensure source-text.txt exists (clean extract), create_file ' +
+      'deck-outline.md (bullets), then emit Google Slides from the outline; otherwise tell the user to reply Continue.'
     )
   }
   if (options?.turnJob === 'edit_range') {
