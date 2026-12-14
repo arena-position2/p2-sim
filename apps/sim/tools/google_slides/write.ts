@@ -22,9 +22,10 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
   name: 'Write to Google Slides Presentation',
   description:
     'Write content to a slide. Default mode=append adds a new text box and leaves existing text in place. ' +
-    'Use mode=replace to clear existing shape text on that slide then write the new content (required for ' +
-    '"keep only / replace / set content to"). After writing, output.slideTextAfter is the slide plain text — ' +
-    'confirm it matches before telling the user Done.',
+    'Use mode=replace to set slide content (required for keep-only / rewrite): on TITLE_AND_BODY layouts ' +
+    'fills title/body placeholders (first line = title, rest = body) instead of stacking a floating text ' +
+    'box over "Click to add…". BLANK slides still use a text box. After writing, output.slideTextAfter ' +
+    'is the slide plain text — confirm it matches before telling the user Done.',
   version: '1.1',
   oauth: {
     required: true,
@@ -60,7 +61,7 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
       required: false,
       visibility: 'user-or-llm',
       description:
-        'append (default): add a new text box, keep old text. replace: clear existing shape text on the slide, then write content (use for keep-only / rewrite).',
+        'append (default): add a new text box, keep old text. replace: fill TITLE/BODY placeholders when present (first line = title), else clear text shapes and write a text box.',
     },
   },
 
@@ -152,6 +153,7 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
         mode,
         textShapeObjectIds,
         textBoxId,
+        slide: slide as SlidesPage,
       })
 
       const updateResponse = await outboundFetch(batchUpdateUrl(presentationId), {

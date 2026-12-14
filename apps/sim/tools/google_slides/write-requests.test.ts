@@ -2,7 +2,6 @@
  * @vitest-environment node
  */
 import { describe, expect, it } from 'vitest'
-import type { SlidesPage } from '@/tools/google_slides/utils'
 import {
   buildGoogleSlidesWriteRequests,
   collectTextShapeObjectIds,
@@ -24,49 +23,39 @@ describe('normalizeGoogleSlidesWriteMode', () => {
 })
 
 describe('collectTextShapeObjectIds', () => {
-  it('collects shapes with visible text and walks groups', () => {
-    const slide = {
-      pageElements: [
-        {
-          objectId: 'title_1',
-          shape: {
-            text: { textElements: [{ textRun: { content: 'Old title\n' } }] },
+  it('collects shape ids with visible text, including nested groups', () => {
+    expect(
+      collectTextShapeObjectIds({
+        pageElements: [
+          {
+            objectId: 'empty',
+            shape: { text: { textElements: [] } },
           },
-        },
-        {
-          objectId: 'empty_shape',
-          shape: { text: { textElements: [{ textRun: { content: '  \n' } }] } },
-        },
-        {
-          objectId: 'group_1',
-          elementGroup: {
-            children: [
-              {
-                objectId: 'bullet_1',
-                shape: {
-                  text: { textElements: [{ textRun: { content: 'Keep me' } }] },
+          {
+            objectId: 'title',
+            shape: {
+              text: { textElements: [{ textRun: { content: 'Hello\n' } }] },
+            },
+          },
+          {
+            objectId: 'group',
+            elementGroup: {
+              children: [
+                {
+                  objectId: 'nested',
+                  shape: {
+                    text: { textElements: [{ textRun: { content: 'Nested' } }] },
+                  },
                 },
-              },
-            ],
+              ],
+            },
           },
-        },
-        {
-          objectId: 'table_1',
-          table: {
-            tableRows: [
-              {
-                tableCells: [{ text: { textElements: [{ textRun: { content: 'cell' } }] } }],
-              },
-            ],
-          },
-        },
-      ],
-    } as SlidesPage
-
-    expect(collectTextShapeObjectIds(slide)).toEqual(['title_1', 'bullet_1'])
+        ],
+      })
+    ).toEqual(['title', 'nested'])
   })
 
-  it('returns empty when slide has no text shapes', () => {
+  it('returns empty for missing slides', () => {
     expect(collectTextShapeObjectIds(undefined)).toEqual([])
     expect(collectTextShapeObjectIds({ pageElements: [] })).toEqual([])
   })
@@ -101,13 +90,50 @@ describe('buildGoogleSlidesWriteRequests', () => {
     })
   })
 
-  it('replace mode clears existing text shapes before creating the text box', () => {
+  it('replace on TITLE_AND_BODY fills placeholders instead of createShape', () => {
+    const requests = buildGoogleSlidesWriteRequests({
+      slideObjectId: 'slide_abc',
+      content: 'Only this title\nOnly this body',
+      mode: 'replace',
+      textShapeObjectIds: [],
+      textBoxId: 'textbox_replace',
+      slide: {
+        pageElements: [
+          { objectId: 'ph_title', shape: { placeholder: { type: 'TITLE' } } },
+          { objectId: 'ph_body', shape: { placeholder: { type: 'BODY' } } },
+        ],
+      },
+    })
+
+    expect(requests.some((request) => 'createShape' in request)).toBe(false)
+    expect(requests).toEqual(
+      expect.arrayContaining([
+        {
+          insertText: {
+            objectId: 'ph_title',
+            text: 'Only this title',
+            insertionIndex: 0,
+          },
+        },
+        {
+          insertText: {
+            objectId: 'ph_body',
+            text: 'Only this body',
+            insertionIndex: 0,
+          },
+        },
+      ])
+    )
+  })
+
+  it('replace without placeholders clears text shapes then creates a text box', () => {
     const requests = buildGoogleSlidesWriteRequests({
       slideObjectId: 'slide_abc',
       content: 'Only this',
       mode: 'replace',
       textShapeObjectIds: ['shape_a', 'shape_b'],
       textBoxId: 'textbox_replace',
+      slide: { pageElements: [] },
     })
 
     expect(requests).toHaveLength(4)

@@ -1,9 +1,16 @@
 /**
  * Builds Google Slides batchUpdate requests for append vs replace writes.
- * Replace clears text on existing shapes, then adds a single content text box
- * so "keep only this content" does not leave stale bullets on the slide.
+ *
+ * Replace prefers Arena placeholder fill (TITLE/BODY) via
+ * placeholder-write-requests so empty layout shells do not keep
+ * "Click to add…" under a floating text box.
+ * BLANK slides fall back to createShape overlay.
  */
 
+import {
+  buildArenaGoogleSlidesWriteRequests,
+  type PlaceholderWriteSlide,
+} from '@/tools/google_slides/placeholder-write-requests'
 import type { SlidesPage } from '@/tools/google_slides/utils'
 
 interface SlidesTextContent {
@@ -56,7 +63,8 @@ export function normalizeGoogleSlidesWriteMode(value: unknown): GoogleSlidesWrit
 }
 
 /**
- * BatchUpdate requests: optional deleteText clears, then createShape + insertText.
+ * BatchUpdate requests for slide content.
+ * Replace + TITLE/BODY layout → fill placeholders (Arena). Otherwise floating text box.
  */
 export function buildGoogleSlidesWriteRequests(options: {
   slideObjectId: string
@@ -64,49 +72,15 @@ export function buildGoogleSlidesWriteRequests(options: {
   mode: GoogleSlidesWriteMode
   textShapeObjectIds: readonly string[]
   textBoxId: string
+  /** Full slide page JSON — enables placeholder fill on replace. */
+  slide?: SlidesPage | PlaceholderWriteSlide
 }): Record<string, unknown>[] {
-  const requests: Record<string, unknown>[] = []
-
-  if (options.mode === 'replace') {
-    for (const objectId of options.textShapeObjectIds) {
-      requests.push({
-        deleteText: {
-          objectId,
-          textRange: { type: 'ALL' },
-        },
-      })
-    }
-  }
-
-  requests.push(
-    {
-      createShape: {
-        objectId: options.textBoxId,
-        shapeType: 'TEXT_BOX',
-        elementProperties: {
-          pageObjectId: options.slideObjectId,
-          size: {
-            width: { magnitude: 600, unit: 'PT' },
-            height: { magnitude: 350, unit: 'PT' },
-          },
-          transform: {
-            scaleX: 1,
-            scaleY: 1,
-            translateX: 40,
-            translateY: 60,
-            unit: 'PT',
-          },
-        },
-      },
-    },
-    {
-      insertText: {
-        objectId: options.textBoxId,
-        text: options.content,
-        insertionIndex: 0,
-      },
-    }
-  )
-
-  return requests
+  return buildArenaGoogleSlidesWriteRequests({
+    slideObjectId: options.slideObjectId,
+    content: options.content,
+    mode: options.mode,
+    slide: options.slide as PlaceholderWriteSlide | undefined,
+    textShapeObjectIds: options.textShapeObjectIds,
+    textBoxId: options.textBoxId,
+  }).requests
 }

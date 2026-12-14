@@ -730,7 +730,8 @@ function enrichInvokeIntegrationResultForLlm(
           ? ` (now: ${JSON.stringify(slideTextAfter.slice(0, 240))}${slideTextAfter.length > 240 ? '…' : ''})`
           : '') +
         ' — only tell the user Done if it matches the requested content. ' +
-        'For "keep only / replace / set content", you must pass mode=replace; append leaves old bullets. ' +
+        'For "keep only / replace / set content", you must pass mode=replace (fills TITLE/BODY ' +
+        'placeholders on layout slides — first line = title; append leaves old bullets / overlays). ' +
         'Optional: google_slides_read with startSlide/endSlide (1-based) to double-check.',
     }
   }
