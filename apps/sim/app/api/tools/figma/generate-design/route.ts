@@ -1,6 +1,8 @@
 import { createLogger } from '@sim/logger'
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
+import { figmaGenerateDesignToolContract } from '@/lib/api/contracts/tools/figma'
+import { getValidationErrorMessage, parseRequest } from '@/lib/api/server'
 import { checkInternalAuth } from '@/lib/auth/hybrid'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { generateFigmaDesign } from '@/lib/figma-design-generator'
@@ -23,46 +25,47 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const body = await request.json()
-  const projectId = body.projectId as string
-  const fileName = body.fileName as string
-  const prompt = body.prompt as string
+  const parsed = await parseRequest(
+    figmaGenerateDesignToolContract,
+    request,
+    {},
+    {
+      validationErrorResponse: (error) =>
+        NextResponse.json(
+          {
+            success: false,
+            error: getValidationErrorMessage(
+              error,
+              'Missing required fields: projectId, fileName, and prompt are required'
+            ),
+          },
+          { status: 400 }
+        ),
+    }
+  )
+  if (!parsed.success) return parsed.response
 
-  if (!projectId || !fileName || !prompt) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Missing required fields: projectId, fileName, and prompt are required',
-      },
-      { status: 400 }
-    )
-  }
-
-  const brandGuidelinesFile = body.brandGuidelinesFile as string | undefined
-  const wireframesFile = body.wireframesFile as string | undefined
-  const additionalDataFile = body.additionalDataFile as string | undefined
-  const additionalInfo = body.additionalInfo as string | undefined
-  const description = body.description as string | undefined
+  const body = parsed.data.body
   const designTargetsInput = body.designTargets
   const designTargets = Array.isArray(designTargetsInput)
-    ? (designTargetsInput as string[])
+    ? designTargetsInput
     : typeof designTargetsInput === 'string' && designTargetsInput.length > 0
       ? designTargetsInput
           .split(',')
-          .map((target: string) => target.trim())
+          .map((target) => target.trim())
           .filter(Boolean)
       : undefined
 
   try {
     const result = await generateFigmaDesign({
-      projectId,
-      fileName,
-      prompt,
-      brandGuidelinesFile,
-      wireframesFile,
-      additionalDataFile,
-      additionalInfo,
-      description,
+      projectId: body.projectId,
+      fileName: body.fileName,
+      prompt: body.prompt,
+      brandGuidelinesFile: body.brandGuidelinesFile,
+      wireframesFile: body.wireframesFile,
+      additionalDataFile: body.additionalDataFile,
+      additionalInfo: body.additionalInfo,
+      description: body.description,
       designTargets,
     })
     return NextResponse.json(result)

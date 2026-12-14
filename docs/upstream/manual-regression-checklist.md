@@ -20,6 +20,8 @@ Updated 2026-11-24: [sync-2026-11-24.md](./sync-2026-11-24.md). Upstream removed
 
 Updated 2026-11-30: Chat stays available while included credits remain. The paid-plan dialog opens only when that allowance is used up, and chat copy does not say “Sim”.
 
+Updated 2026-12-14: [sync-2026-12-14.md](./sync-2026-12-14.md). v0.9.76–v0.9.80 on `upstream-sync/2026-12-14`. Settings nav gates, chat-plan copy, Local Copilot “Run not found” / fork / delegated tools, image-generator reference images, and migrations `0491`–`0499` stay. Arena client meeting summaries moved to `client_meeting_summary` so upstream meetings can own `meeting_summary`.
+
 | Field | Value |
 | --- | --- |
 | Date | |
@@ -79,6 +81,15 @@ From [sync-2026-11-24.md](./sync-2026-11-24.md):
 - [ ] Local Copilot “Fork in new chat” still works when the worker has no conversation (`fetchWorker` path).
 - [ ] Workflow Code / Pierre editor opens for a workspace with the feature on; an existing canvas workflow still runs.
 - [ ] A workflow using Tavily map `results.url`, or Arxiv/Ketch typed outputs, if any exists, still resolves its references (or confirm none).
+
+From [sync-2026-12-14.md](./sync-2026-12-14.md):
+
+- [ ] General does not show Subscription for any viewer. Billing under Subscription shows only when billing is enabled and the viewer can manage workspace billing.
+- [ ] Chat plan copy says the usage limit was reached. It does not say “Sim” or “Paid plan required”. A workspace on Arena billing can still open chat while included credits remain.
+- [ ] Local Copilot: a missing worker run shows “Run not found”. Fork in a new chat still opens the new chat. Delegated tools that the 2026-12-07 branch ran still resolve.
+- [ ] An existing Image Generator workflow still accepts reference images, including the older `inputImage` fields, and `<Image Generator.images>` still resolves.
+- [ ] Migrations `0491`–`0499` apply. An existing Arena client meeting-summary table is renamed to `client_meeting_summary` before the new meetings `meeting_summary` is created. Organization whitelabel settings are still present.
+- [ ] `SIM_AGENT_API_URL`, when set, is an http(s) URL. A malformed value falls back to the default instead of being sent as-is.
 
 ---
 

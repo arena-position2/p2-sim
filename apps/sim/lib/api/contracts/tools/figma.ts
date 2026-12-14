@@ -55,3 +55,59 @@ export const figmaToHtmlContract = defineRouteContract({
 
 export type FigmaToHtmlBody = z.input<typeof figmaToHtmlBodySchema>
 export type FigmaToHtmlResponse = z.output<typeof figmaToHtmlResponseSchema>
+
+const optionalString = z
+  .string()
+  .nullish()
+  .transform((value) => value ?? undefined)
+
+export const figmaGenerateDesignToolBodySchema = z.object({
+  projectId: z
+    .string()
+    .min(1, 'Missing required fields: projectId, fileName, and prompt are required'),
+  fileName: z
+    .string()
+    .min(1, 'Missing required fields: projectId, fileName, and prompt are required'),
+  prompt: z
+    .string()
+    .min(1, 'Missing required fields: projectId, fileName, and prompt are required'),
+  brandGuidelinesFile: optionalString,
+  wireframesFile: optionalString,
+  additionalDataFile: optionalString,
+  additionalInfo: optionalString,
+  description: optionalString,
+  designTargets: z.union([z.string(), z.array(z.string())]).nullish(),
+})
+
+export const figmaGenerateDesignToolContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/tools/figma/generate-design',
+  body: figmaGenerateDesignToolBodySchema,
+  response: {
+    mode: 'json',
+    // untyped-response: generateFigmaDesign returns its own success payload
+    schema: z.record(z.string(), z.unknown()),
+  },
+})
+
+export const figmaGetFileToolBodySchema = z.object({
+  figmaUrl: optionalString,
+  fileKey: optionalString,
+  ids: z.union([z.string(), z.array(z.string())]).nullish(),
+  version: optionalString,
+  depth: z.union([z.number(), z.string()]).nullish(),
+  geometry: optionalString,
+  plugin_data: optionalString,
+  branch_data: z.union([z.boolean(), z.string()]).nullish(),
+})
+
+export const figmaGetFileToolContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/tools/figma/get-file',
+  body: figmaGetFileToolBodySchema,
+  response: {
+    mode: 'json',
+    // untyped-response: the Figma file outline is passed through after server-side trimming
+    schema: z.record(z.string(), z.unknown()),
+  },
+})

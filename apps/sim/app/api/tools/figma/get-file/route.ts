@@ -2,6 +2,8 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
+import { figmaGetFileToolContract } from '@/lib/api/contracts/tools/figma'
+import { getValidationErrorMessage, parseRequest } from '@/lib/api/server'
 import { checkInternalAuth } from '@/lib/auth/hybrid'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { formatFigmaDesignContent, normalizeNodeIds, resolveFigmaTarget } from '@/tools/figma/utils'
@@ -25,24 +27,32 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  let body: Record<string, unknown>
-  try {
-    body = (await request.json()) as Record<string, unknown>
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
-  }
+  const parsed = await parseRequest(
+    figmaGetFileToolContract,
+    request,
+    {},
+    {
+      validationErrorResponse: (error) =>
+        NextResponse.json(
+          { error: getValidationErrorMessage(error, 'Invalid JSON body') },
+          { status: 400 }
+        ),
+    }
+  )
+  if (!parsed.success) return parsed.response
+  const body = parsed.data.body
 
   let fileKey: string
   let ids: string[]
   try {
     const target = resolveFigmaTarget({
-      figmaUrl: typeof body.figmaUrl === 'string' ? body.figmaUrl : undefined,
-      fileKey: typeof body.fileKey === 'string' ? body.fileKey : undefined,
+      figmaUrl: body.figmaUrl,
+      fileKey: body.fileKey,
       // Get File only narrows by explicit node IDs, not the node in a pasted link.
-      ids: body.ids as string[] | string | undefined,
+      ids: body.ids ?? undefined,
     })
     fileKey = target.fileKey
-    ids = normalizeNodeIds(body.ids as string[] | string | undefined)
+    ids = normalizeNodeIds(body.ids ?? undefined)
   } catch (error) {
     return NextResponse.json(
       { error: getErrorMessage(error, 'Invalid Figma target') },

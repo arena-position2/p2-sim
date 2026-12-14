@@ -180,7 +180,7 @@ Read all emails in a Gmail thread by thread ID
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `id` | string | Gmail message ID \(thread ID for thread operations, label ID for label operations, draft ID for Get Draft\) |
+| `id` | string | Gmail message ID \(thread ID for thread operations, label ID for label operations, draft ID for Get Draft, sent message ID for Send Draft\) |
 | `threadId` | string | Gmail thread ID |
 | `labelIds` | array | Email label IDs |
 | `from` | string | Sender |
@@ -208,13 +208,34 @@ Read all emails in a Gmail thread by thread ID
 | `deleted` | boolean | Whether the label or draft was deleted |
 | `drafts` | json | Drafts \[\{id, messageId, threadId\}\] |
 | `threads` | json | Threads \[\{id, snippet, historyId\}\] |
-| `messages` | json | Thread messages \[\{id, threadId, labelIds, snippet, from, to, cc, bcc, replyTo, subject, date, rfcMessageId, inReplyTo, references, internalDate, body\}\] |
-| `historyId` | string | ID of the last history record that modified the thread |
+| `messages` | json | Thread messages \[\{id, threadId, labelIds, snippet, from, to, cc, bcc, replyTo, subject, date, rfcMessageId, inReplyTo, references, internalDate, body, attachments\[\{attachmentId, filename, mimeType, size\}\]\}\]; Modify Thread Labels returns \[\{id, threadId, labelIds\}\] |
+| `historyId` | string | History ID: of the thread for thread operations, of the mailbox for Get Profile and List History |
 | `trashed` | boolean | Whether the thread was moved to trash |
 | `untrashed` | boolean | Whether the thread was restored from trash |
 | `attachments` | file[] | Downloaded attachments \(if enabled\) |
 | `draftId` | string | Draft ID |
-| `messageId` | string | Gmail message ID for the draft |
+| `messageId` | string | Gmail message ID for the draft, or the message the attachment came from |
+| `file` | file | Downloaded attachment |
+| `attachmentId` | string | Attachment ID |
+| `size` | number | Attachment size in bytes |
+| `messageIds` | array | IDs of the messages that were relabeled |
+| `addedLabelIds` | array | Label IDs added to every message |
+| `removedLabelIds` | array | Label IDs removed from every message |
+| `modifiedCount` | number | Number of messages relabeled |
+| `history` | json | History records \[\{id, messages, messagesAdded\[\{message\}\], messagesDeleted\[\{message\}\], labelsAdded\[\{message, labelIds\}\], labelsRemoved\[\{message, labelIds\}\]\}\] |
+| `emailAddress` | string | The account's email address |
+| `messagesTotal` | number | Total messages in the mailbox |
+| `threadsTotal` | number | Total threads in the mailbox |
+| `filters` | json | Filters \[\{id, criteria: \{from, to, subject, query, negatedQuery, hasAttachment, excludeChats, size, sizeComparison\}, action: \{addLabelIds, removeLabelIds, forward\}\}\] |
+| `enableAutoReply` | boolean | Whether the vacation auto-reply is on |
+| `responseSubject` | string | Vacation auto-reply subject |
+| `responseBodyPlainText` | string | Vacation auto-reply plain-text body |
+| `responseBodyHtml` | string | Vacation auto-reply HTML body |
+| `restrictToContacts` | boolean | Whether auto-replies go only to contacts |
+| `restrictToDomain` | boolean | Whether auto-replies go only to the account's domain |
+| `startTime` | string | Vacation start time in epoch milliseconds |
+| `endTime` | string | Vacation end time in epoch milliseconds |
+| `sendAs` | json | Send-as addresses \[\{sendAsEmail, displayName, replyToAddress, signature, isPrimary, isDefault, treatAsAlias, verificationStatus\}\] |
 | `email_id` | string | Gmail message ID |
 | `thread_id` | string | Gmail thread ID |
 | `cc` | string | Cc recipients \(raw Cc header, comma-separated\) |
@@ -278,7 +299,7 @@ Search emails in Gmail with full content and attachment parsing, returning threa
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `id` | string | Gmail message ID \(thread ID for thread operations, label ID for label operations, draft ID for Get Draft\) |
+| `id` | string | Gmail message ID \(thread ID for thread operations, label ID for label operations, draft ID for Get Draft, sent message ID for Send Draft\) |
 | `threadId` | string | Gmail thread ID |
 | `labelIds` | array | Email label IDs |
 | `from` | string | Sender |
@@ -306,13 +327,34 @@ Search emails in Gmail with full content and attachment parsing, returning threa
 | `deleted` | boolean | Whether the label or draft was deleted |
 | `drafts` | json | Drafts \[\{id, messageId, threadId\}\] |
 | `threads` | json | Threads \[\{id, snippet, historyId\}\] |
-| `messages` | json | Thread messages \[\{id, threadId, labelIds, snippet, from, to, cc, bcc, replyTo, subject, date, rfcMessageId, inReplyTo, references, internalDate, body\}\] |
-| `historyId` | string | ID of the last history record that modified the thread |
+| `messages` | json | Thread messages \[\{id, threadId, labelIds, snippet, from, to, cc, bcc, replyTo, subject, date, rfcMessageId, inReplyTo, references, internalDate, body, attachments\[\{attachmentId, filename, mimeType, size\}\]\}\]; Modify Thread Labels returns \[\{id, threadId, labelIds\}\] |
+| `historyId` | string | History ID: of the thread for thread operations, of the mailbox for Get Profile and List History |
 | `trashed` | boolean | Whether the thread was moved to trash |
 | `untrashed` | boolean | Whether the thread was restored from trash |
 | `attachments` | file[] | Downloaded attachments \(if enabled\) |
 | `draftId` | string | Draft ID |
-| `messageId` | string | Gmail message ID for the draft |
+| `messageId` | string | Gmail message ID for the draft, or the message the attachment came from |
+| `file` | file | Downloaded attachment |
+| `attachmentId` | string | Attachment ID |
+| `size` | number | Attachment size in bytes |
+| `messageIds` | array | IDs of the messages that were relabeled |
+| `addedLabelIds` | array | Label IDs added to every message |
+| `removedLabelIds` | array | Label IDs removed from every message |
+| `modifiedCount` | number | Number of messages relabeled |
+| `history` | json | History records \[\{id, messages, messagesAdded\[\{message\}\], messagesDeleted\[\{message\}\], labelsAdded\[\{message, labelIds\}\], labelsRemoved\[\{message, labelIds\}\]\}\] |
+| `emailAddress` | string | The account's email address |
+| `messagesTotal` | number | Total messages in the mailbox |
+| `threadsTotal` | number | Total threads in the mailbox |
+| `filters` | json | Filters \[\{id, criteria: \{from, to, subject, query, negatedQuery, hasAttachment, excludeChats, size, sizeComparison\}, action: \{addLabelIds, removeLabelIds, forward\}\}\] |
+| `enableAutoReply` | boolean | Whether the vacation auto-reply is on |
+| `responseSubject` | string | Vacation auto-reply subject |
+| `responseBodyPlainText` | string | Vacation auto-reply plain-text body |
+| `responseBodyHtml` | string | Vacation auto-reply HTML body |
+| `restrictToContacts` | boolean | Whether auto-replies go only to contacts |
+| `restrictToDomain` | boolean | Whether auto-replies go only to the account's domain |
+| `startTime` | string | Vacation start time in epoch milliseconds |
+| `endTime` | string | Vacation end time in epoch milliseconds |
+| `sendAs` | json | Send-as addresses \[\{sendAsEmail, displayName, replyToAddress, signature, isPrimary, isDefault, treatAsAlias, verificationStatus\}\] |
 | `email_id` | string | Gmail message ID |
 | `thread_id` | string | Gmail thread ID |
 | `cc` | string | Cc recipients \(raw Cc header, comma-separated\) |
