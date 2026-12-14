@@ -312,7 +312,6 @@ import {
   buildEditRangeJobSystemMessage,
   buildLargeDocumentJobLatticeHint,
   filterCreateFromLargeSourceForcedTools,
-  prefersDeckWorkflowRoute,
   resolveCreateFromLargeSourceForcePhase,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
   shouldActivateEditRangeMidStreamSuppress,
@@ -689,16 +688,9 @@ export async function* runLocalCopilotAgent(
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
-  const largeSourceRoute = prefersDeckWorkflowRoute({
-    skillNames: relevantSkills.names,
-    skillGuidance: relevantSkills.message?.content ?? null,
-    workflowNames: (structuredContext.workspaceWorkflows ?? []).map((workflow) => workflow.name),
-  })
-    ? ('workflow' as const)
-    : ('diy' as const)
   if (createFromLargeSourceJob) {
     logger.info('Arena Copilot create-from-large-source route', {
-      route: largeSourceRoute,
+      route: 'diy',
       skillNames: relevantSkills.names,
       workflowCount: structuredContext.workspaceWorkflows?.length ?? 0,
     })
@@ -803,13 +795,11 @@ export async function* runLocalCopilotAgent(
         ? [
             {
               role: 'system' as const,
-              content: buildLargeDocumentJobLatticeHint({
-                preferDeckWorkflow: largeSourceRoute === 'workflow',
-              }),
+              content: buildLargeDocumentJobLatticeHint(),
             },
             {
               role: 'system' as const,
-              content: buildCreateFromLargeSourceJobSystemMessage({ route: largeSourceRoute }),
+              content: buildCreateFromLargeSourceJobSystemMessage(),
             },
           ]
         : []),
@@ -1352,7 +1342,7 @@ export async function* runLocalCopilotAgent(
       !turnHasSuccessfulCreateFile(turnToolRecords)
     const hasLargeSourcePopulateProgress = turnHasLargeSourcePopulateProgress(turnToolRecords)
     const hasLargeSourceEmitProgress = turnHasLargeSourceEmitProgress(turnToolRecords)
-    // DIY: keep explore/function_execute stripped until google_slides_write (or run_workflow).
+    // DIY: keep explore/function_execute stripped until google_slides_write.
     // Shells alone must not lift suppress — that was the empty-deck re-page failure mode.
     const createFromLargeSourceSuppressActive =
       createFromLargeSourceJob &&
@@ -1945,14 +1935,13 @@ export async function* runLocalCopilotAgent(
         messages.push({
           role: 'user',
           content: buildCreateFromLargeSourceContinuationMessage({
-            route: largeSourceRoute,
             phase: largeSourceForcePhase,
           }),
         })
         logger.info('Arena Copilot forcing create-from-large-source continuation', {
           round,
           forcedCreateFromLargeSourceContinuations,
-          route: largeSourceRoute,
+          route: 'diy',
           phase: largeSourceForcePhase,
           hasShellProgress: hasLargeSourceShellForForce,
         })
@@ -3366,15 +3355,12 @@ export async function* runLocalCopilotAgent(
         })
         messages.push({
           role: 'user',
-          content: buildCreateFromLargeSourceContinuationMessage({
-            route: largeSourceRoute,
-            phase,
-          }),
+          content: buildCreateFromLargeSourceContinuationMessage({ phase }),
         })
         logger.info('Arena Copilot mid-stream create-from-large-source suppress', {
           round,
           forcedCreateFromLargeSourceContinuations,
-          route: largeSourceRoute,
+          route: 'diy',
           phase,
           inspectionCount: countSuccessfulFileInspections(turnToolRecords),
           hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),

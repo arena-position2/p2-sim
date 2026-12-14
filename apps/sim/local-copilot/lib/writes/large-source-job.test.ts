@@ -113,33 +113,24 @@ describe('resolveTurnJob large-source lattice', () => {
 })
 
 describe('prefersDeckWorkflowRoute', () => {
-  it('matches Position2 / deck skills and workflows', () => {
+  it('never forces a workflow route (DIY Slides; skills carry their own instructions)', () => {
     expect(
       prefersDeckWorkflowRoute({
         skillNames: ['position2-deck-default'],
         workflowNames: [],
       })
-    ).toBe(true)
+    ).toBe(false)
     expect(
       prefersDeckWorkflowRoute({
         skillNames: [],
         workflowNames: ['Position2 Template/Themed Presentation/Slides/PPT Generator'],
       })
-    ).toBe(true)
+    ).toBe(false)
     expect(
       prefersDeckWorkflowRoute({
         skillNames: [],
         skillGuidance: 'Use the themed presentation generator for Position2 decks.',
-        workflowNames: [],
-      })
-    ).toBe(true)
-  })
-
-  it('is false without deck-related skills or workflows', () => {
-    expect(
-      prefersDeckWorkflowRoute({
-        skillNames: ['email-drafter'],
-        workflowNames: ['Weekly standup notifier'],
+        workflowNames: ['default-agent'],
       })
     ).toBe(false)
     expect(prefersDeckWorkflowRoute({ skillNames: [], workflowNames: [] })).toBe(false)
@@ -170,22 +161,12 @@ describe('playbook system messages', () => {
     expect(buildEditRangeJobSystemMessage()).toMatch(/slideTextAfter/)
   })
 
-  it('encodes run_workflow-first guidance on workflow route', () => {
-    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'workflow' })).toMatch(
-      /run_workflow/
-    )
-    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'workflow' })).toMatch(
-      /get_workflow_run_options/
-    )
-    expect(buildCreateFromLargeSourceJobSystemMessage({ route: 'workflow' })).not.toMatch(
-      /deck-outline\.md/
-    )
-    expect(buildCreateFromLargeSourceContinuationMessage({ route: 'workflow' })).toMatch(
-      /run_workflow NOW/
-    )
-    expect(buildCreateFromLargeSourceContinuationMessage({ route: 'workflow' })).toMatch(
-      /Do not create_file outline/
-    )
+  it('tells the model not to hunt unrelated workflows', () => {
+    const diy = buildCreateFromLargeSourceJobSystemMessage()
+    expect(diy).toMatch(/Do NOT call get_workflow_run_options \/ run_workflow/)
+    expect(diy).toMatch(/deck-outline\.md/)
+    expect(diy).toMatch(/google_slides_write only/)
+    expect(buildCreateFromLargeSourceContinuationMessage()).toMatch(/Do NOT\s+run_workflow/)
   })
 })
 
@@ -271,7 +252,9 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
     expect(turnHasLargeSourceShellProgress([batchShell])).toBe(true)
     expect(turnHasLargeSourcePopulateProgress([createShell, batchShell])).toBe(false)
     expect(turnHasLargeSourcePopulateProgress([write])).toBe(true)
-    expect(turnHasLargeSourcePopulateProgress([{ name: 'run_workflow', success: true }])).toBe(true)
+    expect(turnHasLargeSourcePopulateProgress([{ name: 'run_workflow', success: true }])).toBe(
+      false
+    )
     expect(turnHasLargeSourceEmitProgress([{ name: 'read', success: true }])).toBe(false)
     expect(turnHasLargeSourceEmitProgress([{ name: 'create_file', success: true }])).toBe(true)
     expect(turnHasLargeSourceEmitProgress([createShell])).toBe(true)

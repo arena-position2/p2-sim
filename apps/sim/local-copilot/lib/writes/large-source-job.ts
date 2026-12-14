@@ -35,13 +35,6 @@ const EDIT_RANGE_SIGNAL =
 const GOOGLE_DOC_OR_SLIDES_URL = /docs\.google\.com\/(document|presentation|spreadsheets)\//i
 
 /**
- * Skill / workflow names that imply a themed deck generator (e.g. Position2 template).
- * When matched, prefer run_workflow over DIY google_slides_create.
- */
-const DECK_WORKFLOW_ROUTE_SIGNAL =
-  /\b(deck|slides?|presentation|pptx|powerpoint|position\s*2|position2|themed\s*presentation|ppt\s*generator|template\s*generator|slide\s*generator)\b/i
-
-/**
  * True when the user wants a new deck/Slides/presentation from a large source.
  */
 export function looksLikeCreateFromLargeSourceIntent(message: string): boolean {
@@ -51,26 +44,16 @@ export function looksLikeCreateFromLargeSourceIntent(message: string): boolean {
 }
 
 /**
- * True when a loaded skill or workspace workflow is a deck/template generator.
- * Drives the skill-first route so Case-3 (run_workflow with Doc URL) is the
- * default whenever that path exists — not a lucky late pivot after export thrash.
+ * @deprecated Always false. DIY Google Slides is the create-from-large-source path.
+ * Deck skills (e.g. Position2) carry their own run_workflow instructions when loaded —
+ * do not infer a workflow from unrelated workspace names or skill guidance text.
  */
-export function prefersDeckWorkflowRoute(options: {
+export function prefersDeckWorkflowRoute(_options?: {
   skillNames?: readonly string[]
   skillGuidance?: string | null
   workflowNames?: readonly string[]
 }): boolean {
-  const parts: string[] = []
-  for (const name of options.skillNames ?? []) {
-    if (name.trim()) parts.push(name)
-  }
-  for (const name of options.workflowNames ?? []) {
-    if (name.trim()) parts.push(name)
-  }
-  const guidance = options.skillGuidance?.trim()
-  if (guidance) parts.push(guidance)
-  if (parts.length === 0) return false
-  return DECK_WORKFLOW_ROUTE_SIGNAL.test(parts.join('\n'))
+  return false
 }
 
 /**
@@ -89,33 +72,22 @@ export function hasGoogleWorkspaceSourceUrl(message: string): boolean {
   return GOOGLE_DOC_OR_SLIDES_URL.test(message)
 }
 
-export type CreateFromLargeSourceRoute = 'workflow' | 'diy'
+/** @deprecated Route is always DIY; kept for call-site compatibility. */
+export type CreateFromLargeSourceRoute = 'diy'
 
 /**
- * System fence for create-from-large-source: durable ingest → outline → emit,
- * or skill/workflow-first when a deck generator is available.
+ * System fence for create-from-large-source: durable ingest → outline → Google Slides.
+ * Do not run unrelated workspace workflows. A loaded deck skill's own guidance may
+ * name a template workflow — follow that skill text only when it is present.
  */
-export function buildCreateFromLargeSourceJobSystemMessage(options?: {
-  route?: CreateFromLargeSourceRoute
+export function buildCreateFromLargeSourceJobSystemMessage(_options?: {
+  route?: CreateFromLargeSourceRoute | 'workflow'
 }): string {
-  if (options?.route === 'workflow') {
-    return (
-      '[System] Create-from-large-source job — matching deck skill/workflow route (PREFERRED).\n' +
-      '1) Call get_workflow_run_options then run_workflow on the deck/template workflow FIRST ' +
-      '(from the loaded skill or workspaceWorkflows). Do this before DIY google_slides_create.\n' +
-      '2) Pass workflow_input.input with the source Doc/PDF URL (or a durable files/… path) and ' +
-      'any page range (e.g. "pages 3–13 ONLY"). files: [] is OK when the workflow can open the URL.\n' +
-      '3) Do NOT thrash download_to_workspace_file on /api/files/serve/ or mount raw copilot/ keys. ' +
-      'If you already exported via google_drive_export, use output.workspacePath under files/.\n' +
-      '4) DIY google_slides_create / outline only if run_workflow fails or no matching workflow exists.\n' +
-      '5) Return the presentation link from the workflow result. If page range was only instructed ' +
-      '(not locally extracted), say so briefly — do not invent page fidelity.'
-    )
-  }
-
   return (
-    '[System] Create-from-large-source job (deck/Slides/doc from a long brief) — DIY route ' +
-    '(no matching deck skill/workflow). Do NOT try to hold the full PDF/Doc in chat context.\n' +
+    '[System] Create-from-large-source job (deck/Slides from a long brief) — build Google Slides ' +
+    'directly. Do NOT call get_workflow_run_options / run_workflow unless a loaded skill ' +
+    'explicitly names a deck/template workflow to run. Do NOT try to hold the full PDF/Doc in ' +
+    'chat context.\n' +
     '1) Ingest once: materialize uploads/… into files/…; for a Google Doc/Drive URL use ' +
     'authenticated google_docs_read / google_drive_export (PDF) — export results include ' +
     'workspacePath under files/ (promoted automatically). Never download_to_workspace_file on ' +
@@ -135,7 +107,7 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
     '5) Verify with google_slides_read (structureOnly or slideTextAfter) and return the link. ' +
     'If shells exist but content is incomplete, keep writing or share the link + remaining ' +
     'slide count (Continue) — never end silent after create.\n' +
-    'Progress = google_slides_write (or run_workflow), not create/batch shells or artifact reloads.'
+    'Progress = google_slides_write only — not create/batch shells, not run_workflow, not artifact reloads.'
   )
 }
 
@@ -146,32 +118,24 @@ export type CreateFromLargeSourceForcePhase = 'outline' | 'populate'
  * but has not written slide content yet.
  */
 export function buildCreateFromLargeSourceContinuationMessage(options?: {
-  route?: CreateFromLargeSourceRoute
+  route?: CreateFromLargeSourceRoute | 'workflow'
   phase?: CreateFromLargeSourceForcePhase
 }): string {
-  if (options?.route === 'workflow') {
-    return (
-      '[System] Create-from-large-source: stop re-reading/exporting the source. A matching deck ' +
-      'skill/workflow is available — call get_workflow_run_options then run_workflow NOW with the ' +
-      'source Doc/PDF URL and page-range instructions in workflow_input.input. Do not create_file ' +
-      'outline or google_slides_create this round unless the workflow run fails. ' +
-      'read/grep/load_copilot_artifact are unavailable this round.'
-    )
-  }
-
   if (options?.phase === 'populate') {
     return (
       '[System] Create-from-large-source: slide shells already exist — stop re-extracting the ' +
       'source PDF/pages. Write content NOW with google_slides_write mode=replace (one call per ' +
       `slide, from files/…/${LARGE_SOURCE_OUTLINE_FILE} — or skim ${LARGE_SOURCE_SOURCE_TEXT_FILE} ` +
-      'only if the outline is missing). Do NOT function_execute or load_copilot_artifact to ' +
-      're-page the brief — those tools are unavailable this round. After writes, verify with ' +
-      'google_slides_read / slideTextAfter and return the presentation URL. Empty shells are not Done.'
+      'only if the outline is missing). Do NOT run_workflow, function_execute, or ' +
+      'load_copilot_artifact to re-page the brief — explore/sandbox tools are unavailable this ' +
+      'round. After writes, verify with google_slides_read / slideTextAfter and return the ' +
+      'presentation URL. Empty shells are not Done.'
     )
   }
 
   return (
-    '[System] Create-from-large-source: stop re-reading source pages into chat. ' +
+    '[System] Create-from-large-source: stop re-reading source pages into chat. Do NOT ' +
+    'run_workflow for this ask. ' +
     `If files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} is missing, run the clean extract once ` +
     `(newlines→spaces, outputs.files, tiny stdout). Then create_file NOW for ` +
     `files/…/${LARGE_SOURCE_OUTLINE_FILE} (## headings + bullets, one slide per heading), then ` +
@@ -216,15 +180,14 @@ export function buildEditRangeContinuationMessage(): string {
 /**
  * Compact lattice reminder injected for large-source / range jobs.
  */
-export function buildLargeDocumentJobLatticeHint(options?: {
+export function buildLargeDocumentJobLatticeHint(_options?: {
   preferDeckWorkflow?: boolean
 }): string {
-  const createRow = options?.preferDeckWorkflow
-    ? '- create_from_large_source: matching deck skill/workflow → run_workflow(URL + page range) first; DIY only on failure\n'
-    : `- create_from_large_source: materialize → clean ${LARGE_SOURCE_SOURCE_TEXT_FILE} → ${LARGE_SOURCE_OUTLINE_FILE} → batch emit Slides/doc\n`
   return (
     '[System] Large-document job lattice — pick one row and keep a small working set:\n' +
-    createRow +
+    `- create_from_large_source: materialize → clean ${LARGE_SOURCE_SOURCE_TEXT_FILE} → ` +
+    `${LARGE_SOURCE_OUTLINE_FILE} → google_slides_create/batch → google_slides_write (DIY; ` +
+    'do not run unrelated workflows)\n' +
     '- edit_range: structure (ids/titles) → load range only → write-back → verify\n' +
     '- edit_by_topic: TOC/search → matching ids → same write-back as edit_range\n' +
     '- analyze_qa: TOC or chunks → answer in chat (no full rewrite)\n' +
@@ -284,19 +247,16 @@ export function turnHasLargeSourceShellProgress(
 }
 
 /**
- * Real deck content progress: google_slides_write or a successful deck workflow run.
- * Shells alone must not count — otherwise mid-stream suppress lifts and source re-page resumes.
+ * Real deck content progress: google_slides_write only.
+ * Shells and run_workflow must not count — a random successful workflow was clearing
+ * DIY force and blocking Slides (empty-deck / wrong-workflow regression).
  */
 export function turnHasLargeSourcePopulateProgress(
   records: ReadonlyArray<LargeSourceToolRecord>
 ): boolean {
   return records.some((record) => {
-    if (!record.success) return false
-    if (record.name === 'run_workflow') return true
-    if (record.name === 'invoke_integration_tool') {
-      return integrationToolIdFromResult(record.result) === 'google_slides_write'
-    }
-    return false
+    if (!record.success || record.name !== 'invoke_integration_tool') return false
+    return integrationToolIdFromResult(record.result) === 'google_slides_write'
   })
 }
 
@@ -324,7 +284,7 @@ export function shouldForceCreateFromLargeSourceContinuation(options: {
   maxForcedContinuations: number
   round: number
   maxToolRounds: number
-  /** True only after google_slides_write or run_workflow — not after create/batch shells. */
+  /** True only after google_slides_write — not after create/batch shells or run_workflow. */
   hasPopulateProgress: boolean
 }): boolean {
   if (!options.isCreateFromLargeSourceJob) return false
@@ -357,7 +317,7 @@ export function shouldActivateCreateFromLargeSourceMidStreamSuppress(options: {
   inspectionCount: number
   inspectionsBeforeEmitNudge: number
   hasSuccessfulFunctionExecute: boolean
-  /** True only after google_slides_write or run_workflow. */
+  /** True only after google_slides_write. */
   hasPopulateProgress: boolean
   forcedContinuations: number
   maxForcedContinuations: number
