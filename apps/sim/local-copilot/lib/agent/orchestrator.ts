@@ -310,11 +310,14 @@ import {
   buildCreateFromLargeSourceJobSystemMessage,
   buildEditRangeContinuationMessage,
   buildEditRangeJobSystemMessage,
+  buildIncompleteLargeSourceCloserMessage,
   buildLargeDocumentJobLatticeHint,
   filterCreateFromLargeSourceForcedTools,
   resolveCreateFromLargeSourceForcePhase,
+  resolveLargeSourceStopOrCloserMessage,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
   shouldActivateEditRangeMidStreamSuppress,
+  shouldEnsureIncompleteLargeSourceClosingMessage,
   shouldForceCreateFromLargeSourceContinuation,
   shouldForceEditRangeContinuation,
   turnHasLargeSourceEmitProgress,
@@ -2434,11 +2437,16 @@ export async function* runLocalCopilotAgent(
           })
         }
         if (loopGuard.stop && loopGuard.userMessage) {
-          stagnationStopMessage = loopGuard.userMessage
+          stagnationStopMessage = resolveLargeSourceStopOrCloserMessage({
+            isCreateFromLargeSourceJob: createFromLargeSourceJob,
+            records: turnToolRecords,
+            fallbackMessage: loopGuard.userMessage,
+          })
           stagnationSkipModelRound = loopGuard.skipModelRound
           logger.warn('Arena Copilot tool loop hard-stop', {
             toolName: call.name,
             skipModelRound: loopGuard.skipModelRound,
+            incompleteLargeSourceCloser: createFromLargeSourceJob,
           })
           break
         }
@@ -2695,12 +2703,17 @@ export async function* runLocalCopilotAgent(
               })
             }
             if (loopGuard.stop && loopGuard.userMessage) {
-              stagnationStopMessage = loopGuard.userMessage
+              stagnationStopMessage = resolveLargeSourceStopOrCloserMessage({
+                isCreateFromLargeSourceJob: createFromLargeSourceJob,
+                records: turnToolRecords,
+                fallbackMessage: loopGuard.userMessage,
+              })
               stagnationSkipModelRound = loopGuard.skipModelRound
               logger.warn('Arena Copilot tool loop hard-stop', {
                 toolName: parallelCall.name,
                 skipModelRound: loopGuard.skipModelRound,
                 parallel: true,
+                incompleteLargeSourceCloser: createFromLargeSourceJob,
               })
               stopAfterParallel = true
               break
@@ -3210,11 +3223,16 @@ export async function* runLocalCopilotAgent(
         })
       }
       if (loopGuard.stop && loopGuard.userMessage) {
-        stagnationStopMessage = loopGuard.userMessage
+        stagnationStopMessage = resolveLargeSourceStopOrCloserMessage({
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          records: turnToolRecords,
+          fallbackMessage: loopGuard.userMessage,
+        })
         stagnationSkipModelRound = loopGuard.skipModelRound
         logger.warn('Arena Copilot tool loop hard-stop', {
           toolName: call.name,
           skipModelRound: loopGuard.skipModelRound,
+          incompleteLargeSourceCloser: createFromLargeSourceJob,
         })
         break
       }
@@ -3658,6 +3676,43 @@ export async function* runLocalCopilotAgent(
         streamedUserFacingText = safe
         yield { type: 'text_delta', content: safe }
       }
+    }
+  }
+
+  // Hard guarantee: Doc/PDF → Slides must leave the presentation URL + Continue when
+  // write/round budget stops mid-deck (prefer finish over generic "couldn't finish").
+  if (
+    shouldEnsureIncompleteLargeSourceClosingMessage({
+      isCreateFromLargeSourceJob: createFromLargeSourceJob,
+      records: turnToolRecords,
+      streamedUserFacingText,
+    })
+  ) {
+    const closer = buildIncompleteLargeSourceCloserMessage({ records: turnToolRecords })
+    const safe = closer ? stripIdsFromUserFacingText(closer) : ''
+    const visible = stripIdsFromUserFacingText(
+      stripOptionsTagsForDisplay(streamedUserFacingText, false)
+    ).trim()
+    if (safe && safe !== visible) {
+      const shouldReplace =
+        !visible ||
+        isBridgingAssistantNarration(visible) ||
+        /couldn'?t finish/i.test(visible) ||
+        !/docs\.google\.com\/presentation\//i.test(visible)
+      if (shouldReplace) {
+        assistantText = safe
+        streamedUserFacingText = safe
+        yield { type: 'text_delta', content: safe }
+      } else if (!visible.includes(safe.slice(0, Math.min(48, safe.length)))) {
+        const chunk = `\n\n${safe}`
+        assistantText += chunk
+        streamedUserFacingText += chunk
+        yield { type: 'text_delta', content: chunk }
+      }
+      logger.info('Arena Copilot incomplete large-source closer emitted', {
+        remainingHint: /About \d+ slide/.test(safe),
+        hadVisibleProse: Boolean(visible),
+      })
     }
   }
 

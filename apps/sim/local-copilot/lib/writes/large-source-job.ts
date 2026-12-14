@@ -382,3 +382,236 @@ export function filterCreateFromLargeSourceForcedTools<T extends { name: string 
   const filtered = tools.filter((tool) => !CREATE_FROM_LARGE_SOURCE_SUPPRESSED_TOOLS.has(tool.name))
   return filtered.length > 0 ? filtered : tools
 }
+
+export interface GoogleSlidesPresentationRef {
+  presentationId: string
+  url: string
+  title?: string
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return value as Record<string, unknown>
+}
+
+function presentationUrlFromId(presentationId: string): string {
+  return `https://docs.google.com/presentation/d/${presentationId}/edit`
+}
+
+function readPresentationFields(node: unknown): {
+  presentationId: string
+  url: string
+  title: string
+} {
+  const record = asRecord(node)
+  const metadata = asRecord(record.metadata)
+  const nestedOutput = asRecord(record.output)
+  const nestedMeta = asRecord(nestedOutput.metadata)
+  const presentationId =
+    (typeof metadata.presentationId === 'string' && metadata.presentationId.trim()) ||
+    (typeof nestedMeta.presentationId === 'string' && nestedMeta.presentationId.trim()) ||
+    (typeof record.presentationId === 'string' && record.presentationId.trim()) ||
+    ''
+  const url =
+    (typeof metadata.url === 'string' && metadata.url.trim()) ||
+    (typeof nestedMeta.url === 'string' && nestedMeta.url.trim()) ||
+    (typeof record.url === 'string' && record.url.trim()) ||
+    (presentationId ? presentationUrlFromId(presentationId) : '')
+  const title =
+    (typeof metadata.title === 'string' && metadata.title.trim()) ||
+    (typeof nestedMeta.title === 'string' && nestedMeta.title.trim()) ||
+    ''
+  return { presentationId, url, title }
+}
+
+/**
+ * Presentation id/url from successful Slides create/add/batch/write results this turn.
+ */
+export function extractGoogleSlidesPresentationRef(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): GoogleSlidesPresentationRef | null {
+  let found: GoogleSlidesPresentationRef | null = null
+  for (const record of records) {
+    if (!record.success || record.name !== 'invoke_integration_tool') continue
+    const toolId = integrationToolIdFromResult(record.result)
+    if (
+      toolId !== 'google_slides_create' &&
+      toolId !== 'google_slides_add_slide' &&
+      toolId !== 'google_slides_batch_update' &&
+      toolId !== 'google_slides_write' &&
+      toolId !== 'google_slides_read'
+    ) {
+      continue
+    }
+    const payload = asRecord(record.result)
+    const fields = readPresentationFields(payload.output)
+    const fallback = readPresentationFields(payload)
+    const presentationId = fields.presentationId || fallback.presentationId
+    const url = fields.url || fallback.url
+    const title = fields.title || fallback.title
+    if (!presentationId && !url) continue
+    const id = presentationId || (url.match(/\/presentation\/d\/([^/]+)/)?.[1] ?? '')
+    if (!id && !url) continue
+    found = {
+      presentationId: id,
+      url: url || (id ? presentationUrlFromId(id) : ''),
+      ...(title ? { title } : {}),
+    }
+    if (toolId === 'google_slides_create' && found.url) return found
+  }
+  return found
+}
+
+function countCreateSlideReplies(output: unknown): number {
+  const record = asRecord(output)
+  const nested = asRecord(record.output)
+  const replies = Array.isArray(record.replies)
+    ? record.replies
+    : Array.isArray(nested.replies)
+      ? nested.replies
+      : []
+  let count = 0
+  for (const reply of replies) {
+    if (reply && typeof reply === 'object' && !Array.isArray(reply) && 'createSlide' in reply) {
+      count += 1
+    }
+  }
+  return count
+}
+
+/**
+ * Approximate slide shells created this turn (create + add_slide + batch createSlide).
+ */
+export function countGoogleSlidesShellSlides(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): number {
+  let count = 0
+  for (const record of records) {
+    if (!record.success || record.name !== 'invoke_integration_tool') continue
+    const toolId = integrationToolIdFromResult(record.result)
+    if (toolId === 'google_slides_create') {
+      count += 1
+      continue
+    }
+    if (toolId === 'google_slides_add_slide') {
+      count += 1
+      continue
+    }
+    if (toolId === 'google_slides_batch_update') {
+      count += countCreateSlideReplies(asRecord(record.result).output)
+    }
+  }
+  return count
+}
+
+/** Successful google_slides_write calls this turn. */
+export function countGoogleSlidesWriteCalls(records: ReadonlyArray<LargeSourceToolRecord>): number {
+  let count = 0
+  for (const record of records) {
+    if (!record.success || record.name !== 'invoke_integration_tool') continue
+    if (integrationToolIdFromResult(record.result) === 'google_slides_write') count += 1
+  }
+  return count
+}
+
+/**
+ * Slides still needing content: shells − writes. Null when no presentation this turn.
+ */
+export function estimateRemainingSlidesToPopulate(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): number | null {
+  if (!extractGoogleSlidesPresentationRef(records)) return null
+  const shells = countGoogleSlidesShellSlides(records)
+  const writes = countGoogleSlidesWriteCalls(records)
+  if (shells <= 0) {
+    // Presentation known (e.g. write/read only) but no shell ops — treat as unfinished if no writes.
+    return writes > 0 ? 0 : null
+  }
+  return Math.max(0, shells - writes)
+}
+
+const PRESENTATION_URL_PATTERN = /docs\.google\.com\/presentation\/d\//i
+const CONTINUE_FILL_PATTERN = /\bcontinue\b/i
+
+/**
+ * True when create-from-large-source still owes the user a link + Continue closer.
+ */
+export function shouldEmitIncompleteLargeSourceCloser(options: {
+  isCreateFromLargeSourceJob: boolean
+  records: ReadonlyArray<LargeSourceToolRecord>
+  visibleText: string
+}): boolean {
+  if (!options.isCreateFromLargeSourceJob) return false
+  const remaining = estimateRemainingSlidesToPopulate(options.records)
+  if (remaining === null) return false
+  if (remaining <= 0) return false
+  const presentation = extractGoogleSlidesPresentationRef(options.records)
+  if (!presentation?.url) return false
+
+  const visible = options.visibleText.trim()
+  if (!visible) return true
+  const hasUrl =
+    PRESENTATION_URL_PATTERN.test(visible) ||
+    (presentation.presentationId.length > 0 && visible.includes(presentation.presentationId))
+  const asksContinue = CONTINUE_FILL_PATTERN.test(visible)
+  // Already a proper incomplete closer.
+  if (hasUrl && asksContinue) return false
+  // Model claimed Done with a link but shells still outnumber writes — still nudge Continue.
+  if (hasUrl && remaining > 0) return true
+  return true
+}
+
+/**
+ * User-facing incomplete deck closer: presentation URL + remaining count + Continue.
+ * Prefer this over generic "couldn't finish" when a presentation already exists.
+ */
+export function buildIncompleteLargeSourceCloserMessage(options: {
+  records: ReadonlyArray<LargeSourceToolRecord>
+}): string | null {
+  const presentation = extractGoogleSlidesPresentationRef(options.records)
+  if (!presentation?.url) return null
+  const remaining = estimateRemainingSlidesToPopulate(options.records)
+  if (remaining === null || remaining <= 0) return null
+
+  const writes = countGoogleSlidesWriteCalls(options.records)
+  const titleBit = presentation.title ? ` (“${presentation.title}”)` : ''
+  const progressBit =
+    writes > 0
+      ? `I filled ${writes} slide${writes === 1 ? '' : 's'} so far`
+      : 'Slide shells are ready but content is not finished yet'
+
+  return (
+    `${progressBit}${titleBit}. Open the deck here:\n${presentation.url}\n\n` +
+    `About ${remaining} slide${remaining === 1 ? '' : 's'} still need content. ` +
+    'Reply "Continue" and I will keep writing from the outline — do not re-upload the source.'
+  )
+}
+
+/**
+ * Prefer the incomplete Slides closer when a presentation exists; else keep fallback.
+ */
+export function resolveLargeSourceStopOrCloserMessage(options: {
+  isCreateFromLargeSourceJob: boolean
+  records: ReadonlyArray<LargeSourceToolRecord>
+  fallbackMessage: string | null
+}): string | null {
+  if (!options.isCreateFromLargeSourceJob) return options.fallbackMessage
+  const closer = buildIncompleteLargeSourceCloserMessage({ records: options.records })
+  if (closer) return closer
+  return options.fallbackMessage
+}
+
+/**
+ * Finish-turn gate: emit/replace with incomplete closer when the turn stops mid-deck.
+ */
+export function shouldEnsureIncompleteLargeSourceClosingMessage(options: {
+  isCreateFromLargeSourceJob: boolean
+  records: ReadonlyArray<LargeSourceToolRecord>
+  streamedUserFacingText: string
+}): boolean {
+  return shouldEmitIncompleteLargeSourceCloser({
+    isCreateFromLargeSourceJob: options.isCreateFromLargeSourceJob,
+    records: options.records,
+    visibleText: options.streamedUserFacingText,
+  })
+}

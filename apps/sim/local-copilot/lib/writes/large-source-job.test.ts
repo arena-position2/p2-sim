@@ -6,13 +6,21 @@ import {
   buildCreateFromLargeSourceContinuationMessage,
   buildCreateFromLargeSourceJobSystemMessage,
   buildEditRangeJobSystemMessage,
+  buildIncompleteLargeSourceCloserMessage,
+  countGoogleSlidesShellSlides,
+  countGoogleSlidesWriteCalls,
+  estimateRemainingSlidesToPopulate,
+  extractGoogleSlidesPresentationRef,
   filterCreateFromLargeSourceForcedTools,
   hasGoogleWorkspaceSourceUrl,
   looksLikeCreateFromLargeSourceIntent,
   looksLikeEditRangeIntent,
   prefersDeckWorkflowRoute,
   resolveCreateFromLargeSourceForcePhase,
+  resolveLargeSourceStopOrCloserMessage,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
+  shouldEmitIncompleteLargeSourceCloser,
+  shouldEnsureIncompleteLargeSourceClosingMessage,
   shouldForceCreateFromLargeSourceContinuation,
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
@@ -309,5 +317,150 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
       'create_file',
       'invoke_integration_tool',
     ])
+  })
+})
+
+describe('incomplete large-source closer (#3)', () => {
+  const createShell = {
+    name: 'invoke_integration_tool',
+    success: true,
+    result: {
+      toolId: 'google_slides_create',
+      output: {
+        metadata: {
+          presentationId: 'pres_abc',
+          title: '2027 Plan',
+          url: 'https://docs.google.com/presentation/d/pres_abc/edit',
+        },
+      },
+    },
+  }
+  const addShell = {
+    name: 'invoke_integration_tool',
+    success: true,
+    result: {
+      toolId: 'google_slides_add_slide',
+      output: { metadata: { presentationId: 'pres_abc' } },
+    },
+  }
+  const batchShells = {
+    name: 'invoke_integration_tool',
+    success: true,
+    result: {
+      toolId: 'google_slides_batch_update',
+      output: {
+        replies: [{ createSlide: { objectId: 's2' } }, { createSlide: { objectId: 's3' } }, {}],
+        metadata: {
+          presentationId: 'pres_abc',
+          url: 'https://docs.google.com/presentation/d/pres_abc/edit',
+        },
+      },
+    },
+  }
+  const write = {
+    name: 'invoke_integration_tool',
+    success: true,
+    result: {
+      toolId: 'google_slides_write',
+      output: { metadata: { presentationId: 'pres_abc' } },
+    },
+  }
+
+  it('extracts presentation url from create and counts shells vs writes', () => {
+    const records = [createShell, addShell, addShell, batchShells, write]
+    expect(extractGoogleSlidesPresentationRef(records)).toEqual({
+      presentationId: 'pres_abc',
+      url: 'https://docs.google.com/presentation/d/pres_abc/edit',
+      title: '2027 Plan',
+    })
+    // create(1) + 2 add + 2 createSlide in batch = 5
+    expect(countGoogleSlidesShellSlides(records)).toBe(5)
+    expect(countGoogleSlidesWriteCalls(records)).toBe(1)
+    expect(estimateRemainingSlidesToPopulate(records)).toBe(4)
+  })
+
+  it('builds URL + Continue closer instead of silent / couldn’t-finish', () => {
+    const records = [createShell, addShell, addShell]
+    const message = buildIncompleteLargeSourceCloserMessage({ records })
+    expect(message).toMatch(/docs\.google\.com\/presentation\/d\/pres_abc/)
+    expect(message).toMatch(/About 3 slides still need content/)
+    expect(message).toMatch(/Reply "Continue"/)
+    expect(message).toMatch(/2027 Plan/)
+  })
+
+  it('emits closer when visible text is empty or generic couldn’t-finish', () => {
+    const records = [createShell]
+    expect(
+      shouldEmitIncompleteLargeSourceCloser({
+        isCreateFromLargeSourceJob: true,
+        records,
+        visibleText: '',
+      })
+    ).toBe(true)
+    expect(
+      shouldEmitIncompleteLargeSourceCloser({
+        isCreateFromLargeSourceJob: true,
+        records,
+        visibleText:
+          "I couldn't finish that last step cleanly. Tell me how you'd like to continue.",
+      })
+    ).toBe(true)
+    expect(
+      shouldEnsureIncompleteLargeSourceClosingMessage({
+        isCreateFromLargeSourceJob: true,
+        records,
+        streamedUserFacingText: "I couldn't finish that last step cleanly.",
+      })
+    ).toBe(true)
+  })
+
+  it('skips closer when all shells are written or job is not large-source', () => {
+    const complete = [createShell, write]
+    expect(estimateRemainingSlidesToPopulate(complete)).toBe(0)
+    expect(
+      shouldEmitIncompleteLargeSourceCloser({
+        isCreateFromLargeSourceJob: true,
+        records: complete,
+        visibleText: '',
+      })
+    ).toBe(false)
+    expect(
+      shouldEmitIncompleteLargeSourceCloser({
+        isCreateFromLargeSourceJob: false,
+        records: [createShell],
+        visibleText: '',
+      })
+    ).toBe(false)
+  })
+
+  it('skips when visible text already has url + Continue', () => {
+    const records = [createShell, addShell]
+    const closer = buildIncompleteLargeSourceCloserMessage({ records })
+    expect(closer).toBeTruthy()
+    expect(
+      shouldEmitIncompleteLargeSourceCloser({
+        isCreateFromLargeSourceJob: true,
+        records,
+        visibleText: closer!,
+      })
+    ).toBe(false)
+  })
+
+  it('upgrades stagnation fallback to incomplete closer when presentation exists', () => {
+    const records = [createShell, addShell]
+    const resolved = resolveLargeSourceStopOrCloserMessage({
+      isCreateFromLargeSourceJob: true,
+      records,
+      fallbackMessage: "I couldn't finish that last step cleanly.",
+    })
+    expect(resolved).toMatch(/docs\.google\.com\/presentation/)
+    expect(resolved).toMatch(/Continue/)
+    expect(
+      resolveLargeSourceStopOrCloserMessage({
+        isCreateFromLargeSourceJob: true,
+        records: [],
+        fallbackMessage: "I couldn't finish that last step cleanly.",
+      })
+    ).toBe("I couldn't finish that last step cleanly.")
   })
 })
