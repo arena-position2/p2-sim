@@ -192,6 +192,22 @@ export const BLOCK_SKILLS: Readonly<Record<string, readonly SuggestedSkill[]>> =
         '# Generate Status Report\n\nBuild a concise report from an Airtable table or view.\n\n## Steps\n1. Read records from the specified table or filtered view.\n2. Group by the relevant dimension (project, status, owner, or stage).\n3. Count totals per group and identify overdue or stalled items.\n4. Highlight notable changes or anomalies in the data.\n\n## Output\nA short report: totals per group, items at risk, and 2-3 takeaways. Keep it scannable with bullet points.',
     },
   ],
+  airweave: [
+    {
+      name: 'answer-from-collection',
+      description:
+        'Search an Airweave collection across synced sources and answer a question with grounded, cited results.',
+      content:
+        '# Answer From Collection\n\nUse Airweave to retrieve current context across connected apps and answer a question.\n\n## Steps\n1. Take the user question and search the relevant Airweave collection.\n2. Review the top results, noting which source each came from (docs, tickets, CRM, etc.).\n3. Synthesize an answer grounded only in the retrieved content.\n4. If the collection returns nothing relevant, say so instead of guessing.\n\n## Output\nA concise answer with citations back to the source records. Do not include claims unsupported by the results.',
+    },
+    {
+      name: 'build-context-brief',
+      description:
+        'Search an Airweave collection for a person, account, or project and compile a context brief from all sources.',
+      content:
+        '# Build Context Brief\n\nGather everything Airweave knows about a subject across synced sources into one brief.\n\n## Steps\n1. Search the collection for the subject (account name, project, customer, or person).\n2. Pull relevant hits from each source type and group them.\n3. Summarize the current state, recent activity, and any open items.\n\n## Output\nA short brief organized by source, highlighting the most recent and relevant facts plus open questions.',
+    },
+  ],
   algolia: [
     {
       name: 'answer-from-search-index',
@@ -968,6 +984,15 @@ export const BLOCK_SKILLS: Readonly<Record<string, readonly SuggestedSkill[]>> =
         'Refresh a mirrored company table from CB Insights in bulk without exhausting credits. Use to keep a local copy current.',
       content:
         '# Prune and Refresh Mirror\n\nKeep a mirrored company table in step with CB Insights.\n\n## Steps\n1. Batch the stored orgIds into groups of 100 — every list endpoint caps there.\n2. Use the multi-organization operations (List Outlook, List Revenue, List Funding Windows) rather than the per-organization ones; one call covers a hundred records.\n3. Note that an organization with no data is omitted from the response rather than returned empty — treat a missing orgId as "no data", not as an error.\n4. Write the refreshed values back, leaving untouched any row the response did not cover.\n\n## Output\nReport how many organizations were requested, how many came back with data, and which were omitted.',
+    },
+  ],
+  chart_generator: [
+    {
+      name: 'echarts-json-generator',
+      description:
+        'Produce valid Apache ECharts option JSON with correct series types, axes, and data mapping.',
+      content:
+        '# ECharts JSON Generator\n\nWhen generating charts:\n- Lock the chart type the user requested; do not substitute another type.\n- Output pure JSON: a single bare ECharts option object for one chart, or a bare JSON array of option objects for multiple charts. No wrapper keys (no "charts"/"count"), no "option =" prefix.\n- Each chart option must include a non-empty `series` array with valid `type` strings.\n- Use only data from the provided dataset; never invent metrics.\n- Valid JSON only — no markdown fences, no JavaScript functions, no trailing commas.\n- Radar needs a `radar.indicator` array; heatmap data is `[xIndex, yIndex, value]` triples plus a `visualMap`; candlestick rows are `[open, close, low, high]`; graph/sankey use `nodes`/`links` instead of axes.',
     },
   ],
   checkr: [
@@ -7378,6 +7403,27 @@ export const BLOCK_SKILLS: Readonly<Record<string, readonly SuggestedSkill[]>> =
         'Research a company with Sixtyfour AI to build a firmographic and account-context profile.',
       content:
         '# Enrich Company\n\nBuild an account profile for a target company.\n\n## Steps\n1. Run Enrich Company with the company name or domain.\n2. Request the firmographic fields you need: industry, size, location, funding, and technologies in use.\n3. Use the result to qualify the account against your ideal customer profile.\n\n## Output\nReturn the company profile with industry, size, location, and notable signals, plus a short note on how well it fits the target profile.',
+    },
+  ],
+  skyvern: [
+    {
+      name: 'create-ui-automation-workflow',
+      description:
+        'Create a Skyvern workflow with a browser task block for navigation and structured data extraction.',
+      content:
+        '# Create UI Automation Workflow\n\nDefine a reusable Skyvern workflow for browser automation.\n\n## Steps\n1. Use Create Workflow with a title, starting URL, navigation goal, and data extraction goal.\n2. Set the block label if downstream runs need a specific output parameter name.\n3. Save the returned workflowPermanentId (wpid_...) for later runs.\n\n## Output\nReturn the workflowPermanentId, title, and status so the workflow can be triggered in a follow-up step.',
+    },
+    {
+      name: 'run-and-poll-workflow',
+      description: 'Trigger a Skyvern workflow run and poll until it reaches a terminal status.',
+      content:
+        '# Run and Poll Workflow\n\nExecute a Skyvern workflow and wait for completion.\n\n## Steps\n1. Use Run Workflow with the permanent workflow ID (wpid_...) and any required parameters such as starting_url.\n2. Capture the workflowRunId (wr_...) from the response.\n3. Use Get Run Status in a loop until status is completed, failed, terminated, timed_out, or canceled.\n\n## Output\nReturn the final status, extracted output payload, and failureReason if the run did not succeed.',
+    },
+    {
+      name: 'list-and-select-workflow',
+      description: 'List Skyvern workflows and pick the right one to run by title or ID.',
+      content:
+        '# List and Select Workflow\n\nFind an existing Skyvern workflow before running it.\n\n## Steps\n1. Use List Workflows to fetch available workflows for the organization.\n2. Match the desired workflow by title or workflowPermanentId.\n3. Pass the selected workflowPermanentId to Run Workflow.\n\n## Output\nReturn the chosen workflowPermanentId, title, and version for the next step.',
     },
   ],
   slack: [
