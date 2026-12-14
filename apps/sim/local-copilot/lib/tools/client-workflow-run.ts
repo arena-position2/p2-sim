@@ -1,7 +1,13 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { sleep } from '@sim/utils/helpers'
 import { isRecordLike, toArray } from '@sim/utils/object'
-import { ASYNC_TOOL_STATUS } from '@/lib/mothership/async-runs/lifecycle'
+import {
+  ASYNC_TOOL_CONFIRMATION_STATUS,
+  ASYNC_TOOL_STATUS,
+  getTerminalConfirmationStatus,
+  isTerminalAsyncStatus,
+} from '@/lib/mothership/async-runs/lifecycle'
 import { upsertAsyncToolCall } from '@/lib/mothership/async-runs/repository'
 import { CLIENT_TOOL_RESULT_TIMEOUT_MS } from '@/lib/mothership/constants'
 import {
@@ -13,7 +19,18 @@ import {
 import { waitForWorkflowToolCompletion } from '@/lib/mothership/request/tools/client'
 import { sealClientToolContext } from '@/lib/mothership/request/tools/client-completion-seal.server'
 import { isWorkflowToolName } from '@/lib/mothership/tools/client-executed-tools'
-import { resolveWorkflowToolTargetId } from '@/lib/mothership/tools/workflow-tools'
+import {
+  boundRunResultForModel,
+  presentWorkflowLogsForModel,
+} from '@/lib/mothership/tools/workflow-output'
+import {
+  getWorkflowToolCompletionExecutionId,
+  resolveWorkflowToolTargetId,
+} from '@/lib/mothership/tools/workflow-tools'
+import {
+  getTrustedWorkflowToolExecution,
+  getWorkflowExecutionLogStatus,
+} from '@/lib/workflows/executor/execution-state'
 import type { ToolExecutionContext, ToolExecutionResult } from '@/local-copilot/lib/tools/executor'
 
 const logger = createLogger('LocalCopilotClientWorkflowRun')
@@ -108,6 +125,78 @@ export async function persistLocalClientWorkflowToolCall(params: {
   return pinnedArgs
 }
 
+const DETACHED_WORKFLOW_RESUME_MS = 3 * 60 * 1000
+const DETACHED_WORKFLOW_POLL_MS = 2_000
+
+/**
+ * The browser reported `background` because the tab left. The execution keeps
+ * running on the server; wait for its log and return the same outputs a
+ * foreground completion would.
+ */
+async function resumeDetachedWorkflowRun(params: {
+  toolName: string
+  toolCallId: string
+  workflowId: string
+  executionId: string
+  ctx: ToolExecutionContext
+  select?: string[]
+}): Promise<ToolExecutionResult | null> {
+  const deadline = Date.now() + DETACHED_WORKFLOW_RESUME_MS
+  while (Date.now() < deadline) {
+    if (params.ctx.abortSignal?.aborted) return null
+    const status = await getWorkflowExecutionLogStatus(params.executionId, params.workflowId)
+    if (!isTerminalAsyncStatus(status)) {
+      await sleep(DETACHED_WORKFLOW_POLL_MS)
+      continue
+    }
+
+    const trusted = await getTrustedWorkflowToolExecution(
+      params.executionId,
+      params.workflowId,
+      params.toolCallId
+    )
+    if (!trusted?.contentAvailable) {
+      const message =
+        'The workflow run finished after this page closed, but its outputs were not available.'
+      return {
+        toolName: params.toolName,
+        success: false,
+        error: message,
+        result: { success: false, message, executionId: params.executionId },
+      }
+    }
+
+    const confirmation = getTerminalConfirmationStatus(trusted.status)
+    const success = confirmation === MothershipStreamV1ToolOutcome.success
+    const runError = success ? undefined : (trusted.error ?? 'Workflow run failed')
+    const { data } = boundRunResultForModel(
+      {
+        success,
+        workflowId: params.workflowId,
+        executionId: params.executionId,
+        ...(Object.hasOwn(trusted, 'finalOutput') ? { output: trusted.finalOutput } : {}),
+        ...presentWorkflowLogsForModel(
+          trusted.blockLogs,
+          params.executionId,
+          params.ctx.resolvedSecretTraceRegistry,
+          params.select
+        ),
+        ...(trusted.error !== undefined ? { error: trusted.error } : {}),
+      },
+      runError,
+      params.executionId,
+      params.ctx.resolvedSecretTraceRegistry
+    )
+    return {
+      toolName: params.toolName,
+      success,
+      result: data,
+      ...(success ? {} : { error: runError ?? 'Workflow run failed' }),
+    }
+  }
+  return null
+}
+
 /**
  * Waits for the browser to finish a Local-delegated workflow tool and maps the
  * completion into the Local tool-result shape the agent loop already consumes.
@@ -166,6 +255,24 @@ export async function waitForLocalClientWorkflowTool(params: {
         success: false,
         error: message,
         result: { success: false, message },
+      }
+    }
+
+    if (
+      ctx.resumeDetachedWorkflowRun &&
+      completion.status === ASYNC_TOOL_CONFIRMATION_STATUS.background
+    ) {
+      const executionId = getWorkflowToolCompletionExecutionId(completion.data)
+      if (executionId) {
+        const resumed = await resumeDetachedWorkflowRun({
+          toolName,
+          toolCallId,
+          workflowId,
+          executionId,
+          ctx,
+          ...(select ? { select } : {}),
+        })
+        if (resumed) return resumed
       }
     }
 

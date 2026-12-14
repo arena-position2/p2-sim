@@ -9,7 +9,7 @@ import {
 } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { generateId } from '@sim/utils/id'
-import { and, desc, eq, max } from 'drizzle-orm'
+import { and, desc, eq, inArray, max } from 'drizzle-orm'
 import { LOCAL_COPILOT_MAX_HISTORY_MESSAGES } from '@/local-copilot/lib/context/context-budget'
 import type { LocalCopilotMessageContent, WorkflowPatch } from '@/local-copilot/lib/types'
 
@@ -20,6 +20,16 @@ const logger = createLogger('LocalCopilotPersistence')
  * without a schema `chat_id` column. Chat history still lives in `copilot_messages`.
  */
 export const MOTHERSHIP_CHAT_CONVERSATION_TITLE_PREFIX = 'mothership-chat:' as const
+
+/** Stable title so Agent Builder builds are not written into the clarify chat. */
+export const AGENT_BUILDER_CONVERSATION_TITLE_PREFIX = 'agent-builder:' as const
+
+const RUN_TOOL_NAMES = [
+  'run_workflow',
+  'run_workflow_until_block',
+  'run_block',
+  'run_from_block',
+] as const
 
 /** Builds the lookup title for {@link ensureConversationForChat}. */
 export function mothershipChatConversationTitle(chatId: string): string {
@@ -99,6 +109,73 @@ export async function ensureConversationForChat(params: {
     model: params.model,
     provider: params.provider,
   })
+}
+
+/** Build transcript for one agent. Separate from the clarify conversation. */
+export async function ensureAgentBuilderConversation(params: {
+  userId: string
+  workspaceId: string
+  agentId: string
+  workflowId?: string
+  model: string
+  provider: string
+}): Promise<string> {
+  const title = `${AGENT_BUILDER_CONVERSATION_TITLE_PREFIX}${params.agentId}`
+  const [existing] = await db
+    .select({ id: localCopilotConversations.id })
+    .from(localCopilotConversations)
+    .where(
+      and(
+        eq(localCopilotConversations.userId, params.userId),
+        eq(localCopilotConversations.workspaceId, params.workspaceId),
+        eq(localCopilotConversations.title, title)
+      )
+    )
+    .limit(1)
+
+  if (existing) {
+    await db
+      .update(localCopilotConversations)
+      .set({
+        updatedAt: new Date(),
+        model: params.model,
+        provider: params.provider,
+        ...(params.workflowId ? { workflowId: params.workflowId } : {}),
+      })
+      .where(eq(localCopilotConversations.id, existing.id))
+    return existing.id
+  }
+
+  return createConversation({
+    userId: params.userId,
+    workspaceId: params.workspaceId,
+    workflowId: params.workflowId,
+    title,
+    model: params.model,
+    provider: params.provider,
+  })
+}
+
+/** Latest workflow-run tool results, newest first, for a later Fix turn. */
+export async function getRecentRunToolResults(
+  conversationId: string,
+  limit = 2
+): Promise<Array<{ toolName: string; status: string; result: unknown }>> {
+  return await db
+    .select({
+      toolName: localCopilotToolCalls.toolName,
+      status: localCopilotToolCalls.status,
+      result: localCopilotToolCalls.result,
+    })
+    .from(localCopilotToolCalls)
+    .where(
+      and(
+        eq(localCopilotToolCalls.conversationId, conversationId),
+        inArray(localCopilotToolCalls.toolName, [...RUN_TOOL_NAMES])
+      )
+    )
+    .orderBy(desc(localCopilotToolCalls.completedAt))
+    .limit(limit)
 }
 
 export async function getConversation(conversationId: string, userId: string) {

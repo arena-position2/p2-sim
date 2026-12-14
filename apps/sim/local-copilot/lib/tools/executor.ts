@@ -153,6 +153,11 @@ export interface ToolExecutionContext {
    * browser-owned workflow tools (`run_workflow*`).
    */
   runId?: string
+  /**
+   * When a browser-owned run reports `background` (the tab left), wait for the
+   * execution log and return its outputs. Copilot chat leaves that result structural.
+   */
+  resumeDetachedWorkflowRun?: boolean
   /** Scopes workspace_file → edit_content intents for this user turn. */
   messageId?: string
   abortSignal?: AbortSignal

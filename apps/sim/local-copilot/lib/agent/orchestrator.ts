@@ -364,6 +364,11 @@ export interface RunAgentParams {
   billingAttribution?: BillingAttributionSnapshot
   /** Tool names to exclude from this turn's catalog and block from execution. */
   disabledTools?: string[]
+  /**
+   * After a browser workflow run detaches, read the finished execution log
+   * instead of returning a structural background result.
+   */
+  resumeDetachedWorkflowRun?: boolean
 }
 
 export async function* runLocalCopilotAgent(
@@ -927,6 +932,7 @@ export async function* runLocalCopilotAgent(
     workflowId: resolvedWorkflowId ?? params.workflowId,
     chatId: params.chatId,
     ...(params.runId ? { runId: params.runId } : {}),
+    ...(params.resumeDetachedWorkflowRun ? { resumeDetachedWorkflowRun: true } : {}),
     messageId: usageTurnId,
     abortSignal: params.signal,
     userPermission: params.userPermission,

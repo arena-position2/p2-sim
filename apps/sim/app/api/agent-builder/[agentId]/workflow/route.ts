@@ -8,12 +8,21 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
-import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import {
+  blockTypesNamedInPrdSection,
+  missingRequiredBlockTypes,
+} from '@/lib/agent-builder/required-block-types'
+import {
+  buildStartExecuteBody,
+  loadStartInputFormat,
+  syncStartInputFormatFromPrd,
+} from '@/lib/agent-builder/start-execute-input'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
+import { completeAsyncToolCall } from '@/lib/mothership/async-runs/repository'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
 import {
   fetchWorkspaceFileBuffer,
@@ -23,8 +32,17 @@ import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-li
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
-import { resolveLocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
+import {
+  resolveLocalCopilotCatalogEntry,
+  resolveLocalCopilotCatalogId,
+} from '@/local-copilot/lib/model-catalog'
 import { applyWorkflowPatch } from '@/local-copilot/lib/patches/apply'
+import {
+  ensureAgentBuilderConversation,
+  getMessages,
+  getRecentRunToolResults,
+} from '@/local-copilot/lib/persistence/store'
+import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 import {
   persistLocalClientWorkflowToolCall,
   shouldRunLocalWorkflowToolOnClient,
@@ -33,10 +51,26 @@ import {
 const logger = createLogger('AgentBuilderWorkflowAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
-/** Max extra Local Copilot passes after the first build when the graph is still Start-only. */
+/** Max extra Local Copilot passes after the first build when the graph is still incomplete. */
 const MAX_BUILD_RETRIES = 2
-/** Generation must not delete the shell the wizard just created. Run tools stay available. */
-const BUILD_DISABLED_TOOLS = ['delete_workflow'] as const
+const RUN_RESULT_PREVIEW_CHARS = 6000
+/**
+ * Generation must not delete the shell, deploy it, mint credentials, or spend on
+ * media. Destructive operations that share a tool name with a safe one are
+ * cancelled when the turn asks for confirmation. Run tools stay available.
+ */
+const BUILD_DISABLED_TOOLS = [
+  'delete_workflow',
+  'deploy_api',
+  'deploy_chat',
+  'deploy_mcp',
+  'redeploy',
+  'promote_to_live',
+  'update_deployment_version',
+  'generate_api_key',
+  'generate_audio',
+  'generate_video',
+] as const
 
 const STARTER_ONLY_BLOCK_TYPES = new Set([
   'starter',
@@ -57,6 +91,94 @@ async function isBareWorkflowShell(workflowId: string): Promise<boolean> {
   const blocks = Object.values(state.blocks)
   if (blocks.length === 0) return true
   return blocks.every((block) => STARTER_ONLY_BLOCK_TYPES.has(block.type))
+}
+
+function storedRequiredTypes(requiredTools: string[] | null | undefined): string[] {
+  return (requiredTools ?? []).map((type) => type.trim()).filter((type) => type.length > 0)
+}
+
+/** Tools the user connected, or the block types named in the PRD tools section. */
+function requiredBlockTypes(
+  requiredTools: string[] | null | undefined,
+  prdToolsSection: string | null
+): string[] {
+  const stored = storedRequiredTypes(requiredTools)
+  return stored.length > 0 ? stored : blockTypesNamedInPrdSection(prdToolsSection)
+}
+
+async function workflowBuildGap(
+  workflowId: string,
+  required: readonly string[]
+): Promise<{ bare: boolean; missing: string[] }> {
+  const [bare, missing] = await Promise.all([
+    isBareWorkflowShell(workflowId),
+    missingRequiredBlockTypes(workflowId, required),
+  ])
+  return { bare, missing }
+}
+
+function incompleteWorkflowMessage(gap: { missing: string[] }): string {
+  const detail =
+    gap.missing.length > 0
+      ? `Missing blocks: ${gap.missing.join(', ')}.`
+      : 'Only a Start block is on the canvas.'
+  return `Workflow generation stopped incomplete. ${detail} Click Fix Workflow to continue.`
+}
+
+function textHistory(rows: Awaited<ReturnType<typeof getMessages>>): ChatMessage[] {
+  return rows.flatMap((row) => {
+    const content = row.content as { text?: string }
+    if (row.role !== 'user' && row.role !== 'assistant') return []
+    if (!content.text) return []
+    return [{ role: row.role, content: content.text }]
+  })
+}
+
+/**
+ * Clarify stays read-only. The build transcript is a separate conversation, so
+ * a Fix turn can see earlier build text without writing into the PRD chat.
+ */
+async function loadBuilderPriorMessages(params: {
+  clarifyConversationId: string | null
+  buildConversationId: string
+}): Promise<ChatMessage[]> {
+  const [clarify, build] = await Promise.all([
+    params.clarifyConversationId ? getMessages(params.clarifyConversationId) : Promise.resolve([]),
+    getMessages(params.buildConversationId),
+  ])
+  return [...textHistory(clarify), ...textHistory(build)]
+}
+
+async function describeRecentRuns(conversationId: string): Promise<string> {
+  const rows = await getRecentRunToolResults(conversationId)
+  if (rows.length === 0) return ''
+  return rows
+    .map((row) => {
+      const body = JSON.stringify(row.result ?? null)
+      const preview =
+        body.length > RUN_RESULT_PREVIEW_CHARS
+          ? `${body.slice(0, RUN_RESULT_PREVIEW_CHARS)}…`
+          : body
+      return `${row.toolName} (${row.status}): ${preview}`
+    })
+    .join('\n\n')
+}
+
+/** Cancels a confirmation the wizard never shows, so the turn does not wait it out. */
+async function rejectBuilderConfirmation(toolCallId: string): Promise<void> {
+  try {
+    await completeAsyncToolCall({
+      toolCallId,
+      status: 'cancelled',
+      error:
+        'Agent Builder does not approve deploy, credential, or destructive actions during workflow generation.',
+    })
+  } catch (error) {
+    logger.warn('Failed to cancel an agent-builder tool confirmation', {
+      toolCallId,
+      error: getErrorMessage(error),
+    })
+  }
 }
 
 function formatSSE(payload: Record<string, unknown>): string {
@@ -120,7 +242,7 @@ function buildAgentWorkflowPrompt(params: {
     `Goal: ${params.goals}`,
     params.errorContext ? `\n--- Fix instructions ---\n${params.errorContext}` : '',
     params.prdPath
-      ? `\nThe PRD file is the spec. Read it and build the workflow from it.\nPRD path: ${params.prdPath}`
+      ? `\nThe PRD file is the spec. Read it and build the workflow from it.\nPRD path: files/${params.prdPath}/content`
       : '',
     params.prdToolsSection
       ? `\n--- Required tools from the PRD (include every one) ---\n${params.prdToolsSection}`
@@ -142,7 +264,10 @@ function buildAgentWorkflowPrompt(params: {
 async function publishClientWorkflowTool(params: {
   runId: string
   userId: string
+  workspaceId: string
   workflowId: string
+  goals: string
+  prdContent: string | null
   toolCallId: string
   toolName: string
   args: Record<string, unknown> | undefined
@@ -150,6 +275,35 @@ async function publishClientWorkflowTool(params: {
 }): Promise<void> {
   if (!shouldRunLocalWorkflowToolOnClient(params.toolName)) return
   let args = params.args ?? {}
+  if (params.toolName === 'run_workflow') {
+    const requestedId = typeof args.workflowId === 'string' ? args.workflowId : ''
+    const targetId = requestedId.length > 0 ? requestedId : params.workflowId
+    if (targetId === params.workflowId) {
+      try {
+        if (params.prdContent) {
+          await syncStartInputFormatFromPrd(targetId, params.prdContent)
+        }
+        await fillEmptyOAuthCredentials({
+          workflowId: targetId,
+          workspaceId: params.workspaceId,
+          userId: params.userId,
+        })
+        const format = await loadStartInputFormat(targetId)
+        args = {
+          ...args,
+          workflowId: targetId,
+          workflow_input: buildStartExecuteBody(format, params.goals),
+          useMockPayload: false,
+          inputExecutionId: undefined,
+        }
+      } catch (error) {
+        logger.warn('Failed to align the draft run with the deploy test input', {
+          workflowId: targetId,
+          error: getErrorMessage(error),
+        })
+      }
+    }
+  }
   try {
     args = await persistLocalClientWorkflowToolCall({
       runId: params.runId,
@@ -259,7 +413,18 @@ export const POST = withRouteHandler(
     // can finish in one shot instead of requiring a manual Fix pass.
     if (agent.workflowId && !fix) {
       const bareShell = await isBareWorkflowShell(agent.workflowId)
-      if (!bareShell) {
+      const storedTypes = storedRequiredTypes(agent.requiredTools)
+      const required =
+        storedTypes.length > 0
+          ? storedTypes
+          : blockTypesNamedInPrdSection(
+              extractPrdToolsSection(
+                requestPrdContent?.trim() ||
+                  (await loadPrdContent(workspaceId, agent.prdPath ?? null))
+              )
+            )
+      const missing = bareShell ? [] : await missingRequiredBlockTypes(agent.workflowId, required)
+      if (!bareShell && missing.length === 0) {
         const existingPayload = {
           workflowId: agent.workflowId,
           workflowName: agent.agentName,
@@ -285,10 +450,16 @@ export const POST = withRouteHandler(
         }
         return NextResponse.json(existingPayload)
       }
-      logger.info('Existing agent workflow is still a bare Start shell; continuing build', {
-        agentId,
-        workflowId: agent.workflowId,
-      })
+      logger.info(
+        bareShell
+          ? 'Existing agent workflow is still a bare Start shell; continuing build'
+          : 'Existing agent workflow is missing required blocks; continuing build',
+        {
+          agentId,
+          workflowId: agent.workflowId,
+          ...(missing.length > 0 ? { missing } : {}),
+        }
+      )
     }
 
     let workflowId = agent.workflowId ?? ''
@@ -370,15 +541,30 @@ export const POST = withRouteHandler(
       prdToolsSection,
       connectedCredentialsSummary,
     }
-    const buildPrompt = buildAgentWorkflowPrompt({
-      ...promptFields,
-      mode: fix ? 'fix' : 'build',
-      errorContext: fix ? effectiveErrorContext : '',
-    })
-
     const catalogId = resolveLocalCopilotCatalogId(
       requestedModel || process.env.AGENT_BUILDER_COPILOT_CATALOG_ID
     )
+    const catalogEntry = resolveLocalCopilotCatalogEntry(catalogId)
+    const buildConversationId = await ensureAgentBuilderConversation({
+      userId,
+      workspaceId,
+      agentId,
+      workflowId,
+      model: catalogEntry.model ?? catalogId,
+      provider: catalogEntry.provider,
+    })
+    const requiredTypes = requiredBlockTypes(agent.requiredTools, prdToolsSection)
+    const recentRuns = fix ? await describeRecentRuns(buildConversationId) : ''
+    const buildPrompt = buildAgentWorkflowPrompt({
+      ...promptFields,
+      mode: fix ? 'fix' : 'build',
+      errorContext: [
+        fix ? effectiveErrorContext : '',
+        recentRuns ? `Last workflow run:\n${recentRuns}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    })
 
     if (wantsStream) {
       let streamClosed = false
@@ -400,7 +586,6 @@ export const POST = withRouteHandler(
           }
           let copilotError: string | null = null
           const runId = generateId()
-          const conversation = agent.conversationId ? { conversationId: agent.conversationId } : {}
 
           const send = (payload: Record<string, unknown>) => {
             if (streamClosed) return
@@ -465,6 +650,10 @@ export const POST = withRouteHandler(
               }
             }
 
+            const priorMessages = await loadBuilderPriorMessages({
+              clarifyConversationId: agent.conversationId,
+              buildConversationId,
+            })
             for await (const event of runLocalCopilotAgent({
               userId,
               workspaceId,
@@ -473,7 +662,9 @@ export const POST = withRouteHandler(
               userPermission,
               catalogId,
               runId,
-              ...conversation,
+              conversationId: buildConversationId,
+              priorMessages,
+              resumeDetachedWorkflowRun: true,
               disabledTools: [...BUILD_DISABLED_TOOLS],
             })) {
               if (event.type === 'thinking_delta' && event.content) {
@@ -489,12 +680,22 @@ export const POST = withRouteHandler(
                 await publishClientWorkflowTool({
                   runId,
                   userId,
+                  workspaceId,
                   workflowId,
+                  goals: agent.goals,
+                  prdContent,
                   toolCallId: event.toolCallId,
                   toolName: event.toolName,
                   args: event.args,
                   send,
                 })
+              } else if (event.type === 'confirmation_required') {
+                await rejectBuilderConfirmation(event.toolCallId)
+                const label = `Skipped ${event.toolName.replaceAll('_', ' ')} — not part of workflow generation`
+                if (label !== lastStepLabel) {
+                  lastStepLabel = label
+                  send({ type: 'step', label })
+                }
               } else if (
                 event.type === 'tool_call_result' &&
                 event.toolName === 'create_workflow' &&
@@ -545,30 +746,47 @@ export const POST = withRouteHandler(
               })
             }
 
-            // Extra passes only when the graph is still Start-only. The turn itself runs and fixes.
+            // Extra passes when the graph is still Start-only or is missing a required tool.
             for (let retry = 1; retry <= MAX_BUILD_RETRIES; retry++) {
-              if (!(await isBareWorkflowShell(workflowId))) {
+              const gap = await workflowBuildGap(workflowId, requiredTypes)
+              if (!gap.bare && gap.missing.length === 0) {
                 send({ type: 'step', label: 'Workflow graph built — finishing...' })
                 break
               }
 
-              logger.warn('Workflow build left a bare Start shell; retrying populate', {
+              logger.warn('Workflow build left an incomplete graph; retrying populate', {
                 agentId,
                 workflowId,
                 retry,
                 maxRetries: MAX_BUILD_RETRIES,
+                bare: gap.bare,
+                missing: gap.missing,
               })
               send({
                 type: 'step',
-                label: `Workflow incomplete (Start only) — retry ${retry}/${MAX_BUILD_RETRIES}...`,
+                label: gap.missing.length
+                  ? `Missing ${gap.missing.join(', ')} — retry ${retry}/${MAX_BUILD_RETRIES}...`
+                  : `Workflow incomplete (Start only) — retry ${retry}/${MAX_BUILD_RETRIES}...`,
               })
 
+              const retryRuns = await describeRecentRuns(buildConversationId)
               const populatePrompt = buildAgentWorkflowPrompt({
                 ...promptFields,
                 mode: 'populate',
-                errorContext: '',
+                errorContext: [
+                  gap.missing.length
+                    ? `These required blocks are still missing: ${gap.missing.join(', ')}. Add each one.`
+                    : '',
+                  retryRuns ? `Last workflow run:\n${retryRuns}` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n\n'),
               })
 
+              const populatePriorMessages = await loadBuilderPriorMessages({
+                clarifyConversationId: agent.conversationId,
+                buildConversationId,
+              })
               const populatePatchIds: string[] = []
               for await (const event of runLocalCopilotAgent({
                 userId,
@@ -578,7 +796,9 @@ export const POST = withRouteHandler(
                 userPermission,
                 catalogId,
                 runId,
-                ...conversation,
+                conversationId: buildConversationId,
+                priorMessages: populatePriorMessages,
+                resumeDetachedWorkflowRun: true,
                 disabledTools: [...BUILD_DISABLED_TOOLS],
               })) {
                 if (event.type === 'thinking_delta' && event.content) {
@@ -593,12 +813,17 @@ export const POST = withRouteHandler(
                   await publishClientWorkflowTool({
                     runId,
                     userId,
+                    workspaceId,
                     workflowId,
+                    goals: agent.goals,
+                    prdContent,
                     toolCallId: event.toolCallId,
                     toolName: event.toolName,
                     args: event.args,
                     send,
                   })
+                } else if (event.type === 'confirmation_required') {
+                  await rejectBuilderConfirmation(event.toolCallId)
                 } else if (
                   event.type === 'tool_call_result' &&
                   event.toolName === 'create_workflow' &&
@@ -633,16 +858,18 @@ export const POST = withRouteHandler(
               }
             }
 
-            if (await isBareWorkflowShell(workflowId)) {
-              logger.error('Workflow still bare after max retries', {
+            const finishedGap = await workflowBuildGap(workflowId, requiredTypes)
+            if (finishedGap.bare || finishedGap.missing.length > 0) {
+              logger.error('Workflow still incomplete after max retries', {
                 agentId,
                 workflowId,
                 maxRetries: MAX_BUILD_RETRIES,
+                bare: finishedGap.bare,
+                missing: finishedGap.missing,
               })
               send({
                 type: 'error',
-                message:
-                  'Workflow generation stopped with only a Start block after 2 retries. Click Fix Workflow to continue building from the PRD.',
+                message: incompleteWorkflowMessage(finishedGap),
               })
               return
             }
@@ -720,6 +947,10 @@ export const POST = withRouteHandler(
     let copilotError: string | null = null
 
     try {
+      const priorMessages = await loadBuilderPriorMessages({
+        clarifyConversationId: agent.conversationId,
+        buildConversationId,
+      })
       for await (const event of runLocalCopilotAgent({
         userId,
         workspaceId,
@@ -727,11 +958,15 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         catalogId,
-        ...(agent.conversationId ? { conversationId: agent.conversationId } : {}),
+        conversationId: buildConversationId,
+        priorMessages,
+        resumeDetachedWorkflowRun: true,
         disabledTools: [...BUILD_DISABLED_TOOLS],
       })) {
         if (event.type === 'text_delta' && event.content) {
           summary += event.content
+        } else if (event.type === 'confirmation_required') {
+          await rejectBuilderConfirmation(event.toolCallId)
         } else if (event.type === 'patch_proposed' && event.patchId) {
           proposedPatchIds.push(event.patchId)
         } else if (event.type === 'error') {
@@ -765,6 +1000,11 @@ export const POST = withRouteHandler(
 
     if (copilotError && !summary && proposedPatchIds.length === 0) {
       return NextResponse.json({ error: copilotError }, { status: 500 })
+    }
+
+    const finishedGap = await workflowBuildGap(workflowId, requiredTypes)
+    if (finishedGap.bare || finishedGap.missing.length > 0) {
+      return NextResponse.json({ error: incompleteWorkflowMessage(finishedGap) }, { status: 500 })
     }
 
     logger.info('Created workflow for agent builder', {
