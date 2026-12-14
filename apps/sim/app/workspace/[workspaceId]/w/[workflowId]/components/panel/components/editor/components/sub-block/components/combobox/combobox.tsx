@@ -19,6 +19,9 @@ import { useAccessibleReferencePrefixes } from '@/app/workspace/[workspaceId]/w/
 import type { SubBlockConfig } from '@/blocks/types'
 import { useDebounce } from '@/hooks/use-debounce'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
+// Arena seam (combobox model default — re-apply on combobox.tsx sync):
+// Upstream: `const DEFAULT_MODEL = 'gpt-5'`. Arena reads the LLM catalog.
+import { getPlatformDefaultAgentModel } from '@/providers/models'
 import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
 import { useSubBlockStore } from '@/stores/workflows/subblock/store'
 import { useWorkflowStore } from '@/stores/workflows/workflow/store'
@@ -26,7 +29,6 @@ import { useWorkflowStore } from '@/stores/workflows/workflow/store'
 /**
  * Constants for ComboBox component behavior
  */
-const DEFAULT_MODEL = 'gpt-5'
 const ZOOM_FACTOR_BASE = 0.96
 const MIN_ZOOM = 0.1
 const MAX_ZOOM = 1
@@ -309,7 +311,7 @@ export const ComboBox = memo(function ComboBox({
 
   /**
    * Determines the default option value to use.
-   * Priority: explicit defaultValue > DEFAULT_MODEL for model field > first option
+   * Priority: explicit defaultValue > platform Agent default for model field > first option
    */
   const defaultOptionValue = useMemo(() => {
     if (defaultValue !== undefined && defaultValue !== '') {
@@ -321,10 +323,14 @@ export const ComboBox = memo(function ComboBox({
       // Default not available (e.g. provider disabled) — fall through to other fallbacks
     }
 
+    // Arena seam: upstream looked up literal 'gpt-5'. Keep getPlatformDefaultAgentModel().
     if (subBlockId === 'model') {
-      const gpt5 = evaluatedOptions.find((opt) => getOptionValue(opt) === DEFAULT_MODEL)
-      if (gpt5) {
-        return getOptionValue(gpt5)
+      const platformDefault = getPlatformDefaultAgentModel()
+      const platformOption = evaluatedOptions.find(
+        (opt) => getOptionValue(opt) === platformDefault
+      )
+      if (platformOption) {
+        return getOptionValue(platformOption)
       }
     }
 

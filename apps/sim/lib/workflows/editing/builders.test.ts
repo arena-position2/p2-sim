@@ -517,7 +517,9 @@ describe('createBlockFromParams', () => {
       triggerMode: false,
     })
 
-    expect(block.subBlocks.model.value).toBe('gpt-5')
+    // Arena: expect openai.defaultModel from PROVIDER_DEFINITIONS (not upstream 'gpt-5').
+    // Update this id if models.ts changes openai.defaultModel.
+    expect(block.subBlocks.model.value).toBe('gpt-6-luna')
   })
 
   it('keeps an explicit Agent model from Copilot inputs', () => {
