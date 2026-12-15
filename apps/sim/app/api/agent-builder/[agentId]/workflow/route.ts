@@ -8,6 +8,12 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
+import {
+  BUILD_DISABLED_TOOLS,
+  responseAndTerminalInstructionLines,
+} from '@/lib/agent-builder/workflow-build-prompts'
+import { runWorkflowVerifyPass } from '@/lib/agent-builder/workflow-verify-pass'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
@@ -32,15 +38,6 @@ const logger = createLogger('AgentBuilderWorkflowAPI')
 const MAX_PRD_BYTES = 2 * 1024 * 1024
 /** Max extra Local Copilot passes after the first build when the graph is still Start-only. */
 const MAX_BUILD_RETRIES = 2
-/** Keep Agent Builder from entering run→fix→run loops after the graph is built. */
-const BUILD_DISABLED_TOOLS = [
-  'delete_workflow',
-  'run_workflow',
-  'get_workflow_run_options',
-  'run_workflow_until_block',
-  'run_block',
-  'run_from_block',
-] as const
 const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'claude'
 
 const STARTER_ONLY_BLOCK_TYPES = new Set([
@@ -329,9 +326,7 @@ export const POST = withRouteHandler(
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nFix Instructions:',
           '- First call get_workflow_context to inspect all blocks, edges, subBlocks, and variable references on this workflow.',
-          '- Terminal output policy (MANDATORY): Section 3 text outputs → execute sink is an Agent block. Section 3 structured JSON (named fields / rows|items|results|briefs) → execute sink MUST be a Response block. Deploy rejects Agent-only or Function-only sinks for structured PRDs.',
-          '- When the PRD needs LLM reasoning AND structured UI data: wire Agent → Response. Map/parse Agent fields into the Response body — never leave Agent as the sink with JSON in `content`, and never end on a Function block.',
-          '- Function blocks may appear mid-graph for transforms, but Function → Response for structured outputs. Slack/email alone is not enough.',
+          ...responseAndTerminalInstructionLines('fix'),
           '- Prefer flat, stable field names on the Response body; put collections under rows/items/results/briefs when returning lists.',
           '- MANDATORY: Verify that EVERY tool and integration listed in Section 6 (Tools & Integrations) of the PRD is present and properly wired in the workflow. If any listed tool is missing, call get_blocks_metadata for its Arena block type and add & connect it via edit_workflow.',
           '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
@@ -339,7 +334,7 @@ export const POST = withRouteHandler(
           '- Do NOT add an Agent (AI/LLM) block to the workflow unless the PRD requires AI reasoning or text terminal output. If the workflow already has an Agent block the PRD does not need, replace it with the deterministic blocks the PRD names.',
           `- You MUST call edit_workflow to apply your fixes directly to workflowId ${workflowId}. Do NOT only explain the fix in text.`,
           '- After editing, call validate_workflow once. Fix at most 2 validation issues with edit_workflow, then STOP.',
-          '- Do NOT call run_workflow, get_workflow_run_options, or keep re-testing. The user tests later. When the graph is fixed and validated, stop calling tools.',
+          '- Do NOT call run_workflow or get_workflow_run_options in this fix turn. A separate verify pass runs the workflow afterward.',
         ]
           .filter(Boolean)
           .join('\n')
@@ -356,11 +351,7 @@ export const POST = withRouteHandler(
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nInstructions:',
           '- SINGLE-SHOT BUILD: In this turn you must build the COMPLETE runnable workflow from the PRD. Do NOT stop after configuring Start inputs. Leaving only a Start/starter block is a failed build.',
-          '- Terminal output policy (MANDATORY for JSON Render):',
-          '  - Section 3 **text** (chat/prose/summary string) → execute terminal is an **Agent** block. Bindable field is typically `content`.',
-          '  - Section 3 **structured** JSON (named fields / rows|items|results|briefs for cards/tables) → execute terminal MUST be a **Response** block whose body is that object. Deploy rejects Agent-only or Function-only sinks.',
-          '  - LLM + structured: wire **Agent → Response**. Map Agent output into Response fields — do not leave JSON in Agent `content` as the API, and do not end on Function.',
-          '  - Function may appear mid-graph; for structured PRDs always continue Function → Response. Slack/email alone is not enough.',
+          ...responseAndTerminalInstructionLines('build'),
           '- Prefer flat, stable field names on the Response body; put collections under rows/items/results/briefs when returning lists. Keep the execute `input` body UI-friendly from Section 3.',
           '- Inspect the current workflow and use edit_workflow to add ALL required blocks and connect them end-to-end from the Start trigger through every PRD step to the correct terminal (Agent for text, Response for structured).',
           '- Prefer one (or a few sequential) edit_workflow call(s) that add every block, wire connections, and set credentials/params together.',
@@ -373,7 +364,7 @@ export const POST = withRouteHandler(
           "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
           '- Before finishing, call get_workflow_context once and confirm there is more than a Start block, edges connect the full PRD path, and the sink type matches Section 3 (agent for text, response for structured).',
           '- Then call validate_workflow once. If validation fails, fix with edit_workflow at most 2 times, then STOP.',
-          '- Do NOT call run_workflow or get_workflow_run_options. Do NOT keep re-validating or editing after the graph is complete. When blocks are wired and validated, stop calling tools immediately.',
+          '- Do NOT call run_workflow or get_workflow_run_options in this build turn. A separate verify pass runs the workflow afterward. When blocks are wired and validated, stop calling tools immediately.',
         ]
           .filter(Boolean)
           .join('\n')
@@ -450,11 +441,13 @@ export const POST = withRouteHandler(
                 case 'validate_workflow':
                   return 'Validating workflow graph and references...'
                 case 'get_workflow_run_options':
+                  return 'Preparing workflow test inputs...'
                 case 'run_workflow':
+                  return 'Verifying workflow with a test run...'
                 case 'run_workflow_until_block':
                 case 'run_block':
                 case 'run_from_block':
-                  return 'Testing workflow end-to-end...'
+                  return 'Re-testing workflow...'
                 default:
                   return `Running ${toolName.replaceAll('_', ' ')}...`
               }
@@ -566,12 +559,12 @@ export const POST = withRouteHandler(
                   : '',
                 prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
                 '\nInstructions:',
-                '- Terminal policy: Section 3 text → terminal Agent; Section 3 structured → terminal Response (Agent → Response when LLM is needed). Never end on Function for structured output. Slack/email alone is not enough.',
+                ...responseAndTerminalInstructionLines('populate'),
                 '- Call get_blocks_metadata for every required block type from Section 6, then edit_workflow to add ALL blocks and wire Start → … → the correct terminal.',
                 '- Include every Section 6 tool/integration. Prefer one or a few sequential edit_workflow calls.',
-                '- Add an Agent block when text terminal or AI reasoning is required; otherwise use deterministic blocks ending in Response for structured PRDs.',
+                '- Add an Agent block when text terminal or AI reasoning is required; otherwise use deterministic blocks ending in Response (Editor/json) for structured PRDs.',
                 '- Set credentials from Connected User Credentials. Map Start inputFormat from Section 3 using only string|number|boolean|object|array|files; keep execute input/output UI-friendly.',
-                '- Call validate_workflow once, then stop. Do NOT create a new workflow. Do NOT re-run the same tools repeatedly.',
+                '- Call validate_workflow once, then stop. Do NOT create a new workflow. Do NOT re-run the same tools repeatedly. Do NOT call run_workflow here.',
               ]
                 .filter(Boolean)
                 .join('\n')
@@ -646,6 +639,74 @@ export const POST = withRouteHandler(
               return
             }
 
+            // Bounded run→fix pass with app-owned caps. Does not block WORKFLOW_CREATED.
+            send({ type: 'step', label: 'Verifying workflow with a test run...' })
+            let verifyRunSeen = false
+            const verifyOutcome = await runWorkflowVerifyPass({
+              agentName: agent.agentName,
+              workflowId,
+              goals: agent.goals,
+              prdContent,
+              prdToolsSection,
+              connectedCredentialsSummary,
+              errorContext: effectiveErrorContext || undefined,
+              userId,
+              workspaceId,
+              userPermission,
+              catalogId,
+              onEvent: (event) => {
+                if (event.type === 'thinking_delta' && event.content) {
+                  send({ type: 'thinking', content: event.content })
+                } else if (event.type === 'text_delta' && event.content) {
+                  send({ type: 'text', content: event.content })
+                } else if (event.type === 'tool_call_start') {
+                  const label =
+                    event.toolName === 'edit_workflow'
+                      ? 'Fixing runtime errors...'
+                      : event.toolName === 'run_workflow' && verifyRunSeen
+                        ? 'Re-testing workflow...'
+                        : formatToolStep(event.toolName)
+                  if (event.toolName === 'run_workflow') verifyRunSeen = true
+                  if (label !== lastStepLabel) {
+                    lastStepLabel = label
+                    send({ type: 'step', label })
+                  }
+                } else if (event.type === 'error') {
+                  logger.warn('Verify pass emitted error (build still completes)', {
+                    agentId,
+                    workflowId,
+                    error: event.message,
+                  })
+                }
+              },
+            })
+            thinking += verifyOutcome.thinking
+            summary += verifyOutcome.summary
+            if (verifyOutcome.abortedReason) {
+              thinking += `\n[verify] ${verifyOutcome.abortedReason}\n`
+              send({ type: 'step', label: verifyOutcome.abortedReason })
+            }
+
+            for (const patchId of verifyOutcome.patchIds) {
+              await applyProposedPatch({
+                patchId,
+                userId,
+                workspaceId,
+                workflowId,
+              })
+            }
+            for (const targetWorkflowId of relatedWorkflowIds) {
+              await fillEmptyOAuthCredentials({
+                workflowId: targetWorkflowId,
+                workspaceId,
+                userId,
+              })
+              await coerceWorkflowResponseBlocksToEditor(targetWorkflowId)
+            }
+            if (prdContent) {
+              await syncStartInputFormatFromPrd(workflowId, prdContent)
+            }
+
             await db
               .update(agentBuilder)
               .set({
@@ -660,7 +721,12 @@ export const POST = withRouteHandler(
               })
               .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 
-            if (copilotError && !summary && proposedPatchIds.length === 0) {
+            if (
+              copilotError &&
+              !summary &&
+              proposedPatchIds.length === 0 &&
+              verifyOutcome.patchIds.length === 0
+            ) {
               send({ type: 'error', message: copilotError })
               return
             }
@@ -670,8 +736,23 @@ export const POST = withRouteHandler(
               workflowId,
               workspaceId,
               userId,
-              appliedPatches: proposedPatchIds.length,
+              appliedPatches: proposedPatchIds.length + verifyOutcome.patchIds.length,
+              verify: {
+                ran: verifyOutcome.ran,
+                succeeded: verifyOutcome.succeeded,
+                runCount: verifyOutcome.runCount,
+                editCount: verifyOutcome.editCount,
+                abortedReason: verifyOutcome.abortedReason,
+              },
             })
+
+            const verifyNote = !verifyOutcome.ran
+              ? ' Runtime verify did not run a test execution.'
+              : verifyOutcome.succeeded === true
+                ? ' Runtime verify passed.'
+                : verifyOutcome.succeeded === false
+                  ? ' Runtime verify reported failures — use Fix Workflow or Deploy & Test to continue.'
+                  : ''
 
             send({
               type: 'done',
@@ -679,8 +760,16 @@ export const POST = withRouteHandler(
               workflowName,
               status: 'WORKFLOW_CREATED',
               currentStage: 'WORKFLOW_CREATED',
-              summary: summary.trim() || `Workflow "${workflowName}" created successfully.`,
+              summary:
+                (summary.trim() || `Workflow "${workflowName}" created successfully.`) + verifyNote,
               thinking: thinking.trim() || undefined,
+              verify: {
+                ran: verifyOutcome.ran,
+                succeeded: verifyOutcome.succeeded,
+                runCount: verifyOutcome.runCount,
+                editCount: verifyOutcome.editCount,
+                abortedReason: verifyOutcome.abortedReason,
+              },
             })
           } catch (error) {
             const msg = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
@@ -717,6 +806,7 @@ export const POST = withRouteHandler(
     let summary = ''
     const proposedPatchIds: string[] = []
     let copilotError: string | null = null
+    let verifyOutcome: Awaited<ReturnType<typeof runWorkflowVerifyPass>> | null = null
 
     try {
       for await (const event of runLocalCopilotAgent({
@@ -726,7 +816,9 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         catalogId,
-        disabledTools: fix ? ['create_workflow', 'delete_workflow'] : ['delete_workflow'],
+        disabledTools: fix
+          ? ['create_workflow', ...BUILD_DISABLED_TOOLS]
+          : [...BUILD_DISABLED_TOOLS],
       })) {
         if (event.type === 'text_delta' && event.content) {
           summary += event.content
@@ -755,6 +847,38 @@ export const POST = withRouteHandler(
       if (prdContent) {
         await syncStartInputFormatFromPrd(workflowId, prdContent)
       }
+
+      if (!(await isBareWorkflowShell(workflowId))) {
+        verifyOutcome = await runWorkflowVerifyPass({
+          agentName: agent.agentName,
+          workflowId,
+          goals: agent.goals,
+          prdContent,
+          prdToolsSection,
+          connectedCredentialsSummary,
+          errorContext: effectiveErrorContext || undefined,
+          userId,
+          workspaceId,
+          userPermission,
+          catalogId,
+        })
+        for (const patchId of verifyOutcome.patchIds) {
+          await applyProposedPatch({
+            patchId,
+            userId,
+            workspaceId,
+            workflowId,
+          })
+        }
+        await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+        await coerceWorkflowResponseBlocksToEditor(workflowId)
+        if (prdContent) {
+          await syncStartInputFormatFromPrd(workflowId, prdContent)
+        }
+        summary += verifyOutcome.summary
+      } else {
+        await coerceWorkflowResponseBlocksToEditor(workflowId)
+      }
     } catch (error) {
       copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
       logger.error('Copilot workflow build step encountered an error', {
@@ -773,15 +897,43 @@ export const POST = withRouteHandler(
       workflowId,
       workspaceId,
       userId,
-      appliedPatches: proposedPatchIds.length,
+      appliedPatches: proposedPatchIds.length + (verifyOutcome?.patchIds.length ?? 0),
+      verify: verifyOutcome
+        ? {
+            ran: verifyOutcome.ran,
+            succeeded: verifyOutcome.succeeded,
+            runCount: verifyOutcome.runCount,
+            editCount: verifyOutcome.editCount,
+          }
+        : null,
     })
+
+    const verifyNote = !verifyOutcome
+      ? ''
+      : !verifyOutcome.ran
+        ? ' Runtime verify did not run a test execution.'
+        : verifyOutcome.succeeded === true
+          ? ' Runtime verify passed.'
+          : verifyOutcome.succeeded === false
+            ? ' Runtime verify reported failures — use Fix Workflow or Deploy & Test to continue.'
+            : ''
 
     return NextResponse.json({
       workflowId,
       workflowName,
       status: 'WORKFLOW_CREATED',
       currentStage: 'WORKFLOW_CREATED',
-      summary: summary.trim() || `Workflow "${workflowName}" created successfully.`,
+      summary:
+        (summary.trim() || `Workflow "${workflowName}" created successfully.`) + verifyNote,
+      verify: verifyOutcome
+        ? {
+            ran: verifyOutcome.ran,
+            succeeded: verifyOutcome.succeeded,
+            runCount: verifyOutcome.runCount,
+            editCount: verifyOutcome.editCount,
+            abortedReason: verifyOutcome.abortedReason,
+          }
+        : null,
     })
   }
 )

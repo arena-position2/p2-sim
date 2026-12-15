@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   evaluateTerminalOutputPolicy,
   inferTerminalOutputKind,
+  responseBlockEditorPreferenceIssues,
   responseBlockHasConfiguredBody,
 } from './terminal-output-policy'
 
@@ -49,6 +50,35 @@ describe('responseBlockHasConfiguredBody', () => {
   })
 })
 
+describe('responseBlockEditorPreferenceIssues', () => {
+  it('flags empty Editor body', () => {
+    const issues = responseBlockEditorPreferenceIssues('Response', {
+      dataMode: { value: 'json' },
+      data: { value: '' },
+      builderData: { value: [] },
+    })
+    expect(issues[0]).toMatch(/empty body|Editor/i)
+  })
+
+  it('soft-warns when only Builder mode is configured', () => {
+    const issues = responseBlockEditorPreferenceIssues('Response', {
+      dataMode: { value: 'structured' },
+      builderData: { value: [{ name: 'briefs', type: 'array' }] },
+      data: { value: '' },
+    })
+    expect(issues.some((issue) => /Editor|dataMode: json/i.test(issue))).toBe(true)
+  })
+
+  it('accepts Editor mode with JSON data', () => {
+    expect(
+      responseBlockEditorPreferenceIssues('Response', {
+        dataMode: { value: 'json' },
+        data: { value: '{"briefs":[]}' },
+      })
+    ).toEqual([])
+  })
+})
+
 describe('evaluateTerminalOutputPolicy', () => {
   it('fails structured when the only sink is Agent', () => {
     const result = evaluateTerminalOutputPolicy(
@@ -77,7 +107,7 @@ describe('evaluateTerminalOutputPolicy', () => {
     expect(result.functionSinkIds).toEqual(['fn'])
   })
 
-  it('passes structured with a Response sink', () => {
+  it('passes structured with a Response sink in Editor mode', () => {
     const result = evaluateTerminalOutputPolicy(
       [
         { id: 'start', type: 'starter', name: 'Start', enabled: true, subBlocks: {} },
@@ -102,6 +132,28 @@ describe('evaluateTerminalOutputPolicy', () => {
     expect(result.ok).toBe(true)
     expect(result.responseSinkIds).toEqual(['resp'])
     expect(result.issues).toEqual([])
+  })
+
+  it('keeps structured ok but soft-warns Builder-only Response sinks', () => {
+    const result = evaluateTerminalOutputPolicy(
+      [
+        { id: 'start', type: 'starter', name: 'Start', enabled: true, subBlocks: {} },
+        {
+          id: 'resp',
+          type: 'response',
+          name: 'Response',
+          enabled: true,
+          subBlocks: {
+            dataMode: { value: 'structured' },
+            builderData: { value: [{ name: 'title', type: 'string' }] },
+          },
+        },
+      ],
+      [{ sourceBlockId: 'start', targetBlockId: 'resp' }],
+      'structured'
+    )
+    expect(result.ok).toBe(true)
+    expect(result.issues.some((issue) => /Editor|dataMode: json/i.test(issue))).toBe(true)
   })
 
   it('passes text with an Agent sink', () => {

@@ -40,6 +40,19 @@ function subBlockValue(subBlocks: unknown, id: string): unknown {
   return entry.value
 }
 
+function hasNonEmptyData(data: unknown): boolean {
+  if (typeof data === 'string' && data.trim().length > 0) return true
+  if (isRecord(data) && Object.keys(data).length > 0) return true
+  return false
+}
+
+function hasNonEmptyBuilderData(builderData: unknown): boolean {
+  if (Array.isArray(builderData) && builderData.length > 0) return true
+  if (isRecord(builderData) && Object.keys(builderData).length > 0) return true
+  if (typeof builderData === 'string' && builderData.trim().length > 0) return true
+  return false
+}
+
 /** True when the Response block has builder or JSON body configuration. */
 export function responseBlockHasConfiguredBody(subBlocks: unknown): boolean {
   const mode = subBlockValue(subBlocks, 'dataMode')
@@ -47,15 +60,45 @@ export function responseBlockHasConfiguredBody(subBlocks: unknown): boolean {
   const data = subBlockValue(subBlocks, 'data')
 
   if (mode === 'json' || mode === undefined || mode === null) {
-    if (typeof data === 'string' && data.trim().length > 0) return true
-    if (isRecord(data) && Object.keys(data).length > 0) return true
+    if (hasNonEmptyData(data)) return true
   }
 
-  if (Array.isArray(builderData) && builderData.length > 0) return true
-  if (isRecord(builderData) && Object.keys(builderData).length > 0) return true
-  if (typeof builderData === 'string' && builderData.trim().length > 0) return true
+  if (hasNonEmptyBuilderData(builderData)) return true
 
   return false
+}
+
+/**
+ * Soft preference for Agent Builder: structured sinks should use Editor (`dataMode: json`)
+ * with a non-empty `data` body rather than Builder-only configuration.
+ */
+export function responseBlockEditorPreferenceIssues(
+  blockName: string,
+  subBlocks: unknown
+): string[] {
+  const mode = subBlockValue(subBlocks, 'dataMode')
+  const builderData = subBlockValue(subBlocks, 'builderData')
+  const data = subBlockValue(subBlocks, 'data')
+  const issues: string[] = []
+
+  if (!responseBlockHasConfiguredBody(subBlocks)) {
+    issues.push(
+      `Response block "${blockName}" has an empty body. Set dataMode to json (Editor) and configure the JSON data object so execute output is structured.`
+    )
+    return issues
+  }
+
+  if (mode === 'structured' || (mode !== 'json' && hasNonEmptyBuilderData(builderData) && !hasNonEmptyData(data))) {
+    issues.push(
+      `Response block "${blockName}" uses Builder mode. Prefer Editor (dataMode: json) with a JSON data body and <block.field> refs for Agent Builder.`
+    )
+  } else if (mode === 'json' && !hasNonEmptyData(data)) {
+    issues.push(
+      `Response block "${blockName}" is in Editor mode but data is empty. Configure the JSON response body.`
+    )
+  }
+
+  return issues
 }
 
 /**
@@ -146,11 +189,7 @@ export function evaluateTerminalOutputPolicy(
       )
     } else {
       for (const block of responseSinks) {
-        if (!responseBlockHasConfiguredBody(block.subBlocks)) {
-          softIssues.push(
-            `Response block "${block.name}" has an empty body. Configure Builder fields or JSON so execute output is a structured object.`
-          )
-        }
+        softIssues.push(...responseBlockEditorPreferenceIssues(block.name, block.subBlocks))
       }
     }
   } else if (expected === 'text') {

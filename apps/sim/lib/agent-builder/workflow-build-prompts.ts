@@ -1,0 +1,109 @@
+/**
+ * Prompt fragments for Agent Builder workflow build / populate / verify passes.
+ * Kept outside the route so unit tests can assert mandatory instructions.
+ */
+
+/** Max edit_workflow fixes the verify pass may make after a failed run. */
+export const MAX_VERIFY_FIX_EDITS = 2
+
+/**
+ * Tools disabled during graph build/populate (no run→fix thrash on an empty canvas).
+ * Verify pass re-enables get_workflow_run_options + run_workflow only.
+ */
+export const BUILD_DISABLED_TOOLS = [
+  'delete_workflow',
+  'run_workflow',
+  'get_workflow_run_options',
+  'run_workflow_until_block',
+  'run_block',
+  'run_from_block',
+] as const
+
+/** During verify: allow a full run_workflow, but not partial/from-block thrash or delete. */
+export const VERIFY_DISABLED_TOOLS = [
+  'delete_workflow',
+  'create_workflow',
+  'run_workflow_until_block',
+  'run_block',
+  'run_from_block',
+] as const
+
+/**
+ * Agent Builder structured Response terminals must use Editor mode (dataMode: json).
+ * Builder (structured) is the product default elsewhere; models emit JSON + <refs> more reliably here.
+ */
+export const RESPONSE_EDITOR_MODE_LINES = [
+  '- Response Editor mode (MANDATORY for structured terminals):',
+  '  - Set the Response block `dataMode` to `json` (UI label: Editor). Do NOT leave it on Builder/`structured`.',
+  '  - Put the response object in the `data` subblock as a JSON object string (or object) with `<blockName.field>` / `<blockId.output.path>` variable refs.',
+  '  - Example: `{ "brand_name": "<agent.content>", "briefs": "<function.output.briefs>", "keyword": "<start.keyword>" }`.',
+  '  - Prefer flat field names; put collections under rows/items/results/briefs when returning lists.',
+  '  - An empty `data` body fails deploy soft-checks — always configure Editor JSON before finishing.',
+] as const
+
+export type BuildVerifyPromptParams = {
+  agentName: string
+  workflowId: string
+  goals: string
+  prdContent: string | null
+  prdToolsSection: string | null
+  connectedCredentialsSummary: string
+  /** Optional deploy/runtime error context when verifying after a Fix pass. */
+  errorContext?: string
+}
+
+/** Single Copilot turn: run once, fix at most MAX_VERIFY_FIX_EDITS times, re-run after each fix, then stop. */
+export function buildVerifyPrompt(params: BuildVerifyPromptParams): string {
+  return [
+    `Verify and harden the Arena workflow for "${params.agentName}" (workflowId: ${params.workflowId}).`,
+    `Goal: ${params.goals}`,
+    params.errorContext
+      ? `\n--- Prior runtime / deploy errors (fix these first if still present) ---\n${params.errorContext}`
+      : '',
+    params.prdToolsSection
+      ? `\n--- Required Tools & Integrations from PRD ---\n${params.prdToolsSection}`
+      : '',
+    params.connectedCredentialsSummary
+      ? `\n--- Connected User Credentials ---\n${params.connectedCredentialsSummary}`
+      : '',
+    params.prdContent ? `\n--- Agent PRD ---\n${params.prdContent}` : '',
+    '\nVerify Instructions (BOUNDED — do not thrash):',
+    '- Call get_workflow_run_options, then run_workflow ONCE with Start-shaped sample input (use the options / Start inputFormat; fill required fields with realistic samples from the PRD).',
+    `- If the run fails: call edit_workflow to fix the concrete error (broken edges, bad variable refs, missing credentials, empty Response body, wrong terminal). At most ${MAX_VERIFY_FIX_EDITS} edit_workflow fix rounds.`,
+    '- After each fix, run_workflow again once. Do not exceed 2 successful re-runs after the first attempt.',
+    '- Then STOP calling tools even if the last run still failed. Do not open a long debug loop.',
+    '- Do NOT call run_workflow_until_block, run_block, or run_from_block.',
+    '- Do NOT create or delete workflows.',
+    ...RESPONSE_EDITOR_MODE_LINES,
+    '- Terminal policy still applies: structured Section 3 → Response sink with Editor JSON; text → Agent sink.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** Shared Response Editor + terminal lines for build / fix / populate prompts. */
+export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'populate'): string[] {
+  const shared = [
+    '- Terminal output policy (MANDATORY for JSON Render):',
+    '  - Section 3 **text** (chat/prose/summary string) → execute terminal is an **Agent** block. Bindable field is typically `content`.',
+    '  - Section 3 **structured** JSON (named fields / rows|items|results|briefs for cards/tables) → execute terminal MUST be a **Response** block whose body is that object. Deploy rejects Agent-only or Function-only sinks.',
+    '  - LLM + structured: wire **Agent → Response**. Map Agent output into Response fields — do not leave JSON in Agent `content` as the API, and do not end on Function.',
+    '  - Function may appear mid-graph; for structured PRDs always continue Function → Response. Slack/email alone is not enough.',
+    ...RESPONSE_EDITOR_MODE_LINES,
+  ]
+  if (kind === 'fix') {
+    return [
+      '- Terminal output policy (MANDATORY): Section 3 text outputs → execute sink is an Agent block. Section 3 structured JSON (named fields / rows|items|results|briefs) → execute sink MUST be a Response block. Deploy rejects Agent-only or Function-only sinks for structured PRDs.',
+      '- When the PRD needs LLM reasoning AND structured UI data: wire Agent → Response. Map/parse Agent fields into the Response body — never leave Agent as the sink with JSON in `content`, and never end on a Function block.',
+      '- Function blocks may appear mid-graph for transforms, but Function → Response for structured outputs. Slack/email alone is not enough.',
+      ...RESPONSE_EDITOR_MODE_LINES,
+    ]
+  }
+  if (kind === 'populate') {
+    return [
+      '- Terminal policy: Section 3 text → terminal Agent; Section 3 structured → terminal Response in Editor mode (`dataMode: json`). Agent → Response when LLM is needed. Never end on Function for structured output. Slack/email alone is not enough.',
+      ...RESPONSE_EDITOR_MODE_LINES,
+    ]
+  }
+  return shared
+}
