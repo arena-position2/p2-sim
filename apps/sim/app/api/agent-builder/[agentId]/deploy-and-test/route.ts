@@ -1,10 +1,13 @@
+import type { Principal } from '@sim/auth/principal'
 import { db } from '@sim/db'
 import { agentBuilder, workflowBlocks } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
+import { generateId } from '@sim/utils/id'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { enrichExecuteResponseWithBlockOutputs } from '@/lib/agent-builder/execute-response'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
@@ -15,6 +18,7 @@ import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
 } from '@/lib/api/contracts/agent-builder'
+import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { getSession } from '@/lib/auth'
@@ -65,6 +69,7 @@ interface DeployWorkflowParams {
   cookieHeader: string
   workspaceId: string
   userId: string
+  principal: Principal
   userEmail: string
   agentName: string
   agentSlug: string
@@ -214,6 +219,7 @@ async function deployAndTestWorkflow(
     cookieHeader,
     workspaceId,
     userId,
+    principal,
     userEmail,
     agentName,
     agentSlug,
@@ -325,12 +331,14 @@ async function deployAndTestWorkflow(
 
   let executeStatus = 200
   let responseBody = ''
+  const executionId = generateId()
   try {
     // boundary-raw-fetch: invoke deployed workflow execute endpoint with newly created workspace API key
     const execResponse = await fetch(internalExecuteUrl, {
       method: 'POST',
       headers: {
         'X-API-Key': plainApiKey,
+        [WORKFLOW_EXECUTION_ID_HEADER]: executionId,
         ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
         'Content-Type': 'application/json',
       },
@@ -343,6 +351,12 @@ async function deployAndTestWorkflow(
     } catch {
       responseBody = rawText
     }
+    responseBody = await enrichExecuteResponseWithBlockOutputs({
+      workspaceId,
+      principal,
+      executionId,
+      responseText: responseBody,
+    })
   } catch (error) {
     executeStatus = 500
     responseBody = JSON.stringify(
@@ -485,6 +499,7 @@ export const POST = withRouteHandler(
       cookieHeader,
       workspaceId,
       userId,
+      principal: { kind: 'session' as const, userId, sessionId: session.session.id },
       userEmail,
       agentName: agent.agentName,
       agentSlug,

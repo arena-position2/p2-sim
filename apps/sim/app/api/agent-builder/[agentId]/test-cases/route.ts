@@ -2,8 +2,10 @@ import { db } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { generateId } from '@sim/utils/id'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { enrichExecuteResponseWithBlockOutputs } from '@/lib/agent-builder/execute-response'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
   buildStartExecuteBody,
@@ -14,6 +16,7 @@ import {
   generateAgentBuilderTestCasesContract,
   getAgentBuilderTestCasesContract,
 } from '@/lib/api/contracts/agent-builder'
+import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { getSession } from '@/lib/auth'
@@ -355,12 +358,14 @@ export const POST = withRouteHandler(
 
       let statusCode = 200
       let outputBody = ''
+      const executionId = generateId()
       try {
         // boundary-raw-fetch: invoke deployed workflow execute endpoint for test case execution
         const execRes = await fetch(internalExecuteUrl, {
           method: 'POST',
           headers: {
             'X-API-Key': plainApiKey,
+            [WORKFLOW_EXECUTION_ID_HEADER]: executionId,
             ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
             'Content-Type': 'application/json',
           },
@@ -373,6 +378,12 @@ export const POST = withRouteHandler(
         } catch {
           outputBody = rawText
         }
+        outputBody = await enrichExecuteResponseWithBlockOutputs({
+          workspaceId,
+          principal: { kind: 'session' as const, userId, sessionId: session.session.id },
+          executionId,
+          responseText: outputBody,
+        })
       } catch (error) {
         statusCode = 500
         outputBody = JSON.stringify(

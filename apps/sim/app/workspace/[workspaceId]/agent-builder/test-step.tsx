@@ -222,6 +222,11 @@ export function TestStep({
                   <span className='text-[var(--text-muted)] text-caption'>
                     Output: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
                   </span>
+                  {tc.outputBody.includes('"blockOutputs"') && (
+                    <span className='text-[var(--text-muted)] text-caption'>
+                      Each block that ran is listed under blockOutputs, in order.
+                    </span>
+                  )}
                   <pre className='max-h-52 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
                     {tc.outputBody}
                   </pre>

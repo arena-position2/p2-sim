@@ -142,6 +142,11 @@ function LinkedWorkflowCard({ linked }: { linked: LinkedWorkflowDeployResult }) 
           <pre className='overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-[var(--text-primary)] text-caption'>
             {linked.curlCommand}
           </pre>
+          {linked.responseBody.includes('"blockOutputs"') && (
+            <span className='text-[var(--text-muted)] text-caption'>
+              Each block that ran is listed under blockOutputs, in order.
+            </span>
+          )}
           <pre className='max-h-56 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-[var(--text-primary)] text-caption'>
             {linked.responseBody}
           </pre>
@@ -554,6 +559,11 @@ export function AgentStep({
                 <span className='font-medium text-[var(--text-secondary)] text-caption'>
                   Response ({deployResult.responseFileName})
                 </span>
+                {deployResult.responseBody.includes('"blockOutputs"') && (
+                  <span className='text-[var(--text-muted)] text-caption'>
+                    Each block that ran is listed under blockOutputs, in order.
+                  </span>
+                )}
                 <pre className='max-h-72 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-3 font-mono text-[var(--text-primary)] text-caption'>
                   {deployResult.responseBody}
                 </pre>
