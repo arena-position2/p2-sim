@@ -359,7 +359,12 @@ async function deployAndTestWorkflow(
     // Prove selectedOutputs work on a second execute before baking them into the
     // curl JSON Render will call. Invalid selectors return 400 and would break the UI.
     const mapping = buildUiResponseMapping(responseBody)
-    if (mapping && mapping.selectedOutputs.length > 0 && executeStatus >= 200 && executeStatus < 300) {
+    if (
+      mapping &&
+      mapping.selectedOutputs.length > 0 &&
+      executeStatus >= 200 &&
+      executeStatus < 300
+    ) {
       const verifiedPayload = withSelectedOutputs(payload, mapping.selectedOutputs)
       const verifyExecutionId = generateId()
       // boundary-raw-fetch: re-execute with selectedOutputs to verify live blockOutputs shape

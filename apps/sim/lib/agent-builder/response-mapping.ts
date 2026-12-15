@@ -2,6 +2,8 @@ import { asRecord, parseWorkflowCurls } from '@/lib/app-builder/curl'
 
 const MAX_SELECTED_OUTPUTS = 50
 const ITERATION_SUFFIX = /\s*\(iteration\s+\d+\)\s*$/i
+/** Enrich disambiguates duplicate block runs as `Name (2)`; those are not execute selectors. */
+const DUPLICATE_RUN_SUFFIX = /\s*\(([2-9]|\d{2,})\)\s*$/
 const SKIP_BLOCK_NAMES = new Set(['start', 'starter', 'input', 'webhook', 'schedule', 'chat'])
 
 export type ResponseMappingBlock = {
@@ -22,9 +24,12 @@ function topLevelKeys(value: unknown): string[] {
   return Object.keys(value as Record<string, unknown>).sort((a, b) => a.localeCompare(b))
 }
 
-/** Block display names from enrich may include "(iteration N)"; strip for API selectors. */
+/**
+ * Block display names from enrich may include "(iteration N)" or duplicate-run
+ * suffixes like "(2)"; strip those so selectedOutputs stay valid name selectors.
+ */
 export function blockSelectorName(label: string): string {
-  return label.replace(ITERATION_SUFFIX, '').trim()
+  return label.replace(ITERATION_SUFFIX, '').replace(DUPLICATE_RUN_SUFFIX, '').trim()
 }
 
 function parseSample(responseText: string): {

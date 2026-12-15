@@ -25,7 +25,7 @@ import {
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
-import { readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
+import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
 import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
@@ -172,8 +172,9 @@ export function UiStep({
         return
       }
       const existingSpecSnapshot = isUsableSpec(spec) ? spec : null
-      const existingHtmlSnapshot = previewContainerRef.current?.innerHTML?.trim() ?? ''
+      const previousThemeSnapshot: ThemeOverride = { ...themeRef.current }
       const trimmedInstructions = customInstructions?.trim() ?? ''
+      const isRevision = Boolean(existingSpecSnapshot && trimmedInstructions)
 
       // Never rebuild an existing UI without the user's change request — otherwise
       // the builder invents a new layout that ignores what they already have.
@@ -188,9 +189,19 @@ export function UiStep({
 
       setIsGenerating(true)
       setError(null)
-      setSpec(null)
-      themeRef.current = {}
-      setTheme({})
+      // Fresh generate clears the canvas. Edits keep the current preview and use the revision API.
+      if (!isRevision) {
+        setSpec(null)
+        themeRef.current = {}
+        setTheme({})
+      }
+
+      const restorePreviousUi = () => {
+        if (!isRevision || !existingSpecSnapshot) return
+        setSpec(existingSpecSnapshot)
+        themeRef.current = previousThemeSnapshot
+        setTheme(previousThemeSnapshot)
+      }
 
       try {
         const { curls } = splitCurlText(combinedPrdText)
@@ -203,20 +214,27 @@ export function UiStep({
           store.update({ '/config': { endpoints: [] } })
         }
 
-        const promptParts = [
-          existingSpecSnapshot
-            ? `Regenerate and update the interactive web application UI for "${agentName || 'this agent'}" based on the current UI below. Keep what already works unless the user asked to change it. Apply only the requested changes.`
-            : `Build an interactive web application UI for "${agentName || 'this agent'}".`,
-          agentGoal ? `Goal: ${agentGoal}` : '',
-          trimmedInstructions
-            ? `\nUser Requested Changes (REQUIRED — follow these):\n${trimmedInstructions}`
-            : '',
-          existingSpecSnapshot
-            ? `\nCurrent UI Spec (JSON):\n${JSON.stringify(existingSpecSnapshot)}`
-            : '',
-          existingHtmlSnapshot ? `\nCurrent Rendered HTML:\n${existingHtmlSnapshot}` : '',
-        ].filter(Boolean)
-        const prompt = promptParts.join('\n')
+        const prompt = isRevision
+          ? [
+              `Interactive web application UI for "${agentName || 'this agent'}".`,
+              agentGoal ? `Goal: ${agentGoal}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : [
+              `Build an interactive web application UI for "${agentName || 'this agent'}".`,
+              agentGoal ? `Goal: ${agentGoal}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+
+        const history = chatMessages
+          .filter((msg) => msg.text.trim().length > 0)
+          .slice(-HISTORY_CAP)
+          .map((msg) => ({
+            role: msg.role,
+            content: msg.text,
+          }))
 
         // boundary-raw-fetch: /api/app-builder returns a streaming plain-text json-render patch stream
         const response = await fetch('/api/app-builder', {
@@ -225,6 +243,16 @@ export function UiStep({
           body: JSON.stringify({
             prompt,
             prdText: combinedPrdText,
+            ...(isRevision && existingSpecSnapshot
+              ? {
+                  revision: {
+                    message: trimmedInstructions,
+                    history,
+                    theme: themeRef.current,
+                    previousSpec: existingSpecSnapshot,
+                  },
+                }
+              : {}),
           }),
         })
 
@@ -236,6 +264,8 @@ export function UiStep({
         const reader = response.body.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
+        let sawPatch = false
+        let reply = ''
 
         const processHeaders = (text: string) => {
           buffer += text
@@ -244,8 +274,12 @@ export function UiStep({
           for (const line of lines) {
             const header = readRevisionLine(line)
             if (header?.kind === 'theme') {
-              themeRef.current = header.theme
-              setTheme(header.theme)
+              themeRef.current = isRevision
+                ? { ...themeRef.current, ...header.theme }
+                : header.theme
+              setTheme(themeRef.current)
+            } else if (header?.kind === 'reply' && header.text) {
+              reply = header.text
             }
           }
         }
@@ -257,6 +291,7 @@ export function UiStep({
             processHeaders(chunk)
             const { result, newPatches } = compiler.push(chunk)
             if (newPatches.length > 0) {
+              sawPatch = true
               setSpec({ ...result, elements: result.elements ?? {} })
             }
           }
@@ -266,6 +301,7 @@ export function UiStep({
               processHeaders(tail)
               const { result, newPatches } = compiler.push(tail)
               if (newPatches.length > 0) {
+                sawPatch = true
                 setSpec({ ...result, elements: result.elements ?? {} })
               }
             }
@@ -276,13 +312,50 @@ export function UiStep({
         if (buffer.trim()) {
           const header = readRevisionLine(buffer)
           if (header?.kind === 'theme') {
-            themeRef.current = header.theme
-            setTheme(header.theme)
+            themeRef.current = isRevision ? { ...themeRef.current, ...header.theme } : header.theme
+            setTheme(themeRef.current)
+          } else if (header?.kind === 'reply' && header.text) {
+            reply = header.text
+          }
+        }
+
+        // No spec patches: color-only success, or a no-op / failed edit — keep current UI.
+        if (isRevision && !sawPatch && existingSpecSnapshot) {
+          const themeChanged =
+            JSON.stringify(themeRef.current) !== JSON.stringify(previousThemeSnapshot)
+          if (!themeChanged && !reply) {
+            restorePreviousUi()
+            return {
+              ok: false as const,
+              error: "I couldn't apply that change.",
+            }
+          }
+          setSpec(existingSpecSnapshot)
+          await saveUi.mutateAsync({
+            agentId,
+            body: {
+              workspaceId,
+              spec: existingSpecSnapshot as SaveAgentBuilderUiBody['spec'],
+              ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
+              prompt: `${prompt}\n\nLatest edit:\n${trimmedInstructions}`,
+            },
+          })
+          setSavedPath(appPath)
+          return {
+            ok: true as const,
+            reply: reply || (themeChanged ? 'Updated the colors.' : 'Updated the UI.'),
           }
         }
 
         const finalSpec = compiler.getResult()
         if (!isUsableSpec(finalSpec)) {
+          if (isRevision && existingSpecSnapshot) {
+            restorePreviousUi()
+            return {
+              ok: false as const,
+              error: reply || "That change didn't produce a usable UI, so I kept the previous one.",
+            }
+          }
           throw new Error('No renderable UI was returned by the app builder.')
         }
         const settled = settleSpec(finalSpec)
@@ -294,12 +367,13 @@ export function UiStep({
             // Spec from json-render has no index signature; the save contract uses zod .passthrough().
             spec: settled as SaveAgentBuilderUiBody['spec'],
             ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
-            prompt,
+            prompt: isRevision ? `${prompt}\n\nLatest edit:\n${trimmedInstructions}` : prompt,
           },
         })
         if (saved.result) setSavedPath(appPath)
-        return { ok: true as const }
+        return { ok: true as const, reply: reply || undefined }
       } catch (err) {
+        restorePreviousUi()
         const message = err instanceof Error ? err.message : 'Failed to generate UI'
         setError(message)
         return { ok: false as const, error: message }
@@ -313,6 +387,7 @@ export function UiStep({
       agentId,
       agentName,
       appPath,
+      chatMessages,
       combinedPrdText,
       isGenerating,
       openChat,
@@ -376,22 +451,15 @@ export function UiStep({
     setChatInput('')
     setChatMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: 'user', text: trimmed }])
 
-    const recentHistory = chatMessages
-      .slice(-6)
-      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
-      .join('\n')
-    const combinedInstructions = recentHistory
-      ? `Previous UI requests:\n${recentHistory}\n\nLatest request:\n${trimmed}`
-      : trimmed
-
-    const result = await generateUi(combinedInstructions)
+    // Pass only the latest message; generateUi sends prior turns as revision.history.
+    const result = await generateUi(trimmed)
     if (result?.ok) {
       setChatMessages((prev) => [
         ...prev,
         {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
-          text: 'Updated the UI based on your request.',
+          text: result.reply || 'Updated the UI based on your request.',
         },
       ])
     } else if (result && !result.ok) {
