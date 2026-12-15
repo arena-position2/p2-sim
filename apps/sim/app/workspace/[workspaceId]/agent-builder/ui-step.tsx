@@ -151,7 +151,7 @@ export function UiStep({
     return replaceSimEmailInText(sections.join('\n\n---\n\n'), actorEmail)
   }, [actorEmail, deployResult, prdContent, testCasesResult])
 
-  const openRegenerateChat = useCallback(() => {
+  const openChat = useCallback(() => {
     setIsChatOpen(true)
     setError(null)
     requestAnimationFrame(() => {
@@ -170,14 +170,14 @@ export function UiStep({
       const existingHtmlSnapshot = previewContainerRef.current?.innerHTML?.trim() ?? ''
       const trimmedInstructions = customInstructions?.trim() ?? ''
 
-      // Never regenerate an existing UI without the user's change request — otherwise
+      // Never rebuild an existing UI without the user's change request — otherwise
       // the builder invents a new layout that ignores what they already have.
       if (existingSpecSnapshot && !trimmedInstructions) {
-        setError('Describe the changes you want before regenerating the UI.')
-        openRegenerateChat()
+        setError('Describe the changes you want, then send.')
+        openChat()
         return {
           ok: false as const,
-          error: 'Describe the changes you want before regenerating the UI.',
+          error: 'Describe the changes you want, then send.',
         }
       }
 
@@ -310,7 +310,7 @@ export function UiStep({
       appPath,
       combinedPrdText,
       isGenerating,
-      openRegenerateChat,
+      openChat,
       saveUi,
       sessionPending,
       spec,
@@ -416,27 +416,21 @@ export function UiStep({
 
         <div className='flex shrink-0 items-center gap-2'>
           {isUsableSpec(spec) || chatMessages.length > 0 ? (
-            <>
-              <Button
-                variant='outline'
-                size='sm'
-                onClick={() => setIsChatOpen((prev) => !prev)}
-                className='gap-1.5'
-              >
-                <MessageSquareText className='size-[14px]' />
-                {isChatOpen ? 'Hide Chat' : 'Show Chat'}
-              </Button>
-              <Button
-                variant='primary'
-                size='sm'
-                disabled={isGenerating || sourcesLoading || sessionPending}
-                onClick={openRegenerateChat}
-                className='gap-1.5'
-              >
-                <Sparkles className='size-[14px]' />
-                Regenerate UI
-              </Button>
-            </>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => {
+                if (isChatOpen) {
+                  setIsChatOpen(false)
+                  return
+                }
+                openChat()
+              }}
+              className='gap-1.5'
+            >
+              <MessageSquareText className='size-[14px]' />
+              {isChatOpen ? 'Hide chat' : 'Show chat'}
+            </Button>
           ) : (
             <Button
               variant='primary'
@@ -467,14 +461,14 @@ export function UiStep({
             variant='primary'
             onClick={() => {
               if (isUsableSpec(spec) || chatMessages.length > 0) {
-                openRegenerateChat()
+                openChat()
               } else {
                 void generateUi()
               }
             }}
             className='shrink-0'
           >
-            {isUsableSpec(spec) || chatMessages.length > 0 ? 'Describe Changes' : 'Retry'}
+            {isUsableSpec(spec) || chatMessages.length > 0 ? 'Describe changes' : 'Retry'}
           </Button>
         </div>
       )}
@@ -483,20 +477,14 @@ export function UiStep({
         {isChatOpen && (isUsableSpec(spec) || chatMessages.length > 0) && (
           <aside className='flex h-full w-[340px] shrink-0 flex-col border-[var(--border)] border-r bg-[var(--bg)]'>
             <div className='shrink-0 border-[var(--border)] border-b px-4 py-3'>
-              <p className='font-medium text-[var(--text-primary)] text-small'>
-                Regenerate UI with Chat
-              </p>
-              <p className='mt-0.5 text-[var(--text-muted)] text-caption'>
-                Tell us what to change. Regeneration always uses your current UI plus this prompt —
-                it will not invent a random new layout.
-              </p>
+              <p className='font-medium text-[var(--text-primary)] text-small'>Edit UI</p>
             </div>
 
             <div className='min-h-0 flex-1 overflow-y-auto px-4 py-4'>
               {chatMessages.length === 0 ? (
                 <div className='flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-3.5 text-[var(--text-muted)] text-caption leading-relaxed'>
                   <p className='font-medium text-[var(--text-secondary)]'>
-                    Describe the changes you want, then send:
+                    Describe a change, then send:
                   </p>
                   <p>• &ldquo;Make it a two-column layout with results on the right&rdquo;</p>
                   <p>• &ldquo;Add a search/filter bar above the table&rdquo;</p>
@@ -545,7 +533,7 @@ export function UiStep({
                       void handleSendChat()
                     }
                   }}
-                  placeholder='Describe what to change before regenerating...'
+                  placeholder='Describe what to change...'
                   rows={5}
                   disabled={isGenerating}
                   className='min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-[var(--text-primary)] text-caption leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
@@ -554,7 +542,7 @@ export function UiStep({
                   type='button'
                   disabled={!chatInput.trim() || isGenerating || sessionPending}
                   onClick={() => void handleSendChat()}
-                  aria-label='Send UI change request'
+                  aria-label='Apply UI changes'
                   className={cn(
                     'flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium text-caption transition-colors',
                     chatInput.trim() && !isGenerating && !sessionPending
