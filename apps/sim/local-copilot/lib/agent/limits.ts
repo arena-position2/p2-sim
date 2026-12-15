@@ -9,6 +9,12 @@
 /** Forced follow-up rounds before the turn stops chasing mandatory follow-ups. */
 export const MAX_FORCED_FOLLOW_UP_ROUNDS = 6
 
+/**
+ * Failed `oauth_get_auth_link` calls in one turn before we drop the oauth
+ * follow-up and settle with the Integrations fallback (no more thrash).
+ */
+export const MAX_OAUTH_AUTH_LINK_FAILURES = 2
+
 /** Cap for "I am applying…" prose with no tool call — avoid infinite nudge loops. */
 export const MAX_INTENT_CONTINUATION_ROUNDS = 5
 

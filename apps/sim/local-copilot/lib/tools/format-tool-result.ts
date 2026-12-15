@@ -11,6 +11,14 @@ import {
   maybeOffloadToolResult,
 } from '@/local-copilot/lib/context/artifacts'
 import { sanitizeForLlm } from '@/local-copilot/lib/security/sanitize'
+import {
+  enrichCredentialMissingToolResult,
+  enrichFailedOAuthGetAuthLinkResult,
+  inferOAuthProviderFromCredentialError,
+  isOAuthConnectFollowUp,
+  oauthConnectFollowUpId,
+  toolResultErrorText,
+} from '@/local-copilot/lib/tools/oauth-credential-follow-up'
 
 const FUNCTION_EXECUTE_STDOUT_MAX = 12_000
 
@@ -242,13 +250,12 @@ export function coalesceToolExecutionPayloadForLlm(params: {
   const record = asRecord(params.result)
   const hasFields = Object.keys(record).length > 0
   if (hasFields) {
-    if (
-      !params.success &&
-      params.error &&
-      typeof record.error !== 'string' &&
-      typeof record.message !== 'string'
-    ) {
-      return { ...record, success: false, error: params.error }
+    if (!params.success) {
+      return {
+        ...record,
+        success: false,
+        ...(params.error && typeof record.error !== 'string' ? { error: params.error } : {}),
+      }
     }
     return params.result
   }
@@ -307,7 +314,12 @@ const FOLLOW_UP_FIELD_KEYS = [
   'needsFollowUpPatchRepair',
   'needsFollowUpRun',
   'needsOAuthConnect',
+  'oauthProviderName',
+  'oauthLinkFailed',
+  'doNotRetryOAuthLink',
+  'workspaceIntegrationsUrl',
   'followUpHint',
+  'userHint',
   'editPrecondition',
 ] as const
 
@@ -677,6 +689,13 @@ function enrichInvokeIntegrationResultForLlm(
     }
   }
 
+  if (record.success === false) {
+    const provider = inferOAuthProviderFromCredentialError(toolResultErrorText(record))
+    if (provider) {
+      return enrichCredentialMissingToolResult(record, provider)
+    }
+  }
+
   if (
     (toolId === 'google_drive_export' || toolId === 'google_drive_download') &&
     record.success !== false
@@ -797,7 +816,7 @@ function enrichInvokeIntegrationResultForLlm(
 export function formatToolResultForLlm(
   toolName: string,
   result: unknown,
-  options?: { artifactStore?: ArtifactStore }
+  options?: { artifactStore?: ArtifactStore; workspaceId?: string }
 ): string {
   let formatted: unknown = result
 
@@ -805,6 +824,15 @@ export function formatToolResultForLlm(
     formatted = enrichCodeExecutionResultForLlm(asRecord(result))
   } else if (toolName === 'invoke_integration_tool') {
     formatted = enrichInvokeIntegrationResultForLlm(asRecord(result))
+  } else if (toolName === 'oauth_get_auth_link') {
+    const record = asRecord(result)
+    if (record.success === false) {
+      formatted = enrichFailedOAuthGetAuthLinkResult(record, {
+        workspaceId: options?.workspaceId,
+      })
+    } else {
+      formatted = record
+    }
   } else if (toolName === 'create_file') {
     const record = asRecord(result)
     const data = asRecord(record.data)
@@ -989,13 +1017,18 @@ export function formatToolResultForLlm(
     toolName === 'run_block' ||
     toolName === 'run_from_block'
   ) {
+    const record = asRecord(formatted)
     const capabilityHint = functionCapabilityFollowUpHint(result)
     if (capabilityHint) {
-      const record = asRecord(formatted)
       formatted = {
         ...record,
         functionCapabilityError: true,
         followUpHint: capabilityHint,
+      }
+    } else if (record.success === false) {
+      const provider = inferOAuthProviderFromCredentialError(toolResultErrorText(record))
+      if (provider) {
+        formatted = enrichCredentialMissingToolResult(record, provider)
       }
     }
   }
@@ -1149,11 +1182,24 @@ function detectMandatoryFollowUpFromRecord(
   }
 
   if (parsed.needsOAuthConnect === true) {
+    const provider =
+      typeof parsed.oauthProviderName === 'string' && parsed.oauthProviderName.trim()
+        ? parsed.oauthProviderName.trim()
+        : null
+    const userHint =
+      typeof parsed.userHint === 'string' && parsed.userHint.trim()
+        ? parsed.userHint.trim()
+        : provider
+          ? `Connect ${provider} in this chat (or Workspace → Integrations), then reply Connected.`
+          : undefined
     return {
-      id: 'edit_workflow:oauth',
+      id: provider ? oauthConnectFollowUpId(provider) : 'edit_workflow:oauth',
       hint:
         hint ??
-        'Missing OAuth credential. Call oauth_get_auth_link once for each missing provider in this response, then stop.',
+        (provider
+          ? `Missing ${provider} OAuth credential. Call oauth_get_auth_link({ providerName: "${provider}" }) once, then stop.`
+          : 'Missing OAuth credential. Call oauth_get_auth_link once for each missing provider in this response, then stop.'),
+      ...(userHint ? { userHint } : {}),
       resolveWith: ['oauth_get_auth_link'],
     }
   }
@@ -1314,7 +1360,7 @@ export function resolveMandatoryFollowUps(
   }
 
   if (toolName === 'oauth_get_auth_link') {
-    next = next.filter((item) => item.id !== 'edit_workflow:oauth')
+    next = next.filter((item) => !isOAuthConnectFollowUp(item))
   }
 
   if (toolName === 'run_workflow') {

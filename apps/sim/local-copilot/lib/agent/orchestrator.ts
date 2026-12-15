@@ -24,6 +24,7 @@ import {
   MAX_HTML_EDIT_WRITE_NUDGE_ROUNDS,
   MAX_INCOMPLETE_WORKFLOW_POPULATE_CONTINUATION_ROUNDS,
   MAX_INTENT_CONTINUATION_ROUNDS,
+  MAX_OAUTH_AUTH_LINK_FAILURES,
   MAX_POPULATE_EDITS,
   MAX_POPULATE_EDITS_HARD_LOCK,
   MAX_RESEARCH_SEARCH_CONTINUATION_ROUNDS,
@@ -223,6 +224,7 @@ import {
 } from '@/local-copilot/lib/tools/format-tool-result'
 import { createCopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
 import { isWorkflowScopedDelegatedTool } from '@/local-copilot/lib/tools/mothership-delegated-tool-defs'
+import { isOAuthConnectFollowUp } from '@/local-copilot/lib/tools/oauth-credential-follow-up'
 import {
   isParallelReadTool,
   MAX_PARALLEL_READ_TOOLS,
@@ -1155,6 +1157,8 @@ export async function* runLocalCopilotAgent(
   let createdWorkflowThisTurn = false
   let postBuildToolMode: PostBuildToolMode = 'all'
   let endTurnAfterThisRound = false
+  /** Failed oauth_get_auth_link calls this turn — capped before Integrations fallback settle. */
+  let oauthAuthLinkFailures = 0
   const pendingOAuthControls: OAuthConnectControl[] = []
   let pendingOAuthToolCallId: string | undefined
   const rememberOAuthConnectControl = (result: unknown, toolCallId: string) => {
@@ -1164,6 +1168,26 @@ export async function* runLocalCopilotAgent(
     pendingOAuthControls.push(control)
     pendingOAuthToolCallId ??= toolCallId
     return true
+  }
+  const settleOAuthLinkFallback = (deferred: Array<{ role: 'system'; content: string }>) => {
+    pendingFollowUps = pendingFollowUps.filter((item) => !isOAuthConnectFollowUp(item))
+    postBuildToolMode = 'done'
+    endTurnAfterThisRound = true
+    deferred.push({
+      role: 'system',
+      content:
+        '[System] oauth_get_auth_link failed repeatedly. Do NOT call it again. Tell the user once to open Workspace → Integrations, connect the provider, then reply Connected. Stop.',
+    })
+    logger.info('Arena Copilot oauth_get_auth_link failure cap reached', {
+      oauthAuthLinkFailures,
+      maxFailures: MAX_OAUTH_AUTH_LINK_FAILURES,
+    })
+  }
+  const noteOAuthAuthLinkFailure = (deferred: Array<{ role: 'system'; content: string }>) => {
+    oauthAuthLinkFailures += 1
+    if (oauthAuthLinkFailures >= MAX_OAUTH_AUTH_LINK_FAILURES) {
+      settleOAuthLinkFallback(deferred)
+    }
   }
   /** Full user-visible prose streamed this turn (survives per-round assistantText resets). */
   let streamedUserFacingText = ''
@@ -2332,14 +2356,20 @@ export async function* runLocalCopilotAgent(
       let specialistNext = await specialistRunner.next()
       while (!specialistNext.done) {
         const specialistEvent = specialistNext.value
-        if (
-          specialistEvent.type === 'tool_call_result' &&
-          specialistEvent.toolName === 'oauth_get_auth_link' &&
-          specialistEvent.success &&
-          rememberOAuthConnectControl(specialistEvent.output, specialistEvent.toolCallId)
-        ) {
-          postBuildToolMode = 'done'
-          endTurnAfterThisRound = true
+        if (specialistEvent.type === 'tool_call_result') {
+          if (
+            specialistEvent.toolName === 'oauth_get_auth_link' &&
+            specialistEvent.success &&
+            rememberOAuthConnectControl(specialistEvent.output, specialistEvent.toolCallId)
+          ) {
+            postBuildToolMode = 'done'
+            endTurnAfterThisRound = true
+          } else if (
+            specialistEvent.toolName === 'oauth_get_auth_link' &&
+            !specialistEvent.success
+          ) {
+            noteOAuthAuthLinkFailure(deferredSystemMessages)
+          }
         }
         yield specialistEvent
         specialistNext = await specialistRunner.next()
@@ -2451,6 +2481,7 @@ export async function* runLocalCopilotAgent(
 
         const formattedToolResult = formatToolResultForLlm(call.name, outcome.output, {
           artifactStore: toolCtx.artifactStore,
+          workspaceId: params.workspaceId,
         })
         const outcomeFollowUps =
           'result' in outcome &&
@@ -2733,6 +2764,7 @@ export async function* runLocalCopilotAgent(
               }),
               {
                 artifactStore: toolCtx.artifactStore,
+                workspaceId: params.workspaceId,
               }
             )
             pendingFollowUps = resolveMandatoryFollowUps(
@@ -3127,6 +3159,7 @@ export async function* runLocalCopilotAgent(
         }),
         {
           artifactStore: toolCtx.artifactStore,
+          workspaceId: params.workspaceId,
         }
       )
       const mandatoryFollowUp = detectMandatoryFollowUpFromExecution(
@@ -3223,6 +3256,8 @@ export async function* runLocalCopilotAgent(
           content:
             '[System] Auth links for this response will be shown together as one Connect control. Stop. Do not call more tools or restate the completion.',
         })
+      } else if (call.name === 'oauth_get_auth_link' && !toolResult.success) {
+        noteOAuthAuthLinkFailure(deferredSystemMessages)
       }
 
       // KB create + Drive/Notion connector path: after attach/sync, force a

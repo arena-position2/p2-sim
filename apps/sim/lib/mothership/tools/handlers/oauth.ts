@@ -132,15 +132,18 @@ export async function executeOAuthGetAuthLink(
     if (context.requestMode === 'assistant') {
       return { success: false, error: message, output: { message } }
     }
-    const workspaceUrl = context.workspaceId
-      ? `${baseUrl}/workspace/${context.workspaceId}`
+    const workspaceIntegrationsUrl = context.workspaceId
+      ? `${baseUrl}/workspace/${context.workspaceId}/integrations`
       : `${baseUrl}${APP_ENTRY_PATH}`
     return {
       success: false,
       error: message,
       output: {
-        message: `Could not generate a direct OAuth link for ${providerName}. Connect manually from the workspace.`,
-        oauth_url: workspaceUrl,
+        message:
+          `Could not generate a direct OAuth link for ${providerName}. ` +
+          `Open Workspace → Integrations and connect ${providerName}, then reply Connected.`,
+        workspaceIntegrationsUrl,
+        providerName,
         error: message,
       },
     }
