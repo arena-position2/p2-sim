@@ -156,11 +156,16 @@ const logger = createLogger('AgentBuilderToolsAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
 
+/**
+ * LLM extraction from the PRD. Returns `null` when the model response cannot be
+ * used so the caller can fall back to keyword matching. An empty array means the
+ * PRD truly needs no connectable tools — that must not trigger the fallback.
+ */
 async function extractToolsFromPrdWithLlm(
   prdText: string,
   connectedProviders: Set<string>,
   seen: Set<string>
-): Promise<ExtractedTool[]> {
+): Promise<ExtractedTool[] | null> {
   try {
     const availableTools = getAvailableSimToolsSummary()
     const { config, provider } = getAgentBuilderProvider()
@@ -180,7 +185,8 @@ Rules:
 - Return ONLY a JSON array of exact tool \`type\` strings (e.g. ["exa", "google_docs"]) that are actually required to build and run the workflow.
 - Do NOT include built-in / non-connectable blocks (agent, start_trigger, response, function, condition, router, variables, api, knowledge, table, file, chart_generator, image_generator, video_generator, a2a, workflow).
 - Only include tools that need an OAuth connection or API key.
-- Do NOT include tools that are only mentioned as non-goals or examples.
+- Do NOT include tools that are only mentioned as non-goals, "do not use", or examples.
+- If the PRD says not to use a tool, omit it even if it appears elsewhere.
 - If no external tools are required, return [].
 - Output raw JSON only, no markdown fences or explanation.`,
         },
@@ -198,10 +204,10 @@ Rules:
     }
 
     const match = /\[[\s\S]*\]/.exec(raw.trim())
-    if (!match) return []
+    if (!match) return null
 
     const parsed = JSON.parse(match[0]) as unknown
-    if (!Array.isArray(parsed)) return []
+    if (!Array.isArray(parsed)) return null
 
     const extracted: ExtractedTool[] = []
     for (const item of parsed) {
@@ -226,7 +232,7 @@ Rules:
     logger.warn('LLM PRD tool extraction failed, falling back to keyword match', {
       error: getErrorMessage(error),
     })
-    return extractToolsFromPrd(prdText, connectedProviders, seen)
+    return null
   }
 }
 
@@ -356,11 +362,89 @@ export const GET = withRouteHandler(
 
     const seen = new Set<string>()
     const tools: ExtractedTool[] = []
-    const storedToolTypes =
-      !forceRefresh && Array.isArray(agent.requiredTools) ? agent.requiredTools : null
 
-    if (storedToolTypes !== null) {
-      for (const blockType of storedToolTypes) {
+    const appendToolsFromWorkflow = async () => {
+      if (!workflowId) return
+      const normalized = await loadWorkflowFromNormalizedTables(workflowId)
+      if (!normalized) return
+      for (const block of Object.values(normalized.blocks)) {
+        const flatValues: Record<string, unknown> = {}
+        for (const [key, sb] of Object.entries(block.subBlocks ?? {})) {
+          flatValues[key] = sb?.value
+        }
+
+        if (!seen.has(block.type)) {
+          const extracted = inspectBlockForTool({
+            id: block.id,
+            blockType: block.type,
+            subBlockValues: flatValues,
+            connectedProviders,
+          })
+          if (extracted) {
+            seen.add(block.type)
+            tools.push(extracted)
+          }
+        }
+
+        const nestedTools = block.subBlocks?.tools?.value
+        if (Array.isArray(nestedTools)) {
+          for (let idx = 0; idx < nestedTools.length; idx++) {
+            const raw = nestedTools[idx]
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+            const item = raw as Record<string, unknown>
+            const nestedType = typeof item.type === 'string' ? item.type : null
+            if (!nestedType || seen.has(nestedType)) continue
+            const nestedParams =
+              item.params && typeof item.params === 'object' && !Array.isArray(item.params)
+                ? (item.params as Record<string, unknown>)
+                : {}
+            const extracted = inspectBlockForTool({
+              id: `${block.id}-tool-${idx}`,
+              blockType: nestedType,
+              subBlockValues: nestedParams,
+              connectedProviders,
+            })
+            if (extracted) {
+              seen.add(nestedType)
+              tools.push(extracted)
+            }
+          }
+        }
+      }
+    }
+
+    const appendToolsFromPrd = async (): Promise<boolean> => {
+      if (!agent.prdPath) return false
+      const prdText = await loadPrdText(workspaceId, agent.prdPath)
+      if (!prdText) return false
+      const llmTools = await extractToolsFromPrdWithLlm(prdText, connectedProviders, seen)
+      if (llmTools !== null) {
+        tools.push(...llmTools)
+      } else {
+        tools.push(...extractToolsFromPrd(prdText, connectedProviders, seen))
+      }
+      return true
+    }
+
+    const persistRequiredTools = async () => {
+      await db
+        .update(agentBuilder)
+        .set({ requiredTools: tools.map((t) => t.blockType) })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+    }
+
+    if (forceRefresh) {
+      // Refresh re-derives from the current PRD and overwrites requiredTools so
+      // PRD edits (including "do not use" tools) replace the saved list.
+      const fromPrd = await appendToolsFromPrd()
+      if (!fromPrd) {
+        await appendToolsFromWorkflow()
+      }
+      if (fromPrd || workflowId) {
+        await persistRequiredTools()
+      }
+    } else if (Array.isArray(agent.requiredTools)) {
+      for (const blockType of agent.requiredTools) {
         if (typeof blockType !== 'string' || seen.has(blockType)) continue
         const tool = inspectBlockForTool({
           id: `db-${blockType}`,
@@ -374,74 +458,14 @@ export const GET = withRouteHandler(
         }
       }
     } else {
-      if (workflowId) {
-        const normalized = await loadWorkflowFromNormalizedTables(workflowId)
-        if (normalized) {
-          for (const block of Object.values(normalized.blocks)) {
-            const flatValues: Record<string, unknown> = {}
-            for (const [key, sb] of Object.entries(block.subBlocks ?? {})) {
-              flatValues[key] = sb?.value
-            }
-
-            if (!seen.has(block.type)) {
-              const extracted = inspectBlockForTool({
-                id: block.id,
-                blockType: block.type,
-                subBlockValues: flatValues,
-                connectedProviders,
-              })
-              if (extracted) {
-                seen.add(block.type)
-                tools.push(extracted)
-              }
-            }
-
-            // Also inspect tools attached inside an Agent block's `tools` subBlock
-            const nestedTools = block.subBlocks?.tools?.value
-            if (Array.isArray(nestedTools)) {
-              for (let idx = 0; idx < nestedTools.length; idx++) {
-                const raw = nestedTools[idx]
-                if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
-                const item = raw as Record<string, unknown>
-                const nestedType = typeof item.type === 'string' ? item.type : null
-                if (!nestedType || seen.has(nestedType)) continue
-                const nestedParams =
-                  item.params && typeof item.params === 'object' && !Array.isArray(item.params)
-                    ? (item.params as Record<string, unknown>)
-                    : {}
-                const extracted = inspectBlockForTool({
-                  id: `${block.id}-tool-${idx}`,
-                  blockType: nestedType,
-                  subBlockValues: nestedParams,
-                  connectedProviders,
-                })
-                if (extracted) {
-                  seen.add(nestedType)
-                  tools.push(extracted)
-                }
-              }
-            }
-          }
-        }
+      // requiredTools was cleared (e.g. after a PRD edit) or never saved — prefer
+      // the PRD so the list matches the current product definition, not an older canvas.
+      const fromPrd = await appendToolsFromPrd()
+      if (!fromPrd) {
+        await appendToolsFromWorkflow()
       }
-
-      if (tools.length === 0 && agent.prdPath) {
-        const prdText = await loadPrdText(workspaceId, agent.prdPath)
-        if (prdText) {
-          const llmTools = await extractToolsFromPrdWithLlm(prdText, connectedProviders, seen)
-          if (llmTools.length > 0) {
-            tools.push(...llmTools)
-          } else {
-            tools.push(...extractToolsFromPrd(prdText, connectedProviders, seen))
-          }
-        }
-      }
-
       if (agent.prdPath || workflowId) {
-        await db
-          .update(agentBuilder)
-          .set({ requiredTools: tools.map((t) => t.blockType) })
-          .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        await persistRequiredTools()
       }
     }
 

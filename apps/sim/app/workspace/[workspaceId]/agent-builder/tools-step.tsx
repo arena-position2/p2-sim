@@ -42,6 +42,7 @@ export function ToolsStep({
     if (!agentId || isRefreshing) return
     setIsRefreshing(true)
     try {
+      // Re-extract from the current PRD and persist requiredTools on the server.
       const fresh = await requestJson(getAgentBuilderToolsContract, {
         params: { agentId },
         query: { workspaceId, refresh: 'true' },

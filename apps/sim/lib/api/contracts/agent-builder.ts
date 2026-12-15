@@ -307,6 +307,11 @@ const deployAndTestAgentBuilderResponseSchema = z.object({
 
 const getAgentBuilderToolsQuerySchema = z.object({
   workspaceId: workspaceIdSchema,
+  /**
+   * When `true`, re-extract required tools from the current PRD and overwrite
+   * the saved `requiredTools` list. Use after PRD edits that add or drop tools.
+   * When omitted or `false`, return the saved list with fresh connection status.
+   */
   refresh: z.enum(['true', 'false']).optional(),
 })
 
