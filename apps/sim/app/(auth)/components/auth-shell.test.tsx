@@ -11,9 +11,18 @@ vi.mock('next/link', () => ({
     </a>
   ),
 }))
-vi.mock('@/app/_shell/desktop-title-bar', () => ({ DesktopTitleBarLane: () => null }))
-vi.mock('@/app/(landing)/components/navbar/components', () => ({
-  LogoMark: ({ children }: { children: ReactNode }) => <>{children}</>,
+vi.mock('@/app/_shell/desktop-title-bar', () => ({ DesktopTitleBarController: () => null }))
+vi.mock('@/ee/whitelabeling', () => ({
+  getBrandConfig: () => ({
+    name: 'Arena',
+    isWhitelabeled: false,
+    logoUrl: undefined,
+    logoUrlBlacktext: undefined,
+    wordmarkUrl: undefined,
+  }),
+}))
+vi.mock('next/image', () => ({
+  default: ({ alt }: { alt: string }) => <img alt={alt} />,
 }))
 
 it('returns home through a document link so route-specific theme defaults reinitialize', () => {

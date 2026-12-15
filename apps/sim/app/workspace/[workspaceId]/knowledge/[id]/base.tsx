@@ -127,7 +127,8 @@ import type { ConnectorData } from '@/hooks/queries/kb/connectors'
 import { isConnectorSyncingOrPending, useConnectorList } from '@/hooks/queries/kb/connectors'
 import type { DocumentTagFilter } from '@/hooks/queries/kb/knowledge'
 import {
-  downloadKnowledgeBaseExport,
+  // downloadKnowledgeBaseExport,
+  downloadKnowledgeDocuments,
   useBulkDocumentOperation,
   useDeleteDocument,
   useDeleteKnowledgeBase,
@@ -140,7 +141,7 @@ import { useDebounce } from '@/hooks/use-debounce'
 import { useDebouncedSearchSetter } from '@/hooks/use-debounced-search-setter'
 import { useInlineRename } from '@/hooks/use-inline-rename'
 import { useOAuthReturnForKBConnectors } from '@/hooks/use-oauth-return'
-import { usePermissionConfig } from '@/hooks/use-permission-config'
+// import { usePermissionConfig } from '@/hooks/use-permission-config'
 import { useUrlSort } from '@/hooks/use-url-sort'
 
 const logger = createLogger('KnowledgeBase')
@@ -328,7 +329,7 @@ export function KnowledgeBase({
 
   useOAuthReturnForKBConnectors(id)
   const userPermissions = useUserPermissionsContext()
-  const { config: permissionConfig } = usePermissionConfig()
+  // const { config: permissionConfig } = usePermissionConfig()
 
   const { mutate: updateDocumentMutation, mutateAsync: updateDocumentAsync } = useUpdateDocument()
   const { mutate: deleteDocumentMutation } = useDeleteDocument()
@@ -1022,11 +1023,24 @@ export function KnowledgeBase({
     ]
   )
 
+  const handleDownloadSelected = useCallback(() => {
+    if (selectedDocuments.size === 0) return
+    const documentsToDownload = documents.filter((doc) => selectedDocuments.has(doc.id))
+    void downloadKnowledgeDocuments(id, documentsToDownload)
+  }, [documents, id, selectedDocuments])
+
   const headerActions: ResourceAction[] = useMemo(
     () => [
-      ...(permissionConfig.disableKnowledgeBaseExport
-        ? []
-        : [{ text: 'Export', icon: Download, onSelect: () => downloadKnowledgeBaseExport(id) }]),
+      // Arena: replace KB bundle Export with per-selection Download (direct files, not zip).
+      // ...(permissionConfig.disableKnowledgeBaseExport
+      //   ? []
+      //   : [{ text: 'Export', icon: Download, onSelect: () => downloadKnowledgeBaseExport(id) }]),
+      {
+        text: 'Download',
+        icon: Download,
+        onSelect: handleDownloadSelected,
+        disabled: selectedDocuments.size === 0,
+      },
       ...(userPermissions.canEdit || userPermissions.isLoading
         ? [
             {
@@ -1046,8 +1060,10 @@ export function KnowledgeBase({
       },
     ],
     [
-      id,
-      permissionConfig.disableKnowledgeBaseExport,
+      // id,
+      // permissionConfig.disableKnowledgeBaseExport,
+      handleDownloadSelected,
+      selectedDocuments.size,
       userPermissions.canEdit,
       userPermissions.isLoading,
       setShowAddConnectorModal,

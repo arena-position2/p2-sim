@@ -38,6 +38,11 @@ interface ChipDropdownOption {
   /** Visual label rendered both inside the trigger (when selected) and in the menu. */
   label: ReactNode
   /**
+   * Optional secondary line under the label in the menu only (not the trigger).
+   * Rows with a description grow past the default single-line menu height.
+   */
+  description?: string
+  /**
    * Optional leading icon rendered inside the menu item. Auto-sized to
    * `size-[14px]` and tinted with `--text-icon` via the item's base classes
    * (see {@link dropdownMenuRowClass}).
@@ -325,9 +330,15 @@ const ChipDropdown = forwardRef<HTMLButtonElement, ChipDropdownProps>(
     const renderItem = (option: ChipDropdownOption) => {
       const isSelected = selectedValues.includes(option.value)
       const OptionIcon = option.icon
+      const hasDescription = Boolean(option.description)
       return (
         <DropdownMenuItem
           key={option.value}
+          className={
+            hasDescription
+              ? 'h-auto min-h-[28px] whitespace-normal py-1.5 [&>span]:overflow-visible'
+              : undefined
+          }
           onSelect={(event) => {
             if (isMultiple) {
               event.preventDefault()
@@ -342,7 +353,14 @@ const ChipDropdown = forwardRef<HTMLButtonElement, ChipDropdownProps>(
           }}
         >
           {option.iconElement ?? (OptionIcon ? <OptionIcon /> : null)}
-          {typeof option.label === 'string' || typeof option.label === 'number' ? (
+          {hasDescription ? (
+            <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+              <span className='text-[var(--text-body)] text-small'>{option.label}</span>
+              <span className='whitespace-normal text-[var(--text-muted)] text-caption'>
+                {option.description}
+              </span>
+            </span>
+          ) : typeof option.label === 'string' || typeof option.label === 'number' ? (
             <DropdownMenuItemLabel label={String(option.label)} />
           ) : (
             <span className={cn(overflowTextClipClass, 'flex-1')}>{option.label}</span>

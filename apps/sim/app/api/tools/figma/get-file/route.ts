@@ -4,11 +4,7 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { checkInternalAuth } from '@/lib/auth/hybrid'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
-import {
-  formatFigmaDesignContent,
-  normalizeNodeIds,
-  resolveFigmaTarget,
-} from '@/tools/figma/utils'
+import { formatFigmaDesignContent, normalizeNodeIds, resolveFigmaTarget } from '@/tools/figma/utils'
 
 const logger = createLogger('FigmaGetFileAPI')
 
@@ -48,7 +44,10 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     fileKey = target.fileKey
     ids = normalizeNodeIds(body.ids as string[] | string | undefined)
   } catch (error) {
-    return NextResponse.json({ error: getErrorMessage(error, 'Invalid Figma target') }, { status: 400 })
+    return NextResponse.json(
+      { error: getErrorMessage(error, 'Invalid Figma target') },
+      { status: 400 }
+    )
   }
 
   const queryParams = new URLSearchParams()
