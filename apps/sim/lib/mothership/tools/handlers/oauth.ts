@@ -1,3 +1,5 @@
+import { createLogger } from '@sim/logger'
+import { toError } from '@sim/utils/errors'
 import { oauthGetAuthLinkInputSchema } from '@/lib/api/contracts/mothership-assistant-tools'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import { prepareCredentialConnection } from '@/lib/credentials/application/prepare-credential-connection'
@@ -11,6 +13,8 @@ import type {
   ToolExecutionResult,
 } from '@/lib/mothership/tool-executor/types'
 import { APP_ENTRY_PATH } from '@/lib/navigation/paths'
+
+const logger = createLogger('OAuthGetAuthLink')
 
 export async function executeOAuthGetAuthLink(
   rawParams: Record<string, unknown>,
@@ -129,6 +133,14 @@ export async function executeOAuthGetAuthLink(
     }
   } catch (err) {
     const message = messageForCopilotApplicationError(err)
+    logger.warn('oauth_get_auth_link failed', {
+      providerName,
+      workspaceId: context.workspaceId ?? null,
+      requestMode: context.requestMode ?? null,
+      toolCallId: context.toolCallId ?? null,
+      error: toError(err).message,
+      callerMessage: message,
+    })
     if (context.requestMode === 'assistant') {
       return { success: false, error: message, output: { message } }
     }
