@@ -74,6 +74,22 @@ describe('run_workflow → oauth mandatory follow-up', () => {
     expect(detectMandatoryFollowUp('run_workflow', formatted)).toBeNull()
   })
 
+  it('emits query_logs follow-up when run_workflow is still in the background', () => {
+    const formatted = formatToolResultForLlm('run_workflow', {
+      success: false,
+      error: 'Workflow execution is continuing in the background.',
+      executionId: 'exec-bg-1',
+      status: 'running',
+    })
+    const followUp = detectMandatoryFollowUp('run_workflow', formatted)
+    expect(followUp).toMatchObject({
+      id: 'run_workflow:query-logs',
+      resolveWith: ['query_logs'],
+    })
+    expect(followUp?.hint).toMatch(/query_logs/)
+    expect(followUp?.hint).toMatch(/exec-bg-1/)
+  })
+
   it('clears oauth follow-up after successful oauth_get_auth_link', () => {
     const pending = [
       {

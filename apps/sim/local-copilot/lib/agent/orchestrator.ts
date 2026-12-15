@@ -1979,6 +1979,7 @@ export async function* runLocalCopilotAgent(
       const largeSourceForcePhase = resolveCreateFromLargeSourceForcePhase({
         hasShellProgress: hasLargeSourceShellForForce,
         hasPopulateProgress: hasLargeSourcePopulateForForce,
+        allowDeckWorkflow,
       })
       const suppressForceForBlockerSettle = shouldSuppressToolForceAfterBlockerSettle({
         streamedUserFacingText,
@@ -2010,9 +2011,13 @@ export async function* runLocalCopilotAgent(
         messages.push({
           role: 'user',
           content: isLikelyFalseSettleNarration(intentDisplay)
-            ? buildFalseSettleContinuationMessage({ phase: largeSourceForcePhase })
+            ? buildFalseSettleContinuationMessage({
+                phase: largeSourceForcePhase,
+                allowDeckWorkflow,
+              })
             : buildCreateFromLargeSourceContinuationMessage({
                 phase: largeSourceForcePhase,
+                allowDeckWorkflow,
               }),
         })
         logger.info('Arena Copilot forcing create-from-large-source continuation', {
@@ -2052,7 +2057,10 @@ export async function* runLocalCopilotAgent(
         }
         messages.push({
           role: 'user',
-          content: buildFalseSettleContinuationMessage({ phase: largeSourceForcePhase }),
+          content: buildFalseSettleContinuationMessage({
+            phase: largeSourceForcePhase,
+            allowDeckWorkflow,
+          }),
         })
         logger.info('Arena Copilot forcing false-settle continuation', {
           round,
@@ -3496,10 +3504,14 @@ export async function* runLocalCopilotAgent(
         const phase = resolveCreateFromLargeSourceForcePhase({
           hasShellProgress: hasShellProgressMid,
           hasPopulateProgress: hasPopulateProgressMid,
+          allowDeckWorkflow,
         })
         messages.push({
           role: 'user',
-          content: buildCreateFromLargeSourceContinuationMessage({ phase }),
+          content: buildCreateFromLargeSourceContinuationMessage({
+            phase,
+            allowDeckWorkflow,
+          }),
         })
         logger.info('Arena Copilot mid-stream create-from-large-source suppress', {
           round,
@@ -3815,6 +3827,7 @@ export async function* runLocalCopilotAgent(
       isCreateFromLargeSourceJob: createFromLargeSourceJob,
       records: turnToolRecords,
       visibleText: visible,
+      allowDeckWorkflow,
     })
     if (replacement) {
       const safe = stripIdsFromUserFacingText(replacement)
@@ -3831,11 +3844,13 @@ export async function* runLocalCopilotAgent(
 
   // Hard guarantee: Doc/PDF → Slides must leave the presentation URL + Continue when
   // write/round budget stops mid-deck (prefer finish over generic "couldn't finish").
+  // Named-template asks skip this DIY incomplete closer.
   if (
     shouldEnsureIncompleteLargeSourceClosingMessage({
       isCreateFromLargeSourceJob: createFromLargeSourceJob,
       records: turnToolRecords,
       streamedUserFacingText,
+      allowDeckWorkflow,
     })
   ) {
     const closer = buildIncompleteLargeSourceCloserMessage({ records: turnToolRecords })

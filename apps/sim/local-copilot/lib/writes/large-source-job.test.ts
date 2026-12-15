@@ -216,11 +216,23 @@ describe('playbook system messages', () => {
     expect(buildCreateFromLargeSourceContinuationMessage()).toMatch(/Do NOT\s+run_workflow/)
   })
 
-  it('allows named-template workflow when allowDeckWorkflow is set', () => {
+  it('uses a workflow-only playbook when allowDeckWorkflow is set', () => {
     const templated = buildCreateFromLargeSourceJobSystemMessage({ allowDeckWorkflow: true })
-    expect(templated).toMatch(/named a deck template/)
-    expect(templated).toMatch(/Do not also DIY a second plain deck/)
-    expect(templated).toMatch(/successful run_workflow that returned a/)
+    expect(templated).toMatch(/named deck template/)
+    expect(templated).toMatch(/Do NOT google_slides_create/)
+    expect(templated).toMatch(/run_workflow/)
+    expect(templated).toMatch(/query_logs/)
+    expect(templated).not.toMatch(/google_slides_write only/)
+    const force = buildCreateFromLargeSourceContinuationMessage({ allowDeckWorkflow: true })
+    expect(force).toMatch(/run_workflow NOW/)
+    expect(force).not.toMatch(/Do NOT run_workflow/)
+    expect(
+      resolveCreateFromLargeSourceForcePhase({
+        hasShellProgress: true,
+        hasPopulateProgress: false,
+        allowDeckWorkflow: true,
+      })
+    ).toBe('workflow')
   })
 })
 
@@ -420,6 +432,31 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
     expect(buildCreateFromLargeSourceContinuationMessage({ phase: 'populate' })).toMatch(
       /Empty shells are not Done/
     )
+    expect(
+      buildCreateFromLargeSourceContinuationMessage({ phase: 'workflow', allowDeckWorkflow: true })
+    ).toMatch(/run_workflow NOW/)
+    expect(
+      shouldEmitIncompleteLargeSourceCloser({
+        isCreateFromLargeSourceJob: true,
+        records: [
+          {
+            name: 'invoke_integration_tool',
+            success: true,
+            result: {
+              toolId: 'google_slides_create',
+              output: {
+                metadata: {
+                  presentationId: 'pres_tpl',
+                  url: 'https://docs.google.com/presentation/d/pres_tpl/edit',
+                },
+              },
+            },
+          },
+        ],
+        visibleText: '',
+        allowDeckWorkflow: true,
+      })
+    ).toBe(false)
   })
 
   it('strips read/grep/function_execute after suppress so source cannot be re-paged', () => {

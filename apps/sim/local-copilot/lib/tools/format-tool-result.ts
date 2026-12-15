@@ -152,6 +152,64 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 
+const BACKGROUND_WORKFLOW_MESSAGE =
+  /continuing in the background|running in (the )?background|status["']?\s*:\s*["']?running/i
+
+function executionIdFromWorkflowPayload(record: Record<string, unknown>, raw: unknown): string {
+  if (typeof record.executionId === 'string' && record.executionId.trim()) {
+    return record.executionId.trim()
+  }
+  const nested = asRecord(record.data)
+  if (typeof nested.executionId === 'string' && nested.executionId.trim()) {
+    return nested.executionId.trim()
+  }
+  const rawRecord = asRecord(raw)
+  if (typeof rawRecord.executionId === 'string' && rawRecord.executionId.trim()) {
+    return rawRecord.executionId.trim()
+  }
+  const rawNested = asRecord(rawRecord.data)
+  if (typeof rawNested.executionId === 'string' && rawNested.executionId.trim()) {
+    return rawNested.executionId.trim()
+  }
+  return ''
+}
+
+function isBackgroundWorkflowPayload(record: Record<string, unknown>, raw: unknown): boolean {
+  if (record.needsFollowUpWorkflowLogs === true) return true
+  const status = typeof record.status === 'string' ? record.status : ''
+  if (status === 'running' || status === 'background') return true
+  const message =
+    toolResultErrorText(record) ||
+    (typeof record.message === 'string' ? record.message : '') ||
+    (typeof asRecord(raw).message === 'string' ? String(asRecord(raw).message) : '') ||
+    (typeof asRecord(raw).error === 'string' ? String(asRecord(raw).error) : '')
+  return BACKGROUND_WORKFLOW_MESSAGE.test(message)
+}
+
+/**
+ * Detached / background run_workflow: steer the model to query_logs until a URL appears.
+ */
+export function enrichBackgroundWorkflowFollowUp(
+  record: Record<string, unknown>,
+  raw: unknown
+): Record<string, unknown> | null {
+  if (!isBackgroundWorkflowPayload(record, raw)) return null
+  const executionId = executionIdFromWorkflowPayload(record, raw)
+  const executionBit = executionId
+    ? `executionId "${executionId}"`
+    : 'the executionId from this result'
+  return {
+    ...record,
+    needsFollowUpWorkflowLogs: true,
+    ...(executionId ? { executionId } : {}),
+    followUpHint:
+      `Workflow is still running (${executionBit}). Call query_logs({ view: "trace", ` +
+      `executionId: ${executionId ? `"${executionId}"` : '<executionId>'} }) now and keep ` +
+      'checking until the run finishes; then return the presentation URL from the block ' +
+      'outputs. Do not DIY google_slides_create / google_slides_write.',
+  }
+}
+
 /**
  * True when `workflowState` is already Copilot-shaped (`sanitizeForCopilot` output),
  * not a full editor {@link WorkflowState}. Re-sanitizing Copilot blocks used to
@@ -1029,7 +1087,13 @@ export function formatToolResultForLlm(
       const provider = inferOAuthProviderFromCredentialError(toolResultErrorText(record))
       if (provider) {
         formatted = enrichCredentialMissingToolResult(record, provider)
+      } else {
+        const background = enrichBackgroundWorkflowFollowUp(record, result)
+        if (background) formatted = background
       }
+    } else {
+      const background = enrichBackgroundWorkflowFollowUp(record, result)
+      if (background) formatted = background
     }
   }
 
@@ -1235,6 +1299,26 @@ function detectMandatoryFollowUpFromRecord(
     }
   }
 
+  if (
+    parsed.needsFollowUpWorkflowLogs === true ||
+    ((toolName === 'run_workflow' || toolName === 'run_workflow_until_block') &&
+      isBackgroundWorkflowPayload(parsed, parsed))
+  ) {
+    const executionId =
+      typeof parsed.executionId === 'string' && parsed.executionId.trim()
+        ? parsed.executionId.trim()
+        : null
+    return {
+      id: 'run_workflow:query-logs',
+      hint:
+        hint ??
+        (executionId
+          ? `Workflow is still running. Call query_logs({ view: "trace", executionId: "${executionId}" }) until it finishes, then return the presentation URL.`
+          : 'Workflow is still running in the background. Call query_logs with the executionId until it finishes, then return the presentation URL.'),
+      resolveWith: ['query_logs'],
+    }
+  }
+
   return null
 }
 
@@ -1367,7 +1451,22 @@ export function resolveMandatoryFollowUps(
     next = next.filter((item) => item.id !== 'create_workflow:run')
   }
 
+  if (toolName === 'query_logs') {
+    // Keep polling until logs include a presentation URL; clear only then.
+    if (resultContainsPresentationUrlForFollowUp(result)) {
+      next = next.filter((item) => item.id !== 'run_workflow:query-logs')
+    }
+  }
+
   return next
+}
+
+function resultContainsPresentationUrlForFollowUp(result: unknown): boolean {
+  try {
+    return /docs\.google\.com\/presentation\//i.test(JSON.stringify(result ?? ''))
+  } catch {
+    return false
+  }
 }
 
 /**

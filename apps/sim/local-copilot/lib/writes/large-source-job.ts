@@ -103,8 +103,8 @@ export type CreateFromLargeSourceRoute = 'diy'
 
 /**
  * System fence for create-from-large-source: durable ingest → outline → Google Slides.
- * Generic asks are DIY only. A loaded Position2/deck skill must not override that unless
- * {@link userAskedForDeckTemplate} is true for this user message.
+ * Generic asks are DIY only. Named template asks use the template workflow only —
+ * {@link userAskedForDeckTemplate} must be true for this user message.
  */
 export function buildCreateFromLargeSourceJobSystemMessage(options?: {
   route?: CreateFromLargeSourceRoute | 'workflow'
@@ -112,17 +112,38 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
   allowDeckWorkflow?: boolean
 }): string {
   const allowDeckWorkflow = options?.allowDeckWorkflow === true
-  const workflowRule = allowDeckWorkflow
-    ? 'The user named a deck template/theme — you may call get_workflow_run_options / ' +
-      'run_workflow only for that named template generator (follow a matching loaded skill). ' +
-      'Do not also DIY a second plain deck after the template workflow returns a presentation URL.'
-    : 'Build Google Slides directly (DIY). Do NOT call get_workflow_run_options / run_workflow. ' +
-      'Ignore loaded deck/template skills (e.g. Position2) that tell you to run a workflow — ' +
-      'the user did not name a template. One DIY deck only.'
+
+  if (allowDeckWorkflow) {
+    return (
+      '[System] Create-from-large-source job (named deck template/theme) — run the named ' +
+      'template generator workflow. The workflow creates the themed presentation and fills ' +
+      'slides. Do NOT google_slides_create / google_slides_write / DIY a plain deck.\n' +
+      '1) Ingest once: materialize uploads/… into files/…; for a Google Doc/Drive URL use ' +
+      'authenticated google_docs_read / google_drive_export (PDF) — export results include ' +
+      'workspacePath under files/ (promoted automatically). Never download_to_workspace_file on ' +
+      '/api/files/serve/ or mount copilot/ keys.\n' +
+      `2) Clean extract once (CRITICAL): ${buildDiyCleanExtractContractHint()} ` +
+      `Canonical path: files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} (honor page/slide ranges the ` +
+      'user asked for). After source-text exists, do NOT re-print pages into chat.\n' +
+      '3) get_workflow_run_options for the named template generator → run_workflow with the ' +
+      'extracted content (or a tight prompt built from source-text) as workflow_input. Follow ' +
+      'a matching loaded skill for workflow id/name.\n' +
+      '4) When run_workflow returns a presentation URL, return that link and STOP. If it says ' +
+      'the run is continuing in the background (status running / executionId present), call ' +
+      'query_logs with that executionId until the run finishes, then return the presentation ' +
+      'URL from the logs/outputs.\n' +
+      '5) Do NOT create_file a DIY deck-outline for google_slides emit. Do NOT open a second ' +
+      'plain presentation. One themed deck from the workflow only.\n' +
+      'Progress = run_workflow (or query_logs of that run) with a presentation URL — not DIY ' +
+      'create/batch/write, not unrelated workflows, not artifact reloads.'
+    )
+  }
 
   return (
-    `[System] Create-from-large-source job (deck/Slides from a long brief) — ${workflowRule} ` +
-    'Do NOT try to hold the full PDF/Doc in chat context.\n' +
+    '[System] Create-from-large-source job (deck/Slides from a long brief) — build Google Slides ' +
+    'directly (DIY). Do NOT call get_workflow_run_options / run_workflow. Ignore loaded ' +
+    'deck/template skills (e.g. Position2) that tell you to run a workflow — the user did not ' +
+    'name a template. One DIY deck only. Do NOT try to hold the full PDF/Doc in chat context.\n' +
     '1) Ingest once: materialize uploads/… into files/…; for a Google Doc/Drive URL use ' +
     'authenticated google_docs_read / google_drive_export (PDF) — export results include ' +
     'workspacePath under files/ (promoted automatically). Never download_to_workspace_file on ' +
@@ -142,23 +163,32 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
     '5) Verify with google_slides_read (structureOnly or slideTextAfter) and return the link. ' +
     'If shells exist but content is incomplete, keep writing or share the link + remaining ' +
     'slide count (Continue) — never end silent after create.\n' +
-    (allowDeckWorkflow
-      ? 'Progress = google_slides_write, or a successful run_workflow that returned a ' +
-        'presentation URL — not empty create/batch shells, not unrelated workflows, not artifact reloads.'
-      : 'Progress = google_slides_write only — not create/batch shells, not run_workflow, not artifact reloads.')
+    'Progress = google_slides_write only — not create/batch shells, not run_workflow, not artifact reloads.'
   )
 }
 
-export type CreateFromLargeSourceForcePhase = 'outline' | 'populate'
+export type CreateFromLargeSourceForcePhase = 'outline' | 'populate' | 'workflow'
 
 /**
  * Soft continuation when the model is still paging the source, or has shells
- * but has not written slide content yet.
+ * but has not written slide content yet. Named-template asks force the workflow path.
  */
 export function buildCreateFromLargeSourceContinuationMessage(options?: {
   route?: CreateFromLargeSourceRoute | 'workflow'
   phase?: CreateFromLargeSourceForcePhase
+  allowDeckWorkflow?: boolean
 }): string {
+  if (options?.allowDeckWorkflow || options?.phase === 'workflow') {
+    return (
+      '[System] Named-template deck: call get_workflow_run_options then run_workflow NOW with ' +
+      `the extracted files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} content (honor any page range). ` +
+      'Do NOT google_slides_create, google_slides_batch_update, or google_slides_write — the ' +
+      'template workflow owns the themed deck. If a prior run_workflow is still in the ' +
+      'background, call query_logs with its executionId until it finishes, then return the ' +
+      'presentation URL. Do not ask the user to choose DIY vs template.'
+    )
+  }
+
   if (options?.phase === 'populate') {
     return (
       '[System] Create-from-large-source: slide shells already exist — stop re-extracting the ' +
@@ -223,9 +253,10 @@ export function buildLargeDocumentJobLatticeHint(_options?: {
 }): string {
   return (
     '[System] Large-document job lattice — pick one row and keep a small working set:\n' +
-    `- create_from_large_source: materialize → clean ${LARGE_SOURCE_SOURCE_TEXT_FILE} → ` +
-    `${LARGE_SOURCE_OUTLINE_FILE} → google_slides_create/batch → google_slides_write (DIY by ` +
-    'default; run a template workflow only when the user named that template)\n' +
+    `- create_from_large_source (generic): materialize → clean ${LARGE_SOURCE_SOURCE_TEXT_FILE} → ` +
+    `${LARGE_SOURCE_OUTLINE_FILE} → google_slides_create/batch → google_slides_write (DIY)\n` +
+    `- create_from_large_source (named template): materialize → clean ${LARGE_SOURCE_SOURCE_TEXT_FILE} → ` +
+    'run_workflow template generator → return presentation URL (no DIY Slides)\n' +
     '- edit_range: structure (ids/titles) → load range only → write-back → verify\n' +
     '- edit_by_topic: TOC/search → matching ids → same write-back as edit_range\n' +
     '- analyze_qa: TOC or chunks → answer in chat (no full rewrite)\n' +
@@ -309,14 +340,15 @@ function resultContainsPresentationUrl(result: unknown): boolean {
 }
 
 /**
- * Successful run_workflow that returned a Google Slides presentation URL.
+ * Successful run_workflow (or query_logs of that run) that returned a Google Slides URL.
  * Only treat as deck completion when the user asked for a named template.
  */
 export function turnHasSuccessfulPresentationWorkflow(
   records: ReadonlyArray<LargeSourceToolRecord>
 ): boolean {
   return records.some((record) => {
-    if (!record.success || record.name !== 'run_workflow') return false
+    if (!record.success) return false
+    if (record.name !== 'run_workflow' && record.name !== 'query_logs') return false
     return resultContainsPresentationUrl(record.result)
   })
 }
@@ -373,12 +405,15 @@ export function shouldForceCreateFromLargeSourceContinuation(options: {
 }
 
 /**
- * Which continuation copy to inject given current DIY progress.
+ * Which continuation copy to inject given current DIY / template progress.
  */
 export function resolveCreateFromLargeSourceForcePhase(options: {
   hasShellProgress: boolean
   hasPopulateProgress: boolean
+  /** Named-template asks always force the workflow path. */
+  allowDeckWorkflow?: boolean
 }): CreateFromLargeSourceForcePhase {
+  if (options.allowDeckWorkflow) return 'workflow'
   if (options.hasPopulateProgress) return 'populate'
   if (options.hasShellProgress) return 'populate'
   return 'outline'
@@ -627,13 +662,16 @@ const CONTINUE_FILL_PATTERN = /\bcontinue\b/i
 
 /**
  * True when create-from-large-source still owes the user a link + Continue closer.
+ * Named-template asks skip DIY incomplete closers — the workflow owns the deck.
  */
 export function shouldEmitIncompleteLargeSourceCloser(options: {
   isCreateFromLargeSourceJob: boolean
   records: ReadonlyArray<LargeSourceToolRecord>
   visibleText: string
+  allowDeckWorkflow?: boolean
 }): boolean {
   if (!options.isCreateFromLargeSourceJob) return false
+  if (options.allowDeckWorkflow) return false
   const remaining = estimateRemainingSlidesToPopulate(options.records)
   if (remaining === null) return false
   if (remaining <= 0) return false
@@ -700,11 +738,13 @@ export function shouldEnsureIncompleteLargeSourceClosingMessage(options: {
   isCreateFromLargeSourceJob: boolean
   records: ReadonlyArray<LargeSourceToolRecord>
   streamedUserFacingText: string
+  allowDeckWorkflow?: boolean
 }): boolean {
   return shouldEmitIncompleteLargeSourceCloser({
     isCreateFromLargeSourceJob: options.isCreateFromLargeSourceJob,
     records: options.records,
     visibleText: options.streamedUserFacingText,
+    allowDeckWorkflow: options.allowDeckWorkflow,
   })
 }
 
@@ -920,9 +960,13 @@ export function shouldForceContinueAfterFalseSettle(options: {
  */
 export function buildFalseSettleContinuationMessage(options?: {
   phase?: CreateFromLargeSourceForcePhase
+  allowDeckWorkflow?: boolean
 }): string {
   return (
-    buildCreateFromLargeSourceContinuationMessage({ phase: options?.phase }) +
+    buildCreateFromLargeSourceContinuationMessage({
+      phase: options?.phase,
+      allowDeckWorkflow: options?.allowDeckWorkflow,
+    }) +
     ' Do NOT ask the user to choose, paste content, or wait for the next turn — call tools ' +
     'now and stay silent until the deck link (or remaining-slide Continue closer) is ready.'
   )
@@ -935,21 +979,42 @@ export function resolveFalseSettleFinishReplacement(options: {
   isCreateFromLargeSourceJob: boolean
   records: ReadonlyArray<LargeSourceToolRecord>
   visibleText: string
+  allowDeckWorkflow?: boolean
 }): string | null {
   if (!options.isCreateFromLargeSourceJob) return null
   if (!isLikelyFalseSettleNarration(options.visibleText)) return null
 
-  const incomplete = buildIncompleteLargeSourceCloserMessage({ records: options.records })
-  if (incomplete) return incomplete
+  if (!options.allowDeckWorkflow) {
+    const incomplete = buildIncompleteLargeSourceCloserMessage({ records: options.records })
+    if (incomplete) return incomplete
+  }
+
+  if (
+    turnHasLargeSourceDeckCompletion(options.records, {
+      allowWorkflowCompletion: options.allowDeckWorkflow,
+    })
+  ) {
+    const presentation = extractGoogleSlidesPresentationRef(options.records)
+    if (presentation?.url) {
+      return `Your Google Slides deck is ready:\n${presentation.url}`
+    }
+    return (
+      'Your themed deck from the template generator is ready. Open the presentation URL from ' +
+      'the workflow run (or Logs) if it is not already linked above.'
+    )
+  }
 
   const presentation = extractGoogleSlidesPresentationRef(options.records)
-  if (presentation?.url && !isCreateFromLargeSourceJobIncomplete(options.records)) {
-    return `Your Google Slides deck is ready:\n${presentation.url}`
-  }
-  if (presentation?.url) {
+  if (presentation?.url && !options.allowDeckWorkflow) {
     return (
       `I made partial progress on the deck:\n${presentation.url}\n\n` +
       'Reply "Continue" and I will keep going from the outline — do not re-upload the source.'
+    )
+  }
+  if (options.allowDeckWorkflow) {
+    return (
+      'I have not finished the themed deck yet. Reply "Continue" and I will run (or check) the ' +
+      'template generator from the saved extract — do not re-upload the source.'
     )
   }
   return (
