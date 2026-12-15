@@ -575,10 +575,11 @@ export async function sendInvitationEmail(
       workspaceNames,
       inviteUrl
     )
+    // Arena branding (re-apply on invitations sync). Upstream subjects used "on Sim".
     const subject =
       workspaceNames.length === 1
-        ? `You've been invited to join "${workspaceNames[0]}" on Sim`
-        : `You've been invited to join ${workspaceNames.length} workspaces on Sim`
+        ? `You've been invited to join "${workspaceNames[0]}" on Arena`
+        : `You've been invited to join ${workspaceNames.length} workspaces on Arena`
 
     const result = await sendEmail({
       to: input.email,

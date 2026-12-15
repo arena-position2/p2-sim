@@ -40,6 +40,7 @@ const ZOOM_OPERATION_OPTIONS = [
     id: 'zoom_get_account_recordings_with_transcript',
   },
   { label: 'Get Meeting Recordings', id: 'zoom_get_meeting_recordings' },
+  { label: 'Get Zoom Summary', id: 'zoom_get_summary' },
   { label: 'Download Transcript/File', id: 'zoom_download_transcript' },
   // zoom_delete_recording is hidden: Zoom returns "No permission." for this operation.
   { label: 'List Past Participants', id: 'zoom_list_past_participants' },
@@ -182,6 +183,11 @@ export const ZoomBlock: BlockConfig = {
         zoom_list_past_participants: [
           { text: 'List participants of past meeting', field: MEETING_FIELD, core: true },
         ],
+        zoom_get_summary: [
+          'Read stored summary',
+          { text: 'for meeting', field: 'summaryMeetingId' },
+          { text: 'titled', field: 'summaryMeetingTopic' },
+        ],
       },
     },
   },
@@ -219,7 +225,8 @@ export const ZoomBlock: BlockConfig = {
         },
       ],
       placeholder: 'Select or connect Zoom account',
-      required: true,
+      condition: { field: 'operation', value: ['zoom_get_summary'], not: true },
+      required: { field: 'operation', value: ['zoom_get_summary'], not: true },
     },
     {
       id: 'manualCredential',
@@ -228,7 +235,8 @@ export const ZoomBlock: BlockConfig = {
       canonicalParamId: 'oauthCredential',
       mode: 'advanced',
       placeholder: 'Zoom credential ID',
-      required: true,
+      condition: { field: 'operation', value: ['zoom_get_summary'], not: true },
+      required: { field: 'operation', value: ['zoom_get_summary'], not: true },
     },
     // User ID for create/list operations
     {
@@ -552,6 +560,26 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
         generationType: 'timestamp',
       },
     },
+    {
+      id: 'summaryMeetingId',
+      title: 'Meeting ID',
+      type: 'short-input',
+      placeholder: 'Exact Zoom meeting ID',
+      condition: {
+        field: 'operation',
+        value: ['zoom_get_summary'],
+      },
+    },
+    {
+      id: 'summaryMeetingTopic',
+      title: 'Meeting title',
+      type: 'short-input',
+      placeholder: 'Part of the meeting topic',
+      condition: {
+        field: 'operation',
+        value: ['zoom_get_summary'],
+      },
+    },
     // Meeting title filter for transcript operation
     {
       id: 'meetingTitle',
@@ -620,6 +648,7 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
       'zoom_get_account_recordings_with_transcript',
       'zoom_download_transcript',
       'zoom_get_meeting_recordings',
+      'zoom_get_summary',
       // zoom_delete_recording is hidden: Zoom returns "No permission." for this operation.
       'zoom_list_past_participants',
     ],
@@ -630,6 +659,22 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
       },
       params: (params, context) => {
         const credential = String(params.oauthCredential ?? '').trim()
+        const operation = mapperOperation(params, context)
+
+        if (operation === 'zoom_get_summary') {
+          const summaryMeetingId = trimmedText(params.summaryMeetingId)
+          const summaryMeetingTopic = trimmedText(params.summaryMeetingTopic)
+          if (!summaryMeetingId && !summaryMeetingTopic) {
+            throw new Error('Enter a meeting ID or a meeting title.')
+          }
+          return {
+            meetingId: summaryMeetingId || null,
+            meetingTopic: summaryMeetingTopic || null,
+            // null overwrites a saved Zoom account. undefined is dropped and the account is refreshed.
+            oauthCredential: null,
+            credential: null,
+          }
+        }
 
         if (!credential) {
           throw new Error('Connect a Zoom account for this operation.')
@@ -649,7 +694,7 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
           credential,
         }
 
-        switch (mapperOperation(params, context)) {
+        switch (operation) {
           case 'zoom_create_meeting': {
             const topic = trimmedText(params.topic)
             requireUserId()
@@ -809,6 +854,11 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
     fromDate: { type: 'string', description: 'Start date for recordings list (yyyy-mm-dd)' },
     toDate: { type: 'string', description: 'End date for recordings list (yyyy-mm-dd)' },
     meetingTitle: { type: 'string', description: 'Filter recordings by meeting topic/title' },
+    summaryMeetingId: { type: 'string', description: 'Meeting ID for a stored Zoom summary' },
+    summaryMeetingTopic: {
+      type: 'string',
+      description: 'Meeting topic for a stored Zoom summary',
+    },
     recordingId: { type: 'string', description: 'Specific recording file ID' },
     deleteAction: { type: 'string', description: 'Delete action (trash or delete)' },
     downloadUrl: { type: 'string', description: 'Download URL for transcript or recording file' },
@@ -824,6 +874,8 @@ Return ONLY the date string - no explanations, no quotes, no extra text.`,
     // Recording outputs
     recording: { type: 'json', description: 'Recording data (get_meeting_recordings)' },
     recordings: { type: 'json', description: 'List of recordings (list_recordings)' },
+    summaries: { type: 'json', description: 'Stored Zoom summaries (get_summary)' },
+    found: { type: 'boolean', description: 'Whether a stored summary matched (get_summary)' },
     // Participant outputs
     participants: { type: 'json', description: 'List of participants (list_past_participants)' },
     // Pagination

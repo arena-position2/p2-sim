@@ -29,8 +29,6 @@ import {
   updateTableUseCase,
 } from '@/lib/table/application/tables'
 import { columnTypeForLeaf, deriveOutputColumnName } from '@/lib/table/column-naming'
-import { NAME_PATTERN, TABLE_LIMITS } from '@/lib/table/constants'
-import { sanitizeName } from '@/lib/table/import'
 import type {
   ColumnDefinition,
   RowData,

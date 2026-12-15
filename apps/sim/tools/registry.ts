@@ -6876,6 +6876,7 @@ import {
   zoomGetMeetingInvitationTool,
   zoomGetMeetingRecordingsTool,
   zoomGetMeetingTool,
+  zoomGetSummaryTool,
   zoomListAccountRecordingsTool,
   zoomListMeetingsTool,
   zoomListPastParticipantsTool,
@@ -13167,6 +13168,7 @@ export const tools: Record<string, ExecutableToolConfig> = {
   zoom_list_recordings: zoomListRecordingsTool,
   zoom_list_account_recordings: zoomListAccountRecordingsTool,
   zoom_get_account_recordings_with_transcript: zoomGetAccountRecordingsWithTranscriptTool,
+  zoom_get_summary: zoomGetSummaryTool,
   zoom_download_transcript: zoomDownloadTranscriptTool,
   zoom_get_meeting_recordings: zoomGetMeetingRecordingsTool,
   // zoom_delete_recording is hidden: Zoom returns "No permission." for this operation.

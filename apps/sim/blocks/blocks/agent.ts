@@ -24,6 +24,7 @@ import {
   getModelsWithReasoningEffort,
   getModelsWithThinking,
   getModelsWithVerbosity,
+  getPlatformDefaultAgentModel,
   getReasoningEffortValuesForModel,
   getThinkingLevelsForModel,
   getVerbosityValuesForModel,
@@ -34,8 +35,12 @@ import {
 const logger = createLogger('AgentBlock')
 const MODELS_WITHOUT_AGENT_TOOLS = ['gpt-4o-search-preview'] as const
 
-/** Model the agent block falls back to when `model` is unset or the auto pseudo-model. */
-const AGENT_FALLBACK_MODEL = 'gpt-5'
+/**
+ * Arena seam (Agent platform default — re-apply on agent.ts sync):
+ * Upstream: `const AGENT_FALLBACK_MODEL = 'gpt-5'`.
+ * Arena: catalog-backed OpenAI default via getPlatformDefaultAgentModel().
+ */
+const agentFallbackModel = (): string => getPlatformDefaultAgentModel()
 const MODELS_WITH_REASONING_EFFORT = getModelsWithReasoningEffort()
 const MODELS_WITH_VERBOSITY = getModelsWithVerbosity()
 const MODELS_WITH_THINKING = getModelsWithThinking()
@@ -133,7 +138,10 @@ Return ONLY the JSON array.`,
       type: 'combobox',
       placeholder: 'Type or select a model...',
       required: true,
-      defaultValue: 'gpt-5',
+      // Arena seam (re-apply on agent.ts sync): upstream uses defaultValue: 'gpt-5'.
+      // Keep value() + getPlatformDefaultAgentModel() so new blocks follow the DB catalog.
+      value: () => getPlatformDefaultAgentModel(),
+      defaultValue: getPlatformDefaultAgentModel(),
       searchable: true,
       options: getAgentModelOptions,
       commandSearchable: true,
@@ -435,10 +443,12 @@ Return ONLY the JSON array.`,
     ],
     config: {
       tool: (params: Record<string, any>) => {
-        const model = params.model || AGENT_FALLBACK_MODEL
+        // Arena: agentFallbackModel() — upstream inlined AGENT_FALLBACK_MODEL ('gpt-5').
+        const fallback = agentFallbackModel()
+        const model = params.model || fallback
         // sim-auto has no provider of its own until the pool resolves it at execution time.
-        const lookupModel = isAutoModel(model) ? AGENT_FALLBACK_MODEL : model
-        return getSerializedModelProviderId(lookupModel, AGENT_FALLBACK_MODEL)
+        const lookupModel = isAutoModel(model) ? fallback : model
+        return getSerializedModelProviderId(lookupModel, fallback)
       },
       params: (params: Record<string, any>) => {
         const normalizedFiles = normalizeReferenceFileParams(params.files)

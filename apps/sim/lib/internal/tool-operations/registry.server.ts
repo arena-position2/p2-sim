@@ -1114,7 +1114,7 @@ const SFTP_TOOL_IDS = [
   'sftp_upload',
 ] as const
 
-const ZOOM_TOOL_IDS = ['zoom_get_meeting_recordings'] as const
+const ZOOM_TOOL_IDS = ['zoom_get_meeting_recordings', 'zoom_get_summary'] as const
 
 const ZOHO_DESK_TOOL_IDS = ['zoho_desk_get_attachment'] as const
 
