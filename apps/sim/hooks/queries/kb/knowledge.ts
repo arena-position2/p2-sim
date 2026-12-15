@@ -892,6 +892,33 @@ function textDownloadFileName(filename: string): string {
 }
 
 /**
+ * Turns an inlined `data:` URL into a Blob without `fetch`. CSP `connect-src`
+ * blocks fetching `data:` URLs; the payload is already in page memory.
+ */
+function blobFromDataUrl(dataUrl: string): Blob {
+  const commaIndex = dataUrl.indexOf(',')
+  if (!dataUrl.toLowerCase().startsWith('data:') || commaIndex < 5) {
+    throw new Error('Invalid data URL')
+  }
+
+  const header = dataUrl.slice(0, commaIndex)
+  const payload = dataUrl.slice(commaIndex + 1)
+  const mimeType = /^data:([^;,]+)/i.exec(header)?.[1] || 'application/octet-stream'
+  const isBase64 = /;base64/i.test(header)
+
+  if (isBase64) {
+    const binary = atob(payload)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    return new Blob([bytes], { type: mimeType })
+  }
+
+  return new Blob([decodeURIComponent(payload)], { type: mimeType })
+}
+
+/**
  * Downloads each selected knowledge document as its own file (not a zip).
  *
  * Prefers the stored original via `fileUrl`. When that is missing or unreadable
@@ -906,9 +933,15 @@ export async function downloadKnowledgeDocuments(
 
   for (const doc of documents) {
     try {
-      if (doc.fileUrl.trim() !== '') {
+      const fileUrl = doc.fileUrl.trim()
+      if (fileUrl !== '') {
+        if (/^data:/i.test(fileUrl)) {
+          saveBlob(blobFromDataUrl(fileUrl), doc.filename)
+          continue
+        }
+
         // boundary-raw-fetch: binary download of a knowledge document original via serve URL
-        const response = await fetch(doc.fileUrl, { cache: 'no-store' })
+        const response = await fetch(fileUrl, { cache: 'no-store' })
         if (response.ok) {
           saveBlob(await response.blob(), doc.filename)
           continue
