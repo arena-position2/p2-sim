@@ -3,9 +3,6 @@
 import { useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { Check, RefreshCw, Sparkles } from '@sim/emcn/icons'
-import { useQueryClient } from '@tanstack/react-query'
-import { requestJson } from '@/lib/api/client/request'
-import { getAgentBuilderToolsContract } from '@/lib/api/contracts/agent-builder'
 import { INTEGRATIONS } from '@/lib/integrations'
 import {
   CONNECT_MODE,
@@ -18,6 +15,8 @@ interface ToolsStepProps {
   agentId: string
   agentName: string
   workflowId: string | null
+  /** Changes when the PRD text changes so tools are re-extracted from that file. */
+  prdFingerprint: string
   isCreatingWorkflow?: boolean
   onCreateWorkflow: () => void
   onViewWorkflow: () => void
@@ -29,24 +28,23 @@ export function ToolsStep({
   agentId,
   agentName,
   workflowId,
+  prdFingerprint,
   isCreatingWorkflow = false,
   onCreateWorkflow,
   onViewWorkflow,
   onOpenWorkflow,
 }: ToolsStepProps) {
-  const queryClient = useQueryClient()
-  const toolsQuery = useAgentBuilderTools(workspaceId, agentId, Boolean(agentId))
+  const toolsQuery = useAgentBuilderTools(workspaceId, agentId, Boolean(agentId), {
+    recomputeFromPrd: true,
+    prdFingerprint,
+  })
   const [isRefreshing, setIsRefreshing] = useState(false)
 
   const handleRefresh = async () => {
-    if (!agentId || isRefreshing) return
+    if (!agentId || isRefreshing || toolsQuery.isFetching) return
     setIsRefreshing(true)
     try {
-      const fresh = await requestJson(getAgentBuilderToolsContract, {
-        params: { agentId },
-        query: { workspaceId, refresh: 'true' },
-      })
-      queryClient.setQueryData(['agent-builder', 'tools', workspaceId, agentId], fresh)
+      await toolsQuery.refetch()
     } finally {
       setIsRefreshing(false)
     }

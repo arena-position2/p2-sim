@@ -14,6 +14,7 @@ import { ToolsStep } from '@/app/workspace/[workspaceId]/agent-builder/tools-ste
 import { UiStep } from '@/app/workspace/[workspaceId]/agent-builder/ui-step'
 import { Terminal } from '@/app/workspace/[workspaceId]/w/[workflowId]/components/terminal/terminal'
 import {
+  clearAgentBuilderToolsQueries,
   useAgentBuilder,
   useAgentBuilderDeployResult,
   useAgentBuilderPrd,
@@ -35,6 +36,16 @@ const AGENT_BUILDER_STEPS = [
   { id: 5, label: 'Test' },
   { id: 6, label: 'UI' },
 ] as const
+
+/** Short fingerprint so a PRD edit changes the Tools query key and forces re-extraction. */
+function prdToolsFingerprint(content: string | null, path: string | null): string {
+  if (!content) return path ?? ''
+  let hash = 0
+  for (let i = 0; i < content.length; i++) {
+    hash = (Math.imul(31, hash) + content.charCodeAt(i)) | 0
+  }
+  return `${path ?? ''}:${content.length}:${hash}`
+}
 
 interface AgentBuilderProps {
   workspaceId: string
@@ -241,6 +252,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               fileName: event.fileName,
               content: event.content,
             })
+            clearAgentBuilderToolsQueries(queryClient, workspaceId, activeAgentId)
             void queryClient.invalidateQueries({
               queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
             })
@@ -628,9 +640,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 void queryClient.invalidateQueries({
                   queryKey: ['agent-builder', 'prd', workspaceId, activeAgentId],
                 })
-                void queryClient.invalidateQueries({
-                  queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
-                })
+                clearAgentBuilderToolsQueries(queryClient, workspaceId, activeAgentId)
               }}
             />
           </main>
@@ -750,6 +760,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 agentId={activeAgentId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
+                prdFingerprint={prdToolsFingerprint(prdContent, prdPath)}
                 isCreatingWorkflow={isCreatingWorkflow}
                 onCreateWorkflow={() => void handleCreateWorkflow()}
                 onViewWorkflow={() => setCurrentStep(4)}

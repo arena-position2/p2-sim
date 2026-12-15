@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requestJson } from '@/lib/api/client/request'
 import {
   type AgentBuilderChatBody,
@@ -26,7 +26,7 @@ import {
   updateAgentBuilderPrdContract,
 } from '@/lib/api/contracts/agent-builder'
 
-const agentBuilderKeys = {
+export const agentBuilderKeys = {
   all: ['agent-builder'] as const,
   list: (workspaceId: string) => [...agentBuilderKeys.all, 'list', workspaceId] as const,
   detail: (workspaceId: string, agentId: string) =>
@@ -43,6 +43,15 @@ const agentBuilderKeys = {
     [...agentBuilderKeys.all, 'test-cases', workspaceId, agentId] as const,
   ui: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'ui', workspaceId, agentId] as const,
+}
+
+/** Drop every cached tools response for this agent so the next Tools visit cannot show a stale PRD list. */
+export function clearAgentBuilderToolsQueries(
+  queryClient: QueryClient,
+  workspaceId: string,
+  agentId: string
+) {
+  queryClient.removeQueries({ queryKey: agentBuilderKeys.tools(workspaceId, agentId) })
 }
 
 export function useAgentBuilders(workspaceId: string) {
@@ -215,9 +224,7 @@ export function useUpdateAgentBuilderPrd() {
         fileName: data.fileName,
         content: data.content,
       })
-      void queryClient.invalidateQueries({
-        queryKey: agentBuilderKeys.tools(variables.workspaceId, variables.agentId),
-      })
+      clearAgentBuilderToolsQueries(queryClient, variables.workspaceId, variables.agentId)
     },
   })
 }
@@ -246,22 +253,38 @@ export function useCreateAgentBuilderWorkflow() {
 }
 
 /**
- * Connection status for the agent's tools. OAuth completes in a separate tab, so
- * this refetches on window focus (the default is off on the web) and the step
- * reflects the new connection as soon as the user returns to the builder.
+ * Tools required by the agent. Pass `recomputeFromPrd` on the Tools step so the
+ * list is extracted from the current PRD (`refresh=true`) instead of the saved
+ * `requiredTools` column. `prdFingerprint` must change when the PRD text changes
+ * so a later edit cannot keep showing the first extraction.
  */
-export function useAgentBuilderTools(workspaceId: string, agentId?: string, enabled = true) {
+export function useAgentBuilderTools(
+  workspaceId: string,
+  agentId?: string,
+  enabled = true,
+  options?: { recomputeFromPrd?: boolean; prdFingerprint?: string }
+) {
+  const recomputeFromPrd = options?.recomputeFromPrd === true
+  const prdFingerprint = options?.prdFingerprint ?? ''
+
   return useQuery({
-    queryKey: agentBuilderKeys.tools(workspaceId, agentId ?? ''),
+    queryKey: [
+      ...agentBuilderKeys.tools(workspaceId, agentId ?? ''),
+      recomputeFromPrd ? 'from-prd' : 'cached',
+      prdFingerprint,
+    ],
     queryFn: ({ signal }) =>
       requestJson(getAgentBuilderToolsContract, {
         params: { agentId: agentId ?? '' },
-        query: { workspaceId },
+        query: {
+          workspaceId,
+          ...(recomputeFromPrd ? { refresh: 'true' as const } : {}),
+        },
         signal,
       }),
     enabled: Boolean(workspaceId && agentId && enabled),
-    staleTime: 0,
-    refetchOnWindowFocus: true,
+    staleTime: recomputeFromPrd ? Number.POSITIVE_INFINITY : 0,
+    refetchOnWindowFocus: !recomputeFromPrd,
   })
 }
 
