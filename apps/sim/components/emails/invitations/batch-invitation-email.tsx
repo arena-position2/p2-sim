@@ -60,7 +60,8 @@ export function BatchInvitationEmail({
       <Text style={baseStyles.greeting}>Hello,</Text>
       <Text style={baseStyles.paragraph}>
         <EmailStrong>{inviterName}</EmailStrong> has invited you to join{' '}
-        <EmailStrong>{organizationName}</EmailStrong> on Sim.
+        {/* Arena branding — upstream: "on Sim." */}
+        <EmailStrong>{organizationName}</EmailStrong> on Arena.
       </Text>
 
       <Section style={baseStyles.infoBox}>
