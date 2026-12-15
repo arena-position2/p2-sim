@@ -11,6 +11,12 @@ import { enrichExecuteResponseWithBlockOutputs } from '@/lib/agent-builder/execu
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
+  buildUiResponseMapping,
+  buildWorkflowExecuteCurl,
+  responseHasBlockOutputs,
+  withSelectedOutputs,
+} from '@/lib/agent-builder/response-mapping'
+import {
   buildStartExecuteBody,
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
@@ -319,26 +325,18 @@ async function deployAndTestWorkflow(
   const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
   const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
   const inputFormat = await loadStartInputFormat(workflowId)
-  const payload = buildStartExecuteBody(inputFormat, `Initial test run for ${agentName}: ${goals}`)
-
-  const curlCommand = [
-    `curl -X POST "${executeUrl}" \\`,
-    `  -H "X-API-Key: ${plainApiKey}" \\`,
-    ...(userEmail ? [`  -H "X-Sim-Email: ${userEmail}" \\`] : []),
-    '  -H "Content-Type: application/json" \\',
-    `  -d '${JSON.stringify(payload).replaceAll("'", `'\\''`)}'`,
-  ].join('\n')
+  let payload = buildStartExecuteBody(inputFormat, `Initial test run for ${agentName}: ${goals}`)
 
   let executeStatus = 200
   let responseBody = ''
-  const executionId = generateId()
   try {
+    const firstExecutionId = generateId()
     // boundary-raw-fetch: invoke deployed workflow execute endpoint with newly created workspace API key
     const execResponse = await fetch(internalExecuteUrl, {
       method: 'POST',
       headers: {
         'X-API-Key': plainApiKey,
-        [WORKFLOW_EXECUTION_ID_HEADER]: executionId,
+        [WORKFLOW_EXECUTION_ID_HEADER]: firstExecutionId,
         ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
         'Content-Type': 'application/json',
       },
@@ -354,9 +352,52 @@ async function deployAndTestWorkflow(
     responseBody = await enrichExecuteResponseWithBlockOutputs({
       workspaceId,
       principal,
-      executionId,
+      executionId: firstExecutionId,
       responseText: responseBody,
     })
+
+    // Prove selectedOutputs work on a second execute before baking them into the
+    // curl JSON Render will call. Invalid selectors return 400 and would break the UI.
+    const mapping = buildUiResponseMapping(responseBody)
+    if (mapping && mapping.selectedOutputs.length > 0 && executeStatus >= 200 && executeStatus < 300) {
+      const verifiedPayload = withSelectedOutputs(payload, mapping.selectedOutputs)
+      const verifyExecutionId = generateId()
+      // boundary-raw-fetch: re-execute with selectedOutputs to verify live blockOutputs shape
+      const verifyResponse = await fetch(internalExecuteUrl, {
+        method: 'POST',
+        headers: {
+          'X-API-Key': plainApiKey,
+          [WORKFLOW_EXECUTION_ID_HEADER]: verifyExecutionId,
+          ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(verifiedPayload),
+      })
+      if (verifyResponse.ok) {
+        const verifyText = await verifyResponse.text()
+        let verifiedBody = verifyText
+        try {
+          verifiedBody = JSON.stringify(JSON.parse(verifyText), null, 2)
+        } catch {}
+        if (!responseHasBlockOutputs(verifiedBody)) {
+          verifiedBody = await enrichExecuteResponseWithBlockOutputs({
+            workspaceId,
+            principal,
+            executionId: verifyExecutionId,
+            responseText: verifiedBody,
+          })
+        }
+        payload = verifiedPayload
+        responseBody = verifiedBody
+        executeStatus = verifyResponse.status
+      } else {
+        logger.warn('selectedOutputs verify execute failed; curl stays input-only', {
+          workflowId,
+          status: verifyResponse.status,
+          selectedOutputs: mapping.selectedOutputs,
+        })
+      }
+    }
   } catch (error) {
     executeStatus = 500
     responseBody = JSON.stringify(
@@ -365,6 +406,13 @@ async function deployAndTestWorkflow(
       2
     )
   }
+
+  const curlCommand = buildWorkflowExecuteCurl({
+    executeUrl,
+    apiKey: plainApiKey,
+    userEmail,
+    payload,
+  })
 
   const folderSegments = ['agent-builder', agentSlug]
   const { folderId } = await ensureWorkspaceFileFolderPath({

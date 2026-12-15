@@ -8,6 +8,10 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { enrichExecuteResponseWithBlockOutputs } from '@/lib/agent-builder/execute-response'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
+  selectedOutputsFromCurlCommand,
+  withSelectedOutputs,
+} from '@/lib/agent-builder/response-mapping'
+import {
   buildStartExecuteBody,
   describeStartFields,
   loadStartInputFormat,
@@ -287,10 +291,11 @@ export const POST = withRouteHandler(
     const workflowId = agent.workflowId
     const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
     const curlCommand = agent.deployResult?.curlCommand ?? ''
+    const selectedOutputs = selectedOutputsFromCurlCommand(curlCommand)
     const inputFormat = await loadStartInputFormat(workflowId)
-    const executeBodyExample = buildStartExecuteBody(
-      inputFormat,
-      `Initial test run for ${agent.agentName}: ${agent.goals}`
+    const executeBodyExample = withSelectedOutputs(
+      buildStartExecuteBody(inputFormat, `Initial test run for ${agent.agentName}: ${agent.goals}`),
+      selectedOutputs
     )
 
     const sampleCases = await generateTwoSampleTestCases({
@@ -343,7 +348,10 @@ export const POST = withRouteHandler(
     for (let i = 0; i < sampleCases.length; i++) {
       const sample = sampleCases[i]
       const tcNum = i + 1
-      const executeBody = asExecuteBody(sample.input, executeBodyExample)
+      const executeBody = withSelectedOutputs(
+        asExecuteBody(sample.input, executeBodyExample),
+        selectedOutputs
+      )
       const inputJson = JSON.stringify(executeBody, null, 2)
 
       const uploadedInput = await uploadWorkspaceFile(

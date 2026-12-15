@@ -10,6 +10,7 @@ import {
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
+import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
 import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
@@ -135,6 +136,10 @@ export function UiStep({
     if (deployResult?.curlCommand.trim()) {
       const lines = ['# Workflow API', '', '```bash', deployResult.curlCommand.trim(), '```']
       if (deployResult.responseBody?.trim()) {
+        const mapping = formatResponseMappingMarkdown(deployResult.responseBody)
+        if (mapping) {
+          lines.push('', mapping)
+        }
         lines.push(
           '',
           `Sample Response (HTTP ${deployResult.executeStatus}):`,

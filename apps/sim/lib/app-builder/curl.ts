@@ -16,6 +16,10 @@ export type EndpointDescriptor = {
   url: string
   inputFields: { key: string; type: InputFieldType }[]
   stream: boolean
+  /**
+   * Block selectors the live execute request asks for. When non-empty, the response
+   * includes `blockOutputs` keyed by these strings (whole-block when the selector has no path).
+   */
   selectedOutputs: string[]
   /** Present only for workflow calls. The value is the signed-in user, never an API key. */
   headers?: { 'X-Sim-Email': string }
