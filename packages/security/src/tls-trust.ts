@@ -1,6 +1,13 @@
 import { createHash, X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 
+/** `@types/node` lags some runtimes; the method exists at runtime from Node 22.14 / Bun 1.2+. */
+type TlsWithDefaultCA = typeof tls & {
+  setDefaultCACertificates?: (certs: ReadonlyArray<string | NodeJS.ArrayBufferView>) => void
+}
+
+const tlsApi = tls as TlsWithDefaultCA
+
 /**
  * SubjectPublicKeyInfo SHA-256 of every root that chains to one of the eight
  * eMudhra intermediates whose private keys were reported compromised in October
@@ -66,7 +73,7 @@ function currentTrustedCertificates(): string[] {
  */
 export function distrustCompromisedRoots(): DistrustCompromisedRootsResult {
   if (applied) return applied
-  if (typeof tls.setDefaultCACertificates !== 'function') {
+  if (typeof tlsApi.setDefaultCACertificates !== 'function') {
     applied = { removed: [], unsupported: true }
     return applied
   }
@@ -94,7 +101,7 @@ export function distrustCompromisedRoots(): DistrustCompromisedRootsResult {
       }
     }
 
-    if (removed.size > 0) tls.setDefaultCACertificates([...kept.values()])
+    if (removed.size > 0) tlsApi.setDefaultCACertificates([...kept.values()])
     applied = { removed: [...removed.values()] }
   } catch (error) {
     applied = { removed: [], error }

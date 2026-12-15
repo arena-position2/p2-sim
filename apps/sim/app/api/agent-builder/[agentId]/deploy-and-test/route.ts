@@ -1,0 +1,688 @@
+import type { Principal } from '@sim/auth/principal'
+import { db } from '@sim/db'
+import { agentBuilder, workflowBlocks } from '@sim/db/schema'
+import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
+import { sleep } from '@sim/utils/helpers'
+import { generateId } from '@sim/utils/id'
+import { and, eq } from 'drizzle-orm'
+import { type NextRequest, NextResponse } from 'next/server'
+import { enrichExecuteResponseWithBlockOutputs } from '@/lib/agent-builder/execute-response'
+import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
+import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import {
+  buildUiResponseMapping,
+  buildWorkflowExecuteCurl,
+  responseHasBlockOutputs,
+  withSelectedOutputs,
+} from '@/lib/agent-builder/response-mapping'
+import {
+  buildStartExecuteBody,
+  loadStartInputFormat,
+} from '@/lib/agent-builder/start-execute-input'
+import {
+  deployAndTestAgentBuilderContract,
+  getDeployAndTestAgentBuilderContract,
+} from '@/lib/api/contracts/agent-builder'
+import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
+import { parseRequest } from '@/lib/api/server'
+import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
+import { getSession } from '@/lib/auth'
+import { getBaseUrl, getInternalApiBaseUrl } from '@/lib/core/utils/urls'
+import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
+import {
+  ensureWorkspaceFileFolderPath,
+  findWorkspaceFileFolderIdByPath,
+} from '@/lib/uploads/contexts/workspace/file-folder-manager'
+import {
+  fetchWorkspaceFileBuffer,
+  getWorkspaceFileByName,
+  uploadWorkspaceFile,
+} from '@/lib/uploads/contexts/workspace/file-manager'
+import { performFullDeploy } from '@/lib/workflows/orchestration/deploy'
+import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
+
+const logger = createLogger('AgentBuilderDeployAndTestAPI')
+
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+const VALID_INPUT_TYPES = new Set([
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+  'files',
+  'file[]',
+])
+
+type StoredDeployResult = NonNullable<(typeof agentBuilder)['$inferSelect']['deployResult']>
+type StoredDeployFields = Omit<StoredDeployResult, 'linkedWorkflows'>
+type StoredLinkedWorkflow = NonNullable<StoredDeployResult['linkedWorkflows']>[number]
+type LinkedWorkflowResponse = StoredLinkedWorkflow & { responseBody: string }
+
+interface DeployedWorkflowOutcome {
+  stored: StoredDeployFields
+  responseBody: string
+}
+
+interface LinkedWorkflowOutcome {
+  stored: StoredLinkedWorkflow
+  responseBody: string
+}
+
+interface DeployWorkflowParams {
+  cookieHeader: string
+  workspaceId: string
+  userId: string
+  principal: Principal
+  userEmail: string
+  agentName: string
+  agentSlug: string
+  goals: string
+  workflowId: string
+  /** Name used for the API key and as the response-file label. */
+  label: string
+  /** File name stem for the saved response, unique per workflow within the agent. */
+  responseFileSlug: string
+}
+
+function normalizeWorkflowInputType(rawType: unknown): string {
+  if (typeof rawType !== 'string') return 'string'
+  const lower = rawType.trim().toLowerCase()
+  if (VALID_INPUT_TYPES.has(lower)) return lower
+  if (lower === 'json' || lower === 'dict' || lower === 'map' || lower === 'record') return 'object'
+  if (lower === 'int' || lower === 'integer' || lower === 'float' || lower === 'decimal') {
+    return 'number'
+  }
+  if (lower === 'bool') return 'boolean'
+  if (lower === 'list') return 'array'
+  if (lower === 'file') return 'files'
+  return 'string'
+}
+
+/**
+ * Sanitizes any invalid Copilot-generated `inputFormat` field types (such as `"json"`)
+ * on workflow trigger blocks so deployment validation succeeds.
+ */
+async function sanitizeWorkflowInputFormats(workflowId: string): Promise<void> {
+  const blocks = await db
+    .select({ id: workflowBlocks.id, subBlocks: workflowBlocks.subBlocks })
+    .from(workflowBlocks)
+    .where(eq(workflowBlocks.workflowId, workflowId))
+
+  for (const block of blocks) {
+    const subBlocks = block.subBlocks as Record<string, { value?: unknown } | undefined> | null
+    const inputFormat = subBlocks?.inputFormat
+    if (!inputFormat || !Array.isArray(inputFormat.value)) continue
+
+    let changed = false
+    const sanitized = inputFormat.value.map((field: unknown) => {
+      if (!field || typeof field !== 'object') return field
+      const record = field as Record<string, unknown>
+      if (record.type !== undefined) {
+        const normalized = normalizeWorkflowInputType(record.type)
+        if (normalized !== record.type) {
+          changed = true
+          return { ...record, type: normalized }
+        }
+      }
+      return field
+    })
+
+    if (changed && subBlocks) {
+      await db
+        .update(workflowBlocks)
+        .set({
+          subBlocks: {
+            ...subBlocks,
+            inputFormat: {
+              ...inputFormat,
+              value: sanitized,
+            },
+          },
+        })
+        .where(eq(workflowBlocks.id, block.id))
+    }
+  }
+}
+
+function toAgentSlug(agentName: string): string {
+  const slug = agentName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+  return slug || 'agent'
+}
+
+function isSuccessStatus(status: number | null | undefined): status is number {
+  return typeof status === 'number' && status >= 200 && status < 300
+}
+
+function toPrimaryFields(result: StoredDeployResult): StoredDeployFields {
+  return {
+    apiKeyId: result.apiKeyId,
+    apiKeyName: result.apiKeyName,
+    deploymentVersion: result.deploymentVersion,
+    curlCommand: result.curlCommand,
+    executeStatus: result.executeStatus,
+    responseFilePath: result.responseFilePath,
+    responseFileName: result.responseFileName,
+  }
+}
+
+async function readStoredResponseBody(
+  workspaceId: string,
+  responseFilePath: string | null
+): Promise<string> {
+  if (!responseFilePath) return ''
+  try {
+    const segments = responseFilePath.split('/').filter(Boolean)
+    const fileName = segments.pop()
+    if (!fileName) return ''
+    const folderId =
+      segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
+    const fileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
+      folderId: folderId ?? null,
+    })
+    if (!fileRecord) return ''
+    const buffer = await fetchWorkspaceFileBuffer(fileRecord, {
+      maxBytes: MAX_RESPONSE_BYTES,
+    })
+    return buffer.toString('utf-8')
+  } catch (error) {
+    logger.warn('Could not read saved deploy response file', {
+      responseFilePath,
+      error: getErrorMessage(error),
+    })
+    return ''
+  }
+}
+
+async function readLinkedWorkflowResponses(
+  workspaceId: string,
+  stored: StoredLinkedWorkflow[]
+): Promise<LinkedWorkflowResponse[]> {
+  const responses: LinkedWorkflowResponse[] = []
+  for (const item of stored) {
+    responses.push({
+      ...item,
+      responseBody: await readStoredResponseBody(workspaceId, item.responseFilePath),
+    })
+  }
+  return responses
+}
+
+/**
+ * Deploys one workflow, creates a workspace API key for it, runs its start trigger once,
+ * and saves the response as a workspace file. Throws when the deploy fails.
+ */
+async function deployAndTestWorkflow(
+  params: DeployWorkflowParams
+): Promise<DeployedWorkflowOutcome> {
+  const {
+    cookieHeader,
+    workspaceId,
+    userId,
+    principal,
+    userEmail,
+    agentName,
+    agentSlug,
+    goals,
+    workflowId,
+    label,
+    responseFileSlug,
+  } = params
+
+  // The browser origin can be https while this process listens on http.
+  // Self-calls use the internal base URL so they do not open a TLS handshake against that port.
+  const internalOrigin = getInternalApiBaseUrl()
+  const publicOrigin = getBaseUrl()
+
+  // Sanitize any invalid Start trigger inputFormat types (e.g. "json" -> "object")
+  // and ensure connected user OAuth credentials are wired onto blocks before deploying.
+  await sanitizeWorkflowInputFormats(workflowId)
+  await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+
+  // Deploy the workflow via the official Deploy API endpoint
+  let deploymentVersion: number | null = null
+  // boundary-raw-fetch: invoke internal workflow deploy API with caller session cookie
+  const deployApiResponse = await fetch(`${internalOrigin}/api/workflows/${workflowId}/deploy`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(cookieHeader ? { cookie: cookieHeader } : {}),
+    },
+    body: JSON.stringify({ deployChatEnabled: false }),
+  })
+
+  if (deployApiResponse.ok) {
+    try {
+      const deployJson = (await deployApiResponse.json()) as {
+        version?: number
+        activeDeployment?: { version?: number }
+      }
+      deploymentVersion = deployJson.version ?? deployJson.activeDeployment?.version ?? null
+    } catch {
+      deploymentVersion = null
+    }
+  } else {
+    const deployFallback = await performFullDeploy({
+      workflowId,
+      userId,
+    })
+    if (!deployFallback.success) {
+      const errText = await deployApiResponse.text().catch(() => '')
+      throw new Error(
+        deployFallback.error ??
+          (errText || `Failed to deploy workflow (${deployApiResponse.status})`)
+      )
+    }
+    deploymentVersion = deployFallback.version ?? null
+  }
+
+  // Poll deployment status briefly so async outbox activation completes before calling /execute
+  for (let attempt = 0; attempt < 16; attempt++) {
+    // boundary-raw-fetch: poll internal workflow deployment status until active
+    const statusRes = await fetch(`${internalOrigin}/api/workflows/${workflowId}/deploy`, {
+      method: 'GET',
+      headers: cookieHeader ? { cookie: cookieHeader } : undefined,
+    })
+    if (statusRes.ok) {
+      const statusJson = (await statusRes.json()) as {
+        isDeployed?: boolean
+        activeDeployment?: { version?: number } | null
+        latestDeploymentAttempt?: {
+          status?: string
+          error?: { message?: string } | null
+        } | null
+      }
+      if (statusJson.isDeployed) {
+        deploymentVersion = statusJson.activeDeployment?.version ?? deploymentVersion
+        break
+      }
+      if (statusJson.latestDeploymentAttempt?.status === 'failed') {
+        throw new Error(
+          statusJson.latestDeploymentAttempt.error?.message ?? 'Workflow deployment failed'
+        )
+      }
+    }
+    await sleep(500)
+  }
+
+  const apiKeyResult = await performCreateWorkspaceApiKey({
+    workspaceId,
+    userId,
+    name: `${label} Key (${Date.now().toString(36)})`,
+  })
+
+  if (!apiKeyResult.success || !apiKeyResult.key) {
+    throw new Error(apiKeyResult.error ?? 'Failed to create workspace API key')
+  }
+
+  const plainApiKey = apiKeyResult.key.key
+  const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
+  const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
+  const inputFormat = await loadStartInputFormat(workflowId)
+  let payload = buildStartExecuteBody(inputFormat, `Initial test run for ${agentName}: ${goals}`)
+
+  let executeStatus = 200
+  let responseBody = ''
+  try {
+    const firstExecutionId = generateId()
+    // boundary-raw-fetch: invoke deployed workflow execute endpoint with newly created workspace API key
+    const execResponse = await fetch(internalExecuteUrl, {
+      method: 'POST',
+      headers: {
+        'X-API-Key': plainApiKey,
+        [WORKFLOW_EXECUTION_ID_HEADER]: firstExecutionId,
+        ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+    executeStatus = execResponse.status
+    const rawText = await execResponse.text()
+    try {
+      responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
+    } catch {
+      responseBody = rawText
+    }
+    responseBody = await enrichExecuteResponseWithBlockOutputs({
+      workspaceId,
+      principal,
+      executionId: firstExecutionId,
+      responseText: responseBody,
+    })
+
+    // Prove selectedOutputs work on a second execute before baking them into the
+    // curl JSON Render will call. Invalid selectors return 400 and would break the UI.
+    const mapping = buildUiResponseMapping(responseBody)
+    if (
+      mapping &&
+      mapping.selectedOutputs.length > 0 &&
+      executeStatus >= 200 &&
+      executeStatus < 300
+    ) {
+      const verifiedPayload = withSelectedOutputs(payload, mapping.selectedOutputs)
+      const verifyExecutionId = generateId()
+      // boundary-raw-fetch: re-execute with selectedOutputs to verify live blockOutputs shape
+      const verifyResponse = await fetch(internalExecuteUrl, {
+        method: 'POST',
+        headers: {
+          'X-API-Key': plainApiKey,
+          [WORKFLOW_EXECUTION_ID_HEADER]: verifyExecutionId,
+          ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(verifiedPayload),
+      })
+      if (verifyResponse.ok) {
+        const verifyText = await verifyResponse.text()
+        let verifiedBody = verifyText
+        try {
+          verifiedBody = JSON.stringify(JSON.parse(verifyText), null, 2)
+        } catch {}
+        if (!responseHasBlockOutputs(verifiedBody)) {
+          verifiedBody = await enrichExecuteResponseWithBlockOutputs({
+            workspaceId,
+            principal,
+            executionId: verifyExecutionId,
+            responseText: verifiedBody,
+          })
+        }
+        payload = verifiedPayload
+        responseBody = verifiedBody
+        executeStatus = verifyResponse.status
+      } else {
+        logger.warn('selectedOutputs verify execute failed; curl stays input-only', {
+          workflowId,
+          status: verifyResponse.status,
+          selectedOutputs: mapping.selectedOutputs,
+        })
+      }
+    }
+  } catch (error) {
+    executeStatus = 500
+    responseBody = JSON.stringify(
+      { error: getErrorMessage(error, 'Failed to execute deployed workflow') },
+      null,
+      2
+    )
+  }
+
+  const curlCommand = buildWorkflowExecuteCurl({
+    executeUrl,
+    apiKey: plainApiKey,
+    userEmail,
+    payload,
+  })
+
+  const folderSegments = ['agent-builder', agentSlug]
+  const { folderId } = await ensureWorkspaceFileFolderPath({
+    workspaceId,
+    userId,
+    pathSegments: folderSegments,
+  })
+
+  const uploaded = await uploadWorkspaceFile(
+    workspaceId,
+    userId,
+    Buffer.from(responseBody, 'utf-8'),
+    `${responseFileSlug}-response.json`,
+    'application/json',
+    {
+      folderId,
+      notifyWorkspaceChange: true,
+    }
+  )
+
+  return {
+    stored: {
+      apiKeyId: apiKeyResult.key.id,
+      apiKeyName: apiKeyResult.key.name,
+      deploymentVersion,
+      curlCommand,
+      executeStatus,
+      responseFilePath: `${folderSegments.join('/')}/${uploaded.name}`,
+      responseFileName: uploaded.name,
+    },
+    responseBody,
+  }
+}
+
+export const GET = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(getDeployAndTestAgentBuilderContract, request, context)
+    if (!parsed.success) {
+      return parsed.response
+    }
+
+    const { agentId } = parsed.data.params
+    const { workspaceId } = parsed.data.query
+
+    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
+    if (!permission) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const [agent] = await db
+      .select()
+      .from(agentBuilder)
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .limit(1)
+
+    if (!agent) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    const saved = agent.deployResult ?? null
+    if (!saved || !agent.workflowId) {
+      return NextResponse.json({ result: null })
+    }
+
+    const responseBody = await readStoredResponseBody(workspaceId, saved.responseFilePath)
+    const linkedWorkflows = await readLinkedWorkflowResponses(
+      workspaceId,
+      saved.linkedWorkflows ?? []
+    )
+
+    return NextResponse.json({
+      result: {
+        workflowId: agent.workflowId,
+        ...toPrimaryFields(saved),
+        responseBody,
+        linkedWorkflows,
+        status: agent.status ?? 'DEPLOYED',
+        currentStage: agent.currentStage ?? 'DEPLOYED',
+      },
+    })
+  }
+)
+
+export const POST = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(deployAndTestAgentBuilderContract, request, context)
+    if (!parsed.success) {
+      return parsed.response
+    }
+
+    const { agentId } = parsed.data.params
+    const { workspaceId, regenerate = false } = parsed.data.body
+    const userId = session.user.id
+
+    const access = await checkWorkspaceAccess(workspaceId, userId)
+    if (!access.hasAccess || (!access.canWrite && !access.canAdmin)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const [agent] = await db
+      .select()
+      .from(agentBuilder)
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .limit(1)
+
+    if (!agent) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    if (!agent.workflowId) {
+      return NextResponse.json(
+        { error: 'Workflow has not been created for this agent yet' },
+        { status: 400 }
+      )
+    }
+
+    const workflowId = agent.workflowId
+    const agentSlug = toAgentSlug(agent.agentName)
+    const cookieHeader = request.headers.get('cookie') ?? ''
+    const userEmail = session.user.email ?? ''
+    const sharedParams = {
+      cookieHeader,
+      workspaceId,
+      userId,
+      principal: { kind: 'session' as const, userId, sessionId: session.session.id },
+      userEmail,
+      agentName: agent.agentName,
+      agentSlug,
+      goals: agent.goals,
+    }
+
+    const savedPrimary =
+      !regenerate && agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
+        ? agent.deployResult
+        : null
+
+    let primaryOutcome: DeployedWorkflowOutcome
+    let anyFreshRun = false
+    if (savedPrimary) {
+      primaryOutcome = {
+        stored: toPrimaryFields(savedPrimary),
+        responseBody: await readStoredResponseBody(workspaceId, savedPrimary.responseFilePath),
+      }
+    } else {
+      try {
+        primaryOutcome = await deployAndTestWorkflow({
+          ...sharedParams,
+          workflowId,
+          label: agent.agentName,
+          responseFileSlug: agentSlug,
+        })
+      } catch (error) {
+        return NextResponse.json(
+          { error: getErrorMessage(error, 'Failed to deploy workflow') },
+          { status: 500 }
+        )
+      }
+      anyFreshRun = true
+    }
+
+    // Every other workflow this build created is deployed and tested too. A saved successful
+    // result is reused unless regenerate is set, so a retry only redeploys what still needs it.
+    const linkedTargets = await loadActiveAgentWorkflows(
+      workspaceId,
+      (agent.workflowIds ?? []).filter((id) => id !== workflowId)
+    )
+    const savedLinked = regenerate ? [] : (agent.deployResult?.linkedWorkflows ?? [])
+    const linkedOutcomes: LinkedWorkflowOutcome[] = []
+    for (const target of linkedTargets) {
+      const saved = savedLinked.find(
+        (entry) => entry.workflowId === target.id && isSuccessStatus(entry.executeStatus)
+      )
+      if (saved) {
+        linkedOutcomes.push({
+          stored: { ...saved, workflowName: target.name },
+          responseBody: await readStoredResponseBody(workspaceId, saved.responseFilePath),
+        })
+        continue
+      }
+
+      anyFreshRun = true
+      try {
+        const outcome = await deployAndTestWorkflow({
+          ...sharedParams,
+          workflowId: target.id,
+          label: target.name,
+          responseFileSlug: `${agentSlug}-${toAgentSlug(target.name)}-${target.id.slice(-6)}`,
+        })
+        linkedOutcomes.push({
+          stored: {
+            workflowId: target.id,
+            workflowName: target.name,
+            error: null,
+            ...outcome.stored,
+          },
+          responseBody: outcome.responseBody,
+        })
+      } catch (error) {
+        const message = getErrorMessage(error, 'Failed to deploy workflow')
+        logger.warn('Could not deploy linked agent workflow', {
+          agentId,
+          linkedWorkflowId: target.id,
+          error: message,
+        })
+        linkedOutcomes.push({
+          stored: {
+            workflowId: target.id,
+            workflowName: target.name,
+            error: message,
+            apiKeyId: null,
+            apiKeyName: null,
+            deploymentVersion: null,
+            curlCommand: null,
+            executeStatus: null,
+            responseFilePath: null,
+            responseFileName: null,
+          },
+          responseBody: '',
+        })
+      }
+    }
+
+    const linkedStored = linkedOutcomes.map((outcome) => outcome.stored)
+    const nextStatus = 'DEPLOYED'
+    const nextStage = 'DEPLOYED'
+
+    if (anyFreshRun) {
+      await db
+        .update(agentBuilder)
+        .set({
+          status: nextStatus,
+          currentStage: nextStage,
+          deployResult: { ...primaryOutcome.stored, linkedWorkflows: linkedStored },
+        })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+
+      logger.info('Deployed and tested agent builder workflows', {
+        agentId,
+        workflowId,
+        workspaceId,
+        linkedWorkflowCount: linkedOutcomes.length,
+        linkedFailureCount: linkedStored.filter((entry) => entry.error !== null).length,
+      })
+    }
+
+    return NextResponse.json({
+      workflowId,
+      ...primaryOutcome.stored,
+      responseBody: primaryOutcome.responseBody,
+      linkedWorkflows: linkedOutcomes.map((outcome) => ({
+        ...outcome.stored,
+        responseBody: outcome.responseBody,
+      })),
+      status: anyFreshRun ? nextStatus : (agent.status ?? nextStatus),
+      currentStage: anyFreshRun ? nextStage : (agent.currentStage ?? nextStage),
+    })
+  }
+)

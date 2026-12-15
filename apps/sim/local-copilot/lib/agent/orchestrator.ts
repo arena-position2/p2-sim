@@ -362,6 +362,8 @@ export interface RunAgentParams {
    * usage recording resolves attribution from the workspace.
    */
   billingAttribution?: BillingAttributionSnapshot
+  /** Tool names to exclude from this turn's catalog and block from execution. */
+  disabledTools?: string[]
 }
 
 export async function* runLocalCopilotAgent(
@@ -604,7 +606,7 @@ export async function* runLocalCopilotAgent(
 
   const {
     relevantSkills,
-    allTools,
+    allTools: rawAllTools,
     userTurn,
     chatConfig,
     chatUploadsInventory,
@@ -612,6 +614,11 @@ export async function* runLocalCopilotAgent(
     activeEditTarget,
     currentRequestUploadPaths,
   } = settledPrefetch
+  const disabledToolSet = new Set(params.disabledTools ?? [])
+  const allTools =
+    disabledToolSet.size > 0
+      ? rawAllTools.filter((tool) => !disabledToolSet.has(tool.name))
+      : rawAllTools
   let taskState = settledPrefetch.taskState
   let activeDocumentsState = activeDocuments
   if (relevantSkills.names.length > 0) {
@@ -2405,6 +2412,19 @@ export async function* runLocalCopilotAgent(
                 executable.map(async (item) => {
                   const toolStartedAt = Date.now()
                   try {
+                    if (disabledToolSet.has(item.call.name)) {
+                      const message = `Tool "${item.call.name}" is disabled for this turn. Edit the existing workflow (${params.workflowId ?? 'current'}) in place with edit_workflow.`
+                      return {
+                        ...item,
+                        toolResult: {
+                          toolName: item.call.name,
+                          success: false as const,
+                          result: { success: false, error: message },
+                          error: message,
+                        },
+                        toolStartedAt,
+                      }
+                    }
                     const toolResult = await executeLocalCopilotTool(
                       item.call.name,
                       item.parsedArgs,
@@ -2705,12 +2725,22 @@ export async function* runLocalCopilotAgent(
           toolName: call.name,
           args: parsedArgs,
           abortSignal: params.signal,
-          execute: (onProgress) =>
-            executeLocalCopilotTool(call.name, parsedArgs, {
+          execute: (onProgress) => {
+            if (disabledToolSet.has(call.name)) {
+              const message = `Tool "${call.name}" is disabled for this turn. Edit the existing workflow (${params.workflowId ?? 'current'}) in place with edit_workflow.`
+              return Promise.resolve({
+                toolName: call.name,
+                success: false as const,
+                result: { success: false, error: message },
+                error: message,
+              })
+            }
+            return executeLocalCopilotTool(call.name, parsedArgs, {
               ...toolCtx,
               onProgress,
               activeToolCallId: call.id,
-            }),
+            })
+          },
         })
         let result = await toolStatus.next()
         while (!result.done) {
