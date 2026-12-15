@@ -6,6 +6,7 @@ import {
   buildCreateFromLargeSourceContinuationMessage,
   buildCreateFromLargeSourceJobSystemMessage,
   buildEditRangeJobSystemMessage,
+  buildFalseSettleContinuationMessage,
   buildIncompleteLargeSourceCloserMessage,
   countGoogleSlidesShellSlides,
   countGoogleSlidesWriteCalls,
@@ -13,14 +14,19 @@ import {
   extractGoogleSlidesPresentationRef,
   filterCreateFromLargeSourceForcedTools,
   hasGoogleWorkspaceSourceUrl,
+  isCreateFromLargeSourceJobIncomplete,
+  isLikelyFalseSettleNarration,
+  isRealUserFacingBlockerNarration,
   looksLikeCreateFromLargeSourceIntent,
   looksLikeEditRangeIntent,
   prefersDeckWorkflowRoute,
   resolveCreateFromLargeSourceForcePhase,
+  resolveFalseSettleFinishReplacement,
   resolveLargeSourceStopOrCloserMessage,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
   shouldEmitIncompleteLargeSourceCloser,
   shouldEnsureIncompleteLargeSourceClosingMessage,
+  shouldForceContinueAfterFalseSettle,
   shouldForceCreateFromLargeSourceContinuation,
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
@@ -462,5 +468,166 @@ describe('incomplete large-source closer (#3)', () => {
         fallbackMessage: "I couldn't finish that last step cleanly.",
       })
     ).toBe("I couldn't finish that last step cleanly.")
+  })
+})
+
+describe('false settle suppression (#1)', () => {
+  const createShell = {
+    name: 'invoke_integration_tool',
+    success: true,
+    result: {
+      toolId: 'google_slides_create',
+      output: {
+        metadata: {
+          presentationId: 'pres_fs',
+          url: 'https://docs.google.com/presentation/d/pres_fs/edit',
+        },
+      },
+    },
+  }
+  const write = {
+    name: 'invoke_integration_tool',
+    success: true,
+    result: {
+      toolId: 'google_slides_write',
+      output: { metadata: { presentationId: 'pres_fs' } },
+    },
+  }
+
+  const blockedChoice =
+    "I'm blocked and haven't built the deck. There are two ways to unblock it. " +
+    'Which do you prefer, and should I use the Position2 template workflow or build the Slides directly?'
+
+  it('detects choice / blocked / paste / conflict; allows OAuth and incomplete closer', () => {
+    expect(isLikelyFalseSettleNarration(blockedChoice)).toBe(true)
+    expect(
+      isLikelyFalseSettleNarration(
+        'The text came back truncated. Paste the page content or section titles here so I can continue.'
+      )
+    ).toBe(true)
+    expect(
+      isLikelyFalseSettleNarration(
+        'There is a conflict between the skill and the system instruction that I have not resolved.'
+      )
+    ).toBe(true)
+    expect(isLikelyFalseSettleNarration('Let me export the document next.')).toBe(false)
+    expect(
+      isRealUserFacingBlockerNarration(
+        'Connect your Google Drive account to continue exporting the document.'
+      )
+    ).toBe(true)
+    expect(
+      isLikelyFalseSettleNarration(
+        'Connect your Google Drive account to continue exporting the document.'
+      )
+    ).toBe(false)
+
+    const closer = buildIncompleteLargeSourceCloserMessage({ records: [createShell] })
+    expect(closer).toBeTruthy()
+    expect(isLikelyFalseSettleNarration(closer!)).toBe(false)
+  })
+
+  it('forces continue on false settle while job incomplete and no tool calls', () => {
+    expect(isCreateFromLargeSourceJobIncomplete([])).toBe(true)
+    expect(isCreateFromLargeSourceJobIncomplete([createShell, write])).toBe(false)
+
+    expect(
+      shouldForceContinueAfterFalseSettle({
+        postBuildToolMode: 'all',
+        isCreateFromLargeSourceJob: true,
+        hasToolCallsThisRound: false,
+        forcedContinuations: 0,
+        maxForcedContinuations: 8,
+        round: 3,
+        maxToolRounds: 40,
+        records: [createShell],
+        roundDisplayText: blockedChoice,
+      })
+    ).toBe(true)
+
+    expect(
+      shouldForceContinueAfterFalseSettle({
+        postBuildToolMode: 'all',
+        isCreateFromLargeSourceJob: true,
+        hasToolCallsThisRound: true,
+        forcedContinuations: 0,
+        maxForcedContinuations: 8,
+        round: 3,
+        maxToolRounds: 40,
+        records: [createShell],
+        roundDisplayText: blockedChoice,
+      })
+    ).toBe(false)
+
+    expect(
+      shouldForceContinueAfterFalseSettle({
+        postBuildToolMode: 'all',
+        isCreateFromLargeSourceJob: true,
+        hasToolCallsThisRound: false,
+        forcedContinuations: 0,
+        maxForcedContinuations: 8,
+        round: 3,
+        maxToolRounds: 40,
+        records: [createShell, write],
+        roundDisplayText: blockedChoice,
+      })
+    ).toBe(false)
+
+    expect(
+      shouldForceContinueAfterFalseSettle({
+        postBuildToolMode: 'all',
+        isCreateFromLargeSourceJob: true,
+        hasToolCallsThisRound: false,
+        forcedContinuations: 0,
+        maxForcedContinuations: 8,
+        round: 3,
+        maxToolRounds: 40,
+        records: [],
+        roundDisplayText: 'Connect your Google Drive account to continue exporting the document.',
+      })
+    ).toBe(false)
+  })
+
+  it('builds a silent continue that bans asking the user', () => {
+    expect(buildFalseSettleContinuationMessage({ phase: 'populate' })).toMatch(
+      /Do NOT ask the user/
+    )
+    expect(buildFalseSettleContinuationMessage({ phase: 'populate' })).toMatch(
+      /google_slides_write/
+    )
+  })
+
+  it('replaces leaked false settle at finish with link or Continue', () => {
+    expect(
+      resolveFalseSettleFinishReplacement({
+        isCreateFromLargeSourceJob: true,
+        records: [createShell],
+        visibleText: blockedChoice,
+      })
+    ).toMatch(/docs\.google\.com\/presentation\/d\/pres_fs/)
+
+    expect(
+      resolveFalseSettleFinishReplacement({
+        isCreateFromLargeSourceJob: true,
+        records: [createShell, write],
+        visibleText: blockedChoice,
+      })
+    ).toMatch(/deck is ready/)
+
+    expect(
+      resolveFalseSettleFinishReplacement({
+        isCreateFromLargeSourceJob: true,
+        records: [],
+        visibleText: blockedChoice,
+      })
+    ).toMatch(/Reply "Continue"/)
+
+    expect(
+      resolveFalseSettleFinishReplacement({
+        isCreateFromLargeSourceJob: true,
+        records: [],
+        visibleText: 'Your deck looks good.',
+      })
+    ).toBeNull()
   })
 })

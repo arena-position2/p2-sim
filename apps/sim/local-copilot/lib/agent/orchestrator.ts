@@ -310,14 +310,18 @@ import {
   buildCreateFromLargeSourceJobSystemMessage,
   buildEditRangeContinuationMessage,
   buildEditRangeJobSystemMessage,
+  buildFalseSettleContinuationMessage,
   buildIncompleteLargeSourceCloserMessage,
   buildLargeDocumentJobLatticeHint,
   filterCreateFromLargeSourceForcedTools,
+  isLikelyFalseSettleNarration,
   resolveCreateFromLargeSourceForcePhase,
+  resolveFalseSettleFinishReplacement,
   resolveLargeSourceStopOrCloserMessage,
   shouldActivateCreateFromLargeSourceMidStreamSuppress,
   shouldActivateEditRangeMidStreamSuppress,
   shouldEnsureIncompleteLargeSourceClosingMessage,
+  shouldForceContinueAfterFalseSettle,
   shouldForceCreateFromLargeSourceContinuation,
   shouldForceEditRangeContinuation,
   turnHasLargeSourceEmitProgress,
@@ -1374,10 +1378,18 @@ export async function* runLocalCopilotAgent(
     // tools are available, and stop emitting once a tool_call arrives — otherwise
     // each tool batch opens a repeated "Arena Copilot >" mothership header.
     // `final_only` still attaches tools for Bedrock but expects a text reply.
+    // Large-source: also hold false settles ("I'm blocked / which do you prefer?")
+    // so mid-run menus never reach the user while tools can still finish the job.
     const contentBeforeRound = streamedUserFacingText
+    const toolsAvailableForStream = roundTools.length > 0 && postBuildToolMode !== 'final_only'
     const textStreamer = createAssistantRoundTextStreamer({
-      toolsAvailable: roundTools.length > 0 && postBuildToolMode !== 'final_only',
+      toolsAvailable: toolsAvailableForStream,
       contentBeforeRound,
+      ...(createFromLargeSourceJob
+        ? {
+            shouldHoldDisplay: (display: string) => isLikelyFalseSettleNarration(display),
+          }
+        : {}),
     })
 
     // Keep the trailing Thinking… pulse alive across tool → model gaps so the
@@ -1935,11 +1947,17 @@ export async function* runLocalCopilotAgent(
           messages.push({ role: 'assistant', content: intentDisplay })
           assistantText = ''
         }
+        if (isLikelyFalseSettleNarration(streamedUserFacingText)) {
+          streamedUserFacingText = ''
+          assistantText = ''
+        }
         messages.push({
           role: 'user',
-          content: buildCreateFromLargeSourceContinuationMessage({
-            phase: largeSourceForcePhase,
-          }),
+          content: isLikelyFalseSettleNarration(intentDisplay)
+            ? buildFalseSettleContinuationMessage({ phase: largeSourceForcePhase })
+            : buildCreateFromLargeSourceContinuationMessage({
+                phase: largeSourceForcePhase,
+              }),
         })
         logger.info('Arena Copilot forcing create-from-large-source continuation', {
           round,
@@ -1947,6 +1965,41 @@ export async function* runLocalCopilotAgent(
           route: 'diy',
           phase: largeSourceForcePhase,
           hasShellProgress: hasLargeSourceShellForForce,
+          falseSettle: isLikelyFalseSettleNarration(intentDisplay),
+        })
+        continue
+      }
+
+      const canForceFalseSettle = shouldForceContinueAfterFalseSettle({
+        postBuildToolMode,
+        isCreateFromLargeSourceJob: createFromLargeSourceJob,
+        hasToolCallsThisRound: false,
+        forcedContinuations: forcedCreateFromLargeSourceContinuations,
+        maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+        round,
+        maxToolRounds,
+        records: turnToolRecords,
+        roundDisplayText: intentDisplay,
+      })
+
+      if (canForceFalseSettle) {
+        forcedCreateFromLargeSourceContinuations += 1
+        if (intentDisplay.trim()) {
+          messages.push({ role: 'assistant', content: intentDisplay })
+          assistantText = ''
+        }
+        if (isLikelyFalseSettleNarration(streamedUserFacingText)) {
+          streamedUserFacingText = ''
+        }
+        messages.push({
+          role: 'user',
+          content: buildFalseSettleContinuationMessage({ phase: largeSourceForcePhase }),
+        })
+        logger.info('Arena Copilot forcing false-settle continuation', {
+          round,
+          forcedCreateFromLargeSourceContinuations,
+          phase: largeSourceForcePhase,
+          preview: truncate(intentDisplay, 160),
         })
         continue
       }
@@ -3675,6 +3728,30 @@ export async function* runLocalCopilotAgent(
         assistantText = safe
         streamedUserFacingText = safe
         yield { type: 'text_delta', content: safe }
+      }
+    }
+  }
+
+  // Hard guarantee: replace leaked mid-run false settles ("I'm blocked / which do you prefer?")
+  // with an honest closer before the turn ends.
+  {
+    const visible = stripIdsFromUserFacingText(
+      stripOptionsTagsForDisplay(streamedUserFacingText, false)
+    ).trim()
+    const replacement = resolveFalseSettleFinishReplacement({
+      isCreateFromLargeSourceJob: createFromLargeSourceJob,
+      records: turnToolRecords,
+      visibleText: visible,
+    })
+    if (replacement) {
+      const safe = stripIdsFromUserFacingText(replacement)
+      if (safe && safe !== visible) {
+        assistantText = safe
+        streamedUserFacingText = safe
+        yield { type: 'text_delta', content: safe }
+        logger.info('Arena Copilot replaced false-settle finish text', {
+          hadPresentationUrl: /docs\.google\.com\/presentation\//i.test(safe),
+        })
       }
     }
   }

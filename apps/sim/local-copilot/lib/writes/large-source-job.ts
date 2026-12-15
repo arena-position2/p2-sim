@@ -615,3 +615,161 @@ export function shouldEnsureIncompleteLargeSourceClosingMessage(options: {
     visibleText: options.streamedUserFacingText,
   })
 }
+
+/**
+ * Real external gates the user must act on — never suppress these as false settles.
+ */
+export function isRealUserFacingBlockerNarration(text: string): boolean {
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  if (!normalized) return false
+  if (/\b(permission denied|not authorized|access denied|403)\b/i.test(normalized)) {
+    return true
+  }
+  const asksAuth =
+    /\b(connect|authorize|authorise|oauth|sign[\s-]?in|log[\s-]?in)\b/i.test(normalized) &&
+    /\b(google|drive|docs|slides|gmail|account|credential|integration)\b/i.test(normalized)
+  return asksAuth
+}
+
+/**
+ * Mid-turn prose that waits on the user while Copilot could still act (Layer 2).
+ * Incomplete closer (URL + Continue) and real OAuth prompts are excluded.
+ */
+export function isLikelyFalseSettleNarration(text: string): boolean {
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  if (!normalized || normalized.length < 40) return false
+  if (isRealUserFacingBlockerNarration(normalized)) return false
+
+  // Valid incomplete/finish closer — not a false settle.
+  if (
+    PRESENTATION_URL_PATTERN.test(normalized) &&
+    CONTINUE_FILL_PATTERN.test(normalized) &&
+    !/\bwhich (do you|would you)\b/i.test(normalized) &&
+    !/\bhow (would|do) you (like|want) to proceed\b/i.test(normalized)
+  ) {
+    return false
+  }
+
+  const asksChoice =
+    /\bwhich (do you|would you|option)\b/i.test(normalized) ||
+    /\bhow (would|do) you (like|want) to proceed\b/i.test(normalized) ||
+    /\b(two ways|two options|option [12])\b/i.test(normalized) ||
+    /\b(workflow|generator|template).{0,48}\b(or|vs\.?|versus)\b.{0,48}\b(diy|direct|manual|plain)\b/i.test(
+      normalized
+    ) ||
+    /\b(diy|direct|manual|plain).{0,48}\b(or|vs\.?|versus)\b.{0,48}\b(workflow|generator|template)\b/i.test(
+      normalized
+    )
+
+  const asksPaste =
+    /\b(paste|resend|share|provide)\b[\s\S]{0,48}\b(content|pages?|text|titles?|details|source)\b/i.test(
+      normalized
+    )
+
+  const claimsBlocked =
+    /\b(i'?m blocked|i am blocked|i'?m stuck|i am stuck)\b/i.test(normalized) ||
+    /\b(can'?t|cannot|unable to) (proceed|continue|finish|read|load|access|build)\b/i.test(
+      normalized
+    ) ||
+    /\b(isn'?t|is not|not) available (in this|this|right now|for)\b/i.test(normalized) ||
+    /\bartifact[- ]load/i.test(normalized)
+
+  const defersNextTurn =
+    /\b(retry|try again) (in )?the next turn\b/i.test(normalized) ||
+    /\bif .{0,60}(available|works).{0,40}(then|i'?ll)\b/i.test(normalized)
+
+  const confessesConflict =
+    /\b(conflict|contradict|haven'?t resolved)\b/i.test(normalized) &&
+    /\b(skill|system|instruction|hint)\b/i.test(normalized)
+
+  return asksChoice || asksPaste || claimsBlocked || defersNextTurn || confessesConflict
+}
+
+/**
+ * True when create-from-large-source has not reached a durable done state yet.
+ */
+export function isCreateFromLargeSourceJobIncomplete(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): boolean {
+  const remaining = estimateRemainingSlidesToPopulate(records)
+  if (remaining !== null && remaining > 0) return true
+  if (turnHasLargeSourcePopulateProgress(records) && (remaining === null || remaining === 0)) {
+    return false
+  }
+  return !turnHasLargeSourcePopulateProgress(records)
+}
+
+/**
+ * Layer 1+2+3: text-only settle that waits on the user while the deck job is still open.
+ */
+export function shouldForceContinueAfterFalseSettle(options: {
+  postBuildToolMode: string
+  isCreateFromLargeSourceJob: boolean
+  hasToolCallsThisRound: boolean
+  forcedContinuations: number
+  maxForcedContinuations: number
+  round: number
+  maxToolRounds: number
+  records: ReadonlyArray<LargeSourceToolRecord>
+  roundDisplayText: string
+}): boolean {
+  if (!options.isCreateFromLargeSourceJob) return false
+  if (options.postBuildToolMode !== 'all') return false
+  if (options.hasToolCallsThisRound) return false
+  if (options.forcedContinuations >= options.maxForcedContinuations) return false
+  if (options.round >= options.maxToolRounds - 1) return false
+
+  const text = options.roundDisplayText.trim()
+  if (!text) return false
+  if (isRealUserFacingBlockerNarration(text)) return false
+  if (!isCreateFromLargeSourceJobIncomplete(options.records)) return false
+
+  if (isLikelyFalseSettleNarration(text)) return true
+  // Structural: long incomplete answer that ends by asking the user.
+  if (text.length >= 80 && /\?\s*$/.test(text)) return true
+  return false
+}
+
+/**
+ * Silent continue after a false settle — same pipeline as large-source force, plus
+ * an explicit ban on asking the user mid-run.
+ */
+export function buildFalseSettleContinuationMessage(options?: {
+  phase?: CreateFromLargeSourceForcePhase
+}): string {
+  return (
+    buildCreateFromLargeSourceContinuationMessage({ phase: options?.phase }) +
+    ' Do NOT ask the user to choose, paste content, or wait for the next turn — call tools ' +
+    'now and stay silent until the deck link (or remaining-slide Continue closer) is ready.'
+  )
+}
+
+/**
+ * Finish-turn replacement when a false settle leaked into the visible bubble.
+ */
+export function resolveFalseSettleFinishReplacement(options: {
+  isCreateFromLargeSourceJob: boolean
+  records: ReadonlyArray<LargeSourceToolRecord>
+  visibleText: string
+}): string | null {
+  if (!options.isCreateFromLargeSourceJob) return null
+  if (!isLikelyFalseSettleNarration(options.visibleText)) return null
+
+  const incomplete = buildIncompleteLargeSourceCloserMessage({ records: options.records })
+  if (incomplete) return incomplete
+
+  const presentation = extractGoogleSlidesPresentationRef(options.records)
+  if (presentation?.url && !isCreateFromLargeSourceJobIncomplete(options.records)) {
+    return `Your Google Slides deck is ready:\n${presentation.url}`
+  }
+  if (presentation?.url) {
+    return (
+      `I made partial progress on the deck:\n${presentation.url}\n\n` +
+      'Reply "Continue" and I will keep going from the outline — do not re-upload the source.'
+    )
+  }
+  return (
+    'I have not finished the deck yet. Reply "Continue" and I will pick up from the saved ' +
+    'extract/outline — do not re-upload the source.'
+  )
+}
