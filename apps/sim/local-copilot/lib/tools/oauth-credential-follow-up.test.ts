@@ -90,6 +90,20 @@ describe('run_workflow → oauth mandatory follow-up', () => {
     expect(followUp?.hint).toMatch(/exec-bg-1/)
   })
 
+  it('emits template run_workflow follow-up after get_workflow_run_options on template jobs', () => {
+    const formatted = formatToolResultForLlm(
+      'get_workflow_run_options',
+      { success: true, triggers: [] },
+      { templateDeckJob: true }
+    )
+    const followUp = detectMandatoryFollowUp('get_workflow_run_options', formatted)
+    expect(followUp).toMatchObject({
+      id: 'template:run_workflow',
+      resolveWith: ['get_workflow_run_options', 'run_workflow'],
+    })
+    expect(followUp?.hint).toMatch(/run_workflow NOW/)
+  })
+
   it('clears oauth follow-up after successful oauth_get_auth_link', () => {
     const pending = [
       {

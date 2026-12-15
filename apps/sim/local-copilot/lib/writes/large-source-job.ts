@@ -7,6 +7,7 @@
 import { CREATE_FROM_DOCUMENT_SUPPRESSED_TOOLS } from '@/local-copilot/lib/writes/create-from-document-intent'
 import {
   buildDiyCleanExtractContractHint,
+  buildTemplateCleanExtractContractHint,
   LARGE_SOURCE_OUTLINE_FILE,
   LARGE_SOURCE_SOURCE_TEXT_FILE,
 } from '@/local-copilot/lib/writes/pdf-extract-text'
@@ -14,6 +15,7 @@ import {
 export {
   buildDiyCleanExtractContractHint,
   buildSourceTextFromPdfPages,
+  buildTemplateCleanExtractContractHint,
   cleanPdfExtractedText,
   isLargeSourceOutlinePath,
   isLargeSourceSourceTextPath,
@@ -33,6 +35,29 @@ export const CREATE_FROM_LARGE_SOURCE_DIY_BLOCKED_WORKFLOW_TOOLS = new Set([
   'run_workflow',
   'run_workflow_until_block',
 ])
+
+/**
+ * DIY Slides emit tools blocked on named-template asks so the model cannot
+ * escape into a plain deck after get_workflow_run_options.
+ */
+export const TEMPLATE_BLOCKED_DIY_SLIDES_TOOL_IDS = new Set([
+  'google_slides_create',
+  'google_slides_add_slide',
+  'google_slides_batch_update',
+  'google_slides_write',
+])
+
+export function isDiySlidesToolBlockedForTemplate(toolId: string): boolean {
+  return TEMPLATE_BLOCKED_DIY_SLIDES_TOOL_IDS.has(toolId.trim())
+}
+
+export function buildTemplateDiySlidesBlockedMessage(): string {
+  return (
+    'DIY Google Slides is blocked for this named-template ask. Call get_workflow_run_options ' +
+    'then run_workflow on the named template generator with the extracted source-text as ' +
+    'workflow_input. Do not google_slides_create / google_slides_write.'
+  )
+}
 
 /** Create / prepare a deck, Google Slides, or presentation from a source. */
 const CREATE_FROM_LARGE_SOURCE_SIGNAL =
@@ -117,23 +142,22 @@ export function buildCreateFromLargeSourceJobSystemMessage(options?: {
     return (
       '[System] Create-from-large-source job (named deck template/theme) — run the named ' +
       'template generator workflow. The workflow creates the themed presentation and fills ' +
-      'slides. Do NOT google_slides_create / google_slides_write / DIY a plain deck.\n' +
+      'slides. DIY google_slides_create / write is BLOCKED this turn.\n' +
       '1) Ingest once: materialize uploads/… into files/…; for a Google Doc/Drive URL use ' +
       'authenticated google_docs_read / google_drive_export (PDF) — export results include ' +
       'workspacePath under files/ (promoted automatically). Never download_to_workspace_file on ' +
       '/api/files/serve/ or mount copilot/ keys.\n' +
-      `2) Clean extract once (CRITICAL): ${buildDiyCleanExtractContractHint()} ` +
-      `Canonical path: files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} (honor page/slide ranges the ` +
-      'user asked for). After source-text exists, do NOT re-print pages into chat.\n' +
-      '3) get_workflow_run_options for the named template generator → run_workflow with the ' +
-      'extracted content (or a tight prompt built from source-text) as workflow_input. Follow ' +
-      'a matching loaded skill for workflow id/name.\n' +
+      `2) Clean extract once (CRITICAL): ${buildTemplateCleanExtractContractHint()} ` +
+      `Canonical path: files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} (honor page/slide ranges).\n` +
+      '3) get_workflow_run_options for the named template generator → run_workflow IMMEDIATELY ' +
+      'with the extracted content (or a tight prompt from source-text) as workflow_input. ' +
+      'Follow a matching loaded skill for workflow id/name. Do not stop after run options.\n' +
       '4) When run_workflow returns a presentation URL, return that link and STOP. If it says ' +
       'the run is continuing in the background (status running / executionId present), call ' +
       'query_logs with that executionId until the run finishes, then return the presentation ' +
       'URL from the logs/outputs.\n' +
-      '5) Do NOT create_file a DIY deck-outline for google_slides emit. Do NOT open a second ' +
-      'plain presentation. One themed deck from the workflow only.\n' +
+      '5) Do NOT create_file a DIY deck-outline. Do NOT open a plain presentation. One themed ' +
+      'deck from the workflow only.\n' +
       'Progress = run_workflow (or query_logs of that run) with a presentation URL — not DIY ' +
       'create/batch/write, not unrelated workflows, not artifact reloads.'
     )
@@ -364,6 +388,115 @@ export function turnHasLargeSourceDeckCompletion(
   if (turnHasLargeSourcePopulateProgress(records)) return true
   if (!options?.allowWorkflowCompletion) return false
   return turnHasSuccessfulPresentationWorkflow(records)
+}
+
+export const TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID = 'template:run_workflow'
+
+function turnHasAttemptedRunWorkflow(records: ReadonlyArray<LargeSourceToolRecord>): boolean {
+  return records.some((record) => record.name === 'run_workflow')
+}
+
+function turnHasSuccessfulWorkflowRunOptions(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): boolean {
+  return records.some((record) => record.name === 'get_workflow_run_options' && record.success)
+}
+
+function turnHasTemplateExtractProgress(records: ReadonlyArray<LargeSourceToolRecord>): boolean {
+  if (turnHasLargeSourceOutlineProgress(records)) return true
+  return records.some((record) => {
+    if (!record.success) return false
+    if (record.name === 'function_execute') return true
+    if (record.name === 'invoke_integration_tool') {
+      const toolId = integrationToolIdFromResult(record.result)
+      return (
+        toolId === 'google_drive_export' ||
+        toolId === 'google_docs_read' ||
+        toolId === 'google_drive_download'
+      )
+    }
+    return false
+  })
+}
+
+/**
+ * Hard follow-up for named-template asks: must call run_workflow (after options
+ * and/or extract). Cleared when a presentation URL arrives from the workflow.
+ */
+export function detectTemplateDeckMandatoryFollowUp(options: {
+  allowDeckWorkflow: boolean
+  records: ReadonlyArray<LargeSourceToolRecord>
+}): { id: string; hint: string; resolveWith: string[] } | null {
+  if (!options.allowDeckWorkflow) return null
+  if (turnHasLargeSourceDeckCompletion(options.records, { allowWorkflowCompletion: true })) {
+    return null
+  }
+  if (turnHasAttemptedRunWorkflow(options.records)) {
+    // Background detach uses run_workflow:query-logs; do not re-nag run_workflow.
+    return null
+  }
+
+  if (turnHasSuccessfulWorkflowRunOptions(options.records)) {
+    return {
+      id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+      hint:
+        'Named-template ask: you already loaded run options. Call run_workflow NOW with the ' +
+        `extracted files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} (or page-range extract) as ` +
+        'workflow_input. Do not google_slides_create / DIY a plain deck.',
+      resolveWith: ['run_workflow'],
+    }
+  }
+
+  if (turnHasTemplateExtractProgress(options.records)) {
+    return {
+      id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+      hint:
+        'Named-template ask: source extract is ready. Call get_workflow_run_options then ' +
+        'run_workflow on the named template generator with that content as workflow_input. ' +
+        'Do not google_slides_create / DIY a plain deck.',
+      resolveWith: ['get_workflow_run_options', 'run_workflow'],
+    }
+  }
+
+  return null
+}
+
+type TemplateFollowUpItem = {
+  id: string
+  hint: string
+  resolveWith: string[]
+}
+
+/**
+ * Merge template run_workflow follow-up into pending list.
+ * Replaces when extract/options demand it; clears after run_workflow / deck URL;
+ * keeps an existing DIY-block follow-up when extract is not ready yet.
+ */
+export function mergeTemplateDeckMandatoryFollowUp<T extends TemplateFollowUpItem>(
+  pending: T[],
+  options: {
+    allowDeckWorkflow: boolean
+    records: ReadonlyArray<LargeSourceToolRecord>
+  }
+): T[] {
+  if (!options.allowDeckWorkflow) return pending
+
+  const templateFollowUp = detectTemplateDeckMandatoryFollowUp(options)
+  if (templateFollowUp) {
+    return [
+      ...pending.filter((item) => item.id !== TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID),
+      templateFollowUp as T,
+    ]
+  }
+
+  if (
+    turnHasLargeSourceDeckCompletion(options.records, { allowWorkflowCompletion: true }) ||
+    turnHasAttemptedRunWorkflow(options.records)
+  ) {
+    return pending.filter((item) => item.id !== TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID)
+  }
+
+  return pending
 }
 
 /**

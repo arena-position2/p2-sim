@@ -8,19 +8,24 @@ import {
   buildEditRangeJobSystemMessage,
   buildFalseSettleContinuationMessage,
   buildIncompleteLargeSourceCloserMessage,
+  buildTemplateCleanExtractContractHint,
+  buildTemplateDiySlidesBlockedMessage,
   countGoogleSlidesShellSlides,
   countGoogleSlidesWriteCalls,
+  detectTemplateDeckMandatoryFollowUp,
   estimateRemainingSlidesToPopulate,
   extractGoogleSlidesPresentationRef,
   filterCreateFromLargeSourceDiyWorkflowTools,
   filterCreateFromLargeSourceForcedTools,
   hasGoogleWorkspaceSourceUrl,
   isCreateFromLargeSourceJobIncomplete,
+  isDiySlidesToolBlockedForTemplate,
   isDuplicateBlockerSettle,
   isLikelyFalseSettleNarration,
   isRealUserFacingBlockerNarration,
   looksLikeCreateFromLargeSourceIntent,
   looksLikeEditRangeIntent,
+  mergeTemplateDeckMandatoryFollowUp,
   prefersDeckWorkflowRoute,
   resolveBlockerFingerprint,
   resolveCreateFromLargeSourceForcePhase,
@@ -33,6 +38,7 @@ import {
   shouldForceCreateFromLargeSourceContinuation,
   shouldHoldDuplicateBlockerProse,
   shouldSuppressToolForceAfterBlockerSettle,
+  TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
   turnHasLargeSourceDeckCompletion,
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
@@ -219,10 +225,14 @@ describe('playbook system messages', () => {
   it('uses a workflow-only playbook when allowDeckWorkflow is set', () => {
     const templated = buildCreateFromLargeSourceJobSystemMessage({ allowDeckWorkflow: true })
     expect(templated).toMatch(/named deck template/)
-    expect(templated).toMatch(/Do NOT google_slides_create/)
+    expect(templated).toMatch(/BLOCKED/i)
     expect(templated).toMatch(/run_workflow/)
     expect(templated).toMatch(/query_logs/)
     expect(templated).not.toMatch(/google_slides_write only/)
+    expect(templated).not.toMatch(/Write Slides from that outline/)
+    expect(buildTemplateCleanExtractContractHint()).toMatch(/run_workflow/)
+    expect(buildTemplateCleanExtractContractHint()).toMatch(/Do NOT create_file a deck-outline/)
+    expect(buildTemplateCleanExtractContractHint()).not.toMatch(/Write Slides from that outline/)
     const force = buildCreateFromLargeSourceContinuationMessage({ allowDeckWorkflow: true })
     expect(force).toMatch(/run_workflow NOW/)
     expect(force).not.toMatch(/Do NOT run_workflow/)
@@ -233,6 +243,69 @@ describe('playbook system messages', () => {
         allowDeckWorkflow: true,
       })
     ).toBe('workflow')
+  })
+
+  it('requires run_workflow after options or extract on template asks', () => {
+    expect(
+      detectTemplateDeckMandatoryFollowUp({
+        allowDeckWorkflow: true,
+        records: [{ name: 'get_workflow_run_options', success: true }],
+      })
+    ).toMatchObject({
+      id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+      resolveWith: ['run_workflow'],
+    })
+    expect(
+      detectTemplateDeckMandatoryFollowUp({
+        allowDeckWorkflow: true,
+        records: [{ name: 'function_execute', success: true }],
+      })
+    ).toMatchObject({
+      id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+      resolveWith: ['get_workflow_run_options', 'run_workflow'],
+    })
+    expect(
+      detectTemplateDeckMandatoryFollowUp({
+        allowDeckWorkflow: true,
+        records: [
+          { name: 'get_workflow_run_options', success: true },
+          { name: 'run_workflow', success: false },
+        ],
+      })
+    ).toBeNull()
+    expect(
+      detectTemplateDeckMandatoryFollowUp({
+        allowDeckWorkflow: false,
+        records: [{ name: 'get_workflow_run_options', success: true }],
+      })
+    ).toBeNull()
+    expect(isDiySlidesToolBlockedForTemplate('google_slides_create')).toBe(true)
+    expect(isDiySlidesToolBlockedForTemplate('google_drive_export')).toBe(false)
+    expect(buildTemplateDiySlidesBlockedMessage()).toMatch(/run_workflow/)
+
+    const diyBlocked = {
+      id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+      hint: 'blocked diy',
+      resolveWith: ['run_workflow'],
+    }
+    expect(
+      mergeTemplateDeckMandatoryFollowUp([diyBlocked], {
+        allowDeckWorkflow: true,
+        records: [],
+      })
+    ).toEqual([diyBlocked])
+    expect(
+      mergeTemplateDeckMandatoryFollowUp([diyBlocked], {
+        allowDeckWorkflow: true,
+        records: [{ name: 'get_workflow_run_options', success: true }],
+      })
+    ).toMatchObject([{ id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID, resolveWith: ['run_workflow'] }])
+    expect(
+      mergeTemplateDeckMandatoryFollowUp([diyBlocked], {
+        allowDeckWorkflow: true,
+        records: [{ name: 'run_workflow', success: true }],
+      })
+    ).toEqual([])
   })
 })
 

@@ -75,3 +75,18 @@ export function buildDiyCleanExtractContractHint(): string {
     `Write Slides from that outline — do not re-extract the PDF.`
   )
 }
+
+/**
+ * Named-template extract: durable source-text only — no deck-outline / DIY Slides language.
+ */
+export function buildTemplateCleanExtractContractHint(): string {
+  return (
+    `Extract once in ONE function_execute: PdfReader → pages in range → for each page ` +
+    `replace newlines with spaces and collapse whitespace → write ` +
+    `files/…/${LARGE_SOURCE_SOURCE_TEXT_FILE} with "===== PAGE n =====" sections via ` +
+    `outputs.files (use mode "update" or a new path if create fails with "File already exists"). ` +
+    `Stdout ONLY like "wrote N pages, M chars" — never dump full page text into the tool result. ` +
+    `Do NOT create_file a deck-outline. Do NOT google_slides_create / write. Next step is ` +
+    `get_workflow_run_options → run_workflow with this source-text as workflow_input.`
+  )
+}

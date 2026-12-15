@@ -102,6 +102,10 @@ import {
   toolSupportsIdempotency,
 } from '@/local-copilot/lib/writes/idempotency'
 import {
+  buildTemplateDiySlidesBlockedMessage,
+  isDiySlidesToolBlockedForTemplate,
+} from '@/local-copilot/lib/writes/large-source-job'
+import {
   assertEditWorkflowLookBeforeWrite,
   assertInvokeLookBeforeWrite,
   normalizeWorkspaceFileReadPath,
@@ -184,6 +188,11 @@ export interface ToolExecutionContext {
   mutationIdempotency?: Map<string, ToolExecutionResult>
   /** Integration tool ids returned by list_integration_tools this turn. */
   listedIntegrationToolIds?: Set<string>
+  /**
+   * Named-template Doc→Slides ask: refuse DIY google_slides_create/write so the
+   * model must run_workflow the template generator.
+   */
+  blockDiySlidesForTemplateJob?: boolean
   /**
    * Canonical `files/...` paths successfully `read` this turn (without `/content`).
    * Full-replace HTML/text updates must follow a read of the same file.
@@ -1312,6 +1321,22 @@ async function executeLocalCopilotToolInner(
         }
       }
       const resolvedToolId = resolvedInvoke.name
+
+      if (ctx.blockDiySlidesForTemplateJob && isDiySlidesToolBlockedForTemplate(resolvedToolId)) {
+        const blocked = buildTemplateDiySlidesBlockedMessage()
+        return {
+          toolName,
+          success: false,
+          error: blocked,
+          result: {
+            toolId: resolvedToolId,
+            success: false,
+            error: blocked,
+            needsFollowUpTemplateRun: true,
+            followUpHint: blocked,
+          },
+        }
+      }
 
       const knownToolIds = new Set<string>()
       if (isMothershipDelegatedTool(resolvedToolId) || getToolDefinition(resolvedToolId)) {

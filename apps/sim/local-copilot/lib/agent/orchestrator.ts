@@ -318,6 +318,7 @@ import {
   filterCreateFromLargeSourceDiyWorkflowTools,
   filterCreateFromLargeSourceForcedTools,
   isLikelyFalseSettleNarration,
+  mergeTemplateDeckMandatoryFollowUp,
   resolveCreateFromLargeSourceForcePhase,
   resolveFalseSettleFinishReplacement,
   resolveLargeSourceStopOrCloserMessage,
@@ -991,6 +992,7 @@ export async function* runLocalCopilotAgent(
     lastUserMessage: userTurnText,
     imageGenerationBudget: createCopilotImageGenerationBudget(userTurnText),
     turnJob,
+    ...(allowDeckWorkflow ? { blockDiySlidesForTemplateJob: true } : {}),
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),
     readVfsPaths: new Set(),
@@ -2508,6 +2510,7 @@ export async function* runLocalCopilotAgent(
         const formattedToolResult = formatToolResultForLlm(call.name, outcome.output, {
           artifactStore: toolCtx.artifactStore,
           workspaceId: params.workspaceId,
+          ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         })
         const outcomeFollowUps =
           'result' in outcome &&
@@ -2523,12 +2526,28 @@ export async function* runLocalCopilotAgent(
             followUp,
           ]
         }
+        const specialistMandatoryFollowUp = detectMandatoryFollowUpFromExecution(
+          call.name,
+          outcome.success,
+          outcome.output,
+          formattedToolResult
+        )
+        if (specialistMandatoryFollowUp) {
+          pendingFollowUps = [
+            ...pendingFollowUps.filter((item) => item.id !== specialistMandatoryFollowUp.id),
+            specialistMandatoryFollowUp,
+          ]
+        }
         pendingFollowUps = resolveMandatoryFollowUps(
           pendingFollowUps,
           call.name,
           outcome.success,
           outcome.output
         )
+        pendingFollowUps = mergeTemplateDeckMandatoryFollowUp(pendingFollowUps, {
+          allowDeckWorkflow,
+          records: turnToolRecords,
+        })
 
         messages.push({
           role: 'tool',
@@ -2791,14 +2810,31 @@ export async function* runLocalCopilotAgent(
               {
                 artifactStore: toolCtx.artifactStore,
                 workspaceId: params.workspaceId,
+                ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
               }
             )
+            const parallelMandatoryFollowUp = detectMandatoryFollowUpFromExecution(
+              parallelCall.name,
+              toolResult.success,
+              toolResult.result,
+              formattedToolResult
+            )
+            if (parallelMandatoryFollowUp) {
+              pendingFollowUps = [
+                ...pendingFollowUps.filter((item) => item.id !== parallelMandatoryFollowUp.id),
+                parallelMandatoryFollowUp,
+              ]
+            }
             pendingFollowUps = resolveMandatoryFollowUps(
               pendingFollowUps,
               parallelCall.name,
               toolResult.success,
               toolResult.result
             )
+            pendingFollowUps = mergeTemplateDeckMandatoryFollowUp(pendingFollowUps, {
+              allowDeckWorkflow,
+              records: turnToolRecords,
+            })
 
             messages.push({
               role: 'tool',
@@ -3186,6 +3222,7 @@ export async function* runLocalCopilotAgent(
         {
           artifactStore: toolCtx.artifactStore,
           workspaceId: params.workspaceId,
+          ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         }
       )
       const mandatoryFollowUp = detectMandatoryFollowUpFromExecution(
@@ -3206,6 +3243,10 @@ export async function* runLocalCopilotAgent(
         toolResult.success,
         toolResult.result
       )
+      pendingFollowUps = mergeTemplateDeckMandatoryFollowUp(pendingFollowUps, {
+        allowDeckWorkflow,
+        records: turnToolRecords,
+      })
 
       messages.push({
         role: 'tool',

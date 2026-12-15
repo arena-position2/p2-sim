@@ -19,6 +19,10 @@ import {
   oauthConnectFollowUpId,
   toolResultErrorText,
 } from '@/local-copilot/lib/tools/oauth-credential-follow-up'
+import {
+  buildTemplateDiySlidesBlockedMessage,
+  TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+} from '@/local-copilot/lib/writes/large-source-job'
 
 const FUNCTION_EXECUTE_STDOUT_MAX = 12_000
 
@@ -874,7 +878,12 @@ function enrichInvokeIntegrationResultForLlm(
 export function formatToolResultForLlm(
   toolName: string,
   result: unknown,
-  options?: { artifactStore?: ArtifactStore; workspaceId?: string }
+  options?: {
+    artifactStore?: ArtifactStore
+    workspaceId?: string
+    /** Named-template Doc→Slides: force run_workflow after options / blocked DIY. */
+    templateDeckJob?: boolean
+  }
 ): string {
   let formatted: unknown = result
 
@@ -882,6 +891,17 @@ export function formatToolResultForLlm(
     formatted = enrichCodeExecutionResultForLlm(asRecord(result))
   } else if (toolName === 'invoke_integration_tool') {
     formatted = enrichInvokeIntegrationResultForLlm(asRecord(result))
+  } else if (toolName === 'get_workflow_run_options' && options?.templateDeckJob) {
+    const record = asRecord(result)
+    if (record.success !== false) {
+      formatted = {
+        ...record,
+        needsFollowUpTemplateRun: true,
+        followUpHint:
+          'Named-template ask: run options are loaded. Call run_workflow NOW with the ' +
+          'extracted source-text as workflow_input. Do not google_slides_create / DIY.',
+      }
+    }
   } else if (toolName === 'oauth_get_auth_link') {
     const record = asRecord(result)
     if (record.success === false) {
@@ -1319,6 +1339,14 @@ function detectMandatoryFollowUpFromRecord(
     }
   }
 
+  if (parsed.needsFollowUpTemplateRun === true) {
+    return {
+      id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+      hint: hint ?? buildTemplateDiySlidesBlockedMessage(),
+      resolveWith: ['get_workflow_run_options', 'run_workflow'],
+    }
+  }
+
   return null
 }
 
@@ -1332,6 +1360,8 @@ export const WRITE_CRITICAL_FOLLOW_UP_IDS = new Set([
   'create_file:write',
   'create_file:workspace-file',
   'workspace_file:patch-repair',
+  TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+  'run_workflow:query-logs',
 ])
 
 /**
@@ -1389,9 +1419,12 @@ export function resolveMandatoryFollowUps(
   success: boolean,
   result: unknown
 ): MandatoryFollowUp[] {
-  if (!success) return pending
-
   let next = pending
+  // Named-template follow-up clears once run_workflow was attempted (incl. background).
+  if (toolName === 'run_workflow') {
+    next = next.filter((item) => item.id !== TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID)
+  }
+  if (!success) return next
 
   if (toolName === 'edit_content') {
     next = next.filter(
