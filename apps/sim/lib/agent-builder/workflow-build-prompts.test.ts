@@ -27,14 +27,18 @@ describe('workflow-build-prompts', () => {
     expect(prompt).toContain('Editor')
     expect(prompt).toContain('HTTP 500')
     expect(prompt).toContain('Do NOT call run_workflow_until_block')
+    expect(prompt).toContain('tableId')
+    expect(prompt).toContain('user_table')
   })
 
-  it('build/fix/populate lines require Response Editor mode', () => {
+  it('build/fix/populate lines require Response Editor mode and table binding', () => {
     for (const kind of ['build', 'fix', 'populate'] as const) {
       const lines = responseAndTerminalInstructionLines(kind).join('\n')
       expect(lines).toContain('dataMode')
       expect(lines).toContain('json')
       expect(lines).toContain('Editor')
+      expect(lines).toContain('tableId')
+      expect(lines).toContain('user_table')
     }
     expect(RESPONSE_EDITOR_MODE_LINES.some((line) => line.includes('dataMode'))).toBe(true)
   })

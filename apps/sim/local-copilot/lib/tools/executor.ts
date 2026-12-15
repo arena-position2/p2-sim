@@ -153,6 +153,12 @@ export interface ToolExecutionContext {
    * browser-owned workflow tools (`run_workflow*`).
    */
   runId?: string
+  /**
+   * When true, `run_workflow` / run-from-block tools execute headlessly instead of
+   * waiting on a browser-owned canvas session. Used by Agent Builder verify (no
+   * chat view is bound to execute client workflow tools).
+   */
+  forceServerWorkflowRuns?: boolean
   /** Scopes workspace_file → edit_content intents for this user turn. */
   messageId?: string
   abortSignal?: AbortSignal

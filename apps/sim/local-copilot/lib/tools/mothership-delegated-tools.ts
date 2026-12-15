@@ -448,11 +448,14 @@ export async function executeMothershipDelegatedTool(
   // Cloud parity: browser owns the run so canvas Logs / Output update live.
   // The lifecycle already persisted `copilot_async_tool_calls` and streamed
   // `executor: client`; wait here instead of headless `executeRunWorkflow`.
+  // Agent Builder verify sets `forceServerWorkflowRuns` — no chat view is bound
+  // to execute client tools, so fall through to the registered server handler.
   if (
-    toolName === 'run_workflow' ||
-    toolName === 'run_workflow_until_block' ||
-    toolName === 'run_block' ||
-    toolName === 'run_from_block'
+    !ctx.forceServerWorkflowRuns &&
+    (toolName === 'run_workflow' ||
+      toolName === 'run_workflow_until_block' ||
+      toolName === 'run_block' ||
+      toolName === 'run_from_block')
   ) {
     const { waitForLocalClientWorkflowTool } = await import(
       '@/local-copilot/lib/tools/client-workflow-run'

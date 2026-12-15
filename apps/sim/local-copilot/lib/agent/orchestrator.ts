@@ -364,6 +364,11 @@ export interface RunAgentParams {
   billingAttribution?: BillingAttributionSnapshot
   /** Tool names to exclude from this turn's catalog and block from execution. */
   disabledTools?: string[]
+  /**
+   * Run `run_workflow*` headlessly (no browser canvas). Agent Builder verify sets
+   * this — that surface has no client tool executor bound to the stream.
+   */
+  forceServerWorkflowRuns?: boolean
 }
 
 export async function* runLocalCopilotAgent(
@@ -927,6 +932,7 @@ export async function* runLocalCopilotAgent(
     workflowId: resolvedWorkflowId ?? params.workflowId,
     chatId: params.chatId,
     ...(params.runId ? { runId: params.runId } : {}),
+    ...(params.forceServerWorkflowRuns ? { forceServerWorkflowRuns: true } : {}),
     messageId: usageTurnId,
     abortSignal: params.signal,
     userPermission: params.userPermission,

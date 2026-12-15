@@ -47,6 +47,15 @@ describe('shouldRunLocalWorkflowToolOnClient', () => {
     expect(shouldRunLocalWorkflowToolOnClient('run_block')).toBe(true)
     expect(shouldRunLocalWorkflowToolOnClient('edit_workflow')).toBe(false)
   })
+
+  it('keeps run tools server-side when Agent Builder forces headless runs', () => {
+    expect(
+      shouldRunLocalWorkflowToolOnClient('run_workflow', { forceServerWorkflowRuns: true })
+    ).toBe(false)
+    expect(shouldRunLocalWorkflowToolOnClient('run_block', { forceServerWorkflowRuns: true })).toBe(
+      false
+    )
+  })
 })
 
 describe('localClientWorkflowToolCallFrame', () => {

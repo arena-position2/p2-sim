@@ -41,6 +41,18 @@ export const RESPONSE_EDITOR_MODE_LINES = [
   '  - An empty `data` body fails deploy soft-checks — always configure Editor JSON before finishing.',
 ] as const
 
+/**
+ * Table blocks fail at runtime when tableSelector / manualTableId is empty.
+ * Models often add Table ops without creating or binding a workspace table.
+ */
+export const TABLE_BINDING_LINES = [
+  '- Table blocks (MANDATORY when the graph uses Table / table_v2):',
+  '  - Every Table block must have a real `tableId` via `tableSelector` or `manualTableId` before you finish.',
+  '  - If no workspace table exists yet: call `user_table` (`create` or `create_from_file`) first, then `edit_workflow` to set that id on each Table block.',
+  '  - Do not leave tableSelector empty and hope a run invents a binding — unbound tables fail create/query/update ops.',
+  '  - Prefer a realistic create/insert sample when verifying graphs that write rows (match Start inputFormat / PRD).',
+] as const
+
 export type BuildVerifyPromptParams = {
   agentName: string
   workflowId: string
@@ -68,12 +80,13 @@ export function buildVerifyPrompt(params: BuildVerifyPromptParams): string {
       : '',
     params.prdContent ? `\n--- Agent PRD ---\n${params.prdContent}` : '',
     '\nVerify Instructions (BOUNDED — do not thrash):',
-    '- Call get_workflow_run_options, then run_workflow ONCE with Start-shaped sample input (use the options / Start inputFormat; fill required fields with realistic samples from the PRD).',
-    `- If the run fails: call edit_workflow to fix the concrete error (broken edges, bad variable refs, missing credentials, empty Response body, wrong terminal). At most ${MAX_VERIFY_FIX_EDITS} edit_workflow fix rounds.`,
+    '- Call get_workflow_run_options, then run_workflow ONCE with Start-shaped sample input (use the options / Start inputFormat; fill required fields with realistic samples from the PRD — prefer a realistic create/write action when the graph writes to tables).',
+    `- If the run fails: call edit_workflow to fix the concrete error (broken edges, bad variable refs, unbound Table tableId, missing credentials, empty Response body, wrong terminal). At most ${MAX_VERIFY_FIX_EDITS} edit_workflow fix rounds.`,
     '- After each fix, run_workflow again once. Do not exceed 2 successful re-runs after the first attempt.',
     '- Then STOP calling tools even if the last run still failed. Do not open a long debug loop.',
     '- Do NOT call run_workflow_until_block, run_block, or run_from_block.',
     '- Do NOT create or delete workflows.',
+    ...TABLE_BINDING_LINES,
     ...RESPONSE_EDITOR_MODE_LINES,
     '- Terminal policy still applies: structured Section 3 → Response sink with Editor JSON; text → Agent sink.',
   ]
@@ -89,6 +102,7 @@ export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'pop
     '  - Section 3 **structured** JSON (named fields / rows|items|results|briefs for cards/tables) → execute terminal MUST be a **Response** block whose body is that object. Deploy rejects Agent-only or Function-only sinks.',
     '  - LLM + structured: wire **Agent → Response**. Map Agent output into Response fields — do not leave JSON in Agent `content` as the API, and do not end on Function.',
     '  - Function may appear mid-graph; for structured PRDs always continue Function → Response. Slack/email alone is not enough.',
+    ...TABLE_BINDING_LINES,
     ...RESPONSE_EDITOR_MODE_LINES,
   ]
   if (kind === 'fix') {
@@ -96,12 +110,14 @@ export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'pop
       '- Terminal output policy (MANDATORY): Section 3 text outputs → execute sink is an Agent block. Section 3 structured JSON (named fields / rows|items|results|briefs) → execute sink MUST be a Response block. Deploy rejects Agent-only or Function-only sinks for structured PRDs.',
       '- When the PRD needs LLM reasoning AND structured UI data: wire Agent → Response. Map/parse Agent fields into the Response body — never leave Agent as the sink with JSON in `content`, and never end on a Function block.',
       '- Function blocks may appear mid-graph for transforms, but Function → Response for structured outputs. Slack/email alone is not enough.',
+      ...TABLE_BINDING_LINES,
       ...RESPONSE_EDITOR_MODE_LINES,
     ]
   }
   if (kind === 'populate') {
     return [
       '- Terminal policy: Section 3 text → terminal Agent; Section 3 structured → terminal Response in Editor mode (`dataMode: json`). Agent → Response when LLM is needed. Never end on Function for structured output. Slack/email alone is not enough.',
+      ...TABLE_BINDING_LINES,
       ...RESPONSE_EDITOR_MODE_LINES,
     ]
   }

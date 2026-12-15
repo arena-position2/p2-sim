@@ -50,7 +50,11 @@ export function localClientWorkflowToolCallFrame(params: {
 }
 
 /** Whether Local should hand this tool to the browser instead of running headless. */
-export function shouldRunLocalWorkflowToolOnClient(toolName: string): boolean {
+export function shouldRunLocalWorkflowToolOnClient(
+  toolName: string,
+  options?: { forceServerWorkflowRuns?: boolean }
+): boolean {
+  if (options?.forceServerWorkflowRuns) return false
   return isWorkflowToolName(toolName)
 }
 

@@ -74,6 +74,8 @@ export async function runWorkflowVerifyPass(
       userPermission: params.userPermission,
       catalogId: params.catalogId,
       disabledTools: [...VERIFY_DISABLED_TOOLS],
+      // Agent Builder SSE has no client tool executor — run headlessly.
+      forceServerWorkflowRuns: true,
       signal: controller.signal,
     })) {
       params.onEvent?.(event)
