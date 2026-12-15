@@ -738,6 +738,38 @@ describe('getWorkspaceInvitePolicy', () => {
     expect(result.organizationId).toBe('org-1')
   })
 
+  // Arena seam: Starter is free by getPlanType; invite policy must still allow.
+  it('allows active Arena Starter org workspaces to invite teammates', async () => {
+    mockGetOrganizationSubscription.mockResolvedValueOnce({
+      id: 'sub-1',
+      plan: 'starter',
+      status: 'active',
+      periodEnd: new Date(Date.now() + 86_400_000),
+    })
+
+    const result = await getWorkspaceInvitePolicy(baseState)
+
+    expect(result.allowed).toBe(true)
+    expect(result.requiresSeat).toBe(false)
+    expect(result.upgradeRequired).toBe(false)
+    expect(result.organizationId).toBe('org-1')
+  })
+
+  // Arena seam: expired Starter must keep the upgrade gate (same as free).
+  it('blocks expired Arena Starter org workspaces', async () => {
+    mockGetOrganizationSubscription.mockResolvedValueOnce({
+      id: 'sub-1',
+      plan: 'starter',
+      status: 'active',
+      periodEnd: new Date('2020-01-01T00:00:00.000Z'),
+    })
+
+    const result = await getWorkspaceInvitePolicy(baseState)
+
+    expect(result.allowed).toBe(false)
+    expect(result.upgradeRequired).toBe(true)
+  })
+
   it('keeps the fixed-seat gate for enterprise org workspaces', async () => {
     mockGetOrganizationSubscription.mockResolvedValueOnce({
       id: 'sub-1',

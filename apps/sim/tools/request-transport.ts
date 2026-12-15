@@ -201,7 +201,10 @@ function formatToolRequest(
     }
   }
 
-  const rawTimeout = readRequestedDeadline(tool, params)
+  // Caller deadline wins; otherwise honor the tool's declared request timeout.
+  // Without this fallback, secureFetch defaults to 300000ms and long tools
+  // (e.g. figma_to_html_ai at 900_000) still die with "Request timed out after 300000ms".
+  const rawTimeout = readRequestedDeadline(tool, params) ?? tool.request.timeout
   const timeout = rawTimeout != null ? Number(rawTimeout) : undefined
   const validTimeout =
     timeout != null && Number.isFinite(timeout) && timeout > 0

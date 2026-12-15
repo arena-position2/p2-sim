@@ -110,6 +110,13 @@ interface AuthShellViewProps {
   navigation?: ReactNode
   footer?: ReactNode
   titlebar?: ReactNode
+  /**
+   * Host-supplied mark (Arena passes its logo). Defaults to {@link AuthWordmark}.
+   * Optional so upstream callers stay unchanged on sync.
+   */
+  wordmark?: ReactNode
+  /** Accessible name for the home link. Defaults to `Home` (upstream). */
+  homeAriaLabel?: string
 }
 /** Lays out the wordmark and host-supplied navigation, native titlebar, and footer inside AuthRoot.
  * The shared column owns responsive sizing, while the host owns authentication and routing. */
@@ -119,14 +126,17 @@ export function AuthShellView({
   navigation,
   footer,
   titlebar,
+  wordmark,
+  homeAriaLabel = 'Home',
 }: AuthShellViewProps) {
   return (
     <div className={styles.page}>
       {titlebar}
       <header className={styles.header}>
         <nav className={styles.nav} aria-label='Authentication'>
-          <a className={styles.wordmark} href={homeHref} aria-label='Home'>
-            <AuthWordmark />
+          {/* Upstream default when `wordmark` / `homeAriaLabel` are omitted: AuthWordmark + "Home". */}
+          <a className={styles.wordmark} href={homeHref} aria-label={homeAriaLabel}>
+            {wordmark ?? <AuthWordmark />}
           </a>
           {navigation}
         </nav>

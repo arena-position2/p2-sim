@@ -493,6 +493,28 @@ Get all recordings for a specific Zoom meeting
 
 </ReferenceDetails>
 
+### Zoom Get Summary
+
+Read a stored Zoom meeting summary by meeting ID, meeting title, or both.
+
+<ReferenceDetails>
+
+#### Input
+
+| Parameter | Type | Required | Description |
+| --------- | ---- | -------- | ----------- |
+| `meetingId` | string | No | Zoom meeting ID. Exact match. When a title is also set, both must match. |
+| `meetingTopic` | string | No | Meeting title. Matches any part of the stored topic, including part of a word, and returns every matching row. When a meeting ID is also set, both must match. |
+
+#### Output
+
+| Parameter | Type | Description |
+| --------- | ---- | ----------- |
+| `found` | boolean | Whether any stored summary matched |
+| `summaries` | array | Stored summaries for the meeting ID or matching topic |
+
+</ReferenceDetails>
+
 ### Zoom List Past Participants
 
 List participants from a past Zoom meeting

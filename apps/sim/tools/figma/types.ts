@@ -53,9 +53,10 @@ export interface GetTeamProjectsParams extends BaseFigmaParams {
 
 // Get file parameters
 export interface GetFileParams extends BaseFigmaParams {
-  fileKey: string
+  figmaUrl?: string
+  fileKey?: string
   version?: string
-  ids?: string[]
+  ids?: string[] | string
   depth?: number
   geometry?: 'paths' | 'bounds'
   plugin_data?: string
@@ -64,8 +65,9 @@ export interface GetFileParams extends BaseFigmaParams {
 
 // Get file nodes parameters
 export interface GetFileNodesParams extends BaseFigmaParams {
-  fileKey: string
-  ids: string[] | string
+  figmaUrl?: string
+  fileKey?: string
+  ids?: string[] | string
   version?: string
   depth?: number
   geometry?: 'paths' | 'bounds'
@@ -74,8 +76,9 @@ export interface GetFileNodesParams extends BaseFigmaParams {
 
 // Get file images parameters
 export interface GetFileImagesParams extends BaseFigmaParams {
-  fileKey: string
-  ids: string[] | string
+  figmaUrl?: string
+  fileKey?: string
+  ids?: string[] | string
   format?: 'jpg' | 'png' | 'svg' | 'pdf'
   scale?: number
   svg_include_id?: boolean
@@ -86,6 +89,7 @@ export interface GetFileImagesParams extends BaseFigmaParams {
 
 // Get project files parameters
 export interface GetProjectFilesParams extends BaseFigmaParams {
+  /** Folder ID (Figma formerly called these projects). */
   projectId: string
   branch_data?: boolean
 }
@@ -301,7 +305,6 @@ export interface GetFileResponse extends ToolResponse {
     content: string
     metadata: {
       file: FigmaFileMetadata
-      document: FigmaNodeMetadata
     }
   }
 }
