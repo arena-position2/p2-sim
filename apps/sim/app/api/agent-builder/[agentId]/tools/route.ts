@@ -373,76 +373,73 @@ export const GET = withRouteHandler(
           tools.push(tool)
         }
       }
-    } else {
-      if (workflowId) {
-        const normalized = await loadWorkflowFromNormalizedTables(workflowId)
-        if (normalized) {
-          for (const block of Object.values(normalized.blocks)) {
-            const flatValues: Record<string, unknown> = {}
-            for (const [key, sb] of Object.entries(block.subBlocks ?? {})) {
-              flatValues[key] = sb?.value
-            }
-
-            if (!seen.has(block.type)) {
-              const extracted = inspectBlockForTool({
-                id: block.id,
-                blockType: block.type,
-                subBlockValues: flatValues,
-                connectedProviders,
-              })
-              if (extracted) {
-                seen.add(block.type)
-                tools.push(extracted)
-              }
-            }
-
-            // Also inspect tools attached inside an Agent block's `tools` subBlock
-            const nestedTools = block.subBlocks?.tools?.value
-            if (Array.isArray(nestedTools)) {
-              for (let idx = 0; idx < nestedTools.length; idx++) {
-                const raw = nestedTools[idx]
-                if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
-                const item = raw as Record<string, unknown>
-                const nestedType = typeof item.type === 'string' ? item.type : null
-                if (!nestedType || seen.has(nestedType)) continue
-                const nestedParams =
-                  item.params && typeof item.params === 'object' && !Array.isArray(item.params)
-                    ? (item.params as Record<string, unknown>)
-                    : {}
-                const extracted = inspectBlockForTool({
-                  id: `${block.id}-tool-${idx}`,
-                  blockType: nestedType,
-                  subBlockValues: nestedParams,
-                  connectedProviders,
-                })
-                if (extracted) {
-                  seen.add(nestedType)
-                  tools.push(extracted)
-                }
-              }
-            }
-          }
+    } else if (agent.prdPath) {
+      const prdText = await loadPrdText(workspaceId, agent.prdPath)
+      if (prdText) {
+        const llmTools = await extractToolsFromPrdWithLlm(prdText, connectedProviders, seen)
+        if (llmTools.length > 0) {
+          tools.push(...llmTools)
+        } else {
+          tools.push(...extractToolsFromPrd(prdText, connectedProviders, seen))
         }
-      }
-
-      if (tools.length === 0 && agent.prdPath) {
-        const prdText = await loadPrdText(workspaceId, agent.prdPath)
-        if (prdText) {
-          const llmTools = await extractToolsFromPrdWithLlm(prdText, connectedProviders, seen)
-          if (llmTools.length > 0) {
-            tools.push(...llmTools)
-          } else {
-            tools.push(...extractToolsFromPrd(prdText, connectedProviders, seen))
-          }
-        }
-      }
-
-      if (agent.prdPath || workflowId) {
         await db
           .update(agentBuilder)
           .set({ requiredTools: tools.map((t) => t.blockType) })
           .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
       }
+    } else if (workflowId) {
+      const normalized = await loadWorkflowFromNormalizedTables(workflowId)
+      if (normalized) {
+        for (const block of Object.values(normalized.blocks)) {
+          const flatValues: Record<string, unknown> = {}
+          for (const [key, sb] of Object.entries(block.subBlocks ?? {})) {
+            flatValues[key] = sb?.value
+          }
+
+          if (!seen.has(block.type)) {
+            const extracted = inspectBlockForTool({
+              id: block.id,
+              blockType: block.type,
+              subBlockValues: flatValues,
+              connectedProviders,
+            })
+            if (extracted) {
+              seen.add(block.type)
+              tools.push(extracted)
+            }
+          }
+
+          const nestedTools = block.subBlocks?.tools?.value
+          if (Array.isArray(nestedTools)) {
+            for (let idx = 0; idx < nestedTools.length; idx++) {
+              const raw = nestedTools[idx]
+              if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+              const item = raw as Record<string, unknown>
+              const nestedType = typeof item.type === 'string' ? item.type : null
+              if (!nestedType || seen.has(nestedType)) continue
+              const nestedParams =
+                item.params && typeof item.params === 'object' && !Array.isArray(item.params)
+                  ? (item.params as Record<string, unknown>)
+                  : {}
+              const extracted = inspectBlockForTool({
+                id: `${block.id}-tool-${idx}`,
+                blockType: nestedType,
+                subBlockValues: nestedParams,
+                connectedProviders,
+              })
+              if (extracted) {
+                seen.add(nestedType)
+                tools.push(extracted)
+              }
+            }
+          }
+        }
+      }
+
+      await db
+        .update(agentBuilder)
+        .set({ requiredTools: tools.map((t) => t.blockType) })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
     }
 
     const requiredApis: Array<{
