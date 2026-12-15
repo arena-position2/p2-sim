@@ -2,7 +2,15 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button, Loader } from '@sim/emcn'
-import { Check, ChevronDown, ChevronRight, Download, Expand, Sparkles } from '@sim/emcn/icons'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Expand,
+  RefreshCw,
+  Sparkles,
+} from '@sim/emcn/icons'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
 import { useWorkflowState } from '@/hooks/queries/workflows'
@@ -170,7 +178,7 @@ interface AgentStepProps {
   deployResult: DeployAndTestResult | null
   onRetryCreateWorkflow: () => void
   onFixWorkflow: (fixInstructions?: string) => void
-  onDeployAndTest: () => void
+  onDeployAndTest: (options?: { regenerate?: boolean }) => void
   onContinueToTest: () => void
 }
 
@@ -341,7 +349,7 @@ export function AgentStep({
                   <Button
                     variant='primary'
                     disabled={isDeploying}
-                    onClick={onDeployAndTest}
+                    onClick={() => onDeployAndTest()}
                     className='shrink-0 gap-1.5'
                   >
                     {isDeploying ? (
@@ -353,6 +361,26 @@ export function AgentStep({
                       <>
                         <Sparkles className='size-[14px]' />
                         {deployResult ? 'Retry Deploy & Test' : 'Generate API'}
+                      </>
+                    )}
+                  </Button>
+                )}
+                {deployResult && deployResult.executeStatus < 400 && (
+                  <Button
+                    variant='outline'
+                    disabled={isDeploying}
+                    onClick={() => onDeployAndTest({ regenerate: true })}
+                    className='shrink-0 gap-1.5'
+                  >
+                    {isDeploying ? (
+                      <>
+                        <Loader className='size-[14px] animate-spin' />
+                        Regenerating API...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className='size-[14px]' />
+                        Regenerate API
                       </>
                     )}
                   </Button>
@@ -583,7 +611,7 @@ export function AgentStep({
               <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
                 <p className='text-[var(--text-muted)] text-caption'>
                   Workflow deployed and tested. Continue to the Test tab to generate and run sample
-                  test cases.
+                  test cases, or use Regenerate API after workflow changes.
                 </p>
                 <Button variant='primary' onClick={onContinueToTest} className='shrink-0 gap-1.5'>
                   Continue

@@ -353,10 +353,18 @@ export function useDeployAndTestAgentBuilder() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      regenerate = false,
+    }: {
+      agentId: string
+      workspaceId: string
+      regenerate?: boolean
+    }) =>
       requestJson(deployAndTestAgentBuilderContract, {
         params: { agentId },
-        body: { workspaceId },
+        body: { workspaceId, ...(regenerate ? { regenerate: true } : {}) },
       }),
     onSuccess: (data, variables) => {
       queryClient.setQueryData(

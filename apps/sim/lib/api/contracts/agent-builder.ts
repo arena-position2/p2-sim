@@ -274,6 +274,11 @@ const getAgentBuilderToolsResponseSchema = z.object({
 
 const deployAndTestAgentBuilderBodySchema = z.object({
   workspaceId: workspaceIdSchema,
+  /**
+   * When true, redeploy and re-execute even if a successful result is already
+   * saved, then overwrite `deployResult` in the database.
+   */
+  regenerate: z.boolean().optional(),
 })
 
 const agentBuilderLinkedWorkflowResultSchema = z.object({

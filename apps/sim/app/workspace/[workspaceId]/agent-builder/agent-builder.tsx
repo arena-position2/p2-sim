@@ -407,14 +407,16 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }
   }
 
-  const handleDeployAndTest = () => {
+  const handleDeployAndTest = (options?: { regenerate?: boolean }) => {
     if (!activeAgentId || deployAndTest.isPending) return
+    const regenerate = options?.regenerate === true
     setCurrentStep(4)
     deployAndTest.mutate(
-      { agentId: activeAgentId, workspaceId },
+      { agentId: activeAgentId, workspaceId, regenerate },
       {
         onSuccess: (data) => {
-          if (data.executeStatus < 400) {
+          // Stay on Agent after regenerate so the new curl/response can be reviewed.
+          if (!regenerate && data.executeStatus < 400) {
             setCurrentStep(5)
           }
         },

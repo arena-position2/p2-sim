@@ -466,7 +466,7 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId } = parsed.data.body
+    const { workspaceId, regenerate = false } = parsed.data.body
     const userId = session.user.id
 
     const access = await checkWorkspaceAccess(workspaceId, userId)
@@ -507,7 +507,7 @@ export const POST = withRouteHandler(
     }
 
     const savedPrimary =
-      agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
+      !regenerate && agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
         ? agent.deployResult
         : null
 
@@ -536,12 +536,12 @@ export const POST = withRouteHandler(
     }
 
     // Every other workflow this build created is deployed and tested too. A saved successful
-    // result is reused, so a retry only deploys the linked workflows that still need it.
+    // result is reused unless regenerate is set, so a retry only redeploys what still needs it.
     const linkedTargets = await loadActiveAgentWorkflows(
       workspaceId,
       (agent.workflowIds ?? []).filter((id) => id !== workflowId)
     )
-    const savedLinked = agent.deployResult?.linkedWorkflows ?? []
+    const savedLinked = regenerate ? [] : (agent.deployResult?.linkedWorkflows ?? [])
     const linkedOutcomes: LinkedWorkflowOutcome[] = []
     for (const target of linkedTargets) {
       const saved = savedLinked.find(
