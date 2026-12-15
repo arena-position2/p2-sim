@@ -324,6 +324,8 @@ import {
   shouldForceContinueAfterFalseSettle,
   shouldForceCreateFromLargeSourceContinuation,
   shouldForceEditRangeContinuation,
+  shouldHoldDuplicateBlockerProse,
+  shouldSuppressToolForceAfterBlockerSettle,
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
   turnHasLargeSourceShellProgress,
@@ -1378,18 +1380,24 @@ export async function* runLocalCopilotAgent(
     // tools are available, and stop emitting once a tool_call arrives — otherwise
     // each tool batch opens a repeated "Arena Copilot >" mothership header.
     // `final_only` still attaches tools for Bedrock but expects a text reply.
-    // Large-source: also hold false settles ("I'm blocked / which do you prefer?")
-    // so mid-run menus never reach the user while tools can still finish the job.
+    // Hold duplicate OAuth/blocker essays, and large-source false settles, so the
+    // user does not see the same "Connect Drive" wall five times in one turn.
     const contentBeforeRound = streamedUserFacingText
     const toolsAvailableForStream = roundTools.length > 0 && postBuildToolMode !== 'final_only'
     const textStreamer = createAssistantRoundTextStreamer({
       toolsAvailable: toolsAvailableForStream,
       contentBeforeRound,
-      ...(createFromLargeSourceJob
-        ? {
-            shouldHoldDisplay: (display: string) => isLikelyFalseSettleNarration(display),
-          }
-        : {}),
+      shouldHoldDisplay: (display: string) => {
+        if (
+          shouldHoldDuplicateBlockerProse({
+            display,
+            alreadyStreamedText: contentBeforeRound,
+          })
+        ) {
+          return true
+        }
+        return createFromLargeSourceJob && isLikelyFalseSettleNarration(display)
+      },
     })
 
     // Keep the trailing Thinking… pulse alive across tool → model gaps so the
@@ -1931,15 +1939,22 @@ export async function* runLocalCopilotAgent(
         hasShellProgress: hasLargeSourceShellForForce,
         hasPopulateProgress: hasLargeSourcePopulateForForce,
       })
-      const canForceCreateFromLargeSource = shouldForceCreateFromLargeSourceContinuation({
-        postBuildToolMode,
-        isCreateFromLargeSourceJob: createFromLargeSourceJob,
-        forcedContinuations: forcedCreateFromLargeSourceContinuations,
-        maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
-        round,
-        maxToolRounds,
-        hasPopulateProgress: hasLargeSourcePopulateForForce,
+      const suppressForceForBlockerSettle = shouldSuppressToolForceAfterBlockerSettle({
+        streamedUserFacingText,
+        roundDisplayText: intentDisplay,
       })
+
+      const canForceCreateFromLargeSource =
+        !suppressForceForBlockerSettle &&
+        shouldForceCreateFromLargeSourceContinuation({
+          postBuildToolMode,
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          forcedContinuations: forcedCreateFromLargeSourceContinuations,
+          maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+          round,
+          maxToolRounds,
+          hasPopulateProgress: hasLargeSourcePopulateForForce,
+        })
 
       if (canForceCreateFromLargeSource) {
         forcedCreateFromLargeSourceContinuations += 1
@@ -1970,17 +1985,19 @@ export async function* runLocalCopilotAgent(
         continue
       }
 
-      const canForceFalseSettle = shouldForceContinueAfterFalseSettle({
-        postBuildToolMode,
-        isCreateFromLargeSourceJob: createFromLargeSourceJob,
-        hasToolCallsThisRound: false,
-        forcedContinuations: forcedCreateFromLargeSourceContinuations,
-        maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
-        round,
-        maxToolRounds,
-        records: turnToolRecords,
-        roundDisplayText: intentDisplay,
-      })
+      const canForceFalseSettle =
+        !suppressForceForBlockerSettle &&
+        shouldForceContinueAfterFalseSettle({
+          postBuildToolMode,
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          hasToolCallsThisRound: false,
+          forcedContinuations: forcedCreateFromLargeSourceContinuations,
+          maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+          round,
+          maxToolRounds,
+          records: turnToolRecords,
+          roundDisplayText: intentDisplay,
+        })
 
       if (canForceFalseSettle) {
         forcedCreateFromLargeSourceContinuations += 1

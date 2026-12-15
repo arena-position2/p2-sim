@@ -782,7 +782,8 @@ function enrichInvokeIntegrationResultForLlm(
       followUpHint:
         'Batch update applied. Write non-empty title/bullets with google_slides_write ' +
         '(mode=replace) now — do not function_execute to re-extract pages. Verify slideTextAfter / ' +
-        'structureOnly read, then return the presentation link.',
+        'structureOnly read, then return the presentation link. For createSlide objectId values, ' +
+        'use at least 5 characters (e.g. slide_02) — shorter ids like s2 are rejected by the API.',
     }
   }
 

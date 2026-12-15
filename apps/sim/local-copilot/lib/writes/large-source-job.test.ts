@@ -15,11 +15,13 @@ import {
   filterCreateFromLargeSourceForcedTools,
   hasGoogleWorkspaceSourceUrl,
   isCreateFromLargeSourceJobIncomplete,
+  isDuplicateBlockerSettle,
   isLikelyFalseSettleNarration,
   isRealUserFacingBlockerNarration,
   looksLikeCreateFromLargeSourceIntent,
   looksLikeEditRangeIntent,
   prefersDeckWorkflowRoute,
+  resolveBlockerFingerprint,
   resolveCreateFromLargeSourceForcePhase,
   resolveFalseSettleFinishReplacement,
   resolveLargeSourceStopOrCloserMessage,
@@ -28,6 +30,8 @@ import {
   shouldEnsureIncompleteLargeSourceClosingMessage,
   shouldForceContinueAfterFalseSettle,
   shouldForceCreateFromLargeSourceContinuation,
+  shouldHoldDuplicateBlockerProse,
+  shouldSuppressToolForceAfterBlockerSettle,
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
   turnHasLargeSourceShellProgress,
@@ -629,5 +633,68 @@ describe('false settle suppression (#1)', () => {
         visibleText: 'Your deck looks good.',
       })
     ).toBeNull()
+  })
+})
+
+describe('blocker prose dedupe (#3)', () => {
+  const connectDrive =
+    "I still can't build the Slides deck. Connect your Google Drive account in workspace " +
+    "integrations settings, then tell me. I will not use a teammate's Drive unless you say so."
+
+  const connectDriveAgain =
+    "I'm still blocked on the same thing. You have no Google Drive connection under your " +
+    'account. Reply "Connected" after you link Drive, or name a teammate.'
+
+  const connectSlack =
+    'Slack is not connected for your account. Connect Slack in workspace integrations, then reply.'
+
+  it('fingerprints Drive vs Slack separately', () => {
+    expect(resolveBlockerFingerprint(connectDrive)).toBe('oauth:google-drive')
+    expect(resolveBlockerFingerprint(connectDriveAgain)).toBe('oauth:google-drive')
+    expect(resolveBlockerFingerprint(connectSlack)).toBe('oauth:slack')
+    expect(isDuplicateBlockerSettle(connectDrive, connectDriveAgain)).toBe(true)
+    expect(isDuplicateBlockerSettle(connectDrive, connectSlack)).toBe(false)
+  })
+
+  it('holds duplicate Drive essays but not the first ask', () => {
+    expect(
+      shouldHoldDuplicateBlockerProse({
+        display: connectDriveAgain,
+        alreadyStreamedText: '',
+      })
+    ).toBe(false)
+    expect(
+      shouldHoldDuplicateBlockerProse({
+        display: connectDriveAgain,
+        alreadyStreamedText: connectDrive,
+      })
+    ).toBe(true)
+    expect(
+      shouldHoldDuplicateBlockerProse({
+        display: connectSlack,
+        alreadyStreamedText: connectDrive,
+      })
+    ).toBe(false)
+  })
+
+  it('suppresses tool force-continue after a Connect settle this turn', () => {
+    expect(
+      shouldSuppressToolForceAfterBlockerSettle({
+        streamedUserFacingText: '',
+        roundDisplayText: connectDrive,
+      })
+    ).toBe(true)
+    expect(
+      shouldSuppressToolForceAfterBlockerSettle({
+        streamedUserFacingText: connectDrive,
+        roundDisplayText: connectDriveAgain,
+      })
+    ).toBe(true)
+    expect(
+      shouldSuppressToolForceAfterBlockerSettle({
+        streamedUserFacingText: '',
+        roundDisplayText: 'Let me export the document and build the outline next.',
+      })
+    ).toBe(false)
   })
 })

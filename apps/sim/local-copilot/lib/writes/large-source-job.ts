@@ -617,7 +617,8 @@ export function shouldEnsureIncompleteLargeSourceClosingMessage(options: {
 }
 
 /**
- * Real external gates the user must act on — never suppress these as false settles.
+ * Real external gates the user must act on — never suppress these as false settles
+ * on the *first* ask. Duplicate same-family asks are deduped separately.
  */
 export function isRealUserFacingBlockerNarration(text: string): boolean {
   const normalized = text.replace(/\s+/g, ' ').trim()
@@ -627,8 +628,83 @@ export function isRealUserFacingBlockerNarration(text: string): boolean {
   }
   const asksAuth =
     /\b(connect|authorize|authorise|oauth|sign[\s-]?in|log[\s-]?in)\b/i.test(normalized) &&
-    /\b(google|drive|docs|slides|gmail|account|credential|integration)\b/i.test(normalized)
+    /\b(google|drive|docs|slides|gmail|slack|sheets|account|credential|integration)\b/i.test(
+      normalized
+    )
   return asksAuth
+}
+
+/**
+ * Fingerprint for OAuth / external-blocker settles so we can dedupe repeats this turn.
+ * Null when the text is not a blocker-style settle.
+ */
+export function resolveBlockerFingerprint(text: string): string | null {
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  if (!normalized || normalized.length < 40) return null
+
+  const lower = normalized.toLowerCase()
+  const oauthish =
+    isRealUserFacingBlockerNarration(normalized) ||
+    (/\b(connect|authorize|authorise|sign[\s-]?in)\b/i.test(normalized) &&
+      /\b(drive|gmail|slack|sheets|docs|integration|credential)\b/i.test(normalized))
+
+  if (oauthish) {
+    if (/\bgoogle[\s-]?drive\b|\bdrive\b/i.test(lower)) return 'oauth:google-drive'
+    if (/\bgmail\b|google[\s-]?email/i.test(lower)) return 'oauth:gmail'
+    if (/\bslack\b/i.test(lower)) return 'oauth:slack'
+    if (/\bsheets?\b/i.test(lower)) return 'oauth:google-sheets'
+    if (/\bdocs?\b/i.test(lower)) return 'oauth:google-docs'
+    return 'oauth:generic'
+  }
+
+  // Repeated "still blocked" essays without a fresh tool path.
+  if (
+    /\b(i'?m |i am )?(still )?blocked\b/i.test(normalized) ||
+    /\bnothing has changed\b/i.test(normalized)
+  ) {
+    if (/\bdrive\b/i.test(lower)) return 'oauth:google-drive'
+    return 'blocker:generic'
+  }
+
+  return null
+}
+
+/** True when previous and next prose ask the same external-blocker family. */
+export function isDuplicateBlockerSettle(previous: string, next: string): boolean {
+  const prevFp = resolveBlockerFingerprint(previous)
+  const nextFp = resolveBlockerFingerprint(next)
+  if (!prevFp || !nextFp) return false
+  return prevFp === nextFp
+}
+
+/**
+ * Hold streaming when this turn already showed the same OAuth/blocker ask.
+ * First ask still streams; paraphrases of the same family do not.
+ */
+export function shouldHoldDuplicateBlockerProse(options: {
+  display: string
+  alreadyStreamedText: string
+}): boolean {
+  if (!options.alreadyStreamedText.trim()) return false
+  if (!options.display.trim()) return false
+  return isDuplicateBlockerSettle(options.alreadyStreamedText, options.display)
+}
+
+/**
+ * Stop force-continuing tools after a real Connect/blocker settle this turn.
+ * Resets on the next user message (new orchestrator run). Does not block a
+ * different provider fingerprint or a later turn after the user says Connected.
+ */
+export function shouldSuppressToolForceAfterBlockerSettle(options: {
+  streamedUserFacingText: string
+  roundDisplayText: string
+}): boolean {
+  const streamed = options.streamedUserFacingText.trim()
+  const round = options.roundDisplayText.trim()
+  if (round && isRealUserFacingBlockerNarration(round)) return true
+  if (streamed && isRealUserFacingBlockerNarration(streamed)) return true
+  if (streamed && round && isDuplicateBlockerSettle(streamed, round)) return true
+  return false
 }
 
 /**
