@@ -10,8 +10,10 @@ const JSON_RENDER_API_CONTEXT = `Product context (JSON Render API-first):
 - Arena Agent Builder ships an interactive JSON Render UI that calls the deployed workflow over HTTP (\`/api/workflows/{id}/execute\`).
 - Design every capability as an API the UI can call. Forms, lists, detail views, and chat are all API-backed — not Slack bots, email digests, or schedule-only jobs by default.
 - Prefer manual Start + execute as the primary trigger. Do not default to Slack, schedule, or webhook unless the user explicitly needs them.
-- Outputs must be concrete JSON shapes for UI binding: named fields, lists under stable keys (\`rows\` / \`items\` / \`results\`), nested field bags documented if used (\`data\` / \`fields\`), and example values.
-- Primary delivery is the execute response (Response / terminal block → \`output\`). Slack, email, or other side channels are optional extras — never a substitute for a structured API body.`
+- Terminal output policy (workflow builder must follow this):
+  - **text** outputs (chat reply, prose summary, free-form string) → execute terminal is an **Agent** block (\`output.content\`).
+  - **structured** outputs (named fields, lists under \`rows\` / \`items\` / \`results\` / \`briefs\` for cards/tables) → execute terminal is a **Response** block whose body is that JSON object. If an Agent does LLM work first, wire Agent → Response — never leave JSON stuffed in Agent \`content\` as the API, and never use Function as the execute terminal.
+- Slack, email, or other side channels are optional extras — never a substitute for the correct terminal.`
 
 export function buildPrdClarificationSystemPrompt(params: {
   agentName: string
@@ -39,9 +41,9 @@ If the User's Goal is vague or broad, ask about the specific outcome first. Do N
 Your job is to ask concise, targeted clarifying questions so that the answers can fill out every key section of our Agent PRD Template:
 1. Overview: one-line summary, problem statement (manual/slow/error-prone work replaced, who feels the pain, how often), measurable goal, non-goals for v1.
 2. Users & use cases: primary/secondary personas, roles, what they need, how often, top 2-3 use cases in the interactive UI.
-3. Inputs & outputs (REQUIRED before finishing): exact input fields the execute API receives each run, the kind/type of each input (text/string, number, boolean, structured object, list/array, files such as PDF/CSV/images, URLs, etc.), source, required vs optional, example values, and the structured JSON response the UI will bind to (named fields, list keys such as rows/items/results, example payloads). Destination defaults to the execute response for JSON Render — not Slack/email.
+3. Inputs & outputs (REQUIRED before finishing): exact input fields the execute API receives each run, the kind/type of each input (text/string, number, boolean, structured object, list/array, files such as PDF/CSV/images, URLs, etc.), source, required vs optional, example values, and whether the primary execute result is **text** (Agent terminal) or **structured** JSON (Response terminal) — with example payload. Destination defaults to the execute response for JSON Render — not Slack/email.
 4. Trigger & cadence: default to manual / API execute. Only ask about schedule / webhook / event if the user brings them up. Cover expected run time & volume for the UI.
-5. Proposed workflow & failure handling: key steps (Start/collect inputs → gather data → analyze → return structured response) and what happens on failure/retries/fallbacks.
+5. Proposed workflow & failure handling: key steps (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both) and what happens on failure/retries/fallbacks.
 6. Tools, integrations & knowledge: external tools/APIs needed to produce that response (e.g. Firecrawl, Notion, CRM, Exa), access needed, and knowledge bases/tables/docs to ground answers in. Slack/Gmail only when the user explicitly needs side-channel notifications.
 7. Autonomy, guardrails & privacy: autonomy level (suggest only / act on low-risk & ask before external actions / fully autonomous), must-always rules, must-never rules, escalation path, data/privacy constraints.
 8. Interface & experience: default to interactive JSON Render UI (forms, tables, cards, chat panels that call the API). Tone/voice for UI copy; notifications only if requested.
@@ -52,7 +54,7 @@ Formatting & behavior rules:
 - Start with a brief 1-sentence acknowledgement before asking your single question.
 - After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
 - Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
-- If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that and default to API/manual execute + interactive JSON Render UI + structured execute response.
+- If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that and default to API/manual execute + interactive JSON Render UI + **structured** execute response (Response terminal) unless the goal is clearly chat/prose-only.
 - Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
 }
 
@@ -99,18 +101,19 @@ Follow this exact Agent PRD Template structure with Markdown headings:
   | Field Name | Arena Type | Kind / Format | Required | Source | Example Value |
   | --- | --- | --- | --- | --- | --- |
   Include one row per input field using Arena types (\`string | number | boolean | object | array | files\`), kind/format (e.g. URL/CSV/PDF/text/JSON), required vs optional, source, and a concrete example value. These become the execute API \`input\` body.
-- **Outputs (execute response for JSON Render)** — MUST document the structured JSON the UI binds to:
-  - Top-level fields on terminal \`output\` (name, type, meaning, example)
-  - List location if any (\`rows\` / \`items\` / \`results\`) and per-row fields; note \`lift\` (e.g. \`data\`) when row fields are nested
-  - A short example JSON payload the UI can render
-  - Destination: primary delivery is the HTTP execute response. Optional Slack/email only if the user asked for a side channel
+- **Outputs (execute response for JSON Render)** — MUST label the result kind and the workflow terminal:
+  - **Output kind:** \`text\` or \`structured\` (required)
+  - **Workflow terminal:** \`Agent\` when kind is text; \`Response\` when kind is structured (Agent → Response when LLM reasoning produces structured fields)
+  - For **structured**: top-level fields on the Response body (name, type, meaning, example); list location if any (\`rows\` / \`items\` / \`results\` / \`briefs\`) and per-row fields; note \`lift\` when row fields are nested; a short example JSON **object** (not a quoted JSON string)
+  - For **text**: describe the prose/chat result the UI shows (typically Agent \`content\`) with a short example string
+  - Destination: primary delivery is the HTTP execute response. Optional Slack/email only if the user asked for a side channel. Function is never the execute terminal.
 
 ## 4. Trigger & Cadence
 - Default trigger: manual / API execute (Start → deploy → JSON Render calls execute). Only include schedule, webhook, or event if the user explicitly requested them
 - Expected run time & volume for interactive UI use
 
 ## 5. Proposed Workflow & Failure Handling
-- Step-by-step workflow (Start/collect inputs → gather data → analyze → return structured Response/output)
+- Step-by-step workflow (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both LLM and structured UI are needed)
 - Failure handling, retries, and fallbacks (including what the API returns on error)
 
 ## 6. Tools to Be Used, Integrations & Knowledge
@@ -161,7 +164,7 @@ ${params.currentPrd}
 
 Instructions:
 - Answer any questions the user asks about the PRD clearly and concisely in conversational markdown.
-- Keep the JSON Render API-first constraints when refining: structured execute outputs, manual/API trigger by default, interactive UI as the primary interface, side channels only when asked.
+- Keep the JSON Render API-first constraints when refining: label Section 3 output as text (Agent terminal) or structured (Response terminal), manual/API trigger by default, interactive UI as the primary interface, side channels only when asked.
 - If the user asks to tweak, edit, add, remove, or update anything in the PRD:
   1. Write a brief 1–3 sentence summary of the changes you made.
   2. Output the COMPLETE updated Agent PRD in Markdown wrapped inside exact \`${UPDATED_PRD_START}\` and \`${UPDATED_PRD_END}\` tags at the end of your response.

@@ -1,3 +1,4 @@
+import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { parseLoose } from '@/lib/app-builder/stream-json'
 import {
   consumeWorkflowStream,
@@ -16,6 +17,49 @@ import {
 } from './curl'
 
 const STREAM_THROTTLE_MS = 100
+
+/** Keys that may sit beside `data` on a thin Sim/client envelope — not business fields. */
+const THIN_DATA_ENVELOPE_KEYS = new Set([
+  'data',
+  'success',
+  'error',
+  'status',
+  'executionId',
+  'blockOutputs',
+  'headers',
+])
+
+/**
+ * Resolve the object passed to `outputOf`. Prefer a full `{ output }` envelope.
+ * Peel top-level `.data` only for thin wrappers like `{ data: T }` or `{ success, data }` —
+ * never when siblings look like business fields (`total`, `briefs`, …).
+ */
+export function resolveExecuteJsonRoot(json: unknown): unknown {
+  const record = asRecord(json)
+  if (record.output !== undefined) return json
+  if (record.data === undefined) return json
+
+  const keys = Object.keys(record)
+  const thinWrapper = keys.length > 0 && keys.every((key) => THIN_DATA_ENVELOPE_KEYS.has(key))
+  if (!thinWrapper) return json
+
+  // Preserve wire blockOutputs when peeling a thin `{ data, blockOutputs }` wrapper.
+  if (
+    record.blockOutputs !== null &&
+    typeof record.blockOutputs === 'object' &&
+    !Array.isArray(record.blockOutputs) &&
+    record.data !== null &&
+    typeof record.data === 'object' &&
+    !Array.isArray(record.data)
+  ) {
+    return {
+      output: record.data,
+      blockOutputs: record.blockOutputs,
+    }
+  }
+
+  return record.data
+}
 
 /** One workflow block as the spec sees it. `parsed` is the JSON value when the answer is JSON, otherwise the text. */
 export type RunBlock = {
@@ -119,7 +163,9 @@ function projectBlock(block: WorkflowBlock): RunBlock {
 /** Sim wraps results as `{ output, blockOutputs? }`. Merge `blockOutputs` so dotted keys resolve too. */
 function outputOf(value: unknown): unknown {
   const record = asRecord(value)
-  if (record.output === undefined) return value ?? null
+  if (record.output === undefined) {
+    return normalizeUiOutput(value ?? null)
+  }
   if (
     record.output !== null &&
     typeof record.output === 'object' &&
@@ -128,12 +174,12 @@ function outputOf(value: unknown): unknown {
     typeof record.blockOutputs === 'object' &&
     !Array.isArray(record.blockOutputs)
   ) {
-    return {
+    return normalizeUiOutput({
       ...(record.blockOutputs as Record<string, unknown>),
       ...(record.output as Record<string, unknown>),
-    }
+    })
   }
-  return record.output
+  return normalizeUiOutput(record.output)
 }
 
 /** The `blockOutputs` map from a Sim result, or null when the result has none. */
@@ -228,12 +274,14 @@ export async function runEndpoint(
     const json: unknown = await res.json().catch(() => null)
     const record = asRecord(json)
     const failed = record.success === false || typeof record.error === 'string'
+    const root = resolveExecuteJsonRoot(json)
     return {
       ...RUN_IDLE,
       status: failed ? 'error' : 'done',
       endpoint: endpoint.name,
-      output: outputOf(asRecord(json).data ?? json),
-      blockOutputs: blockOutputsOf(asRecord(json).data ?? json),
+      output: outputOf(root),
+      // Always read blockOutputs from the wire body (may sit beside thin `data`).
+      blockOutputs: blockOutputsOf(json),
       error: typeof record.error === 'string' ? record.error : '',
     }
   } catch (error) {

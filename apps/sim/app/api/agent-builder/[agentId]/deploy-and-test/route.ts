@@ -7,7 +7,6 @@ import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { enrichExecuteResponseWithBlockOutputs } from '@/lib/agent-builder/execute-response'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
@@ -16,6 +15,7 @@ import {
   responseHasBlockOutputs,
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
+import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
 import {
   buildStartExecuteBody,
   loadStartInputFormat,
@@ -45,6 +45,26 @@ import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces
 const logger = createLogger('AgentBuilderDeployAndTestAPI')
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+const MAX_PRD_BYTES = 512 * 1024
+
+async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string | null> {
+  if (!prdPath) return null
+  try {
+    const segments = prdPath.split('/').filter(Boolean)
+    const fileName = segments.pop()
+    if (!fileName) return null
+    const folderId =
+      segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
+    const fileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
+      folderId: folderId ?? null,
+    })
+    if (!fileRecord) return null
+    const buffer = await fetchWorkspaceFileBuffer(fileRecord, { maxBytes: MAX_PRD_BYTES })
+    return buffer.toString('utf-8')
+  } catch {
+    return null
+  }
+}
 
 const VALID_INPUT_TYPES = new Set([
   'string',
@@ -225,7 +245,6 @@ async function deployAndTestWorkflow(
     cookieHeader,
     workspaceId,
     userId,
-    principal,
     userEmail,
     agentName,
     agentSlug,
@@ -343,21 +362,15 @@ async function deployAndTestWorkflow(
       body: JSON.stringify(payload),
     })
     executeStatus = execResponse.status
+    // Persist raw wire body for JSON Render binding (pretty-print only — no trace enrich).
     const rawText = await execResponse.text()
     try {
       responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
     } catch {
       responseBody = rawText
     }
-    responseBody = await enrichExecuteResponseWithBlockOutputs({
-      workspaceId,
-      principal,
-      executionId: firstExecutionId,
-      responseText: responseBody,
-    })
 
-    // Prove selectedOutputs work on a second execute before baking them into the
-    // curl JSON Render will call. Invalid selectors return 400 and would break the UI.
+    // Bake selectedOutputs into the curl only when a second raw execute already returns wire blockOutputs.
     const mapping = buildUiResponseMapping(responseBody)
     if (
       mapping &&
@@ -384,17 +397,16 @@ async function deployAndTestWorkflow(
         try {
           verifiedBody = JSON.stringify(JSON.parse(verifyText), null, 2)
         } catch {}
-        if (!responseHasBlockOutputs(verifiedBody)) {
-          verifiedBody = await enrichExecuteResponseWithBlockOutputs({
-            workspaceId,
-            principal,
-            executionId: verifyExecutionId,
-            responseText: verifiedBody,
+        if (responseHasBlockOutputs(verifiedBody)) {
+          payload = verifiedPayload
+          responseBody = verifiedBody
+          executeStatus = verifyResponse.status
+        } else {
+          logger.warn('selectedOutputs verify lacked wire blockOutputs; curl stays input-only', {
+            workflowId,
+            selectedOutputs: mapping.selectedOutputs,
           })
         }
-        payload = verifiedPayload
-        responseBody = verifiedBody
-        executeStatus = verifyResponse.status
       } else {
         logger.warn('selectedOutputs verify execute failed; curl stays input-only', {
           workflowId,
@@ -548,6 +560,36 @@ export const POST = withRouteHandler(
     const agentSlug = toAgentSlug(agent.agentName)
     const cookieHeader = request.headers.get('cookie') ?? ''
     const userEmail = session.user.email ?? ''
+
+    const prdText = await loadPrdContent(workspaceId, agent.prdPath ?? null)
+    const terminalCheck = await checkTerminalOutputPolicy(workflowId, { prdText })
+    if (!terminalCheck.ok) {
+      logger.warn('Terminal output policy rejected deploy', {
+        agentId,
+        workflowId,
+        expected: terminalCheck.expected,
+        issues: terminalCheck.issues,
+      })
+      return NextResponse.json(
+        {
+          error:
+            terminalCheck.issues[0] ??
+            'Workflow terminal must be Response for structured output, or Agent for text.',
+          issues: terminalCheck.issues,
+          expected: terminalCheck.expected,
+        },
+        { status: 400 }
+      )
+    }
+    if (terminalCheck.issues.length > 0) {
+      logger.info('Terminal output policy soft warnings', {
+        agentId,
+        workflowId,
+        expected: terminalCheck.expected,
+        issues: terminalCheck.issues,
+      })
+    }
+
     const sharedParams = {
       cookieHeader,
       workspaceId,

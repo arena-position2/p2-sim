@@ -219,16 +219,15 @@ export function TestStep({
                 </div>
 
                 <div className='flex flex-col gap-1'>
-                  <span className='text-[var(--text-muted)] text-caption'>
-                    Output: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
+                  <span className='font-medium text-[var(--text-secondary)] text-caption'>
+                    API response (HTTP {tc.statusCode})
                   </span>
-                  {tc.outputBody.includes('"blockOutputs"') && (
-                    <span className='text-[var(--text-muted)] text-caption'>
-                      Each block that ran is listed under blockOutputs, in order.
-                    </span>
-                  )}
-                  <pre className='max-h-52 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                    {tc.outputBody}
+                  <span className='text-[var(--text-muted)] text-caption'>
+                    Saved:{' '}
+                    <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
+                  </span>
+                  <pre className='max-h-96 min-h-32 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption whitespace-pre-wrap break-all'>
+                    {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
                   </pre>
                 </div>
               </div>

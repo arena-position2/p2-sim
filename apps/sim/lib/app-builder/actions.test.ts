@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { auroraActions, writeStatePath } from './actions'
 import type { WorkflowEndpoint } from './curl'
-import { RUN_IDLE } from './runtime'
+import { resolveExecuteJsonRoot, RUN_IDLE } from './runtime'
 
 const endpoint: WorkflowEndpoint = {
   name: 'delete',
@@ -42,6 +42,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('resolveExecuteJsonRoot', () => {
+  it('peels thin { data } wrappers', () => {
+    expect(resolveExecuteJsonRoot({ data: { deleted: true } })).toEqual({ deleted: true })
+  })
+
+  it('keeps business siblings beside data', () => {
+    expect(resolveExecuteJsonRoot({ data: [{ id: 1 }], total: 5 })).toEqual({
+      data: [{ id: 1 }],
+      total: 5,
+    })
+  })
+
+  it('keeps full envelopes that already have output', () => {
+    const body = { success: true, output: { briefs: [] } }
+    expect(resolveExecuteJsonRoot(body)).toBe(body)
+  })
+})
+
 describe('runEndpoint with target', () => {
   it('writes the output to the target path and marks the run done', async () => {
     vi.stubGlobal(
@@ -77,6 +95,25 @@ describe('runEndpoint with target', () => {
 
     const init = fetchSpy.mock.calls[0]?.[1]
     expect(JSON.parse(String(init?.body)).input).toEqual({ id: 7, query: 'shoes' })
+  })
+
+  it('stores full Response bodies that include a business data field', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ data: [{ id: 1 }], total: 2 }))
+    )
+    const { box, setState } = harness(baseState())
+
+    await auroraActions.runEndpoint?.(
+      { endpoint: 'delete', target: '/rows/0/result' },
+      setState,
+      baseState()
+    )
+
+    expect((box.state.rows as Array<{ result: unknown }>)[0]?.result).toEqual({
+      data: [{ id: 1 }],
+      total: 2,
+    })
   })
 
   it('reports a failed call to /run and leaves the target untouched', async () => {

@@ -1,6 +1,11 @@
 import type { StateModel } from '@json-render/core'
 import { type NextRequest, NextResponse } from 'next/server'
 import {
+  buildBindingContract,
+  formatBindingContractInstruction,
+  resolveResponseSample,
+} from '@/lib/app-builder/binding-contract'
+import {
   describeEndpoint,
   parseWorkflowCurls,
   redactSecrets,
@@ -78,6 +83,16 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   }
   const fullPrompt = sections.join('\n\n---\n\n')
 
+  const responseSampleSource = readText(record.responseSample).trim()
+  const responseSample = resolveResponseSample({
+    responseSample: responseSampleSource,
+    prdText,
+  })
+  const bindingContract = responseSample ? buildBindingContract(responseSample) : null
+  const bindingContractInstruction = bindingContract
+    ? formatBindingContractInstruction(bindingContract)
+    : undefined
+
   let upstream: ReadableStream<Uint8Array>
   try {
     upstream = await openSpecStream({
@@ -86,6 +101,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       prompt: fullPrompt,
       endpoints,
       state,
+      bindingContractInstruction,
       repair: repair ?? undefined,
       revision: revision ?? undefined,
     })

@@ -1,3 +1,4 @@
+import { compareStrings } from '@sim/utils/string'
 import { asRecord, parseWorkflowCurls } from '@/lib/app-builder/curl'
 
 const MAX_SELECTED_OUTPUTS = 50
@@ -5,6 +6,10 @@ const ITERATION_SUFFIX = /\s*\(iteration\s+\d+\)\s*$/i
 /** Enrich disambiguates duplicate block runs as `Name (2)`; those are not execute selectors. */
 const DUPLICATE_RUN_SUFFIX = /\s*\(([2-9]|\d{2,})\)\s*$/
 const SKIP_BLOCK_NAMES = new Set(['start', 'starter', 'input', 'webhook', 'schedule', 'chat'])
+
+const AGENT_TEXT_KEYS = new Set(['content', 'model', 'tokens', 'toolCalls', 'cost', 'providerTiming'])
+
+export type TerminalKindHint = 'agent-text' | 'response-structured' | 'unknown'
 
 export type ResponseMappingBlock = {
   name: string
@@ -15,13 +20,29 @@ export type UiResponseMapping = {
   outputKeys: string[]
   blocks: ResponseMappingBlock[]
   selectedOutputs: string[]
+  terminalKind: TerminalKindHint
 }
 
 function topLevelKeys(value: unknown): string[] {
   if (value === null || value === undefined) return []
   if (Array.isArray(value)) return ['(array)']
   if (typeof value !== 'object') return [`(${typeof value})`]
-  return Object.keys(value as Record<string, unknown>).sort((a, b) => a.localeCompare(b))
+  return Object.keys(value as Record<string, unknown>).sort((a, b) => compareStrings(a, b))
+}
+
+function detectTerminalKind(output: unknown): TerminalKindHint {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return 'unknown'
+  const keys = Object.keys(output as Record<string, unknown>)
+  const hasContent = keys.includes('content')
+  const nonMeta = keys.filter((key) => !AGENT_TEXT_KEYS.has(key))
+  if (hasContent && typeof (output as Record<string, unknown>).content === 'string' && nonMeta.length === 0) {
+    return 'agent-text'
+  }
+  if (nonMeta.length > 0 || (hasContent && nonMeta.length > 0)) {
+    return 'response-structured'
+  }
+  if (hasContent) return 'agent-text'
+  return keys.length > 0 ? 'response-structured' : 'unknown'
 }
 
 /**
@@ -77,6 +98,7 @@ export function buildUiResponseMapping(responseText: string): UiResponseMapping 
     outputKeys: topLevelKeys(sample.output),
     blocks,
     selectedOutputs,
+    terminalKind: detectTerminalKind(sample.output),
   }
 }
 
@@ -84,6 +106,13 @@ export function buildUiResponseMapping(responseText: string): UiResponseMapping 
 export function formatResponseMappingMarkdown(responseText: string): string | null {
   const mapping = buildUiResponseMapping(responseText)
   if (!mapping) return null
+
+  const terminalHint =
+    mapping.terminalKind === 'agent-text'
+      ? 'Terminal kind: Agent (text). Bind chat/prose to `content`. Do not invent card list paths (rows/items/briefs) unless those keys exist on output.'
+      : mapping.terminalKind === 'response-structured'
+        ? 'Terminal kind: Response (structured). Bind object fields and list keys from the sample under the runEndpoint target. Do not bind model/tokens/toolCalls as card lists.'
+        : 'Terminal kind: unknown — bind only keys present on terminal output.'
 
   const lines = [
     '# Response mapping (for UI)',
@@ -94,6 +123,7 @@ export function formatResponseMappingMarkdown(responseText: string): string | nu
     'Prefer terminal `output` for the primary UI when it already has the fields you need.',
     'Use a `blockOutputs` block only when the UI needs fields that are not on `output`.',
     'Do not bind to run metadata (`success`, `runId`, `status`, `logs`, `traceSpans`, `error`).',
+    terminalHint,
     '',
     `Terminal output keys: ${mapping.outputKeys.length > 0 ? mapping.outputKeys.join(', ') : '(none / non-object)'}`,
   ]

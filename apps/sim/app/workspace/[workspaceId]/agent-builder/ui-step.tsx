@@ -15,6 +15,10 @@ import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
 } from '@/lib/api/contracts/agent-builder'
+import {
+  buildBindingContract,
+  readBindingContractIssues,
+} from '@/lib/app-builder/binding-contract'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   asRecord,
@@ -25,6 +29,7 @@ import {
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
+import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
 import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
 import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
 import { useSession } from '@/lib/auth/client'
@@ -68,6 +73,97 @@ function settleSpec(spec: Spec): Spec {
 
 function isUsableSpec(spec: Spec | null): spec is Spec {
   return Boolean(spec?.root && spec.elements && Object.keys(spec.elements).length > 0)
+}
+
+type AppBuilderPayload = {
+  prompt: string
+  prdText: string
+  responseSample?: string
+  repair?: RepairRequest
+  revision?: {
+    message: string
+    history: Array<{ role: 'user' | 'assistant'; content: string }>
+    theme: ThemeOverride
+    previousSpec: Spec
+  }
+}
+
+type StreamWatch = {
+  onPatch: (spec: Spec) => void
+  onTheme?: (theme: ThemeOverride) => void
+}
+
+/** Streams one /api/app-builder generation; patches update the live preview. */
+async function streamAppBuilder(
+  payload: AppBuilderPayload,
+  watch: StreamWatch
+): Promise<{ spec: Spec; sawPatch: boolean; reply: string }> {
+  // boundary-raw-fetch: /api/app-builder returns a streaming plain-text json-render patch stream
+  const response = await fetch('/api/app-builder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok || !response.body) {
+    throw new Error(await readErrorMessage(response))
+  }
+
+  const compiler = createSpecStreamCompiler<Spec>({ root: '', elements: {} })
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let sawPatch = false
+  let reply = ''
+
+  const processHeaders = (text: string) => {
+    buffer += text
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      const header = readRevisionLine(line)
+      if (header?.kind === 'theme') {
+        watch.onTheme?.(header.theme)
+      } else if (header?.kind === 'reply' && header.text) {
+        reply = header.text
+      }
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (value) {
+      const chunk = decoder.decode(value, { stream: !done })
+      processHeaders(chunk)
+      const { result, newPatches } = compiler.push(chunk)
+      if (newPatches.length > 0) {
+        sawPatch = true
+        watch.onPatch({ ...result, elements: result.elements ?? {} })
+      }
+    }
+    if (done) {
+      const tail = decoder.decode()
+      if (tail) {
+        processHeaders(tail)
+        const { result, newPatches } = compiler.push(tail)
+        if (newPatches.length > 0) {
+          sawPatch = true
+          watch.onPatch({ ...result, elements: result.elements ?? {} })
+        }
+      }
+      break
+    }
+  }
+
+  if (buffer.trim()) {
+    const header = readRevisionLine(buffer)
+    if (header?.kind === 'theme') {
+      watch.onTheme?.(header.theme)
+    } else if (header?.kind === 'reply' && header.text) {
+      reply = header.text
+    }
+  }
+
+  return { spec: compiler.getResult(), sawPatch, reply }
 }
 
 export function UiStep({
@@ -236,13 +332,23 @@ export function UiStep({
             content: msg.text,
           }))
 
-        // boundary-raw-fetch: /api/app-builder returns a streaming plain-text json-render patch stream
-        const response = await fetch('/api/app-builder', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt,
-            prdText: combinedPrdText,
+        const responseSample = deployResult?.responseBody?.trim() || undefined
+        const bindingContract = responseSample ? buildBindingContract(responseSample) : null
+
+        const basePayload: AppBuilderPayload = {
+          prompt,
+          prdText: combinedPrdText,
+          ...(responseSample ? { responseSample } : {}),
+        }
+
+        const applyTheme = (next: ThemeOverride) => {
+          themeRef.current = isRevision ? { ...themeRef.current, ...next } : next
+          setTheme(themeRef.current)
+        }
+
+        const streamed = await streamAppBuilder(
+          {
+            ...basePayload,
             ...(isRevision && existingSpecSnapshot
               ? {
                   revision: {
@@ -253,71 +359,15 @@ export function UiStep({
                   },
                 }
               : {}),
-          }),
-        })
-
-        if (!response.ok || !response.body) {
-          throw new Error(await readErrorMessage(response))
-        }
-
-        const compiler = createSpecStreamCompiler<Spec>({ root: '', elements: {} })
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-        let sawPatch = false
-        let reply = ''
-
-        const processHeaders = (text: string) => {
-          buffer += text
-          const lines = buffer.split('\n')
-          buffer = lines.pop() ?? ''
-          for (const line of lines) {
-            const header = readRevisionLine(line)
-            if (header?.kind === 'theme') {
-              themeRef.current = isRevision
-                ? { ...themeRef.current, ...header.theme }
-                : header.theme
-              setTheme(themeRef.current)
-            } else if (header?.kind === 'reply' && header.text) {
-              reply = header.text
-            }
+          },
+          {
+            onPatch: (partial) => setSpec(partial),
+            onTheme: applyTheme,
           }
-        }
+        )
 
-        while (true) {
-          const { done, value } = await reader.read()
-          if (value) {
-            const chunk = decoder.decode(value, { stream: !done })
-            processHeaders(chunk)
-            const { result, newPatches } = compiler.push(chunk)
-            if (newPatches.length > 0) {
-              sawPatch = true
-              setSpec({ ...result, elements: result.elements ?? {} })
-            }
-          }
-          if (done) {
-            const tail = decoder.decode()
-            if (tail) {
-              processHeaders(tail)
-              const { result, newPatches } = compiler.push(tail)
-              if (newPatches.length > 0) {
-                sawPatch = true
-                setSpec({ ...result, elements: result.elements ?? {} })
-              }
-            }
-            break
-          }
-        }
-
-        if (buffer.trim()) {
-          const header = readRevisionLine(buffer)
-          if (header?.kind === 'theme') {
-            themeRef.current = isRevision ? { ...themeRef.current, ...header.theme } : header.theme
-            setTheme(themeRef.current)
-          } else if (header?.kind === 'reply' && header.text) {
-            reply = header.text
-          }
-        }
+        let reply = streamed.reply
+        const sawPatch = streamed.sawPatch
 
         // No spec patches: color-only success, or a no-op / failed edit — keep current UI.
         if (isRevision && !sawPatch && existingSpecSnapshot) {
@@ -347,8 +397,7 @@ export function UiStep({
           }
         }
 
-        const finalSpec = compiler.getResult()
-        if (!isUsableSpec(finalSpec)) {
+        if (!isUsableSpec(streamed.spec)) {
           if (isRevision && existingSpecSnapshot) {
             restorePreviousUi()
             return {
@@ -358,7 +407,53 @@ export function UiStep({
           }
           throw new Error('No renderable UI was returned by the app builder.')
         }
-        const settled = settleSpec(finalSpec)
+
+        let settled = settleSpec(streamed.spec)
+        let bindingIssues = readBindingContractIssues(settled, bindingContract)
+
+        for (
+          let attempt = 1;
+          bindingIssues.length > 0 && attempt <= MAX_REPAIR_ATTEMPTS;
+          attempt++
+        ) {
+          const repair: RepairRequest = {
+            issues: bindingIssues.slice(0, REPAIR_ISSUE_CAP),
+            previousSpec: settled,
+          }
+          try {
+            const repairedStream = await streamAppBuilder(
+              { ...basePayload, repair },
+              {
+                onPatch: (partial) => setSpec(partial),
+                onTheme: applyTheme,
+              }
+            )
+            if (!isUsableSpec(repairedStream.spec)) break
+            const repaired = settleSpec(repairedStream.spec)
+            const repairedIssues = readBindingContractIssues(repaired, bindingContract)
+            if (repairedIssues.length < bindingIssues.length) {
+              settled = repaired
+              bindingIssues = repairedIssues
+              if (repairedStream.reply) reply = repairedStream.reply
+            }
+          } catch {
+            break
+          }
+        }
+
+        if (bindingIssues.length > 0) {
+          const bindError =
+            'Could not bind the UI to the live API response. Paths still do not match the binding contract — fix the workflow Response shape or regenerate after deploy.'
+          if (isRevision && existingSpecSnapshot) {
+            restorePreviousUi()
+            setError(bindError)
+            return { ok: false as const, error: bindError }
+          }
+          setSpec(null)
+          setError(bindError)
+          return { ok: false as const, error: bindError }
+        }
+
         setSpec(settled)
         const saved = await saveUi.mutateAsync({
           agentId,
@@ -389,6 +484,7 @@ export function UiStep({
       appPath,
       chatMessages,
       combinedPrdText,
+      deployResult?.responseBody,
       isGenerating,
       openChat,
       saveUi,
