@@ -41,7 +41,7 @@ const BUILD_DISABLED_TOOLS = [
   'run_block',
   'run_from_block',
 ] as const
-const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'vertex-gemini-3.8-flash'
+const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'claude'
 
 const STARTER_ONLY_BLOCK_TYPES = new Set([
   'starter',

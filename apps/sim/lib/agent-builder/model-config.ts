@@ -3,8 +3,8 @@ import { createLocalCopilotProvider } from '@/local-copilot/lib/providers/regist
 import type { LocalCopilotProvider } from '@/local-copilot/lib/providers/types'
 import type { LocalCopilotConfig, LocalCopilotProviderId } from '@/local-copilot/lib/types'
 
-export const DEFAULT_AGENT_BUILDER_PROVIDER: LocalCopilotProviderId = 'vertex'
-export const DEFAULT_AGENT_BUILDER_MODEL = 'gemini-3.8-flash'
+export const DEFAULT_AGENT_BUILDER_PROVIDER: LocalCopilotProviderId = 'anthropic'
+export const DEFAULT_AGENT_BUILDER_MODEL = 'claude-sonnet-4-6'
 
 const VALID_PROVIDERS = new Set<LocalCopilotProviderId>([
   'vertex',
