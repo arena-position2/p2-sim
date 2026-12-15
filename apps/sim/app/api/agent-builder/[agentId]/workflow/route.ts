@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
@@ -371,6 +372,7 @@ export const POST = withRouteHandler(
     const catalogId =
       (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
       DEFAULT_COPILOT_CATALOG_ID
+    const agentBuilderModel = getAgentBuilderModelConfig().model
 
     if (wantsStream) {
       let streamClosed = false
@@ -457,6 +459,7 @@ export const POST = withRouteHandler(
               message: buildPrompt,
               userPermission,
               catalogId,
+              model: agentBuilderModel,
               disabledTools: fix
                 ? ['create_workflow', ...BUILD_DISABLED_TOOLS]
                 : [...BUILD_DISABLED_TOOLS],
@@ -573,6 +576,7 @@ export const POST = withRouteHandler(
                 message: populatePrompt,
                 userPermission,
                 catalogId,
+                model: agentBuilderModel,
                 disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
               })) {
                 if (event.type === 'thinking_delta' && event.content) {
@@ -715,6 +719,7 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         catalogId,
+        model: agentBuilderModel,
         disabledTools: fix ? ['create_workflow', 'delete_workflow'] : ['delete_workflow'],
       })) {
         if (event.type === 'text_delta' && event.content) {

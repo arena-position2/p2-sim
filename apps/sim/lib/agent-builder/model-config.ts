@@ -4,7 +4,7 @@ import type { LocalCopilotProvider } from '@/local-copilot/lib/providers/types'
 import type { LocalCopilotConfig, LocalCopilotProviderId } from '@/local-copilot/lib/types'
 
 export const DEFAULT_AGENT_BUILDER_PROVIDER: LocalCopilotProviderId = 'anthropic'
-export const DEFAULT_AGENT_BUILDER_MODEL = 'claude-sonnet-4-6'
+export const DEFAULT_AGENT_BUILDER_MODEL = 'claude-sonnet-5-5'
 
 const VALID_PROVIDERS = new Set<LocalCopilotProviderId>([
   'vertex',
