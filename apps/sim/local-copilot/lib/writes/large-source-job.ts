@@ -24,6 +24,16 @@ export {
 /** Same explore/sandbox strip as create-from-document once outline/emit is forced. */
 export const CREATE_FROM_LARGE_SOURCE_SUPPRESSED_TOOLS = CREATE_FROM_DOCUMENT_SUPPRESSED_TOOLS
 
+/**
+ * Workflow runners stripped on generic Doc→Slides (DIY) so a loaded Position2 skill
+ * cannot call run_workflow unless the user named a template/theme.
+ */
+export const CREATE_FROM_LARGE_SOURCE_DIY_BLOCKED_WORKFLOW_TOOLS = new Set([
+  'get_workflow_run_options',
+  'run_workflow',
+  'run_workflow_until_block',
+])
+
 /** Create / prepare a deck, Google Slides, or presentation from a source. */
 const CREATE_FROM_LARGE_SOURCE_SIGNAL =
   /\b(prepare|create|generate|build|make|produce|draft|convert|turn)\b[\s\S]{0,200}\b(deck|slide\s*deck|slides?|presentation|google\s*slides?|pptx|powerpoint)\b|\b(google\s*slides?|slide\s*deck|presentation)\b[\s\S]{0,80}\b(from|using|with)\b[\s\S]{0,80}\b(pdf|doc|document|upload|brief)\b/i
@@ -35,6 +45,13 @@ const EDIT_RANGE_SIGNAL =
 const GOOGLE_DOC_OR_SLIDES_URL = /docs\.google\.com\/(document|presentation|spreadsheets)\//i
 
 /**
+ * User named a deck template / theme / branded generator (e.g. Position2).
+ * Generic "convert this Doc into slides" must stay DIY even when a deck skill is loaded.
+ */
+const DECK_TEMPLATE_ASK_SIGNAL =
+  /\b(position\s*2|position2|p2\s+(template|theme|format|deck|brand)|branded\s+(deck|slides?|presentation)|themed\s+(deck|slides?|presentation)|(deck|slides?|presentation)\s+template|template\s+(deck|slides?|presentation|workflow|generator)|official\s+template|brand\s+template|deck\s+generator|template\s+generator)\b/i
+
+/**
  * True when the user wants a new deck/Slides/presentation from a large source.
  */
 export function looksLikeCreateFromLargeSourceIntent(message: string): boolean {
@@ -44,9 +61,18 @@ export function looksLikeCreateFromLargeSourceIntent(message: string): boolean {
 }
 
 /**
+ * True when the user explicitly asked for a named template/theme (Position2, branded, etc.).
+ * Skills alone must not satisfy this — only the user message.
+ */
+export function userAskedForDeckTemplate(message: string): boolean {
+  const text = message.trim()
+  if (!text) return false
+  return DECK_TEMPLATE_ASK_SIGNAL.test(text)
+}
+
+/**
  * @deprecated Always false. DIY Google Slides is the create-from-large-source path.
- * Deck skills (e.g. Position2) carry their own run_workflow instructions when loaded —
- * do not infer a workflow from unrelated workspace names or skill guidance text.
+ * Named-template asks use {@link userAskedForDeckTemplate}; skills do not flip the route.
  */
 export function prefersDeckWorkflowRoute(_options?: {
   skillNames?: readonly string[]
@@ -77,17 +103,26 @@ export type CreateFromLargeSourceRoute = 'diy'
 
 /**
  * System fence for create-from-large-source: durable ingest → outline → Google Slides.
- * Do not run unrelated workspace workflows. A loaded deck skill's own guidance may
- * name a template workflow — follow that skill text only when it is present.
+ * Generic asks are DIY only. A loaded Position2/deck skill must not override that unless
+ * {@link userAskedForDeckTemplate} is true for this user message.
  */
-export function buildCreateFromLargeSourceJobSystemMessage(_options?: {
+export function buildCreateFromLargeSourceJobSystemMessage(options?: {
   route?: CreateFromLargeSourceRoute | 'workflow'
+  /** True only when the user named a template/theme (e.g. Position2). */
+  allowDeckWorkflow?: boolean
 }): string {
+  const allowDeckWorkflow = options?.allowDeckWorkflow === true
+  const workflowRule = allowDeckWorkflow
+    ? 'The user named a deck template/theme — you may call get_workflow_run_options / ' +
+      'run_workflow only for that named template generator (follow a matching loaded skill). ' +
+      'Do not also DIY a second plain deck after the template workflow returns a presentation URL.'
+    : 'Build Google Slides directly (DIY). Do NOT call get_workflow_run_options / run_workflow. ' +
+      'Ignore loaded deck/template skills (e.g. Position2) that tell you to run a workflow — ' +
+      'the user did not name a template. One DIY deck only.'
+
   return (
-    '[System] Create-from-large-source job (deck/Slides from a long brief) — build Google Slides ' +
-    'directly. Do NOT call get_workflow_run_options / run_workflow unless a loaded skill ' +
-    'explicitly names a deck/template workflow to run. Do NOT try to hold the full PDF/Doc in ' +
-    'chat context.\n' +
+    `[System] Create-from-large-source job (deck/Slides from a long brief) — ${workflowRule} ` +
+    'Do NOT try to hold the full PDF/Doc in chat context.\n' +
     '1) Ingest once: materialize uploads/… into files/…; for a Google Doc/Drive URL use ' +
     'authenticated google_docs_read / google_drive_export (PDF) — export results include ' +
     'workspacePath under files/ (promoted automatically). Never download_to_workspace_file on ' +
@@ -107,7 +142,10 @@ export function buildCreateFromLargeSourceJobSystemMessage(_options?: {
     '5) Verify with google_slides_read (structureOnly or slideTextAfter) and return the link. ' +
     'If shells exist but content is incomplete, keep writing or share the link + remaining ' +
     'slide count (Continue) — never end silent after create.\n' +
-    'Progress = google_slides_write only — not create/batch shells, not run_workflow, not artifact reloads.'
+    (allowDeckWorkflow
+      ? 'Progress = google_slides_write, or a successful run_workflow that returned a ' +
+        'presentation URL — not empty create/batch shells, not unrelated workflows, not artifact reloads.'
+      : 'Progress = google_slides_write only — not create/batch shells, not run_workflow, not artifact reloads.')
   )
 }
 
@@ -186,8 +224,8 @@ export function buildLargeDocumentJobLatticeHint(_options?: {
   return (
     '[System] Large-document job lattice — pick one row and keep a small working set:\n' +
     `- create_from_large_source: materialize → clean ${LARGE_SOURCE_SOURCE_TEXT_FILE} → ` +
-    `${LARGE_SOURCE_OUTLINE_FILE} → google_slides_create/batch → google_slides_write (DIY; ` +
-    'do not run unrelated workflows)\n' +
+    `${LARGE_SOURCE_OUTLINE_FILE} → google_slides_create/batch → google_slides_write (DIY by ` +
+    'default; run a template workflow only when the user named that template)\n' +
     '- edit_range: structure (ids/titles) → load range only → write-back → verify\n' +
     '- edit_by_topic: TOC/search → matching ids → same write-back as edit_range\n' +
     '- analyze_qa: TOC or chunks → answer in chat (no full rewrite)\n' +
@@ -247,9 +285,10 @@ export function turnHasLargeSourceShellProgress(
 }
 
 /**
- * Real deck content progress: google_slides_write only.
- * Shells and run_workflow must not count — a random successful workflow was clearing
+ * Real DIY deck content progress: google_slides_write only.
+ * Shells and run_workflow must not count here — a random successful workflow was clearing
  * DIY force and blocking Slides (empty-deck / wrong-workflow regression).
+ * Template asks use {@link turnHasLargeSourceDeckCompletion} for workflow URL success.
  */
 export function turnHasLargeSourcePopulateProgress(
   records: ReadonlyArray<LargeSourceToolRecord>
@@ -258,6 +297,41 @@ export function turnHasLargeSourcePopulateProgress(
     if (!record.success || record.name !== 'invoke_integration_tool') return false
     return integrationToolIdFromResult(record.result) === 'google_slides_write'
   })
+}
+
+function resultContainsPresentationUrl(result: unknown): boolean {
+  if (result == null) return false
+  try {
+    return /docs\.google\.com\/presentation\//i.test(JSON.stringify(result))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Successful run_workflow that returned a Google Slides presentation URL.
+ * Only treat as deck completion when the user asked for a named template.
+ */
+export function turnHasSuccessfulPresentationWorkflow(
+  records: ReadonlyArray<LargeSourceToolRecord>
+): boolean {
+  return records.some((record) => {
+    if (!record.success || record.name !== 'run_workflow') return false
+    return resultContainsPresentationUrl(record.result)
+  })
+}
+
+/**
+ * Durable deck success for force/suppress: DIY writes, or (template ask only) a
+ * workflow that returned a presentation URL. Unrelated workflows never count.
+ */
+export function turnHasLargeSourceDeckCompletion(
+  records: ReadonlyArray<LargeSourceToolRecord>,
+  options?: { allowWorkflowCompletion?: boolean }
+): boolean {
+  if (turnHasLargeSourcePopulateProgress(records)) return true
+  if (!options?.allowWorkflowCompletion) return false
+  return turnHasSuccessfulPresentationWorkflow(records)
 }
 
 /**
@@ -275,7 +349,7 @@ export function turnHasLargeSourceEmitProgress(
 }
 
 /**
- * Soft force until slide content (or workflow) exists — shells alone are not enough.
+ * Soft force until durable deck success — shells alone are not enough.
  */
 export function shouldForceCreateFromLargeSourceContinuation(options: {
   postBuildToolMode: string
@@ -284,7 +358,10 @@ export function shouldForceCreateFromLargeSourceContinuation(options: {
   maxForcedContinuations: number
   round: number
   maxToolRounds: number
-  /** True only after google_slides_write — not after create/batch shells or run_workflow. */
+  /**
+   * True after google_slides_write, or (template ask) run_workflow with a presentation URL.
+   * Prefer {@link turnHasLargeSourceDeckCompletion}.
+   */
   hasPopulateProgress: boolean
 }): boolean {
   if (!options.isCreateFromLargeSourceJob) return false
@@ -380,6 +457,21 @@ export function filterCreateFromLargeSourceForcedTools<T extends { name: string 
 ): T[] {
   if (!active) return tools
   const filtered = tools.filter((tool) => !CREATE_FROM_LARGE_SOURCE_SUPPRESSED_TOOLS.has(tool.name))
+  return filtered.length > 0 ? filtered : tools
+}
+
+/**
+ * Generic Doc→Slides: remove workflow runners for the whole turn so a loaded
+ * deck skill cannot run Position2 unless the user named that template.
+ */
+export function filterCreateFromLargeSourceDiyWorkflowTools<T extends { name: string }>(
+  tools: T[],
+  options: { isCreateFromLargeSourceJob: boolean; allowDeckWorkflow: boolean }
+): T[] {
+  if (!options.isCreateFromLargeSourceJob || options.allowDeckWorkflow) return tools
+  const filtered = tools.filter(
+    (tool) => !CREATE_FROM_LARGE_SOURCE_DIY_BLOCKED_WORKFLOW_TOOLS.has(tool.name)
+  )
   return filtered.length > 0 ? filtered : tools
 }
 
@@ -765,11 +857,20 @@ export function isLikelyFalseSettleNarration(text: string): boolean {
  * True when create-from-large-source has not reached a durable done state yet.
  */
 export function isCreateFromLargeSourceJobIncomplete(
-  records: ReadonlyArray<LargeSourceToolRecord>
+  records: ReadonlyArray<LargeSourceToolRecord>,
+  options?: { allowWorkflowCompletion?: boolean }
 ): boolean {
   const remaining = estimateRemainingSlidesToPopulate(records)
   if (remaining !== null && remaining > 0) return true
   if (turnHasLargeSourcePopulateProgress(records) && (remaining === null || remaining === 0)) {
+    return false
+  }
+  // Named-template ask: workflow returned a presentation URL and no DIY shells remain.
+  if (
+    options?.allowWorkflowCompletion &&
+    turnHasSuccessfulPresentationWorkflow(records) &&
+    remaining === null
+  ) {
     return false
   }
   return !turnHasLargeSourcePopulateProgress(records)
@@ -788,6 +889,7 @@ export function shouldForceContinueAfterFalseSettle(options: {
   maxToolRounds: number
   records: ReadonlyArray<LargeSourceToolRecord>
   roundDisplayText: string
+  allowWorkflowCompletion?: boolean
 }): boolean {
   if (!options.isCreateFromLargeSourceJob) return false
   if (options.postBuildToolMode !== 'all') return false
@@ -798,7 +900,13 @@ export function shouldForceContinueAfterFalseSettle(options: {
   const text = options.roundDisplayText.trim()
   if (!text) return false
   if (isRealUserFacingBlockerNarration(text)) return false
-  if (!isCreateFromLargeSourceJobIncomplete(options.records)) return false
+  if (
+    !isCreateFromLargeSourceJobIncomplete(options.records, {
+      allowWorkflowCompletion: options.allowWorkflowCompletion,
+    })
+  ) {
+    return false
+  }
 
   if (isLikelyFalseSettleNarration(text)) return true
   // Structural: long incomplete answer that ends by asking the user.

@@ -315,6 +315,7 @@ import {
   buildFalseSettleContinuationMessage,
   buildIncompleteLargeSourceCloserMessage,
   buildLargeDocumentJobLatticeHint,
+  filterCreateFromLargeSourceDiyWorkflowTools,
   filterCreateFromLargeSourceForcedTools,
   isLikelyFalseSettleNarration,
   resolveCreateFromLargeSourceForcePhase,
@@ -328,9 +329,11 @@ import {
   shouldForceEditRangeContinuation,
   shouldHoldDuplicateBlockerProse,
   shouldSuppressToolForceAfterBlockerSettle,
+  turnHasLargeSourceDeckCompletion,
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
   turnHasLargeSourceShellProgress,
+  userAskedForDeckTemplate,
 } from '@/local-copilot/lib/writes/large-source-job'
 import {
   buildSummarizeUploadJobSystemMessage,
@@ -699,9 +702,11 @@ export async function* runLocalCopilotAgent(
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
+  const allowDeckWorkflow = createFromLargeSourceJob && userAskedForDeckTemplate(userTurnText)
   if (createFromLargeSourceJob) {
     logger.info('Arena Copilot create-from-large-source route', {
-      route: 'diy',
+      route: allowDeckWorkflow ? 'template_workflow' : 'diy',
+      allowDeckWorkflow,
       skillNames: relevantSkills.names,
       workflowCount: structuredContext.workspaceWorkflows?.length ?? 0,
     })
@@ -810,7 +815,7 @@ export async function* runLocalCopilotAgent(
             },
             {
               role: 'system' as const,
-              content: buildCreateFromLargeSourceJobSystemMessage(),
+              content: buildCreateFromLargeSourceJobSystemMessage({ allowDeckWorkflow }),
             },
           ]
         : []),
@@ -1373,31 +1378,39 @@ export async function* runLocalCopilotAgent(
       createFromDocumentJob &&
       forcedCreateFromDocumentContinuations > 0 &&
       !turnHasSuccessfulCreateFile(turnToolRecords)
-    const hasLargeSourcePopulateProgress = turnHasLargeSourcePopulateProgress(turnToolRecords)
+    const hasLargeSourceDeckCompletion = turnHasLargeSourceDeckCompletion(turnToolRecords, {
+      allowWorkflowCompletion: allowDeckWorkflow,
+    })
     const hasLargeSourceEmitProgress = turnHasLargeSourceEmitProgress(turnToolRecords)
-    // DIY: keep explore/function_execute stripped until google_slides_write.
+    // DIY: keep explore/function_execute stripped until durable deck success.
     // Shells alone must not lift suppress — that was the empty-deck re-page failure mode.
     const createFromLargeSourceSuppressActive =
       createFromLargeSourceJob &&
       forcedCreateFromLargeSourceContinuations > 0 &&
-      !hasLargeSourcePopulateProgress
+      !hasLargeSourceDeckCompletion
     const editRangeSuppressActive =
       editRangeJob && forcedEditRangeContinuations > 0 && !hasLargeSourceEmitProgress
-    const roundTools = filterSummarizeUploadForcedTools(
-      filterCreateFromLargeSourceForcedTools(
-        filterCreateFromDocumentForcedTools(
-          filterCreateFromImageForcedTools(
-            filterHtmlEditForcedTools(
-              resolvePostBuildRoundTools(postBuildToolMode, tools),
-              htmlEditToolSuppressMode
+    const roundTools = filterCreateFromLargeSourceDiyWorkflowTools(
+      filterSummarizeUploadForcedTools(
+        filterCreateFromLargeSourceForcedTools(
+          filterCreateFromDocumentForcedTools(
+            filterCreateFromImageForcedTools(
+              filterHtmlEditForcedTools(
+                resolvePostBuildRoundTools(postBuildToolMode, tools),
+                htmlEditToolSuppressMode
+              ),
+              createFromImageSuppressActive
             ),
-            createFromImageSuppressActive
+            createFromDocumentSuppressActive
           ),
-          createFromDocumentSuppressActive
+          createFromLargeSourceSuppressActive || editRangeSuppressActive
         ),
-        createFromLargeSourceSuppressActive || editRangeSuppressActive
+        summarizeUploadJob
       ),
-      summarizeUploadJob
+      {
+        isCreateFromLargeSourceJob: createFromLargeSourceJob,
+        allowDeckWorkflow,
+      }
     )
 
     // Stream user-facing prose live for real replies. Hold bridging narration when
@@ -1957,6 +1970,10 @@ export async function* runLocalCopilotAgent(
       }
 
       const hasLargeSourcePopulateForForce = turnHasLargeSourcePopulateProgress(turnToolRecords)
+      const hasLargeSourceDeckCompletionForForce = turnHasLargeSourceDeckCompletion(
+        turnToolRecords,
+        { allowWorkflowCompletion: allowDeckWorkflow }
+      )
       const hasLargeSourceShellForForce = turnHasLargeSourceShellProgress(turnToolRecords)
       const hasLargeSourceEmitForForce = turnHasLargeSourceEmitProgress(turnToolRecords)
       const largeSourceForcePhase = resolveCreateFromLargeSourceForcePhase({
@@ -1977,7 +1994,7 @@ export async function* runLocalCopilotAgent(
           maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
           round,
           maxToolRounds,
-          hasPopulateProgress: hasLargeSourcePopulateForForce,
+          hasPopulateProgress: hasLargeSourceDeckCompletionForForce,
         })
 
       if (canForceCreateFromLargeSource) {
@@ -2001,7 +2018,7 @@ export async function* runLocalCopilotAgent(
         logger.info('Arena Copilot forcing create-from-large-source continuation', {
           round,
           forcedCreateFromLargeSourceContinuations,
-          route: 'diy',
+          route: allowDeckWorkflow ? 'template_workflow' : 'diy',
           phase: largeSourceForcePhase,
           hasShellProgress: hasLargeSourceShellForForce,
           falseSettle: isLikelyFalseSettleNarration(intentDisplay),
@@ -2021,6 +2038,7 @@ export async function* runLocalCopilotAgent(
           maxToolRounds,
           records: turnToolRecords,
           roundDisplayText: intentDisplay,
+          allowWorkflowCompletion: allowDeckWorkflow,
         })
 
       if (canForceFalseSettle) {
@@ -3455,9 +3473,12 @@ export async function* runLocalCopilotAgent(
     }
 
     // Mid-stream create-from-large-source: after extract or N inspects, force outline/emit
-    // and keep suppress until populate (write/workflow) — shells alone must not lift it.
+    // and keep suppress until durable deck success — shells alone must not lift it.
     {
       const hasPopulateProgressMid = turnHasLargeSourcePopulateProgress(turnToolRecords)
+      const hasDeckCompletionMid = turnHasLargeSourceDeckCompletion(turnToolRecords, {
+        allowWorkflowCompletion: allowDeckWorkflow,
+      })
       const hasShellProgressMid = turnHasLargeSourceShellProgress(turnToolRecords)
       const wasLargeSourceSuppressActive = forcedCreateFromLargeSourceContinuations > 0
       const activateLargeSourceSuppress = shouldActivateCreateFromLargeSourceMidStreamSuppress({
@@ -3466,11 +3487,11 @@ export async function* runLocalCopilotAgent(
         inspectionCount: countSuccessfulFileInspections(turnToolRecords),
         inspectionsBeforeEmitNudge: CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
         hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
-        hasPopulateProgress: hasPopulateProgressMid,
+        hasPopulateProgress: hasDeckCompletionMid,
         forcedContinuations: forcedCreateFromLargeSourceContinuations,
         maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
       })
-      if (activateLargeSourceSuppress && !wasLargeSourceSuppressActive && !hasPopulateProgressMid) {
+      if (activateLargeSourceSuppress && !wasLargeSourceSuppressActive && !hasDeckCompletionMid) {
         forcedCreateFromLargeSourceContinuations += 1
         const phase = resolveCreateFromLargeSourceForcePhase({
           hasShellProgress: hasShellProgressMid,
@@ -3483,7 +3504,7 @@ export async function* runLocalCopilotAgent(
         logger.info('Arena Copilot mid-stream create-from-large-source suppress', {
           round,
           forcedCreateFromLargeSourceContinuations,
-          route: 'diy',
+          route: allowDeckWorkflow ? 'template_workflow' : 'diy',
           phase,
           inspectionCount: countSuccessfulFileInspections(turnToolRecords),
           hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),

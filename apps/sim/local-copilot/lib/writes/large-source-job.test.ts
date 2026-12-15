@@ -12,6 +12,7 @@ import {
   countGoogleSlidesWriteCalls,
   estimateRemainingSlidesToPopulate,
   extractGoogleSlidesPresentationRef,
+  filterCreateFromLargeSourceDiyWorkflowTools,
   filterCreateFromLargeSourceForcedTools,
   hasGoogleWorkspaceSourceUrl,
   isCreateFromLargeSourceJobIncomplete,
@@ -32,9 +33,12 @@ import {
   shouldForceCreateFromLargeSourceContinuation,
   shouldHoldDuplicateBlockerProse,
   shouldSuppressToolForceAfterBlockerSettle,
+  turnHasLargeSourceDeckCompletion,
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
   turnHasLargeSourceShellProgress,
+  turnHasSuccessfulPresentationWorkflow,
+  userAskedForDeckTemplate,
 } from '@/local-copilot/lib/writes/large-source-job'
 import { resolveTurnJob } from '@/local-copilot/lib/writes/turn-job'
 
@@ -130,8 +134,32 @@ describe('resolveTurnJob large-source lattice', () => {
   })
 })
 
+describe('userAskedForDeckTemplate', () => {
+  it('is false for generic Doc → slides asks', () => {
+    expect(
+      userAskedForDeckTemplate(
+        'Convert this doc into the slides - https://docs.google.com/document/d/abc/edit'
+      )
+    ).toBe(false)
+    expect(userAskedForDeckTemplate('Create a Google Slides presentation from this PDF')).toBe(
+      false
+    )
+  })
+
+  it('is true when the user names Position2 / template / themed deck', () => {
+    expect(userAskedForDeckTemplate(BUSINESS_PLAN_DECK)).toBe(true)
+    expect(
+      userAskedForDeckTemplate(
+        'Prepare a Position2 Google Slides deck from https://docs.google.com/document/d/xyz/edit'
+      )
+    ).toBe(true)
+    expect(userAskedForDeckTemplate('Build slides with the official template generator')).toBe(true)
+    expect(userAskedForDeckTemplate('Make a themed presentation from this brief')).toBe(true)
+  })
+})
+
 describe('prefersDeckWorkflowRoute', () => {
-  it('never forces a workflow route (DIY Slides; skills carry their own instructions)', () => {
+  it('never forces a workflow route from skills/workspace names alone', () => {
     expect(
       prefersDeckWorkflowRoute({
         skillNames: ['position2-deck-default'],
@@ -179,12 +207,20 @@ describe('playbook system messages', () => {
     expect(buildEditRangeJobSystemMessage()).toMatch(/slideTextAfter/)
   })
 
-  it('tells the model not to hunt unrelated workflows', () => {
+  it('tells the model DIY-only and to ignore loaded deck skills on generic asks', () => {
     const diy = buildCreateFromLargeSourceJobSystemMessage()
     expect(diy).toMatch(/Do NOT call get_workflow_run_options \/ run_workflow/)
+    expect(diy).toMatch(/Ignore loaded deck\/template skills/)
     expect(diy).toMatch(/deck-outline\.md/)
     expect(diy).toMatch(/google_slides_write only/)
     expect(buildCreateFromLargeSourceContinuationMessage()).toMatch(/Do NOT\s+run_workflow/)
+  })
+
+  it('allows named-template workflow when allowDeckWorkflow is set', () => {
+    const templated = buildCreateFromLargeSourceJobSystemMessage({ allowDeckWorkflow: true })
+    expect(templated).toMatch(/named a deck template/)
+    expect(templated).toMatch(/Do not also DIY a second plain deck/)
+    expect(templated).toMatch(/successful run_workflow that returned a/)
   })
 })
 
@@ -276,6 +312,77 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
     expect(turnHasLargeSourceEmitProgress([{ name: 'read', success: true }])).toBe(false)
     expect(turnHasLargeSourceEmitProgress([{ name: 'create_file', success: true }])).toBe(true)
     expect(turnHasLargeSourceEmitProgress([createShell])).toBe(true)
+  })
+
+  it('treats presentation workflow URL as deck completion only when allowed', () => {
+    const workflowWithUrl = {
+      name: 'run_workflow' as const,
+      success: true,
+      result: {
+        output: {
+          url: 'https://docs.google.com/presentation/d/pres_wf/edit',
+        },
+      },
+    }
+    const workflowNoUrl = {
+      name: 'run_workflow' as const,
+      success: true,
+      result: { output: { status: 'ok' } },
+    }
+    expect(turnHasSuccessfulPresentationWorkflow([workflowWithUrl])).toBe(true)
+    expect(turnHasSuccessfulPresentationWorkflow([workflowNoUrl])).toBe(false)
+    expect(turnHasLargeSourceDeckCompletion([workflowWithUrl])).toBe(false)
+    expect(
+      turnHasLargeSourceDeckCompletion([workflowWithUrl], { allowWorkflowCompletion: true })
+    ).toBe(true)
+    expect(
+      turnHasLargeSourceDeckCompletion([workflowNoUrl], { allowWorkflowCompletion: true })
+    ).toBe(false)
+    expect(
+      shouldForceCreateFromLargeSourceContinuation({
+        postBuildToolMode: 'all',
+        isCreateFromLargeSourceJob: true,
+        forcedContinuations: 0,
+        maxForcedContinuations: 8,
+        round: 3,
+        maxToolRounds: 40,
+        hasPopulateProgress: turnHasLargeSourceDeckCompletion([workflowWithUrl], {
+          allowWorkflowCompletion: true,
+        }),
+      })
+    ).toBe(false)
+    expect(
+      isCreateFromLargeSourceJobIncomplete([workflowWithUrl], { allowWorkflowCompletion: true })
+    ).toBe(false)
+    expect(isCreateFromLargeSourceJobIncomplete([workflowWithUrl])).toBe(true)
+  })
+
+  it('strips workflow runners on DIY create-from-large-source turns', () => {
+    const tools = [
+      { name: 'invoke_integration_tool' },
+      { name: 'run_workflow' },
+      { name: 'get_workflow_run_options' },
+      { name: 'run_workflow_until_block' },
+      { name: 'create_file' },
+    ]
+    expect(
+      filterCreateFromLargeSourceDiyWorkflowTools(tools, {
+        isCreateFromLargeSourceJob: true,
+        allowDeckWorkflow: false,
+      }).map((t) => t.name)
+    ).toEqual(['invoke_integration_tool', 'create_file'])
+    expect(
+      filterCreateFromLargeSourceDiyWorkflowTools(tools, {
+        isCreateFromLargeSourceJob: true,
+        allowDeckWorkflow: true,
+      }).map((t) => t.name)
+    ).toEqual(tools.map((t) => t.name))
+    expect(
+      filterCreateFromLargeSourceDiyWorkflowTools(tools, {
+        isCreateFromLargeSourceJob: false,
+        allowDeckWorkflow: false,
+      }).map((t) => t.name)
+    ).toEqual(tools.map((t) => t.name))
   })
 
   it('forces populate continuation after shells with no writes', () => {
