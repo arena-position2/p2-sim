@@ -74,6 +74,13 @@ export function isPaid(plan: string | null | undefined): boolean {
  * Includes Stripe-paid org plans and Arena Starter during its active month
  * (Starter is not {@link isPaid}). Callers that skip seat validation for
  * elastic/flat org plans (Team, Arena Starter) never consult this helper.
+ *
+ * Arena seam: also feeds workspace invite policy
+ * (`getInvitePlanCategoryForOrganization` in `lib/workspaces/policy.ts`).
+ * {@link getPlanType} classifies Starter as `'free'`; invite gating must use
+ * this helper (or an equivalent active-Starter check) so Access / Teammates
+ * Invite stays open during the Starter window and does not redirect to Billing.
+ * Re-apply if an upstream sync restores a pure free/paid invite gate.
  */
 export function hasOrganizationSeatEntitlement(sub: {
   plan: string | null | undefined
@@ -81,6 +88,7 @@ export function hasOrganizationSeatEntitlement(sub: {
   periodEnd?: Date | null
 }): boolean {
   if (isPaid(sub.plan)) return true
+  // Arena: Starter is not isPaid; active window still grants seat/invite entitlement.
   const plan = sub.plan
   if (!plan || !isStarterPlan(plan)) return false
   return isStarterActive({

@@ -15,8 +15,9 @@ import {
   type SeedValueGate,
 } from '@/lib/permission-groups/operation-access'
 import { useBlacklistedProviders } from '@/hooks/queries/allowed-providers'
+import { useActiveLlmCatalog } from '@/hooks/queries/llm-catalog'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
-import { PROVIDER_DEFINITIONS } from '@/providers/models'
+import { getPlatformDefaultAgentModel, PROVIDER_DEFINITIONS } from '@/providers/models'
 
 export interface OperationAccess {
   agentDefaultModel: string | null
@@ -90,32 +91,55 @@ export function useOperationAccess(): OperationAccess {
     refetchPermissionConfig,
   } = usePermissionConfig()
   const blacklistedProviders = useBlacklistedProviders()
+  /**
+   * Arena seam (Agent platform default — re-apply on use-operation-access sync):
+   * Upstream seeds only from permission-group `defaultAgentModel` (null → block
+   * hardcoded 'gpt-5'). Arena also waits for GET /api/v1/admin/llm-catalog and
+   * falls through to openai.defaultModel so canvas drops match the DB catalog.
+   * On catalog error, getPlatformDefaultAgentModel() still uses code defaults.
+   */
+  const llmCatalog = useActiveLlmCatalog()
   const refetchModelSettings = useCallback(
     async (options?: RefetchOptions) => {
-      await Promise.all([refetchPermissionConfig(options), blacklistedProviders.refetch(options)])
+      await Promise.all([
+        refetchPermissionConfig(options),
+        blacklistedProviders.refetch(options),
+        llmCatalog.refetch(options),
+      ])
     },
-    [refetchPermissionConfig, blacklistedProviders.refetch]
+    [refetchPermissionConfig, blacklistedProviders.refetch, llmCatalog.refetch]
   )
 
   return useMemo(() => {
     const isReady = !isLoading
+    // Arena: require catalog settle before Agent create (upstream has no catalog wait).
+    const isCatalogReady = llmCatalog.isFetched
     const isAgentDefaultReady =
       isReady &&
       isPermissionReady &&
       !isPermissionFetching &&
+      isCatalogReady &&
       (!config.defaultAgentModel || blacklistedProviders.isSuccess)
+    const availableProviderIds = blacklistedProviders.isSuccess
+      ? Object.keys(PROVIDER_DEFINITIONS).filter(
+          (provider) => !blacklistedProviders.data.blacklistedProviders.includes(provider)
+        )
+      : Object.keys(PROVIDER_DEFINITIONS)
+    const groupDefault = isAgentDefaultReady
+      ? resolveAgentDefaultModel(config, {
+          allowAuto: hosted,
+          availableProviderIds,
+        })
+      : null
+    // Arena: null group default → catalog openai.defaultModel (not hardcoded gpt-5).
+    const catalogPlatformDefault = llmCatalog.data?.openai?.defaultModel
+    const platformDefault = catalogPlatformDefault || getPlatformDefaultAgentModel()
     return {
       isAgentDefaultReady,
       refetchModelSettings,
-      agentDefaultModel:
-        isAgentDefaultReady && blacklistedProviders.isSuccess
-          ? resolveAgentDefaultModel(config, {
-              allowAuto: hosted,
-              availableProviderIds: Object.keys(PROVIDER_DEFINITIONS).filter(
-                (provider) => !blacklistedProviders.data.blacklistedProviders.includes(provider)
-              ),
-            })
-          : null,
+      // Arena: always seed a concrete model once ready (group ?? platform).
+      // Upstream: `resolveAgentDefaultModel(...)` only (null when platform default).
+      agentDefaultModel: isAgentDefaultReady ? (groupDefault ?? platformDefault) : null,
       isPermissionLoading: isLoading,
       getDeniedOperations: (block, operationIds) =>
         isReady
@@ -146,5 +170,7 @@ export function useOperationAccess(): OperationAccess {
     hosted,
     blacklistedProviders.isSuccess,
     blacklistedProviders.data,
+    llmCatalog.isFetched,
+    llmCatalog.data,
   ])
 }
