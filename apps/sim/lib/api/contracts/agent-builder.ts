@@ -389,7 +389,7 @@ const saveAgentBuilderUiBodySchema = z.object({
   workspaceId: workspaceIdSchema,
   spec: agentBuilderUiSpecSchema,
   theme: z.record(z.string(), z.string()).optional(),
-  prompt: z.string().max(20_000).optional(),
+  prompt: z.string().optional(),
 })
 
 const getAgentBuilderUiResponseSchema = z.object({

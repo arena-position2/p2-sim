@@ -207,11 +207,9 @@ export function UiStep({
             ? `\nUser Requested Changes (REQUIRED — follow these):\n${trimmedInstructions}`
             : '',
           existingSpecSnapshot
-            ? `\nCurrent UI Spec (JSON):\n${JSON.stringify(existingSpecSnapshot).slice(0, 16000)}`
+            ? `\nCurrent UI Spec (JSON):\n${JSON.stringify(existingSpecSnapshot)}`
             : '',
-          existingHtmlSnapshot
-            ? `\nCurrent Rendered HTML:\n${existingHtmlSnapshot.slice(0, 16000)}`
-            : '',
+          existingHtmlSnapshot ? `\nCurrent Rendered HTML:\n${existingHtmlSnapshot}` : '',
         ].filter(Boolean)
         const prompt = promptParts.join('\n')
 
