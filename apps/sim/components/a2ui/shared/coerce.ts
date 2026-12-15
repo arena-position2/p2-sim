@@ -30,12 +30,18 @@ export function records(value: unknown): Rec[] {
   return list(value).map((item) => (isRec(item) ? item : { label: item }))
 }
 
-/** Display text for any scalar. Objects and arrays become empty so they never print `[object Object]`. */
+/** Display text for any scalar. Objects become empty so they never print `[object Object]`. String arrays join. */
 export function text(value: unknown, fallback = ''): string {
   if (value === undefined || value === null) return fallback
   if (typeof value === 'string') return value
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : fallback
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (Array.isArray(value)) {
+    const parts = value
+      .map((item) => text(item))
+      .filter((item) => item.length > 0)
+    return parts.length ? parts.join(' · ') : fallback
+  }
   if (isRec(value))
     return text(value.label ?? value.text ?? value.title ?? value.name ?? value.value, fallback)
   return fallback

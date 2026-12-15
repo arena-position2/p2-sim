@@ -934,6 +934,14 @@ export const AURORA_ACTION_DEFINITIONS = {
     params: z.object({}),
     description: 'Clear /run and return to the idle state.',
   },
+  copyState: {
+    params: z.object({
+      from: z.string(),
+      to: z.string(),
+    }),
+    description:
+      'Copy the value at one state path into another. In action params, {"$item": ""} and {"$item": "<field>"} resolve to absolute paths (not values) — use that for from inside a repeat: {"action": "copyState", "params": {"from": {"$item": ""}, "to": "/selection/<name>"}} then setState /ui/<name>Open to true. Do not setState a $item expression as value; that stores the path string and leaves the drawer empty. Prefer data_table_sortable selection: {"$bindState": "/selection/<name>"} when the list is a table.',
+  },
   saveRow: {
     params: z.object({
       statePath: z.string(),

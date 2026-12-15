@@ -11,6 +11,7 @@ import {
   withLoggedInWorkflowEmail,
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
+import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
 import { useSession } from '@/lib/auth/client'
@@ -82,6 +83,7 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   }
 
   const theme = (saved.theme ?? {}) as ThemeOverride
+  const spec = useMemo(() => normalizeAuroraSpec(saved.spec as Spec), [saved.spec])
 
   return (
     <AuroraSpecFrame theme={theme} className='h-full'>
@@ -91,7 +93,7 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
         handlers={actionHandlers}
         functions={auroraComputedFunctions}
       >
-        <Renderer spec={saved.spec as Spec} registry={registry} />
+        <Renderer spec={spec} registry={registry} />
       </JSONUIProvider>
     </AuroraSpecFrame>
   )

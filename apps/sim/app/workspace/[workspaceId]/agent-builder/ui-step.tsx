@@ -28,6 +28,7 @@ import {
   textHasWorkflowApi,
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
+import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
 import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
@@ -68,7 +69,7 @@ async function readErrorMessage(res: Response): Promise<string> {
 function settleSpec(spec: Spec): Spec {
   const { spec: fixed } = autoFixSpec(spec, { lossy: false })
   const { spec: deduped } = dedupeSharedChildren(fixed)
-  return deduped
+  return normalizeAuroraSpec(deduped)
 }
 
 function isUsableSpec(spec: Spec | null): spec is Spec {
@@ -504,7 +505,7 @@ export function UiStep({
         store.update({ '/config': { endpoints: parsed.endpoints } })
       }
     }
-    setSpec(resolvedSavedUi.spec as Spec)
+    setSpec(normalizeAuroraSpec(resolvedSavedUi.spec as Spec))
     if (resolvedSavedUi.theme) {
       const savedTheme = resolvedSavedUi.theme as ThemeOverride
       themeRef.current = savedTheme

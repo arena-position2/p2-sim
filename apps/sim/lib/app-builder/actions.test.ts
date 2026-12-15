@@ -283,6 +283,42 @@ describe('saveRow and removeRow', () => {
     },
   })
 
+  it('copyState reads from a path and writes the value to to', async () => {
+    const state = {
+      data: {
+        result: {
+          briefs: [
+            { id: 'b1', title: 'One', outline: [{ level: 'H2', heading: 'A' }] },
+            { id: 'b2', title: 'Two' },
+          ],
+        },
+      },
+      selection: { brief: null },
+    }
+    const { box, setState } = harness(state)
+    await auroraActions.copyState?.(
+      { from: '/data/result/briefs/0', to: '/selection/brief' },
+      setState,
+      state
+    )
+    expect(box.state.selection).toEqual({
+      brief: { id: 'b1', title: 'One', outline: [{ level: 'H2', heading: 'A' }] },
+    })
+  })
+
+  it('copyState ignores unsafe or non-path args', async () => {
+    const state = { selection: { brief: null }, data: { x: 1 } }
+    const { box, setState } = harness(state)
+    await auroraActions.copyState?.({ from: 'data/x', to: '/selection/brief' }, setState, state)
+    expect(box.state.selection.brief).toBeNull()
+    await auroraActions.copyState?.(
+      { from: '/data/x', to: '/__proto__/polluted' },
+      setState,
+      state
+    )
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+
   it('replaces the row with the same id and keeps the others', async () => {
     const { box, setState } = harness(rows())
     await auroraActions.saveRow?.(

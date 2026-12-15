@@ -106,8 +106,10 @@ export function Muted({ children, className }: { children: ReactNode; className?
  * stripping unsafe/raw tags and numeric emoji entities. Still rendered by ReactMarkdown (zero raw HTML).
  */
 function normalizeRichText(raw: string): string {
-  if (!raw.includes('<') && !raw.includes('&#')) return raw
-  return raw
+  // Agents sometimes emit the two-character sequence \n instead of a real newline.
+  const withNewlines = raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw
+  if (!withNewlines.includes('<') && !withNewlines.includes('&#')) return withNewlines
+  return withNewlines
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(
       /<img\b[^>]*\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi,

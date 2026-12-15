@@ -168,8 +168,39 @@ export function ChildGrid({
 
   if (cols === 1 && !explicitSpans.length) {
     return (
-      <div className='flex min-w-0 flex-col' style={{ gap }}>
-        {items}
+      <div className='flex w-full min-w-0 flex-col' style={{ gap }}>
+        {items.map((child, index) => (
+          <div key={index} className='w-full min-w-0'>
+            {child}
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  // Equal card grids: viewport breakpoints (not @container). Container queries stay at 1 column when
+  // the @container ancestor never reaches the tier width — repeat card grids looked stacked at ~⅓ width.
+  if (!tracks && !bento && !explicitSpans.length) {
+    const viewportCols =
+      cols >= 6
+        ? 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6'
+        : cols >= 5
+          ? 'sm:grid-cols-2 lg:grid-cols-5'
+          : cols >= 4
+            ? 'sm:grid-cols-2 lg:grid-cols-4'
+            : cols >= 3
+              ? 'sm:grid-cols-2 lg:grid-cols-3'
+              : 'sm:grid-cols-2'
+    return (
+      <div
+        className={cn('grid w-full min-w-0 grid-cols-1', viewportCols, align)}
+        style={{ gap, ...(height ? { height } : {}) }}
+      >
+        {items.map((child, index) => (
+          <div key={index} className='flex min-w-0 w-full flex-col'>
+            {child}
+          </div>
+        ))}
       </div>
     )
   }

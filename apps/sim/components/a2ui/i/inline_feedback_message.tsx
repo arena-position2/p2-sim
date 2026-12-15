@@ -1,7 +1,7 @@
 'use client'
 
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
-import { type AtomProps, pick, rec, TONE, type Tone, text, toneOf } from '../shared'
+import { type AtomProps, pick, rec, Rich, TONE, type Tone, text, toneOf } from '../shared'
 import { AtomIcon } from '../shared/icon'
 
 function FeedbackIcon({ tone }: { tone: Tone }) {
@@ -29,7 +29,9 @@ export default function InlineFeedbackMessage({ props }: AtomProps<'inline_feedb
       <span className='mt-0.5 shrink-0'>
         {iconName ? <AtomIcon name={iconName} size={14} /> : <FeedbackIcon tone={tone} />}
       </span>
-      <span className='min-w-0 break-words'>{message}</span>
+      <span className='min-w-0 break-words'>
+        <Rich value={message} className='text-inherit' />
+      </span>
     </div>
   )
 }

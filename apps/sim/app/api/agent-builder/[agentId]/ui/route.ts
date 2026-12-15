@@ -8,6 +8,7 @@ import {
   saveAgentBuilderUiContract,
 } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
+import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
@@ -69,7 +70,7 @@ export const POST = withRouteHandler(
     }
 
     const uiResult = {
-      spec,
+      spec: normalizeAuroraSpec(spec as never),
       ...(theme ? { theme } : {}),
       ...(prompt ? { prompt } : {}),
       generatedAt: new Date().toISOString(),

@@ -203,6 +203,18 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
     setState((prev) => ({ ...prev, run: RUN_IDLE }))
   },
 
+  /**
+   * Reads `from` (a state path — often `{"$item": ""}` resolved by json-render) and writes that value to `to`.
+   * Use this to put a repeat row into `/selection/<name>` for a detail drawer.
+   */
+  copyState: async (params, setState, state) => {
+    const from = typeof params?.from === 'string' ? params.from : ''
+    const to = typeof params?.to === 'string' ? params.to : ''
+    if (!from.startsWith('/') || !isWritablePath(to)) return
+    const value = readStatePath(state, from)
+    setState((prev) => writeStatePath(prev, to, value))
+  },
+
   saveRow: async (params, setState) => {
     const path = params?.statePath ?? ''
     if (!isWritablePath(path)) return

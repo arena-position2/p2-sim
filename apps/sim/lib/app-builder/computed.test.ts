@@ -33,6 +33,16 @@ describe('format helpers', () => {
       'tasks'
     )
   })
+
+  it('joins string arrays for text_block display', () => {
+    expect(
+      auroraComputedFunctions.join({
+        value: ['best Lenovo laptop', 'Lenovo gaming laptops'],
+        separator: ' · ',
+      })
+    ).toBe('best Lenovo laptop · Lenovo gaming laptops')
+    expect(auroraComputedFunctions.join({ value: null })).toBe('')
+  })
 })
 
 describe('readPath', () => {

@@ -373,10 +373,24 @@ function sortRows({ rows, by, dir, path, lift }: Record<string, unknown>): unkno
   })
 }
 
+/** Joins a string[] (or scalar) for text_block display. */
+function join({ value, separator }: Record<string, unknown>): string {
+  const sep = typeof separator === 'string' ? separator : ', '
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (item == null ? '' : String(item)))
+      .filter((item) => item.length > 0)
+      .join(sep)
+  }
+  if (value == null) return ''
+  return String(value)
+}
+
 /** Functions available to `$computed` in generated specs. */
 export const auroraComputedFunctions: Record<string, ComputedFunction> = {
   pick: ({ source, path }) => (typeof path === 'string' ? readPath(source, path) : undefined),
   count: ({ value, path, lift }) => rowsOf(value, path, lift).length,
+  join,
   filterRows,
   findRow,
   sumRows,
