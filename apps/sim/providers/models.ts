@@ -7190,6 +7190,20 @@ export function getProviderDefaultModel(providerId: string): string {
   return PROVIDER_DEFINITIONS[providerId]?.defaultModel || ''
 }
 
+/**
+ * Arena seam (re-apply on upstream sync of this file — Agent platform default):
+ * Upstream hardcodes Agent defaults as `'gpt-5'` in the Agent block, combobox,
+ * and executor. Arena seeds new Agent blocks from the LLM catalog instead:
+ * `openai.defaultModel` after GET /api/v1/admin/llm-catalog hydrate (ops can
+ * change it via sync / PATCH providers/default-model). Keep this helper and
+ * every caller below; do not restore a literal `'gpt-5'` platform default.
+ *
+ * Fallback `'gpt-5'` is only when OpenAI's catalog entry has an empty default.
+ */
+export function getPlatformDefaultAgentModel(): string {
+  return getProviderDefaultModel('openai') || 'gpt-5'
+}
+
 export function getModelPricing(modelId: string): ModelPricing | null {
   return findCatalogModel(modelId)?.model.pricing ?? null
 }

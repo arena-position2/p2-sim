@@ -226,6 +226,19 @@ Arena replaces left-nav **Teammates** and **Members** with one **Access** page (
 | Invite branding | Auth shell Arena wordmark; invitation emails/subjects/copy say Arena (not Sim). Re-apply if upstream restores Sim marks. |
 | Starter invite entitlement | `getInvitePlanCategoryForOrganization` must treat active Arena Starter as invite-eligible (`hasOrganizationSeatEntitlement` → `'team'`). Upstream `getPlanType('starter')` is `'free'`, which sends Invite to Billing — do not drop the Starter branch on sync. |
 
+### Agent platform default (LLM catalog)
+
+Upstream hardcodes the Agent block / combobox / executor fallback as `'gpt-5'`. Arena seeds **new** Agent blocks from the LLM catalog (`openai.defaultModel` after `GET /api/v1/admin/llm-catalog` hydrate) so ops can change the platform default in the DB without a code deploy. A clean merge that restores literals will put `'gpt-5'` back on every new Agent. Re-apply this seam when the sync touches any piece below, even if Git reports no conflict. Look for `Arena seam` / `getPlatformDefaultAgentModel` comments in those files.
+
+| Piece | Keep |
+|---|---|
+| `providers/models.ts` | `getPlatformDefaultAgentModel()` — reads `getProviderDefaultModel('openai')`. Do not delete on sync. |
+| `blocks/blocks/agent.ts` | `value: () => getPlatformDefaultAgentModel()` (+ fallback helper). Upstream shape is `defaultValue: 'gpt-5'` / `AGENT_FALLBACK_MODEL = 'gpt-5'`. |
+| `…/combobox/combobox.tsx` | Model-field fallback calls `getPlatformDefaultAgentModel()`. Upstream: `const DEFAULT_MODEL = 'gpt-5'`. |
+| `hooks/use-operation-access.ts` | Wait for active LLM catalog; seed `groupDefault ?? catalog openai.defaultModel`. Upstream only uses `resolveAgentDefaultModel` (null → hardcoded block default). |
+| `lib/permission-groups/model-access.server.ts` | When `defaultAgentModel` is null, fall through to `getPlatformDefaultAgentModel()` for Copilot/builders. Keep the explicit-override validation branch separate. |
+| `executor/constants.ts` `AGENT.DEFAULT_MODEL` | May stay `'gpt-5'` as **runtime last-resort only**. Do not wire UI seeding back to this constant. |
+
 ### Local Copilot callers
 
 Local Copilot is its own tree, and it still calls upstream tools and modules by name. A clean merge will not show that a handler or export disappeared. Run [step 7](#7-diff-upstream-removals-arena-still-calls) on every sync, including when Git reports no conflict in these files.

@@ -48,6 +48,10 @@ Re-apply this on every sync, including a clean merge of `settings-sidebar.tsx`. 
 
 Re-apply on every sync: left-nav **Access** (`/settings/access`) replaces visible Teammates + Members. Keep catalog entries for `teammates` / `organization` so routes resolve; hide them in both sidebar filters. Keep `settings/components/access/**`, embedded TeamManagement roster props, and invite/email Arena branding. Prefer commenting upstream snippets beside Arena gates (do not delete upstream shape). Detail is in [docs/upstream/sync-strategy.md](docs/upstream/sync-strategy.md) under "Workspace settings: Access".
 
+## Agent platform default seam
+
+Re-apply on every sync: new Agent blocks seed from the LLM catalog (`openai.defaultModel` / `getPlatformDefaultAgentModel()`), not hardcoded `'gpt-5'`. Keep the helper and callers in `agent.ts`, `combobox.tsx`, `use-operation-access.ts`, and `model-access.server.ts`. Prefer commenting upstream `'gpt-5'` snippets beside Arena gates. Detail is in [docs/upstream/sync-strategy.md](docs/upstream/sync-strategy.md) under "Agent platform default (LLM catalog)".
+
 ## Any other task
 
 Do not treat `main` as the product branch. Do not overwrite Arena behavior while editing an upstream file.
