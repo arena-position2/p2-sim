@@ -193,6 +193,8 @@ export interface ToolExecutionContext {
    * model must run_workflow the template generator.
    */
   blockDiySlidesForTemplateJob?: boolean
+  /** Workflow the template skill names; other workflows are refused for run tools. */
+  allowedTemplateWorkflowId?: string
   /**
    * Canonical `files/...` paths successfully `read` this turn (without `/content`).
    * Full-replace HTML/text updates must follow a read of the same file.

@@ -230,6 +230,7 @@ import {
   isParallelReadTool,
   MAX_PARALLEL_READ_TOOLS,
 } from '@/local-copilot/lib/tools/parallel-reads'
+import { executeLoadUserSkill } from '@/local-copilot/lib/tools/user-skills'
 import type { LocalCopilotStreamEvent, WorkflowPatch } from '@/local-copilot/lib/types'
 import {
   admitPrePopulateDiscovery,
@@ -292,6 +293,14 @@ import {
 } from '@/local-copilot/lib/writes/create-from-image-intent'
 import { resolveContinuationIntentText } from '@/local-copilot/lib/writes/credential-continuation'
 import {
+  buildDeckTemplateRouteSystemMessage,
+  buildDeckTemplateUnavailableSystemMessage,
+  buildStandardDeckFallbackSystemMessage,
+  matchNamedDeckTemplate,
+  resolveDeckTemplateRoute,
+  resolveTemplateFallbackAcceptance,
+} from '@/local-copilot/lib/writes/deck-template-route'
+import {
   buildHtmlEditEmptyGrepWriteNudgeMessage,
   buildHtmlEditGrepNudgeMessage,
   buildHtmlEditWriteGiveUpMessage,
@@ -336,7 +345,6 @@ import {
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
   turnHasLargeSourceShellProgress,
-  userAskedForDeckTemplate,
 } from '@/local-copilot/lib/writes/large-source-job'
 import {
   buildSummarizeUploadJobSystemMessage,
@@ -695,19 +703,49 @@ export async function* runLocalCopilotAgent(
     ...(snapshotPromptPlan ? { snapshotRevision: snapshotPromptPlan.meta.contentRevision } : {}),
   })
   const submittedUserTurnText = getLocalCopilotUserTurnText(userTurn)
-  const userTurnText = resolveContinuationIntentText(submittedUserTurnText, rawHistory)
+  const acceptedStandardDeckAsk = resolveTemplateFallbackAcceptance(
+    submittedUserTurnText,
+    rawHistory
+  )
+  const userTurnText =
+    acceptedStandardDeckAsk ?? resolveContinuationIntentText(submittedUserTurnText, rawHistory)
   const continuesPriorAsk = userTurnText !== submittedUserTurnText
-  const turnJob = resolveTurnJob({
+  const requestedTurnJob = resolveTurnJob({
     userMessage: userTurnText,
     resolveReason: activeEditTarget.reason,
     preferredPath: activeEditTarget.preferredPath,
     candidatePaths: activeEditTarget.candidates,
     currentTurnUploadPaths: currentRequestUploadPaths,
   })
+  const namedDeckTemplate =
+    requestedTurnJob === 'create_from_large_source' && !acceptedStandardDeckAsk
+      ? matchNamedDeckTemplate(userTurnText)
+      : null
+  const deckTemplateSkill = namedDeckTemplate
+    ? await executeLoadUserSkill(namedDeckTemplate.skillName, params.workspaceId)
+    : null
+  const deckTemplateRoute = resolveDeckTemplateRoute({
+    template: namedDeckTemplate,
+    skillContent: deckTemplateSkill?.success ? deckTemplateSkill.content : null,
+    workflows: structuredContext.workspaceWorkflows ?? [],
+  })
+  const deckTemplateUnavailable = deckTemplateRoute.kind === 'unavailable'
+  // Ask first: no deck work (and no tools) until the user accepts a standard deck.
+  const turnJob = deckTemplateUnavailable ? 'general' : requestedTurnJob
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
-  const allowDeckWorkflow = createFromLargeSourceJob && userAskedForDeckTemplate(userTurnText)
+  const allowDeckWorkflow = createFromLargeSourceJob && deckTemplateRoute.kind === 'template'
+  const allowedTemplateWorkflowId =
+    deckTemplateRoute.kind === 'template' ? deckTemplateRoute.workflowId : null
+  if (namedDeckTemplate) {
+    logger.info('Arena Copilot deck template route', {
+      route: deckTemplateRoute.kind,
+      template: namedDeckTemplate.label,
+      reason: deckTemplateRoute.kind === 'unavailable' ? deckTemplateRoute.reason : undefined,
+      allowedTemplateWorkflowId,
+    })
+  }
   if (createFromLargeSourceJob) {
     logger.info('Arena Copilot create-from-large-source route', {
       route: allowDeckWorkflow ? 'template_workflow' : 'diy',
@@ -821,6 +859,32 @@ export async function* runLocalCopilotAgent(
             {
               role: 'system' as const,
               content: buildCreateFromLargeSourceJobSystemMessage({ allowDeckWorkflow }),
+            },
+          ]
+        : []),
+      ...(deckTemplateRoute.kind === 'template'
+        ? [
+            {
+              role: 'system' as const,
+              content: buildDeckTemplateRouteSystemMessage(deckTemplateRoute),
+            },
+          ]
+        : []),
+      ...(deckTemplateRoute.kind === 'unavailable'
+        ? [
+            {
+              role: 'system' as const,
+              content: buildDeckTemplateUnavailableSystemMessage(deckTemplateRoute.label),
+            },
+          ]
+        : []),
+      ...(acceptedStandardDeckAsk
+        ? [
+            {
+              role: 'system' as const,
+              content: buildStandardDeckFallbackSystemMessage(
+                matchNamedDeckTemplate(acceptedStandardDeckAsk)?.label ?? 'the requested'
+              ),
             },
           ]
         : []),
@@ -997,6 +1061,7 @@ export async function* runLocalCopilotAgent(
     imageGenerationBudget: createCopilotImageGenerationBudget(userTurnText),
     turnJob,
     ...(allowDeckWorkflow ? { blockDiySlidesForTemplateJob: true } : {}),
+    ...(allowedTemplateWorkflowId ? { allowedTemplateWorkflowId } : {}),
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),
     readVfsPaths: new Set(),
@@ -1166,7 +1231,7 @@ export async function* runLocalCopilotAgent(
   let successfulPopulateEdits = 0
   /** Only gate tools after create→populate this turn — not after ordinary prompt edits. */
   let createdWorkflowThisTurn = false
-  let postBuildToolMode: PostBuildToolMode = 'all'
+  let postBuildToolMode: PostBuildToolMode = deckTemplateUnavailable ? 'final_only' : 'all'
   let endTurnAfterThisRound = false
   /** Failed oauth_get_auth_link calls this turn — capped before Integrations fallback settle. */
   let oauthAuthLinkFailures = 0
