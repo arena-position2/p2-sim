@@ -3,11 +3,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS,
   DECK_TEMPLATES,
   matchNamedDeckTemplate,
   parseDeckTemplateWorkflowRef,
   resolveDeckTemplateRoute,
   resolveTemplateFallbackAcceptance,
+  STANDARD_DECK_OFFER_TITLE,
 } from '@/local-copilot/lib/writes/deck-template-route'
 
 const GENERATOR_ID = '92a69130-83ae-4b13-bfa2-f8573b679cdf'
@@ -97,6 +99,13 @@ describe('resolveTemplateFallbackAcceptance', () => {
   it('returns the original ask when the user accepts the offer', () => {
     expect(resolveTemplateFallbackAcceptance('yes', history)).toBe(ask)
     expect(resolveTemplateFallbackAcceptance('Sure, go ahead', history)).toBe(ask)
+  })
+
+  it('treats a click on the standard-deck follow-up as acceptance, and the decline as not', () => {
+    const [accept, decline] = DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS
+    expect(accept).toBe(STANDARD_DECK_OFFER_TITLE)
+    expect(resolveTemplateFallbackAcceptance(accept, history)).toBe(ask)
+    expect(resolveTemplateFallbackAcceptance(decline, history)).toBeNull()
   })
 
   it('ignores replies that are not an acceptance, or follow some other message', () => {

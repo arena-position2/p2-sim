@@ -296,6 +296,7 @@ import {
   buildDeckTemplateRouteSystemMessage,
   buildDeckTemplateUnavailableSystemMessage,
   buildStandardDeckFallbackSystemMessage,
+  DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS,
   matchNamedDeckTemplate,
   resolveDeckTemplateRoute,
   resolveTemplateFallbackAcceptance,
@@ -4087,8 +4088,9 @@ export async function* runLocalCopilotAgent(
   }
 
   // Emit at most one follow-up block for the whole turn (never after each tool round).
-  const followUpItems =
-    recommendations.length > 0
+  const followUpItems = deckTemplateUnavailable
+    ? [...DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS]
+    : recommendations.length > 0
       ? recommendations
       : modelFollowUpTitles.length > 0
         ? modelFollowUpTitles

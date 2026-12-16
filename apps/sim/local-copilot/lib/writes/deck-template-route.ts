@@ -120,6 +120,14 @@ export function isDeckTemplateUnavailableNotice(text: string): boolean {
   return UNAVAILABLE_NOTICE.test(text)
 }
 
+/** Clickable replies under the unavailable notice; the first one is read as acceptance. */
+export const STANDARD_DECK_OFFER_TITLE = 'Yes, create a standard Google Slides deck'
+export const DECLINE_STANDARD_DECK_TITLE = 'No, skip the deck'
+export const DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS: readonly string[] = [
+  STANDARD_DECK_OFFER_TITLE,
+  DECLINE_STANDARD_DECK_TITLE,
+]
+
 export function buildDeckTemplateUnavailableSystemMessage(label: string): string {
   return (
     `[System] The user asked for a ${label}-format deck, but the ${label} template generator is ` +
@@ -128,7 +136,8 @@ export function buildDeckTemplateUnavailableSystemMessage(label: string): string
     `1) Exactly: "The ${label} template isn't set up in this workspace, so I can't build this ` +
     `deck in ${label} format."\n` +
     '2) Offer the alternative: "I can create a standard Google Slides deck from the same ' +
-    'content instead — reply yes and I\'ll start." Do not mention skills, workflows, or ids.'
+    'content instead — choose an option below." Do not mention skills, workflows, or ids, and do ' +
+    'not write the options yourself; they are attached automatically.'
   )
 }
 
