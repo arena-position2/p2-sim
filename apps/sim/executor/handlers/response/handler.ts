@@ -55,15 +55,18 @@ export class ResponseBlockHandler implements BlockHandler {
     const dataMode = inputs.dataMode || 'structured'
 
     if (dataMode === 'json' && inputs.data) {
+      // Interpolation writes <table.rows> as JSON text inside the editor string.
+      // One JSON.parse leaves those fields as strings; Builder mode already re-parses them.
       if (typeof inputs.data === 'string') {
         try {
-          return JSON.parse(inputs.data)
+          return parseObjectStrings(JSON.parse(inputs.data))
         } catch (error) {
           logger.warn('Failed to parse JSON data, returning as string:', error)
           return inputs.data
         }
-      } else if (typeof inputs.data === 'object' && inputs.data !== null) {
-        return inputs.data
+      }
+      if (typeof inputs.data === 'object' && inputs.data !== null) {
+        return parseObjectStrings(inputs.data)
       }
       return inputs.data
     }
