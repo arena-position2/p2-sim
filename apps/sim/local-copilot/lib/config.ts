@@ -13,7 +13,7 @@ import {
 import type { LocalCopilotConfig, LocalCopilotProviderId } from '@/local-copilot/lib/types'
 
 /** Default Local Copilot main agent model (override with `COPILOT_MODEL`). */
-export const DEFAULT_LOCAL_COPILOT_MODEL = 'claude-sonnet-4-6'
+export const DEFAULT_LOCAL_COPILOT_MODEL = 'claude-sonnet-5-5'
 const DEFAULT_MODEL = DEFAULT_LOCAL_COPILOT_MODEL
 /**
  * Default specialist / parallel-subagent model when `COPILOT_PROVIDER=anthropic`
