@@ -5,10 +5,11 @@ import { getErrorMessage } from '@sim/utils/errors'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
+import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
-import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
 import {
   BUILD_DISABLED_TOOLS,
   responseAndTerminalInstructionLines,
@@ -151,6 +152,7 @@ export const POST = withRouteHandler(
     const {
       workspaceId,
       fix = false,
+      updateFromPrd = false,
       errorContext,
       prdContent: requestPrdContent,
     } = parsed.data.body
@@ -178,7 +180,7 @@ export const POST = withRouteHandler(
     // Only short-circuit when the saved workflow is already populated. A bare
     // Start-only shell must continue into the build path so Generate Workflow
     // can finish in one shot instead of requiring a manual Fix pass.
-    if (agent.workflowId && !fix) {
+    if (agent.workflowId && !fix && !updateFromPrd) {
       const bareShell = await isBareWorkflowShell(agent.workflowId)
       if (!bareShell) {
         const existingPayload = {
@@ -284,7 +286,7 @@ export const POST = withRouteHandler(
     }
 
     let currentWorkflowSummary = ''
-    if (fix) {
+    if (fix || updateFromPrd) {
       const existingState = await loadWorkflowFromNormalizedTables(workflowId)
       if (existingState) {
         const blockList = Object.values(existingState.blocks)
@@ -306,11 +308,14 @@ export const POST = withRouteHandler(
         ? `Last deploy/test returned HTTP ${agent.deployResult.executeStatus}`
         : '')
 
-    const buildPrompt = fix
+    const editingExisting = fix || updateFromPrd
+    const buildPrompt = editingExisting
       ? [
-          `Inspect and fix the existing Arena workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place. Do NOT create a new workflow.`,
+          updateFromPrd
+            ? `Update the existing Arena workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place so it matches the current PRD. Do NOT create a new workflow.`
+            : `Inspect and fix the existing Arena workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place. Do NOT create a new workflow.`,
           `Goal: ${agent.goals}`,
-          effectiveErrorContext
+          !updateFromPrd && effectiveErrorContext
             ? `\n--- Fix Instructions & Error Details (HIGHEST PRIORITY) ---\n${effectiveErrorContext}`
             : '',
           currentWorkflowSummary
@@ -324,17 +329,24 @@ export const POST = withRouteHandler(
             : '',
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
-          '\nFix Instructions:',
+          updateFromPrd ? '\nUpdate Instructions:' : '\nFix Instructions:',
           '- First call get_workflow_context to inspect all blocks, edges, subBlocks, and variable references on this workflow.',
+          ...(updateFromPrd
+            ? [
+                '- Edit this workflow with edit_workflow so the blocks, connections, Start inputs, and terminal match the new PRD. Do NOT add a second copy of blocks that already do that job.',
+                '- Remove blocks the new PRD no longer needs, and add any tool from Section 6 that is missing. Call get_blocks_metadata before adding a block type that is not already on the canvas.',
+              ]
+            : [
+                '- MANDATORY: Verify that EVERY tool and integration listed in Section 6 (Tools & Integrations) of the PRD is present and properly wired in the workflow. If any listed tool is missing, call get_blocks_metadata for its Arena block type and add & connect it via edit_workflow.',
+                '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
+              ]),
           ...responseAndTerminalInstructionLines('fix'),
           '- Prefer flat, stable field names on the Response body; put collections under rows/items/results/briefs when returning lists.',
-          '- MANDATORY: Verify that EVERY tool and integration listed in Section 6 (Tools & Integrations) of the PRD is present and properly wired in the workflow. If any listed tool is missing, call get_blocks_metadata for its Arena block type and add & connect it via edit_workflow.',
-          '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
           "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
           '- Do NOT add an Agent (AI/LLM) block to the workflow unless the PRD requires AI reasoning or text terminal output. If the workflow already has an Agent block the PRD does not need, replace it with the deterministic blocks the PRD names.',
-          `- You MUST call edit_workflow to apply your fixes directly to workflowId ${workflowId}. Do NOT only explain the fix in text.`,
+          `- You MUST call edit_workflow to apply your changes directly to workflowId ${workflowId}. Do NOT only explain them in text.`,
           '- After editing, call validate_workflow once. Fix at most 2 validation issues with edit_workflow, then STOP.',
-          '- Do NOT call run_workflow or get_workflow_run_options in this fix turn. A separate verify pass runs the workflow afterward.',
+          '- Do NOT call run_workflow or get_workflow_run_options in this turn. A separate verify pass runs the workflow afterward.',
         ]
           .filter(Boolean)
           .join('\n')
@@ -405,9 +417,11 @@ export const POST = withRouteHandler(
           try {
             send({
               type: 'step',
-              label: fix
-                ? `Inspecting existing workflow "${workflowName}"...`
-                : `Created workflow "${workflowName}"`,
+              label: updateFromPrd
+                ? `Updating workflow "${workflowName}" to match the PRD...`
+                : fix
+                  ? `Inspecting existing workflow "${workflowName}"...`
+                  : `Created workflow "${workflowName}"`,
             })
             send({
               type: 'step',
@@ -523,6 +537,7 @@ export const POST = withRouteHandler(
                 userId,
               })
             }
+            await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
@@ -620,6 +635,7 @@ export const POST = withRouteHandler(
                   userId,
                 })
               }
+              await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
               if (prdContent) {
                 await syncStartInputFormatFromPrd(workflowId, prdContent)
               }
@@ -703,6 +719,7 @@ export const POST = withRouteHandler(
               })
               await coerceWorkflowResponseBlocksToEditor(targetWorkflowId)
             }
+            await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
@@ -711,9 +728,12 @@ export const POST = withRouteHandler(
               .update(agentBuilder)
               .set({
                 workflowIds: Array.from(relatedWorkflowIds),
-                ...(fix
+                ...(fix || updateFromPrd
                   ? {
                       deployResult: null,
+                      testCasesResult: null,
+                      uiResult: null,
+                      staleFromStep: 'test' as const,
                       status: 'WORKFLOW_CREATED',
                       currentStage: 'WORKFLOW_CREATED',
                     }
@@ -844,6 +864,7 @@ export const POST = withRouteHandler(
       }
 
       await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+      await applyHeldInlineToolSecrets({ agentId, workflowIds: [workflowId] })
       if (prdContent) {
         await syncStartInputFormatFromPrd(workflowId, prdContent)
       }
@@ -871,6 +892,7 @@ export const POST = withRouteHandler(
           })
         }
         await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+        await applyHeldInlineToolSecrets({ agentId, workflowIds: [workflowId] })
         await coerceWorkflowResponseBlocksToEditor(workflowId)
         if (prdContent) {
           await syncStartInputFormatFromPrd(workflowId, prdContent)
@@ -918,13 +940,26 @@ export const POST = withRouteHandler(
             ? ' Runtime verify reported failures — use Fix Workflow or Deploy & Test to continue.'
             : ''
 
+    if (fix || updateFromPrd) {
+      await db
+        .update(agentBuilder)
+        .set({
+          deployResult: null,
+          testCasesResult: null,
+          uiResult: null,
+          staleFromStep: 'test',
+          status: 'WORKFLOW_CREATED',
+          currentStage: 'WORKFLOW_CREATED',
+        })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+    }
+
     return NextResponse.json({
       workflowId,
       workflowName,
       status: 'WORKFLOW_CREATED',
       currentStage: 'WORKFLOW_CREATED',
-      summary:
-        (summary.trim() || `Workflow "${workflowName}" created successfully.`) + verifyNote,
+      summary: (summary.trim() || `Workflow "${workflowName}" created successfully.`) + verifyNote,
       verify: verifyOutcome
         ? {
             ran: verifyOutcome.ran,

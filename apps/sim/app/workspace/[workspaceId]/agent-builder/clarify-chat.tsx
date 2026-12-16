@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, Check, ChevronRight, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AgentBuilderStaleStep } from '@/lib/agent-builder/stale-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useAgentBuilderChat } from '@/hooks/queries/agent-builder'
 
@@ -16,9 +17,13 @@ interface ClarifyChatProps {
   isGeneratingPrd?: boolean
   hasPrd?: boolean
   workflowId?: string | null
+  staleFromStep?: AgentBuilderStaleStep | null
   onAutoStartHandled: () => void
   onGeneratePrd: () => void
   onContinueToTools: () => void
+  onUpdateWorkflow: () => void
+  onContinueToTest: () => void
+  onRegenerateUi: () => void
   onOpenWorkflow: (workflowId: string) => void
   onPrdUpdated?: (updated: { prdPath: string; fileName: string; content: string }) => void
 }
@@ -150,9 +155,13 @@ export function ClarifyChat({
   isGeneratingPrd = false,
   hasPrd = false,
   workflowId = null,
+  staleFromStep = null,
   onAutoStartHandled,
   onGeneratePrd,
   onContinueToTools,
+  onUpdateWorkflow,
+  onContinueToTest,
+  onRegenerateUi,
   onOpenWorkflow,
   onPrdUpdated,
 }: ClarifyChatProps) {
@@ -348,6 +357,22 @@ export function ClarifyChat({
     void sendStreamingMessage(trimmed)
   }
 
+  const nextAction: { label: string; onClick: () => void; disabled?: boolean } | null = !hasPrd
+    ? null
+    : staleFromStep === 'prd'
+      ? { label: 'Regenerate PRD', onClick: onGeneratePrd, disabled: isGeneratingPrd }
+      : staleFromStep === 'tools'
+        ? { label: 'Recalculate tools', onClick: onContinueToTools }
+        : staleFromStep === 'workflow'
+          ? { label: 'Update workflow', onClick: onUpdateWorkflow }
+          : staleFromStep === 'test'
+            ? { label: 'Continue to test', onClick: onContinueToTest }
+            : staleFromStep === 'ui'
+              ? { label: 'Regenerate UI', onClick: onRegenerateUi }
+              : workflowId
+                ? { label: 'Open Workflow', onClick: () => onOpenWorkflow(workflowId) }
+                : { label: 'Continue to Tools', onClick: onContinueToTools }
+
   return (
     <div className='flex h-full min-h-0 w-full flex-col'>
       <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b px-7 py-2'>
@@ -362,29 +387,35 @@ export function ClarifyChat({
               : 'Answer a few quick questions so we have everything needed to generate your Agent PRD.'}
           </p>
         </div>
-        {hasPrd &&
-          (workflowId ? (
-            <Button
-              variant='primary'
-              onClick={() => onOpenWorkflow(workflowId)}
-              className='shrink-0 gap-2 px-5 py-2.5 text-small'
-            >
-              Open Workflow
-              <ChevronRight className='size-4' />
-            </Button>
-          ) : (
-            <div className='flex shrink-0 flex-col items-end gap-1'>
+        {nextAction ? (
+          <div className='flex shrink-0 items-center gap-2'>
+            {workflowId && staleFromStep ? (
+              <Button
+                variant='outline'
+                onClick={() => onOpenWorkflow(workflowId)}
+                className='shrink-0 px-4 py-2.5 text-small'
+              >
+                Open Workflow
+              </Button>
+            ) : null}
+            <div className='flex flex-col items-end gap-1'>
               <Button
                 variant='primary'
-                onClick={onContinueToTools}
+                disabled={nextAction.disabled}
+                onClick={nextAction.onClick}
                 className='gap-2 px-5 py-2.5 text-small'
               >
-                Continue to Tools
+                {nextAction.label}
                 <ChevronRight className='size-4' />
               </Button>
-              <p className='text-[var(--text-muted)] text-caption'>Next: connect required tools</p>
+              {!staleFromStep && !workflowId ? (
+                <p className='text-[var(--text-muted)] text-caption'>
+                  Next: connect required tools
+                </p>
+              ) : null}
             </div>
-          ))}
+          </div>
+        ) : null}
       </div>
 
       <div className='min-h-0 flex-1 overflow-y-auto px-7 py-6'>

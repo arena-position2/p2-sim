@@ -11,6 +11,7 @@ import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
+import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
@@ -55,6 +56,7 @@ interface UiStepProps {
   savedUi?: AgentBuilderUiResult | null
   sourcesLoading?: boolean
   autoGenerate?: boolean
+  staleFromStep?: AgentBuilderStaleStep | null
   onAutoGenerateHandled?: () => void
 }
 
@@ -220,6 +222,7 @@ export function UiStep({
   savedUi = null,
   sourcesLoading = false,
   autoGenerate = false,
+  staleFromStep = null,
   onAutoGenerateHandled,
 }: UiStepProps) {
   const [store] = useState(() => createStateStore(INITIAL_STATE))
@@ -684,6 +687,12 @@ export function UiStep({
         </div>
       </div>
 
+      {staleFromStep && isUsableSpec(spec) ? (
+        <div className='shrink-0 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3 text-[var(--text-primary)] text-small'>
+          {staleStepMessage(staleFromStep)}
+        </div>
+      ) : null}
+
       {error && (
         <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3'>
           <p className='text-[var(--text-error)] text-small'>{error}</p>
@@ -804,7 +813,7 @@ export function UiStep({
                       href={savedPath}
                       className='text-[13px] text-[var(--aurora-accent)] underline-offset-2 hover:underline'
                     >
-                      Open app
+                      {staleFromStep ? 'Open app (out of date)' : 'Open app'}
                     </a>
                   </div>
                 ) : null}
@@ -834,10 +843,27 @@ export function UiStep({
               <ThinkingStatus variant='ui' isStreaming className='w-full max-w-md bg-[var(--bg)]' />
             </div>
           ) : (
-            <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
-              <p className='text-[var(--text-muted)] text-small'>
-                Click Generate UI to create your interactive agent interface.
-              </p>
+            <div className='flex h-full min-h-[320px] flex-col items-center justify-center gap-4 px-6'>
+              {staleFromStep ? (
+                <p className='max-w-md text-center text-[var(--text-primary)] text-small'>
+                  {staleStepMessage(staleFromStep)}
+                </p>
+              ) : null}
+              {staleFromStep === 'ui' ? (
+                <Button
+                  variant='primary'
+                  disabled={sourcesLoading || sessionPending}
+                  onClick={() => void generateUi(undefined, { rebuild: true })}
+                  className='gap-1.5'
+                >
+                  <Sparkles className='size-[14px]' />
+                  Regenerate UI
+                </Button>
+              ) : (
+                <p className='text-[var(--text-muted)] text-small'>
+                  Click Generate UI to create your interactive agent interface.
+                </p>
+              )}
             </div>
           )}
         </div>

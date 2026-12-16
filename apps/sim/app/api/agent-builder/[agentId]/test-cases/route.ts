@@ -475,7 +475,10 @@ export const POST = withRouteHandler(
 
     await db
       .update(agentBuilder)
-      .set({ testCasesResult: testCasesPayload })
+      .set({
+        testCasesResult: testCasesPayload,
+        ...(agent.uiResult ? { uiResult: null, staleFromStep: 'ui' as const } : {}),
+      })
       .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 
     logger.info('Generated and executed agent builder test cases', {

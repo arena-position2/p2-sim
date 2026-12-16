@@ -1,6 +1,9 @@
 import { z } from 'zod'
+import { AGENT_BUILDER_STALE_STEPS } from '@/lib/agent-builder/stale-step'
 import { workspaceIdSchema } from '@/lib/api/contracts/primitives'
 import { defineRouteContract } from '@/lib/api/contracts/types'
+
+const agentBuilderStaleStepSchema = z.enum(AGENT_BUILDER_STALE_STEPS)
 
 const agentBuilderIdParamsSchema = z.object({
   agentId: z.string().min(1, 'Agent ID is required'),
@@ -62,6 +65,7 @@ const agentBuilderRecordSchema = z.object({
     .nullable()
     .optional(),
   uiResult: agentBuilderUiResultSchema.nullable().optional(),
+  staleFromStep: agentBuilderStaleStepSchema.nullable().optional(),
   userId: z.string(),
   workspaceId: z.string(),
   createdBy: z.string(),
@@ -172,6 +176,8 @@ export const postAgentBuilderChatContract = defineRouteContract({
 
 const generateAgentBuilderPrdBodySchema = z.object({
   workspaceId: workspaceIdSchema,
+  /** Skip the saved-PRD shortcut and write a new PRD from the current goal and conversation. */
+  regenerate: z.boolean().optional(),
 })
 
 const getAgentBuilderPrdResponseSchema = z.object({
@@ -227,6 +233,8 @@ export const updateAgentBuilderPrdContract = defineRouteContract({
 const createAgentBuilderWorkflowBodySchema = z.object({
   workspaceId: workspaceIdSchema,
   fix: z.boolean().optional(),
+  /** Edit the saved workflow in place so it matches the current PRD. */
+  updateFromPrd: z.boolean().optional(),
   errorContext: z.string().max(10_000).optional(),
   prdContent: z.string().max(2_000_000).optional(),
 })
@@ -252,7 +260,7 @@ const agentBuilderToolItemSchema = z.object({
   blockType: z.string(),
   name: z.string(),
   description: z.string(),
-  authType: z.enum(['oauth', 'api_key', 'none']),
+  authType: z.enum(['oauth', 'service_account', 'api_key', 'none']),
   providerId: z.string().optional(),
   connected: z.boolean(),
 })
@@ -270,6 +278,7 @@ const getAgentBuilderToolsResponseSchema = z.object({
   tools: z.array(agentBuilderToolItemSchema),
   requiredApis: z.array(agentBuilderRequiredApiSchema),
   allConnected: z.boolean(),
+  staleFromStep: agentBuilderStaleStepSchema.nullable(),
 })
 
 const deployAndTestAgentBuilderBodySchema = z.object({
@@ -326,6 +335,25 @@ export const getAgentBuilderToolsContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   query: getAgentBuilderToolsQuerySchema,
   response: { mode: 'json', schema: getAgentBuilderToolsResponseSchema },
+})
+
+const saveAgentBuilderToolSecretBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  blockType: z.string().trim().min(1),
+  apiKey: z.string().trim().min(1, 'API key is required'),
+})
+
+const saveAgentBuilderToolSecretResponseSchema = z.object({
+  blockType: z.string(),
+  connected: z.literal(true),
+})
+
+export const saveAgentBuilderToolSecretContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/tools',
+  params: agentBuilderIdParamsSchema,
+  body: saveAgentBuilderToolSecretBodySchema,
+  response: { mode: 'json', schema: saveAgentBuilderToolSecretResponseSchema },
 })
 
 const getDeployAndTestAgentBuilderResponseSchema = z.object({

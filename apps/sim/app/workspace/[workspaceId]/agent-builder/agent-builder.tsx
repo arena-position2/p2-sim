@@ -5,6 +5,7 @@ import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
 import { ChevronRight, PanelLeft } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
+import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
 import { AgentStep } from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
 import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify-chat'
 import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
@@ -98,8 +99,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       const stage = agent.currentStage
       const status = agent.status
 
-      const nextStep =
-        status === 'UI_GENERATED' || stage === 'UI_GENERATED' || Boolean(agent.uiResult)
+      const stale = agent.staleFromStep
+      const nextStep = stale
+        ? staleStepNumber(stale)
+        : status === 'UI_GENERATED' || stage === 'UI_GENERATED' || Boolean(agent.uiResult)
           ? 6
           : status === 'DEPLOYED' ||
               stage === 'DEPLOYED' ||
@@ -156,13 +159,15 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     existingAgent.data?.agent.status
   const workflowId =
     createdWorkflowResult?.workflowId ?? existingAgent.data?.agent.workflowId ?? null
+  const staleFromStep: AgentBuilderStaleStep | null =
+    existingAgent.data?.agent.staleFromStep ?? null
   const showPrdPanel = Boolean(
     currentStep === 2 &&
       activeAgentId &&
       (isGeneratingPrd || prdContent || prdPath || prdStreamError)
   )
 
-  const handleGeneratePrd = async () => {
+  const handleGeneratePrd = async (options?: { regenerate?: boolean }) => {
     if (!activeAgentId || isGeneratingPrd) return
     setIsGeneratingPrd(true)
     setStreamingPrdThinking('')
@@ -177,7 +182,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
         },
-        body: JSON.stringify({ workspaceId }),
+        body: JSON.stringify({
+          workspaceId,
+          ...(options?.regenerate ? { regenerate: true } : {}),
+        }),
       })
 
       if (!response.ok || !response.body) {
@@ -261,15 +269,26 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }))
   }
 
-  const handleCreateWorkflow = async (options?: { fix?: boolean; errorContext?: string }) => {
+  const handleCreateWorkflow = async (options?: {
+    fix?: boolean
+    errorContext?: string
+    updateFromPrd?: boolean
+  }) => {
     if (!activeAgentId || isCreatingWorkflow) return
     setCurrentStep(4)
     setIsCreatingWorkflow(true)
     setStreamingWorkflowThinking('')
-    setStreamingWorkflowSteps(options?.fix ? ['Inspecting existing workflow to fix issues...'] : [])
+    setStreamingWorkflowSteps(
+      options?.updateFromPrd
+        ? ['Updating the workflow to match the PRD...']
+        : options?.fix
+          ? ['Inspecting existing workflow to fix issues...']
+          : []
+    )
     setWorkflowStreamError(null)
-    if (options?.fix) {
+    if (options?.fix || options?.updateFromPrd) {
       deployAndTest.reset()
+      generateTestCases.reset()
     }
 
     const maxAttempts = 3
@@ -295,6 +314,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               workspaceId,
               ...(prdContent ? { prdContent } : {}),
               ...(options?.fix ? { fix: true } : {}),
+              ...(options?.updateFromPrd ? { updateFromPrd: true } : {}),
               ...(options?.errorContext ? { errorContext: options.errorContext } : {}),
             }),
           })
@@ -358,6 +378,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               })
               void queryClient.invalidateQueries({
                 queryKey: ['agent-builder', 'deploy-result', workspaceId, activeAgentId],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['agent-builder', 'test-cases', workspaceId, activeAgentId],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['agent-builder', 'ui', workspaceId, activeAgentId],
               })
               void queryClient.invalidateQueries({
                 queryKey: ['workflows'],
@@ -433,6 +459,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     router.push(`/workspace/${workspaceId}/w/${targetWorkflowId}`)
   }
 
+  const handleResolveStale = () => {
+    if (staleFromStep === 'prd') setCurrentStep(2)
+    else if (staleFromStep === 'tools') setCurrentStep(3)
+    else if (staleFromStep === 'workflow') void handleCreateWorkflow({ updateFromPrd: true })
+  }
+
   const breadcrumbName =
     updateAgentBuilder.data?.agent.agentName ??
     createAgentBuilder.data?.agent.agentName ??
@@ -499,6 +531,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
           {AGENT_BUILDER_STEPS.map((step, index) => {
             const isActive = step.id === currentStep
             const isCompleted = step.id < currentStep
+            const needsRedo =
+              staleFromStep != null && step.id >= staleStepNumber(staleFromStep) && !isActive
 
             return (
               <div key={step.id} className='flex items-center gap-2'>
@@ -517,14 +551,17 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                       'flex size-5 items-center justify-center rounded-full border text-caption',
                       isActive
                         ? 'border-[var(--text-primary)] font-medium text-[var(--text-primary)]'
-                        : isCompleted
-                          ? 'border-[var(--brand-blue)] text-[var(--brand-blue)]'
-                          : 'border-[var(--border)] text-[var(--text-muted)]'
+                        : needsRedo
+                          ? 'border-[var(--text-error)] text-[var(--text-error)]'
+                          : isCompleted
+                            ? 'border-[var(--brand-blue)] text-[var(--brand-blue)]'
+                            : 'border-[var(--border)] text-[var(--text-muted)]'
                     )}
                   >
                     {step.id}
                   </span>
                   <span>{step.label}</span>
+                  {needsRedo ? <span className='sr-only'>Needs update</span> : null}
                 </button>
                 {index < AGENT_BUILDER_STEPS.length - 1 && (
                   <div className='h-px w-5 bg-[var(--border)]' aria-hidden='true' />
@@ -578,9 +615,16 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               isGeneratingPrd={isGeneratingPrd}
               hasPrd={Boolean(prdContent || prdPath)}
               workflowId={workflowId}
+              staleFromStep={staleFromStep}
               onAutoStartHandled={() => setShouldStartChat(false)}
-              onGeneratePrd={() => void handleGeneratePrd()}
+              onGeneratePrd={() => void handleGeneratePrd({ regenerate: staleFromStep === 'prd' })}
               onContinueToTools={() => setCurrentStep(3)}
+              onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
+              onContinueToTest={() => setCurrentStep(5)}
+              onRegenerateUi={() => {
+                setShouldGenerateUi(true)
+                setCurrentStep(6)
+              }}
               onOpenWorkflow={handleOpenWorkflow}
               onPrdUpdated={(updated) => {
                 setGeneratedPrdResult((prev) => ({
@@ -594,6 +638,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 })
                 void queryClient.invalidateQueries({
                   queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
                 })
               }}
             />
@@ -629,6 +676,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             sourcesLoading={uiSourcesLoading}
             savedUi={existingAgent.data?.agent.uiResult ?? null}
             autoGenerate={shouldGenerateUi}
+            staleFromStep={staleFromStep}
             onAutoGenerateHandled={() => setShouldGenerateUi(false)}
           />
         </main>
@@ -715,7 +763,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
                 isCreatingWorkflow={isCreatingWorkflow}
+                staleFromStep={staleFromStep}
                 onCreateWorkflow={() => void handleCreateWorkflow()}
+                onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
                 onViewWorkflow={() => setCurrentStep(4)}
                 onOpenWorkflow={handleOpenWorkflow}
               />
@@ -752,6 +802,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   const errorContext = rawErrorContext ? rawErrorContext.slice(0, 8000) : undefined
                   void handleCreateWorkflow({ fix: true, errorContext })
                 }}
+                staleFromStep={staleFromStep}
+                onResolveStale={handleResolveStale}
                 onDeployAndTest={handleDeployAndTest}
                 onContinueToTest={() => setCurrentStep(5)}
               />
@@ -763,6 +815,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 isGeneratingTestCases={generateTestCases.isPending}
                 testCasesError={generateTestCases.error?.message ?? null}
                 testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+                staleFromStep={staleFromStep}
+                onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}
                 onGenerateUi={() => {
                   if (!existingAgent.data?.agent.uiResult) {

@@ -218,6 +218,9 @@ export function useUpdateAgentBuilderPrd() {
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.tools(variables.workspaceId, variables.agentId),
       })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+      })
     },
   })
 }

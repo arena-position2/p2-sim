@@ -11,6 +11,7 @@ import {
   extractReadyForPrd,
   extractUpdatedPrd,
 } from '@/lib/agent-builder/prd-clarification-prompt'
+import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   getAgentBuilderChatContract,
   postAgentBuilderChatContract,
@@ -308,7 +309,12 @@ export const POST = withRouteHandler(
               )
               await db
                 .update(agentBuilder)
-                .set({ requiredTools: null })
+                .set({
+                  requiredTools: null,
+                  ...(hasBuiltArtifact(agent)
+                    ? { staleFromStep: 'tools' as const }
+                    : { staleFromStep: null }),
+                })
                 .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
               updatedPrd = {
                 prdPath: agent.prdPath,

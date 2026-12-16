@@ -10553,6 +10553,16 @@ export const agentBuilder = pgTable(
         outputFilePath: string
       }>
     }>(),
+    /**
+     * Ciphertext from `encryptSecret`, keyed by block type, for inline API keys
+     * (Semrush and the same shape) held until a workflow block exists.
+     */
+    toolSecrets: jsonb('tool_secrets').$type<Record<string, string>>(),
+    /**
+     * Earliest builder step that must be redone after an upstream edit.
+     * Null means the saved tools, workflow, tests, and UI still match the PRD.
+     */
+    staleFromStep: text('stale_from_step').$type<'prd' | 'tools' | 'workflow' | 'test' | 'ui'>(),
     uiResult: jsonb('ui_result').$type<{
       spec: { root: string; elements: Record<string, unknown>; state?: Record<string, unknown> }
       theme?: Record<string, string>

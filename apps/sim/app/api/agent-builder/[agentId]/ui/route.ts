@@ -82,6 +82,7 @@ export const POST = withRouteHandler(
         uiResult,
         status: 'UI_GENERATED',
         currentStage: 'UI_GENERATED',
+        staleFromStep: null,
       })
       .where(
         and(

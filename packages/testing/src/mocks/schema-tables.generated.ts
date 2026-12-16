@@ -2806,6 +2806,8 @@ export const GENERATED_SCHEMA_TABLES = {
     'requiredTools',
     'deployResult',
     'testCasesResult',
+    'toolSecrets',
+    'staleFromStep',
     'uiResult',
     'userId',
     'workspaceId',

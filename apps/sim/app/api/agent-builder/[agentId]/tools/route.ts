@@ -9,10 +9,16 @@ import {
   getAvailableSimToolsSummary,
   isAllowedAgentBuilderTool,
 } from '@/lib/agent-builder/available-tools'
+import { holdOrWriteInlineToolSecret } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
-import { getAgentBuilderToolsContract } from '@/lib/api/contracts/agent-builder'
+import { classifyToolBlock, isToolReady } from '@/lib/agent-builder/tool-auth'
+import {
+  getAgentBuilderToolsContract,
+  saveAgentBuilderToolSecretContract,
+} from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
+import { encryptSecret } from '@/lib/core/security/encryption'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import {
   type AccessibleOAuthCredential,
@@ -27,7 +33,7 @@ import {
 } from '@/lib/uploads/contexts/workspace/file-manager'
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
-import { getAllBlocks, getBlock } from '@/blocks/registry'
+import { getAllBlocks } from '@/blocks/registry'
 
 /** Core canvas blocks that never need a Tools-step connection. */
 const BUILTIN_BLOCK_TYPES = new Set([
@@ -70,21 +76,12 @@ const BUILTIN_BLOCK_TYPES = new Set([
   'pi',
 ])
 
-const CREDENTIAL_FIELD_IDS = new Set([
-  'apiKey',
-  'api_key',
-  'token',
-  'botToken',
-  'accessToken',
-  'secretKey',
-])
-
 interface ExtractedTool {
   id: string
   blockType: string
   name: string
   description: string
-  authType: 'oauth' | 'api_key' | 'none'
+  authType: 'oauth' | 'service_account' | 'api_key'
   providerId?: string
   connected: boolean
 }
@@ -101,55 +98,77 @@ function inspectBlockForTool(params: {
   blockType: string
   subBlockValues: Record<string, unknown>
   connectedProviders: Set<string>
+  heldSecretTypes: ReadonlySet<string>
+  /** Keys already written onto a workflow block, keyed by the current block type. */
+  blockSecretValues?: ReadonlyMap<string, Record<string, unknown>>
 }): ExtractedTool | null {
-  const { id, blockType, subBlockValues, connectedProviders } = params
+  const { id, blockType, connectedProviders, heldSecretTypes, blockSecretValues } = params
   if (isBuiltinBlockType(blockType)) return null
 
-  const config = getBlock(blockType)
-  if (!config) return null
-  // Core blocks (File, Function, Condition, etc.) are not connectable integrations.
-  if (config.category === 'blocks') return null
+  const classified = classifyToolBlock(blockType)
+  if (!classified) return null
 
-  const oauthSubBlock = config.subBlocks.find((sb) => sb.type === 'oauth-input')
-  // Only treat dedicated credential field ids as API keys — not unrelated password fields
-  // (e.g. File share password), which incorrectly made File show up as a connectable tool.
-  const apiKeySubBlock = config.subBlocks.find((sb) => CREDENTIAL_FIELD_IDS.has(sb.id))
+  const fromWorkflow = blockSecretValues?.get(classified.blockType) ?? {}
+  const subBlockValues = { ...fromWorkflow, ...params.subBlockValues }
 
-  if (oauthSubBlock || config.authMode === 'oauth') {
-    const providerId = oauthSubBlock?.serviceId ?? blockType
-    const canonicalProviderId = getProviderIdFromServiceId(providerId)
-    const connected =
-      connectedProviders.has(providerId) || connectedProviders.has(canonicalProviderId)
+  return {
+    id,
+    blockType: classified.blockType,
+    name: classified.name,
+    description: classified.description,
+    authType: classified.authType,
+    providerId: classified.providerIds[0],
+    connected: isToolReady({
+      classified,
+      subBlockValues,
+      connectedProviders,
+      heldSecretTypes,
+    }),
+  }
+}
 
-    return {
-      id,
-      blockType,
-      name: config.name,
-      description: config.description ?? `Connect ${config.name} for this workflow.`,
-      authType: 'oauth',
-      providerId,
-      connected,
+/** Inline keys already stored on workflow blocks, so a copied key still counts as saved. */
+async function loadBlockSecretValues(
+  workflowIds: Iterable<string | null | undefined>
+): Promise<Map<string, Record<string, unknown>>> {
+  const values = new Map<string, Record<string, unknown>>()
+  for (const workflowId of new Set(workflowIds)) {
+    if (!workflowId) continue
+    const normalized = await loadWorkflowFromNormalizedTables(workflowId)
+    if (!normalized) continue
+    for (const block of Object.values(normalized.blocks)) {
+      const classified = classifyToolBlock(block.type)
+      if (!classified || classified.authType !== 'api_key' || !classified.secretFieldId) continue
+      const raw = block.subBlocks?.[classified.secretFieldId]?.value
+      if (typeof raw === 'string' && raw.trim().length > 0) {
+        values.set(classified.blockType, { [classified.secretFieldId]: raw })
+      }
+      const nested = block.subBlocks?.tools?.value
+      if (!Array.isArray(nested)) continue
+      for (const item of nested) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+        const record = item as Record<string, unknown>
+        const nestedType = typeof record.type === 'string' ? record.type : ''
+        const nestedClassified = nestedType ? classifyToolBlock(nestedType) : null
+        if (
+          !nestedClassified ||
+          nestedClassified.authType !== 'api_key' ||
+          !nestedClassified.secretFieldId
+        ) {
+          continue
+        }
+        const params =
+          record.params && typeof record.params === 'object' && !Array.isArray(record.params)
+            ? (record.params as Record<string, unknown>)
+            : {}
+        const nestedRaw = params[nestedClassified.secretFieldId]
+        if (typeof nestedRaw === 'string' && nestedRaw.trim().length > 0) {
+          values.set(nestedClassified.blockType, { [nestedClassified.secretFieldId]: nestedRaw })
+        }
+      }
     }
   }
-
-  if (apiKeySubBlock || config.authMode === 'api_key') {
-    const val = apiKeySubBlock ? subBlockValues[apiKeySubBlock.id] : undefined
-    const envKey = process.env[`${blockType.toUpperCase()}_API_KEY`]
-    const connected =
-      (typeof val === 'string' && val.trim().length > 0) ||
-      (blockType === 'exa' && Boolean(envKey?.trim()))
-
-    return {
-      id,
-      blockType,
-      name: config.name,
-      description: config.description ?? `Connect ${config.name} for this workflow.`,
-      authType: 'api_key',
-      connected,
-    }
-  }
-
-  return null
+  return values
 }
 
 const logger = createLogger('AgentBuilderToolsAPI')
@@ -164,6 +183,8 @@ const MAX_PRD_BYTES = 2 * 1024 * 1024
 async function extractToolsFromPrdWithLlm(
   prdText: string,
   connectedProviders: Set<string>,
+  heldSecretTypes: ReadonlySet<string>,
+  blockSecretValues: ReadonlyMap<string, Record<string, unknown>>,
   seen: Set<string>
 ): Promise<ExtractedTool[] | null> {
   try {
@@ -220,9 +241,12 @@ Rules:
         blockType,
         subBlockValues: {},
         connectedProviders,
+        heldSecretTypes,
+        blockSecretValues,
       })
-      if (tool) {
+      if (tool && !seen.has(tool.blockType)) {
         seen.add(blockType)
+        seen.add(tool.blockType)
         extracted.push(tool)
       }
     }
@@ -258,6 +282,8 @@ async function loadPrdText(workspaceId: string, prdPath: string | null): Promise
 function extractToolsFromPrd(
   prdText: string,
   connectedProviders: Set<string>,
+  heldSecretTypes: ReadonlySet<string>,
+  blockSecretValues: ReadonlyMap<string, Record<string, unknown>>,
   seen: Set<string>
 ): ExtractedTool[] {
   const lowerPrd = prdText.toLowerCase()
@@ -294,9 +320,12 @@ function extractToolsFromPrd(
       blockType: meta.type,
       subBlockValues: {},
       connectedProviders,
+      heldSecretTypes,
+      blockSecretValues,
     })
-    if (tool) {
+    if (tool && !seen.has(tool.blockType)) {
       seen.add(meta.type)
+      seen.add(tool.blockType)
       extracted.push(tool)
     }
   }
@@ -337,6 +366,9 @@ export const GET = withRouteHandler(
     }
 
     const workflowId = agent.workflowId ?? null
+    const heldSecretTypes = new Set(
+      Object.keys(agent.toolSecrets ?? {}).filter((blockType) => blockType.length > 0)
+    )
 
     const accessibleCredentials: AccessibleOAuthCredential[] = await getAccessibleOAuthCredentials(
       workspaceId,
@@ -360,6 +392,11 @@ export const GET = withRouteHandler(
       }
     }
 
+    const blockSecretValues = await loadBlockSecretValues([
+      workflowId,
+      ...(agent.workflowIds ?? []),
+    ])
+
     const seen = new Set<string>()
     const tools: ExtractedTool[] = []
 
@@ -379,9 +416,12 @@ export const GET = withRouteHandler(
             blockType: block.type,
             subBlockValues: flatValues,
             connectedProviders,
+            heldSecretTypes,
+            blockSecretValues,
           })
-          if (extracted) {
+          if (extracted && !seen.has(extracted.blockType)) {
             seen.add(block.type)
+            seen.add(extracted.blockType)
             tools.push(extracted)
           }
         }
@@ -403,9 +443,12 @@ export const GET = withRouteHandler(
               blockType: nestedType,
               subBlockValues: nestedParams,
               connectedProviders,
+              heldSecretTypes,
+              blockSecretValues,
             })
-            if (extracted) {
+            if (extracted && !seen.has(extracted.blockType)) {
               seen.add(nestedType)
+              seen.add(extracted.blockType)
               tools.push(extracted)
             }
           }
@@ -417,19 +460,39 @@ export const GET = withRouteHandler(
       if (!agent.prdPath) return false
       const prdText = await loadPrdText(workspaceId, agent.prdPath)
       if (!prdText) return false
-      const llmTools = await extractToolsFromPrdWithLlm(prdText, connectedProviders, seen)
+      const llmTools = await extractToolsFromPrdWithLlm(
+        prdText,
+        connectedProviders,
+        heldSecretTypes,
+        blockSecretValues,
+        seen
+      )
       if (llmTools !== null) {
         tools.push(...llmTools)
       } else {
-        tools.push(...extractToolsFromPrd(prdText, connectedProviders, seen))
+        tools.push(
+          ...extractToolsFromPrd(
+            prdText,
+            connectedProviders,
+            heldSecretTypes,
+            blockSecretValues,
+            seen
+          )
+        )
       }
       return true
     }
 
+    let staleFromStep = agent.staleFromStep ?? null
     const persistRequiredTools = async () => {
+      const advance = Boolean(workflowId) && !Array.isArray(agent.requiredTools)
+      if (advance) staleFromStep = 'workflow'
       await db
         .update(agentBuilder)
-        .set({ requiredTools: tools.map((t) => t.blockType) })
+        .set({
+          requiredTools: tools.map((t) => t.blockType),
+          ...(advance ? { staleFromStep: 'workflow' as const } : {}),
+        })
         .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
     }
 
@@ -451,9 +514,12 @@ export const GET = withRouteHandler(
           blockType,
           subBlockValues: {},
           connectedProviders,
+          heldSecretTypes,
+          blockSecretValues,
         })
-        if (tool) {
+        if (tool && !seen.has(tool.blockType)) {
           seen.add(blockType)
+          seen.add(tool.blockType)
           tools.push(tool)
         }
       }
@@ -492,7 +558,12 @@ export const GET = withRouteHandler(
         name: `${tool.name} Integration`,
         method: 'EXTERNAL',
         endpoint: tool.providerId ?? tool.blockType,
-        authType: tool.authType === 'oauth' ? 'OAuth' : 'API Key',
+        authType:
+          tool.authType === 'oauth'
+            ? 'OAuth'
+            : tool.authType === 'service_account'
+              ? 'Credential'
+              : 'API Key',
         description: tool.description,
       })
     }
@@ -502,6 +573,67 @@ export const GET = withRouteHandler(
       tools,
       requiredApis,
       allConnected: tools.every((t) => t.connected),
+      staleFromStep,
     })
+  }
+)
+
+export const POST = withRouteHandler(
+  async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
+    const session = await getSession()
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsed = await parseRequest(saveAgentBuilderToolSecretContract, request, context)
+    if (!parsed.success) return parsed.response
+
+    const { agentId } = parsed.data.params
+    const { workspaceId, blockType, apiKey } = parsed.data.body
+    const userId = session.user.id
+    const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
+    if (!permission) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const classified = classifyToolBlock(blockType)
+    if (!classified || classified.authType !== 'api_key' || !classified.secretFieldId) {
+      return NextResponse.json(
+        { error: 'This tool does not take an API key here.' },
+        { status: 400 }
+      )
+    }
+
+    const [agent] = await db
+      .select({
+        id: agentBuilder.id,
+        workflowId: agentBuilder.workflowId,
+        workflowIds: agentBuilder.workflowIds,
+      })
+      .from(agentBuilder)
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .limit(1)
+    if (!agent) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    const workflowIds = [
+      ...new Set(
+        [agent.workflowId, ...(agent.workflowIds ?? [])].filter(
+          (id): id is string => typeof id === 'string' && id.length > 0
+        )
+      ),
+    ]
+    const { encrypted } = await encryptSecret(apiKey)
+    await holdOrWriteInlineToolSecret({
+      agentId,
+      workspaceId,
+      blockType: classified.blockType,
+      secret: apiKey,
+      encrypted,
+      workflowIds,
+    })
+
+    return NextResponse.json({ blockType: classified.blockType, connected: true as const })
   }
 )

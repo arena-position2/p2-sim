@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import { buildPrdGenerationSystemPrompt } from '@/lib/agent-builder/prd-clarification-prompt'
+import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   generateAgentBuilderPrdContract,
   getAgentBuilderPrdContract,
@@ -130,7 +131,7 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId } = parsed.data.body
+    const { workspaceId, regenerate = false } = parsed.data.body
     const userId = session.user.id
 
     const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
@@ -150,7 +151,7 @@ export const POST = withRouteHandler(
 
     const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
 
-    if (agent.prdPath) {
+    if (agent.prdPath && !regenerate) {
       const existingSegments = agent.prdPath.split('/').filter(Boolean)
       const existingFileName = existingSegments.pop() ?? null
       if (existingFileName) {
@@ -229,26 +230,59 @@ export const POST = withRouteHandler(
       const agentSlug = toAgentSlug(agent.agentName)
       const folderSegments = ['agent-builder', agentSlug]
       const targetFileName = `${agentSlug}-prd.md`
+      const downstream = hasBuiltArtifact(agent)
+      let prdPath = ''
+      let fileId = ''
+      let fileName = targetFileName
 
-      const { folderId } = await ensureWorkspaceFileFolderPath({
-        workspaceId,
-        userId,
-        pathSegments: folderSegments,
-      })
+      const existingSegments = agent.prdPath?.split('/').filter(Boolean) ?? []
+      const existingFileName = existingSegments.pop() ?? null
+      const existingFolderId =
+        existingFileName && existingSegments.length > 0
+          ? await findWorkspaceFileFolderIdByPath(workspaceId, existingSegments)
+          : null
+      const existingFile =
+        regenerate && existingFileName
+          ? await getWorkspaceFileByName(workspaceId, existingFileName, {
+              folderId: existingFolderId ?? null,
+            })
+          : null
 
-      const uploaded = await uploadWorkspaceFile(
-        workspaceId,
-        userId,
-        Buffer.from(prdMarkdown, 'utf-8'),
-        targetFileName,
-        'text/markdown',
-        {
-          folderId,
-          notifyWorkspaceChange: true,
-        }
-      )
+      if (existingFile && agent.prdPath) {
+        await updateWorkspaceFileContent(
+          workspaceId,
+          existingFile.id,
+          userId,
+          Buffer.from(prdMarkdown, 'utf-8'),
+          'text/markdown',
+          { version: { source: 'api', authorUserId: userId } }
+        )
+        prdPath = agent.prdPath
+        fileId = existingFile.id
+        fileName = existingFile.name
+      } else {
+        const { folderId } = await ensureWorkspaceFileFolderPath({
+          workspaceId,
+          userId,
+          pathSegments: folderSegments,
+        })
 
-      const prdPath = `${folderSegments.join('/')}/${uploaded.name}`
+        const uploaded = await uploadWorkspaceFile(
+          workspaceId,
+          userId,
+          Buffer.from(prdMarkdown, 'utf-8'),
+          targetFileName,
+          'text/markdown',
+          {
+            folderId,
+            notifyWorkspaceChange: true,
+          }
+        )
+        prdPath = `${folderSegments.join('/')}/${uploaded.name}`
+        fileId = uploaded.id
+        fileName = uploaded.name
+      }
+
       const nextStatus = 'PRD_GENERATED'
       const nextStage = 'PRD_GENERATED'
 
@@ -258,6 +292,9 @@ export const POST = withRouteHandler(
           prdPath,
           status: nextStatus,
           currentStage: nextStage,
+          ...(downstream
+            ? { requiredTools: null, staleFromStep: 'tools' as const }
+            : { staleFromStep: null }),
         })
         .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 
@@ -266,13 +303,13 @@ export const POST = withRouteHandler(
         workspaceId,
         userId,
         prdPath,
-        fileId: uploaded.id,
+        fileId,
       })
 
       return {
         prdPath,
-        fileId: uploaded.id,
-        fileName: uploaded.name,
+        fileId,
+        fileName,
         content: prdMarkdown,
         status: nextStatus,
         currentStage: nextStage,
@@ -476,6 +513,9 @@ export const PATCH = withRouteHandler(
       .set({
         prdPath,
         requiredTools: null,
+        ...(hasBuiltArtifact(agent)
+          ? { staleFromStep: 'tools' as const }
+          : { staleFromStep: null }),
       })
       .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 

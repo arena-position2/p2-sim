@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Loader } from '@sim/emcn'
 import { Check, Download, Sparkles } from '@sim/emcn/icons'
+import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 
 const TEST_GENERATION_STAGES = [
   'Reading Agent PRD & workflow cURL request...',
@@ -35,6 +36,8 @@ interface TestStepProps {
   isGeneratingTestCases: boolean
   testCasesError: string | null
   testCasesResult: AgentBuilderTestCasesResult | null
+  staleFromStep?: AgentBuilderStaleStep | null
+  onResolveStale?: () => void
   onGenerateTestCases: () => void
   onGenerateUi: () => void
 }
@@ -46,6 +49,8 @@ export function TestStep({
   isGeneratingTestCases,
   testCasesError,
   testCasesResult,
+  staleFromStep = null,
+  onResolveStale,
   onGenerateTestCases,
   onGenerateUi,
 }: TestStepProps) {
@@ -63,12 +68,22 @@ export function TestStep({
     return () => window.clearInterval(timer)
   }, [isGeneratingTestCases])
 
+  const blockedByEarlierStep =
+    staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
   useEffect(() => {
+    if (blockedByEarlierStep) return
     if (!workflowId || isLoadingExisting || isGeneratingTestCases || testCasesResult) return
     if (autoStartedForWorkflowRef.current === workflowId) return
     autoStartedForWorkflowRef.current = workflowId
     onGenerateTestCases()
-  }, [workflowId, isLoadingExisting, isGeneratingTestCases, testCasesResult, onGenerateTestCases])
+  }, [
+    blockedByEarlierStep,
+    workflowId,
+    isLoadingExisting,
+    isGeneratingTestCases,
+    testCasesResult,
+    onGenerateTestCases,
+  ])
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
     const url = URL.createObjectURL(blob)
@@ -83,6 +98,16 @@ export function TestStep({
 
   return (
     <div className='flex flex-col gap-6'>
+      {blockedByEarlierStep && staleFromStep ? (
+        <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
+          <p className='text-[var(--text-primary)] text-small'>{staleStepMessage(staleFromStep)}</p>
+          {onResolveStale ? (
+            <Button variant='primary' className='shrink-0' onClick={onResolveStale}>
+              {staleFromStep === 'workflow' ? 'Update workflow' : 'Go to that step'}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <div className='flex items-start justify-between gap-4'>
         <div>
           <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>

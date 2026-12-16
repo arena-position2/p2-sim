@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Sparkles,
 } from '@sim/emcn/icons'
+import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
 import { useWorkflowState } from '@/hooks/queries/workflows'
@@ -176,6 +177,8 @@ interface AgentStepProps {
   isDeploying: boolean
   deployError: string | null
   deployResult: DeployAndTestResult | null
+  staleFromStep?: AgentBuilderStaleStep | null
+  onResolveStale?: () => void
   onRetryCreateWorkflow: () => void
   onFixWorkflow: (fixInstructions?: string) => void
   onDeployAndTest: (options?: { regenerate?: boolean }) => void
@@ -194,6 +197,8 @@ export function AgentStep({
   isDeploying,
   deployError,
   deployResult,
+  staleFromStep = null,
+  onResolveStale,
   onRetryCreateWorkflow,
   onFixWorkflow,
   onDeployAndTest,
@@ -231,8 +236,23 @@ export function AgentStep({
     URL.revokeObjectURL(url)
   }
 
+  const earlierStale =
+    staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
+      ? staleFromStep
+      : null
+
   return (
     <div className='flex flex-col gap-6'>
+      {earlierStale ? (
+        <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
+          <p className='text-[var(--text-primary)] text-small'>{staleStepMessage(earlierStale)}</p>
+          {onResolveStale ? (
+            <Button variant='primary' className='shrink-0' onClick={onResolveStale}>
+              {earlierStale === 'workflow' ? 'Update workflow' : 'Go to that step'}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <div className='flex items-start justify-between gap-4'>
         <div>
           <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>

@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
-import { Check, RefreshCw, Sparkles } from '@sim/emcn/icons'
+import { Check, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AgentBuilderStaleStep } from '@/lib/agent-builder/stale-step'
 import { requestJson } from '@/lib/api/client/request'
-import { getAgentBuilderToolsContract } from '@/lib/api/contracts/agent-builder'
+import { saveAgentBuilderToolSecretContract } from '@/lib/api/contracts/agent-builder'
 import { INTEGRATIONS } from '@/lib/integrations'
 import {
   CONNECT_MODE,
@@ -19,7 +20,9 @@ interface ToolsStepProps {
   agentName: string
   workflowId: string | null
   isCreatingWorkflow?: boolean
+  staleFromStep?: AgentBuilderStaleStep | null
   onCreateWorkflow: () => void
+  onUpdateWorkflow: () => void
   onViewWorkflow: () => void
   onOpenWorkflow: (workflowId: string) => void
 }
@@ -30,38 +33,46 @@ export function ToolsStep({
   agentName,
   workflowId,
   isCreatingWorkflow = false,
+  staleFromStep = null,
   onCreateWorkflow,
+  onUpdateWorkflow,
   onViewWorkflow,
   onOpenWorkflow,
 }: ToolsStepProps) {
   const queryClient = useQueryClient()
   const toolsQuery = useAgentBuilderTools(workspaceId, agentId, Boolean(agentId))
-  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [keyDraft, setKeyDraft] = useState<{ blockType: string; value: string } | null>(null)
+  const [savingType, setSavingType] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
-  const handleRefresh = async () => {
-    if (!agentId || isRefreshing) return
-    setIsRefreshing(true)
-    try {
-      // Re-extract from the current PRD and persist requiredTools on the server.
-      const fresh = await requestJson(getAgentBuilderToolsContract, {
-        params: { agentId },
-        query: { workspaceId, refresh: 'true' },
-      })
-      queryClient.setQueryData(['agent-builder', 'tools', workspaceId, agentId], fresh)
-    } finally {
-      setIsRefreshing(false)
-    }
-  }
+  const reportedStale = toolsQuery.data?.staleFromStep
+  useEffect(() => {
+    if (reportedStale === undefined) return
+    queryClient.setQueryData(
+      ['agent-builder', 'detail', workspaceId, agentId],
+      (current: { agent?: { staleFromStep?: AgentBuilderStaleStep | null } } | undefined) => {
+        if (!current?.agent || current.agent.staleFromStep === reportedStale) return current
+        return { ...current, agent: { ...current.agent, staleFromStep: reportedStale } }
+      }
+    )
+  }, [agentId, queryClient, reportedStale, workspaceId])
 
   const tools = toolsQuery.data?.tools ?? []
   const allConnected = toolsQuery.data?.allConnected ?? true
   const resolvedWorkflowId = toolsQuery.data?.workflowId ?? workflowId
+  const resolvedStale = reportedStale === undefined ? staleFromStep : reportedStale
+  const workflowNeedsUpdate = Boolean(resolvedWorkflowId) && resolvedStale === 'workflow'
 
   const handleConnectTool = (tool: {
     blockType: string
-    authType?: 'oauth' | 'api_key' | 'none'
+    authType?: 'oauth' | 'service_account' | 'api_key' | 'none'
     providerId?: string
   }) => {
+    if (tool.authType === 'api_key') {
+      setSaveError(null)
+      setKeyDraft({ blockType: tool.blockType, value: '' })
+      return
+    }
     const normalizedBlock = tool.blockType.toLowerCase()
     const strippedSlug = normalizedBlock.replace(/_v\d+$/, '').replaceAll('_', '-')
     const matchedIntegration = INTEGRATIONS.find(
@@ -72,15 +83,52 @@ export function ToolsStep({
         (tool.providerId ? item.slug.toLowerCase() === tool.providerId.toLowerCase() : false)
     )
 
+    const mode =
+      tool.authType === 'service_account' ? CONNECT_MODE.serviceAccount : CONNECT_MODE.oauth
     if (matchedIntegration) {
       const base = `/workspace/${workspaceId}/integrations/${encodeURIComponent(matchedIntegration.slug)}`
-      const targetUrl =
-        tool.authType === 'oauth' ? `${base}?${CONNECT_QUERY_PARAM}=${CONNECT_MODE.oauth}` : base
-      window.open(targetUrl, '_blank', 'noopener')
+      window.open(`${base}?${CONNECT_QUERY_PARAM}=${mode}`, '_blank', 'noopener')
       return
     }
 
     window.open(`/workspace/${workspaceId}/integrations`, '_blank', 'noopener')
+  }
+
+  const handleSaveKey = async (blockType: string) => {
+    const apiKey = keyDraft?.blockType === blockType ? keyDraft.value.trim() : ''
+    if (!apiKey || savingType) return
+    setSavingType(blockType)
+    setSaveError(null)
+    try {
+      const saved = await requestJson(saveAgentBuilderToolSecretContract, {
+        params: { agentId },
+        body: { workspaceId, blockType, apiKey },
+      })
+      queryClient.setQueryData(
+        ['agent-builder', 'tools', workspaceId, agentId],
+        (current: { tools?: Array<{ blockType: string; connected: boolean }> } | undefined) => {
+          if (!current?.tools) return current
+          return {
+            ...current,
+            tools: current.tools.map((tool) =>
+              tool.blockType === blockType || tool.blockType === saved.blockType
+                ? { ...tool, blockType: saved.blockType, connected: true }
+                : tool
+            ),
+            allConnected: current.tools.every((tool) =>
+              tool.blockType === blockType || tool.blockType === saved.blockType
+                ? true
+                : tool.connected
+            ),
+          }
+        }
+      )
+      setKeyDraft(null)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save the API key.')
+    } finally {
+      setSavingType(null)
+    }
   }
 
   return (
@@ -92,7 +140,7 @@ export function ToolsStep({
             <span className='font-normal'>for {agentName || 'your agent'}</span>
           </h1>
           <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-            Connect the external tools required by your workflow before proceeding to the Agent tab.
+            Add the accounts, credentials, and API keys this workflow needs before the Agent tab.
           </p>
         </div>
 
@@ -102,21 +150,6 @@ export function ToolsStep({
               Open Workflow
             </Button>
           )}
-          <Button
-            variant='outline'
-            size='sm'
-            onClick={() => void handleRefresh()}
-            disabled={toolsQuery.isFetching || isRefreshing}
-            className='gap-1.5'
-          >
-            <RefreshCw
-              className={cn(
-                'size-[14px]',
-                (toolsQuery.isFetching || isRefreshing) && 'animate-spin'
-              )}
-            />
-            Refresh
-          </Button>
         </div>
       </div>
 
@@ -166,7 +199,22 @@ export function ToolsStep({
               </p>
             </div>
           </div>
-          {!resolvedWorkflowId ? (
+          {workflowNeedsUpdate ? (
+            <div className='flex shrink-0 items-center gap-2'>
+              <Button variant='outline' onClick={onViewWorkflow}>
+                View Workflow
+              </Button>
+              <Button
+                variant='primary'
+                disabled={isCreatingWorkflow}
+                onClick={onUpdateWorkflow}
+                className='gap-1.5'
+              >
+                <Sparkles className='size-[14px]' />
+                Update workflow
+              </Button>
+            </div>
+          ) : !resolvedWorkflowId ? (
             <Button
               variant='primary'
               disabled={isCreatingWorkflow}
@@ -198,7 +246,11 @@ export function ToolsStep({
                         {tool.name}
                       </span>
                       <span className='rounded-full border border-[var(--border)] bg-[var(--surface-5)] px-2 py-0.5 text-[var(--text-muted)] text-caption uppercase'>
-                        {tool.authType === 'oauth' ? 'OAuth' : 'API Key'}
+                        {tool.authType === 'oauth'
+                          ? 'Account'
+                          : tool.authType === 'service_account'
+                            ? 'Credential'
+                            : 'API key'}
                       </span>
                     </div>
                     <p className='line-clamp-2 text-[var(--text-muted)] text-caption'>
@@ -214,40 +266,103 @@ export function ToolsStep({
                         : 'bg-[var(--surface-5)] text-[var(--text-muted)]'
                     )}
                   >
-                    {tool.connected ? 'Connected' : 'Not connected'}
+                    {tool.connected
+                      ? tool.authType === 'api_key'
+                        ? 'Key saved'
+                        : 'Connected'
+                      : tool.authType === 'api_key'
+                        ? 'Key needed'
+                        : 'Not connected'}
                   </span>
                 </div>
 
-                {!tool.connected && tool.authType !== 'none' && (
-                  <div className='flex justify-end'>
-                    <Button variant='primary' size='sm' onClick={() => handleConnectTool(tool)}>
-                      Connect
+                {!tool.connected &&
+                tool.authType === 'api_key' &&
+                keyDraft?.blockType === tool.blockType ? (
+                  <form
+                    className='flex items-center gap-2'
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void handleSaveKey(tool.blockType)
+                    }}
+                  >
+                    <input
+                      type='password'
+                      autoComplete='off'
+                      value={keyDraft.value}
+                      onChange={(event) =>
+                        setKeyDraft({ blockType: tool.blockType, value: event.target.value })
+                      }
+                      placeholder='API key'
+                      className='min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-5)] px-2 py-1 text-[var(--text-primary)] text-caption'
+                    />
+                    <Button
+                      type='submit'
+                      variant='primary'
+                      size='sm'
+                      disabled={savingType === tool.blockType || keyDraft.value.trim().length === 0}
+                    >
+                      {savingType === tool.blockType ? 'Saving' : 'Save'}
                     </Button>
-                  </div>
-                )}
+                  </form>
+                ) : null}
+
+                {!tool.connected &&
+                  tool.authType !== 'none' &&
+                  keyDraft?.blockType !== tool.blockType && (
+                    <div className='flex justify-end'>
+                      <Button variant='primary' size='sm' onClick={() => handleConnectTool(tool)}>
+                        {tool.authType === 'api_key'
+                          ? 'Add API key'
+                          : tool.authType === 'service_account'
+                            ? 'Add credential'
+                            : 'Connect'}
+                      </Button>
+                    </div>
+                  )}
               </div>
             ))}
           </div>
 
+          {saveError ? <p className='text-[var(--text-error)] text-caption'>{saveError}</p> : null}
           <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
             <div className='flex flex-col gap-0.5'>
               <p className='font-medium text-[var(--text-primary)] text-small'>
-                {resolvedWorkflowId
-                  ? 'Workflow created'
-                  : allConnected
-                    ? 'All required tools are connected'
-                    : 'Connect remaining tools'}
+                {workflowNeedsUpdate
+                  ? 'Workflow is out of date'
+                  : resolvedWorkflowId
+                    ? 'Workflow created'
+                    : allConnected
+                      ? 'All required tools are connected'
+                      : 'Finish the required tools'}
               </p>
               <p className='text-[var(--text-muted)] text-caption'>
-                {resolvedWorkflowId
-                  ? 'Your workflow is already saved. View it on the Agent page.'
-                  : allConnected
-                    ? 'Generate the workflow based on your PRD and connected tools.'
-                    : 'Connect each tool in its new tab. This list updates when you return here, or click Refresh. You can also skip to generate the workflow now.'}
+                {workflowNeedsUpdate
+                  ? 'The PRD changed. Update the workflow so it matches, or view the current canvas.'
+                  : resolvedWorkflowId
+                    ? 'Your workflow is already saved. View it on the Agent page.'
+                    : allConnected
+                      ? 'Generate the workflow based on your PRD and connected tools.'
+                      : 'Add each API key here. Account tools open in a new tab and show up when you come back. You can also skip to generate the workflow now.'}
               </p>
             </div>
             <div className='flex shrink-0 items-center gap-2'>
-              {resolvedWorkflowId ? (
+              {workflowNeedsUpdate ? (
+                <>
+                  <Button variant='outline' onClick={onViewWorkflow}>
+                    View Workflow
+                  </Button>
+                  <Button
+                    variant='primary'
+                    disabled={isCreatingWorkflow}
+                    onClick={onUpdateWorkflow}
+                    className='gap-1.5'
+                  >
+                    <Sparkles className='size-[14px]' />
+                    Update workflow
+                  </Button>
+                </>
+              ) : resolvedWorkflowId ? (
                 <Button variant='primary' onClick={onViewWorkflow} className='gap-1.5'>
                   <Sparkles className='size-[14px]' />
                   View Workflow

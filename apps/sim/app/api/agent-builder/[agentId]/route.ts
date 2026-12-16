@@ -64,6 +64,7 @@ export const GET = withRouteHandler(
         requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
         deployResult: row.deployResult ?? null,
         uiResult: row.uiResult ?? null,
+        staleFromStep: row.staleFromStep ?? null,
         userId: row.userId,
         workspaceId: row.workspaceId,
         createdBy: row.createdBy,
@@ -93,9 +94,29 @@ export const PATCH = withRouteHandler(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    const [existing] = await db
+      .select({ goals: agentBuilder.goals, prdPath: agentBuilder.prdPath })
+      .from(agentBuilder)
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
+      .limit(1)
+    if (!existing) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    const goalChanged = existing.goals.trim() !== goals.trim()
     const [updated] = await db
       .update(agentBuilder)
-      .set({ agentName, goals })
+      .set({
+        agentName,
+        goals,
+        ...(goalChanged && existing.prdPath ? { staleFromStep: 'prd' as const } : {}),
+      })
       .where(
         and(
           eq(agentBuilder.id, agentId),
@@ -128,6 +149,7 @@ export const PATCH = withRouteHandler(
         requiredTools: Array.isArray(updated.requiredTools) ? updated.requiredTools : null,
         deployResult: updated.deployResult ?? null,
         uiResult: updated.uiResult ?? null,
+        staleFromStep: updated.staleFromStep ?? null,
         userId: updated.userId,
         workspaceId: updated.workspaceId,
         createdBy: updated.createdBy,
