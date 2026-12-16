@@ -526,8 +526,18 @@ export function proxy(request: NextRequest) {
     return response
   }
 
-  // `/app-builder/*` is the app builder POC: it spends the server's Anthropic key, so it needs a session.
-  if (url.pathname.startsWith('/app-builder')) {
+  // The saved agent UI used to live under the workspace layout. Send that address to
+  // `/apps` before the layout runs, so an old link never mounts the sidebar.
+  const legacyAgentApp = /^\/workspace\/([^/]+)\/agent-builder\/([^/]+)\/app\/?$/.exec(url.pathname)
+  if (legacyAgentApp) {
+    const destination = url.clone()
+    destination.pathname = `/apps/${legacyAgentApp[1]}/${legacyAgentApp[2]}`
+    return track(request, NextResponse.redirect(destination))
+  }
+
+  // `/app-builder/*` spends the server's Anthropic key. `/apps/*` is a saved agent UI
+  // outside workspace chrome. Both call signed-in APIs, so they need a session.
+  if (url.pathname.startsWith('/app-builder') || url.pathname.startsWith('/apps/')) {
     if (!hasActiveSession) {
       return track(request, redirectUnauthenticated(request))
     }
@@ -615,6 +625,7 @@ export const config = {
     '/w/:path*', // Legacy /w/* redirects
     '/workspace/:path*', // New workspace routes
     '/app-builder/:path*', // App builder POC (session-gated)
+    '/apps/:path*', // Saved agent UI, outside workspace chrome (session-gated)
     '/home', // App entry
     '/o', // Organization surface
     '/o/:path*',

@@ -37,6 +37,9 @@ import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces
 const logger = createLogger('AgentBuilderTestCasesAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
+/** One live execute per PRD operation, plus an invalid input, without unbounded API calls. */
+const MAX_TEST_CASES = 6
+const MIN_TEST_CASES = 2
 
 interface GeneratedSampleCase {
   title: string
@@ -104,7 +107,7 @@ function asExecuteBody(
   return input
 }
 
-async function generateTwoSampleTestCases(params: {
+async function generateSampleTestCases(params: {
   agentName: string
   goals: string
   prdContent: string
@@ -131,16 +134,19 @@ async function generateTwoSampleTestCases(params: {
     for await (const chunk of provider.chatCompletionStream({
       model: config.model,
       temperature: 0.3,
-      maxTokens: 1500,
+      maxTokens: 4000,
       messages: [
         {
           role: 'system',
           content: [
             'You are a QA engineer designing API test cases for an Arena workflow agent.',
-            'Given the Start block fields, the Agent PRD, and the workflow cURL, generate EXACTLY 2 distinct, realistic sample test cases.',
+            'Read the Agent PRD and list every user-facing operation it describes. Emit one realistic test case per operation.',
+            'A todo or CRUD app that creates, lists, updates, and deletes should include those four, plus one invalid or empty input.',
+            'A single-action agent gets a happy path and one edge or invalid input. Do not invent operations the PRD does not describe.',
+            `Return between ${MIN_TEST_CASES} and ${MAX_TEST_CASES} cases.`,
             'Each case "input" is the full JSON request body. It must be an object whose "input" property is an object keyed by the Start field names, with values matching each field type.',
             'When the only Start field is the reserved string named input, "input" is a string instead of an object.',
-            'Respond ONLY with a valid JSON array of 2 objects matching this exact shape:',
+            'Respond ONLY with a valid JSON array of objects matching this exact shape:',
             '[{"title": "string", "description": "string", "input": { "input": { "<start field>": "<value>" } }}]',
             'Do not wrap in markdown fences or add any explanation.',
           ].join('\n'),
@@ -200,9 +206,9 @@ async function generateTwoSampleTestCases(params: {
         }
         return []
       })
-      .slice(0, 2)
+      .slice(0, MAX_TEST_CASES)
 
-    return valid.length === 2 ? valid : fallback
+    return valid.length >= MIN_TEST_CASES ? valid : fallback
   } catch (error) {
     logger.warn('Falling back to default sample test cases', {
       error: getErrorMessage(error),
@@ -295,7 +301,7 @@ export const POST = withRouteHandler(
       selectedOutputs
     )
 
-    const sampleCases = await generateTwoSampleTestCases({
+    const sampleCases = await generateSampleTestCases({
       agentName: agent.agentName,
       goals: agent.goals,
       prdContent,

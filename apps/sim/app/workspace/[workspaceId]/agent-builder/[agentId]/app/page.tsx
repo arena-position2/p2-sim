@@ -1,9 +1,4 @@
-import type { Metadata } from 'next'
-import { AgentApp } from '@/app/workspace/[workspaceId]/agent-builder/[agentId]/app/agent-app'
-
-export const metadata: Metadata = {
-  title: 'Agent app',
-}
+import { redirect } from 'next/navigation'
 
 interface AgentAppPageProps {
   params: Promise<{ workspaceId: string; agentId: string }>
@@ -11,5 +6,5 @@ interface AgentAppPageProps {
 
 export default async function AgentAppPage({ params }: AgentAppPageProps) {
   const { workspaceId, agentId } = await params
-  return <AgentApp workspaceId={workspaceId} agentId={agentId} />
+  redirect(`/apps/${workspaceId}/${agentId}`)
 }

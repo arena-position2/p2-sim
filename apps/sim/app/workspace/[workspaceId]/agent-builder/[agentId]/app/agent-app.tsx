@@ -25,6 +25,10 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   const actorEmail = session?.user?.email?.trim() ?? ''
   const saved = ui.data?.result ?? agent.data?.agent.uiResult ?? null
   const [store] = useState(() => createStateStore(INITIAL_STATE))
+  const spec = useMemo(
+    () => (saved?.spec?.root ? normalizeAuroraSpec(saved.spec as Spec) : null),
+    [saved?.spec]
+  )
 
   const setState = useMemo<SetState>(
     () => (updater) => {
@@ -74,7 +78,15 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     )
   }
 
-  if (!saved?.spec?.root) {
+  if (!spec && (agent.isError || ui.isError)) {
+    return (
+      <div className='flex h-full items-center justify-center px-6 text-[var(--text-muted)] text-small'>
+        Couldn't open this app.
+      </div>
+    )
+  }
+
+  if (!spec || !saved) {
     return (
       <div className='flex h-full items-center justify-center px-6 text-[var(--text-muted)] text-small'>
         This agent does not have a saved UI yet.
@@ -83,7 +95,6 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   }
 
   const theme = (saved.theme ?? {}) as ThemeOverride
-  const spec = useMemo(() => normalizeAuroraSpec(saved.spec as Spec), [saved.spec])
 
   return (
     <AuroraSpecFrame theme={theme} className='h-full'>

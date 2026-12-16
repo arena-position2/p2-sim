@@ -15,10 +15,7 @@ import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
 } from '@/lib/api/contracts/agent-builder'
-import {
-  buildBindingContract,
-  readBindingContractIssues,
-} from '@/lib/app-builder/binding-contract'
+import { buildBindingContract, readBindingContractIssues } from '@/lib/app-builder/binding-contract'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   asRecord,
@@ -29,6 +26,7 @@ import {
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
+import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
 import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
@@ -167,6 +165,50 @@ async function streamAppBuilder(
   return { spec: compiler.getResult(), sawPatch, reply }
 }
 
+function countJsonFields(value: unknown): number {
+  if (Array.isArray(value)) {
+    return value.reduce<number>((total, item) => total + countJsonFields(item), 0)
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.values(value).reduce<number>(
+      (total, item) => total + 1 + countJsonFields(item),
+      0
+    )
+  }
+  return 0
+}
+
+/**
+ * Successful execute body whose bindable output has the most fields.
+ * Counts the same root `buildBindingContract` uses (`output`, then normalized),
+ * so logs and trace metadata on the envelope cannot outrank a richer payload.
+ */
+function richestSuccessfulTestOutput(
+  result: AgentBuilderTestCasesResult | null
+): string | undefined {
+  if (!result) return undefined
+  let best: { body: string; fields: number } | null = null
+  for (const testCase of result.testCases) {
+    if (testCase.statusCode < 200 || testCase.statusCode >= 300) continue
+    const body = testCase.outputBody.trim()
+    if (!body) continue
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(body)
+    } catch {
+      continue
+    }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) continue
+    const record = parsed as Record<string, unknown>
+    if (record.success === false) continue
+    const root = record.output !== undefined ? record.output : parsed
+    const fields = countJsonFields(normalizeUiOutput(root))
+    if (fields === 0) continue
+    if (!best || fields > best.fields) best = { body, fields }
+  }
+  return best?.body
+}
+
 export function UiStep({
   workspaceId,
   agentId,
@@ -185,6 +227,7 @@ export function UiStep({
   const [theme, setTheme] = useState<ThemeOverride>({})
   const themeRef = useRef<ThemeOverride>({})
   const [isGenerating, setIsGenerating] = useState(false)
+  const [generationKind, setGenerationKind] = useState<'build' | 'regenerate' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isChatOpen, setIsChatOpen] = useState(true)
   const [chatInput, setChatInput] = useState('')
@@ -194,7 +237,7 @@ export function UiStep({
   const chatBottomRef = useRef<HTMLDivElement>(null)
   const chatInputRef = useRef<HTMLTextAreaElement>(null)
   const previewContainerRef = useRef<HTMLDivElement>(null)
-  const appPath = `/workspace/${workspaceId}/agent-builder/${agentId}/app`
+  const appPath = `/apps/${workspaceId}/${agentId}`
   const uiQuery = useAgentBuilderUi(workspaceId, agentId, Boolean(agentId))
   const resolvedSavedUi = uiQuery.data?.result ?? savedUi
   const [savedPath, setSavedPath] = useState<string | null>(resolvedSavedUi ? appPath : null)
@@ -262,7 +305,7 @@ export function UiStep({
   }, [])
 
   const generateUi = useCallback(
-    async (customInstructions?: string) => {
+    async (customInstructions?: string, options?: { rebuild?: boolean }) => {
       if (isGenerating || sessionPending) return
       if (textHasWorkflowApi(combinedPrdText) && !actorEmail) {
         setError('A signed-in email is required to call this workflow.')
@@ -271,11 +314,12 @@ export function UiStep({
       const existingSpecSnapshot = isUsableSpec(spec) ? spec : null
       const previousThemeSnapshot: ThemeOverride = { ...themeRef.current }
       const trimmedInstructions = customInstructions?.trim() ?? ''
-      const isRevision = Boolean(existingSpecSnapshot && trimmedInstructions)
+      const rebuild = options?.rebuild === true
+      const isRevision = Boolean(existingSpecSnapshot && trimmedInstructions && !rebuild)
 
       // Never rebuild an existing UI without the user's change request — otherwise
       // the builder invents a new layout that ignores what they already have.
-      if (existingSpecSnapshot && !trimmedInstructions) {
+      if (existingSpecSnapshot && !trimmedInstructions && !rebuild) {
         setError('Describe the changes you want, then send.')
         openChat()
         return {
@@ -284,6 +328,7 @@ export function UiStep({
         }
       }
 
+      setGenerationKind(existingSpecSnapshot ? 'regenerate' : 'build')
       setIsGenerating(true)
       setError(null)
       // Fresh generate clears the canvas. Edits keep the current preview and use the revision API.
@@ -333,7 +378,10 @@ export function UiStep({
             content: msg.text,
           }))
 
-        const responseSample = deployResult?.responseBody?.trim() || undefined
+        const responseSample =
+          richestSuccessfulTestOutput(testCasesResult) ||
+          deployResult?.responseBody?.trim() ||
+          undefined
         const bindingContract = responseSample ? buildBindingContract(responseSample) : null
 
         const basePayload: AppBuilderPayload = {
@@ -475,6 +523,7 @@ export function UiStep({
         return { ok: false as const, error: message }
       } finally {
         setIsGenerating(false)
+        setGenerationKind(null)
       }
     },
     [
@@ -487,6 +536,7 @@ export function UiStep({
       combinedPrdText,
       deployResult?.responseBody,
       isGenerating,
+      testCasesResult,
       openChat,
       saveUi,
       sessionPending,
@@ -585,40 +635,50 @@ export function UiStep({
         </div>
 
         <div className='flex shrink-0 items-center gap-2'>
-          {isUsableSpec(spec) || chatMessages.length > 0 ? (
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() => {
-                if (isChatOpen) {
-                  setIsChatOpen(false)
-                  return
-                }
-                openChat()
-              }}
-              className='gap-1.5'
-            >
-              <MessageSquareText className='size-[14px]' />
-              {isChatOpen ? 'Hide chat' : 'Show chat'}
+          {isGenerating ? (
+            <Button variant='primary' disabled className='gap-1.5'>
+              <Loader className='size-[14px] animate-spin' />
+              {generationKind === 'regenerate' ? 'Regenerating UI...' : 'Building UI...'}
             </Button>
+          ) : isUsableSpec(spec) || chatMessages.length > 0 ? (
+            <>
+              {isUsableSpec(spec) ? (
+                <Button
+                  variant='outline'
+                  size='sm'
+                  disabled={sourcesLoading || sessionPending}
+                  onClick={() => void generateUi(undefined, { rebuild: true })}
+                  className='gap-1.5'
+                >
+                  <Sparkles className='size-[14px]' />
+                  Regenerate UI
+                </Button>
+              ) : null}
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => {
+                  if (isChatOpen) {
+                    setIsChatOpen(false)
+                    return
+                  }
+                  openChat()
+                }}
+                className='gap-1.5'
+              >
+                <MessageSquareText className='size-[14px]' />
+                {isChatOpen ? 'Hide chat' : 'Show chat'}
+              </Button>
+            </>
           ) : (
             <Button
               variant='primary'
-              disabled={isGenerating || sourcesLoading || sessionPending}
+              disabled={sourcesLoading || sessionPending}
               onClick={() => void generateUi()}
               className='gap-1.5'
             >
-              {isGenerating ? (
-                <>
-                  <Loader className='size-[14px] animate-spin' />
-                  Generating UI...
-                </>
-              ) : (
-                <>
-                  <Sparkles className='size-[14px]' />
-                  Generate UI
-                </>
-              )}
+              <Sparkles className='size-[14px]' />
+              Generate UI
             </Button>
           )}
         </div>
@@ -735,33 +795,44 @@ export function UiStep({
                 Loading the PRD and workflow API...
               </span>
             </div>
-          ) : isGenerating && !isUsableSpec(spec) ? (
+          ) : isUsableSpec(spec) ? (
+            <div className='relative min-h-full'>
+              <AuroraSpecFrame theme={theme}>
+                {savedPath ? (
+                  <div className='mb-4 flex justify-end'>
+                    <a
+                      href={savedPath}
+                      className='text-[13px] text-[var(--aurora-accent)] underline-offset-2 hover:underline'
+                    >
+                      Open app
+                    </a>
+                  </div>
+                ) : null}
+                <div ref={previewContainerRef}>
+                  <JSONUIProvider
+                    registry={registry}
+                    store={store}
+                    handlers={actionHandlers}
+                    functions={auroraComputedFunctions}
+                  >
+                    <Renderer spec={spec} registry={registry} loading={isGenerating} />
+                  </JSONUIProvider>
+                </div>
+              </AuroraSpecFrame>
+              {isGenerating ? (
+                <div className='absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg)]/85 px-6'>
+                  <ThinkingStatus
+                    variant='ui'
+                    isStreaming
+                    className='w-full max-w-md bg-[var(--bg)]'
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : isGenerating ? (
             <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
               <ThinkingStatus variant='ui' isStreaming className='w-full max-w-md bg-[var(--bg)]' />
             </div>
-          ) : isUsableSpec(spec) ? (
-            <AuroraSpecFrame theme={theme}>
-              {savedPath ? (
-                <div className='mb-4 flex justify-end'>
-                  <a
-                    href={savedPath}
-                    className='text-[13px] text-[var(--aurora-accent)] underline-offset-2 hover:underline'
-                  >
-                    Open app
-                  </a>
-                </div>
-              ) : null}
-              <div ref={previewContainerRef}>
-                <JSONUIProvider
-                  registry={registry}
-                  store={store}
-                  handlers={actionHandlers}
-                  functions={auroraComputedFunctions}
-                >
-                  <Renderer spec={spec} registry={registry} loading={isGenerating} />
-                </JSONUIProvider>
-              </div>
-            </AuroraSpecFrame>
           ) : (
             <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
               <p className='text-[var(--text-muted)] text-small'>

@@ -92,7 +92,8 @@ export function isAppSurfacePath(pathname: string): boolean {
 /**
  * Non-app routes that must never appear in search results: deployed chats,
  * paused-run resume links, invitations, unsubscribe links, shared files, the
- * legacy `/w` redirects, and account, self-host, and upgrade utility pages.
+ * legacy `/w` redirects, account, self-host, and upgrade utility pages, and the
+ * saved agent UI (`/apps`), which sits outside the workspace surface.
  */
 const NOINDEX_PATH_ROOTS = [
   '/sim',
@@ -106,6 +107,7 @@ const NOINDEX_PATH_ROOTS = [
   '/account',
   '/selfhost',
   '/upgrade',
+  '/apps',
 ] as const
 
 /** Whether a pathname is an app or utility surface that search engines must not index. */

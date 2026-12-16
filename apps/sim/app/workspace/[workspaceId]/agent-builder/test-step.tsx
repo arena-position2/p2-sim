@@ -6,9 +6,9 @@ import { Check, Download, Sparkles } from '@sim/emcn/icons'
 
 const TEST_GENERATION_STAGES = [
   'Reading Agent PRD & workflow cURL request...',
-  'Designing 2 diverse sample test cases with Gemini...',
-  'Executing Test Case 1 against the deployed workflow API...',
-  'Executing Test Case 2 & saving input/output JSON files...',
+  'Designing one test case per PRD operation...',
+  'Running each scenario against the deployed workflow API...',
+  'Saving input and output JSON files...',
   'Compiling & saving the Markdown test case document...',
 ] as const
 
@@ -90,8 +90,8 @@ export function TestStep({
             <span className='font-normal'>for {agentName || 'your agent'}</span>
           </h1>
           <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-            Generate 2 sample test cases from your PRD and workflow cURL request, run them against
-            the deployed API, and save the test case document and input/output files.
+            Design one test case per operation in your PRD (up to 6), run them against the deployed
+            API, and save the test case document and input/output files.
           </p>
         </div>
 
@@ -223,8 +223,7 @@ export function TestStep({
                     API response (HTTP {tc.statusCode})
                   </span>
                   <span className='text-[var(--text-muted)] text-caption'>
-                    Saved:{' '}
-                    <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
+                    Saved: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
                   </span>
                   <pre className='max-h-96 min-h-32 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption whitespace-pre-wrap break-all'>
                     {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
