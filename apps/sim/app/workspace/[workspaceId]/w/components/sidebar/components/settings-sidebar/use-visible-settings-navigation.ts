@@ -118,6 +118,12 @@ export function useVisibleSettingsNavigation(workspaceId: string): NavigationIte
         return false
       }
 
+      // Arena: Insights (`usage`) left-nav hidden. Catalog entry stays so
+      // `/settings/usage` still resolves; match settings-sidebar.tsx.
+      if (item.id === 'usage') {
+        return false
+      }
+
       if (item.requiresSelfHosted && (isHosted || hosted)) {
         return false
       }
