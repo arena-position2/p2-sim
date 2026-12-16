@@ -58,7 +58,7 @@ const DELEGATED_TOOL_DESCRIPTIONS: Record<string, string> = {
     'Diffs draft vs live (or two versions) to summarize changes. Use before deploy_chat when versionDescription is required.',
   check_deployment_status: 'Returns whether a workflow is deployed and chat/API deployment status.',
   get_block_upstream_references:
-    'Returns the exact output reference tags each block can use (e.g. <My Agent.content>). REQUIRED: blockIds (array of block UUIDs). Call before wiring inputs that consume upstream outputs.',
+    'Returns the exact output reference tags each block can use (e.g. <myagent.content>, lowercase block name, no spaces). REQUIRED: blockIds (array of block UUIDs). Call before wiring inputs that consume upstream outputs and paste those tags unchanged.',
   rename_workflow: 'Renames a workflow. REQUIRED: workflowId and the new name.',
   move_workflow:
     'Moves workflows into a folder. REQUIRED: workflowIds (array). Omit folderId to move to the workspace root.',

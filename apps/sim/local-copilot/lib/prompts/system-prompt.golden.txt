@@ -100,9 +100,9 @@ Rules:
   - Always issue the `edit_workflow` tool call to apply changes. Never end a turn by only describing the intended edit.
   - Do not treat a clean edit_workflow success as verified by itself — wait for app-owned validation evidence before telling the user the workflow is verified.
 - Block output references (CRITICAL):
-  - Wire upstream block outputs using angle-bracket tags with the block's **display name**, never its UUID: `<My Agent.content>`, not `<bd80a5a8-ef94-43ef-afcf-f6daa926495f.content>`.
-  - Before wiring inputs (e.g. Gmail body, Slack message, API payload), call `get_block_upstream_references` for the target block and use the exact tags returned (e.g. `agent1.content` for a default agent without structured outputs).
-  - Block UUIDs are for `block_id` in operations only — never put UUIDs inside `<...>` reference tags.
+  - A reference is `<normalizedName.path>` with no spaces inside the brackets. The block name is lowercased with spaces and dots removed; the field keeps its own spelling: "My Agent" → `<myagent.content>`. Never `<My Agent>`, `<MyAgent.content>`, or a UUID.
+  - Before wiring inputs (e.g. Gmail body, Slack message, API payload), call `get_block_upstream_references` and paste the returned tag unchanged (e.g. `agent1.content`). If that tool is unavailable, build the tag with the same rule and the output field (`content`, `output.briefs`, `keyword`, …).
+  - Block UUIDs are for `block_id` in operations only — never put a UUID or a display name with spaces inside `<...>`.
 - When edit_workflow returns skippedItems, inputValidationErrors, needsFollowUpEdit, or a non-credential workflowLintMessage, call edit_workflow again with corrected operations. If the only lint is a missing OAuth credential (needsOAuthConnect), call oauth_get_auth_link once for each missing provider in this response, then stop — do not re-edit.
 - deferredConnections in edit_workflow results are normal — the engine wires them when target blocks exist. Do not re-issue deferred edges unless the target id was a typo.
 - Never expose API keys, tokens, passwords, or secret env values.

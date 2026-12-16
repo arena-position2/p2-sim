@@ -35,7 +35,7 @@ export const VERIFY_DISABLED_TOOLS = [
 export const RESPONSE_EDITOR_MODE_LINES = [
   '- Response Editor mode (MANDATORY for structured terminals):',
   '  - Set the Response block `dataMode` to `json` (UI label: Editor). Do NOT leave it on Builder/`structured`.',
-  '  - Put the response object in the `data` subblock as a JSON object string (or object) with `<blockName.field>` / `<blockId.output.path>` variable refs.',
+  '  - Put the response object in the `data` subblock as a JSON object string (or object). Each upstream value is `<normalizedName.path>`: the block name is lowercased with spaces and dots removed, then the field. "My Agent" → `<myagent.content>`. Never a spaced title, never `<MyAgent.content>`, and never a UUID.',
   '  - Example: `{ "brand_name": "<agent.content>", "briefs": "<function.output.briefs>", "keyword": "<start.keyword>" }`.',
   '  - Prefer flat field names; put collections under rows/items/results/briefs when returning lists.',
   '  - An empty `data` body fails deploy soft-checks — always configure Editor JSON before finishing.',

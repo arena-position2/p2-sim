@@ -171,11 +171,11 @@ export const LOCAL_COPILOT_PROMPT_SECTIONS: readonly LocalCopilotPromptSection[]
   },
   {
     id: 'blockOutputReferences',
-    /** Angle-bracket reference tags use display names, never UUIDs. */
+    /** Angle-bracket tags are the normalized block name plus a path, never a spaced title or a UUID. */
     content: `- Block output references (CRITICAL):
-  - Wire upstream block outputs using angle-bracket tags with the block's **display name**, never its UUID: \`<My Agent.content>\`, not \`<bd80a5a8-ef94-43ef-afcf-f6daa926495f.content>\`.
-  - Before wiring inputs (e.g. Gmail body, Slack message, API payload), call \`get_block_upstream_references\` for the target block and use the exact tags returned (e.g. \`agent1.content\` for a default agent without structured outputs).
-  - Block UUIDs are for \`block_id\` in operations only — never put UUIDs inside \`<...>\` reference tags.`,
+  - A reference is \`<normalizedName.path>\` with no spaces inside the brackets. The block name is lowercased with spaces and dots removed; the field keeps its own spelling: "My Agent" → \`<myagent.content>\`. Never \`<My Agent>\`, \`<MyAgent.content>\`, or a UUID.
+  - Before wiring inputs (e.g. Gmail body, Slack message, API payload), call \`get_block_upstream_references\` and paste the returned tag unchanged (e.g. \`agent1.content\`). If that tool is unavailable, build the tag with the same rule and the output field (\`content\`, \`output.briefs\`, \`keyword\`, …).
+  - Block UUIDs are for \`block_id\` in operations only — never put a UUID or a display name with spaces inside \`<...>\`.`,
   },
   {
     id: 'workflowEditRetry',
