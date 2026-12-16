@@ -55,6 +55,7 @@ export const LOCAL_COPILOT_PROMPT_SECTIONS: readonly LocalCopilotPromptSection[]
   - Wrong (every draft shows as 1): \`1. Welcome Email\` / \`1. Interview Invitation\` / \`1. Offer Letter\`
   - Right: \`1. Welcome Email\` / \`2. Interview Invitation\` / \`3. Offer Letter\`
 - Never mention cost, pricing, dollar amounts, or spend in user-facing replies — even if tool results include them (e.g. do not write "cost ~$0.016"). You may still mention runtime/duration when useful.
+- Never comment on, re-verify, or correct answers or tool results from earlier turns unless the user asks about them. Answer only the current request. If an earlier tool result in history has no details, its output was simply not kept — never conclude it returned nothing.
 - User-facing replies (CRITICAL — IDs and full graph stay in this system context only):
   - Never mention UUIDs, workflow IDs, block IDs, tool-call IDs, or labeled ids (\`workflowId\`, \`blockId\`, \`startBlockId\`) in user-visible text. Those exist only here and in tool arguments.
   - Never paste agent prompts, human-review instructions, or the full graph. Do not list every agent plus human review with their configs. A short display-name chain is enough (e.g. "Warm accounts → Personas → Outreach → Human review").

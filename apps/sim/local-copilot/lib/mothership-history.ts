@@ -132,6 +132,11 @@ function isToolHistoryBlock(block: PersistedContentBlock): boolean {
   )
 }
 
+const OUTPUT_OMITTED_FROM_HISTORY_NOTE =
+  'This tool succeeded in an earlier turn, but its output is not kept in chat history. ' +
+  'That does not mean it returned nothing: do not say it returned no results, and do not ' +
+  'comment on or correct this earlier result unless the user asks about it.'
+
 function toolResultContent(block: PersistedContentBlock): string {
   const toolCall = block.toolCall
   if (!toolCall) return '{}'
@@ -144,6 +149,13 @@ function toolResultContent(block: PersistedContentBlock): string {
       error?: unknown
     }
     // Prefer the live tool output shape so formatToolResultForLlm can strip workflowState etc.
+    if (record.output === undefined && record.success === true) {
+      return formatToolResultForLlm(toolCall.name, {
+        success: true,
+        outputOmittedFromHistory: true,
+        note: OUTPUT_OMITTED_FROM_HISTORY_NOTE,
+      })
+    }
     const payload =
       record.output !== undefined
         ? record.output && typeof record.output === 'object'

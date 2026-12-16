@@ -58,6 +58,7 @@ import {
 import {
   buildFileExploreSystemMessage,
   createFileExploreTracker,
+  createRepeatedArtifactLoadWarner,
   createToolStagnationTracker,
   resolveStagnationAction,
 } from '@/local-copilot/lib/agent/tool-stagnation'
@@ -231,6 +232,7 @@ import {
   isParallelReadTool,
   MAX_PARALLEL_READ_TOOLS,
 } from '@/local-copilot/lib/tools/parallel-reads'
+import { executeLoadUserSkill } from '@/local-copilot/lib/tools/user-skills'
 import type { LocalCopilotStreamEvent, WorkflowPatch } from '@/local-copilot/lib/types'
 import {
   admitPrePopulateDiscovery,
@@ -291,6 +293,16 @@ import {
   shouldForceCreateFromImageContinuation,
   turnHasSuccessfulCreateFile,
 } from '@/local-copilot/lib/writes/create-from-image-intent'
+import { resolveContinuationIntentText } from '@/local-copilot/lib/writes/credential-continuation'
+import {
+  buildDeckTemplateRouteSystemMessage,
+  buildDeckTemplateUnavailableSystemMessage,
+  buildStandardDeckFallbackSystemMessage,
+  DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS,
+  matchNamedDeckTemplate,
+  resolveDeckTemplateRoute,
+  resolveTemplateFallbackAcceptance,
+} from '@/local-copilot/lib/writes/deck-template-route'
 import {
   buildHtmlEditEmptyGrepWriteNudgeMessage,
   buildHtmlEditGrepNudgeMessage,
@@ -336,7 +348,6 @@ import {
   turnHasLargeSourceEmitProgress,
   turnHasLargeSourcePopulateProgress,
   turnHasLargeSourceShellProgress,
-  userAskedForDeckTemplate,
 } from '@/local-copilot/lib/writes/large-source-job'
 import {
   buildSummarizeUploadJobSystemMessage,
@@ -694,18 +705,50 @@ export async function* runLocalCopilotAgent(
     inventoryMode,
     ...(snapshotPromptPlan ? { snapshotRevision: snapshotPromptPlan.meta.contentRevision } : {}),
   })
-  const userTurnText = getLocalCopilotUserTurnText(userTurn)
-  const turnJob = resolveTurnJob({
+  const submittedUserTurnText = getLocalCopilotUserTurnText(userTurn)
+  const acceptedStandardDeckAsk = resolveTemplateFallbackAcceptance(
+    submittedUserTurnText,
+    rawHistory
+  )
+  const userTurnText =
+    acceptedStandardDeckAsk ?? resolveContinuationIntentText(submittedUserTurnText, rawHistory)
+  const continuesPriorAsk = userTurnText !== submittedUserTurnText
+  const requestedTurnJob = resolveTurnJob({
     userMessage: userTurnText,
     resolveReason: activeEditTarget.reason,
     preferredPath: activeEditTarget.preferredPath,
     candidatePaths: activeEditTarget.candidates,
     currentTurnUploadPaths: currentRequestUploadPaths,
   })
+  const namedDeckTemplate =
+    requestedTurnJob === 'create_from_large_source' && !acceptedStandardDeckAsk
+      ? matchNamedDeckTemplate(userTurnText)
+      : null
+  const deckTemplateSkill = namedDeckTemplate
+    ? await executeLoadUserSkill(namedDeckTemplate.skillName, params.workspaceId)
+    : null
+  const deckTemplateRoute = resolveDeckTemplateRoute({
+    template: namedDeckTemplate,
+    skillContent: deckTemplateSkill?.success ? deckTemplateSkill.content : null,
+    workflows: structuredContext.workspaceWorkflows ?? [],
+  })
+  const deckTemplateUnavailable = deckTemplateRoute.kind === 'unavailable'
+  // Ask first: no deck work (and no tools) until the user accepts a standard deck.
+  const turnJob = deckTemplateUnavailable ? 'general' : requestedTurnJob
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
-  const allowDeckWorkflow = createFromLargeSourceJob && userAskedForDeckTemplate(userTurnText)
+  const allowDeckWorkflow = createFromLargeSourceJob && deckTemplateRoute.kind === 'template'
+  const allowedTemplateWorkflowId =
+    deckTemplateRoute.kind === 'template' ? deckTemplateRoute.workflowId : null
+  if (namedDeckTemplate) {
+    logger.info('Arena Copilot deck template route', {
+      route: deckTemplateRoute.kind,
+      template: namedDeckTemplate.label,
+      reason: deckTemplateRoute.kind === 'unavailable' ? deckTemplateRoute.reason : undefined,
+      allowedTemplateWorkflowId,
+    })
+  }
   if (createFromLargeSourceJob) {
     logger.info('Arena Copilot create-from-large-source route', {
       route: allowDeckWorkflow ? 'template_workflow' : 'diy',
@@ -737,7 +780,7 @@ export async function* runLocalCopilotAgent(
     ? formatRecentToolFailuresSystemMessage(sessionMemory.failures)
     : null
 
-  const intent = classifyLocalCopilotIntent(params.message)
+  const intent = classifyLocalCopilotIntent(continuesPriorAsk ? userTurnText : params.message)
   // Full-catalog turns expose file tools every time; keep configured thinking
   // (do not regex-classify "file turns" to cap thinking).
   const turnThinkingLevel = config.thinkingLevel
@@ -819,6 +862,32 @@ export async function* runLocalCopilotAgent(
             {
               role: 'system' as const,
               content: buildCreateFromLargeSourceJobSystemMessage({ allowDeckWorkflow }),
+            },
+          ]
+        : []),
+      ...(deckTemplateRoute.kind === 'template'
+        ? [
+            {
+              role: 'system' as const,
+              content: buildDeckTemplateRouteSystemMessage(deckTemplateRoute),
+            },
+          ]
+        : []),
+      ...(deckTemplateRoute.kind === 'unavailable'
+        ? [
+            {
+              role: 'system' as const,
+              content: buildDeckTemplateUnavailableSystemMessage(deckTemplateRoute.label),
+            },
+          ]
+        : []),
+      ...(acceptedStandardDeckAsk
+        ? [
+            {
+              role: 'system' as const,
+              content: buildStandardDeckFallbackSystemMessage(
+                matchNamedDeckTemplate(acceptedStandardDeckAsk)?.label ?? 'the requested'
+              ),
             },
           ]
         : []),
@@ -996,6 +1065,7 @@ export async function* runLocalCopilotAgent(
     modelImageBudget: createCopilotModelImageBudget(),
     turnJob,
     ...(allowDeckWorkflow ? { blockDiySlidesForTemplateJob: true } : {}),
+    ...(allowedTemplateWorkflowId ? { allowedTemplateWorkflowId } : {}),
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),
     readVfsPaths: new Set(),
@@ -1165,7 +1235,7 @@ export async function* runLocalCopilotAgent(
   let successfulPopulateEdits = 0
   /** Only gate tools after create→populate this turn — not after ordinary prompt edits. */
   let createdWorkflowThisTurn = false
-  let postBuildToolMode: PostBuildToolMode = 'all'
+  let postBuildToolMode: PostBuildToolMode = deckTemplateUnavailable ? 'final_only' : 'all'
   let endTurnAfterThisRound = false
   /** Failed oauth_get_auth_link calls this turn — capped before Integrations fallback settle. */
   let oauthAuthLinkFailures = 0
@@ -1236,6 +1306,7 @@ export async function* runLocalCopilotAgent(
   let turnInputTokens = 0
   let turnOutputTokens = 0
   const stagnationTracker = createToolStagnationTracker()
+  const repeatedArtifactLoadWarner = createRepeatedArtifactLoadWarner()
   const fileExploreTracker = createFileExploreTracker(
     undefined,
     undefined,
@@ -1276,7 +1347,12 @@ export async function* runLocalCopilotAgent(
 
     const stagnationHit = stagnationTracker.record(toolName, argsJson, success, result)
     if (!stagnationHit) {
-      return { stop: false, skipModelRound: false, systemMessage: null, userMessage: null }
+      return {
+        stop: false,
+        skipModelRound: false,
+        systemMessage: repeatedArtifactLoadWarner.record(toolName, argsJson, success),
+        userMessage: null,
+      }
     }
     const action = resolveStagnationAction(
       stagnationHit,
@@ -4015,8 +4091,9 @@ export async function* runLocalCopilotAgent(
   }
 
   // Emit at most one follow-up block for the whole turn (never after each tool round).
-  const followUpItems =
-    recommendations.length > 0
+  const followUpItems = deckTemplateUnavailable
+    ? [...DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS]
+    : recommendations.length > 0
       ? recommendations
       : modelFollowUpTitles.length > 0
         ? modelFollowUpTitles
