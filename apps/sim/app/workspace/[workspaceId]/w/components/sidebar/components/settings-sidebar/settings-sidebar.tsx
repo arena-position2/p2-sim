@@ -165,6 +165,11 @@ export function SettingsSidebar({
          */
         return false
       }
+      // Arena: Insights (`usage`) left-nav hidden. Catalog entry stays so
+      // `/settings/usage` still resolves; match use-visible-settings-navigation.ts.
+      if (item.id === 'usage') {
+        return false
+      }
       if (item.requiresSelfHosted && hosted) {
         return false
       }

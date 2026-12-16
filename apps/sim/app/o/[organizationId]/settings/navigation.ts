@@ -89,6 +89,8 @@ export function organizationSettingsNavigation(
 ) {
   return ORGANIZATION_SETTINGS_ITEMS.filter(
     (item) =>
+      // Arena: Insights (`usage`) left-nav hidden; the section still resolves by path.
+      item.id !== 'usage' &&
       (item.id !== 'knowledge-graphs' || availability.knowledgeGraphs === true) &&
       (item.id !== 'connected-accounts' || availability.connectedAccounts) &&
       ((item.id !== 'search-mcp' && item.id !== 'search-slack' && item.id !== 'integrations') ||
