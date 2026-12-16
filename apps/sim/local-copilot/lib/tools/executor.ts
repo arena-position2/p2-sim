@@ -18,6 +18,7 @@ import { reloadLocalCopilotWorkflowContext } from '@/local-copilot/lib/context/r
 import { getLocalCopilotMemorySnapshot } from '@/local-copilot/lib/diagnostics'
 import { generateWorkflowPatchFromRequest } from '@/local-copilot/lib/patches/generate'
 import { validateWorkflowPatch, validateWorkflowState } from '@/local-copilot/lib/patches/validate'
+import type { ChatImagePart } from '@/local-copilot/lib/providers/message-content'
 import { coerceLocalEditAgentTools } from '@/local-copilot/lib/tools/coerce-edit-agent-tools'
 import { coerceLocalEditDropdownInputs } from '@/local-copilot/lib/tools/coerce-edit-dropdown-inputs'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
@@ -46,6 +47,7 @@ import {
 } from '@/local-copilot/lib/tools/manage-mcp-connection'
 import { executeManageSandbox } from '@/local-copilot/lib/tools/manage-sandbox'
 import { executeManageSkill, MANAGE_SKILL_TOOL_NAME } from '@/local-copilot/lib/tools/manage-skill'
+import type { CopilotModelImageBudget } from '@/local-copilot/lib/tools/model-image-budget'
 import {
   executeMothershipDelegatedTool,
   isMothershipDelegatedTool,
@@ -175,6 +177,11 @@ export interface ToolExecutionContext {
    * keep the same object so parallel generate_image calls cannot each take a full set.
    */
   imageGenerationBudget?: CopilotImageGenerationBudget
+  /**
+   * Shared cap on images `read` attaches for the model this user turn. `{ ...toolCtx }`
+   * copies keep the same object so parallel reads cannot each take a full set.
+   */
+  modelImageBudget?: CopilotModelImageBudget
   /** Optional live-status callback for long-running tools (fire-and-forget). */
   onProgress?: (message: string) => void
   /**
@@ -264,6 +271,11 @@ export interface ToolExecutionResult {
    * scraping arbitrary user-facing tool output.
    */
   billing?: LocalToolBillingMetadata
+  /**
+   * Images the model should see alongside this result (vision reads of chat uploads). Held in
+   * memory for the current run only: never part of `result`, so they are not streamed or persisted.
+   */
+  modelImages?: ChatImagePart[]
 }
 
 async function denySkillToolIfDisallowed(
@@ -507,6 +519,7 @@ async function runLocalVfsTool(
     toolName,
     success: true,
     result: executed.output ?? { success: true },
+    ...(executed.modelImages?.length ? { modelImages: executed.modelImages } : {}),
   }
 }
 

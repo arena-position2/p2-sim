@@ -163,6 +163,7 @@ import {
   savePatch,
 } from '@/local-copilot/lib/persistence/store'
 import { buildLocalCopilotSystemPrompt } from '@/local-copilot/lib/prompts'
+import { buildToolMessageContent } from '@/local-copilot/lib/providers/message-content'
 import {
   createLocalCopilotProvider,
   getLocalCopilotProvider,
@@ -223,6 +224,7 @@ import {
   sortToolCallsForExecution,
 } from '@/local-copilot/lib/tools/format-tool-result'
 import { createCopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
+import { createCopilotModelImageBudget } from '@/local-copilot/lib/tools/model-image-budget'
 import { isWorkflowScopedDelegatedTool } from '@/local-copilot/lib/tools/mothership-delegated-tool-defs'
 import { isOAuthConnectFollowUp } from '@/local-copilot/lib/tools/oauth-credential-follow-up'
 import {
@@ -991,6 +993,7 @@ export async function* runLocalCopilotAgent(
     selectedBlockId: params.selectedBlockId,
     lastUserMessage: userTurnText,
     imageGenerationBudget: createCopilotImageGenerationBudget(userTurnText),
+    modelImageBudget: createCopilotModelImageBudget(),
     turnJob,
     ...(allowDeckWorkflow ? { blockDiySlidesForTemplateJob: true } : {}),
     mutationIdempotency: new Map(),
@@ -2839,7 +2842,7 @@ export async function* runLocalCopilotAgent(
             messages.push({
               role: 'tool',
               toolCallId: parallelCall.id,
-              content: formattedToolResult,
+              content: buildToolMessageContent(formattedToolResult, toolResult.modelImages),
             })
             completedToolCallIds.add(parallelCall.id)
 
@@ -3251,7 +3254,7 @@ export async function* runLocalCopilotAgent(
       messages.push({
         role: 'tool',
         toolCallId: call.id,
-        content: formattedToolResult,
+        content: buildToolMessageContent(formattedToolResult, toolResult.modelImages),
       })
       completedToolCallIds.add(call.id)
 
