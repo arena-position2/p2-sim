@@ -58,6 +58,7 @@ import {
 import {
   buildFileExploreSystemMessage,
   createFileExploreTracker,
+  createRepeatedArtifactLoadWarner,
   createToolStagnationTracker,
   resolveStagnationAction,
 } from '@/local-copilot/lib/agent/tool-stagnation'
@@ -289,6 +290,7 @@ import {
   shouldForceCreateFromImageContinuation,
   turnHasSuccessfulCreateFile,
 } from '@/local-copilot/lib/writes/create-from-image-intent'
+import { resolveContinuationIntentText } from '@/local-copilot/lib/writes/credential-continuation'
 import {
   buildHtmlEditEmptyGrepWriteNudgeMessage,
   buildHtmlEditGrepNudgeMessage,
@@ -692,7 +694,9 @@ export async function* runLocalCopilotAgent(
     inventoryMode,
     ...(snapshotPromptPlan ? { snapshotRevision: snapshotPromptPlan.meta.contentRevision } : {}),
   })
-  const userTurnText = getLocalCopilotUserTurnText(userTurn)
+  const submittedUserTurnText = getLocalCopilotUserTurnText(userTurn)
+  const userTurnText = resolveContinuationIntentText(submittedUserTurnText, rawHistory)
+  const continuesPriorAsk = userTurnText !== submittedUserTurnText
   const turnJob = resolveTurnJob({
     userMessage: userTurnText,
     resolveReason: activeEditTarget.reason,
@@ -735,7 +739,7 @@ export async function* runLocalCopilotAgent(
     ? formatRecentToolFailuresSystemMessage(sessionMemory.failures)
     : null
 
-  const intent = classifyLocalCopilotIntent(params.message)
+  const intent = classifyLocalCopilotIntent(continuesPriorAsk ? userTurnText : params.message)
   // Full-catalog turns expose file tools every time; keep configured thinking
   // (do not regex-classify "file turns" to cap thinking).
   const turnThinkingLevel = config.thinkingLevel
@@ -1233,6 +1237,7 @@ export async function* runLocalCopilotAgent(
   let turnInputTokens = 0
   let turnOutputTokens = 0
   const stagnationTracker = createToolStagnationTracker()
+  const repeatedArtifactLoadWarner = createRepeatedArtifactLoadWarner()
   const fileExploreTracker = createFileExploreTracker(
     undefined,
     undefined,
@@ -1273,7 +1278,12 @@ export async function* runLocalCopilotAgent(
 
     const stagnationHit = stagnationTracker.record(toolName, argsJson, success, result)
     if (!stagnationHit) {
-      return { stop: false, skipModelRound: false, systemMessage: null, userMessage: null }
+      return {
+        stop: false,
+        skipModelRound: false,
+        systemMessage: repeatedArtifactLoadWarner.record(toolName, argsJson, success),
+        userMessage: null,
+      }
     }
     const action = resolveStagnationAction(
       stagnationHit,

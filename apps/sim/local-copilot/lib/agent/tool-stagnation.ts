@@ -162,6 +162,32 @@ export function createToolStagnationTracker(threshold = TOOL_STAGNATION_THRESHOL
   }
 }
 
+/**
+ * One-time soft warning when the same artifact is loaded again with identical
+ * args — fires on the second load, before the third trips the stagnation stop.
+ */
+export function createRepeatedArtifactLoadWarner(): {
+  record: (toolName: string, argsJson: string, success: boolean) => string | null
+} {
+  const counts = new Map<string, number>()
+
+  return {
+    record(toolName, argsJson, success) {
+      if (!success || toolName !== 'load_copilot_artifact') return null
+      const key = normalizeArgsForStagnation(toolName, argsJson, success, undefined)
+      const count = (counts.get(key) ?? 0) + 1
+      counts.set(key, count)
+      if (count !== 2) return null
+      return (
+        '[System] You already loaded this exact artifact. Its content is the same — do not ' +
+        'load it a third time. Write what you need to a durable files/… path (create_file or a ' +
+        'function_execute that writes under files/) and continue from that, or proceed with the ' +
+        'content you have.'
+      )
+    },
+  }
+}
+
 export interface FileExploreStopHit {
   toolName: string
   pathKey: string

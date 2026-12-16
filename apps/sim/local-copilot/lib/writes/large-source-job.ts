@@ -830,6 +830,8 @@ export function shouldEmitIncompleteLargeSourceCloser(options: {
  */
 export function buildIncompleteLargeSourceCloserMessage(options: {
   records: ReadonlyArray<LargeSourceToolRecord>
+  /** False when the deck was created outside a large-source job (no outline file to resume from). */
+  hasOutline?: boolean
 }): string | null {
   const presentation = extractGoogleSlidesPresentationRef(options.records)
   if (!presentation?.url) return null
@@ -846,20 +848,26 @@ export function buildIncompleteLargeSourceCloserMessage(options: {
   return (
     `${progressBit}${titleBit}. Open the deck here:\n${presentation.url}\n\n` +
     `About ${remaining} slide${remaining === 1 ? '' : 's'} still need content. ` +
-    'Reply "Continue" and I will keep writing from the outline — do not re-upload the source.'
+    (options.hasOutline === false
+      ? 'Reply "Continue" and I will keep filling the slides.'
+      : 'Reply "Continue" and I will keep writing from the outline — do not re-upload the source.')
   )
 }
 
 /**
- * Prefer the incomplete Slides closer when a presentation exists; else keep fallback.
+ * A stop (stagnation / loop guard) after a presentation was created must hand back the
+ * deck link, never a generic "re-run the workflow" line — for any job, not only
+ * create-from-large-source.
  */
 export function resolveLargeSourceStopOrCloserMessage(options: {
   isCreateFromLargeSourceJob: boolean
   records: ReadonlyArray<LargeSourceToolRecord>
   fallbackMessage: string | null
 }): string | null {
-  if (!options.isCreateFromLargeSourceJob) return options.fallbackMessage
-  const closer = buildIncompleteLargeSourceCloserMessage({ records: options.records })
+  const closer = buildIncompleteLargeSourceCloserMessage({
+    records: options.records,
+    hasOutline: options.isCreateFromLargeSourceJob,
+  })
   if (closer) return closer
   return options.fallbackMessage
 }
