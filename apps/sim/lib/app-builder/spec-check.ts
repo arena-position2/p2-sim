@@ -239,7 +239,7 @@ const RUNTIME_ROOTS = ['/run', '/config']
 
 type ActionBinding = { action?: unknown; params?: unknown; onSuccess?: unknown; onError?: unknown }
 
-function actionsOf(element: Element): ActionBinding[] {
+function actionsOf(element: Element, skipEvents?: ReadonlySet<string>): ActionBinding[] {
   const out: ActionBinding[] = []
   const visit = (binding: unknown) => {
     if (Array.isArray(binding)) return binding.forEach(visit)
@@ -249,7 +249,11 @@ function actionsOf(element: Element): ActionBinding[] {
     visit(binding.onError)
   }
   const { on, watch } = element as { on?: Record<string, unknown>; watch?: Record<string, unknown> }
-  for (const binding of [...Object.values(on ?? {}), ...Object.values(watch ?? {})]) visit(binding)
+  for (const [event, binding] of Object.entries(on ?? {})) {
+    if (skipEvents?.has(event)) continue
+    visit(binding)
+  }
+  for (const binding of Object.values(watch ?? {})) visit(binding)
   return out
 }
 
@@ -886,6 +890,7 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
 /**
  * Opening the app only runs watch `runEndpoint`s. A Read that lives only on Refresh (or after save) never fires
  * until that button is pressed. Copy each targeted call onto the root watch so the preview loads it once.
+ * A composer `send` is a turn, not a page-load read, so it stays on the composer.
  */
 export function ensureInitialRead(spec: Spec): { spec: Spec; fixes: string[] } {
   if (initialLoads(spec).length > 0) return { spec, fixes: [] }
@@ -896,7 +901,7 @@ export function ensureInitialRead(spec: Spec): { spec: Spec; fixes: string[] } {
   const seen = new Set<string>()
   const loads: Array<{ endpoint?: string; target: string; input?: unknown }> = []
   for (const element of Object.values(elements)) {
-    for (const action of actionsOf(element)) {
+    for (const action of actionsOf(element, new Set(['send']))) {
       if (action.action !== 'runEndpoint' || !isRecord(action.params)) continue
       const target = action.params.target
       if (typeof target !== 'string' || !target.startsWith('/')) continue

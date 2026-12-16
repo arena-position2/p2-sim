@@ -62,7 +62,7 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
 
   if (stacked) {
     return (
-      <div className='flex flex-col gap-2 rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-card)] p-3 focus-within:ring-2 focus-within:ring-[var(--aurora-accent)]/35'>
+      <div className='mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-card)] px-3 py-2.5 focus-within:ring-2 focus-within:ring-[var(--aurora-accent)]/35'>
         {names.length ? (
           <div className='flex flex-wrap gap-1.5'>
             {names.map((name, index) => (

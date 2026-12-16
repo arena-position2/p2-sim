@@ -115,6 +115,18 @@ function spanOf(value: unknown): Span | null {
  * pattern, with optional per-child column and row spans. Collapses to one column below the breakpoint, where
  * spans are ignored so nothing overflows on a phone.
  */
+/**
+ * Equal columns from the grid's own width. Viewport `sm:`/`lg:` stay at one column inside a
+ * narrow preview, and a repeat renders as one React child whose cards must be the grid items.
+ */
+export function equalColumnClass(cols: number): string {
+  if (cols >= 6) return 'grid-cols-1 @[32rem]:grid-cols-2 @[48rem]:grid-cols-3 @[72rem]:grid-cols-6'
+  if (cols >= 5) return 'grid-cols-1 @[32rem]:grid-cols-2 @[48rem]:grid-cols-3 @[64rem]:grid-cols-5'
+  if (cols >= 4) return 'grid-cols-1 @[32rem]:grid-cols-2 @[48rem]:grid-cols-3 @[64rem]:grid-cols-4'
+  if (cols >= 3) return 'grid-cols-1 @[34rem]:grid-cols-2 @[52rem]:grid-cols-3'
+  return 'grid-cols-1 @[34rem]:grid-cols-2'
+}
+
 /** A CSS length the layout may apply as a height. Rejects anything that is not a size expression. */
 export function cssLength(value: unknown): string {
   const raw = text(value).trim()
@@ -178,29 +190,17 @@ export function ChildGrid({
     )
   }
 
-  // Equal card grids: viewport breakpoints (not @container). Container queries stay at 1 column when
-  // the @container ancestor never reaches the tier width — repeat card grids looked stacked at ~⅓ width.
+  // Size columns from this grid, not the browser. A repeat is one React child that returns a
+  // fragment of cards; wrapping that child in a div makes every card one stacked cell.
   if (!tracks && !bento && !explicitSpans.length) {
-    const viewportCols =
-      cols >= 6
-        ? 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6'
-        : cols >= 5
-          ? 'sm:grid-cols-2 lg:grid-cols-5'
-          : cols >= 4
-            ? 'sm:grid-cols-2 lg:grid-cols-4'
-            : cols >= 3
-              ? 'sm:grid-cols-2 lg:grid-cols-3'
-              : 'sm:grid-cols-2'
     return (
-      <div
-        className={cn('grid w-full min-w-0 grid-cols-1', viewportCols, align)}
-        style={{ gap, ...(height ? { height } : {}) }}
-      >
-        {items.map((child, index) => (
-          <div key={index} className='flex min-w-0 w-full flex-col'>
-            {child}
-          </div>
-        ))}
+      <div className='@container w-full min-w-0'>
+        <div
+          className={cn('grid w-full min-w-0 [&>*]:min-w-0', equalColumnClass(cols), align)}
+          style={{ gap, ...(height ? { height } : {}) }}
+        >
+          {items}
+        </div>
       </div>
     )
   }

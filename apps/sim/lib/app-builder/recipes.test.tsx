@@ -200,9 +200,9 @@ describe('A2UI recipes', () => {
       A2UI_RECIPE_META.find((entry) => entry.id === 'master-detail-document')?.recipe ?? ''
     expect(docRecipe).toBeTruthy()
     const html = renderRecipe(docRecipe, {
-      ui: { activeConversation: 'chat-1', draft: '' },
-      filters: { search: '' },
-      data: {
+      ui: {
+        activeConversation: 'chat-1',
+        draft: '',
         conversations: [
           {
             id: 'chat-1',
@@ -237,13 +237,16 @@ describe('A2UI recipes', () => {
           },
         ],
       },
+      filters: { search: '' },
     })
     expect(html).toContain('Today')
     expect(html).toContain('Yesterday')
     expect(html).toContain('React Server Components guide')
     expect(html).toContain('Default to Server Components')
     expect(html).toContain('Ask anything…')
+    expect(html).toContain('max-w-3xl')
     expect(html).toContain('Claude Sonnet')
+    expect(html).not.toContain('border-dashed')
     expect(html).not.toContain('Unread')
     expect(html).not.toContain('Archived')
   })
@@ -305,6 +308,7 @@ describe('A2UI recipes', () => {
     expect(allHtml).toContain('Product Team')
     expect(allHtml).toContain('Sure, anytime after 3 PM works for me.')
     expect(allHtml).toContain('Type a message')
+    expect(allHtml).toContain('border-b')
 
     const groupsOnly = renderRecipe(inboxRecipe, {
       ui: { activeConversation: 'conv-2', draft: '' },
@@ -342,6 +346,16 @@ describe('A2UI recipes', () => {
     expect(prompt).not.toContain('chat_thread')
     expect(prompt).toContain('chat_sequence')
     expect(prompt).toContain('chat_composer')
+    expect(prompt).toContain('/ui/messages')
+    expect(prompt).toContain('"/data/result/content"')
+    expect(prompt).not.toContain('Chat tabs are Chats, Contacts, Groups')
+
+    const tablePrompt = auroraSystemPrompt(
+      [],
+      'build a crm leads table with search and status filters'
+    )
+    expect(tablePrompt).not.toContain('Assistant thread:')
+    expect(tablePrompt).not.toContain('Messaging thread:')
   })
 
   it('hides the report until the run is done', () => {

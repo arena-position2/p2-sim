@@ -465,6 +465,28 @@ describe('ensureInitialRead', () => {
       { endpoint: 'read', target: '/data/tasks-raw', input: undefined },
     ])
   })
+
+  it('leaves a composer send on the composer', () => {
+    const { spec: fixed, fixes } = fixChrome(
+      spec({
+        composer: {
+          type: 'chat_composer',
+          props: { value: { $bindState: '/ui/draft' } },
+          on: {
+            send: {
+              action: 'runEndpoint',
+              params: {
+                target: '/data/result',
+                input: { prompt: { $state: '/ui/draft' } },
+              },
+            },
+          },
+        },
+      })
+    )
+    expect(fixes.some((fix) => fix.includes('watch read'))).toBe(false)
+    expect(initialLoads(fixed)).toEqual([])
+  })
 })
 
 describe('fixChrome', () => {

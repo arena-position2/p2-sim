@@ -940,7 +940,7 @@ export const AURORA_ACTION_DEFINITIONS = {
       to: z.string(),
     }),
     description:
-      'Copy the value at one state path into another. In action params, {"$item": ""} and {"$item": "<field>"} resolve to absolute paths (not values) — use that for from inside a repeat: {"action": "copyState", "params": {"from": {"$item": ""}, "to": "/selection/<name>"}} then setState /ui/<name>Open to true. Do not setState a $item expression as value; that stores the path string and leaves the drawer empty. Prefer data_table_sortable selection: {"$bindState": "/selection/<name>"} when the list is a table.',
+      'Copy the value at one state path into another. In action params, {"$item": ""} and {"$item": "<field>"} resolve to absolute paths (not values) — use that for from inside a repeat: {"action": "copyState", "params": {"from": {"$item": ""}, "to": "/selection/<name>"}} then setState /ui/page to the detail tab. Do not setState a $item expression as value; that stores the path string and leaves the page empty. A brief or result detail is a tab_group page, not a drawer. Prefer data_table_sortable selection: {"$bindState": "/selection/<name>"} when the list is a table.',
   },
   saveRow: {
     params: z.object({

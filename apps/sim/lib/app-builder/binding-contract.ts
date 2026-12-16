@@ -43,14 +43,7 @@ const PRIMARY_LIST_NAME_HINTS = [
 ]
 
 /** State prefixes the UI may use that are not from the execute sample. */
-const ALLOWED_STATE_PREFIXES = [
-  '/form/',
-  '/ui/',
-  '/run/',
-  '/filters/',
-  '/selection/',
-  '/config/',
-]
+const ALLOWED_STATE_PREFIXES = ['/form/', '/ui/', '/run/', '/filters/', '/selection/', '/config/']
 
 export type BindingContractList = {
   key: string
@@ -124,7 +117,9 @@ function scoreObjectList(list: BindingContractList): number {
  * Prefer execute `output`; unwrap Response `{ data, status, headers }` and Agent content JSON
  * so contract paths match what runtime stores at the runEndpoint target.
  */
-function parseBindRoot(responseText: string): { root: unknown; unwrappedJsonStrings: boolean } | null {
+function parseBindRoot(
+  responseText: string
+): { root: unknown; unwrappedJsonStrings: boolean } | null {
   const trimmed = responseText.trim()
   if (!trimmed) return null
   try {
@@ -212,12 +207,14 @@ export function buildBindingContract(
     primaryList
       ? `PRIMARY card/table list: repeat.statePath MUST be "${primaryList.statePath}" (or filterRows path "${primaryList.key}" on {"$state": "${defaultTarget}"}).`
       : typeof normalized.content === 'string'
-        ? `Text terminal: bind prose with pick path "content" from {"$state": "${defaultTarget}"} — do not invent card list paths.`
+        ? `Text terminal: the prose is pick path "content" from {"$state": "${defaultTarget}"}. Put that string in the text the selected recipe already shows. Do not render this object as cards.`
         : 'No object-row array on the sample — do not invent a card list path.',
-    ...lists.slice(1).map(
-      (list) =>
-        `Secondary object list "${list.key}": repeat statePath "${list.statePath}" only if the UI needs a second list.`
-    ),
+    ...lists
+      .slice(1)
+      .map(
+        (list) =>
+          `Secondary object list "${list.key}": repeat statePath "${list.statePath}" only if the UI needs a second list.`
+      ),
     'Do not use string[] / scalar arrays as card repeat — bind them as chips, callouts, or key_takeaways.',
     'Detail modal: resolve the selected row with findRow from the primary list statePath — do not only store an id.',
     'Never bind model, tokens, toolCalls, status, or headers as card lists.',

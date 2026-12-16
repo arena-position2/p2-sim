@@ -240,6 +240,106 @@ describe('CRUD table recipe', () => {
   })
 })
 
+const AGENT_REPLY = 'A bond is a loan that pays interest.'
+
+describe('assistant chat recipe', () => {
+  it('appends the user turn and the agent content, and does not call the endpoint on open', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: { body?: string }) => {
+        const body = JSON.parse(init?.body ?? '{}') as { input?: Record<string, unknown> }
+        calls.push({ endpoint: 'execute', input: body.input ?? {} })
+        return {
+          ok: true,
+          body: {},
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            executionId: '7da661fc-a2fa-4928-854c-01c6c335253a',
+            output: {
+              content: AGENT_REPLY,
+              model: 'gpt-6-luna',
+              tokens: { input: 743, output: 50, total: 793 },
+              toolCalls: { list: [], count: 0 },
+              cost: { total: 0.0000993 },
+            },
+            metadata: { duration: 845 },
+          }),
+        }
+      })
+    )
+
+    const { store } = await mountRecipe('master-detail-document')
+    expect(calls).toEqual([])
+    expect(screen.getAllByText('React Server Components guide').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Default to Server Components/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Ask anything…' }), {
+      target: { value: 'what is a bond' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(screen.getByText(AGENT_REPLY)).toBeInTheDocument())
+
+    expect(calls).toEqual([{ endpoint: 'execute', input: { prompt: 'what is a bond' } }])
+    expect(screen.getByText('what is a bond')).toBeInTheDocument()
+    expect(screen.queryByText('gpt-6-luna')).toBeNull()
+    const messages = (
+      store.getSnapshot() as { ui: { messages: Array<{ role: string; text: string }> } }
+    ).ui.messages
+    expect(messages.at(-2)).toMatchObject({ role: 'user', text: 'what is a bond' })
+    expect(messages.at(-1)).toMatchObject({ role: 'assistant', text: AGENT_REPLY })
+    expect((store.getSnapshot() as { ui: { draft: string } }).ui.draft).toBe('')
+  })
+
+  it('keeps the previous reply when the next run fails', async () => {
+    let attempt = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        attempt += 1
+        if (attempt === 1) {
+          return {
+            ok: true,
+            body: {},
+            headers: { get: () => 'application/json' },
+            json: async () => ({
+              success: true,
+              output: { content: AGENT_REPLY, model: 'gpt-6-luna' },
+            }),
+          }
+        }
+        return {
+          ok: false,
+          status: 500,
+          body: {},
+          headers: { get: () => '' },
+          text: async () => 'The run failed',
+        }
+      })
+    )
+
+    const { store } = await mountRecipe('master-detail-document')
+    const box = screen.getByRole('textbox', { name: 'Ask anything…' })
+    fireEvent.change(box, { target: { value: 'what is a bond' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(screen.getAllByText(AGENT_REPLY)).toHaveLength(1))
+
+    fireEvent.change(box, { target: { value: 'try again' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() =>
+      expect((store.getSnapshot() as { run: { status: string } }).run.status).toBe('error')
+    )
+
+    const messages = (
+      store.getSnapshot() as { ui: { messages: Array<{ role: string; text: string }> } }
+    ).ui.messages
+    const assistantReplies = messages.filter(
+      (message) => message.role === 'assistant' && message.text === AGENT_REPLY
+    )
+    expect(assistantReplies).toHaveLength(1)
+  })
+})
+
 describe('storefront recipe', () => {
   it('narrows the product grid when a filter changes', async () => {
     const { store } = await mountRecipe('shop-storefront')

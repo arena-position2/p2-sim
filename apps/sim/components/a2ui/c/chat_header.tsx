@@ -41,6 +41,19 @@ export default function ChatHeader({ props, emit, on }: AtomProps<'chat_header'>
     props.actions === undefined ? DEFAULT_ACTIONS.filter((key) => !on || on(key).bound) : rawActions
   const dotClass = STATUS_DOT[status]
 
+  if (kind === 'assistant') {
+    return (
+      <div className='mx-auto w-full min-w-0 max-w-3xl px-1 pt-1'>
+        <h2 className='truncate font-semibold text-[15px] text-[var(--aurora-text)] leading-tight'>
+          {name}
+        </h2>
+        {subtitle ? (
+          <p className='mt-0.5 truncate text-[12px] text-[var(--aurora-text3)]'>{subtitle}</p>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div className='flex min-w-0 shrink-0 items-center justify-between gap-3 border-[var(--aurora-line)] border-b bg-[var(--aurora-card)] px-4 py-3'>
       <div className='flex min-w-0 items-center gap-3'>

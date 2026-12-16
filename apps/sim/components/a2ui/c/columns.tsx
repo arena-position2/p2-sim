@@ -4,15 +4,7 @@ import { Children } from 'react'
 import { cn } from '@sim/emcn'
 import { type AtomProps, clamp, length, num, pick, type Rec, Rich, records, text } from '../shared'
 import { AtomBlocks, hasBlocks } from '../shared/blocks'
-import { ChildGrid, cssLength } from '../shared/layout'
-
-const COLS_CLASS: Record<number, string> = {
-  2: 'sm:grid-cols-2',
-  3: 'sm:grid-cols-2 lg:grid-cols-3',
-  4: 'sm:grid-cols-2 lg:grid-cols-4',
-  5: 'sm:grid-cols-2 lg:grid-cols-5',
-  6: 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6',
-}
+import { ChildGrid, cssLength, equalColumnClass } from '../shared/layout'
 
 const ALIGN_CLASS: Record<string, string> = {
   top: 'items-start',
@@ -66,37 +58,35 @@ export default function Columns({ props, children }: AtomProps<'columns'>) {
   return (
     <div className='flex min-w-0 flex-col gap-5'>
       {items.length ? (
-        <div
-          className={cn(
-            'grid min-w-0 grid-cols-1',
-            COLS_CLASS[itemCols] ?? 'sm:grid-cols-2',
-            align
-          )}
-          style={{ gap }}
-        >
-          {items.map((item, index) => {
-            const nested = item.blocks ?? item.content
-            const title = pick(item, 'title', 'label', 'name')
-            const body = pick(item, 'body', 'text', 'description')
-            return (
-              <div key={index} className='flex min-w-0 flex-col gap-3'>
-                {hasBlocks(nested) ? (
-                  <AtomBlocks blocks={nested} />
-                ) : Array.isArray(nested) && nested.length ? (
-                  <AtomBlocks blocks={nested} />
-                ) : (
-                  <>
-                    {title ? (
-                      <div className='font-semibold text-[14px] text-[var(--aurora-text)]'>
-                        {title}
-                      </div>
-                    ) : null}
-                    {body ? <Rich value={body} /> : null}
-                  </>
-                )}
-              </div>
-            )
-          })}
+        <div className='@container min-w-0'>
+          <div
+            className={cn('grid min-w-0 [&>*]:min-w-0', equalColumnClass(itemCols), align)}
+            style={{ gap }}
+          >
+            {items.map((item, index) => {
+              const nested = item.blocks ?? item.content
+              const title = pick(item, 'title', 'label', 'name')
+              const body = pick(item, 'body', 'text', 'description')
+              return (
+                <div key={index} className='flex min-w-0 flex-col gap-3'>
+                  {hasBlocks(nested) ? (
+                    <AtomBlocks blocks={nested} />
+                  ) : Array.isArray(nested) && nested.length ? (
+                    <AtomBlocks blocks={nested} />
+                  ) : (
+                    <>
+                      {title ? (
+                        <div className='font-semibold text-[14px] text-[var(--aurora-text)]'>
+                          {title}
+                        </div>
+                      ) : null}
+                      {body ? <Rich value={body} /> : null}
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         </div>
       ) : null}
       {children ? (

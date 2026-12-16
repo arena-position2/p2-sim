@@ -30,6 +30,21 @@ const responseEnvelopeSample = JSON.stringify({
   },
 })
 
+const agentProseSample = JSON.stringify({
+  success: true,
+  executionId: '7da661fc-a2fa-4928-854c-01c6c335253a',
+  output: {
+    content:
+      'A **stock** is ownership in a company. A **bond** is a loan that pays interest.',
+    model: 'gpt-6-luna',
+    tokens: { input: 743, output: 50, total: 793 },
+    toolCalls: { list: [], count: 0 },
+    providerTiming: { duration: 783 },
+    cost: { total: 0.0000993 },
+  },
+  metadata: { duration: 845 },
+})
+
 describe('buildBindingContract', () => {
   it('ranks object-row briefs as primary and demotes string arrays from card lists', () => {
     const contract = buildBindingContract(agentSample)
@@ -48,6 +63,21 @@ describe('buildBindingContract', () => {
     expect(contract?.fields.some((field) => field.key === 'competitors_found')).toBe(true)
     expect(contract?.forbiddenSiblingPaths).toEqual(
       expect.arrayContaining(['/data/briefs', '/data/competitors_found'])
+    )
+  })
+
+  it('binds agent prose at output.content and skips model metadata', () => {
+    const contract = buildBindingContract(agentProseSample)
+    expect(contract?.primaryList).toBeNull()
+    expect(contract?.fields).toEqual([
+      { key: 'content', statePath: '/data/result/content', kind: 'scalar' },
+    ])
+    expect(contract?.rules.some((rule) => rule.includes('pick path "content"'))).toBe(true)
+    expect(contract?.rules.some((rule) => rule.includes('Do not render this object as cards'))).toBe(
+      true
+    )
+    expect(contract?.fields.some((field) => field.key === 'model' || field.key === 'tokens')).toBe(
+      false
     )
   })
 

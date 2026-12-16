@@ -2115,7 +2115,7 @@ const MULTI_PAGE_AGENT = recipe(
 )
 
 const MASTER_DETAIL_DOCUMENT = recipe(
-  'Recipe 8, assistant chat on one page (AI assistant / ChatGPT / copilot): a page_header, then a tab_group bound to /ui/page. The Chats tab stacks a search and New chat row, a conversation_list, then the open thread (chat_header, chat_sequence style "document", chat_composer). No sidebar and no fixed height. The thread is filtered by /ui/activeConversation:',
+  'Recipe 8, assistant chat on one page (AI assistant / ChatGPT / copilot): a page_header, then a tab_group bound to /ui/page. The Chats tab stacks a search and New chat row, a conversation_list, then the open thread (chat_header, chat_sequence style "document", chat_composer). No sidebar and no fixed height. Conversations and messages live under /ui. The thread is filtered by /ui/activeConversation. When an endpoint exists, drop the sample replies. Composer send pushes the user turn, runs the endpoint into /data/result, and clears the draft. A watch on /data/result/content appends the assistant turn, so a failed run does not repeat the previous reply. Rename the input key to the endpoint field.',
   {
     page: {
       type: 'columns',
@@ -2137,7 +2137,7 @@ const MASTER_DETAIL_DOCUMENT = recipe(
     chats: {
       type: 'columns',
       props: { items: [], gap: '1rem' },
-      children: ['chat-bar', 'history-list', 'thread-header', 'thread-messages', 'thread-composer'],
+      children: ['chat-bar', 'history-list', 'thread-loading', 'thread-error', 'thread'],
     },
     'chat-bar': {
       type: 'columns',
@@ -2158,11 +2158,11 @@ const MASTER_DETAIL_DOCUMENT = recipe(
           {
             action: 'pushState',
             params: {
-              statePath: '/data/conversations',
+              statePath: '/ui/conversations',
               value: {
                 id: { $id: 'chat' },
                 name: 'New conversation',
-                subtitle: 'Claude Sonnet · Today',
+                subtitle: 'Today',
                 last_message: 'Start a new prompt…',
                 group: 'Today',
               },
@@ -2190,7 +2190,7 @@ const MASTER_DETAIL_DOCUMENT = recipe(
         items: {
           $computed: 'filterRows',
           args: {
-            rows: { $state: '/data/conversations' },
+            rows: { $state: '/ui/conversations' },
             search: { $state: '/filters/search' },
             searchFields: ['name', 'last_message'],
           },
@@ -2205,7 +2205,7 @@ const MASTER_DETAIL_DOCUMENT = recipe(
         name: {
           $computed: 'findRow',
           args: {
-            rows: { $state: '/data/conversations' },
+            rows: { $state: '/ui/conversations' },
             where: { id: { $state: '/ui/activeConversation' } },
             field: 'name',
             fallback: 'New conversation',
@@ -2214,13 +2214,28 @@ const MASTER_DETAIL_DOCUMENT = recipe(
         subtitle: {
           $computed: 'findRow',
           args: {
-            rows: { $state: '/data/conversations' },
+            rows: { $state: '/ui/conversations' },
             where: { id: { $state: '/ui/activeConversation' } },
             field: 'subtitle',
-            fallback: 'Claude Sonnet',
+            fallback: '',
           },
         },
       },
+    },
+    thread: {
+      type: 'columns',
+      props: { items: [], gap: '0.75rem' },
+      children: ['thread-header', 'thread-messages', 'thread-composer'],
+    },
+    'thread-loading': {
+      type: 'loading_skeleton',
+      props: { lines: 3 },
+      visible: RUNNING,
+    },
+    'thread-error': {
+      type: 'inline_feedback_message',
+      props: { type: 'error', message: { $state: '/run/error' } },
+      visible: FAILED,
     },
     'thread-messages': {
       type: 'chat_sequence',
@@ -2229,8 +2244,23 @@ const MASTER_DETAIL_DOCUMENT = recipe(
         messages: {
           $computed: 'filterRows',
           args: {
-            rows: { $state: '/data/messages' },
+            rows: { $state: '/ui/messages' },
             where: { conversationId: { $state: '/ui/activeConversation' } },
+          },
+        },
+      },
+      watch: {
+        '/data/result/content': {
+          action: 'pushState',
+          params: {
+            statePath: '/ui/messages',
+            value: {
+              id: { $id: 'msg' },
+              conversationId: { $state: '/ui/activeConversation' },
+              role: 'assistant',
+              sender: 'Assistant',
+              text: { $state: '/data/result/content' },
+            },
           },
         },
       },
@@ -2247,7 +2277,7 @@ const MASTER_DETAIL_DOCUMENT = recipe(
           {
             action: 'pushState',
             params: {
-              statePath: '/data/messages',
+              statePath: '/ui/messages',
               value: {
                 id: { $id: 'msg' },
                 conversationId: { $state: '/ui/activeConversation' },
@@ -2256,17 +2286,28 @@ const MASTER_DETAIL_DOCUMENT = recipe(
                 text: { $state: '/ui/draft' },
                 time: 'Just now',
               },
-              clearStatePath: '/ui/draft',
             },
+          },
+          {
+            action: 'runEndpoint',
+            params: {
+              target: '/data/result',
+              input: { prompt: { $state: '/ui/draft' } },
+            },
+          },
+          {
+            action: 'setState',
+            params: { statePath: '/ui/draft', value: '' },
           },
         ],
       },
     },
   },
   {
-    ui: { page: 'chats', activeConversation: 'chat-1', draft: '' },
-    filters: { search: '' },
-    data: {
+    ui: {
+      page: 'chats',
+      activeConversation: 'chat-1',
+      draft: '',
       conversations: [
         {
           id: 'chat-1',
@@ -2316,6 +2357,7 @@ const MASTER_DETAIL_DOCUMENT = recipe(
         },
       ],
     },
+    filters: { search: '' },
   }
 )
 

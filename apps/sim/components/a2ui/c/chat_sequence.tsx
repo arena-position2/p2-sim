@@ -116,12 +116,15 @@ export default function ChatSequence({ props }: AtomProps<'chat_sequence'>) {
   }, [messages.length])
 
   if (!messages.length) {
+    if (isDocument) {
+      return (
+        <p className='mx-auto w-full max-w-3xl px-1 py-8 text-center text-[13.5px] text-[var(--aurora-text3)]'>
+          No messages yet. Start the conversation below.
+        </p>
+      )
+    }
     return (
-      <div
-        className={`flex h-full min-h-[280px] flex-1 items-center justify-center px-4 ${
-          isDocument ? 'bg-[var(--aurora-card)]' : 'bg-[var(--aurora-inset)]'
-        }`}
-      >
+      <div className='flex h-full min-h-[280px] flex-1 items-center justify-center bg-[var(--aurora-inset)] px-4'>
         <EmptyNote>No messages yet. Start the conversation below.</EmptyNote>
       </div>
     )
@@ -130,8 +133,8 @@ export default function ChatSequence({ props }: AtomProps<'chat_sequence'>) {
   return (
     <div
       data-panel-fill
-      className={`flex h-full min-h-0 flex-1 flex-col overflow-hidden ${
-        isDocument ? 'bg-[var(--aurora-card)]' : 'bg-[var(--aurora-inset)]'
+      className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
+        isDocument ? '' : 'h-full bg-[var(--aurora-inset)]'
       }`}
     >
       <MotionStyles />
@@ -139,14 +142,16 @@ export default function ChatSequence({ props }: AtomProps<'chat_sequence'>) {
         ref={scrollRef}
         data-a2ui-motion
         className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${
-          isDocument ? 'px-5 py-6' : 'gap-1.5 px-4 py-4'
+          isDocument ? 'py-2' : 'gap-1.5 px-4 py-4'
         }`}
         role='log'
         aria-label='Conversation'
       >
         <div
           className={
-            isDocument ? 'mx-auto flex w-full max-w-3xl flex-col gap-5' : 'flex flex-col gap-1.5'
+            isDocument
+              ? 'mx-auto flex w-full max-w-3xl flex-col gap-6 px-1'
+              : 'flex flex-col gap-1.5'
           }
         >
           {messages.map((msg, index) => {
