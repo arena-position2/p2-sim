@@ -914,7 +914,9 @@ export function formatToolResultForLlm(
   } else if (toolName === 'create_file') {
     const record = asRecord(result)
     const data = asRecord(record.data)
-    const size = typeof data.size === 'number' ? data.size : 0
+    // Replayed history keeps a flat receipt (`size` beside `success`), not the live `data` envelope.
+    const size =
+      typeof data.size === 'number' ? data.size : typeof record.size === 'number' ? record.size : 0
     if (record.success === false) {
       const createErrorType = typeof record.errorType === 'string' ? record.errorType : ''
       formatted = {
@@ -927,7 +929,9 @@ export function formatToolResultForLlm(
     } else if (size === 0) {
       const filePath =
         (typeof data.vfsPath === 'string' && data.vfsPath) ||
+        (typeof record.vfsPath === 'string' && record.vfsPath) ||
         (typeof data.name === 'string' && data.name) ||
+        (typeof record.name === 'string' && record.name) ||
         ''
       const message =
         (typeof record.message === 'string' && record.message) ||
