@@ -52,7 +52,7 @@ export function toWorkspaceFileListInput(
   const sortBy = query.sortBy ?? 'uploadedAt'
   const sortOrder = query.sortOrder ?? 'asc'
   const filters = {
-    folderId: query.folderId,
+    folderId: query.folderId === 'root' ? null : query.folderId,
     recursive: query.recursive,
     search: query.q,
     kinds: query.types,

@@ -22,9 +22,9 @@ export const GET = defineInternalJsonRoute({
   errorPolicy: internalFileErrorPolicies.default,
   mapInput: ({ params, query }) => ({
     workspaceId: params.id,
-    parentIds: query.parentIds
-      ? query.parentIds.map((parentId) => (parentId === 'root' ? null : parentId))
-      : [query.parentId],
+    parentIds: (query.parentIds ?? [query.parentId]).map((parentId) =>
+      parentId === 'root' ? null : parentId
+    ),
   }),
   useCase: getWorkspaceFileFolderStats,
   present: ({ folders }) => ({ success: true as const, folders }),
