@@ -14,6 +14,7 @@ export default function Steps({ props }: AtomProps<'steps'>) {
           const label = pick(item, 'label', 'title', 'name')
           const body = pick(item, 'text', 'body', 'content')
           const detail = pick(item, 'detail', 'description')
+          const status = pick(item, 'status')
           const primaryText = label && body ? body : !label ? body : ''
 
           return (
@@ -25,8 +26,19 @@ export default function Steps({ props }: AtomProps<'steps'>) {
                 {index + 1}
               </span>
               <div className='min-w-0 flex-1 pt-0.5'>
-                {label ? (
-                  <div className='font-semibold text-[14px] text-[var(--aurora-text)]'>{label}</div>
+                {label || status ? (
+                  <div className='flex items-baseline justify-between gap-3'>
+                    {label ? (
+                      <div className='font-semibold text-[14px] text-[var(--aurora-text)]'>
+                        {label}
+                      </div>
+                    ) : null}
+                    {status ? (
+                      <span className='ml-auto shrink-0 text-[12px] text-[var(--aurora-text3)]'>
+                        {status}
+                      </span>
+                    ) : null}
+                  </div>
                 ) : null}
                 {primaryText ? (
                   <Rich

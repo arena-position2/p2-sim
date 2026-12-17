@@ -1,10 +1,11 @@
 import type { Principal } from '@sim/auth/principal'
 import { db } from '@sim/db'
-import { agentBuilder, workflowBlocks } from '@sim/db/schema'
+import { agentBuilder, workflowBlocks, workflowEdges } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
+import { omit } from '@sim/utils/object'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
@@ -15,11 +16,11 @@ import {
   responseHasBlockOutputs,
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
-import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
 import {
   buildStartExecuteBody,
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
+import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
 import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
@@ -40,6 +41,7 @@ import {
   uploadWorkspaceFile,
 } from '@/lib/uploads/contexts/workspace/file-manager'
 import { performFullDeploy } from '@/lib/workflows/orchestration/deploy'
+import { planStream } from '@/lib/workflows/streaming/sections'
 import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderDeployAndTestAPI')
@@ -345,6 +347,39 @@ async function deployAndTestWorkflow(
   const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
   const inputFormat = await loadStartInputFormat(workflowId)
   let payload = buildStartExecuteBody(inputFormat, `Initial test run for ${agentName}: ${goals}`)
+  const [blockRows, edgeRows] = await Promise.all([
+    db
+      .select({
+        id: workflowBlocks.id,
+        type: workflowBlocks.type,
+        name: workflowBlocks.name,
+        positionX: workflowBlocks.positionX,
+        positionY: workflowBlocks.positionY,
+      })
+      .from(workflowBlocks)
+      .where(eq(workflowBlocks.workflowId, workflowId)),
+    db
+      .select({
+        sourceBlockId: workflowEdges.sourceBlockId,
+        targetBlockId: workflowEdges.targetBlockId,
+      })
+      .from(workflowEdges)
+      .where(eq(workflowEdges.workflowId, workflowId)),
+  ])
+  const streamPlan = planStream(
+    blockRows.map((row) => {
+      const x = Number(row.positionX)
+      const y = Number(row.positionY)
+      return {
+        id: row.id,
+        type: row.type,
+        name: row.name.trim() || row.type || 'Step',
+        ...(Number.isFinite(x) ? { x } : {}),
+        ...(Number.isFinite(y) ? { y } : {}),
+      }
+    }),
+    edgeRows
+  )
 
   let executeStatus = 200
   let responseBody = ''
@@ -373,6 +408,7 @@ async function deployAndTestWorkflow(
     // Bake selectedOutputs into the curl only when a second raw execute already returns wire blockOutputs.
     const mapping = buildUiResponseMapping(responseBody)
     if (
+      !streamPlan.fields.stream &&
       mapping &&
       mapping.selectedOutputs.length > 0 &&
       executeStatus >= 200 &&
@@ -424,11 +460,20 @@ async function deployAndTestWorkflow(
     )
   }
 
+  const curlPayload: Record<string, unknown> = streamPlan.fields.stream
+    ? {
+        ...omit(payload, ['selectedOutputs']),
+        stream: true,
+        includeSteps: true,
+        ...(streamPlan.sections.length > 0 ? { sections: streamPlan.sections } : {}),
+      }
+    : payload
+
   const curlCommand = buildWorkflowExecuteCurl({
     executeUrl,
     apiKey: plainApiKey,
     userEmail,
-    payload,
+    payload: curlPayload,
   })
 
   const folderSegments = ['agent-builder', agentSlug]

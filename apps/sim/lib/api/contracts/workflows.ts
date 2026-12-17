@@ -419,6 +419,12 @@ export const executeWorkflowBodySchema = z.object({
    * Requires the protocol header. Off by default.
    */
   includeToolCalls: z.boolean().optional().default(false),
+  /**
+   * Streaming runs only: emit `step` frames for blocks that are not the terminal
+   * output. Off by default so existing chat streams keep their current frames.
+   * Does not require the agent-events protocol header.
+   */
+  includeSteps: z.boolean().optional().default(false),
   useDraftState: z.boolean().optional(),
   input: z.any().optional(),
   /** Trusted server-side reuse of a prior execution's raw workflow input. */

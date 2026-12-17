@@ -3,6 +3,7 @@ import { parseLoose } from '@/lib/app-builder/stream-json'
 import {
   consumeWorkflowStream,
   isAbortError,
+  type RunStep,
   WORKFLOW_STREAM_REQUEST_HEADERS,
   type WorkflowBlock,
   type WorkflowRunState,
@@ -77,6 +78,14 @@ export type RunStatus = 'idle' | WorkflowRunStatus
  * Lives at `/run` in the state store. `output` is the endpoint's `output` as Sim returns it.
  * `blockOutputs` is the per-block map keyed by `<blockId>.<key>`, kept apart because `output` can be a string, null, or array.
  */
+/** The terminal block while it is still writing. Thinking never shares a field with the answer. */
+export type RunLive = {
+  thinking: string
+  content: string
+  /** Latest valid JSON object or array parsed from `content`. Null for prose. */
+  value: unknown
+}
+
 export type RunState = {
   status: RunStatus
   endpoint: string
@@ -85,7 +94,12 @@ export type RunState = {
   output: unknown
   blockOutputs: unknown
   error: string
+  steps: RunStep[]
+  sections: Record<string, unknown>
+  live: RunLive
 }
+
+const EMPTY_LIVE: RunLive = { thinking: '', content: '', value: null }
 
 export const RUN_IDLE: RunState = {
   status: 'idle',
@@ -95,6 +109,9 @@ export const RUN_IDLE: RunState = {
   output: null,
   blockOutputs: null,
   error: '',
+  steps: [],
+  sections: {},
+  live: EMPTY_LIVE,
 }
 
 /**
@@ -187,6 +204,28 @@ function blockOutputsOf(value: unknown): unknown {
   return asRecord(value).blockOutputs ?? null
 }
 
+function liveValueFromAnswer(answer: string): unknown {
+  const parsed = parseLoose(answer)
+  if (parsed.ok && parsed.value !== null && typeof parsed.value === 'object') return parsed.value
+  const concatenated = parseConcatenatedJson(answer)
+  if (concatenated !== null && typeof concatenated === 'object') return concatenated
+  return null
+}
+
+/** The last block is the one that was not emitted as a step. Stepped blocks stay in sections. */
+function liveOf(run: WorkflowRunState): RunLive {
+  const stepped = new Set(run.steps.map((step) => step.blockId))
+  const source = [...run.blocks]
+    .reverse()
+    .find((block) => !stepped.has(block.blockId) && (block.answer || block.thinking))
+  if (!source) return EMPTY_LIVE
+  return {
+    thinking: source.thinking,
+    content: source.answer,
+    value: liveValueFromAnswer(source.answer),
+  }
+}
+
 export function fromStream(run: WorkflowRunState, endpoint: string): RunState {
   return {
     status: run.status,
@@ -196,6 +235,9 @@ export function fromStream(run: WorkflowRunState, endpoint: string): RunState {
     output: outputOf(run.finalData),
     blockOutputs: blockOutputsOf(run.finalData),
     error: run.error,
+    steps: run.steps,
+    sections: run.sections,
+    live: liveOf(run),
   }
 }
 

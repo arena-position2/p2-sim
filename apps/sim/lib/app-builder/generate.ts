@@ -288,11 +288,34 @@ function parseEvent(line: string): AnthropicStreamEvent | null {
  * The endpoint list the model may bind to. API keys stay in the browser. `X-Sim-Email`, when present,
  * is the signed-in user and is required on that call.
  */
+function streamBindingSection(endpoints: EndpointDescriptor[]): string {
+  const streamed = endpoints.filter((endpoint) => endpoint.stream)
+  if (streamed.length === 0) return ''
+  const lines = [
+    'Streamed workflow runs (stream is true on the curl):',
+    "The browser sends X-Sim-Stream-Protocol: agent-events-v1. Bind the last block as the app result at /data/result using the Binding contract paths. While the run is still open, the same object is written to that target as soon as its JSON parses, and it is also at /run/live/value. The last block's raw text is /run/live/content. Its reasoning is /run/live/thinking. Thinking is never a table column and never mixed into the answer.",
+    'Chat: bind the message bubble to /run/live/content for the whole run so the first word is not delayed for final. Optional reasoning binds to /run/live/thinking. If the workflow also has a structured result, cards under the message bind /data/result.',
+    'Do not bind /run/output/<block id> and do not treat a selectedOutputs map as the result.',
+  ]
+  const withSteps = streamed.filter(
+    (endpoint) => endpoint.includeSteps || endpoint.sections.length > 0
+  )
+  if (withSteps.length > 0) {
+    lines.push(
+      'When includeSteps is true, bind a Steps list to {"$state": "/run/steps"}. Each row has title (and name) and status: pending, active, done, or error. One row per earlier block. A loop pass is its own row. Do not use RunSteps for this timeline.',
+      'sections lists one stage per earlier block. When itemKeys is non-empty, bind a table to {"$state": "/run/sections/<slug>/items"} when the preview is a bare list, or to the named array on that section, using those columns. When itemKeys is empty, the section is that block\'s JSON object (often primary). Bind it as a stage section. A stage is not the app result, so a SERP list cannot take the place of /data/result. Two stages that both contain primary stay apart because each path includes its slug.'
+    )
+  }
+  return lines.join('\n')
+}
+
 function endpointSection(endpoints: EndpointDescriptor[]): string {
+  const streamed = streamBindingSection(endpoints)
   return [
     'Endpoints (the browser calls each one directly; the spec only names them):',
     'When an endpoint lists headers.X-Sim-Email, that call requires the header and the value is the signed-in user. Keep that address. Do not invent another one, omit the header, or copy API keys into the spec.',
     'When an endpoint lists selectedOutputs, the pasted curl already requests those block outputs — bind using the Response mapping in the PRD & APIs, not invented paths.',
+    ...(streamed ? [streamed] : []),
     JSON.stringify(endpoints, null, 2),
   ].join('\n')
 }

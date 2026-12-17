@@ -16,6 +16,8 @@ export {
   isBenignStreamDisconnect,
 } from './streamTransportError'
 export type {
+  RunStep,
+  RunStepStatus,
   ToolStatus,
   WorkflowBlock,
   WorkflowRunState,
