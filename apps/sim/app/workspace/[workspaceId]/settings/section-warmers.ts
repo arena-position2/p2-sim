@@ -49,6 +49,9 @@ export const SECTION_MODULES = {
   billing: () => import('@/app/workspace/[workspaceId]/settings/components/billing/billing'),
   'arena-billing': () =>
     import('@/app/workspace/[workspaceId]/settings/components/billing/billing'),
+  // Arena seam (Access — keep on section-warmers sync): nav id `access`.
+  // See sync-strategy.md "Workspace settings: Access".
+  access: () => import('@/app/workspace/[workspaceId]/settings/components/access/access'),
   teammates: () => import('@/app/workspace/[workspaceId]/settings/components/teammates/teammates'),
   organization: () =>
     import('@/app/workspace/[workspaceId]/settings/components/team-management/team-management'),

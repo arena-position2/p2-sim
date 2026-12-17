@@ -25,10 +25,31 @@ import { useAdminWorkspaces } from '@/hooks/queries/workspace'
 
 const logger = createLogger('InviteModal')
 
+/*
+ * Arena seam (invite-modal — re-apply on upstream sync of this file): Workspace
+ * access options include role descriptions and Read → Write → Admin order.
+ * Upstream is label-only (often Admin/Write/Read):
+ *   { value: 'admin', label: 'Admin' },
+ *   { value: 'write', label: 'Write' },
+ *   { value: 'read', label: 'Read' },
+ * Keep descriptions on sync so the invite dropdown explains each access level.
+ */
 const ACCESS_OPTIONS = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'write', label: 'Write' },
-  { value: 'read', label: 'Read' },
+  {
+    value: 'read',
+    label: 'Read',
+    description: "Can view everything in this workspace but can't make changes.",
+  },
+  {
+    value: 'write',
+    label: 'Write',
+    description: 'Can make changes in this workspace.',
+  },
+  {
+    value: 'admin',
+    label: 'Admin',
+    description: 'Admin can deploy. Has full read and write access in this workspace.',
+  },
 ] as const
 
 const MEMBERSHIP_OPTIONS = [
@@ -65,6 +86,13 @@ interface InviteModalProps {
   canInvite?: boolean
   /** Target-organization authority when this modal is rendered outside a workspace. */
   isOrganizationAdmin?: boolean
+  /**
+   * Arena seam (Access → Workspace — re-apply on invite-modal sync): hide
+   * Organization membership. Invitees still join as organization `member` when
+   * an org is in scope. See sync-strategy.md "Workspace settings: Access".
+   * Re-apply if upstream restores a mandatory membership field on this modal.
+   */
+  hideOrganizationMembership?: boolean
 }
 
 /**
@@ -81,6 +109,7 @@ export function InviteModal({
   inviteDisabledReason = null,
   canInvite = true,
   isOrganizationAdmin,
+  hideOrganizationMembership = false,
 }: InviteModalProps) {
   const [emails, setEmails] = useState<string[]>([])
   const [selectedWorkspaceIds, setSelectedWorkspaceIds] = useState<string[]>(
@@ -272,13 +301,30 @@ export function InviteModal({
     (!organizationOnly && selectedWorkspaceIds.length === 0) ||
     (organizationOnly && !canGrantOrganizationAdmin)
 
+  /*
+   * Arena seam (Access → Workspace Add to workspace modal): title/CTA copy.
+   * Upstream / standalone invites keep "Invite teammates" / "Send invites".
+   */
+  const modalTitle = hideOrganizationMembership ? 'Invite workspace' : 'Invite teammates'
+  const primaryLabel = hideOrganizationMembership
+    ? isSubmitting
+      ? 'Adding...'
+      : 'Add to workspace'
+    : isSubmitting
+      ? 'Sending...'
+      : 'Send invites'
+
   return (
     <ChipModal
       open={open}
       onOpenChange={onOpenChange}
-      srTitle={`Invite teammates to ${organizationOnly ? 'organization' : workspaceName || 'workspace'}`}
+      srTitle={
+        hideOrganizationMembership
+          ? `Invite workspace${workspaceName ? ` — ${workspaceName}` : ''}`
+          : `Invite teammates to ${organizationOnly ? 'organization' : workspaceName || 'workspace'}`
+      }
     >
-      <ChipModalHeader onClose={() => onOpenChange(false)}>Invite teammates</ChipModalHeader>
+      <ChipModalHeader onClose={() => onOpenChange(false)}>{modalTitle}</ChipModalHeader>
       <ChipModalBody>
         <ChipModalField
           type='emails'
@@ -320,7 +366,13 @@ export function InviteModal({
             />
           </>
         )}
-        {isOrganizationInvite && (
+        {/*
+          Arena seam: Access → Workspace keeps Organization membership off
+          (`hideOrganizationMembership`). Standalone invites still show it.
+          Upstream (always show when org invite):
+            {isOrganizationInvite && (
+        */}
+        {isOrganizationInvite && !hideOrganizationMembership && (
           <ChipModalField
             type='dropdown'
             title={organizationOnly ? 'Role' : 'Organization membership'}
@@ -339,7 +391,7 @@ export function InviteModal({
         onCancel={() => onOpenChange(false)}
         cancelDisabled={isSubmitting}
         primaryAction={{
-          label: isSubmitting ? 'Sending...' : 'Send invites',
+          label: primaryLabel,
           onClick: handleSend,
           disabled: isSendDisabled,
         }}

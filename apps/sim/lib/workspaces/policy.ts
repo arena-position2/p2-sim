@@ -18,7 +18,14 @@ import {
   getUserOrganization,
 } from '@/lib/billing/organizations/membership'
 import type { PlanCategory } from '@/lib/billing/plan-helpers'
-import { getPlanType, isEnterprise, isMaxTier, isPro, isTeam } from '@/lib/billing/plan-helpers'
+import {
+  getPlanType,
+  hasOrganizationSeatEntitlement,
+  isEnterprise,
+  isMaxTier,
+  isPro,
+  isTeam,
+} from '@/lib/billing/plan-helpers'
 import {
   hasUsableSubscriptionStatus,
   isTrialingSubscription,
@@ -404,12 +411,24 @@ async function resolveBilledPlanCategory(
   return getInvitePlanCategoryForUser(workspaceState.billedAccountUserId, executor)
 }
 
-/** `'free'` unless the organization's subscription is usable, so lapsed orgs are blocked. */
+/**
+ * `'free'` unless the organization's subscription is usable, so lapsed orgs are blocked.
+ *
+ * Arena seam: active Arena Starter is `'free'` from `getPlanType`, but it still
+ * carries seat entitlement. Return `'team'` so Access invites stay open.
+ */
 function organizationInvitePlanCategory(
-  orgSub: { status: string | null; plan: string | null } | null
+  orgSub: {
+    status: string | null
+    plan: string | null
+    periodEnd?: Date | null
+  } | null
 ): PlanCategory {
   if (!orgSub || !hasUsableSubscriptionStatus(orgSub.status)) return 'free'
-  return getPlanType(orgSub.plan)
+  const planType = getPlanType(orgSub.plan)
+  if (planType !== 'free') return planType
+  if (hasOrganizationSeatEntitlement(orgSub)) return 'team'
+  return 'free'
 }
 
 /** `'free'` unless the user has a usable paid subscription; a trial cannot take on seats yet. */
@@ -426,6 +445,7 @@ function userInvitePlanCategory(
  * Resolve the invite-governing plan category for an organization from its
  * subscription. Returns `'free'` when there is no usable subscription so lapsed
  * orgs are blocked consistently with accept-time provisioning.
+ * Active Arena Starter is classified in {@link organizationInvitePlanCategory}.
  */
 export async function getInvitePlanCategoryForOrganization(
   organizationId: string,

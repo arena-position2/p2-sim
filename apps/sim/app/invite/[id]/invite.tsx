@@ -82,7 +82,8 @@ function signedOutPrompt({
 
   if (isNewUser) {
     return {
-      description: 'Create an account to accept this invitation',
+      // Arena branding (re-apply on invite sync). Upstream: "Create an account to accept this invitation"
+      description: 'Create an account to join this workspace on Arena',
       actions: [
         {
           label: 'Create an account',
@@ -210,8 +211,9 @@ function getInviteError(code: string): InviteError {
     },
     'external-requires-paid-plan': {
       code: 'external-requires-paid-plan',
+      // Arena branding (re-apply on invite sync). Upstream: "… paid Sim plan."
       message:
-        'External collaborators need their own paid Sim plan. Upgrade your plan, or ask the organization to invite you as a member, which uses one of their seats.',
+        'External collaborators need their own paid Arena plan. Upgrade your plan, or ask the organization to invite you as a member, which uses one of their seats.',
       canRetry: true,
     },
     'invalid-invitation': {

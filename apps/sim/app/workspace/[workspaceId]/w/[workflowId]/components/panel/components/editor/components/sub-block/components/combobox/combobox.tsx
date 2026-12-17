@@ -21,6 +21,7 @@ import type { SubBlockConfig } from '@/blocks/types'
 import { useDebounce } from '@/hooks/use-debounce'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
 import { DEFAULT_BLOCK_MODEL } from '@/providers/default-model'
+import { getPlatformDefaultAgentModel } from '@/providers/models'
 import { clusterOpenModelHosts } from '@/providers/open-models'
 import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
 import { useSubBlockStore } from '@/stores/workflows/subblock/store'
@@ -328,9 +329,8 @@ export const ComboBox = memo(function ComboBox({
 
   /**
    * Determines the default option value to use.
-   * Priority: explicit defaultValue > the deployment's default model for model field > first
-   * option. A model field declaring the built-in default runs the deployment's default instead.
-   * Names the model an empty field runs on; a new block's Auto start is seeded at creation.
+   * Priority: explicit defaultValue > the deployment's default when the field
+   * declares DEFAULT_BLOCK_MODEL > the LLM-catalog Agent default > first option.
    */
   const defaultOptionValue = useMemo(() => {
     const declaredDefault =
@@ -349,6 +349,11 @@ export const ComboBox = memo(function ComboBox({
     }
 
     if (subBlockId === 'model') {
+      const platformDefault = getPlatformDefaultAgentModel()
+      const platformOption = evaluatedOptions.find((opt) => getOptionValue(opt) === platformDefault)
+      if (platformOption) {
+        return getOptionValue(platformOption)
+      }
       const defaultModelOption = evaluatedOptions.find(
         (opt) => getOptionValue(opt) === deploymentDefaultModel
       )

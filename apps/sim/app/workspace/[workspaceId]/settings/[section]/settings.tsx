@@ -43,6 +43,7 @@ const RecentlyDeleted = dynamic(() =>
 )
 const SelfHost = dynamic(() => SECTION_MODULES['self-host']().then((m) => m.SelfHost))
 const Billing = dynamic(() => SECTION_MODULES.billing().then((m) => m.Billing))
+const Access = dynamic(() => SECTION_MODULES.access().then((m) => m.Access))
 const Teammates = dynamic(() => SECTION_MODULES.teammates().then((m) => m.Teammates))
 const TeamManagement = dynamic(() => SECTION_MODULES.organization().then((m) => m.TeamManagement))
 const OAuthAppsSettings = dynamic(() =>
@@ -215,6 +216,13 @@ function SettingsSectionBody({
           scope={organizationId ? 'organization' : 'account'}
           organizationId={organizationId ?? undefined}
           creditUsageHref={`/workspace/${workspaceId}/settings/billing/credit-usage`}
+        />
+      )
+    case 'access':
+      return (
+        <Access
+          organizationId={organizationId}
+          billingHref={`/workspace/${workspaceId}/settings/billing`}
         />
       )
     case 'teammates':

@@ -1,18 +1,9 @@
 import { Body, Container, Font, Head, Html, Img, Preview, Text } from '@react-email/components'
 import { baseStyles } from '@/components/emails/_styles'
 import { EmailFooter } from '@/components/emails/components/email-footer'
+import { EMAIL_WORDMARK_SIZE } from '@/lib/branding'
 import { getBaseUrl } from '@/lib/core/utils/urls'
-
-/**
- * Display box for `public/brand/color/email/wordmark.png`, a raster export of the
- * brand outlines since email clients strip inline SVG. Both dimensions are pinned
- * because email clients do no responsive image selection.
- *
- * The PNG's 272x164 canvas is frozen: sent mail refetches that URL forever with
- * the size it was sent with, so re-export onto the same canvas. This box is safe
- * to retune on its own; the canvas is 6x it, so the mark stays crisp.
- */
-const WORDMARK_SIZE = { width: '43', height: '26' } as const
+import { getBrandConfig } from '@/ee/whitelabeling'
 
 interface EmailLayoutProps {
   /** Preview text shown in email client list view */
@@ -33,15 +24,24 @@ interface EmailLayoutProps {
 /**
  * The shell every branded email shares: one plain column with the logo, greeting,
  * message, sign-off, and footer. Templates supply only the message.
+ *
+ * Arena branding: header mark from brand config, falling back to the local wordmark.
  */
 export function EmailLayout({
   preview,
   children,
   recipientName,
-  signOff = 'The Sim team',
+  signOff = 'The Arena team',
   showUnsubscribe,
 }: EmailLayoutProps) {
   const baseUrl = getBaseUrl()
+  const brand = getBrandConfig()
+  const brandName = brand.isWhitelabeled ? brand.name : 'Arena'
+  const logoSrc =
+    brand.logoUrlBlacktext ||
+    brand.logoUrl ||
+    brand.wordmarkUrl ||
+    `${baseUrl}/brand/color/email/wordmark.png`
 
   return (
     <Html>
@@ -68,9 +68,10 @@ export function EmailLayout({
       <Body style={baseStyles.main}>
         <Container style={baseStyles.container}>
           <Img
-            src={`${baseUrl}/brand/color/email/wordmark.png`}
-            alt='Sim'
-            {...WORDMARK_SIZE}
+            src={logoSrc}
+            alt={brandName}
+            width={EMAIL_WORDMARK_SIZE.width}
+            height={EMAIL_WORDMARK_SIZE.height}
             style={baseStyles.logo}
           />
           <Text style={baseStyles.paragraph}>{recipientName ? `Hi ${recipientName},` : 'Hi,'}</Text>

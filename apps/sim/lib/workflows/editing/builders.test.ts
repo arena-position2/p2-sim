@@ -25,6 +25,7 @@ import { ScheduleBlock } from '@/blocks/blocks/schedule'
 import { TailscaleBlock } from '@/blocks/blocks/tailscale'
 import { getAllBlocks, getBlock } from '@/blocks/registry'
 import { getAgentModelOptions } from '@/blocks/utils'
+import { getPlatformDefaultAgentModel } from '@/providers/models'
 import { prepareBlockState } from '@/stores/workflows/prepare-block-state'
 import type { BlockState } from '@/stores/workflows/workflow/types'
 import { tailscaleAuthorizeDeviceTool, tailscaleCreateAuthKeyTool } from '@/tools/tailscale'
@@ -62,7 +63,7 @@ const agentBlockConfig = {
     {
       id: 'model',
       type: 'combobox',
-      defaultValue: 'claude-sonnet-5-5',
+      defaultValue: getPlatformDefaultAgentModel(),
       options: getAgentModelOptions,
     },
     { id: 'responseFormat', type: 'response-format' },
@@ -458,7 +459,7 @@ describe('createBlockFromParams', () => {
           position: { x: 0, y: 0 },
           isSeededValueAllowed: (key, value) => !(key === 'model' && value === 'sim-auto'),
         }).subBlocks.model.value
-      ).toBe('claude-sonnet-5-5')
+      ).toBe(getPlatformDefaultAgentModel())
     })
   })
 
@@ -469,7 +470,7 @@ describe('createBlockFromParams', () => {
     expect(
       prepareBlockState({ id: 'a', type: 'agent', name: 'Agent', position: { x: 0, y: 0 } })
         .subBlocks.model.value
-    ).toBe('claude-sonnet-5-5')
+    ).toBe(getPlatformDefaultAgentModel())
   })
 
   it('derives agent outputs from responseFormat when outputs are not provided', () => {
@@ -598,7 +599,7 @@ describe('createBlockFromParams', () => {
       triggerMode: false,
     })
 
-    expect(block.subBlocks.model.value).toBe('gpt-5')
+    expect(block.subBlocks.model.value).toBe(getPlatformDefaultAgentModel())
   })
 
   it('keeps an explicit Agent model from Copilot inputs', () => {

@@ -51,7 +51,7 @@ export function BatchInvitationEmail({
     >
       <Text style={baseStyles.paragraph}>
         <EmailStrong>{inviterName}</EmailStrong> invited you to join{' '}
-        <EmailStrong>{organizationName}</EmailStrong> on Sim{' '}
+        <EmailStrong>{organizationName}</EmailStrong> on Arena{' '}
         {organizationRole === 'admin'
           ? 'as an admin. You can manage team members, billing, and workspace access.'
           : 'as a member.'}

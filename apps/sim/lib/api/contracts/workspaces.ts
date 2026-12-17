@@ -109,6 +109,8 @@ const workspaceUserSchema = z.object({
   isBilledAccount: z.boolean(),
 })
 
+export type WorkspaceUser = z.output<typeof workspaceUserSchema>
+
 const workspacePermissionsViewerSchema = z.object({
   userId: z.string(),
   isAdmin: z.boolean(),

@@ -36,14 +36,15 @@ export function InvitationEmail({
     }
   }
 
+  // Arena branding (re-apply on invitation email sync). Upstream preview/body: "on Sim"
   return (
     <EmailLayout
-      preview={`You've been invited to join ${organizationName} on Sim`}
+      preview={`You've been invited to join ${organizationName} on Arena`}
       showUnsubscribe={false}
     >
       <Text style={baseStyles.paragraph}>
         <EmailStrong>{inviterName}</EmailStrong> invited you to join{' '}
-        <EmailStrong>{organizationName}</EmailStrong> on Sim.
+        <EmailStrong>{organizationName}</EmailStrong> on Arena.
       </Text>
       <EmailButton href={enhancedLink}>Accept invitation</EmailButton>
       <Text style={baseStyles.paragraph}>

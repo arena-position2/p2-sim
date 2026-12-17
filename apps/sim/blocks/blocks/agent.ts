@@ -16,7 +16,6 @@ import {
   resolveModelProviderId,
 } from '@/blocks/utils'
 import { START_FILES_REF } from '@/executor/constants'
-import { DEFAULT_BLOCK_MODEL } from '@/providers/default-model'
 import {
   getBaseModelProviders,
   getEvaluationModels,
@@ -26,6 +25,7 @@ import {
   getModelsWithReasoningEffort,
   getModelsWithThinking,
   getModelsWithVerbosity,
+  getPlatformDefaultAgentModel,
   getReasoningEffortValuesForModel,
   getThinkingLevelsForModel,
   getVerbosityValuesForModel,
@@ -132,7 +132,9 @@ Return ONLY the JSON array.`,
       type: 'combobox',
       placeholder: 'Type or select a model...',
       required: true,
-      defaultValue: DEFAULT_BLOCK_MODEL,
+      // Arena seam: upstream defaultValue is DEFAULT_BLOCK_MODEL. New blocks follow the LLM catalog.
+      value: () => getPlatformDefaultAgentModel(),
+      defaultValue: getPlatformDefaultAgentModel(),
       options: getAgentModelOptions,
       commandSearchable: true,
     },

@@ -30,7 +30,10 @@
           "storage": "native",
           "title": "Model",
           "required": true,
-          "defaultValue": "claude-sonnet-5-5",
+          "defaultValue": "gpt-6-luna",
+          "valueDefault": {
+            "constant": "gpt-6-luna"
+          },
           "options": [
             {
               "id": "jev-latest",

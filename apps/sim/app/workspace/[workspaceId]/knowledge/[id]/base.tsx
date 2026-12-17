@@ -123,6 +123,7 @@ import { isConnectorSyncingOrPending, useConnectorList } from '@/hooks/queries/k
 import type { DocumentTagFilter } from '@/hooks/queries/kb/knowledge'
 import {
   downloadKnowledgeBaseExport,
+  downloadKnowledgeDocuments,
   useBulkDocumentOperation,
   useDeleteDocument,
   useDeleteKnowledgeBase,
@@ -1044,8 +1045,20 @@ export function KnowledgeBase({
     ]
   )
 
+  const handleDownloadSelected = useCallback(() => {
+    if (selectedDocuments.size === 0) return
+    const documentsToDownload = documents.filter((doc) => selectedDocuments.has(doc.id))
+    void downloadKnowledgeDocuments(id, documentsToDownload)
+  }, [documents, id, selectedDocuments])
+
   const headerActions: ResourceAction[] = useMemo(
     () => [
+      {
+        text: 'Download',
+        icon: Download,
+        onSelect: handleDownloadSelected,
+        disabled: selectedDocuments.size === 0,
+      },
       ...(canExport
         ? [{ text: 'Export', icon: Download, onSelect: () => downloadKnowledgeBaseExport(id) }]
         : []),
@@ -1076,6 +1089,8 @@ export function KnowledgeBase({
       canExport,
       canUploadDocuments,
       hasAllowedKnowledgeConnector,
+      handleDownloadSelected,
+      selectedDocuments.size,
       userPermissions.canEdit,
       userPermissions.isLoading,
       setShowAddConnectorModal,
