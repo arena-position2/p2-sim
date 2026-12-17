@@ -84,10 +84,21 @@ function bindingNote(name: string, description: string): string {
     : ''
 }
 
+/** Cuts on a code-point boundary so a clipped emoji is not left as a lone surrogate. */
+function clipText(value: string, max: number): string {
+  if (value.length <= max) return value
+  let end = Math.max(0, max - 1)
+  if (end > 0) {
+    const last = value.charCodeAt(end - 1)
+    if (last >= 0xd800 && last <= 0xdbff) end -= 1
+  }
+  return `${value.slice(0, end)}…`
+}
+
 /** Caps a description at MAX_DESCRIPTION while keeping the whole note at its end. */
 function clipWithNote(description: string, note: string): string {
   const room = MAX_DESCRIPTION - note.length
-  const base = description.length > room ? `${description.slice(0, room - 1)}…` : description
+  const base = description.length > room ? clipText(description, room) : description
   return `${base}${note}`
 }
 
@@ -138,16 +149,16 @@ function zodFor(property: JsonSchemaProperty, required: boolean, exampleValue: u
 
 function fieldNote(name: string, property: JsonSchemaProperty, required: boolean): string {
   const raw = (property.description ?? '').replace(/\s+/g, ' ').trim()
-  const note = raw.length > MAX_FIELD_NOTE ? `${raw.slice(0, MAX_FIELD_NOTE - 1)}…` : raw
+  const note = raw.length > MAX_FIELD_NOTE ? clipText(raw, MAX_FIELD_NOTE) : raw
   return `${name}${required ? ' (required)' : ''}${note ? `: ${note}` : ''}`
 }
 
 /** Keeps whole sentences up to the cap so the field notes after the summary still fit the description. */
 function clipSummary(summary: string): string {
   if (summary.length <= MAX_SUMMARY) return summary
-  const head = summary.slice(0, MAX_SUMMARY)
+  const head = clipText(summary, MAX_SUMMARY + 1).replace(/…$/, '')
   const end = head.lastIndexOf('. ')
-  return end > MAX_SUMMARY / 2 ? head.slice(0, end + 1) : `${head.slice(0, MAX_SUMMARY - 1)}…`
+  return end > MAX_SUMMARY / 2 ? head.slice(0, end + 1) : clipText(summary, MAX_SUMMARY)
 }
 
 function exampleOf(atom: string): Record<string, unknown> {
