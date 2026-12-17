@@ -736,6 +736,13 @@ export interface AssistantRoundTextStreamerOptions {
    * Return true to keep `display` in the LLM transcript only.
    */
   shouldHoldDisplay?: (display: string) => boolean
+  /**
+   * While tools are available, never stream this round live; `finalize()` releases the
+   * text only when the round ends without a tool call and `shouldHoldDisplay` allows it.
+   * Needed when a hold decision depends on text that has not arrived yet, so a streamed
+   * prefix can never leave a cut-off sentence behind.
+   */
+  bufferUntilFinalize?: boolean
 }
 
 export interface AssistantRoundTextStreamer {
@@ -773,20 +780,28 @@ export function createAssistantRoundTextStreamer(
       stripOptionsTagsForDisplay(stripUntrustedSecurityControls(raw, isStreaming), isStreaming)
     )
 
+  /** Keeps this round's first text from gluing onto prose streamed by an earlier round. */
+  const roundSeparator = (firstText: string): string => {
+    const before = options.contentBeforeRound
+    if (!before || /\s$/.test(before) || /^\s/.test(firstText)) return ''
+    return '\n\n'
+  }
+
   const deltaFrom = (display: string): string | null => {
     if (!display) return null
     if (display === emittedDisplay) return null
     if (display.startsWith(emittedDisplay)) {
       const delta = display.slice(emittedDisplay.length)
       if (!delta) return null
+      const isFirstEmission = !emittedDisplay
       emittedDisplay = display
-      return delta
+      return isFirstEmission ? `${roundSeparator(delta)}${delta}` : delta
     }
     // Display rewrite shortened/replaced an earlier prefix (rare); emit the new tail only
     // when the previous emission is empty, otherwise skip to avoid duplicated prose.
     if (!emittedDisplay) {
       emittedDisplay = display
-      return display
+      return `${roundSeparator(display)}${display}`
     }
     emittedDisplay = display
     return null
@@ -803,6 +818,7 @@ export function createAssistantRoundTextStreamer(
       if (!cleaned) return null
       roundRawText += cleaned
       if (sawToolCall) return null
+      if (options.toolsAvailable && options.bufferUntilFinalize) return null
 
       const display = toDisplay(roundRawText, true)
       if (!display) return null

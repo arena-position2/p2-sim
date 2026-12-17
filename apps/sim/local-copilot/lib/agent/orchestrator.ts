@@ -1548,6 +1548,9 @@ export async function* runLocalCopilotAgent(
     const textStreamer = createAssistantRoundTextStreamer({
       toolsAvailable: toolsAvailableForStream,
       contentBeforeRound,
+      // Whether a large-source round is a false settle is only known once it ends; a live
+      // prefix would already be on screen as a cut-off sentence.
+      bufferUntilFinalize: createFromLargeSourceJob,
       shouldHoldDisplay: (display: string) => {
         if (
           shouldHoldDuplicateBlockerProse({
