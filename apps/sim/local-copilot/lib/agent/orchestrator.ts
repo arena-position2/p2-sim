@@ -239,6 +239,7 @@ import {
   isParallelReadTool,
   MAX_PARALLEL_READ_TOOLS,
 } from '@/local-copilot/lib/tools/parallel-reads'
+import { createSlidesDeckCreatedNotifier } from '@/local-copilot/lib/tools/slides-create-reuse'
 import { executeLoadUserSkill } from '@/local-copilot/lib/tools/user-skills'
 import type { LocalCopilotStreamEvent, WorkflowPatch } from '@/local-copilot/lib/types'
 import {
@@ -1330,6 +1331,7 @@ export async function* runLocalCopilotAgent(
   let turnOutputTokens = 0
   const stagnationTracker = createToolStagnationTracker()
   const repeatedArtifactLoadWarner = createRepeatedArtifactLoadWarner()
+  const slidesDeckCreatedNotifier = createSlidesDeckCreatedNotifier()
   const fileExploreTracker = createFileExploreTracker(
     undefined,
     undefined,
@@ -1373,7 +1375,9 @@ export async function* runLocalCopilotAgent(
       return {
         stop: false,
         skipModelRound: false,
-        systemMessage: repeatedArtifactLoadWarner.record(toolName, argsJson, success),
+        systemMessage:
+          repeatedArtifactLoadWarner.record(toolName, argsJson, success) ??
+          slidesDeckCreatedNotifier.record(toolName, success, result),
         userMessage: null,
       }
     }

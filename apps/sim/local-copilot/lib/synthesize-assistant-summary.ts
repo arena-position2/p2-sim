@@ -762,10 +762,45 @@ export function omittedImageMarkdownLines(visible: string, markdown: string): st
   })
 }
 
+/**
+ * Tools whose output is working text for the model (file protocol, catalogs, scratch
+ * stdout). A turn that pauses on the Connect card must not show it to the user.
+ */
+const OAUTH_PAUSE_HIDDEN_TOOL_NAMES = new Set([
+  'create_file',
+  'workspace_file',
+  'edit_content',
+  'materialize_file',
+  'list_integration_tools',
+  'function_execute',
+  'invoke_integration_tool',
+])
+
+function endsOnOAuthConnectCard(records: ToolTurnRecord[]): boolean {
+  const last = records.at(-1)
+  return (
+    last?.name === 'oauth_get_auth_link' &&
+    last.success &&
+    buildOAuthConnectControl(last.result) !== null
+  )
+}
+
+/** `workspace_file` answers an intent step with an instruction addressed to the model. */
+function isWorkspaceFileIntentProtocol(record: ToolTurnRecord): boolean {
+  if (record.name !== 'workspace_file') return false
+  const message = asRecord(record.result).message
+  return typeof message === 'string' && message.trimStart().startsWith('Intent set:')
+}
+
 export function synthesizeAssistantSummaryFromTools(records: ToolTurnRecord[]): string | null {
   const parts: string[] = []
+  const pausedOnConnectCard = endsOnOAuthConnectCard(records)
 
   for (const record of records) {
+    if (pausedOnConnectCard && OAUTH_PAUSE_HIDDEN_TOOL_NAMES.has(record.name)) continue
+    if (record.success && record.name === 'list_integration_tools') continue
+    if (record.success && isWorkspaceFileIntentProtocol(record)) continue
+
     if (!record.success) {
       const payload = asRecord(record.result)
       const error =

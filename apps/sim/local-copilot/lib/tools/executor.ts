@@ -67,6 +67,10 @@ import {
 import { resolveLocalCopilotToolName } from '@/local-copilot/lib/tools/resolve-tool-name-alias'
 import { resolveWorkflowStateForLocalTool } from '@/local-copilot/lib/tools/resolve-workflow-state'
 import {
+  rememberSlidesCreate,
+  reuseSlidesCreate,
+} from '@/local-copilot/lib/tools/slides-create-reuse'
+import {
   executeLoadUserSkill,
   LOAD_USER_SKILL_TOOL_NAME,
 } from '@/local-copilot/lib/tools/user-skills'
@@ -1355,6 +1359,16 @@ async function executeLocalCopilotToolInner(
         }
       }
 
+      if (resolvedToolId === 'google_slides_create' && ctx.mutationIdempotency) {
+        const reusedDeck = reuseSlidesCreate(
+          ctx.mutationIdempotency,
+          args.params && typeof args.params === 'object' && !Array.isArray(args.params)
+            ? (args.params as Record<string, unknown>)
+            : { ...args }
+        )
+        if (reusedDeck) return reusedDeck
+      }
+
       const knownToolIds = new Set<string>()
       if (isMothershipDelegatedTool(resolvedToolId) || getToolDefinition(resolvedToolId)) {
         knownToolIds.add(resolvedToolId)
@@ -1534,7 +1548,7 @@ async function executeLocalCopilotToolInner(
         }
       }
 
-      return finishInvoke(
+      const invokeResult = finishInvoke(
         attachToolBilling({
           toolName,
           success: integrationResult.success,
@@ -1545,6 +1559,10 @@ async function executeLocalCopilotToolInner(
           error: integrationResult.error,
         })
       )
+      if (resolvedToolId === 'google_slides_create' && ctx.mutationIdempotency) {
+        rememberSlidesCreate(ctx.mutationIdempotency, rawParams, invokeResult)
+      }
+      return invokeResult
     }
 
     case 'validate_workflow': {

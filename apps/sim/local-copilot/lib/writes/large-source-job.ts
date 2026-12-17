@@ -757,7 +757,8 @@ export function countGoogleSlidesShellSlides(
     if (!record.success || record.name !== 'invoke_integration_tool') continue
     const toolId = integrationToolIdFromResult(record.result)
     if (toolId === 'google_slides_create') {
-      count += 1
+      // A reused create (same deck returned again) adds no new shell to populate.
+      if (asRecord(record.result).reused !== true) count += 1
       continue
     }
     if (toolId === 'google_slides_add_slide') {
