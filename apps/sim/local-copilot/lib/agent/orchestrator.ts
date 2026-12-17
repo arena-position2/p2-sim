@@ -4032,11 +4032,17 @@ export async function* runLocalCopilotAgent(
       allowDeckWorkflow,
     })
   ) {
-    const closer = buildIncompleteLargeSourceCloserMessage({ records: turnToolRecords })
-    const safe = closer ? stripIdsFromUserFacingText(closer) : ''
     const visible = stripIdsFromUserFacingText(
       stripOptionsTagsForDisplay(streamedUserFacingText, false)
     ).trim()
+    const closer = buildIncompleteLargeSourceCloserMessage({
+      records: turnToolRecords,
+      omitLink:
+        /docs\.google\.com\/presentation\//i.test(visible) &&
+        !isBridgingAssistantNarration(visible) &&
+        !/couldn'?t finish/i.test(visible),
+    })
+    const safe = closer ? stripIdsFromUserFacingText(closer) : ''
     if (safe && safe !== visible) {
       const shouldReplace =
         !visible ||
@@ -4156,7 +4162,9 @@ export async function* runLocalCopilotAgent(
       ? recommendations
       : modelFollowUpTitles.length > 0
         ? modelFollowUpTitles
-        : []
+        : /Reply "Continue"/.test(streamedUserFacingText)
+          ? ['Continue']
+          : []
   if (followUpItems.length > 0 && !hasOptionsTag(assistantText)) {
     const optionsTag = formatOptionsTag(followUpItems)
     assistantText += optionsTag

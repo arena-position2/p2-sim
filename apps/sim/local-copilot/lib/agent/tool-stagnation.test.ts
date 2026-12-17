@@ -76,6 +76,55 @@ describe('google_slides_add_slide stagnation exemption', () => {
   })
 })
 
+describe('read-only stagnation across state changes', () => {
+  const readArgs = JSON.stringify({
+    toolId: 'google_slides_read',
+    params: { presentationId: 'pres_1', structureOnly: true },
+  })
+  const batchArgs = (n: number) =>
+    JSON.stringify({
+      toolId: 'google_slides_batch_update',
+      params: { presentationId: 'pres_1', requests: [{ createShape: { objectId: `a${n}` } }] },
+    })
+  const ok = { success: true }
+
+  it('does not stop a structure re-read after each successful batch update', () => {
+    const tracker = createToolStagnationTracker()
+    for (let slide = 0; slide < 6; slide += 1) {
+      expect(tracker.record('invoke_integration_tool', readArgs, true, ok)).toBeNull()
+      expect(tracker.record('invoke_integration_tool', batchArgs(slide), true, ok)).toBeNull()
+    }
+  })
+
+  it('still stops the third identical read when nothing changed in between', () => {
+    const tracker = createToolStagnationTracker()
+    expect(tracker.record('invoke_integration_tool', readArgs, true, ok)).toBeNull()
+    expect(tracker.record('invoke_integration_tool', readArgs, true, ok)).toBeNull()
+    expect(tracker.record('invoke_integration_tool', readArgs, true, ok)).not.toBeNull()
+  })
+
+  it('still stops when only failed writes sit between identical reads', () => {
+    const tracker = createToolStagnationTracker()
+    const fail = { success: false, error: 'invalid' }
+    expect(tracker.record('invoke_integration_tool', readArgs, true, ok)).toBeNull()
+    tracker.record('invoke_integration_tool', batchArgs(1), false, fail)
+    expect(tracker.record('invoke_integration_tool', readArgs, true, ok)).toBeNull()
+    tracker.record('invoke_integration_tool', batchArgs(2), false, fail)
+    expect(tracker.record('invoke_integration_tool', readArgs, true, ok)).not.toBeNull()
+  })
+
+  it('still stops an identical write repeated between reads', () => {
+    const tracker = createToolStagnationTracker()
+    const sameBatch = batchArgs(1)
+    tracker.record('invoke_integration_tool', readArgs, true, ok)
+    expect(tracker.record('invoke_integration_tool', sameBatch, true, ok)).toBeNull()
+    tracker.record('invoke_integration_tool', readArgs, true, ok)
+    expect(tracker.record('invoke_integration_tool', sameBatch, true, ok)).toBeNull()
+    tracker.record('invoke_integration_tool', readArgs, true, ok)
+    expect(tracker.record('invoke_integration_tool', sameBatch, true, ok)).not.toBeNull()
+  })
+})
+
 describe('stagnation user-facing copy', () => {
   it('does not confess retries or loops to the user', () => {
     const message = buildStagnationUserMessage('edit_workflow', 3)

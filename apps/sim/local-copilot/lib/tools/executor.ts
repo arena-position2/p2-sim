@@ -109,7 +109,7 @@ import {
 } from '@/local-copilot/lib/writes/idempotency'
 import {
   buildTemplateDiySlidesBlockedMessage,
-  collectSlidesBatchPopulatedPageIds,
+  collectSlidesPopulatedKeys,
   isDiySlidesToolBlockedForTemplate,
 } from '@/local-copilot/lib/writes/large-source-job'
 import {
@@ -1549,10 +1549,9 @@ async function executeLocalCopilotToolInner(
         }
       }
 
-      const populatedSlideIds =
-        integrationResult.success && resolvedToolId === 'google_slides_batch_update'
-          ? collectSlidesBatchPopulatedPageIds(rawParams)
-          : []
+      const populatedSlideIds = integrationResult.success
+        ? collectSlidesPopulatedKeys(resolvedToolId, rawParams)
+        : []
       const invokeResult = finishInvoke(
         attachToolBilling({
           toolName,

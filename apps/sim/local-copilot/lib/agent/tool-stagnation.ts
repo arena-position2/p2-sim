@@ -111,8 +111,32 @@ export function resolveStagnationAction(
   }
 }
 
+const READ_ONLY_TOOL_NAMES = new Set([
+  'read',
+  'grep',
+  'glob',
+  'load_copilot_artifact',
+  'get_blocks_metadata',
+  'validate_workflow',
+  'list_integration_tools',
+])
+
+const READ_ONLY_INTEGRATION_TOOL_ID = /_(read|get|list|search|fetch)(_[a-z0-9]+)*$/
+
+/** True for calls that cannot change workspace or integration state. */
+function isReadOnlyToolCall(toolName: string, argsJson: string, result: unknown): boolean {
+  if (READ_ONLY_TOOL_NAMES.has(toolName)) return true
+  if (toolName.startsWith('get_') || toolName.startsWith('list_')) return true
+  if (toolName !== 'invoke_integration_tool') return false
+  return READ_ONLY_INTEGRATION_TOOL_ID.test(integrationToolIdFromArgsOrResult(argsJson, result))
+}
+
 /**
  * Tracks repeated tool fingerprints within a single agent turn.
+ *
+ * A read repeated with identical args only counts as stagnation while nothing changed in between:
+ * every successful state-changing call starts a new epoch for read fingerprints, so
+ * read → edit → read → edit → read (e.g. re-reading a deck for fresh object IDs) is progress.
  */
 export function createToolStagnationTracker(threshold = TOOL_STAGNATION_THRESHOLD): {
   record: (
@@ -124,12 +148,15 @@ export function createToolStagnationTracker(threshold = TOOL_STAGNATION_THRESHOL
   reset: () => void
 } {
   const counts = new Map<string, number>()
+  let stateEpoch = 0
 
   return {
     record(toolName, argsJson, success, result) {
       if (STAGNATION_EXEMPT_TOOLS.has(toolName)) {
         return null
       }
+      const readOnly = isReadOnlyToolCall(toolName, argsJson, result)
+      if (success && !readOnly) stateEpoch += 1
       // Each successful google_slides_add_slide creates a new shell — identical
       // presentationId args are expected. Coalescing them to stagnation killed
       // DIY deck emit after ~3 adds (Cases 1/4).
@@ -137,7 +164,9 @@ export function createToolStagnationTracker(threshold = TOOL_STAGNATION_THRESHOL
         return null
       }
 
-      const fingerprint = fingerprintToolCall(toolName, argsJson, success, result)
+      const baseFingerprint = fingerprintToolCall(toolName, argsJson, success, result)
+      const fingerprint =
+        success && readOnly ? `${baseFingerprint}|epoch:${stateEpoch}` : baseFingerprint
       const count = (counts.get(fingerprint) ?? 0) + 1
       counts.set(fingerprint, count)
       const limit =
