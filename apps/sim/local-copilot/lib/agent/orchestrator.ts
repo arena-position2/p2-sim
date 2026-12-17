@@ -81,6 +81,7 @@ import {
 import {
   extractActiveDeckFromTurn,
   formatActiveDeckSystemMessage,
+  looksLikeContinueActiveDeckIntent,
   looksLikeExtendActiveDeckIntent,
   parseActiveDeck,
   persistActiveDeck,
@@ -339,6 +340,7 @@ import {
   buildLargeDocumentJobLatticeHint,
   filterCreateFromLargeSourceDiyWorkflowTools,
   filterCreateFromLargeSourceForcedTools,
+  isLargeSourceForceStalled,
   isLikelyFalseSettleNarration,
   mergeTemplateDeckMandatoryFollowUp,
   resolveCreateFromLargeSourceForcePhase,
@@ -351,6 +353,7 @@ import {
   shouldForceCreateFromLargeSourceContinuation,
   shouldForceEditRangeContinuation,
   shouldHoldDuplicateBlockerProse,
+  shouldHoldRepeatedDeckReply,
   shouldSuppressToolForceAfterBlockerSettle,
   turnHasLargeSourceDeckCompletion,
   turnHasLargeSourceEmitProgress,
@@ -728,8 +731,19 @@ export async function* runLocalCopilotAgent(
     candidatePaths: activeEditTarget.candidates,
     currentTurnUploadPaths: currentRequestUploadPaths,
   })
+  const activeDeck = parseActiveDeck(chatConfig?.activeDeck)
+  // "Build the remaining slides 5 to 10" reads as a create ask but continues this chat's deck.
+  const continuesActiveDeck =
+    activeDeck !== null &&
+    !acceptedStandardDeckAsk &&
+    requestedTurnJob === 'create_from_large_source' &&
+    looksLikeContinueActiveDeckIntent(userTurnText, {
+      hasCurrentUploads: currentRequestUploadPaths.length > 0,
+    })
   const namedDeckTemplate =
-    requestedTurnJob === 'create_from_large_source' && !acceptedStandardDeckAsk
+    requestedTurnJob === 'create_from_large_source' &&
+    !acceptedStandardDeckAsk &&
+    !continuesActiveDeck
       ? matchNamedDeckTemplate(userTurnText)
       : null
   const deckTemplateSkill = namedDeckTemplate
@@ -741,14 +755,14 @@ export async function* runLocalCopilotAgent(
     workflows: structuredContext.workspaceWorkflows ?? [],
   })
   const deckTemplateUnavailable = deckTemplateRoute.kind === 'unavailable'
-  const activeDeck = parseActiveDeck(chatConfig?.activeDeck)
   // A change to the deck this chat already built edits it; it never regenerates a second one.
   const extendActiveDeck =
-    activeDeck !== null &&
-    !acceptedStandardDeckAsk &&
-    !deckTemplateUnavailable &&
-    (requestedTurnJob === 'general' || requestedTurnJob === 'edit_range') &&
-    looksLikeExtendActiveDeckIntent(userTurnText)
+    continuesActiveDeck ||
+    (activeDeck !== null &&
+      !acceptedStandardDeckAsk &&
+      !deckTemplateUnavailable &&
+      (requestedTurnJob === 'general' || requestedTurnJob === 'edit_range') &&
+      looksLikeExtendActiveDeckIntent(userTurnText))
   if (extendActiveDeck) {
     logger.info('Arena Copilot extending active deck', {
       presentationId: activeDeck.presentationId,
@@ -756,7 +770,7 @@ export async function* runLocalCopilotAgent(
     })
   }
   // Ask first: no deck work (and no tools) until the user accepts a standard deck.
-  const turnJob = deckTemplateUnavailable ? 'general' : requestedTurnJob
+  const turnJob = deckTemplateUnavailable || continuesActiveDeck ? 'general' : requestedTurnJob
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
@@ -1317,6 +1331,7 @@ export async function* runLocalCopilotAgent(
   let forcedCreateFromImageContinuations = 0
   let forcedCreateFromDocumentContinuations = 0
   let forcedCreateFromLargeSourceContinuations = 0
+  let largeSourceForcedAtRound: number | null = null
   let forcedEditRangeContinuations = 0
   /** Once set, subsequent model rounds strip search and/or inspect tools. */
   let htmlEditToolSuppressMode: HtmlEditToolSuppressMode = 'none'
@@ -1536,6 +1551,15 @@ export async function* runLocalCopilotAgent(
       shouldHoldDisplay: (display: string) => {
         if (
           shouldHoldDuplicateBlockerProse({
+            display,
+            alreadyStreamedText: contentBeforeRound,
+          })
+        ) {
+          return true
+        }
+        if (
+          shouldHoldRepeatedDeckReply({
+            afterForcedRound: isLargeSourceForceStalled(largeSourceForcedAtRound, round),
             display,
             alreadyStreamedText: contentBeforeRound,
           })
@@ -2095,8 +2119,12 @@ export async function* runLocalCopilotAgent(
         roundDisplayText: intentDisplay,
       })
 
+      // A forced round that came back text-only means the model declined the nudge; forcing
+      // again only repeats the same answer.
+      const largeSourceForceStalled = isLargeSourceForceStalled(largeSourceForcedAtRound, round)
       const canForceCreateFromLargeSource =
         !suppressForceForBlockerSettle &&
+        !largeSourceForceStalled &&
         shouldForceCreateFromLargeSourceContinuation({
           postBuildToolMode,
           isCreateFromLargeSourceJob: createFromLargeSourceJob,
@@ -2109,6 +2137,7 @@ export async function* runLocalCopilotAgent(
 
       if (canForceCreateFromLargeSource) {
         forcedCreateFromLargeSourceContinuations += 1
+        largeSourceForcedAtRound = round
         if (intentDisplay.trim()) {
           messages.push({ role: 'assistant', content: intentDisplay })
           assistantText = ''
@@ -2142,6 +2171,7 @@ export async function* runLocalCopilotAgent(
 
       const canForceFalseSettle =
         !suppressForceForBlockerSettle &&
+        !largeSourceForceStalled &&
         shouldForceContinueAfterFalseSettle({
           postBuildToolMode,
           isCreateFromLargeSourceJob: createFromLargeSourceJob,
@@ -2157,6 +2187,7 @@ export async function* runLocalCopilotAgent(
 
       if (canForceFalseSettle) {
         forcedCreateFromLargeSourceContinuations += 1
+        largeSourceForcedAtRound = round
         if (intentDisplay.trim()) {
           messages.push({ role: 'assistant', content: intentDisplay })
           assistantText = ''

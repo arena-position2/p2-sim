@@ -10,6 +10,7 @@ import {
   buildIncompleteLargeSourceCloserMessage,
   buildTemplateCleanExtractContractHint,
   buildTemplateDiySlidesBlockedMessage,
+  collectSlidesBatchPopulatedPageIds,
   countGoogleSlidesShellSlides,
   countGoogleSlidesWriteCalls,
   detectTemplateDeckMandatoryFollowUp,
@@ -21,6 +22,7 @@ import {
   isCreateFromLargeSourceJobIncomplete,
   isDiySlidesToolBlockedForTemplate,
   isDuplicateBlockerSettle,
+  isLargeSourceForceStalled,
   isLikelyFalseSettleNarration,
   isRealUserFacingBlockerNarration,
   looksLikeCreateFromLargeSourceIntent,
@@ -37,6 +39,7 @@ import {
   shouldForceContinueAfterFalseSettle,
   shouldForceCreateFromLargeSourceContinuation,
   shouldHoldDuplicateBlockerProse,
+  shouldHoldRepeatedDeckReply,
   shouldSuppressToolForceAfterBlockerSettle,
   TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
   turnHasLargeSourceDeckCompletion,
@@ -918,6 +921,111 @@ describe('blocker prose dedupe (#3)', () => {
       shouldSuppressToolForceAfterBlockerSettle({
         streamedUserFacingText: '',
         roundDisplayText: 'Let me export the document and build the outline next.',
+      })
+    ).toBe(false)
+  })
+})
+
+describe('decks populated through google_slides_batch_update', () => {
+  const url = 'https://docs.google.com/presentation/d/pres_abc/edit'
+  const slidesBatch = (populatedSlideIds: string[], replies: unknown[] = []) => ({
+    name: 'invoke_integration_tool',
+    success: true,
+    result: {
+      toolId: 'google_slides_batch_update',
+      output: { replies, metadata: { presentationId: 'pres_abc', url } },
+      ...(populatedSlideIds.length > 0 ? { populatedSlideIds } : {}),
+    },
+  })
+  const shells = slidesBatch(
+    [],
+    [
+      { createSlide: { objectId: 's1' } },
+      { createSlide: { objectId: 's2' } },
+      { createSlide: { objectId: 's3' } },
+    ]
+  )
+
+  it('collects the slides a batch writes content onto', () => {
+    expect(
+      collectSlidesBatchPopulatedPageIds({
+        requests: [
+          { createSlide: { objectId: 's1' } },
+          { createShape: { elementProperties: { pageObjectId: 's1' } } },
+          { createTable: { elementProperties: { pageObjectId: 's1' } } },
+          { createImage: { elementProperties: { pageObjectId: 's2' } } },
+          { insertText: { objectId: 'x', text: 'hi' } },
+        ],
+      })
+    ).toEqual(['s1', 's2'])
+    expect(
+      collectSlidesBatchPopulatedPageIds({ requests: [{ createSlide: { objectId: 's1' } }] })
+    ).toEqual([])
+    expect(collectSlidesBatchPopulatedPageIds({ requests: 'not a list' })).toEqual([])
+    expect(collectSlidesBatchPopulatedPageIds(null)).toEqual([])
+  })
+
+  it('counts content batches as populate progress and deck completion', () => {
+    expect(turnHasLargeSourcePopulateProgress([shells])).toBe(false)
+    expect(turnHasLargeSourcePopulateProgress([shells, slidesBatch(['s1'])])).toBe(true)
+    expect(turnHasLargeSourceDeckCompletion([shells, slidesBatch(['s1'])])).toBe(true)
+    expect(isCreateFromLargeSourceJobIncomplete([shells, slidesBatch(['s1', 's2', 's3'])])).toBe(
+      false
+    )
+  })
+
+  it('leaves no slides to populate once every shell has content', () => {
+    expect(estimateRemainingSlidesToPopulate([shells])).toBe(3)
+    expect(estimateRemainingSlidesToPopulate([shells, slidesBatch(['s1'])])).toBe(2)
+    expect(
+      estimateRemainingSlidesToPopulate([
+        shells,
+        slidesBatch(['s1', 's2']),
+        slidesBatch(['s2', 's3']),
+      ])
+    ).toBe(0)
+    expect(
+      shouldEmitIncompleteLargeSourceCloser({
+        isCreateFromLargeSourceJob: true,
+        records: [shells, slidesBatch(['s1', 's2', 's3'])],
+        visibleText: '',
+      })
+    ).toBe(false)
+  })
+
+  it('treats content on an existing deck (no shells this turn) as done', () => {
+    expect(estimateRemainingSlidesToPopulate([slidesBatch(['s5'])])).toBe(0)
+    expect(estimateRemainingSlidesToPopulate([slidesBatch([], [])])).toBeNull()
+  })
+
+  it('stops forcing after a forced round that produced no tool call', () => {
+    expect(isLargeSourceForceStalled(null, 3)).toBe(false)
+    expect(isLargeSourceForceStalled(2, 3)).toBe(true)
+    expect(isLargeSourceForceStalled(2, 5)).toBe(false)
+  })
+
+  it('holds a repeated reply that restates the same deck link after a forced round', () => {
+    const first = `Your deck is ready: ${url}`
+    const repeat = `Nothing to change this round. Open the deck: ${url}`
+    expect(
+      shouldHoldRepeatedDeckReply({
+        afterForcedRound: true,
+        display: repeat,
+        alreadyStreamedText: first,
+      })
+    ).toBe(true)
+    expect(
+      shouldHoldRepeatedDeckReply({
+        afterForcedRound: false,
+        display: repeat,
+        alreadyStreamedText: first,
+      })
+    ).toBe(false)
+    expect(
+      shouldHoldRepeatedDeckReply({
+        afterForcedRound: true,
+        display: 'Here is another deck: https://docs.google.com/presentation/d/other/edit',
+        alreadyStreamedText: first,
       })
     ).toBe(false)
   })

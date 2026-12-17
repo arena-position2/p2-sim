@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   extractActiveDeckFromTurn,
+  looksLikeContinueActiveDeckIntent,
   looksLikeExtendActiveDeckIntent,
   parseActiveDeck,
 } from '@/local-copilot/lib/context/active-deck'
@@ -93,5 +94,38 @@ describe('looksLikeExtendActiveDeckIntent', () => {
     '',
   ])('leaves %j to normal routing', (message) => {
     expect(looksLikeExtendActiveDeckIntent(message)).toBe(false)
+  })
+})
+
+describe('looksLikeContinueActiveDeckIntent', () => {
+  it.each([
+    'Build the remaining slides 5 to 10',
+    'Create slides 5-10',
+    'Make 3 more slides',
+    'Finish the rest of the slides',
+    'Generate the missing slides in the same deck',
+  ])('continues the existing deck for %j', (message) => {
+    expect(looksLikeContinueActiveDeckIntent(message, { hasCurrentUploads: false })).toBe(true)
+  })
+
+  it.each([
+    'Build a new deck for the healthcare plan',
+    'Create a new presentation with slides 1-5',
+    'Prepare the 2027 Position2 Business plan deck',
+    'Build the remaining slides from the uploaded pdf',
+    'Create slides 5-10 from the brief',
+    'Build the remaining slides at https://docs.google.com/presentation/d/other/edit',
+    'What are the remaining slides?',
+    '',
+  ])('leaves %j to normal routing', (message) => {
+    expect(looksLikeContinueActiveDeckIntent(message, { hasCurrentUploads: false })).toBe(false)
+  })
+
+  it('leaves the turn to normal routing when a file is attached to it', () => {
+    expect(
+      looksLikeContinueActiveDeckIntent('Build the remaining slides 5 to 10', {
+        hasCurrentUploads: true,
+      })
+    ).toBe(false)
   })
 })

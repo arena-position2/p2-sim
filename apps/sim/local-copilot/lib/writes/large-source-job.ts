@@ -340,7 +340,8 @@ export function turnHasLargeSourceShellProgress(
 }
 
 /**
- * Real DIY deck content progress: google_slides_write only.
+ * Real DIY deck content progress: google_slides_write, or a google_slides_batch_update that
+ * put shapes/tables/images on a slide (see {@link collectSlidesBatchPopulatedPageIds}).
  * Shells and run_workflow must not count here — a random successful workflow was clearing
  * DIY force and blocking Slides (empty-deck / wrong-workflow regression).
  * Template asks use {@link turnHasLargeSourceDeckCompletion} for workflow URL success.
@@ -350,7 +351,8 @@ export function turnHasLargeSourcePopulateProgress(
 ): boolean {
   return records.some((record) => {
     if (!record.success || record.name !== 'invoke_integration_tool') return false
-    return integrationToolIdFromResult(record.result) === 'google_slides_write'
+    if (integrationToolIdFromResult(record.result) === 'google_slides_write') return true
+    return readPopulatedSlideIds(record.result).length > 0
   })
 }
 
@@ -772,6 +774,54 @@ export function countGoogleSlidesShellSlides(
   return count
 }
 
+const SLIDE_CONTENT_BATCH_REQUESTS = [
+  'createShape',
+  'createTable',
+  'createImage',
+  'createLine',
+  'createVideo',
+  'createSheetsChart',
+] as const
+
+/**
+ * Slides a `google_slides_batch_update` puts content on: the `pageObjectId` of each
+ * create-shape/table/image/line request. `createSlide` alone is an empty shell.
+ */
+export function collectSlidesBatchPopulatedPageIds(params: unknown): string[] {
+  let requests: unknown = asRecord(params).requests
+  if (typeof requests === 'string') {
+    try {
+      requests = JSON.parse(requests)
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(requests)) return []
+  const ids = new Set<string>()
+  for (const request of requests) {
+    const body = asRecord(request)
+    for (const key of SLIDE_CONTENT_BATCH_REQUESTS) {
+      const pageId = asRecord(asRecord(body[key]).elementProperties).pageObjectId
+      if (typeof pageId === 'string' && pageId.trim()) ids.add(pageId.trim())
+    }
+  }
+  return [...ids]
+}
+
+function readPopulatedSlideIds(result: unknown): string[] {
+  const ids = asRecord(result).populatedSlideIds
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+}
+
+function countBatchPopulatedSlides(records: ReadonlyArray<LargeSourceToolRecord>): number {
+  const ids = new Set<string>()
+  for (const record of records) {
+    if (!record.success || record.name !== 'invoke_integration_tool') continue
+    for (const id of readPopulatedSlideIds(record.result)) ids.add(id)
+  }
+  return ids.size
+}
+
 /** Successful google_slides_write calls this turn. */
 export function countGoogleSlidesWriteCalls(records: ReadonlyArray<LargeSourceToolRecord>): number {
   let count = 0
@@ -791,11 +841,12 @@ export function estimateRemainingSlidesToPopulate(
   if (!extractGoogleSlidesPresentationRef(records)) return null
   const shells = countGoogleSlidesShellSlides(records)
   const writes = countGoogleSlidesWriteCalls(records)
+  const populated = countBatchPopulatedSlides(records)
   if (shells <= 0) {
     // Presentation known (e.g. write/read only) but no shell ops — treat as unfinished if no writes.
-    return writes > 0 ? 0 : null
+    return writes > 0 || populated > 0 ? 0 : null
   }
-  return Math.max(0, shells - writes)
+  return Math.max(0, shells - writes - populated)
 }
 
 const PRESENTATION_URL_PATTERN = /docs\.google\.com\/presentation\/d\//i
@@ -1170,4 +1221,38 @@ export function resolveFalseSettleFinishReplacement(options: {
     'I have not finished the deck yet. Reply "Continue" and I will pick up from the saved ' +
     'extract/outline — do not re-upload the source.'
   )
+}
+
+/**
+ * True when the previous round was a forced continuation and this round is text-only:
+ * the model declined the nudge, so forcing again only repeats the same answer.
+ */
+export function isLargeSourceForceStalled(forcedAtRound: number | null, round: number): boolean {
+  return forcedAtRound !== null && round === forcedAtRound + 1
+}
+
+function presentationIdsInText(text: string): Set<string> {
+  const ids = new Set<string>()
+  for (const match of text.matchAll(/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]+)/g)) {
+    if (match[1]) ids.add(match[1])
+  }
+  return ids
+}
+
+/**
+ * Hold a reply to a forced continuation that only restates a deck link the user already saw
+ * this turn.
+ */
+export function shouldHoldRepeatedDeckReply(options: {
+  afterForcedRound: boolean
+  display: string
+  alreadyStreamedText: string
+}): boolean {
+  if (!options.afterForcedRound) return false
+  const shown = presentationIdsInText(options.alreadyStreamedText)
+  if (shown.size === 0) return false
+  for (const id of presentationIdsInText(options.display)) {
+    if (shown.has(id)) return true
+  }
+  return false
 }

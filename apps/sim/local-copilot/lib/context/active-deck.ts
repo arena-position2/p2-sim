@@ -117,6 +117,39 @@ export function looksLikeExtendActiveDeckIntent(message: string): boolean {
   return EXTEND_DECK_SIGNAL.test(text)
 }
 
+const CREATE_VERB =
+  '(?:build|create|make|generate|produce|draft|finish|complete|continue|fill|write|prepare)'
+const EXISTING_DECK_REFERENCE = new RegExp(
+  [
+    String.raw`\b(?:remaining|leftover|missing|other|more|additional|next)\s+(?:\d+\s+)?(?:slides?|pages?)\b`,
+    String.raw`\brest\s+of\s+(?:the\s+)?(?:slides?|pages?|deck|presentation)\b`,
+    String.raw`\b\d+\s+(?:more|additional|extra)\s+slides?\b`,
+    String.raw`\b(?:slides?|pages?)\s*#?\d+(?:\s*(?:-|–|—|to|through|and)\s*\d+)?\b`,
+    String.raw`\b(?:same|current|existing|this|that)\s+(?:deck|presentation|slides?)\b`,
+  ].join('|'),
+  'i'
+)
+const CREATE_VERB_SIGNAL = new RegExp(`\\b${CREATE_VERB}\\b`, 'i')
+const SOURCE_MATERIAL_SIGNAL =
+  /\b(?:pdf|docx?|document|upload(?:ed)?|attach(?:ed|ment)?|files?|brief|source|spreadsheet|template)\b/i
+
+/**
+ * True when a "build / create" message continues the deck this chat already has
+ * ("build the remaining slides 5 to 10") rather than asking for a new one. Anything that names
+ * a new deck, a source document, a template or its own presentation link is left to normal
+ * routing, as is a turn with a file attached.
+ */
+export function looksLikeContinueActiveDeckIntent(
+  message: string,
+  options: { hasCurrentUploads: boolean }
+): boolean {
+  const text = message.trim()
+  if (!text || options.hasCurrentUploads) return false
+  if (PRESENTATION_URL_IN_MESSAGE.test(text) || NEW_DECK_SIGNAL.test(text)) return false
+  if (SOURCE_MATERIAL_SIGNAL.test(text)) return false
+  return CREATE_VERB_SIGNAL.test(text) && EXISTING_DECK_REFERENCE.test(text)
+}
+
 export function formatActiveDeckSystemMessage(deck: ActiveDeck): ChatMessage {
   const label = deck.title ? `"${deck.title}" ` : ''
   return {
