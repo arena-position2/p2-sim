@@ -77,7 +77,7 @@ async function readErrorMessage(res: Response): Promise<string> {
 }
 
 function settleSpec(spec: Spec): Spec {
-  const { spec: fixed } = autoFixSpec(spec, { lossy: false })
+  const { spec: fixed } = autoFixSpec(spec)
   const { spec: deduped } = dedupeSharedChildren(fixed)
   return normalizeAuroraSpec(deduped)
 }
