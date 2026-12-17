@@ -267,6 +267,31 @@
         }
         .faq-item.open .faq-answer { max-height: 700px; padding: 0.1rem 1.15rem 1.1rem; }
 
+        /* ===== COLLAPSIBLE GROUPS ===== */
+        .collapse { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); margin: 0.75rem 0; box-shadow: var(--shadow-card); overflow: hidden; }
+        .collapse > summary {
+            list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+            gap: 1rem; padding: 0.85rem 1.15rem; user-select: none; transition: background 0.15s;
+        }
+        .collapse > summary::-webkit-details-marker { display: none; }
+        .collapse > summary:hover { background: var(--surface-hover); }
+        .collapse > summary::after { content: '+'; font-size: 1.15rem; line-height: 1; color: var(--text-muted); transition: transform 0.2s; margin-left: auto; padding-left: 0.5rem; }
+        .collapse[open] > summary::after { transform: rotate(45deg); }
+        .collapse[open] > summary { border-bottom: 1px solid var(--border); }
+        .collapse-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+        .collapse-count { font-size: 11px; font-weight: 500; color: var(--text-secondary); background: var(--surface-4); border: 1px solid var(--border); padding: 0 8px; border-radius: 999px; }
+        .collapse-body { padding: 0.9rem 1.15rem 1.15rem; }
+        .collapse-body > p { font-size: 13px; color: var(--text-secondary); margin-bottom: 0.75rem; }
+        .collapse-body .doc-table { margin: 0.5rem 0 1rem; box-shadow: none; }
+        .collapse-sub { font-size: 12px; font-weight: 600; color: var(--text-primary); margin: 1rem 0 0.25rem; }
+        .collapse-search {
+            width: 100%; font: inherit; font-size: 13px; color: var(--text-primary);
+            background: var(--surface-5); border: 1px solid var(--border); border-radius: var(--radius-sm);
+            padding: 6px 10px; margin-bottom: 0.5rem; outline: none;
+        }
+        .collapse-search:focus { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+        .collapse-search::placeholder { color: var(--text-muted); }
+
         /* ===== DIVIDER ===== */
         .section-divider { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
 
@@ -320,7 +345,7 @@
             <li><a href="#workspace-concepts">Workspace</a></li>
             <!-- <li><a href="#running-workflows">Running</a></li> -->
             <li><a href="#deployment">Deployment</a></li>
-            <li><a href="#blocks">Blocks</a></li>
+            <li><a href="#toolbar">Toolbar</a></li>
             <li><a href="#integrations">Integrations</a></li>
         </ul>
         <a href="https://app.thearena.ai" class="nav-cta" target="_blank">Open Arena AI →</a>
@@ -373,7 +398,7 @@
             <div class="sidebar-section">
                 <div class="sidebar-label">Building</div>
                 <ul class="sidebar-nav">
-                    <li><a href="#blocks">Blocks</a></li>
+                    <li><a href="#toolbar">Toolbar</a></li>
                     <li><a href="#integrations">Integrations</a></li>
                     <li><a href="#secrets-tools">Secrets, Tools &amp; MCP</a></li>
                     <li><a href="#skills">Skills</a></li>
@@ -1176,10 +1201,448 @@
             <hr class="section-divider">
 
 
-            <!-- BLOCKS -->
-            <section class="doc-section" id="blocks">
-                <h2>Blocks</h2>
-                <p>Blocks are the building units of every workflow. Each block performs a specific, self-contained task. You connect them together and data flows automatically. Think of blocks as LEGO bricks — individually simple, combinable into any automation you can imagine.</p>
+            <!-- TOOLBAR -->
+            <section class="doc-section" id="toolbar">
+                <h2>Toolbar</h2>
+                <p>The toolbar is where you pick what goes on the canvas. Everything in it is a block: each performs one self-contained task, you connect them together, and data flows between them automatically. Think of blocks as LEGO bricks — individually simple, combinable into any automation you can imagine. The toolbar is split into three sections, matching what you see in the app: Triggers, Core Blocks, and Integrations. Expand one to see every item with a one-line description.</p>
+                <details class="collapse" id="toolbar-triggers">
+                    <summary><span class="collapse-title">Triggers</span><span class="collapse-count">75</span></summary>
+                    <div class="collapse-body">
+                        <p>Everything in the <strong>Triggers</strong> section of the toolbar. Every workflow starts with one. Integration triggers appear under the service name. See <a href="#triggers">Triggers</a> for how to set them up.</p>
+                        <input class="collapse-search" type="search" placeholder="Filter triggers…" aria-label="Filter triggers">
+                        <table class="doc-table">
+                            <thead><tr><th>Trigger</th><th>What It Does</th></tr></thead>
+                            <tbody>
+                                <tr><td><strong>Start</strong></td><td>Unified entry point for manual, API, and chat runs.</td></tr>
+                                <tr><td><strong>Schedule</strong></td><td>Starts a run on a frequency or cron expression.</td></tr>
+                                <tr><td><strong>Webhook Trigger</strong></td><td>Starts a run when any service calls your custom webhook URL.</td></tr>
+                                <tr><td><strong>Airtable</strong></td><td>Starts a run from Airtable events.</td></tr>
+                                <tr><td><strong>Arena Workspace Events</strong></td><td>Starts a run on workspace events: run successes or errors, deployments, and latency or cost alerts.</td></tr>
+                                <tr><td><strong>Ashby</strong></td><td>Starts a run on Ashby events: Application Submitted, Application Updated, Candidate Stage Change, and 14 more.</td></tr>
+                                <tr><td><strong>Attio</strong></td><td>Starts a run on Attio events: Record Created, Record Updated, Record Deleted, and 19 more.</td></tr>
+                                <tr><td><strong>Azure DevOps</strong></td><td>Starts a run on Azure DevOps events: Build Failed, Work Item Created, Webhook (All Service Hook Events).</td></tr>
+                                <tr><td><strong>Bitbucket</strong></td><td>Starts a run on Bitbucket events: Push, Repository Forked, Repository Updated, and 16 more.</td></tr>
+                                <tr><td><strong>Cal.com</strong></td><td>Starts a run on Cal.com events: Booking Created, Booking Cancelled, Booking Rescheduled, and 6 more.</td></tr>
+                                <tr><td><strong>Calendly</strong></td><td>Starts a run on Calendly events: Invitee Created, Invitee Canceled, Routing Form Submitted, and 1 more.</td></tr>
+                                <tr><td><strong>Checkr</strong></td><td>Starts a run on Checkr events: Report Completed, Report Created, Report Updated, and 28 more.</td></tr>
+                                <tr><td><strong>Circleback</strong></td><td>Starts a run on Circleback events: Meeting Completed, Meeting Notes Ready, Webhook.</td></tr>
+                                <tr><td><strong>Clerk</strong></td><td>Starts a run on Clerk events: User Created, User Updated, User Deleted, and 11 more.</td></tr>
+                                <tr><td><strong>ClickUp</strong></td><td>Starts a run on ClickUp events: Task Created, Task Updated, Task Deleted, and 26 more.</td></tr>
+                                <tr><td><strong>Confluence</strong></td><td>Starts a run on Confluence events: Page Created, Page Updated, Page Removed, and 20 more.</td></tr>
+                                <tr><td><strong>Credential</strong></td><td>Starts a run on a connected-account event.</td></tr>
+                                <tr><td><strong>Email Bison</strong></td><td>Starts a run on Email Bison events: Email Sent, Contact First Emailed, Contact Replied, and 14 more.</td></tr>
+                                <tr><td><strong>Fathom</strong></td><td>Starts a run on Fathom events: New Meeting Content, Webhook.</td></tr>
+                                <tr><td><strong>Fireflies</strong></td><td>Starts a run from Fireflies events.</td></tr>
+                                <tr><td><strong>Fivetran</strong></td><td>Starts a run on Fivetran events: Sync Ended, Sync Started, Connection Failed, and 13 more.</td></tr>
+                                <tr><td><strong>GitHub</strong></td><td>Starts a run on GitHub events: Issue Opened, Issue Closed, Issue Comment, and 8 more.</td></tr>
+                                <tr><td><strong>GitLab</strong></td><td>Starts a run on GitLab events: Push, Merge Request, Issue, and 3 more.</td></tr>
+                                <tr><td><strong>Gmail</strong></td><td>Starts a run from Gmail events.</td></tr>
+                                <tr><td><strong>Gong</strong></td><td>Starts a run on Gong events: Webhook, Call Completed.</td></tr>
+                                <tr><td><strong>Google Calendar</strong></td><td>Starts a run from Google Calendar events.</td></tr>
+                                <tr><td><strong>Google Drive</strong></td><td>Starts a run from Google Drive events.</td></tr>
+                                <tr><td><strong>Google Forms</strong></td><td>Starts a run from Google Forms events.</td></tr>
+                                <tr><td><strong>Google Sheets</strong></td><td>Starts a run from Google Sheets events.</td></tr>
+                                <tr><td><strong>Grain</strong></td><td>Starts a run on Grain events: Recording Added, Recording Updated, Recording Deleted, and 8 more.</td></tr>
+                                <tr><td><strong>Granola</strong></td><td>Starts a run on Granola events: Note Generated, Note Edited, Note Access Granted, and 1 more.</td></tr>
+                                <tr><td><strong>Greenhouse</strong></td><td>Starts a run on Greenhouse events: Candidate Hired, New Application, Candidate Stage Change, and 5 more.</td></tr>
+                                <tr><td><strong>Help Scout</strong></td><td>Starts a run on Help Scout events: Conversation Created, Customer Replied, Agent Replied, and 10 more.</td></tr>
+                                <tr><td><strong>HubSpot</strong></td><td>Starts a run from HubSpot events.</td></tr>
+                                <tr><td><strong>IMAP Email</strong></td><td>Starts a run when a new email arrives in any IMAP mailbox.</td></tr>
+                                <tr><td><strong>incident.io</strong></td><td>Starts a run on incident.io events: Incident Created, Incident Updated, Incident Status Updated, and 1 more.</td></tr>
+                                <tr><td><strong>Instantly</strong></td><td>Starts a run on Instantly events: Webhook, Email Sent, Email Opened, and 17 more.</td></tr>
+                                <tr><td><strong>Intercom</strong></td><td>Starts a run on Intercom events: Conversation Created, Conversation Reply, Conversation Closed, and 3 more.</td></tr>
+                                <tr><td><strong>Jira</strong></td><td>Starts a run on Jira events: Issue Created, Issue Updated, Issue Deleted, and 12 more.</td></tr>
+                                <tr><td><strong>Jira Service Management</strong></td><td>Starts a run on Jira Service Management events: Request Created, Request Updated, Request Commented, and 2 more.</td></tr>
+                                <tr><td><strong>Jotform</strong></td><td>Starts a run from Jotform events.</td></tr>
+                                <tr><td><strong>Lemlist</strong></td><td>Starts a run on Lemlist events: Email Replied, LinkedIn Replied, Lead Interested, and 6 more.</td></tr>
+                                <tr><td><strong>Linear</strong></td><td>Starts a run on Linear events: Issue Created, Issue Updated, Issue Removed, and 12 more.</td></tr>
+                                <tr><td><strong>Linq</strong></td><td>Starts a run on Linq events: Message Received, Message Delivered, Message Failed, and 3 more.</td></tr>
+                                <tr><td><strong>Loops</strong></td><td>Starts a run on Loops events: Email Delivered, Email Opened, Email Clicked, and 5 more.</td></tr>
+                                <tr><td><strong>Microsoft Teams</strong></td><td>Starts a run on Microsoft Teams events: Channel, Chat.</td></tr>
+                                <tr><td><strong>Monday</strong></td><td>Starts a run on Monday events: Item Created, Column Value Changed, Status Changed, and 6 more.</td></tr>
+                                <tr><td><strong>Notion</strong></td><td>Starts a run on Notion events: Page Created, Page Properties Updated, Page Content Updated, and 6 more.</td></tr>
+                                <tr><td><strong>Otter.ai</strong></td><td>Starts a run on Otter.ai events: Conversation Completed, Conversation Shared, Webhook.</td></tr>
+                                <tr><td><strong>Outlook</strong></td><td>Starts a run from Outlook events.</td></tr>
+                                <tr><td><strong>PagerDuty</strong></td><td>Starts a run on PagerDuty events: Triggered, Acknowledged, Resolved, and 3 more.</td></tr>
+                                <tr><td><strong>Plane</strong></td><td>Starts a run on Plane events: All Events, Project Created, Project Updated, and 41 more.</td></tr>
+                                <tr><td><strong>QuickBooks</strong></td><td>Starts a run on QuickBooks events: Invoice Events, Customer Events, Estimate Events, and 26 more.</td></tr>
+                                <tr><td><strong>Resend</strong></td><td>Starts a run on Resend events: Email Sent, Email Delivered, Email Bounced, and 5 more.</td></tr>
+                                <tr><td><strong>RevenueCat</strong></td><td>Starts a run on RevenueCat events: Initial Purchase, Renewal, Cancellation, and 3 more.</td></tr>
+                                <tr><td><strong>Rootly</strong></td><td>Starts a run on Rootly events: Incident Created, Incident Updated, Incident Resolved, and 1 more.</td></tr>
+                                <tr><td><strong>RSS Feed</strong></td><td>Starts a run for each new item published to an RSS or Atom feed.</td></tr>
+                                <tr><td><strong>Salesforce</strong></td><td>Starts a run on Salesforce events: Record Created, Record Updated, Record Deleted, and 3 more.</td></tr>
+                                <tr><td><strong>Sendblue</strong></td><td>Starts a run on Sendblue events: Received, Status Updated.</td></tr>
+                                <tr><td><strong>Sentry</strong></td><td>Starts a run on Sentry events: Issue Created, Issue Resolved, Error Created, and 2 more.</td></tr>
+                                <tr><td><strong>ServiceNow</strong></td><td>Starts a run on ServiceNow events: Incident Created, Incident Updated, Change Request Created, and 2 more.</td></tr>
+                                <tr><td><strong>Slack</strong></td><td>Starts a run from Slack events.</td></tr>
+                                <tr><td><strong>Stripe</strong></td><td>Starts a run from Stripe events.</td></tr>
+                                <tr><td><strong>Table</strong></td><td>Starts a run when a row is inserted, updated, or deleted.</td></tr>
+                                <tr><td><strong>Telegram</strong></td><td>Starts a run from Telegram events.</td></tr>
+                                <tr><td><strong>TikTok</strong></td><td>Starts a run on TikTok events: Post Publish Complete, Post Publish Failed, Post Inbox Delivered, and 3 more.</td></tr>
+                                <tr><td><strong>Twilio SMS</strong></td><td>Starts a run on Twilio SMS events: SMS Received, Message Status.</td></tr>
+                                <tr><td><strong>Twilio Voice</strong></td><td>Starts a run from Twilio Voice events.</td></tr>
+                                <tr><td><strong>Typeform</strong></td><td>Starts a run from Typeform events.</td></tr>
+                                <tr><td><strong>Vercel</strong></td><td>Starts a run on Vercel events: Deployment Created, Deployment Ready, Deployment Error, and 5 more.</td></tr>
+                                <tr><td><strong>Webflow</strong></td><td>Starts a run on Webflow events: Collection Item Created, Collection Item Changed, Collection Item Deleted, and 1 more.</td></tr>
+                                <tr><td><strong>WhatsApp</strong></td><td>Starts a run from WhatsApp events.</td></tr>
+                                <tr><td><strong>Zendesk</strong></td><td>Starts a run on Zendesk events: Created, Status Changed, Comment Added, and 2 more.</td></tr>
+                                <tr><td><strong>Zoho Desk</strong></td><td>Starts a run from Zoho Desk events.</td></tr>
+                                <tr><td><strong>Zoom</strong></td><td>Starts a run on Zoom events: Meeting Started, Meeting Ended, Participant Joined, and 3 more.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+                <details class="collapse" id="toolbar-core">
+                    <summary><span class="collapse-title">Core Blocks</span><span class="collapse-count">37</span></summary>
+                    <div class="collapse-body">
+                        <p>Everything in the <strong>Core Blocks</strong> section of the toolbar. Items tagged <span class="badge badge-purple">Arena</span> are built by the Arena team.</p>
+                        <input class="collapse-search" type="search" placeholder="Filter core blocks…" aria-label="Filter core blocks">
+                        <table class="doc-table">
+                            <thead><tr><th>Block</th><th>What It Does</th></tr></thead>
+                            <tbody>
+                                <tr><td><strong>A2A</strong></td><td>Talks to external A2A-compatible agents.</td></tr>
+                                <tr><td><strong>Agent</strong></td><td>Runs an AI model with tools, skills, knowledge, files, and memory; returns text or structured fields.</td></tr>
+                                <tr><td><strong>API</strong></td><td>Calls any HTTP endpoint.</td></tr>
+                                <tr><td><strong>Arena Chat</strong></td><td>Conversational agent that reasons, uses tools, and streams a chat response.</td></tr>
+                                <tr><td><strong>Arena Development</strong> <span class="badge badge-purple">Arena</span></td><td>Builds or edits an iframe-ready Next.js app that follows the Arena theme styles.</td></tr>
+                                <tr><td><strong>Chart Generator</strong> <span class="badge badge-purple">Arena</span></td><td>Answers data questions in text and generates ECharts visualizations.</td></tr>
+                                <tr><td><strong>Condition</strong></td><td>Branches the workflow on a logical expression.</td></tr>
+                                <tr><td><strong>Credential</strong></td><td>Selects connected accounts or finds organization accounts and MCP connections; returns references, never tokens.</td></tr>
+                                <tr><td><strong>Data Enrichment</strong></td><td>Enriches records (for example, contact or company data) through a configured enrichment.</td></tr>
+                                <tr><td><strong>Deployments</strong></td><td>Manages workflow deployments.</td></tr>
+                                <tr><td><strong>Development</strong> <span class="badge badge-purple">Arena</span></td><td>Builds or edits a production-ready Next.js app from an idea.</td></tr>
+                                <tr><td><strong>Evaluator</strong></td><td>Scores content against metrics you define using an AI model.</td></tr>
+                                <tr><td><strong>File</strong></td><td>Reads, searches, writes, appends, compresses, and shares workspace files.</td></tr>
+                                <tr><td><strong>Function</strong></td><td>Runs custom JavaScript, Python, or Shell code.</td></tr>
+                                <tr><td><strong>Guardrails</strong></td><td>Validates content: JSON, regex match, grounding, or PII detection.</td></tr>
+                                <tr><td><strong>Human</strong></td><td>Pauses a run until a person submits input, then routes on the decision.</td></tr>
+                                <tr><td><strong>Image Generator</strong></td><td>Generates images from a text prompt.</td></tr>
+                                <tr><td><strong>Knowledge</strong></td><td>Searches knowledge bases and manages their documents and chunks.</td></tr>
+                                <tr><td><strong>Logs</strong></td><td>Queries workflow runs and fetches run details.</td></tr>
+                                <tr><td><strong>Loop</strong></td><td>Container that repeats the blocks inside it for a count, a list, or until a condition.</td></tr>
+                                <tr><td><strong>MCP</strong></td><td>Discovers and runs operations from authorized MCP servers.</td></tr>
+                                <tr><td><strong>Memory</strong></td><td>Stores and retrieves conversation memory across runs.</td></tr>
+                                <tr><td><strong>Note</strong></td><td>Adds an annotation on the canvas; does not run.</td></tr>
+                                <tr><td><strong>Parallel</strong></td><td>Container that runs the blocks inside it concurrently over a list or a fixed count.</td></tr>
+                                <tr><td><strong>Pi Coding Agent</strong></td><td>Runs an autonomous coding agent against a repository (plan, open a PR, review code).</td></tr>
+                                <tr><td><strong>Response</strong></td><td>Ends a run with a structured response body, status, and headers.</td></tr>
+                                <tr><td><strong>Router</strong></td><td>Uses an AI model to pick the next path from the context.</td></tr>
+                                <tr><td><strong>Search</strong></td><td>Searches the web.</td></tr>
+                                <tr><td><strong>Speech-to-Text</strong></td><td>Converts audio to text.</td></tr>
+                                <tr><td><strong>Table</strong></td><td>Reads, writes, and queries your workspace data tables.</td></tr>
+                                <tr><td><strong>Text-to-Speech</strong></td><td>Converts text to spoken audio with AI voices.</td></tr>
+                                <tr><td><strong>Translate</strong></td><td>Translates text into any language.</td></tr>
+                                <tr><td><strong>Variables</strong></td><td>Sets workflow-scoped variables during a run.</td></tr>
+                                <tr><td><strong>Video Generator</strong></td><td>Generates videos from text using AI.</td></tr>
+                                <tr><td><strong>Wait</strong></td><td>Pauses a run for a time interval.</td></tr>
+                                <tr><td><strong>Webhook</strong></td><td>Sends an outbound HTTP webhook request.</td></tr>
+                                <tr><td><strong>Workflow</strong></td><td>Runs another workflow as a sub-flow and maps inputs to its Start trigger.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+                <details class="collapse" id="toolbar-integrations">
+                    <summary><span class="collapse-title">Integrations</span><span class="collapse-count">290</span></summary>
+                    <div class="collapse-body">
+                        <p>Everything in the <strong>Integrations</strong> section of the toolbar. Each wraps one service's actions. Connect an account once, then use it from any workflow. See <a href="#integrations">Integrations</a> for connecting accounts.</p>
+                        <input class="collapse-search" type="search" placeholder="Filter integrations…" aria-label="Filter integrations">
+                        <table class="doc-table">
+                            <thead><tr><th>Integration</th><th>What It Does</th></tr></thead>
+                            <tbody>
+                                <tr><td><strong>1Password</strong></td><td>Manage secrets and items in 1Password vaults</td></tr>
+                                <tr><td><strong>Affinity</strong></td><td>Read and write companies, people, lists, notes, and relationships in Affinity</td></tr>
+                                <tr><td><strong>AgentMail</strong></td><td>Manage email inboxes, threads, and messages with AgentMail</td></tr>
+                                <tr><td><strong>AgentPhone</strong></td><td>Provision numbers, send SMS and iMessage, and place voice calls with AgentPhone</td></tr>
+                                <tr><td><strong>Agiloft</strong></td><td>Manage records in Agiloft CLM</td></tr>
+                                <tr><td><strong>Ahrefs</strong></td><td>SEO analysis with Ahrefs</td></tr>
+                                <tr><td><strong>Airtable</strong></td><td>Read, create, and update Airtable</td></tr>
+                                <tr><td><strong>Algolia</strong></td><td>Search and manage Algolia indices</td></tr>
+                                <tr><td><strong>Amazon DynamoDB</strong></td><td>Get, put, query, scan, update, and delete items in Amazon DynamoDB tables</td></tr>
+                                <tr><td><strong>Amazon EC2</strong></td><td>Manage EC2 instances, Elastic IPs, VPC networking, and EBS</td></tr>
+                                <tr><td><strong>Amazon RDS</strong></td><td>Connect to Amazon RDS via Data API</td></tr>
+                                <tr><td><strong>Amazon SQS</strong></td><td>Connect to Amazon SQS</td></tr>
+                                <tr><td><strong>Amplitude</strong></td><td>Track events and query analytics from Amplitude</td></tr>
+                                <tr><td><strong>Apify</strong></td><td>Run Apify actors and retrieve results</td></tr>
+                                <tr><td><strong>Apollo</strong></td><td>Search, enrich, and manage contacts with Apollo.io</td></tr>
+                                <tr><td><strong>Arena</strong> <span class="badge badge-purple">Arena</span></td><td>Works with Arena tasks and meetings: search and create tasks, add comments, fetch meetings, and save summaries.</td></tr>
+                                <tr><td><strong>ArXiv</strong></td><td>Search and retrieve academic papers from ArXiv</td></tr>
+                                <tr><td><strong>Asana</strong></td><td>Interact with Asana</td></tr>
+                                <tr><td><strong>Ashby</strong></td><td>Manage candidates, jobs, and applications in Ashby</td></tr>
+                                <tr><td><strong>Athena</strong></td><td>Run SQL queries on data in Amazon S3 using AWS Athena</td></tr>
+                                <tr><td><strong>Attio</strong></td><td>Manage records, notes, tasks, lists, comments, and more in Attio CRM</td></tr>
+                                <tr><td><strong>AWS AppConfig</strong></td><td>Manage and retrieve configuration with AWS AppConfig</td></tr>
+                                <tr><td><strong>AWS IAM</strong></td><td>Manage AWS IAM users, roles, policies, and groups</td></tr>
+                                <tr><td><strong>AWS Identity Center</strong></td><td>Manage account access in AWS IAM Identity Center</td></tr>
+                                <tr><td><strong>AWS Secrets Manager</strong></td><td>Connect to AWS Secrets Manager</td></tr>
+                                <tr><td><strong>AWS SES</strong></td><td>Send emails and manage templates with AWS Simple Email Service</td></tr>
+                                <tr><td><strong>AWS STS</strong></td><td>Connect to AWS Security Token Service</td></tr>
+                                <tr><td><strong>AWS Systems Manager</strong></td><td>Run commands, manage parameters, and audit managed nodes</td></tr>
+                                <tr><td><strong>AWS Textract</strong></td><td>Extract text, tables, and forms from documents</td></tr>
+                                <tr><td><strong>Azure AD</strong></td><td>Manage identities, licenses, roles, and access in Azure AD (Microsoft Entra ID)</td></tr>
+                                <tr><td><strong>Azure Data Explorer</strong></td><td>Query and manage Azure Data Explorer (Kusto) clusters with KQL</td></tr>
+                                <tr><td><strong>Azure DevOps</strong></td><td>Interact with Azure DevOps pipelines, builds, and work items</td></tr>
+                                <tr><td><strong>Bing Ads</strong> <span class="badge badge-purple">Arena</span></td><td>Query Microsoft Advertising (Bing Ads) data with natural language</td></tr>
+                                <tr><td><strong>Bitbucket</strong></td><td>Work with Bitbucket Cloud repositories, pull requests, and pipelines</td></tr>
+                                <tr><td><strong>Box</strong></td><td>Manage files, folders, and e-signatures with Box</td></tr>
+                                <tr><td><strong>Brandfetch</strong></td><td>Look up brand assets, logos, colors, and company info</td></tr>
+                                <tr><td><strong>Brex</strong></td><td>Manage expenses, receipts, transactions, and team data in Brex</td></tr>
+                                <tr><td><strong>Bright Data</strong></td><td>Scrape websites, search engines, and extract structured data</td></tr>
+                                <tr><td><strong>Browser Use</strong></td><td>Run browser automation tasks</td></tr>
+                                <tr><td><strong>Buffer</strong></td><td>Schedule and publish social media posts across connected channels</td></tr>
+                                <tr><td><strong>Cal.com</strong></td><td>Manage Cal.com bookings, event types, schedules, and availability</td></tr>
+                                <tr><td><strong>Calendly</strong></td><td>Manage Calendly scheduling and events</td></tr>
+                                <tr><td><strong>CB Insights</strong></td><td>Research private markets — firmographics, funding, and predictive scores</td></tr>
+                                <tr><td><strong>Checkr</strong></td><td>Run and manage background checks with Checkr</td></tr>
+                                <tr><td><strong>Circleback</strong></td><td>Read Circleback meetings, notes, transcripts, and action items</td></tr>
+                                <tr><td><strong>Claude Managed Agents</strong></td><td>Run a Claude Platform Managed Agent</td></tr>
+                                <tr><td><strong>Clay</strong></td><td>Populate Clay workbook</td></tr>
+                                <tr><td><strong>Clerk</strong></td><td>Manage users, organizations, and sessions in Clerk</td></tr>
+                                <tr><td><strong>ClickHouse</strong></td><td>Connect to a ClickHouse database</td></tr>
+                                <tr><td><strong>ClickUp</strong></td><td>Manage ClickUp tasks, comments, hierarchy, and time entries</td></tr>
+                                <tr><td><strong>Cloudflare</strong></td><td>Manage DNS, WAF, Zero Trust access, and edge infrastructure</td></tr>
+                                <tr><td><strong>CloudFormation</strong></td><td>Manage and inspect AWS CloudFormation stacks, resources, and drift</td></tr>
+                                <tr><td><strong>CloudTrail</strong></td><td>Audit who did what in AWS with CloudTrail event history and Lake queries</td></tr>
+                                <tr><td><strong>CloudWatch</strong></td><td>Query and monitor AWS CloudWatch logs, metrics, and alarms</td></tr>
+                                <tr><td><strong>Coda</strong></td><td>Read and write Coda docs, pages, tables, and rows</td></tr>
+                                <tr><td><strong>CodePipeline</strong></td><td>Run, monitor, and approve AWS CodePipeline pipelines</td></tr>
+                                <tr><td><strong>Confluence</strong></td><td>Manage Confluence pages, comments, and attachments</td></tr>
+                                <tr><td><strong>Context.dev</strong></td><td>Scrape, crawl, search, extract, and enrich web and brand data</td></tr>
+                                <tr><td><strong>Convex</strong></td><td>Use Convex database</td></tr>
+                                <tr><td><strong>CrowdStrike</strong></td><td>Investigate and respond to CrowdStrike Falcon alerts, hosts, IOCs, and vulnerabilities</td></tr>
+                                <tr><td><strong>Crunchbase</strong></td><td>Search and look up companies, people, funding rounds, and acquisitions</td></tr>
+                                <tr><td><strong>Cursor</strong></td><td>Launch and manage Cursor cloud agents to work on GitHub repositories</td></tr>
+                                <tr><td><strong>Dagster</strong></td><td>Orchestrate data pipelines and manage job runs with Dagster</td></tr>
+                                <tr><td><strong>Databricks</strong></td><td>Run SQL, manage jobs, and ask Genie agents on Databricks</td></tr>
+                                <tr><td><strong>Datadog</strong></td><td>Monitor infrastructure, applications, and logs with Datadog</td></tr>
+                                <tr><td><strong>Datagma</strong></td><td>Find verified B2B emails, mobile phones, and enrich person or company profiles</td></tr>
+                                <tr><td><strong>Daytona</strong></td><td>Run code and commands in secure cloud sandboxes</td></tr>
+                                <tr><td><strong>Devin</strong></td><td>Autonomous AI software engineer</td></tr>
+                                <tr><td><strong>Discord</strong></td><td>Interact with Discord</td></tr>
+                                <tr><td><strong>DocuSign</strong></td><td>Send documents for e-signature via DocuSign</td></tr>
+                                <tr><td><strong>Downdetector</strong></td><td>Monitor outages and service status with Downdetector</td></tr>
+                                <tr><td><strong>Dropbox</strong></td><td>Upload, download, share, and manage files in Dropbox</td></tr>
+                                <tr><td><strong>Dropcontact</strong></td><td>Enrich B2B contacts with verified email, phone, and company data</td></tr>
+                                <tr><td><strong>DSPy</strong></td><td>Run predictions using self-hosted DSPy programs</td></tr>
+                                <tr><td><strong>Dub</strong></td><td>Link management with Dub</td></tr>
+                                <tr><td><strong>DuckDuckGo</strong></td><td>Search with DuckDuckGo</td></tr>
+                                <tr><td><strong>Dynatrace</strong></td><td>Manage Dynatrace problems, metrics, entities, logs, SLOs, settings, and security</td></tr>
+                                <tr><td><strong>Elasticsearch</strong></td><td>Search, index, and manage data in Elasticsearch</td></tr>
+                                <tr><td><strong>ElevenLabs</strong></td><td>Generate and transform audio with ElevenLabs</td></tr>
+                                <tr><td><strong>Email Bison</strong></td><td>Manage Email Bison leads, campaigns, replies, and tags</td></tr>
+                                <tr><td><strong>Embeddings</strong></td><td>Generate embeddings</td></tr>
+                                <tr><td><strong>Enrich</strong></td><td>B2B data enrichment and LinkedIn intelligence with Enrich.so</td></tr>
+                                <tr><td><strong>Enrow</strong></td><td>Find and verify B2B email addresses</td></tr>
+                                <tr><td><strong>Exa</strong></td><td>Search with Exa AI</td></tr>
+                                <tr><td><strong>Extend</strong></td><td>Parse and extract content from documents</td></tr>
+                                <tr><td><strong>Facebook Ads</strong> <span class="badge badge-purple">Arena</span></td><td>Query Facebook Ads data with natural language</td></tr>
+                                <tr><td><strong>Fathom</strong></td><td>Access meeting recordings, transcripts, and summaries</td></tr>
+                                <tr><td><strong>Figma</strong> <span class="badge badge-purple">Arena</span></td><td>Interact with Figma files, create designs, and convert to code</td></tr>
+                                <tr><td><strong>Findymail</strong></td><td>Find and verify B2B emails, phones, employees, and company data</td></tr>
+                                <tr><td><strong>Firecrawl</strong></td><td>Scrape, search, crawl, map, and extract web data</td></tr>
+                                <tr><td><strong>Fireflies</strong></td><td>Interact with Fireflies.ai meeting transcripts and recordings</td></tr>
+                                <tr><td><strong>Fivetran</strong></td><td>Manage Fivetran connections, syncs, and transformations</td></tr>
+                                <tr><td><strong>Flint</strong></td><td>Run background agent tasks on your Flint sites</td></tr>
+                                <tr><td><strong>Flow Engineering</strong></td><td>Manage engineering requirements and traceability</td></tr>
+                                <tr><td><strong>Gamma</strong></td><td>Generate presentations, documents, and webpages with AI</td></tr>
+                                <tr><td><strong>Gauge</strong></td><td>Track AI visibility and manage Gauge prompts</td></tr>
+                                <tr><td><strong>GitHub</strong></td><td>Interact with GitHub or trigger workflows from GitHub events</td></tr>
+                                <tr><td><strong>GitLab</strong></td><td>Interact with GitLab projects, issues, merge requests, and pipelines</td></tr>
+                                <tr><td><strong>Gmail</strong></td><td>Send, read, search, and move Gmail messages or trigger workflows from Gmail events</td></tr>
+                                <tr><td><strong>Gong</strong></td><td>Read Gong data, upload calls, assign or unassign flow prospects, and request data erasure</td></tr>
+                                <tr><td><strong>Google Ads</strong></td><td>Query campaigns, ad groups, and performance metrics</td></tr>
+                                <tr><td><strong>Google Ads V1</strong> <span class="badge badge-purple">Arena</span></td><td>AI-powered Google Ads query tool with simplified GAQL generation</td></tr>
+                                <tr><td><strong>Google AppSheet</strong></td><td>Read, add, edit, and delete rows in a Google AppSheet table</td></tr>
+                                <tr><td><strong>Google BigQuery</strong></td><td>Query, list, and insert data in Google BigQuery</td></tr>
+                                <tr><td><strong>Google Books</strong></td><td>Search and retrieve book information</td></tr>
+                                <tr><td><strong>Google Calendar</strong></td><td>Manage Google Calendar events</td></tr>
+                                <tr><td><strong>Google Contacts</strong></td><td>Manage Google Contacts</td></tr>
+                                <tr><td><strong>Google Docs</strong></td><td>Read, write, create, and edit documents</td></tr>
+                                <tr><td><strong>Google Drive</strong></td><td>Manage files, folders, and permissions</td></tr>
+                                <tr><td><strong>Google Forms</strong></td><td>Manage Google Forms and responses</td></tr>
+                                <tr><td><strong>Google Groups</strong></td><td>Manage Google Workspace Groups and their members</td></tr>
+                                <tr><td><strong>Google Maps</strong></td><td>Geocoding, directions, places, and distance calculations</td></tr>
+                                <tr><td><strong>Google Meet</strong></td><td>Create and manage Google Meet meetings</td></tr>
+                                <tr><td><strong>Google PageSpeed</strong></td><td>Analyze webpage performance with Google PageSpeed Insights</td></tr>
+                                <tr><td><strong>Google Search</strong></td><td>Search the web</td></tr>
+                                <tr><td><strong>Google Sheets</strong></td><td>Read, write, and update data with sheet selection</td></tr>
+                                <tr><td><strong>Google Slides</strong></td><td>Read, write, and create presentations</td></tr>
+                                <tr><td><strong>Google Tasks</strong></td><td>Manage Google Tasks</td></tr>
+                                <tr><td><strong>Google Translate</strong></td><td>Translate text using Google Cloud Translation</td></tr>
+                                <tr><td><strong>Google Vault</strong></td><td>Search, export, and manage matters, holds, exports, and saved queries in Vault</td></tr>
+                                <tr><td><strong>Grafana</strong></td><td>Interact with Grafana dashboards, alerts, and annotations</td></tr>
+                                <tr><td><strong>Grain</strong></td><td>Access meeting recordings, transcripts, and AI summaries</td></tr>
+                                <tr><td><strong>Granola</strong></td><td>Access meeting notes, transcripts, and audit events from Granola</td></tr>
+                                <tr><td><strong>Greenhouse</strong></td><td>Manage recruiting with Greenhouse Harvest v3</td></tr>
+                                <tr><td><strong>Greptile</strong></td><td>Index repositories and check indexing status with Greptile</td></tr>
+                                <tr><td><strong>Harmonic</strong></td><td>Search and enrich private-market contacts</td></tr>
+                                <tr><td><strong>Help Scout</strong></td><td>Manage Help Scout conversations, replies, notes, and customers</td></tr>
+                                <tr><td><strong>Hex</strong></td><td>Run and manage Hex projects</td></tr>
+                                <tr><td><strong>Higgsfield</strong></td><td>Generate images and videos with Higgsfield models</td></tr>
+                                <tr><td><strong>HubSpot</strong></td><td>Interact with HubSpot CRM or trigger workflows from HubSpot events</td></tr>
+                                <tr><td><strong>Hugging Face</strong></td><td>Use Hugging Face Inference API</td></tr>
+                                <tr><td><strong>Hunter.io</strong></td><td>Find and verify professional email addresses</td></tr>
+                                <tr><td><strong>Icypeas</strong></td><td>Find and verify professional email addresses</td></tr>
+                                <tr><td><strong>Image Fusion</strong> <span class="badge badge-purple">Arena</span></td><td>Fuse multiple images with Nano Banana Pro</td></tr>
+                                <tr><td><strong>incident.io</strong></td><td>Manage incidents with incident.io</td></tr>
+                                <tr><td><strong>Infisical</strong></td><td>Manage secrets with Infisical</td></tr>
+                                <tr><td><strong>Instantly</strong></td><td>Manage Instantly leads, campaigns, emails, and lead lists</td></tr>
+                                <tr><td><strong>Intercom</strong></td><td>Manage contacts, companies, conversations, tickets, and messages in Intercom</td></tr>
+                                <tr><td><strong>Jama Connect</strong></td><td>Manage requirements, traceability, and verification in Jama Connect</td></tr>
+                                <tr><td><strong>Jina</strong></td><td>Search the web or extract content from URLs</td></tr>
+                                <tr><td><strong>Jira</strong></td><td>Manage Jira issues, comments, attachments, and worklogs</td></tr>
+                                <tr><td><strong>Jira Service Management</strong></td><td>Interact with Jira Service Management</td></tr>
+                                <tr><td><strong>Jotform</strong></td><td>Read submissions, manage forms, and wire up webhooks in Jotform</td></tr>
+                                <tr><td><strong>Jupyter</strong></td><td>Manage files, notebooks, kernels, and sessions on a Jupyter server</td></tr>
+                                <tr><td><strong>Kalshi</strong></td><td>Access prediction markets and trade on Kalshi</td></tr>
+                                <tr><td><strong>Ketch</strong></td><td>Manage privacy consent, subscriptions, and data subject rights</td></tr>
+                                <tr><td><strong>Lambda</strong></td><td>Invoke, deploy, and manage AWS Lambda functions</td></tr>
+                                <tr><td><strong>LangSmith</strong></td><td>Forward workflow runs to LangSmith for observability</td></tr>
+                                <tr><td><strong>LaTeX</strong></td><td>Compile LaTeX documents into PDFs</td></tr>
+                                <tr><td><strong>LaunchDarkly</strong></td><td>Manage feature flags with LaunchDarkly</td></tr>
+                                <tr><td><strong>LeadMagic</strong></td><td>Find and enrich B2B contacts, emails, mobile numbers, and company data</td></tr>
+                                <tr><td><strong>Lemlist</strong></td><td>Manage outreach activities, leads, and send emails via Lemlist</td></tr>
+                                <tr><td><strong>Linear</strong></td><td>Interact with Linear issues, projects, and more</td></tr>
+                                <tr><td><strong>LinkedIn</strong></td><td>Share posts and manage your LinkedIn presence</td></tr>
+                                <tr><td><strong>LinkedIn (Unipile)</strong> <span class="badge badge-purple">Arena</span></td><td>LinkedIn company data and messaging via Unipile</td></tr>
+                                <tr><td><strong>Linkup</strong></td><td>Search the web with Linkup</td></tr>
+                                <tr><td><strong>Linq</strong></td><td>Send iMessage, SMS, and RCS messages and manage conversations with Linq</td></tr>
+                                <tr><td><strong>Logfire</strong></td><td>Query traces, logs, and metrics in Pydantic Logfire</td></tr>
+                                <tr><td><strong>LogRocket</strong></td><td>Summarize sessions, manage users, and tag releases in LogRocket</td></tr>
+                                <tr><td><strong>Loops</strong></td><td>Manage contacts and send emails with Loops</td></tr>
+                                <tr><td><strong>Luma</strong></td><td>Manage events and guests on Luma</td></tr>
+                                <tr><td><strong>Mailchimp</strong></td><td>Manage audiences, campaigns, and marketing automation in Mailchimp</td></tr>
+                                <tr><td><strong>Mailgun</strong></td><td>Send emails and manage mailing lists with Mailgun</td></tr>
+                                <tr><td><strong>ManageEngine ServiceDesk Plus</strong></td><td>Manage ServiceDesk Plus Cloud requests, problems, changes, assets, and knowledge base solutions</td></tr>
+                                <tr><td><strong>Mem0</strong></td><td>Agent memory management</td></tr>
+                                <tr><td><strong>Microsoft Dataverse</strong></td><td>Manage records in Microsoft Dataverse tables</td></tr>
+                                <tr><td><strong>Microsoft Dynamics 365 CRM</strong></td><td>Manage customers, sales pipelines, and support cases in Dynamics 365 CRM</td></tr>
+                                <tr><td><strong>Microsoft Excel</strong></td><td>Manage worksheets, tables, rows, and workbook sessions</td></tr>
+                                <tr><td><strong>Microsoft Intune</strong></td><td>Manage devices, application inventory, and compliance with Microsoft Intune</td></tr>
+                                <tr><td><strong>Microsoft Planner</strong></td><td>Manage tasks, plans, and buckets in Microsoft Planner</td></tr>
+                                <tr><td><strong>Microsoft SQL Server</strong></td><td>Connect to Microsoft SQL Server database</td></tr>
+                                <tr><td><strong>Microsoft Teams</strong></td><td>Manage messages, reactions, and members in Teams</td></tr>
+                                <tr><td><strong>Microsoft Word</strong></td><td>Create, fill, read, edit, and export Word documents</td></tr>
+                                <tr><td><strong>MillionVerifier</strong></td><td>Verify email deliverability and check account credits</td></tr>
+                                <tr><td><strong>Mintlify</strong></td><td>Deploy, edit, search, and measure Mintlify documentation</td></tr>
+                                <tr><td><strong>Mistral Parser</strong></td><td>Extract text, tables, and images from PDF documents</td></tr>
+                                <tr><td><strong>Modal</strong></td><td>Call deployed Modal functions and endpoints</td></tr>
+                                <tr><td><strong>Monaco</strong></td><td>Manage Monaco CRM records, tasks, meetings, and outreach</td></tr>
+                                <tr><td><strong>Monday</strong></td><td>Manage Monday.com boards, items, and groups</td></tr>
+                                <tr><td><strong>MongoDB</strong></td><td>Connect to MongoDB database</td></tr>
+                                <tr><td><strong>MySQL</strong></td><td>Connect to MySQL database</td></tr>
+                                <tr><td><strong>Neo4j</strong></td><td>Connect to Neo4j graph database</td></tr>
+                                <tr><td><strong>NeverBounce</strong></td><td>Verify email deliverability and check account credits</td></tr>
+                                <tr><td><strong>New Relic</strong></td><td>Query observability data and record deployments in New Relic</td></tr>
+                                <tr><td><strong>Notion</strong></td><td>Manage Notion pages</td></tr>
+                                <tr><td><strong>Obsidian</strong></td><td>Interact with your Obsidian vault via the Local REST API</td></tr>
+                                <tr><td><strong>Okta</strong></td><td>Manage users, groups, apps, and MFA in Okta</td></tr>
+                                <tr><td><strong>OneDrive</strong></td><td>Create, upload, download, search, move, copy, share, and delete files</td></tr>
+                                <tr><td><strong>Oracle Database</strong></td><td>Connect directly to an Oracle Database</td></tr>
+                                <tr><td><strong>Oracle Fusion Financials</strong></td><td>Manage receivables and expenses, and report on payables and ledgers</td></tr>
+                                <tr><td><strong>Oracle NetSuite</strong></td><td>Manage NetSuite records, queries, datasets, batches, and async jobs</td></tr>
+                                <tr><td><strong>Otter.ai</strong></td><td>Read Otter.ai meeting conversations, transcripts, and summaries</td></tr>
+                                <tr><td><strong>Outlook</strong></td><td>Send, read, search, reply, organize, and manage Outlook email and calendar</td></tr>
+                                <tr><td><strong>P2 Docs</strong> <span class="badge badge-purple">Arena</span></td><td>Presentation template schemas, icons, and team data</td></tr>
+                                <tr><td><strong>PagerDuty</strong></td><td>Manage incidents and on-call schedules with PagerDuty</td></tr>
+                                <tr><td><strong>Parallel AI</strong></td><td>Web research with Parallel AI</td></tr>
+                                <tr><td><strong>People Data Labs</strong></td><td>Enrich and search people and companies</td></tr>
+                                <tr><td><strong>Perplexity</strong></td><td>Use Perplexity AI for chat and search</td></tr>
+                                <tr><td><strong>Persona</strong></td><td>Verify identities with Persona</td></tr>
+                                <tr><td><strong>Pinecone</strong></td><td>Use Pinecone vector database</td></tr>
+                                <tr><td><strong>Pipedrive</strong></td><td>Manage Pipedrive deals, leads, activities, and projects</td></tr>
+                                <tr><td><strong>PitchBook</strong></td><td>Look up private market data on companies, deals, investors, funds, and people</td></tr>
+                                <tr><td><strong>Plane</strong></td><td>Manage projects and work items in Plane</td></tr>
+                                <tr><td><strong>PlanetScale</strong></td><td>Manage PlanetScale databases, branches, backups, and deploy requests</td></tr>
+                                <tr><td><strong>Polymarket</strong></td><td>Access prediction markets data from Polymarket</td></tr>
+                                <tr><td><strong>PostgreSQL</strong></td><td>Connect to PostgreSQL database</td></tr>
+                                <tr><td><strong>PostHog</strong></td><td>Product analytics and feature management</td></tr>
+                                <tr><td><strong>Power BI</strong></td><td>Query semantic models and manage reports and refreshes</td></tr>
+                                <tr><td><strong>Profound</strong></td><td>AI visibility and analytics with Profound</td></tr>
+                                <tr><td><strong>Prospeo</strong></td><td>Enrich and search B2B contacts and companies</td></tr>
+                                <tr><td><strong>Pulse</strong></td><td>Extract text from documents using Pulse OCR</td></tr>
+                                <tr><td><strong>Qdrant</strong></td><td>Use Qdrant vector database</td></tr>
+                                <tr><td><strong>Quartr</strong></td><td>Access earnings calls, transcripts, filings, and slides</td></tr>
+                                <tr><td><strong>QuickBooks</strong></td><td>Manage QuickBooks Online company, transactions, reports, emails, PDFs, and attachments</td></tr>
+                                <tr><td><strong>Quiver</strong></td><td>Generate and vectorize SVGs</td></tr>
+                                <tr><td><strong>RabbitMQ</strong></td><td>Publish and read messages and manage queues in RabbitMQ</td></tr>
+                                <tr><td><strong>Railway</strong></td><td>Manage Railway projects, services, deployments, and variables</td></tr>
+                                <tr><td><strong>Ramp</strong></td><td>Read spend, bills, cards, and reimbursements, and add transaction memos in Ramp</td></tr>
+                                <tr><td><strong>RB2B</strong></td><td>Identify and enrich website visitors</td></tr>
+                                <tr><td><strong>Reddit</strong></td><td>Access Reddit data and content</td></tr>
+                                <tr><td><strong>Redis</strong></td><td>Key-value operations with Redis</td></tr>
+                                <tr><td><strong>Reducto</strong></td><td>Extract text from PDF documents</td></tr>
+                                <tr><td><strong>Resend</strong></td><td>Send emails and manage contacts with Resend.</td></tr>
+                                <tr><td><strong>RevenueCat</strong></td><td>Manage in-app subscriptions and entitlements</td></tr>
+                                <tr><td><strong>Rippling</strong></td><td>Manage workers, departments, custom objects, and company data in Rippling</td></tr>
+                                <tr><td><strong>Rocketlane</strong></td><td>Manage client onboarding projects, tasks, time tracking, and invoices</td></tr>
+                                <tr><td><strong>Rootly</strong></td><td>Manage incidents, alerts, and on-call with Rootly</td></tr>
+                                <tr><td><strong>S3</strong></td><td>Upload, download, list, and manage S3 files and buckets</td></tr>
+                                <tr><td><strong>SailPoint</strong></td><td>Govern identities and access in SailPoint Identity Security Cloud</td></tr>
+                                <tr><td><strong>Salesforce</strong></td><td>Interact with Salesforce CRM</td></tr>
+                                <tr><td><strong>SAP Concur</strong></td><td>Manage expense reports, travel requests, cash advances, and more in SAP Concur</td></tr>
+                                <tr><td><strong>SAP S4HANA</strong></td><td>Read and write SAP S4HANA Cloud business data via OData</td></tr>
+                                <tr><td><strong>Semrush</strong></td><td>Research SEO and paid search data with Semrush</td></tr>
+                                <tr><td><strong>Sendblue</strong></td><td>Send and receive iMessage and SMS</td></tr>
+                                <tr><td><strong>SendGrid</strong></td><td>Send emails and manage contacts, lists, and templates with SendGrid</td></tr>
+                                <tr><td><strong>Sentry</strong></td><td>Manage Sentry issues, projects, events, and releases</td></tr>
+                                <tr><td><strong>Serper</strong></td><td>Search the web using Serper</td></tr>
+                                <tr><td><strong>ServiceNow</strong></td><td>Create, read, update, and delete ServiceNow records</td></tr>
+                                <tr><td><strong>SFTP</strong></td><td>Transfer files via SFTP (SSH File Transfer Protocol)</td></tr>
+                                <tr><td><strong>SharePoint</strong></td><td>Work with pages and lists</td></tr>
+                                <tr><td><strong>Shopify</strong></td><td>Manage products, orders, customers, and inventory in your Shopify store</td></tr>
+                                <tr><td><strong>Similarweb</strong></td><td>Website traffic and analytics data</td></tr>
+                                <tr><td><strong>Sixtyfour AI</strong></td><td>Enrich leads and companies with AI-powered research</td></tr>
+                                <tr><td><strong>Skyvern</strong></td><td>Create and run Skyvern browser automation workflows</td></tr>
+                                <tr><td><strong>Slack</strong></td><td>Manage Slack messages, channels, users, files, Lists, canvases, and Agent Sessions</td></tr>
+                                <tr><td><strong>Smartlead</strong></td><td>Manage Smartlead cold email campaigns, sequences, and leads</td></tr>
+                                <tr><td><strong>SMTP</strong></td><td>Send emails via any SMTP mail server</td></tr>
+                                <tr><td><strong>Snowflake</strong></td><td>Query data, ask Cortex Analyst, and manage warehouses and tasks in Snowflake</td></tr>
+                                <tr><td><strong>Splunk</strong></td><td>Run SPL searches and manage saved searches and alerts in Splunk</td></tr>
+                                <tr><td><strong>Sportmonks</strong></td><td>Access Sportmonks football, motorsport, odds, and reference data</td></tr>
+                                <tr><td><strong>SpyFu</strong> <span class="badge badge-purple">Arena</span></td><td>Query SpyFu for SEO, PPC, competitor, keyword, ranking, and usage data.</td></tr>
+                                <tr><td><strong>Square</strong></td><td>Process payments and manage Square commerce data</td></tr>
+                                <tr><td><strong>SSH</strong></td><td>Connect to remote servers via SSH</td></tr>
+                                <tr><td><strong>Stagehand</strong></td><td>Web automation and data extraction</td></tr>
+                                <tr><td><strong>Stripe</strong></td><td>Process payments and manage Stripe data</td></tr>
+                                <tr><td><strong>Supabase</strong></td><td>Use Supabase database</td></tr>
+                                <tr><td><strong>Tailscale</strong></td><td>Manage devices and network settings in your Tailscale tailnet</td></tr>
+                                <tr><td><strong>Tavily</strong></td><td>Search and extract information</td></tr>
+                                <tr><td><strong>Telegram</strong></td><td>Interact with Telegram</td></tr>
+                                <tr><td><strong>Temporal</strong></td><td>Start, signal, query, and manage Temporal workflow executions</td></tr>
+                                <tr><td><strong>Thrive</strong></td><td>Manage users, audiences, learning and CPD on Thrive</td></tr>
+                                <tr><td><strong>TikTok</strong></td><td>Access TikTok profiles and videos, and upload inbox drafts</td></tr>
+                                <tr><td><strong>Tinybird</strong></td><td>Send events, query data, and manage Data Sources with Tinybird</td></tr>
+                                <tr><td><strong>TinyFish</strong></td><td>Automate and read the live web</td></tr>
+                                <tr><td><strong>Trello</strong></td><td>Manage Trello lists, cards, checklists, and activity</td></tr>
+                                <tr><td><strong>Trigger.dev</strong></td><td>Trigger tasks and manage runs and schedules</td></tr>
+                                <tr><td><strong>Twilio SMS</strong></td><td>Send SMS messages</td></tr>
+                                <tr><td><strong>Twilio Voice</strong></td><td>Make and manage phone calls</td></tr>
+                                <tr><td><strong>Typeform</strong></td><td>Interact with Typeform</td></tr>
+                                <tr><td><strong>Upstash</strong></td><td>Serverless Redis with Upstash</td></tr>
+                                <tr><td><strong>UptimeRobot</strong></td><td>Monitor uptime, manage incidents, maintenance windows, and status pages</td></tr>
+                                <tr><td><strong>Vanta</strong></td><td>Query compliance status and manage evidence in Vanta</td></tr>
+                                <tr><td><strong>Vercel</strong></td><td>Manage Vercel deployments, projects, and infrastructure</td></tr>
+                                <tr><td><strong>Wealthbox</strong></td><td>Interact with Wealthbox</td></tr>
+                                <tr><td><strong>Webflow</strong></td><td>Manage Webflow CMS collections</td></tr>
+                                <tr><td><strong>WhatsApp</strong></td><td>Send WhatsApp messages</td></tr>
+                                <tr><td><strong>Wikipedia</strong></td><td>Search and retrieve content from Wikipedia</td></tr>
+                                <tr><td><strong>Windchill</strong></td><td>Manage documents, revisions, and content in PTC Windchill</td></tr>
+                                <tr><td><strong>Wiza</strong></td><td>Find, enrich, and verify B2B contact data with Wiza</td></tr>
+                                <tr><td><strong>WordPress</strong></td><td>Manage WordPress content</td></tr>
+                                <tr><td><strong>Workday</strong></td><td>Manage workers, hiring, onboarding, and HR operations in Workday</td></tr>
+                                <tr><td><strong>X</strong></td><td>Interact with X</td></tr>
+                                <tr><td><strong>You.com</strong></td><td>Search, read, and research the web with You.com</td></tr>
+                                <tr><td><strong>YouTube</strong></td><td>Interact with YouTube videos, channels, and playlists</td></tr>
+                                <tr><td><strong>Zendesk</strong></td><td>Manage support tickets, users, and organizations in Zendesk</td></tr>
+                                <tr><td><strong>Zep</strong></td><td>Long-term memory for AI agents</td></tr>
+                                <tr><td><strong>ZeroBounce</strong></td><td>Validate email deliverability and check account credits</td></tr>
+                                <tr><td><strong>Zoho Desk</strong></td><td>Manage Zoho Desk tickets, replies, contacts, and accounts</td></tr>
+                                <tr><td><strong>Zoom</strong></td><td>Create and manage Zoom meetings and recordings</td></tr>
+                                <tr><td><strong>ZoomInfo</strong></td><td>Search and enrich B2B company and contact data with ZoomInfo.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
                 <h3>Block Categories</h3>
                 <table class="doc-table">
                     <thead><tr><th>Category</th><th>Block Types</th><th>What They Do</th></tr></thead>
@@ -1193,63 +1656,6 @@
                         <tr><td><strong>Composition</strong></td><td>Workflow</td><td>Calls another workflow as a sub-flow. Always runs the deployed version of the child. Enables reusable, modular automation.</td></tr>
                     </tbody>
                 </table>
-                <h3>Block Reference</h3>
-                <p>These are the core blocks in the toolbar today. Legacy versions (for example Starter, the older Router, File, and Table, and Manual/Chat/API triggers) still work in existing workflows but are hidden from the toolbar.</p>
-                <table class="doc-table">
-                    <thead><tr><th>Name</th><th>What It Does</th></tr></thead>
-                    <tbody>
-                        <tr><td colspan="2"><strong>Triggers</strong></td></tr>
-                        <tr><td><strong>Start</strong></td><td>Unified entry point for manual, API, and chat runs.</td></tr>
-                        <tr><td><strong>Schedule</strong></td><td>Starts a run on a frequency or cron expression.</td></tr>
-                        <tr><td><strong>Webhook Trigger</strong></td><td>Starts a run when any service calls your custom webhook URL.</td></tr>
-                        <tr><td><strong>IMAP Email</strong></td><td>Starts a run when a new email arrives in any IMAP mailbox.</td></tr>
-                        <tr><td><strong>RSS Feed</strong></td><td>Starts a run for each new item published to an RSS or Atom feed.</td></tr>
-                        <tr><td><strong>Arena Workspace Events</strong></td><td>Starts a run on workspace events: run successes or errors, deployments, and latency or cost alerts.</td></tr>
-                        <tr><td colspan="2"><strong>AI &amp; Agents</strong></td></tr>
-                        <tr><td><strong>Agent</strong></td><td>Runs an AI model with tools, skills, knowledge, files, and memory; returns text or structured fields.</td></tr>
-                        <tr><td><strong>Arena Chat</strong></td><td>Conversational agent that reasons, uses tools, and streams a chat response.</td></tr>
-                        <tr><td><strong>Pi Coding Agent</strong></td><td>Runs an autonomous coding agent against a repository (plan, open a PR, review code).</td></tr>
-                        <tr><td><strong>Evaluator</strong></td><td>Scores content against metrics you define using an AI model.</td></tr>
-                        <tr><td><strong>Guardrails</strong></td><td>Validates content: JSON, regex match, grounding, or PII detection.</td></tr>
-                        <tr><td><strong>Translate</strong></td><td>Translates text into any language.</td></tr>
-                        <tr><td><strong>Chart Generator</strong></td><td>Answers data questions in text and generates ECharts visualizations.</td></tr>
-                        <tr><td><strong>Data Enrichment</strong></td><td>Enriches records (for example, contact or company data) through a configured enrichment.</td></tr>
-                        <tr><td><strong>Image Generator</strong></td><td>Generates images from a text prompt.</td></tr>
-                        <tr><td><strong>Video Generator</strong></td><td>Generates videos from text using AI.</td></tr>
-                        <tr><td><strong>Speech-to-Text</strong></td><td>Converts audio to text.</td></tr>
-                        <tr><td><strong>Text-to-Speech</strong></td><td>Converts text to spoken audio with AI voices.</td></tr>
-                        <tr><td><strong>Memory</strong></td><td>Stores and retrieves conversation memory across runs.</td></tr>
-                        <tr><td colspan="2"><strong>Logic &amp; Control Flow</strong></td></tr>
-                        <tr><td><strong>Condition</strong></td><td>Branches the workflow on a logical expression.</td></tr>
-                        <tr><td><strong>Router</strong></td><td>Uses an AI model to pick the next path from the context.</td></tr>
-                        <tr><td><strong>Loop</strong></td><td>Container that repeats the blocks inside it for a count, a list, or until a condition.</td></tr>
-                        <tr><td><strong>Parallel</strong></td><td>Container that runs the blocks inside it concurrently over a list or a fixed count.</td></tr>
-                        <tr><td><strong>Wait</strong></td><td>Pauses a run for a time interval.</td></tr>
-                        <tr><td><strong>Human</strong></td><td>Pauses a run until a person submits input, then routes on the decision.</td></tr>
-                        <tr><td><strong>Variables</strong></td><td>Sets workflow-scoped variables during a run.</td></tr>
-                        <tr><td><strong>Workflow</strong></td><td>Runs another workflow as a sub-flow and maps inputs to its Start trigger.</td></tr>
-                        <tr><td><strong>Response</strong></td><td>Ends a run with a structured response body, status, and headers.</td></tr>
-                        <tr><td colspan="2"><strong>Data &amp; Workspace</strong></td></tr>
-                        <tr><td><strong>Table</strong></td><td>Reads, writes, and queries your workspace data tables.</td></tr>
-                        <tr><td><strong>Knowledge</strong></td><td>Searches knowledge bases and manages their documents and chunks.</td></tr>
-                        <tr><td><strong>File</strong></td><td>Reads, searches, writes, appends, compresses, and shares workspace files.</td></tr>
-                        <tr><td><strong>Credential</strong></td><td>Selects connected accounts or finds organization accounts and MCP connections; returns references, never tokens.</td></tr>
-                        <tr><td><strong>Logs</strong></td><td>Queries workflow runs and fetches run details.</td></tr>
-                        <tr><td><strong>Deployments</strong></td><td>Manages workflow deployments.</td></tr>
-                        <tr><td colspan="2"><strong>Connectivity &amp; Utilities</strong></td></tr>
-                        <tr><td><strong>API</strong></td><td>Calls any HTTP endpoint.</td></tr>
-                        <tr><td><strong>Function</strong></td><td>Runs custom JavaScript, Python, or Shell code.</td></tr>
-                        <tr><td><strong>Webhook</strong></td><td>Sends an outbound HTTP webhook request.</td></tr>
-                        <tr><td><strong>MCP</strong></td><td>Discovers and runs operations from authorized MCP servers.</td></tr>
-                        <tr><td><strong>A2A</strong></td><td>Talks to external A2A-compatible agents.</td></tr>
-                        <tr><td><strong>Search</strong></td><td>Searches the web.</td></tr>
-                        <tr><td><strong>Note</strong></td><td>Adds an annotation on the canvas; does not run.</td></tr>
-                        <tr><td colspan="2"><strong>App Building</strong></td></tr>
-                        <tr><td><strong>Development</strong></td><td>Generates or edits a production-ready Next.js app from an idea.</td></tr>
-                        <tr><td><strong>Arena Development</strong></td><td>Generates or edits an iframe-ready Next.js app that follows the Arena theme styles. See <a href="#arena-development-block">Arena Development Block</a>.</td></tr>
-                    </tbody>
-                </table>
-                <p>Beyond the core blocks, hundreds of integration blocks (Slack, Gmail, GitHub, Google Sheets, Salesforce, and many more) each wrap one service's actions. See <a href="#integrations">Integrations</a>. Some blocks and triggers may be hidden by workspace feature flags, permission groups, or organization policy.</p>
                 <h3>Arena Custom Blocks</h3>
                 <p>These blocks are built by the Arena team and are not part of the open-source base platform. They appear in the toolbar like any other block, depending on your workspace and organization policy.</p>
                 <table class="doc-table">
@@ -1654,11 +2060,45 @@ subtle borders, and compact tables. Scope all data by the viewer's emailId.</cod
             q.addEventListener('click', () => q.parentElement.classList.toggle('open'));
         });
 
+        // Filter rows inside a collapsible group
+        document.querySelectorAll('.collapse-search').forEach(input => {
+            input.addEventListener('input', () => {
+                const q = input.value.trim().toLowerCase();
+                const body = input.closest('.collapse-body');
+                body.querySelectorAll('tbody tr').forEach(tr => {
+                    if (tr.querySelector('td[colspan]')) { tr.hidden = q !== ''; return; }
+                    tr.hidden = q !== '' && !tr.textContent.toLowerCase().includes(q);
+                });
+            });
+        });
+
+        // Open a collapsible group when it is linked to
+        if (location.hash) {
+            const target = document.querySelector(location.hash);
+            if (target && target.tagName === 'DETAILS') target.open = true;
+        }
+
         // Sidebar active highlight on scroll
         const sections = document.querySelectorAll('.doc-section, .hero');
         const sideLinks = document.querySelectorAll('.sidebar-nav a');
         const topLinks = document.querySelectorAll('.nav-links a');
-        window.addEventListener('scroll', () => {
+        const sidebar = document.querySelector('.sidebar');
+
+        // Keep the active sidebar link visible by scrolling the sidebar itself (never the page)
+        function revealActiveSideLink() {
+            const active = document.querySelector('.sidebar-nav a.active');
+            if (!active || !sidebar || getComputedStyle(sidebar).display === 'none') return;
+            const link = active.getBoundingClientRect();
+            const box = sidebar.getBoundingClientRect();
+            const pad = 48;
+            if (link.top < box.top + pad) {
+                sidebar.scrollTo({ top: sidebar.scrollTop - (box.top + pad - link.top), behavior: 'smooth' });
+            } else if (link.bottom > box.bottom - pad) {
+                sidebar.scrollTo({ top: sidebar.scrollTop + (link.bottom - (box.bottom - pad)), behavior: 'smooth' });
+            }
+        }
+
+        function updateActiveLinks() {
             let current = '';
             sections.forEach(s => {
                 if (scrollY >= s.offsetTop - 100) current = s.getAttribute('id');
@@ -1667,7 +2107,12 @@ subtle borders, and compact tables. Scope all data by the viewer's emailId.</cod
                 link.classList.remove('active');
                 if (link.getAttribute('href') === '#' + current) link.classList.add('active');
             });
-        });
+            revealActiveSideLink();
+        }
+
+        window.addEventListener('scroll', updateActiveLinks, { passive: true });
+        window.addEventListener('load', updateActiveLinks);
+        window.addEventListener('hashchange', () => setTimeout(updateActiveLinks, 50));
     </script>
 </body>
 </html>
