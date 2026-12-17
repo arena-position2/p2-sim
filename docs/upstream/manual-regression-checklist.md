@@ -8,7 +8,9 @@ Updated 2026-10-28 for fixes on `upstream-sync/2026-10-14` after the 2026-10-14 
 
 Updated 2026-10-29: Local Copilot “Fork in new chat” still opens the new chat when the cloud worker has no conversation for that chat. The 2026-10-14 sync made that worker copy mandatory.
 
-Updated 2026-11-06: One workbook, [manual-regression-checklist.xlsx](manual-regression-checklist.xlsx). Local Copilot rows cover the tools Sim removed and Arena still runs: skills, Start reserved inputs, Agent `knowledge` tools, file read, run options, custom tools, MCP connections, tables, and deployment status. Block references and `query_logs` are still open on this branch. Gemini and Bedrock each return a Local reply.
+Updated 2026-11-06: One workbook, [manual-regression-checklist.xlsx](manual-regression-checklist.xlsx). Local Copilot rows cover the tools Sim removed and Arena still runs: skills, Start reserved inputs, Agent `knowledge` tools, file read, run options, custom tools, MCP connections, tables, and deployment status. Gemini and Bedrock each return a Local reply.
+
+Updated 2026-12-17: [PR 790](https://github.com/arena-position2/p2-sim/pull/790) is on `upstream-sync/2026-12-14`. Left nav shows Access (Teammates and Workspace tabs) and hides Teammates, Members, and Insights. A selected knowledge document can be downloaded. Invite roles show Read, Write, and Admin descriptions. New Agent blocks seed from the OpenAI catalog default (`gpt-6-luna` unless ops changed it). Active Arena Starter can still invite. Invitation mail says Arena. Local `query_logs` lists runs and failing blocks. `get_block_upstream_references` still answers “not available”.
 
 Updated 2026-11-08: `upstream-sync/2026-11-06` keeps the general-settings embed, `user_memory` on the Arena tool registry, and image-generator reference fields. New workspace chats take the upstream Mothership default model.
 
@@ -100,7 +102,10 @@ These exist upstream. Verify the Arena change still works, and that the original
 ### Identity and shell (P0)
 
 - [ ] Product shows Arena branding (logos, favicon, “Arena key” instead of “Sim key”, docs title P2 Agents Docs). Slack setup says Arena Bot, Arena app, and Arena Workflow Bot (not Sim Bot, Sim app, or Sim Workflow Bot). The workflow API billing header stays `X-Sim-Email`.
-- [ ] General does not show Subscription for any user, including an organization admin. Subscription shows Usage for every member. Billing under Subscription is visible only to an organization admin, or the billed owner of a personal workspace. A non-admin who opens Billing lands on Usage (`/settings/arena-usage`) and sees remaining credits. `/settings/arena-billing` renders the billing panel, not a heading with an empty body. Organization → Insights (`/settings/usage`) stays limited to org admins on an enterprise plan, or the self-hosted usage-monitoring flag.
+- [ ] General does not show Subscription for any user, including an organization admin. Left nav shows Access and does not show Teammates, Members, or Insights. Subscription → Usage (`/settings/arena-usage`) opens for every member and shows remaining credits. Subscription → Billing (`/settings/arena-billing`) is visible only when billing is enabled and the viewer can manage workspace billing (organization admin, or the billed owner of a personal workspace), and it renders the billing panel. Direct `/settings/teammates`, `/settings/organization`, and `/settings/usage` still open.
+- [ ] Settings → Access has Teammates and Workspace tabs. Teammates lists organization members. Workspace lists workspaces and their users: an owner or admin sees every organization workspace; a member sees only workspaces they can access. Invite from a workspace offers Read, Write, and Admin, each with a short description under the label (view only, can make changes, admin can deploy).
+- [ ] On an organization with an active Arena Starter plan, a workspace invite sends. On an expired Starter plan, the invite is blocked.
+- [ ] A workspace invitation email subject says “on Arena”, and the sign-off is “The Arena team”. The invite page for a new user says “Create an account to join this workspace on Arena”.
 - [ ] A user with no saved theme loads light mode. Dark mode still applies when chosen. In dark mode, the workflow editor env-var dropdown, tag dropdown, and messages-input popover use dark surfaces and readable text.
 - [ ] “Back to Arena agents” returns to the Arena hub.
 - [ ] Help menu stays hidden.
@@ -166,6 +171,7 @@ The public chat page uses `ArenaDeployedChat`, not upstream `ChatClient`.
 - [ ] An empty `forEach` still runs the block after the loop.
 - [ ] Nested loops and nested subflows save and run (upstream rejects these; Arena allows them).
 - [ ] Agent model picker: OpenRouter list is free-only; Azure Anthropic and Arena-added image models still appear where expected.
+- [ ] A new Agent block’s model is the OpenAI catalog default (`gpt-6-luna` unless that catalog default was changed). It is not a hardcoded `gpt-5`.
 - [ ] Run logs and the console show chart payloads, image payloads, and the acting user.
 
 ### Extended integrations (P1)
@@ -208,7 +214,8 @@ Covered in section 1 for the chat switch. Also verify:
 - [ ] On Local, ask Copilot to list MCP connections. Copilot does not reply “Tool not found”. Adding a connection succeeds when a URL is available.
 - [ ] On Local, ask Copilot to create a table and add a row. The table shows that row. Copilot does not reply “Tool not found”.
 - [ ] On Local, ask Copilot whether a workflow is deployed. The reply says deployed or not. Copilot does not reply “Tool not found”.
-- [ ] On Local, ask Copilot which outputs a block can reference, then ask it to inspect a finished run. Reference tags come back, and the run’s block outputs come back. “Not available” or “Tool not found” is a fail. `get_block_upstream_references` is still stubbed and `query_logs` still has no handler on this branch.
+- [ ] On Local, finish a workflow run, then ask Copilot to inspect that run. The reply includes the run and its failing block outputs. “Tool not found” is a fail. `query_logs` is the local handler for this.
+- [ ] On Local, ask Copilot which outputs a block can reference before wiring an input. `get_block_upstream_references` answering “not available in Arena Local Copilot” is expected. A plain Agent still wires as `<Name.content>`. A structured Agent uses the response fields (for example `<Name.title>`), and a bad tag is reported on the next edit.
 
 ### Arena task block (P0)
 
@@ -293,7 +300,7 @@ Smoke these so an Arena change did not break the base product. One happy path ea
 ### Workspace surfaces (P2)
 
 - [ ] Home, workflow list, and sidebar navigation.
-- [ ] Knowledge: create a base, upload a document, and retrieve it from an Agent block. A hit includes rank. An empty search returns an empty result the Agent can consume, with no crash on a missing rank.
+- [ ] Knowledge: create a base, upload a document, and retrieve it from an Agent block. A hit includes rank. An empty search returns an empty result the Agent can consume, with no crash on a missing rank. Select that document and choose Download: the file saves. Download stays disabled when nothing is selected. Export remains available only for a user who can export knowledge.
 - [ ] Tables: create a table, add a row, filter it.
 - [ ] Files: upload, preview (PDF and image), and delete.
 - [ ] Skills: create and attach one to an agent.
@@ -303,7 +310,7 @@ Smoke these so an Arena change did not break the base product. One happy path ea
 
 ### Settings that stay on (P2)
 
-- [ ] Account, teammates, org members, secrets, credential groups.
+- [ ] Account, Access, secrets, and credential groups. Teammates and Members are not in the left nav; opening `/settings/teammates` and `/settings/organization` directly still loads those pages.
 - [ ] Arena API keys (create, use on an API trigger, revoke).
 - [ ] Custom tools, MCP tools, MCP servers, sandboxes.
 - [ ] Permission groups and audit logs, if the org has enterprise.

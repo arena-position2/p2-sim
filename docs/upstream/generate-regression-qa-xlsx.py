@@ -34,7 +34,8 @@ UPSTREAM_REMOVAL_ITEMS = {
     "Local Copilot lists or adds an MCP connection",
     "Local Copilot creates a table and adds a row",
     "Local Copilot checks whether a workflow is deployed",
-    "Local Copilot block references and run logs",
+    "Local Copilot inspects a finished run",
+    "Local Copilot block reference tags",
 }
 
 SECTION_NAMES = {
@@ -122,12 +123,45 @@ ROWS: list[tuple[str, str, str, str, str, str]] = [
         "1",
         "Identity and shell",
         "P0",
-        "Usage for every member; Billing admins only; Insights gated",
-        "1. As a member who cannot manage billing, open Subscription → Usage and try Billing.\n"
-        "2. As an org admin, open Billing and Organization → Insights.",
+        "Usage for every member; Billing admins only; Insights hidden",
+        "1. Open workspace settings as a member who cannot manage billing, then as an organization admin.\n"
+        "2. Check the left nav for Access, Teammates, Members, Subscription, Usage, Billing, and Insights.\n"
+        "3. Open /settings/arena-usage, /settings/arena-billing, /settings/teammates, /settings/organization, and /settings/usage directly.",
+        "Left nav shows Access and hides Teammates, Members, Subscription, and Insights. "
         "Usage (/settings/arena-usage) opens for every member and shows remaining credits. "
-        "A non-admin who opens Billing lands on Usage. /settings/arena-billing shows the billing panel, not an empty heading. "
-        "Insights (/settings/usage) stays limited to org admins on enterprise, or the self-hosted usage-monitoring flag.",
+        "Billing (/settings/arena-billing) shows only when billing is enabled and the viewer can manage workspace billing, and it renders the billing panel. "
+        "Direct /settings/teammates, /settings/organization, and /settings/usage still open.",
+    ),
+    (
+        "1",
+        "Identity and shell",
+        "P0",
+        "Access page replaces Teammates and Members",
+        "1. Open Settings → Access.\n"
+        "2. Open the Teammates tab, then the Workspace tab, as an organization admin and as a member.\n"
+        "3. From a workspace, open Invite and inspect Read, Write, and Admin.",
+        "Teammates lists organization members. Workspace lists workspaces and their users: an admin sees every organization workspace; a member sees only workspaces they can access. "
+        "Read, Write, and Admin each show a short description under the label.",
+    ),
+    (
+        "1",
+        "Identity and shell",
+        "P1",
+        "Active Arena Starter can invite",
+        "1. On an organization with an active Arena Starter plan, send a workspace invite.\n"
+        "2. Repeat on an expired Starter plan.",
+        "The active Starter invite sends. The expired Starter invite is blocked.",
+    ),
+    (
+        "1",
+        "Identity and shell",
+        "P1",
+        "Invitation mail says Arena",
+        "1. Send a workspace invitation.\n"
+        "2. Read the email subject and sign-off.\n"
+        "3. Open the invite link as a new user.",
+        "The subject says on Arena. The sign-off is The Arena team. "
+        "The new-user invite page says Create an account to join this workspace on Arena.",
     ),
     (
         "1",
@@ -564,6 +598,15 @@ ROWS: list[tuple[str, str, str, str, str, str]] = [
         "1",
         "Workflow engine",
         "P1",
+        "New Agent block seeds from the OpenAI catalog default",
+        "1. Add a new Agent block.\n"
+        "2. Read the model field before changing it.",
+        "The model is the OpenAI catalog default (gpt-6-luna unless that catalog default was changed). It is not a hardcoded gpt-5.",
+    ),
+    (
+        "1",
+        "Workflow engine",
+        "P1",
         "Run logs/console show charts, images, acting user",
         "1. Run a workflow that produces chart and image payloads.\n"
         "2. Open console and logs for the run.",
@@ -802,12 +845,21 @@ ROWS: list[tuple[str, str, str, str, str, str]] = [
         "2",
         "Local copilot runtime",
         "P0",
-        "Local Copilot block references and run logs",
+        "Local Copilot inspects a finished run",
+        "1. Finish a workflow run.\n"
+        "2. On Local, ask Copilot to inspect that run.",
+        "The reply includes the run and its failing block outputs. “Tool not found” is a fail. query_logs is the local handler.",
+    ),
+    (
+        "2",
+        "Local copilot runtime",
+        "P1",
+        "Local Copilot block reference tags",
         "1. On Local, ask Copilot which outputs a block can reference before wiring an input.\n"
-        "2. After a finished run, ask Copilot to inspect that run’s logs.",
-        "Reference tags come back, and the run’s block outputs come back. "
-        "“Not available” or “Tool not found” is a fail. "
-        "get_block_upstream_references is still stubbed and query_logs still has no handler on version-6.2-main.",
+        "2. Ask it to wire a plain Agent into a later block, then a structured Agent.",
+        "get_block_upstream_references answering “not available in Arena Local Copilot” is expected. "
+        "A plain Agent wires as <Name.content>. A structured Agent uses its response fields, such as <Name.title>. "
+        "A bad tag is reported on the next edit.",
     ),
     # --- Arena task block ---
     (
@@ -1245,11 +1297,14 @@ ROWS: list[tuple[str, str, str, str, str, str]] = [
         "3",
         "Workspace surfaces",
         "P2",
-        "Knowledge: create base, upload, retrieve from Agent",
+        "Knowledge: create base, upload, download, retrieve from Agent",
         "1. Create a knowledge base; upload a document.\n"
-        "2. Retrieve it from an Agent block.\n"
-        "3. Run a search that hits and a search that matches nothing.",
-        "Upload succeeds. Agent retrieval returns the document content/citations. A hit includes rank. "
+        "2. Select that document and choose Download. Also try Download with nothing selected.\n"
+        "3. As a user who can export knowledge, confirm Export is still present.\n"
+        "4. Retrieve the document from an Agent block. Run a search that hits and a search that matches nothing.",
+        "Upload succeeds and Download saves the selected document. Download is disabled when nothing is selected. "
+        "Export stays available only for a user who can export knowledge. "
+        "Agent retrieval returns the document. A hit includes rank. "
         "An empty search returns an empty result the Agent can consume, with no crash on a missing rank.",
     ),
     (
@@ -1309,9 +1364,11 @@ ROWS: list[tuple[str, str, str, str, str, str]] = [
         "3",
         "Settings",
         "P2",
-        "Account, teammates, org members, secrets, credential groups",
-        "1. Open each settings page and perform a trivial save/view.",
-        "Each page loads; trivial actions succeed.",
+        "Account, Access, secrets, credential groups",
+        "1. Open Account, Access, secrets, and credential groups.\n"
+        "2. Confirm Teammates and Members are absent from the left nav.\n"
+        "3. Open /settings/teammates and /settings/organization directly.",
+        "The visible pages load. Teammates and Members stay out of the left nav. The direct routes still load.",
     ),
     (
         "3",
