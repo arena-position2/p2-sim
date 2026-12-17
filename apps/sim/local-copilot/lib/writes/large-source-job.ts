@@ -634,9 +634,16 @@ export function filterCreateFromLargeSourceForcedTools<T extends { name: string 
  */
 export function filterCreateFromLargeSourceDiyWorkflowTools<T extends { name: string }>(
   tools: T[],
-  options: { isCreateFromLargeSourceJob: boolean; allowDeckWorkflow: boolean }
+  options: {
+    isCreateFromLargeSourceJob: boolean
+    allowDeckWorkflow: boolean
+    /** Editing an existing deck: no generator workflow may run, whatever the job. */
+    blockForDeckEdit?: boolean
+  }
 ): T[] {
-  if (!options.isCreateFromLargeSourceJob || options.allowDeckWorkflow) return tools
+  const blocked =
+    options.blockForDeckEdit || (options.isCreateFromLargeSourceJob && !options.allowDeckWorkflow)
+  if (!blocked) return tools
   const filtered = tools.filter(
     (tool) => !CREATE_FROM_LARGE_SOURCE_DIY_BLOCKED_WORKFLOW_TOOLS.has(tool.name)
   )

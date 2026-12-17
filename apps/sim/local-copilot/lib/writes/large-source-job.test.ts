@@ -468,6 +468,13 @@ describe('mid-stream large-source force (source-text thrash fix)', () => {
         allowDeckWorkflow: false,
       }).map((t) => t.name)
     ).toEqual(tools.map((t) => t.name))
+    expect(
+      filterCreateFromLargeSourceDiyWorkflowTools(tools, {
+        isCreateFromLargeSourceJob: false,
+        allowDeckWorkflow: true,
+        blockForDeckEdit: true,
+      }).map((t) => t.name)
+    ).toEqual(['invoke_integration_tool', 'create_file'])
   })
 
   it('forces populate continuation after shells with no writes', () => {

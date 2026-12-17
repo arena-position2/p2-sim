@@ -423,6 +423,11 @@ export async function executeMothershipDelegatedTool(
     workflowId,
   })
   enrichedArgs = workflowPin.args
+  if (ctx.blockWorkflowRunsForDeckEdit && TEMPLATE_RESTRICTED_WORKFLOW_TOOLS.has(toolName)) {
+    const error =
+      'This turn edits the existing deck. Use the google_slides tools on the active deck; do not run workflows.'
+    return { toolName, success: false, result: { error }, error }
+  }
   if (
     ctx.allowedTemplateWorkflowId &&
     TEMPLATE_RESTRICTED_WORKFLOW_TOOLS.has(toolName) &&

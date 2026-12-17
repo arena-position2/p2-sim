@@ -79,6 +79,13 @@ import {
   getLocalCopilotConfig,
 } from '@/local-copilot/lib/config'
 import {
+  extractActiveDeckFromTurn,
+  formatActiveDeckSystemMessage,
+  looksLikeExtendActiveDeckIntent,
+  parseActiveDeck,
+  persistActiveDeck,
+} from '@/local-copilot/lib/context/active-deck'
+import {
   formatActiveDocumentsSystemMessage,
   persistActiveDocuments,
   updateActiveDocumentsFromTurn,
@@ -733,6 +740,20 @@ export async function* runLocalCopilotAgent(
     workflows: structuredContext.workspaceWorkflows ?? [],
   })
   const deckTemplateUnavailable = deckTemplateRoute.kind === 'unavailable'
+  const activeDeck = parseActiveDeck(chatConfig?.activeDeck)
+  // A change to the deck this chat already built edits it; it never regenerates a second one.
+  const extendActiveDeck =
+    activeDeck !== null &&
+    !acceptedStandardDeckAsk &&
+    !deckTemplateUnavailable &&
+    (requestedTurnJob === 'general' || requestedTurnJob === 'edit_range') &&
+    looksLikeExtendActiveDeckIntent(userTurnText)
+  if (extendActiveDeck) {
+    logger.info('Arena Copilot extending active deck', {
+      presentationId: activeDeck.presentationId,
+      requestedTurnJob,
+    })
+  }
   // Ask first: no deck work (and no tools) until the user accepts a standard deck.
   const turnJob = deckTemplateUnavailable ? 'general' : requestedTurnJob
   const createFromImageJob = turnJob === 'create_from_image'
@@ -823,6 +844,7 @@ export async function* runLocalCopilotAgent(
           ]
         : []),
       ...(taskState ? [formatTaskStateSystemMessage(taskState)] : []),
+      ...(activeDeck ? [formatActiveDeckSystemMessage(activeDeck)] : []),
       ...(activeDocumentsState
         ? [formatActiveDocumentsSystemMessage(activeDocumentsState, activeEditTarget)]
         : activeEditTarget.preferredPath || activeEditTarget.candidates.length > 0
@@ -1066,6 +1088,7 @@ export async function* runLocalCopilotAgent(
     turnJob,
     ...(allowDeckWorkflow ? { blockDiySlidesForTemplateJob: true } : {}),
     ...(allowedTemplateWorkflowId ? { allowedTemplateWorkflowId } : {}),
+    ...(extendActiveDeck ? { blockWorkflowRunsForDeckEdit: true } : {}),
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),
     readVfsPaths: new Set(),
@@ -1491,6 +1514,7 @@ export async function* runLocalCopilotAgent(
       {
         isCreateFromLargeSourceJob: createFromLargeSourceJob,
         allowDeckWorkflow,
+        blockForDeckEdit: extendActiveDeck,
       }
     )
 
@@ -4228,6 +4252,14 @@ export async function* runLocalCopilotAgent(
     if (nextTask) {
       taskState = nextTask
       await persistTaskState(params.chatId, params.userId, nextTask).catch(() => undefined)
+    }
+
+    const nextActiveDeck = extractActiveDeckFromTurn({
+      previous: activeDeck,
+      toolRecords: turnToolRecords,
+    })
+    if (nextActiveDeck && nextActiveDeck !== activeDeck) {
+      await persistActiveDeck(params.chatId, params.userId, nextActiveDeck).catch(() => undefined)
     }
 
     const nextActiveDocuments = updateActiveDocumentsFromTurn({

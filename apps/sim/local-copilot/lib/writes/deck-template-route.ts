@@ -25,7 +25,7 @@ export const DECK_TEMPLATES: readonly DeckTemplateDefinition[] = [
   },
 ]
 
-export type DeckTemplateUnavailableReason = 'skill_missing' | 'workflow_missing'
+type DeckTemplateUnavailableReason = 'skill_missing' | 'workflow_missing'
 
 export type DeckTemplateRoute =
   | { kind: 'none' }
@@ -116,13 +116,13 @@ export function resolveDeckTemplateRoute(input: {
 
 const UNAVAILABLE_NOTICE = /template (?:is not|isn['’]t) set up in this workspace/i
 
-export function isDeckTemplateUnavailableNotice(text: string): boolean {
+function isDeckTemplateUnavailableNotice(text: string): boolean {
   return UNAVAILABLE_NOTICE.test(text)
 }
 
 /** Clickable replies under the unavailable notice; the first one is read as acceptance. */
 export const STANDARD_DECK_OFFER_TITLE = 'Yes, create a standard Google Slides deck'
-export const DECLINE_STANDARD_DECK_TITLE = 'No, skip the deck'
+const DECLINE_STANDARD_DECK_TITLE = 'No, skip the deck'
 export const DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS: readonly string[] = [
   STANDARD_DECK_OFFER_TITLE,
   DECLINE_STANDARD_DECK_TITLE,

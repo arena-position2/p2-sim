@@ -202,6 +202,8 @@ export interface ToolExecutionContext {
   blockDiySlidesForTemplateJob?: boolean
   /** Workflow the template skill names; other workflows are refused for run tools. */
   allowedTemplateWorkflowId?: string
+  /** Existing-deck edit turn: workflow runners are refused so no second deck is generated. */
+  blockWorkflowRunsForDeckEdit?: boolean
   /**
    * Canonical `files/...` paths successfully `read` this turn (without `/content`).
    * Full-replace HTML/text updates must follow a read of the same file.
