@@ -4,6 +4,34 @@ import type { A2uiAtomName } from '@/components/a2ui/schemas.generated'
 /** How many A2UI atoms one system prompt describes, beyond the core components. */
 export const MAX_SELECTED_ATOMS = 15
 
+/** Specialized atoms offered with a UI contract, including the result pack. */
+export const MAX_CONTRACT_ATOMS = 24
+
+const CHAT_ATOM_PACK = [
+  'chat_sequence',
+  'chat_header',
+  'chat_composer',
+  'conversation_list',
+  'typing_indicator',
+  'text_callout',
+  'callout',
+] as const
+
+const RESULT_ATOM_PACKS: Record<string, readonly string[]> = {
+  cards: ['take_away_card', 'tag_chip', 'badge', 'text_callout', 'key_takeaways', 'callout'],
+  summary: ['key_takeaways', 'callout', 'gradient_hero', 'badge', 'tag_chip', 'text_callout'],
+  metrics: [
+    'chartjs_bar',
+    'chartjs_line',
+    'chartjs_pie',
+    'sparkline',
+    'donut_stat',
+    'trend_indicator',
+  ],
+  table: ['data_grid', 'tag_chip', 'empty_state', 'task_list', 'badge'],
+  prose: ['text_callout', 'callout', 'key_takeaways'],
+}
+
 /** Matches below this share of the best score are incidental word overlap, not the atom the request wants. */
 const RELATIVE_FLOOR = 0.45
 const MIN_SCORE = 8
@@ -107,4 +135,55 @@ export function selectAtoms(request: string, alreadyUsed: Iterable<string> = [])
     picked.add(name)
   }
   return [...picked]
+}
+
+/** Atom names and aliases written as whole phrases. Intents are not mentions. */
+function atomsMentioned(text: string): A2uiAtomName[] {
+  const lower = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
+  const found: A2uiAtomName[] = []
+  for (const entry of entries) {
+    const labels = [entry.name, ...entry.aliases].map((phrase) =>
+      phrase.replace(/_/g, ' ').toLowerCase()
+    )
+    if (labels.some((phrase) => phrase.length >= 4 && lower.includes(` ${phrase} `))) {
+      found.push(entry.name as A2uiAtomName)
+    }
+  }
+  return found
+}
+
+/** The pack for a screen. Chat replaces the result pack so the thread atoms are present. */
+export function atomPackFor(interaction: string, result: string): readonly string[] {
+  if (interaction === 'chat') return CHAT_ATOM_PACK
+  return RESULT_ATOM_PACKS[result] ?? RESULT_ATOM_PACKS.summary
+}
+
+/**
+ * Atoms for a chosen screen: the result pack, any atom named in the short query, then lexical
+ * matches of that query up to MAX_CONTRACT_ATOMS. Atoms already in a spec are kept past the cap.
+ */
+export function selectAtomsForContract(options: {
+  pack: readonly string[]
+  query: string
+  alreadyUsed?: Iterable<string>
+}): A2uiAtomName[] {
+  const known = new Set<string>(entries.map((entry) => entry.name))
+  const picked: A2uiAtomName[] = []
+  const add = (name: string) => {
+    if (!known.has(name) || picked.includes(name as A2uiAtomName)) return
+    picked.push(name as A2uiAtomName)
+  }
+  for (const name of options.alreadyUsed ?? []) add(name)
+  const reserved = picked.length
+  for (const name of options.pack) add(name)
+  for (const name of atomsMentioned(options.query)) add(name)
+  if (picked.length - reserved < MAX_CONTRACT_ATOMS) {
+    const scored = scoreAtoms(options.query)
+    const floor = Math.max(MIN_SCORE, (scored[0]?.score ?? 0) * RELATIVE_FLOOR)
+    for (const { name, score } of scored) {
+      if (picked.length - reserved >= MAX_CONTRACT_ATOMS || score < floor) break
+      add(name)
+    }
+  }
+  return picked
 }

@@ -7,7 +7,8 @@ import type { EndpointDescriptor } from './curl'
 import { A2UI_RECIPE_META, type RecipeMeta } from './recipes'
 import type { RepairRequest } from './repair'
 import { REVISION_OUTPUT_RULE, type RevisionRequest, revisionSection } from './revise'
-import { selectAtoms } from './select-atoms'
+import { atomPackFor, selectAtoms, selectAtomsForContract } from './select-atoms'
+import { type UiContract, uiContractPromptRules } from './ui-contract'
 
 const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages'
 const ANTHROPIC_VERSION = '2023-06-01'
@@ -220,9 +221,11 @@ function atomsInSpec(spec: unknown): string[] {
 export function auroraSystemPrompt(
   atoms: readonly A2uiAtomName[] = [],
   promptText?: string,
-  extraRules: readonly string[] = []
+  extraRules: readonly string[] = [],
+  recipeId?: string
 ): string {
-  const selectedMeta = selectRecipeMeta(promptText)
+  const forced = recipeId ? A2UI_RECIPE_META.filter((meta) => meta.id === recipeId) : []
+  const selectedMeta = forced.length > 0 ? forced : selectRecipeMeta(promptText)
   const recipes = selectedMeta.map((meta) => meta.recipe)
   const contextualRules = [
     ...(selectedMeta.some((meta) => meta.id === 'shop-storefront') ? [STOREFRONT_RULE] : []),
@@ -231,6 +234,10 @@ export function auroraSystemPrompt(
       : []),
     ...(selectedMeta.some((meta) => meta.id === 'master-detail-inbox') ? [INBOX_THREAD_RULE] : []),
   ]
+  const layoutRules =
+    forced.length > 0
+      ? CUSTOM_RULES.filter((rule) => !rule.startsWith('Every app uses the tabbed shell'))
+      : CUSTOM_RULES
   const offered = [...new Set<A2uiAtomName>([...atoms, ...recipeAtomNames(recipes), ...BASE_ATOMS])]
   const catalog = defineCatalog(schema, {
     components: Object.fromEntries(offered.map((name) => [name, A2UI_CATALOG[name]])),
@@ -238,7 +245,7 @@ export function auroraSystemPrompt(
   })
   return catalog.prompt({
     customRules: [
-      ...CUSTOM_RULES,
+      ...layoutRules,
       ...contextualRules,
       ...recipes,
       ...atomExampleRules(atoms),
@@ -251,10 +258,20 @@ export function auroraSystemPrompt(
 export function atomsForRequest(
   prompt: string,
   endpoints: EndpointDescriptor[],
-  repair?: RepairRequest
+  repair?: RepairRequest,
+  ui?: UiContract,
+  atomQuery?: string
 ): A2uiAtomName[] {
+  const alreadyUsed = repair ? atomsInSpec(repair.previousSpec) : []
+  if (ui) {
+    return selectAtomsForContract({
+      pack: atomPackFor(ui.interaction, ui.result),
+      query: atomQuery ?? `${ui.interaction} ${ui.result} ${ui.resultPath}\n${ui.sectionText}`,
+      alreadyUsed,
+    })
+  }
   const endpointText = endpoints.map((endpoint) => JSON.stringify(endpoint)).join(' ')
-  return selectAtoms(`${prompt} ${endpointText}`, repair ? atomsInSpec(repair.previousSpec) : [])
+  return selectAtoms(`${prompt} ${endpointText}`, alreadyUsed)
 }
 
 type AnthropicStreamEvent = {
@@ -271,6 +288,10 @@ export type SpecStreamOptions = {
   state: StateModel
   /** Deterministic bind paths from the live execute sample — injected before free-form PRD. */
   bindingContractInstruction?: string
+  /** Present when the caller confirmed a screen or section 8 named one. */
+  uiContract?: UiContract | null
+  uiContractInstruction?: string
+  inputContractInstruction?: string
   repair?: RepairRequest
   revision?: RevisionRequest
 }
@@ -322,14 +343,36 @@ export async function openSpecStream(
     options.repair ??
     (options.revision ? { issues: [], previousSpec: options.revision.previousSpec } : undefined)
   const revising = Boolean(options.revision) && !options.repair
+  const uiContract = options.uiContract ?? null
+  const atomQuery = uiContract
+    ? [
+        uiContract.interaction,
+        uiContract.result,
+        uiContract.resultPath,
+        uiContract.sectionText,
+        options.revision?.message,
+      ]
+        .filter((part) => part && part.trim().length > 0)
+        .join('\n')
+    : undefined
   const system = auroraSystemPrompt(
-    atomsForRequest(options.prompt, options.endpoints, prior),
+    atomsForRequest(options.prompt, options.endpoints, prior, uiContract ?? undefined, atomQuery),
     options.prompt,
-    revising ? [REVISION_OUTPUT_RULE] : []
+    [
+      ...(uiContract ? uiContractPromptRules(uiContract) : []),
+      ...(revising ? [REVISION_OUTPUT_RULE] : []),
+    ],
+    uiContract?.recipeId
   )
   const sections: string[] = []
   if (options.bindingContractInstruction?.trim()) {
     sections.push(options.bindingContractInstruction.trim())
+  }
+  if (options.uiContractInstruction?.trim()) {
+    sections.push(options.uiContractInstruction.trim())
+  }
+  if (options.inputContractInstruction?.trim()) {
+    sections.push(options.inputContractInstruction.trim())
   }
   sections.push(options.prompt, endpointSection(options.endpoints))
   if (options.revision) sections.push(revisionSection(options.revision, Boolean(options.repair)))

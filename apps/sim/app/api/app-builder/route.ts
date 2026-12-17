@@ -15,8 +15,17 @@ import {
 } from '@/lib/app-builder/curl'
 import { DEFAULT_MODEL } from '@/lib/app-builder/defaults'
 import { openSpecStream, readSpecText } from '@/lib/app-builder/generate'
+import {
+  buildInputContract,
+  formatInputContractInstruction,
+} from '@/lib/app-builder/input-contract'
 import { readRepairRequest } from '@/lib/app-builder/repair'
 import { readRevisionRequest } from '@/lib/app-builder/revise'
+import {
+  formatUiContractInstruction,
+  readUiOverride,
+  resolveRequestUiContract,
+} from '@/lib/app-builder/ui-contract'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 
@@ -92,6 +101,16 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   const bindingContractInstruction = bindingContract
     ? formatBindingContractInstruction(bindingContract)
     : undefined
+  const uiOverride = readUiOverride(record.uiOverride)
+  const uiContract = resolveRequestUiContract({
+    prdText,
+    bindingContract,
+    uiOverride,
+  })
+  const inputContract = buildInputContract({
+    prdText,
+    inputFields: endpoints.flatMap((endpoint) => endpoint.inputFields),
+  })
 
   let upstream: ReadableStream<Uint8Array>
   try {
@@ -102,6 +121,11 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       endpoints,
       state,
       bindingContractInstruction,
+      uiContract,
+      uiContractInstruction: uiContract ? formatUiContractInstruction(uiContract) : undefined,
+      inputContractInstruction: inputContract
+        ? formatInputContractInstruction(inputContract)
+        : undefined,
       repair: repair ?? undefined,
       revision: revision ?? undefined,
     })

@@ -20,18 +20,28 @@ import { buildBindingContract, readBindingContractIssues } from '@/lib/app-build
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   asRecord,
+  describeEndpoint,
   parseWorkflowCurls,
   replaceSimEmailInText,
   splitCurlText,
   textHasWorkflowApi,
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
+import { buildInputContract, readInputContractIssues } from '@/lib/app-builder/input-contract'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
 import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
 import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
+import {
+  buildUiContract,
+  readUiScreenIssues,
+  UI_INTERACTIONS,
+  UI_RESULTS,
+  type UiInteraction,
+  type UiResult,
+} from '@/lib/app-builder/ui-contract'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
@@ -76,10 +86,105 @@ function isUsableSpec(spec: Spec | null): spec is Spec {
   return Boolean(spec?.root && spec.elements && Object.keys(spec.elements).length > 0)
 }
 
+const INTERACTION_LABELS: Record<UiInteraction, string> = {
+  'run-once': 'Form and result',
+  workspace: 'Submit and results',
+  chat: 'Chat thread',
+  records: 'Record table',
+  inbox: 'Inbox thread',
+  storefront: 'Storefront',
+  wizard: 'Wizard',
+  calculator: 'Calculator',
+  configurator: 'Configurator',
+  'ops-room': 'Operations room',
+}
+
+const RESULT_LABELS: Record<UiResult, string> = {
+  prose: 'Prose',
+  summary: 'Summary',
+  table: 'Table',
+  cards: 'Cards',
+  metrics: 'Metrics',
+}
+
+function contractErrorMessage(issues: string[]): string {
+  if (issues.some((issue) => issue.includes('Form key') || issue.includes('Required input'))) {
+    return 'Could not bind the form to the workflow inputs. Check the execute input, then generate again.'
+  }
+  if (
+    issues.some(
+      (issue) =>
+        issue.includes('row actions') ||
+        issue.includes('Chat screen') ||
+        issue.includes('Workspace screen')
+    )
+  ) {
+    return 'The generated screen did not match the selected layout. Generate again.'
+  }
+  return 'Could not bind the UI to the live API response. Paths still do not match the binding contract — fix the workflow Response shape or regenerate after deploy.'
+}
+
+function ScreenChoice({
+  interaction,
+  result,
+  resultPath,
+  includeTable,
+  disabled,
+  onInteraction,
+  onResult,
+}: {
+  interaction: UiInteraction
+  result: UiResult
+  resultPath: string
+  includeTable: boolean
+  disabled: boolean
+  onInteraction: (value: UiInteraction) => void
+  onResult: (value: UiResult) => void
+}) {
+  return (
+    <div className='flex flex-wrap items-end gap-4'>
+      <label className='flex min-w-[12rem] flex-col gap-1 text-[var(--text-muted)] text-caption'>
+        Screen
+        <select
+          value={interaction}
+          disabled={disabled}
+          onChange={(event) => onInteraction(event.target.value as UiInteraction)}
+          className='rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[var(--text-primary)] text-caption'
+        >
+          {UI_INTERACTIONS.map((value) => (
+            <option key={value} value={value}>
+              {INTERACTION_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className='flex min-w-[10rem] flex-col gap-1 text-[var(--text-muted)] text-caption'>
+        Result
+        <select
+          value={result}
+          disabled={disabled}
+          onChange={(event) => onResult(event.target.value as UiResult)}
+          className='rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[var(--text-primary)] text-caption'
+        >
+          {UI_RESULTS.map((value) => (
+            <option key={value} value={value}>
+              {RESULT_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className='pb-1.5 text-[var(--text-muted)] text-caption'>
+        {includeTable ? 'Summary and table' : RESULT_LABELS[result]} at {resultPath}
+      </p>
+    </div>
+  )
+}
+
 type AppBuilderPayload = {
   prompt: string
   prdText: string
   responseSample?: string
+  uiOverride?: { interaction: UiInteraction; result: UiResult }
   repair?: RepairRequest
   revision?: {
     message: string
@@ -228,6 +333,8 @@ export function UiStep({
   const [store] = useState(() => createStateStore(INITIAL_STATE))
   const [spec, setSpec] = useState<Spec | null>(null)
   const [theme, setTheme] = useState<ThemeOverride>({})
+  const [interactionChoice, setInteractionChoice] = useState<UiInteraction | null>(null)
+  const [resultChoice, setResultChoice] = useState<UiResult | null>(null)
   const themeRef = useRef<ThemeOverride>({})
   const [isGenerating, setIsGenerating] = useState(false)
   const [generationKind, setGenerationKind] = useState<'build' | 'regenerate' | null>(null)
@@ -299,6 +406,28 @@ export function UiStep({
     return replaceSimEmailInText(sections.join('\n\n---\n\n'), actorEmail)
   }, [actorEmail, deployResult, prdContent, testCasesResult])
 
+  const screenContract = useMemo(() => {
+    const responseSample =
+      richestSuccessfulTestOutput(testCasesResult) ||
+      deployResult?.responseBody?.trim() ||
+      undefined
+    const binding = responseSample ? buildBindingContract(responseSample) : null
+    return buildUiContract({
+      prdText: combinedPrdText,
+      bindingContract: binding,
+      uiOverride: {
+        ...(interactionChoice ? { interaction: interactionChoice } : {}),
+        ...(resultChoice ? { result: resultChoice } : {}),
+      },
+    })
+  }, [
+    combinedPrdText,
+    deployResult?.responseBody,
+    interactionChoice,
+    resultChoice,
+    testCasesResult,
+  ])
+
   const openChat = useCallback(() => {
     setIsChatOpen(true)
     setError(null)
@@ -350,14 +479,19 @@ export function UiStep({
 
       try {
         const { curls } = splitCurlText(combinedPrdText)
+        let inputFields: { key: string; type: string }[] = []
         if (curls.trim()) {
           const parsed = parseWorkflowCurls(curls)
           if (parsed.ok) {
             store.update({ '/config': { endpoints: parsed.endpoints } })
+            inputFields = parsed.endpoints.flatMap(
+              (endpoint) => describeEndpoint(endpoint).inputFields
+            )
           }
         } else {
           store.update({ '/config': { endpoints: [] } })
         }
+        const inputContract = buildInputContract({ prdText: combinedPrdText, inputFields })
 
         const prompt = isRevision
           ? [
@@ -390,6 +524,10 @@ export function UiStep({
         const basePayload: AppBuilderPayload = {
           prompt,
           prdText: combinedPrdText,
+          uiOverride: {
+            interaction: screenContract.interaction,
+            result: screenContract.result,
+          },
           ...(responseSample ? { responseSample } : {}),
         }
 
@@ -460,16 +598,21 @@ export function UiStep({
           throw new Error('No renderable UI was returned by the app builder.')
         }
 
+        const issuesFor = (next: Spec) => [
+          ...readBindingContractIssues(next, bindingContract),
+          ...readInputContractIssues(next, inputContract),
+          ...readUiScreenIssues(next, screenContract),
+        ]
         let settled = settleSpec(streamed.spec)
-        let bindingIssues = readBindingContractIssues(settled, bindingContract)
+        let contractIssues = issuesFor(settled)
 
         for (
           let attempt = 1;
-          bindingIssues.length > 0 && attempt <= MAX_REPAIR_ATTEMPTS;
+          contractIssues.length > 0 && attempt <= MAX_REPAIR_ATTEMPTS;
           attempt++
         ) {
           const repair: RepairRequest = {
-            issues: bindingIssues.slice(0, REPAIR_ISSUE_CAP),
+            issues: contractIssues.slice(0, REPAIR_ISSUE_CAP),
             previousSpec: settled,
           }
           try {
@@ -482,10 +625,10 @@ export function UiStep({
             )
             if (!isUsableSpec(repairedStream.spec)) break
             const repaired = settleSpec(repairedStream.spec)
-            const repairedIssues = readBindingContractIssues(repaired, bindingContract)
-            if (repairedIssues.length < bindingIssues.length) {
+            const repairedIssues = issuesFor(repaired)
+            if (repairedIssues.length < contractIssues.length) {
               settled = repaired
-              bindingIssues = repairedIssues
+              contractIssues = repairedIssues
               if (repairedStream.reply) reply = repairedStream.reply
             }
           } catch {
@@ -493,9 +636,8 @@ export function UiStep({
           }
         }
 
-        if (bindingIssues.length > 0) {
-          const bindError =
-            'Could not bind the UI to the live API response. Paths still do not match the binding contract — fix the workflow Response shape or regenerate after deploy.'
+        if (contractIssues.length > 0) {
+          const bindError = contractErrorMessage(contractIssues)
           if (isRevision && existingSpecSnapshot) {
             restorePreviousUi()
             setError(bindError)
@@ -539,6 +681,7 @@ export function UiStep({
       combinedPrdText,
       deployResult?.responseBody,
       isGenerating,
+      screenContract,
       testCasesResult,
       openChat,
       saveUi,
@@ -579,17 +722,7 @@ export function UiStep({
     }
     autoTriggeredRef.current = true
     onAutoGenerateHandled?.()
-    if (resolvedSavedUi) return
-    void generateUi()
-  }, [
-    autoGenerate,
-    generateUi,
-    onAutoGenerateHandled,
-    resolvedSavedUi,
-    sessionPending,
-    sourcesLoading,
-    uiQuery.isLoading,
-  ])
+  }, [autoGenerate, onAutoGenerateHandled, sessionPending, sourcesLoading, uiQuery.isLoading])
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -686,6 +819,20 @@ export function UiStep({
           )}
         </div>
       </div>
+
+      {!sourcesLoading && !sessionPending ? (
+        <div className='shrink-0 border-[var(--border)] border-b px-6 py-3'>
+          <ScreenChoice
+            interaction={screenContract.interaction}
+            result={screenContract.result}
+            resultPath={screenContract.resultPath}
+            includeTable={screenContract.includeTable}
+            disabled={isGenerating}
+            onInteraction={setInteractionChoice}
+            onResult={setResultChoice}
+          />
+        </div>
+      ) : null}
 
       {staleFromStep && isUsableSpec(spec) ? (
         <div className='shrink-0 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3 text-[var(--text-primary)] text-small'>
@@ -860,8 +1007,8 @@ export function UiStep({
                   Regenerate UI
                 </Button>
               ) : (
-                <p className='text-[var(--text-muted)] text-small'>
-                  Click Generate UI to create your interactive agent interface.
+                <p className='max-w-md text-center text-[var(--text-muted)] text-small'>
+                  Confirm the screen, then click Generate UI.
                 </p>
               )}
             </div>
