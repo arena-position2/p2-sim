@@ -12,6 +12,29 @@ const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages'
 const ANTHROPIC_VERSION = '2023-06-01'
 const MAX_OUTPUT_TOKENS = 64_000
 
+/**
+ * A description clipped through an emoji leaves one half of the pair. JSON then emits a lone
+ * `\u` escape, which Anthropic rejects as an invalid request body.
+ */
+function dropLoneSurrogates(value: string): string {
+  let out = ''
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index)
+    const high = code >= 0xd800 && code <= 0xdbff
+    const low = code >= 0xdc00 && code <= 0xdfff
+    if (high) {
+      const next = value.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += value[index] + value[index + 1]
+        index += 1
+      }
+      continue
+    }
+    if (!low) out += value[index]
+  }
+  return out
+}
+
 const STOREFRONT_RULE =
   'Storefronts: for shops, carts, catalogs, checkout, coupons, and wishlists, follow the ecommerce recipe, but keep the tabbed shell. The header is store_header with value bound to /ui/page, and each section (home, products, product, cart, checkout) is one tab. The hero is store_hero (one surface: promo column and a 2x2 stat grid stretched to the same height). Never build a hero from a glass_card wrapped around another card plus metric_row. Category rows are category_tile. Product grids are product_card inside columns with cols 3 or 4. On a tab, stack the content: filters above the grid, the gallery above the buy box, the cart summary under the lines. Coupons are coupon_card. The footer is site_footer. With no endpoints, put sample products, coupons, cart lines, and orders inline in props.'
 
@@ -355,8 +378,8 @@ export async function openSpecStream(
       model: options.model,
       max_tokens: MAX_OUTPUT_TOKENS,
       stream: true,
-      system,
-      messages: [{ role: 'user', content: userText }],
+      system: dropLoneSurrogates(system),
+      messages: [{ role: 'user', content: dropLoneSurrogates(userText) }],
     }),
   })
   if (!res.ok || !res.body) {
