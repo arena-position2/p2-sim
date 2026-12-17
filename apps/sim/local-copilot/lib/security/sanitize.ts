@@ -9,7 +9,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 /** Keys whose string values are resource identifiers, not secrets. */
 const IDENTIFIER_KEY_PATTERN =
-  /^(id|workflowId|workspaceId|tableId|knowledgeBaseId|executionId|chatId|conversationId|blockId|triggerBlockId|credentialId|fileId|folderId|messageId|runId|createdWorkflowId|existingWorkflowId)$/i
+  /^(id|workflowId|workspaceId|tableId|knowledgeBaseId|executionId|chatId|conversationId|blockId|triggerBlockId|credentialId|fileId|folderId|messageId|runId|createdWorkflowId|existingWorkflowId|presentationId|[A-Za-z]*ObjectId)$/i
 
 /**
  * Redacts known secret patterns from strings before sending to the LLM.
