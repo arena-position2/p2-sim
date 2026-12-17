@@ -34,8 +34,7 @@ const agentProseSample = JSON.stringify({
   success: true,
   executionId: '7da661fc-a2fa-4928-854c-01c6c335253a',
   output: {
-    content:
-      'A **stock** is ownership in a company. A **bond** is a loan that pays interest.',
+    content: 'A **stock** is ownership in a company. A **bond** is a loan that pays interest.',
     model: 'gpt-6-luna',
     tokens: { input: 743, output: 50, total: 793 },
     toolCalls: { list: [], count: 0 },
@@ -73,9 +72,9 @@ describe('buildBindingContract', () => {
       { key: 'content', statePath: '/data/result/content', kind: 'scalar' },
     ])
     expect(contract?.rules.some((rule) => rule.includes('pick path "content"'))).toBe(true)
-    expect(contract?.rules.some((rule) => rule.includes('Do not render this object as cards'))).toBe(
-      true
-    )
+    expect(
+      contract?.rules.some((rule) => rule.includes('Do not render this object as cards'))
+    ).toBe(true)
     expect(contract?.fields.some((field) => field.key === 'model' || field.key === 'tokens')).toBe(
       false
     )

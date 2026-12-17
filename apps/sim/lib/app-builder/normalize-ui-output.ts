@@ -59,16 +59,16 @@ function liftAgentContentJson(output: Record<string, unknown>): Record<string, u
 
   if (!isPlainObject(parsed)) return output
 
-  const lifted: Record<string, unknown> = { ...output }
+  const lifted: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(output)) {
+    if (key === 'content') continue
+    lifted[key] = value
+  }
   for (const [key, value] of Object.entries(parsed)) {
     if (AGENT_METADATA_KEYS.has(key) && key !== 'content') continue
     lifted[key] = value
   }
-  if ('content' in parsed) {
-    lifted.content = parsed.content
-  } else {
-    delete lifted.content
-  }
+  if ('content' in parsed) lifted.content = parsed.content
   return lifted
 }
 

@@ -37,9 +37,7 @@ export function text(value: unknown, fallback = ''): string {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : fallback
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (Array.isArray(value)) {
-    const parts = value
-      .map((item) => text(item))
-      .filter((item) => item.length > 0)
+    const parts = value.map((item) => text(item)).filter((item) => item.length > 0)
     return parts.length ? parts.join(' · ') : fallback
   }
   if (isRec(value))

@@ -15,11 +15,11 @@ import {
   responseHasBlockOutputs,
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
-import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
 import {
   buildStartExecuteBody,
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
+import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
 import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
