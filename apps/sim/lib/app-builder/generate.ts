@@ -1,8 +1,7 @@
-import { buildUserPrompt, defineCatalog, type StateModel } from '@json-render/core'
-import { schema } from '@json-render/react/schema'
+import { buildUserPrompt, type StateModel } from '@json-render/core'
 import { A2UI_DEMOS, atomPayload } from '@/components/a2ui/demos.generated'
 import { A2UI_CATALOG, type A2uiAtomName } from '@/components/a2ui/schemas.generated'
-import { AURORA_ACTION_DEFINITIONS } from './catalog'
+import { auroraCatalog } from './catalog'
 import type { EndpointDescriptor } from './curl'
 import { A2UI_RECIPE_META, type RecipeMeta } from './recipes'
 import type { RepairRequest } from './repair'
@@ -139,18 +138,6 @@ function atomExampleRules(atoms: readonly A2uiAtomName[]): string[] {
   return lines
 }
 
-/** Atom types named by the selected recipes, so a recipe can use atoms the 15-atom picker would otherwise drop. */
-function recipeAtomNames(recipes: readonly string[]): A2uiAtomName[] {
-  const found = new Set<A2uiAtomName>()
-  for (const text of recipes) {
-    for (const match of text.matchAll(/"type":"([a-z0-9_]+)"/g)) {
-      const name = match[1]
-      if (name in A2UI_CATALOG) found.add(name as A2uiAtomName)
-    }
-  }
-  return [...found]
-}
-
 function scoreRecipe(meta: RecipeMeta, promptText: string): number {
   const normalized = ` ${promptText.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
   let score = 0
@@ -214,8 +201,8 @@ function atomsInSpec(spec: unknown): string[] {
 }
 
 /**
- * The system prompt for one spec call: json-render's base prompt over the base atoms plus the atoms picked
- * for this request, the wiring rules, the most relevant A2UI recipes, and specialized atom examples.
+ * The system prompt for one spec call: every A2UI atom, the wiring rules, the most relevant recipes,
+ * and a few worked examples for the atoms this request matched.
  */
 export function auroraSystemPrompt(
   atoms: readonly A2uiAtomName[] = [],
@@ -231,12 +218,7 @@ export function auroraSystemPrompt(
       : []),
     ...(selectedMeta.some((meta) => meta.id === 'master-detail-inbox') ? [INBOX_THREAD_RULE] : []),
   ]
-  const offered = [...new Set<A2uiAtomName>([...atoms, ...recipeAtomNames(recipes), ...BASE_ATOMS])]
-  const catalog = defineCatalog(schema, {
-    components: Object.fromEntries(offered.map((name) => [name, A2UI_CATALOG[name]])),
-    actions: AURORA_ACTION_DEFINITIONS,
-  })
-  return catalog.prompt({
+  return auroraCatalog.prompt({
     customRules: [
       ...CUSTOM_RULES,
       ...contextualRules,
@@ -247,7 +229,7 @@ export function auroraSystemPrompt(
   })
 }
 
-/** The request text atoms are matched against: the app prompt, the PRD, and the endpoint names and descriptions. */
+/** Atoms that get a worked example. The prompt still lists every catalog atom. */
 export function atomsForRequest(
   prompt: string,
   endpoints: EndpointDescriptor[],
