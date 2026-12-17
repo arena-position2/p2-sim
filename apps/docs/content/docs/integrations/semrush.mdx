@@ -38,9 +38,9 @@ Get the Semrush rank plus organic and paid search totals for a domain in one reg
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 
 #### Output
 
@@ -69,11 +69,11 @@ Get organic and paid search totals for a domain across every regional Semrush da
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | No | Regional database code to restrict the report to, for example us |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | No | Optional two-letter database code to restrict the report, such as us. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example rk_asc, or_desc, or ot_desc |
 
 #### Output
@@ -106,10 +106,10 @@ Get the historical trend of a domain rank plus its organic and paid search total
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displayDaily` | boolean | No | Return daily data points for the last 31 days instead of monthly ones |
 | `displaySort` | string | No | Sort order, for example dt_desc or dt_asc |
 
@@ -140,11 +140,11 @@ List the keywords a domain ranks for in Google organic search, with position, vo
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displayDaily` | boolean | No | Return daily data points for the last 31 days instead of monthly ones |
 | `displaySort` | string | No | Sort order, for example tr_desc, po_asc, or nq_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
@@ -183,11 +183,11 @@ List the keywords a domain buys in Google Ads, with ad position, copy, and traff
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example po_asc, tr_desc, or nq_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -225,10 +225,10 @@ List the unique Google Ads creatives a domain runs, with title, description, and
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example pc_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Tt\|Co\|sale |
 
@@ -256,10 +256,10 @@ List a domain’s past Google Ads placements month by month, with the copy used 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example dt_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Ph\|Co\|shoes |
 
@@ -292,11 +292,11 @@ List the domains competing with a target domain in Google organic search results
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example np_desc or cr_desc |
 
 #### Output
@@ -325,11 +325,11 @@ List the domains competing with a target domain in Google paid search results.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example np_desc or cr_desc |
 
 #### Output
@@ -358,10 +358,10 @@ List the keywords that trigger a domain’s product listing ads, with the promot
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example nq_desc or po_asc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -394,10 +394,10 @@ List the unique product listing ads a domain runs, with product title, price, an
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domain` | string | Yes | Domain to analyze, for example example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `domain` | string | Yes | Domain name, such as example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 
 #### Output
 
@@ -422,11 +422,11 @@ Compare up to five domains on the keywords they rank for, returning each domain�
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `domains` | string | Yes | Comma-separated list of up to five domains to compare |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
+| `domains` | string | Yes | Up to 5 root domains, comma-separated, such as nike.com, adidas.com. No https:// and no path. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
 | `competitionType` | string | No | Which keyword set to compare: or for organic or ad for paid |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example nq_desc or cp_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -455,9 +455,9 @@ Get the organic and paid search totals for a subdomain in one regional database.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `subdomain` | string | Yes | Subdomain to analyze, for example blog.example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `subdomain` | string | Yes | Subdomain, such as blog.example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 
 #### Output
 
@@ -486,11 +486,11 @@ Get organic and paid search totals for a subdomain across every regional Semrush
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `subdomain` | string | Yes | Subdomain to analyze, for example blog.example.com |
-| `database` | string | No | Regional database code to restrict the report to, for example us |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `subdomain` | string | Yes | Subdomain, such as blog.example.com. |
+| `database` | string | No | Optional two-letter database code to restrict the report, such as us. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example rk_asc or ot_desc |
 
 #### Output
@@ -523,10 +523,10 @@ Get the historical trend of a subdomain’s organic and paid search totals.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `subdomain` | string | Yes | Subdomain to analyze, for example blog.example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `subdomain` | string | Yes | Subdomain, such as blog.example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displayDaily` | boolean | No | Return daily data points for the last 31 days instead of monthly ones |
 | `displaySort` | string | No | Sort order, for example dt_desc or dt_asc |
 
@@ -557,11 +557,11 @@ List the keywords a subdomain ranks for in Google organic search.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `subdomain` | string | Yes | Subdomain to analyze, for example blog.example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `subdomain` | string | Yes | Subdomain, such as blog.example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displayDaily` | boolean | No | Return daily data points for the last 31 days instead of monthly ones |
 | `displaySort` | string | No | Sort order, for example tr_desc, po_asc, or nq_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
@@ -600,11 +600,11 @@ List the keywords a subdomain buys in Google Ads.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `subdomain` | string | Yes | Subdomain to analyze, for example blog.example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `subdomain` | string | Yes | Subdomain, such as blog.example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example po_asc, tr_desc, or nq_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -642,10 +642,10 @@ List the unique Google Ads creatives a subdomain runs.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `subdomain` | string | Yes | Subdomain to analyze, for example blog.example.com |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `subdomain` | string | Yes | Subdomain, such as blog.example.com. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example pc_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Tt\|Co\|sale |
 
@@ -673,9 +673,9 @@ Get the organic and paid search totals for a single URL in one regional database
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `url` | string | Yes | Full URL to analyze, for example https://example.com/pricing |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `url` | string | Yes | Page URL, for example https://example.com/pricing or http://example.com/. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 
 #### Output
 
@@ -704,11 +704,11 @@ Get organic and paid search totals for a single URL across every regional Semrus
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `url` | string | Yes | Full URL to analyze, for example https://example.com/pricing |
-| `database` | string | No | Regional database code to restrict the report to, for example us |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `url` | string | Yes | Page URL, for example https://example.com/pricing or http://example.com/. |
+| `database` | string | No | Optional two-letter database code to restrict the report, such as us. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example rk_asc or ot_desc |
 
 #### Output
@@ -741,10 +741,10 @@ Get the historical trend of a URL’s organic and paid search totals.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `url` | string | Yes | Full URL to analyze, for example https://example.com/pricing |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `url` | string | Yes | Page URL, for example https://example.com/pricing or http://example.com/. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displayDaily` | boolean | No | Return daily data points for the last 31 days instead of monthly ones |
 | `displaySort` | string | No | Sort order, for example dt_desc or dt_asc |
 
@@ -775,11 +775,11 @@ List the keywords a single URL ranks for in Google organic search.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `url` | string | Yes | Full URL to analyze, for example https://example.com/pricing |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `url` | string | Yes | Page URL, for example https://example.com/pricing or http://example.com/. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example tr_desc, po_asc, or nq_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -815,11 +815,11 @@ List the keywords a single URL is advertised on in Google Ads, with the ad copy 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `url` | string | Yes | Full URL to analyze, for example https://example.com/pricing |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `url` | string | Yes | Page URL, for example https://example.com/pricing or http://example.com/. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example tr_desc, po_asc, or nq_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -845,7 +845,7 @@ List the keywords a single URL is advertised on in Google Ads, with the ad copy 
 
 ### Semrush Keyword Overview
 
-Get search volume, CPC, competition, difficulty, and intent for a single keyword.
+Get search volume, CPC, competition, difficulty, and intent for one keyword of 1 to 255 characters.
 
 <ReferenceDetails>
 
@@ -854,9 +854,9 @@ Get search volume, CPC, competition, difficulty, and intent for a single keyword
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 
 #### Output
 
@@ -876,7 +876,7 @@ Get search volume, CPC, competition, difficulty, and intent for a single keyword
 
 ### Semrush Keyword Overview (All Databases)
 
-Get search volume, CPC, and competition for a keyword across every regional Semrush database.
+Get search volume, CPC, and competition for one keyword of 1 to 255 characters across every regional Semrush database.
 
 <ReferenceDetails>
 
@@ -885,8 +885,8 @@ Get search volume, CPC, and competition for a keyword across every regional Semr
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | No | Regional database code to restrict the report to, for example us |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | No | Optional two-letter database code to restrict the report, such as us. Not a country name. |
 
 #### Output
 
@@ -907,7 +907,7 @@ Get search volume, CPC, and competition for a keyword across every regional Semr
 
 ### Semrush Batch Keyword Overview
 
-Get search volume, CPC, competition, difficulty, and intent for up to 100 keywords at once.
+Get search volume, CPC, competition, difficulty, and intent for up to 100 keywords. Each keyword is 1 to 255 characters, joined with semicolons.
 
 <ReferenceDetails>
 
@@ -916,9 +916,9 @@ Get search volume, CPC, competition, difficulty, and intent for up to 100 keywor
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrases` | string | Yes | Semicolon-separated list of keywords, for example ebay;seo |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `phrases` | string | Yes | Up to 100 keywords joined only with semicolons. Each keyword is 1 to 255 characters. No blanks, commas, newlines, or JSON. Example: ebay;seo tools |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 
 #### Output
 
@@ -938,7 +938,7 @@ Get search volume, CPC, competition, difficulty, and intent for up to 100 keywor
 
 ### Semrush Keyword Difficulty
 
-Get the Keyword Difficulty Index for up to 100 keywords at once.
+Get the Keyword Difficulty Index for up to 100 keywords. Each keyword is 1 to 255 characters, joined with semicolons.
 
 <ReferenceDetails>
 
@@ -947,8 +947,8 @@ Get the Keyword Difficulty Index for up to 100 keywords at once.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrases` | string | Yes | Semicolon-separated list of keywords, for example ebay;seo |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
+| `phrases` | string | Yes | Up to 100 keywords joined only with semicolons. Each keyword is 1 to 255 characters. No blanks, commas, newlines, or JSON. Example: ebay;seo tools |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
 
 #### Output
 
@@ -971,10 +971,10 @@ Find keywords semantically related to a seed keyword, with volume, difficulty, a
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example nq_desc or kd_asc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -1007,10 +1007,10 @@ Find broad-match and phrase-match variations of a seed keyword, with volume and 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example nq_desc or kd_asc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -1042,10 +1042,10 @@ Find question-form keywords containing a seed keyword, with volume and difficult
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example nq_desc or kd_asc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Nq\|Gt\|1000 |
 
@@ -1076,11 +1076,11 @@ List the domains and URLs ranking in Google organic search results for a keyword
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 
 #### Output
 
@@ -1107,11 +1107,11 @@ List the domains and URLs advertising on a keyword in Google paid search results
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 
 #### Output
 
@@ -1135,10 +1135,10 @@ List which domains advertised on a keyword month by month, with the copy each on
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `phrase` | string | Yes | Keyword to analyze |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `phrase` | string | Yes | One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON. |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 
 #### Output
 
@@ -1166,10 +1166,10 @@ List the domains that gained or lost the most organic and paid search visibility
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displaySort` | string | No | Sort order, for example om_desc or tm_desc |
 
 #### Output
@@ -1205,10 +1205,10 @@ List the highest-ranked domains in a regional database by Semrush rank.
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `database` | string | Yes | Regional database code, for example us, uk, de, or fr |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
-| `displayDate` | string | No | Historical month in YYYYMM15 format |
+| `database` | string | Yes | Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name. |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
+| `displayDate` | string | No | Historical month as YYYYMM15, for example 20231215. Omit for the latest month. |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|Or\|Gt\|100000 |
 
 #### Output
@@ -1238,7 +1238,7 @@ Get the Authority Score and backlink profile totals for a domain, subdomain, or 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
 
 #### Output
@@ -1274,10 +1274,10 @@ List the backlinks pointing at a domain, subdomain, or URL, with source page, an
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example page_ascore_desc or last_seen_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|type\|\|newlink |
 
@@ -1310,10 +1310,10 @@ List the domains linking to a target, with Authority Score, backlink count, and 
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example backlinks_num_desc or domain_ascore_desc |
 | `displayFilter` | string | No | Semrush display_filter expression, for example +\|zone\|\|com |
 
@@ -1343,10 +1343,10 @@ List the IP addresses linking to a target, with the domain and backlink counts b
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example domains_num_desc or backlinks_num_desc |
 
 #### Output
@@ -1374,10 +1374,10 @@ Break a target’s backlink profile down by the top-level domain of its referrin
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example domains_num_desc or backlinks_num_desc |
 
 #### Output
@@ -1402,10 +1402,10 @@ Break a target’s backlink profile down by the country of its referring domains
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example domains_num_desc or backlinks_num_desc |
 
 #### Output
@@ -1430,10 +1430,10 @@ List the anchor texts used in backlinks to a target, with domain and backlink co
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example backlinks_num_desc or domains_num_desc |
 
 #### Output
@@ -1460,10 +1460,10 @@ List the pages of a target that attract backlinks, with response code and link c
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 | `displaySort` | string | No | Sort order, for example domains_num_desc or backlinks_num_desc |
 
 #### Output
@@ -1493,10 +1493,10 @@ List domains with a backlink profile similar to the target, ranked by shared ref
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `apiKey` | string | Yes | Semrush API key |
-| `target` | string | Yes | Root domain, subdomain, or URL to analyze |
+| `target` | string | Yes | Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page. |
 | `targetType` | string | No | Scope of the target: root_domain, domain, or url. Defaults to root_domain |
-| `limit` | number | No | Maximum number of rows to return, capped at 100,000 |
-| `offset` | number | No | Number of rows to skip, for pagination |
+| `limit` | number | No | Rows to return, from 1 to 100000. One response includes at most 100000 rows. |
+| `offset` | number | No | Rows to skip before the first returned row. |
 
 #### Output
 

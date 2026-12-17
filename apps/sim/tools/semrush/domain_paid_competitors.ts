@@ -33,31 +33,32 @@ export const semrushDomainPaidCompetitorsTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Domain to analyze, for example example.com',
+      description: 'Domain name, such as example.com.',
     },
     database: {
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Regional database code, for example us, uk, de, or fr',
+      description:
+        'Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name.',
     },
     limit: {
       type: 'number',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Maximum number of rows to return, capped at 100,000',
+      description: 'Rows to return, from 1 to 100000. One response includes at most 100000 rows.',
     },
     offset: {
       type: 'number',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Number of rows to skip, for pagination',
+      description: 'Rows to skip before the first returned row.',
     },
     displayDate: {
       type: 'string',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Historical month in YYYYMM15 format',
+      description: 'Historical month as YYYYMM15, for example 20231215. Omit for the latest month.',
     },
     displaySort: {
       type: 'string',

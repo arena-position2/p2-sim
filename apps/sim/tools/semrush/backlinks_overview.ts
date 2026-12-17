@@ -44,7 +44,8 @@ export const semrushBacklinksOverviewTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Root domain, subdomain, or URL to analyze',
+      description:
+        'Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page.',
     },
     targetType: {
       type: 'string',

@@ -15,7 +15,7 @@ export const semrushBatchKeywordOverviewTool: ToolConfig<
   id: 'semrush_batch_keyword_overview',
   name: 'Semrush Batch Keyword Overview',
   description:
-    'Get search volume, CPC, competition, difficulty, and intent for up to 100 keywords at once.',
+    'Get search volume, CPC, competition, difficulty, and intent for up to 100 keywords. Each keyword is 1 to 255 characters, joined with semicolons.',
   version: '1.0.0',
 
   params: {
@@ -29,19 +29,21 @@ export const semrushBatchKeywordOverviewTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Semicolon-separated list of keywords, for example ebay;seo',
+      description:
+        'Up to 100 keywords joined only with semicolons. Each keyword is 1 to 255 characters. No blanks, commas, newlines, or JSON. Example: ebay;seo tools',
     },
     database: {
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Regional database code, for example us, uk, de, or fr',
+      description:
+        'Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name.',
     },
     displayDate: {
       type: 'string',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Historical month in YYYYMM15 format',
+      description: 'Historical month as YYYYMM15, for example 20231215. Omit for the latest month.',
     },
   },
 

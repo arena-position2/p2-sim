@@ -15,7 +15,7 @@ export const semrushKeywordOverviewAllTool: ToolConfig<
   id: 'semrush_keyword_overview_all',
   name: 'Semrush Keyword Overview (All Databases)',
   description:
-    'Get search volume, CPC, and competition for a keyword across every regional Semrush database.',
+    'Get search volume, CPC, and competition for one keyword of 1 to 255 characters across every regional Semrush database.',
   version: '1.0.0',
 
   params: {
@@ -29,13 +29,15 @@ export const semrushKeywordOverviewAllTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Keyword to analyze',
+      description:
+        'One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON.',
     },
     database: {
       type: 'string',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Regional database code to restrict the report to, for example us',
+      description:
+        'Optional two-letter database code to restrict the report, such as us. Not a country name.',
     },
   },
 

@@ -14,7 +14,8 @@ export const semrushKeywordOverviewTool: ToolConfig<
 > = {
   id: 'semrush_keyword_overview',
   name: 'Semrush Keyword Overview',
-  description: 'Get search volume, CPC, competition, difficulty, and intent for a single keyword.',
+  description:
+    'Get search volume, CPC, competition, difficulty, and intent for one keyword of 1 to 255 characters.',
   version: '1.0.0',
 
   params: {
@@ -28,19 +29,21 @@ export const semrushKeywordOverviewTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Keyword to analyze',
+      description:
+        'One keyword of 1 to 255 characters, for example seo tools. Not a list, a sentence, or JSON.',
     },
     database: {
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Regional database code, for example us, uk, de, or fr',
+      description:
+        'Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name.',
     },
     displayDate: {
       type: 'string',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Historical month in YYYYMM15 format',
+      description: 'Historical month as YYYYMM15, for example 20231215. Omit for the latest month.',
     },
   },
 

@@ -14,7 +14,8 @@ export const semrushKeywordDifficultyTool: ToolConfig<
 > = {
   id: 'semrush_keyword_difficulty',
   name: 'Semrush Keyword Difficulty',
-  description: 'Get the Keyword Difficulty Index for up to 100 keywords at once.',
+  description:
+    'Get the Keyword Difficulty Index for up to 100 keywords. Each keyword is 1 to 255 characters, joined with semicolons.',
   version: '1.0.0',
 
   params: {
@@ -28,13 +29,15 @@ export const semrushKeywordDifficultyTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Semicolon-separated list of keywords, for example ebay;seo',
+      description:
+        'Up to 100 keywords joined only with semicolons. Each keyword is 1 to 255 characters. No blanks, commas, newlines, or JSON. Example: ebay;seo tools',
     },
     database: {
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Regional database code, for example us, uk, de, or fr',
+      description:
+        'Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name.',
     },
   },
 

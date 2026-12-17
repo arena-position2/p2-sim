@@ -371,6 +371,11 @@ export const SemrushBlock: BlockConfig = {
   longDescription:
     'Query the Semrush SEO API for domain, subdomain, and URL traffic overviews, organic and paid keywords, ad and product listing creatives, competitor sets, keyword research, backlink profiles, and Position Tracking organic positions. Requires a Semrush subscription with API units.',
   docsLink: 'https://docs.sim.ai/integrations/semrush',
+  bestPractices: `
+  - A keyword or keyword expression is 1 to 255 characters, for example seo tools. Keyword Overview takes one. Batch Keyword Overview and Keyword Difficulty take 1 to 100 keywords separated by semicolons, as in ebay;seo. Semrush returns ERROR 611 when a keyword is empty or longer than 255 characters.
+  - A domain is a name such as example.com. A URL is a page address such as https://example.com/pricing or http://example.com/. Database is a code such as us or uk, not a country name. A historical month is YYYYMM15, for example 20231215.
+  - One response includes at most 100000 rows. A filter is +|Column|Operator|Value to include or -|Column|Operator|Value to exclude, for example +|Nq|Gt|1000, with at most 25 filters. A sort is one code such as nq_desc.
+  `,
   category: 'tools',
   integrationType: IntegrationType.Analytics,
   bgColor: '#FFFFFF',
@@ -964,43 +969,120 @@ Return ONLY the expression - no explanations, no quotes, no extra text.`,
   inputs: {
     operation: { type: 'string', description: 'Operation to perform' },
     apiKey: { type: 'string', description: 'Semrush API key' },
-    domain: { type: 'string', description: 'Domain to analyze' },
-    subdomain: { type: 'string', description: 'Subdomain to analyze' },
-    url: { type: 'string', description: 'URL to analyze' },
-    phrase: { type: 'string', description: 'Keyword to analyze' },
-    phrases: { type: 'string', description: 'Semicolon-separated keywords to analyze' },
-    domains: { type: 'string', description: 'Comma-separated domains to compare' },
-    target: { type: 'string', description: 'Backlink target domain, subdomain, or URL' },
+    domain: {
+      type: 'string',
+      description: 'Domain name, such as example.com.',
+    },
+    subdomain: {
+      type: 'string',
+      description: 'Subdomain, such as blog.example.com.',
+    },
+    url: {
+      type: 'string',
+      description:
+        'Page URL, for example https://example.com/pricing or http://example.com/. Position Tracking uses a mask such as *.example.com/*.',
+    },
+    phrase: {
+      type: 'string',
+      description:
+        'One keyword or keyword expression of 1 to 255 characters, for example seo tools. Semrush returns ERROR 611 when it is empty or longer than 255 characters.',
+    },
+    phrases: {
+      type: 'string',
+      description:
+        '1 to 100 keywords separated by semicolons, for example ebay;seo. Each keyword is 1 to 255 characters. Semrush returns ERROR 611 when a keyword is empty or longer than 255 characters.',
+    },
+    domains: {
+      type: 'string',
+      description: 'Up to 5 domain names, comma-separated, such as nike.com, adidas.com.',
+    },
+    target: {
+      type: 'string',
+      description:
+        'Root domain, subdomain, or URL, such as example.com, www.example.com, or http://www.example.com. Must match targetType.',
+    },
     targetType: {
       type: 'string',
-      description: 'Backlink target scope (root_domain, domain, or url)',
+      description: 'root_domain, domain, or url. Use domain for a subdomain.',
     },
     competitionType: {
       type: 'string',
-      description: 'Keyword set used for the comparison (or for organic, ad for paid)',
+      description: 'or for organic keywords, or ad for paid keywords.',
     },
-    database: { type: 'string', description: 'Regional Semrush database code' },
-    limit: { type: 'number', description: 'Maximum number of rows to return' },
-    offset: { type: 'number', description: 'Number of rows to skip, for pagination' },
-    displayDate: { type: 'string', description: 'Historical month in YYYYMM15 format' },
+    database: {
+      type: 'string',
+      description: 'Regional database code, such as us, uk, de, or in. Not a country name.',
+    },
+    limit: {
+      type: 'number',
+      description: 'Rows to return, from 1 to 100000. One response includes at most 100000 rows.',
+    },
+    offset: {
+      type: 'number',
+      description: 'Rows to skip before the first returned row.',
+    },
+    displayDate: {
+      type: 'string',
+      description: 'Historical month as YYYYMM15, for example 20231215. Omit for the latest month.',
+    },
     displayDaily: {
       type: 'boolean',
-      description: 'Return daily instead of monthly history data points',
+      description: 'Daily history covers only the last 31 days. Off uses monthly points.',
     },
-    displaySort: { type: 'string', description: 'Semrush display_sort expression' },
-    displayFilter: { type: 'string', description: 'Semrush display_filter expression' },
-    campaignId: { type: 'string', description: 'Position Tracking campaign ID' },
-    dateBegin: { type: 'string', description: 'Position Tracking start date (YYYYMMDD)' },
-    dateEnd: { type: 'string', description: 'Position Tracking end date (YYYYMMDD)' },
-    linktypeFilter: { type: 'string', description: 'Position Tracking link-type filter' },
-    displayLimit: { type: 'string', description: 'Position Tracking row limit' },
-    displayOffset: { type: 'string', description: 'Position Tracking pagination offset' },
-    displayTags: { type: 'string', description: 'Position Tracking tag filter' },
-    displayTagsCondition: { type: 'string', description: 'Position Tracking tag condition' },
-    topFilter: { type: 'string', description: 'Position Tracking top-N position filter' },
-    useVolume: { type: 'string', description: 'Position Tracking volume level' },
-    businessName: { type: 'string', description: 'Google Business Profile name' },
-    serpFeatureFilter: { type: 'string', description: 'Position Tracking SERP feature filter' },
+    displaySort: {
+      type: 'string',
+      description: 'One sort code, such as nq_desc, po_asc, or tr_desc.',
+    },
+    displayFilter: {
+      type: 'string',
+      description:
+        'Filter as +|Column|Operator|Value to include, or -|Column|Operator|Value to exclude. Example: +|Nq|Gt|1000. At most 25 filters.',
+    },
+    campaignId: {
+      type: 'string',
+      description: 'Position Tracking campaign id. Not a domain or a keyword.',
+    },
+    dateBegin: {
+      type: 'string',
+      description: 'Position Tracking start date as YYYYMMDD, for example 20231201.',
+    },
+    dateEnd: {
+      type: 'string',
+      description: 'Position Tracking end date as YYYYMMDD, for example 20231231.',
+    },
+    linktypeFilter: {
+      type: 'string',
+      description:
+        'Numeric link filter: 0 all, 1 local and hotels only, 2 exclude local pack, 524288 exclude hotels, 524290 exclude local and hotels, 536870912 exclude AI Overview.',
+    },
+    displayLimit: {
+      type: 'string',
+      description: 'Position Tracking row count. Default 10.',
+    },
+    displayOffset: { type: 'string', description: 'Position Tracking rows to skip.' },
+    displayTags: {
+      type: 'string',
+      description: 'Tags joined with |. Prefix a tag with - to exclude it, for example tag1|-tag2.',
+    },
+    displayTagsCondition: {
+      type: 'string',
+      description:
+        'Tags joined with | for OR or & for AND. Prefix with ! to exclude, for example tag1&!tag2.',
+    },
+    topFilter: {
+      type: 'string',
+      description: 'One of top_3, top_1page, top_2page, top_100, top_3_income, or top_3_leave.',
+    },
+    useVolume: { type: 'string', description: 'national, regional, or local.' },
+    businessName: {
+      type: 'string',
+      description: 'Business name that matches the Google Business Profile exactly.',
+    },
+    serpFeatureFilter: {
+      type: 'string',
+      description:
+        'SERP feature code and domain index, for example fsn,0 for a featured snippet on the first domain.',
+    },
   },
 
   outputs: {

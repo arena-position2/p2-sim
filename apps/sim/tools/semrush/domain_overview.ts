@@ -29,19 +29,20 @@ export const semrushDomainOverviewTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Domain to analyze, for example example.com',
+      description: 'Domain name, such as example.com.',
     },
     database: {
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Regional database code, for example us, uk, de, or fr',
+      description:
+        'Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name.',
     },
     displayDate: {
       type: 'string',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Historical month in YYYYMM15 format',
+      description: 'Historical month as YYYYMM15, for example 20231215. Omit for the latest month.',
     },
   },
 

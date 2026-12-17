@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-17",
   "integrations": [
     {
       "type": "onepassword",
@@ -25913,19 +25913,19 @@
         },
         {
           "name": "Keyword Overview",
-          "description": "Get search volume, CPC, competition, difficulty, and intent for a single keyword."
+          "description": "Get search volume, CPC, competition, difficulty, and intent for one keyword of 1 to 255 characters."
         },
         {
           "name": "Keyword Overview (All Databases)",
-          "description": "Get search volume, CPC, and competition for a keyword across every regional Semrush database."
+          "description": "Get search volume, CPC, and competition for one keyword of 1 to 255 characters across every regional Semrush database."
         },
         {
           "name": "Batch Keyword Overview",
-          "description": "Get search volume, CPC, competition, difficulty, and intent for up to 100 keywords at once."
+          "description": "Get search volume, CPC, competition, difficulty, and intent for up to 100 keywords. Each keyword is 1 to 255 characters, joined with semicolons."
         },
         {
           "name": "Keyword Difficulty",
-          "description": "Get the Keyword Difficulty Index for up to 100 keywords at once."
+          "description": "Get the Keyword Difficulty Index for up to 100 keywords. Each keyword is 1 to 255 characters, joined with semicolons."
         },
         {
           "name": "Related Keywords",
@@ -26007,7 +26007,7 @@
       "category": "tools",
       "integrationType": "analytics",
       "tags": ["seo", "marketing", "data-analytics"],
-      "updatedAt": "2026-11-18"
+      "updatedAt": "2026-12-17"
     },
     {
       "type": "sendblue",

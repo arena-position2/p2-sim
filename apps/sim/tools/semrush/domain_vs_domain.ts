@@ -94,13 +94,15 @@ export const semrushDomainVsDomainTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Comma-separated list of up to five domains to compare',
+      description:
+        'Up to 5 root domains, comma-separated, such as nike.com, adidas.com. No https:// and no path.',
     },
     database: {
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Regional database code, for example us, uk, de, or fr',
+      description:
+        'Two-letter database code: us, uk, ca, au, de, fr, es, it, nl, br, mx, in, or jp. Not a country name.',
     },
     competitionType: {
       type: 'string',
@@ -112,13 +114,13 @@ export const semrushDomainVsDomainTool: ToolConfig<
       type: 'number',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Maximum number of rows to return, capped at 100,000',
+      description: 'Rows to return, from 1 to 100000. One response includes at most 100000 rows.',
     },
     offset: {
       type: 'number',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Number of rows to skip, for pagination',
+      description: 'Rows to skip before the first returned row.',
     },
     displaySort: {
       type: 'string',

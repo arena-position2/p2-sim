@@ -34,7 +34,8 @@ export const semrushBacklinksTldDistributionTool: ToolConfig<
       type: 'string',
       required: true,
       visibility: 'user-or-llm',
-      description: 'Root domain, subdomain, or URL to analyze',
+      description:
+        'Root domain, subdomain, or full URL. Must match targetType: example.com, blog.example.com, or https://example.com/page.',
     },
     targetType: {
       type: 'string',
@@ -46,13 +47,13 @@ export const semrushBacklinksTldDistributionTool: ToolConfig<
       type: 'number',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Maximum number of rows to return, capped at 100,000',
+      description: 'Rows to return, from 1 to 100000. One response includes at most 100000 rows.',
     },
     offset: {
       type: 'number',
       required: false,
       visibility: 'user-or-llm',
-      description: 'Number of rows to skip, for pagination',
+      description: 'Rows to skip before the first returned row.',
     },
     displaySort: {
       type: 'string',
