@@ -1766,4 +1766,35 @@ Export a presentation to PDF, PPTX, ODP, TXT, PNG, JPEG, or SVG via the Drive ex
 
 </ReferenceDetails>
 
+### Set Google Slides Speaker Notes
+
+Write speaker notes for one or many slides in a single call. Pass notes as an array of \{ slideIndex, text \} (slideIndex is 0-based: the 4th slide is 3). Existing notes on a slide are replaced. All slides are written atomically; if any slide is invalid nothing is written and the error names every bad slide. output.notes[].matches confirms each note was saved.
+
+<ReferenceDetails>
+
+#### Input
+
+| Parameter | Type | Required | Description |
+| --------- | ---- | -------- | ----------- |
+| `presentationId` | string | Yes | Google Slides presentation ID |
+| `notes` | json | Yes | Array of \{ "slideIndex": number \(0-based\), "text": string \} objects, one per slide. Example: \[\{"slideIndex":0,"text":"Welcome everyone."\},\{"slideIndex":1,"text":"Walk through the revenue chart."\}\] |
+
+#### Output
+
+| Parameter | Type | Description |
+| --------- | ---- | ----------- |
+| `updated` | boolean | Whether the speaker notes were written |
+| `slideCount` | number | Number of slides in the presentation |
+| `notes` | array | One entry per slide written, with a read-back check |
+|   ↳ `slideIndex` | number | Zero-based slide index |
+|   ↳ `replacedExisting` | boolean | Whether existing notes on the slide were replaced |
+|   ↳ `characters` | number | Characters written |
+|   ↳ `matches` | boolean | Whether the saved notes equal the requested text \(read-back\) |
+|   ↳ `preview` | string | Start of the notes as saved |
+| `metadata` | object | Presentation metadata |
+|   ↳ `presentationId` | string | The presentation ID |
+|   ↳ `url` | string | URL to open the presentation |
+
+</ReferenceDetails>
+
 
