@@ -46,6 +46,7 @@ import {
   clientAcceptsAgentStreamProtocol,
   clientAcceptsChatOutputProtocol,
 } from '@/lib/workflows/streaming/agent-stream-protocol'
+import { createStepTracker } from '@/lib/workflows/streaming/sections'
 import type { BlockLog, ExecutionResult, StreamingExecution } from '@/executor/types'
 import { projectResolvedSecretDiagnosticError } from '@/executor/utils/resolved-secret-content-projection'
 import { navigatePathAsync } from '@/executor/variables/resolvers/reference-async.server'
@@ -91,11 +92,26 @@ interface StreamingConfig {
   includeThinking?: boolean
   /** Tool lifecycle SSE policy; still requires the negotiated agent-events protocol. */
   includeToolCalls?: boolean
+  /**
+   * Emit `step` frames for non-terminal blocks. Does not require the protocol header.
+   * Off leaves existing chat streams unchanged.
+   */
+  includeSteps?: boolean
+  /** Block ids that are the app result. They stream as the last block, not as steps. */
+  terminalBlockIds?: string[]
+  /** Block id to the section slug written into the saved curl. */
+  sectionSlugs?: Record<string, string>
 }
 
 export type StreamingExecutorFn = (callbacks: {
   onStream: (streamingExec: StreamingExecution) => Promise<void>
   onBlockComplete: (blockId: string, output: unknown, outputBlockId?: string) => Promise<void>
+  onBlockStart?: (
+    blockId: string,
+    blockName: string,
+    blockType: string,
+    executionOrder: number
+  ) => Promise<void>
   abortSignal: AbortSignal
   /** Mirrors `streamConfig.sessionUserId` for `executeWorkflow` / Arena token resolution. */
   sessionUserId?: string | null
@@ -966,11 +982,21 @@ export async function createStreamingResponse(
       const includeFileBase64 = streamConfig.includeFileBase64 ?? true
       const base64MaxBytes = streamConfig.base64MaxBytes
 
+      const steps = streamConfig.includeSteps
+        ? createStepTracker({
+            includeSteps: true,
+            terminalBlockIds: streamConfig.terminalBlockIds,
+            sectionSlugs: streamConfig.sectionSlugs,
+            send: (frame) => enqueue(encodeSSE(frame)),
+          })
+        : null
+
       const onBlockCompleteCallback = async (
         blockId: string,
         output: unknown,
         outputBlockId?: string
       ) => {
+        steps?.finish(blockId, output)
         const selectedOutputBlockId = outputBlockId ?? blockId
         state.completedBlockIds.add(selectedOutputBlockId)
 
@@ -1117,6 +1143,7 @@ export async function createStreamingResponse(
         const result = await executeFn({
           onStream: onStreamCallback,
           onBlockComplete: onBlockCompleteCallback,
+          ...(steps ? { onBlockStart: steps.start } : {}),
           abortSignal: timeoutController.signal,
           sessionUserId: streamConfig.sessionUserId,
         })

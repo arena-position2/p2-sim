@@ -25,6 +25,20 @@ export type WorkflowStreamError = {
 
 export type WorkflowRunStatus = 'running' | 'done' | 'error' | 'cancelled'
 
+export type RunStepStatus = 'pending' | 'active' | 'done' | 'error'
+
+/** One timeline row. A loop pass is its own row. The terminal block is never a row. */
+export type RunStep = {
+  stepId: string
+  blockId: string
+  /** Section key shared by every pass of this block. */
+  slug: string
+  name: string
+  title: string
+  status: RunStepStatus
+  index: number
+}
+
 export type WorkflowRunState = {
   status: WorkflowRunStatus
   blocks: WorkflowBlock[]
@@ -33,4 +47,7 @@ export type WorkflowRunState = {
   finalData: unknown
   /** Terminal `error` string, or `final.data.error` when `success` is false. */
   error: string
+  steps: RunStep[]
+  /** Trimmed section bodies keyed by slug. Not the app result. */
+  sections: Record<string, unknown>
 }

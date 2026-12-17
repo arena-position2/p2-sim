@@ -1,5 +1,8 @@
+import { previewFromText, trimStepPreview } from '@/lib/workflows/streaming/sections'
 import { createSseLineParser, type ParsedLine } from './parseSse'
 import type {
+  RunStep,
+  RunStepStatus,
   ToolStatus,
   WorkflowBlock,
   WorkflowRunState,
@@ -19,6 +22,8 @@ export type InternalRunState = {
   streamErrors: WorkflowStreamError[]
   finalData: unknown
   error: string
+  steps: RunStep[]
+  sections: Record<string, unknown>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,6 +49,8 @@ export function createInternalRunState(): InternalRunState {
     streamErrors: [],
     finalData: null,
     error: '',
+    steps: [],
+    sections: {},
   }
 }
 
@@ -61,6 +68,8 @@ export function toPublicRunState(state: InternalRunState): WorkflowRunState {
     streamErrors: state.streamErrors,
     finalData: state.finalData,
     error: state.error,
+    steps: state.steps,
+    sections: state.sections,
   }
 }
 
@@ -119,6 +128,131 @@ function applyTool(state: InternalRunState, value: Record<string, unknown>): Int
   return state
 }
 
+function fileSection(
+  sections: Record<string, unknown>,
+  slug: string,
+  preview: unknown,
+  mode: 'replace' | 'append'
+): Record<string, unknown> {
+  if (!isRecord(preview)) return sections
+  const prior = sections[slug]
+  if (mode === 'replace' || !isRecord(prior)) return { ...sections, [slug]: preview }
+  const next: Record<string, unknown> = { ...prior }
+  for (const [key, value] of Object.entries(preview)) {
+    const previous = prior[key]
+    next[key] =
+      Array.isArray(value) && Array.isArray(previous) ? [...previous, ...value].slice(-40) : value
+  }
+  return { ...sections, [slug]: next }
+}
+
+function sectionForBlock(state: InternalRunState, blockId: string): RunStep | undefined {
+  return [...state.steps].reverse().find((step) => step.blockId === blockId)
+}
+
+const PARSE_BUCKET = 4096
+
+function looksLikeJson(text: string): boolean {
+  const start = text.trimStart()[0]
+  return start === '{' || start === '['
+}
+
+function withAnswerSection(
+  state: InternalRunState,
+  blockId: string,
+  previousLength: number
+): InternalRunState {
+  const step = sectionForBlock(state, blockId)
+  // A later loop pass appends on `done`. Parsing its tokens here would replace earlier passes.
+  if (!step || step.index > 0) return state
+  const block = state.blocks.find((item) => item.blockId === blockId)
+  if (!block || !looksLikeJson(block.answer)) return state
+  const closed = /[}\]]\s*$/.test(block.answer)
+  const bucketChanged =
+    Math.floor(previousLength / PARSE_BUCKET) !== Math.floor(block.answer.length / PARSE_BUCKET)
+  if (!closed && !bucketChanged) return state
+  const preview = previewFromText(block.answer)
+  if (preview === undefined) return state
+  return { ...state, sections: fileSection(state.sections, step.slug, preview, 'replace') }
+}
+
+function clearSection(state: InternalRunState, blockId: string): InternalRunState {
+  const step = sectionForBlock(state, blockId)
+  if (!step || !(step.slug in state.sections)) return state
+  const sections: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(state.sections)) {
+    if (key !== step.slug) sections[key] = value
+  }
+  return { ...state, sections }
+}
+
+function readStep(value: Record<string, unknown>): {
+  stepId: string
+  blockId: string
+  slug: string
+  name: string
+  phase: 'start' | 'done' | 'error'
+  index: number
+  preview?: unknown
+} | null {
+  const phase = value.phase
+  if (
+    value.event !== 'step' ||
+    typeof value.stepId !== 'string' ||
+    typeof value.blockId !== 'string' ||
+    typeof value.name !== 'string' ||
+    typeof value.slug !== 'string' ||
+    (phase !== 'start' && phase !== 'done' && phase !== 'error') ||
+    typeof value.index !== 'number'
+  ) {
+    return null
+  }
+  return {
+    stepId: value.stepId,
+    blockId: value.blockId,
+    slug: value.slug,
+    name: value.name,
+    phase,
+    index: value.index,
+    ...(value.preview !== undefined ? { preview: value.preview } : {}),
+  }
+}
+
+function settleSteps(
+  steps: RunStep[],
+  status: Extract<RunStepStatus, 'done' | 'error'>
+): RunStep[] {
+  return steps.map((step) =>
+    step.status === 'active' || step.status === 'pending' ? { ...step, status } : step
+  )
+}
+
+function applyStep(state: InternalRunState, value: Record<string, unknown>): InternalRunState {
+  const frame = readStep(value)
+  if (!frame) return state
+  const row: RunStep = {
+    stepId: frame.stepId,
+    blockId: frame.blockId,
+    slug: frame.slug,
+    name: frame.name,
+    title: frame.name,
+    status: frame.phase === 'start' ? 'active' : frame.phase,
+    index: frame.index,
+  }
+  const index = state.steps.findIndex((step) => step.stepId === row.stepId)
+  const steps = state.steps.slice()
+  if (index === -1) steps.push(row)
+  else steps[index] = row
+  let sections = state.sections
+  if (frame.phase === 'done' && frame.preview !== undefined) {
+    const preview = trimStepPreview(frame.preview)
+    if (preview !== undefined) {
+      sections = fileSection(sections, row.slug, preview, row.index > 0 ? 'append' : 'replace')
+    }
+  }
+  return { ...state, steps, sections }
+}
+
 function applyFinal(state: InternalRunState, value: Record<string, unknown>): InternalRunState {
   const data = isRecord(value.data) ? value.data : null
   const failed = data?.success === false
@@ -131,6 +265,7 @@ function applyFinal(state: InternalRunState, value: Record<string, unknown>): In
     ...state,
     status: 'done',
     blocks: state.blocks.map((block) => ({ ...block, complete: true, thinkingLive: false })),
+    steps: settleSteps(state.steps, failed ? 'error' : 'done'),
     finalData: data,
     error,
   }
@@ -140,6 +275,7 @@ function applyError(state: InternalRunState, value: Record<string, unknown>): In
   return {
     ...clearThinkingLive(state),
     status: 'error',
+    steps: settleSteps(state.steps, 'error'),
     error: typeof value.error === 'string' ? value.error : 'The run failed.',
   }
 }
@@ -168,13 +304,19 @@ function applyFrame(
       const blockId = readBlockId(value)
       if (!blockId) return { state, stop: false }
       const chunk = value.chunk
+      const previousLength =
+        state.blocks.find((block) => block.blockId === blockId)?.answer.length ?? 0
       return {
-        state: withBlock(state, blockId, (block) => ({
-          ...block,
-          answer: block.answer + chunk,
-          thinkingLive: false,
-          sawAnswer: true,
-        })),
+        state: withAnswerSection(
+          withBlock(state, blockId, (block) => ({
+            ...block,
+            answer: block.answer + chunk,
+            thinkingLive: false,
+            sawAnswer: true,
+          })),
+          blockId,
+          previousLength
+        ),
         stop: false,
       }
     }
@@ -199,7 +341,10 @@ function applyFrame(
       const blockId = readBlockId(value)
       if (!blockId) return { state, stop: false }
       return {
-        state: withBlock(state, blockId, (block) => ({ ...block, answer: '' })),
+        state: clearSection(
+          withBlock(state, blockId, (block) => ({ ...block, answer: '' })),
+          blockId
+        ),
         stop: false,
       }
     }
@@ -229,6 +374,8 @@ function applyFrame(
       return { state: applyError(state, value), stop: true }
     case 'stream_error':
       return { state: applyStreamError(state, value), stop: false }
+    case 'step':
+      return { state: applyStep(state, value), stop: false }
     default:
       return { state, stop: false }
   }
@@ -241,7 +388,9 @@ export function applyLines(
   let current = state
   for (const line of lines) {
     if (line.type === 'done') {
-      if (current.status === 'running') current = { ...current, status: 'done' }
+      if (current.status === 'running') {
+        current = { ...current, status: 'done', steps: settleSteps(current.steps, 'done') }
+      }
       return { state: current, stop: true }
     }
     if (line.type === 'invalid') {

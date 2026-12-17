@@ -1,8 +1,7 @@
-import { buildUserPrompt, defineCatalog, type StateModel } from '@json-render/core'
-import { schema } from '@json-render/react/schema'
+import { buildUserPrompt, type StateModel } from '@json-render/core'
 import { A2UI_DEMOS, atomPayload } from '@/components/a2ui/demos.generated'
 import { A2UI_CATALOG, type A2uiAtomName } from '@/components/a2ui/schemas.generated'
-import { AURORA_ACTION_DEFINITIONS } from './catalog'
+import { auroraCatalog } from './catalog'
 import type { EndpointDescriptor } from './curl'
 import { A2UI_RECIPE_META, type RecipeMeta } from './recipes'
 import type { RepairRequest } from './repair'
@@ -140,18 +139,6 @@ function atomExampleRules(atoms: readonly A2uiAtomName[]): string[] {
   return lines
 }
 
-/** Atom types named by the selected recipes, so a recipe can use atoms the 15-atom picker would otherwise drop. */
-function recipeAtomNames(recipes: readonly string[]): A2uiAtomName[] {
-  const found = new Set<A2uiAtomName>()
-  for (const text of recipes) {
-    for (const match of text.matchAll(/"type":"([a-z0-9_]+)"/g)) {
-      const name = match[1]
-      if (name in A2UI_CATALOG) found.add(name as A2uiAtomName)
-    }
-  }
-  return [...found]
-}
-
 function scoreRecipe(meta: RecipeMeta, promptText: string): number {
   const normalized = ` ${promptText.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
   let score = 0
@@ -215,8 +202,8 @@ function atomsInSpec(spec: unknown): string[] {
 }
 
 /**
- * The system prompt for one spec call: json-render's base prompt over the base atoms plus the atoms picked
- * for this request, the wiring rules, the most relevant A2UI recipes, and specialized atom examples.
+ * The system prompt for one spec call: every A2UI atom, the wiring rules, the most relevant recipes,
+ * and a few worked examples for the atoms this request matched.
  */
 export function auroraSystemPrompt(
   atoms: readonly A2uiAtomName[] = [],
@@ -238,12 +225,7 @@ export function auroraSystemPrompt(
     forced.length > 0
       ? CUSTOM_RULES.filter((rule) => !rule.startsWith('Every app uses the tabbed shell'))
       : CUSTOM_RULES
-  const offered = [...new Set<A2uiAtomName>([...atoms, ...recipeAtomNames(recipes), ...BASE_ATOMS])]
-  const catalog = defineCatalog(schema, {
-    components: Object.fromEntries(offered.map((name) => [name, A2UI_CATALOG[name]])),
-    actions: AURORA_ACTION_DEFINITIONS,
-  })
-  return catalog.prompt({
+  return auroraCatalog.prompt({
     customRules: [
       ...layoutRules,
       ...contextualRules,
@@ -254,7 +236,7 @@ export function auroraSystemPrompt(
   })
 }
 
-/** The request text atoms are matched against: the app prompt, the PRD, and the endpoint names and descriptions. */
+/** Atoms that get a worked example. The prompt still lists every catalog atom. */
 export function atomsForRequest(
   prompt: string,
   endpoints: EndpointDescriptor[],
@@ -309,11 +291,34 @@ function parseEvent(line: string): AnthropicStreamEvent | null {
  * The endpoint list the model may bind to. API keys stay in the browser. `X-Sim-Email`, when present,
  * is the signed-in user and is required on that call.
  */
+function streamBindingSection(endpoints: EndpointDescriptor[]): string {
+  const streamed = endpoints.filter((endpoint) => endpoint.stream)
+  if (streamed.length === 0) return ''
+  const lines = [
+    'Streamed workflow runs (stream is true on the curl):',
+    "The browser sends X-Sim-Stream-Protocol: agent-events-v1. Bind the last block as the app result at /data/result using the Binding contract paths. While the run is still open, the same object is written to that target as soon as its JSON parses, and it is also at /run/live/value. The last block's raw text is /run/live/content. Its reasoning is /run/live/thinking. Thinking is never a table column and never mixed into the answer.",
+    'Chat: bind the message bubble to /run/live/content for the whole run so the first word is not delayed for final. Optional reasoning binds to /run/live/thinking. If the workflow also has a structured result, cards under the message bind /data/result.',
+    'Do not bind /run/output/<block id> and do not treat a selectedOutputs map as the result.',
+  ]
+  const withSteps = streamed.filter(
+    (endpoint) => endpoint.includeSteps || endpoint.sections.length > 0
+  )
+  if (withSteps.length > 0) {
+    lines.push(
+      'When includeSteps is true, bind a Steps list to {"$state": "/run/steps"}. Each row has title (and name) and status: pending, active, done, or error. One row per earlier block. A loop pass is its own row. Do not use RunSteps for this timeline.',
+      'sections lists one stage per earlier block. When itemKeys is non-empty, bind a table to {"$state": "/run/sections/<slug>/items"} when the preview is a bare list, or to the named array on that section, using those columns. When itemKeys is empty, the section is that block\'s JSON object (often primary). Bind it as a stage section. A stage is not the app result, so a SERP list cannot take the place of /data/result. Two stages that both contain primary stay apart because each path includes its slug.'
+    )
+  }
+  return lines.join('\n')
+}
+
 function endpointSection(endpoints: EndpointDescriptor[]): string {
+  const streamed = streamBindingSection(endpoints)
   return [
     'Endpoints (the browser calls each one directly; the spec only names them):',
     'When an endpoint lists headers.X-Sim-Email, that call requires the header and the value is the signed-in user. Keep that address. Do not invent another one, omit the header, or copy API keys into the spec.',
     'When an endpoint lists selectedOutputs, the pasted curl already requests those block outputs — bind using the Response mapping in the PRD & APIs, not invented paths.',
+    ...(streamed ? [streamed] : []),
     JSON.stringify(endpoints, null, 2),
   ].join('\n')
 }

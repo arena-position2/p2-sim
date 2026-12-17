@@ -138,7 +138,17 @@ async function runIntoTarget(
   const controller = new AbortController()
   targetRuns.set(target, controller)
   beginTargetedRun(setState, endpoint.name)
-  const result = await runEndpoint(endpoint, inputs, controller.signal)
+  const result = await runEndpoint(endpoint, inputs, controller.signal, (run) => {
+    if (targetRuns.get(target) !== controller) return
+    setState((prev) => {
+      const withRun = { ...prev, run }
+      const live = run.live.value
+      if (run.status === 'running' && live !== null && typeof live === 'object') {
+        return writeStatePath(withRun, target, live)
+      }
+      return withRun
+    })
+  })
   if (targetRuns.get(target) !== controller) {
     targetedInflight = Math.max(0, targetedInflight - 1)
     return

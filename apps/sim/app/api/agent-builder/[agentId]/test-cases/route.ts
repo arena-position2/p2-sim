@@ -351,10 +351,11 @@ export const POST = withRouteHandler(
     for (let i = 0; i < sampleCases.length; i++) {
       const sample = sampleCases[i]
       const tcNum = i + 1
-      const executeBody = withSelectedOutputs(
-        asExecuteBody(sample.input, executeBodyExample),
-        selectedOutputs
-      )
+      const executeBody = {
+        ...withSelectedOutputs(asExecuteBody(sample.input, executeBodyExample), selectedOutputs),
+        stream: false,
+        includeSteps: false,
+      }
       const inputJson = JSON.stringify(executeBody, null, 2)
 
       const uploadedInput = await uploadWorkspaceFile(

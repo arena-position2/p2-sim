@@ -1,3 +1,5 @@
+import { readSectionSpecs, type StreamSectionSpec } from '@/lib/workflows/streaming/sections'
+
 export type WorkflowEndpoint = {
   name: string
   method: string
@@ -16,6 +18,13 @@ export type EndpointDescriptor = {
   url: string
   inputFields: { key: string; type: InputFieldType }[]
   stream: boolean
+  /** True when the saved curl asks for `step` frames. */
+  includeSteps: boolean
+  /**
+   * Earlier blocks the page should render. Empty for a sync curl.
+   * Each entry is a stage section, never the app result.
+   */
+  sections: StreamSectionSpec[]
   /**
    * Block selectors the live execute request asks for. When non-empty, the response
    * includes `blockOutputs` keyed by these strings (whole-block when the selector has no path).
@@ -288,6 +297,8 @@ export function describeEndpoint(endpoint: WorkflowEndpoint, actorEmail = ''): E
       type: fieldType(value),
     })),
     stream: endpoint.body.stream === true,
+    includeSteps: endpoint.body.includeSteps === true,
+    sections: readSectionSpecs(endpoint.body.sections),
     selectedOutputs,
     ...(needsEmail ? { headers: { 'X-Sim-Email': email } } : {}),
   }
@@ -362,6 +373,8 @@ export function readEndpointDescriptors(value: unknown): EndpointDescriptor[] {
         url: record.url,
         inputFields,
         stream: record.stream === true,
+        includeSteps: record.includeSteps === true,
+        sections: readSectionSpecs(record.sections),
         selectedOutputs,
       },
     ]

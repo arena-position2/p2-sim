@@ -1,7 +1,7 @@
 import index from '@/components/a2ui/index.generated.json'
 import type { A2uiAtomName } from '@/components/a2ui/schemas.generated'
 
-/** How many A2UI atoms one system prompt describes, beyond the core components. */
+/** How many matched atoms get a worked example. The system prompt still lists every catalog atom. */
 export const MAX_SELECTED_ATOMS = 15
 
 /** Specialized atoms offered with a UI contract, including the result pack. */
@@ -120,8 +120,8 @@ export function scoreAtoms(request: string): Array<{ name: A2uiAtomName; score: 
 }
 
 /**
- * The atoms one generation call may use: every atom the request names or an earlier spec already uses
- * (so a repair can keep them), then the best lexical matches, up to MAX_SELECTED_ATOMS.
+ * Atoms that get a worked example: ones the request names or an earlier spec already uses, then the
+ * best lexical matches, up to MAX_SELECTED_ATOMS. The catalog prompt lists every atom either way.
  */
 export function selectAtoms(request: string, alreadyUsed: Iterable<string> = []): A2uiAtomName[] {
   const known = new Set<string>(entries.map((entry) => entry.name))

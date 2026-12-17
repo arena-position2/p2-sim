@@ -164,6 +164,7 @@ import {
   resolveOutputSelectors,
   resolveOutputSelectorsLeniently,
 } from '@/lib/workflows/streaming/resolve-output-selectors'
+import { streamStepConfig } from '@/lib/workflows/streaming/sections'
 import {
   agentStreamProtocolResponseHeaders,
   createStreamingResponse,
@@ -748,6 +749,7 @@ async function handleExecutePost(
       stream: streamParam,
       includeThinking: requestedIncludeThinking,
       includeToolCalls: requestedIncludeToolCalls,
+      includeSteps: requestedIncludeSteps,
       useDraftState,
       input: validatedInput,
       inputFromExecutionId,
@@ -1858,6 +1860,11 @@ async function handleExecutePost(
           timeoutMs: getEffectiveSyncTimeoutMs(),
           includeThinking: requestedIncludeThinking,
           includeToolCalls: requestedIncludeToolCalls,
+          ...streamStepConfig(
+            requestedIncludeSteps,
+            cachedWorkflowData?.blocks,
+            cachedWorkflowData?.edges
+          ),
         },
         executionId,
         largeValueExecutionIds,
@@ -1870,7 +1877,7 @@ async function handleExecutePost(
         allowLargeValueWorkflowScope,
         requestSignal: req.signal,
         requestHeaders: req.headers,
-        executeFn: ({ onStream, onBlockComplete, abortSignal, sessionUserId }) =>
+        executeFn: ({ onStream, onBlockComplete, onBlockStart, abortSignal, sessionUserId }) =>
           executeBoundWorkflow(() =>
             executeWorkflow(
               streamWorkflow,
@@ -1883,6 +1890,7 @@ async function handleExecutePost(
                 isSecureMode: false,
                 workflowTriggerType: triggerType === 'chat' ? 'chat' : 'api',
                 onStream,
+                ...(requestedIncludeSteps ? { onBlockStart } : {}),
                 onBlockComplete: (blockId, data) =>
                   onBlockComplete(blockId, data.output, data.outputBlockId),
                 skipLoggingComplete: true,
