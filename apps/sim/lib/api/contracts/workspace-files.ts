@@ -48,10 +48,13 @@ const MAX_WORKSPACE_FILE_PAGE_SIZE = 500
 
 export const DEFAULT_WORKSPACE_FILE_PAGE_SIZE = 100
 
-/** A folder filter in the browser's addressing: `root` for the workspace root, else a folder id. */
-const workspaceFileFolderFilterSchema = z
-  .union([z.literal('root'), folderIdSchema])
-  .transform((value) => (value === 'root' ? null : value))
+/**
+ * A folder filter in the browser's addressing: `root` for the workspace root, else a folder id.
+ * Parsed as written: the client parses a query through its contract before building the URL, and
+ * a `root` turned into `null` there is dropped from it, which asks for every folder. The route
+ * handlers map `root` to `null`.
+ */
+const workspaceFileFolderParamSchema = z.union([z.literal('root'), folderIdSchema])
 
 /**
  * The list's paging parameters. Sending any of them asks for one bounded page (default sort
@@ -74,7 +77,7 @@ export const WORKSPACE_FILE_PAGE_PARAMS = [
 export const listWorkspaceFilesQuerySchema = z.object({
   scope: workspaceFileScopeSchema.default('active'),
   /** The folder to list; `root` for root files. Omit for every folder. */
-  folderId: workspaceFileFolderFilterSchema.optional(),
+  folderId: workspaceFileFolderParamSchema.optional(),
   /** Whether `folderId`'s subfolders are listed too. Ignored without `folderId`. */
   recursive: booleanQueryFlagSchema.optional(),
   /** Case-insensitive substring of the file name. */
@@ -280,7 +283,7 @@ const searchWorkspaceFilesQuerySchema = z.object({
    */
   q: z.string().trim().min(1, 'q cannot be empty').max(V2_SEARCH_MAX_LENGTH, 'q is too long'),
   /** Confine the search to this folder (`root` for the workspace root). Omit to search everywhere. */
-  folderId: workspaceFileFolderFilterSchema.optional(),
+  folderId: workspaceFileFolderParamSchema.optional(),
   /** Whether the folder's subfolders are searched too. Ignored without `folderId`. */
   recursive: booleanQueryFlagSchema.default(true),
   limit: v2LimitSchema({ max: 50, fallback: 20, description: 'Maximum files to return.' }),
@@ -355,7 +358,7 @@ export const MAX_WORKSPACE_FILE_FOLDER_STATS_PARENTS = 100
 
 const workspaceFileFolderStatsQuerySchema = z.object({
   /** The folder whose child folders to report: `root` (default) or a folder id. */
-  parentId: workspaceFileFolderFilterSchema.prefault('root'),
+  parentId: workspaceFileFolderParamSchema.prefault('root'),
   /**
    * Several folders whose child folders to report at once (`root` or folder ids), for a view
    * whose folders sit under different parents; replaces `parentId` when sent.

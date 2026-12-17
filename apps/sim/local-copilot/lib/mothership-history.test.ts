@@ -61,6 +61,32 @@ describe('assistantMessageToChatHistory', () => {
     })
   })
 
+  it('marks a stripped successful tool result as omitted rather than empty', () => {
+    const message: PersistedMessage = {
+      id: 'a-omitted',
+      role: 'assistant',
+      content: '',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      contentBlocks: [
+        {
+          type: MothershipStreamV1EventType.tool,
+          toolCall: {
+            id: 't1',
+            name: 'search_online',
+            state: MothershipStreamV1ToolOutcome.success,
+            params: { query: 'x' },
+            result: { success: true },
+          },
+        },
+      ],
+    }
+
+    const toolMessage = assistantMessageToChatHistory(message)[1]
+
+    expect(toolMessage.content).toContain('outputOmittedFromHistory')
+    expect(toolMessage.content).toContain('does not mean it returned nothing')
+  })
+
   it('omits unsigned prior CoT so the next user message can think fresh', () => {
     const message: PersistedMessage = {
       id: 'a3',

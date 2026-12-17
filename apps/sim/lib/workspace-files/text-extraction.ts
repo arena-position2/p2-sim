@@ -5,7 +5,7 @@ import { parseBuffer } from '@/lib/file-parsers'
 export async function parseWorkspaceFileText(
   buffer: Buffer,
   extension: string,
-  options: { maxTextBytes: number; signal?: AbortSignal }
+  options: { maxTextBytes: number; signal?: AbortSignal; textMode?: 'literal' }
 ) {
   options.signal?.throwIfAborted()
   const result = await parseBuffer(buffer, extension, {
@@ -13,6 +13,7 @@ export async function parseWorkspaceFileText(
     pdfTextMode: 'complete',
     maxTextBytes: options.maxTextBytes,
     signal: options.signal,
+    textMode: options.textMode,
   })
   options.signal?.throwIfAborted()
   assertKnownSizeWithinLimit(

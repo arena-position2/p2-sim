@@ -10,17 +10,21 @@ import type { VfsSnapshotV1 } from '@/lib/mothership/generated/vfs-snapshot-v1'
 import { iterateWithIdleStatus } from '@/local-copilot/lib/agent/iterate-with-idle-status'
 import {
   CREATE_FROM_DOCUMENT_INSPECTIONS_BEFORE_CREATE_NUDGE,
+  CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
   EMPTY_GREPS_BEFORE_HTML_WRITE_NUDGE,
   HTML_EDIT_INSPECTIONS_BEFORE_WRITE_NUDGE,
   MAX_CREATE_FROM_DOCUMENT_CONTINUATION_ROUNDS,
   MAX_CREATE_FROM_IMAGE_CONTINUATION_ROUNDS,
+  MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
   MAX_DEBUG_EXPLANATION_CONTINUATION_ROUNDS,
+  MAX_EDIT_RANGE_CONTINUATION_ROUNDS,
   MAX_FILE_EDIT_CONTINUATION_ROUNDS,
   MAX_FORCED_FOLLOW_UP_ROUNDS,
   MAX_HTML_EDIT_GREP_NUDGE_ROUNDS,
   MAX_HTML_EDIT_WRITE_NUDGE_ROUNDS,
   MAX_INCOMPLETE_WORKFLOW_POPULATE_CONTINUATION_ROUNDS,
   MAX_INTENT_CONTINUATION_ROUNDS,
+  MAX_OAUTH_AUTH_LINK_FAILURES,
   MAX_POPULATE_EDITS,
   MAX_POPULATE_EDITS_HARD_LOCK,
   MAX_RESEARCH_SEARCH_CONTINUATION_ROUNDS,
@@ -54,6 +58,7 @@ import {
 import {
   buildFileExploreSystemMessage,
   createFileExploreTracker,
+  createRepeatedArtifactLoadWarner,
   createToolStagnationTracker,
   resolveStagnationAction,
 } from '@/local-copilot/lib/agent/tool-stagnation'
@@ -73,6 +78,14 @@ import {
   buildLocalCopilotConfigForCatalog,
   getLocalCopilotConfig,
 } from '@/local-copilot/lib/config'
+import {
+  extractActiveDeckFromTurn,
+  formatActiveDeckSystemMessage,
+  looksLikeContinueActiveDeckIntent,
+  looksLikeExtendActiveDeckIntent,
+  parseActiveDeck,
+  persistActiveDeck,
+} from '@/local-copilot/lib/context/active-deck'
 import {
   formatActiveDocumentsSystemMessage,
   persistActiveDocuments,
@@ -159,6 +172,7 @@ import {
   savePatch,
 } from '@/local-copilot/lib/persistence/store'
 import { buildLocalCopilotSystemPrompt } from '@/local-copilot/lib/prompts'
+import { buildToolMessageContent } from '@/local-copilot/lib/providers/message-content'
 import {
   createLocalCopilotProvider,
   getLocalCopilotProvider,
@@ -219,11 +233,15 @@ import {
   sortToolCallsForExecution,
 } from '@/local-copilot/lib/tools/format-tool-result'
 import { createCopilotImageGenerationBudget } from '@/local-copilot/lib/tools/image-generation-budget'
+import { createCopilotModelImageBudget } from '@/local-copilot/lib/tools/model-image-budget'
 import { isWorkflowScopedDelegatedTool } from '@/local-copilot/lib/tools/mothership-delegated-tool-defs'
+import { isOAuthConnectFollowUp } from '@/local-copilot/lib/tools/oauth-credential-follow-up'
 import {
   isParallelReadTool,
   MAX_PARALLEL_READ_TOOLS,
 } from '@/local-copilot/lib/tools/parallel-reads'
+import { createSlidesDeckCreatedNotifier } from '@/local-copilot/lib/tools/slides-create-reuse'
+import { executeLoadUserSkill } from '@/local-copilot/lib/tools/user-skills'
 import type { LocalCopilotStreamEvent, WorkflowPatch } from '@/local-copilot/lib/types'
 import {
   admitPrePopulateDiscovery,
@@ -284,6 +302,16 @@ import {
   shouldForceCreateFromImageContinuation,
   turnHasSuccessfulCreateFile,
 } from '@/local-copilot/lib/writes/create-from-image-intent'
+import { resolveContinuationIntentText } from '@/local-copilot/lib/writes/credential-continuation'
+import {
+  buildDeckTemplateRouteSystemMessage,
+  buildDeckTemplateUnavailableSystemMessage,
+  buildStandardDeckFallbackSystemMessage,
+  DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS,
+  matchNamedDeckTemplate,
+  resolveDeckTemplateRoute,
+  resolveTemplateFallbackAcceptance,
+} from '@/local-copilot/lib/writes/deck-template-route'
 import {
   buildHtmlEditEmptyGrepWriteNudgeMessage,
   buildHtmlEditGrepNudgeMessage,
@@ -302,6 +330,36 @@ import {
   shouldForceHtmlEditWriteNudge,
   shouldStopHtmlEditWithoutWrite,
 } from '@/local-copilot/lib/writes/html-edit-intent'
+import {
+  buildCreateFromLargeSourceContinuationMessage,
+  buildCreateFromLargeSourceJobSystemMessage,
+  buildEditRangeContinuationMessage,
+  buildEditRangeJobSystemMessage,
+  buildFalseSettleContinuationMessage,
+  buildIncompleteLargeSourceCloserMessage,
+  buildLargeDocumentJobLatticeHint,
+  filterCreateFromLargeSourceDiyWorkflowTools,
+  filterCreateFromLargeSourceForcedTools,
+  isLargeSourceForceStalled,
+  isLikelyFalseSettleNarration,
+  mergeTemplateDeckMandatoryFollowUp,
+  resolveCreateFromLargeSourceForcePhase,
+  resolveFalseSettleFinishReplacement,
+  resolveLargeSourceStopOrCloserMessage,
+  shouldActivateCreateFromLargeSourceMidStreamSuppress,
+  shouldActivateEditRangeMidStreamSuppress,
+  shouldEnsureIncompleteLargeSourceClosingMessage,
+  shouldForceContinueAfterFalseSettle,
+  shouldForceCreateFromLargeSourceContinuation,
+  shouldForceEditRangeContinuation,
+  shouldHoldDuplicateBlockerProse,
+  shouldHoldRepeatedDeckReply,
+  shouldSuppressToolForceAfterBlockerSettle,
+  turnHasLargeSourceDeckCompletion,
+  turnHasLargeSourceEmitProgress,
+  turnHasLargeSourcePopulateProgress,
+  turnHasLargeSourceShellProgress,
+} from '@/local-copilot/lib/writes/large-source-job'
 import {
   buildSummarizeUploadJobSystemMessage,
   filterSummarizeUploadForcedTools,
@@ -658,16 +716,84 @@ export async function* runLocalCopilotAgent(
     inventoryMode,
     ...(snapshotPromptPlan ? { snapshotRevision: snapshotPromptPlan.meta.contentRevision } : {}),
   })
-  const userTurnText = getLocalCopilotUserTurnText(userTurn)
-  const turnJob = resolveTurnJob({
+  const submittedUserTurnText = getLocalCopilotUserTurnText(userTurn)
+  const acceptedStandardDeckAsk = resolveTemplateFallbackAcceptance(
+    submittedUserTurnText,
+    rawHistory
+  )
+  const userTurnText =
+    acceptedStandardDeckAsk ?? resolveContinuationIntentText(submittedUserTurnText, rawHistory)
+  const continuesPriorAsk = userTurnText !== submittedUserTurnText
+  const requestedTurnJob = resolveTurnJob({
     userMessage: userTurnText,
     resolveReason: activeEditTarget.reason,
     preferredPath: activeEditTarget.preferredPath,
     candidatePaths: activeEditTarget.candidates,
     currentTurnUploadPaths: currentRequestUploadPaths,
   })
+  const activeDeck = parseActiveDeck(chatConfig?.activeDeck)
+  // "Build the remaining slides 5 to 10" reads as a create ask but continues this chat's deck.
+  const continuesActiveDeck =
+    activeDeck !== null &&
+    !acceptedStandardDeckAsk &&
+    requestedTurnJob === 'create_from_large_source' &&
+    looksLikeContinueActiveDeckIntent(userTurnText, {
+      hasCurrentUploads: currentRequestUploadPaths.length > 0,
+    })
+  const namedDeckTemplate =
+    requestedTurnJob === 'create_from_large_source' &&
+    !acceptedStandardDeckAsk &&
+    !continuesActiveDeck
+      ? matchNamedDeckTemplate(userTurnText)
+      : null
+  const deckTemplateSkill = namedDeckTemplate
+    ? await executeLoadUserSkill(namedDeckTemplate.skillName, params.workspaceId)
+    : null
+  const deckTemplateRoute = resolveDeckTemplateRoute({
+    template: namedDeckTemplate,
+    skillContent: deckTemplateSkill?.success ? deckTemplateSkill.content : null,
+    workflows: structuredContext.workspaceWorkflows ?? [],
+  })
+  const deckTemplateUnavailable = deckTemplateRoute.kind === 'unavailable'
+  // A change to the deck this chat already built edits it; it never regenerates a second one.
+  const extendActiveDeck =
+    continuesActiveDeck ||
+    (activeDeck !== null &&
+      !acceptedStandardDeckAsk &&
+      !deckTemplateUnavailable &&
+      (requestedTurnJob === 'general' || requestedTurnJob === 'edit_range') &&
+      looksLikeExtendActiveDeckIntent(userTurnText))
+  if (extendActiveDeck) {
+    logger.info('Arena Copilot extending active deck', {
+      presentationId: activeDeck.presentationId,
+      requestedTurnJob,
+    })
+  }
+  // Ask first: no deck work (and no tools) until the user accepts a standard deck.
+  const turnJob = deckTemplateUnavailable || continuesActiveDeck ? 'general' : requestedTurnJob
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
+  const createFromLargeSourceJob = turnJob === 'create_from_large_source'
+  const allowDeckWorkflow = createFromLargeSourceJob && deckTemplateRoute.kind === 'template'
+  const allowedTemplateWorkflowId =
+    deckTemplateRoute.kind === 'template' ? deckTemplateRoute.workflowId : null
+  if (namedDeckTemplate) {
+    logger.info('Arena Copilot deck template route', {
+      route: deckTemplateRoute.kind,
+      template: namedDeckTemplate.label,
+      reason: deckTemplateRoute.kind === 'unavailable' ? deckTemplateRoute.reason : undefined,
+      allowedTemplateWorkflowId,
+    })
+  }
+  if (createFromLargeSourceJob) {
+    logger.info('Arena Copilot create-from-large-source route', {
+      route: allowDeckWorkflow ? 'template_workflow' : 'diy',
+      allowDeckWorkflow,
+      skillNames: relevantSkills.names,
+      workflowCount: structuredContext.workspaceWorkflows?.length ?? 0,
+    })
+  }
+  const editRangeJob = turnJob === 'edit_range'
   const summarizeUploadJob = turnJob === 'summarize_upload'
 
   const pinnedDirective =
@@ -690,7 +816,7 @@ export async function* runLocalCopilotAgent(
     ? formatRecentToolFailuresSystemMessage(sessionMemory.failures)
     : null
 
-  const intent = classifyLocalCopilotIntent(params.message)
+  const intent = classifyLocalCopilotIntent(continuesPriorAsk ? userTurnText : params.message)
   // Full-catalog turns expose file tools every time; keep configured thinking
   // (do not regex-classify "file turns" to cap thinking).
   const turnThinkingLevel = config.thinkingLevel
@@ -733,6 +859,7 @@ export async function* runLocalCopilotAgent(
           ]
         : []),
       ...(taskState ? [formatTaskStateSystemMessage(taskState)] : []),
+      ...(activeDeck ? [formatActiveDeckSystemMessage(activeDeck)] : []),
       ...(activeDocumentsState
         ? [formatActiveDocumentsSystemMessage(activeDocumentsState, activeEditTarget)]
         : activeEditTarget.preferredPath || activeEditTarget.candidates.length > 0
@@ -762,6 +889,50 @@ export async function* runLocalCopilotAgent(
         : []),
       ...(createFromDocumentJob
         ? [{ role: 'system' as const, content: buildCreateFromDocumentJobSystemMessage() }]
+        : []),
+      ...(createFromLargeSourceJob
+        ? [
+            {
+              role: 'system' as const,
+              content: buildLargeDocumentJobLatticeHint(),
+            },
+            {
+              role: 'system' as const,
+              content: buildCreateFromLargeSourceJobSystemMessage({ allowDeckWorkflow }),
+            },
+          ]
+        : []),
+      ...(deckTemplateRoute.kind === 'template'
+        ? [
+            {
+              role: 'system' as const,
+              content: buildDeckTemplateRouteSystemMessage(deckTemplateRoute),
+            },
+          ]
+        : []),
+      ...(deckTemplateRoute.kind === 'unavailable'
+        ? [
+            {
+              role: 'system' as const,
+              content: buildDeckTemplateUnavailableSystemMessage(deckTemplateRoute.label),
+            },
+          ]
+        : []),
+      ...(acceptedStandardDeckAsk
+        ? [
+            {
+              role: 'system' as const,
+              content: buildStandardDeckFallbackSystemMessage(
+                matchNamedDeckTemplate(acceptedStandardDeckAsk)?.label ?? 'the requested'
+              ),
+            },
+          ]
+        : []),
+      ...(editRangeJob
+        ? [
+            { role: 'system' as const, content: buildLargeDocumentJobLatticeHint() },
+            { role: 'system' as const, content: buildEditRangeJobSystemMessage() },
+          ]
         : []),
       ...(summarizeUploadJob
         ? [
@@ -928,7 +1099,11 @@ export async function* runLocalCopilotAgent(
     selectedBlockId: params.selectedBlockId,
     lastUserMessage: userTurnText,
     imageGenerationBudget: createCopilotImageGenerationBudget(userTurnText),
+    modelImageBudget: createCopilotModelImageBudget(),
     turnJob,
+    ...(allowDeckWorkflow ? { blockDiySlidesForTemplateJob: true } : {}),
+    ...(allowedTemplateWorkflowId ? { allowedTemplateWorkflowId } : {}),
+    ...(extendActiveDeck ? { blockWorkflowRunsForDeckEdit: true } : {}),
     mutationIdempotency: new Map(),
     listedIntegrationToolIds: new Set(),
     readVfsPaths: new Set(),
@@ -1098,8 +1273,10 @@ export async function* runLocalCopilotAgent(
   let successfulPopulateEdits = 0
   /** Only gate tools after create→populate this turn — not after ordinary prompt edits. */
   let createdWorkflowThisTurn = false
-  let postBuildToolMode: PostBuildToolMode = 'all'
+  let postBuildToolMode: PostBuildToolMode = deckTemplateUnavailable ? 'final_only' : 'all'
   let endTurnAfterThisRound = false
+  /** Failed oauth_get_auth_link calls this turn — capped before Integrations fallback settle. */
+  let oauthAuthLinkFailures = 0
   const pendingOAuthControls: OAuthConnectControl[] = []
   let pendingOAuthToolCallId: string | undefined
   const rememberOAuthConnectControl = (result: unknown, toolCallId: string) => {
@@ -1109,6 +1286,26 @@ export async function* runLocalCopilotAgent(
     pendingOAuthControls.push(control)
     pendingOAuthToolCallId ??= toolCallId
     return true
+  }
+  const settleOAuthLinkFallback = (deferred: Array<{ role: 'system'; content: string }>) => {
+    pendingFollowUps = pendingFollowUps.filter((item) => !isOAuthConnectFollowUp(item))
+    postBuildToolMode = 'done'
+    endTurnAfterThisRound = true
+    deferred.push({
+      role: 'system',
+      content:
+        '[System] oauth_get_auth_link failed repeatedly. Do NOT call it again. Tell the user once to open Workspace → Integrations, connect the provider, then reply Connected. Stop.',
+    })
+    logger.info('Arena Copilot oauth_get_auth_link failure cap reached', {
+      oauthAuthLinkFailures,
+      maxFailures: MAX_OAUTH_AUTH_LINK_FAILURES,
+    })
+  }
+  const noteOAuthAuthLinkFailure = (deferred: Array<{ role: 'system'; content: string }>) => {
+    oauthAuthLinkFailures += 1
+    if (oauthAuthLinkFailures >= MAX_OAUTH_AUTH_LINK_FAILURES) {
+      settleOAuthLinkFallback(deferred)
+    }
   }
   /** Full user-visible prose streamed this turn (survives per-round assistantText resets). */
   let streamedUserFacingText = ''
@@ -1133,6 +1330,9 @@ export async function* runLocalCopilotAgent(
   let forcedHtmlEditWriteNudges = 0
   let forcedCreateFromImageContinuations = 0
   let forcedCreateFromDocumentContinuations = 0
+  let forcedCreateFromLargeSourceContinuations = 0
+  let largeSourceForcedAtRound: number | null = null
+  let forcedEditRangeContinuations = 0
   /** Once set, subsequent model rounds strip search and/or inspect tools. */
   let htmlEditToolSuppressMode: HtmlEditToolSuppressMode = 'none'
   let forcedResearchSearchContinuations = 0
@@ -1145,10 +1345,12 @@ export async function* runLocalCopilotAgent(
   let turnInputTokens = 0
   let turnOutputTokens = 0
   const stagnationTracker = createToolStagnationTracker()
+  const repeatedArtifactLoadWarner = createRepeatedArtifactLoadWarner()
+  const slidesDeckCreatedNotifier = createSlidesDeckCreatedNotifier()
   const fileExploreTracker = createFileExploreTracker(
     undefined,
     undefined,
-    createFromDocumentJob ? 'create_from_document' : undefined
+    createFromDocumentJob || createFromLargeSourceJob || editRangeJob ? turnJob : undefined
   )
   let stagnationStopMessage: string | null = null
   /**
@@ -1175,7 +1377,9 @@ export async function* runLocalCopilotAgent(
         skipModelRound: true,
         systemMessage: buildFileExploreSystemMessage(
           exploreHit,
-          createFromDocumentJob ? { turnJob: 'create_from_document' } : undefined
+          createFromDocumentJob || createFromLargeSourceJob || editRangeJob
+            ? { turnJob }
+            : undefined
         ),
         userMessage: exploreHit.message,
       }
@@ -1183,7 +1387,14 @@ export async function* runLocalCopilotAgent(
 
     const stagnationHit = stagnationTracker.record(toolName, argsJson, success, result)
     if (!stagnationHit) {
-      return { stop: false, skipModelRound: false, systemMessage: null, userMessage: null }
+      return {
+        stop: false,
+        skipModelRound: false,
+        systemMessage:
+          repeatedArtifactLoadWarner.record(toolName, argsJson, success) ??
+          slidesDeckCreatedNotifier.record(toolName, success, result),
+        userMessage: null,
+      }
     }
     const action = resolveStagnationAction(
       stagnationHit,
@@ -1290,28 +1501,73 @@ export async function* runLocalCopilotAgent(
       createFromDocumentJob &&
       forcedCreateFromDocumentContinuations > 0 &&
       !turnHasSuccessfulCreateFile(turnToolRecords)
-    const roundTools = filterSummarizeUploadForcedTools(
-      filterCreateFromDocumentForcedTools(
-        filterCreateFromImageForcedTools(
-          filterHtmlEditForcedTools(
-            resolvePostBuildRoundTools(postBuildToolMode, tools),
-            htmlEditToolSuppressMode
+    const hasLargeSourceDeckCompletion = turnHasLargeSourceDeckCompletion(turnToolRecords, {
+      allowWorkflowCompletion: allowDeckWorkflow,
+    })
+    const hasLargeSourceEmitProgress = turnHasLargeSourceEmitProgress(turnToolRecords)
+    // DIY: keep explore/function_execute stripped until durable deck success.
+    // Shells alone must not lift suppress — that was the empty-deck re-page failure mode.
+    const createFromLargeSourceSuppressActive =
+      createFromLargeSourceJob &&
+      forcedCreateFromLargeSourceContinuations > 0 &&
+      !hasLargeSourceDeckCompletion
+    const editRangeSuppressActive =
+      editRangeJob && forcedEditRangeContinuations > 0 && !hasLargeSourceEmitProgress
+    const roundTools = filterCreateFromLargeSourceDiyWorkflowTools(
+      filterSummarizeUploadForcedTools(
+        filterCreateFromLargeSourceForcedTools(
+          filterCreateFromDocumentForcedTools(
+            filterCreateFromImageForcedTools(
+              filterHtmlEditForcedTools(
+                resolvePostBuildRoundTools(postBuildToolMode, tools),
+                htmlEditToolSuppressMode
+              ),
+              createFromImageSuppressActive
+            ),
+            createFromDocumentSuppressActive
           ),
-          createFromImageSuppressActive
+          createFromLargeSourceSuppressActive || editRangeSuppressActive
         ),
-        createFromDocumentSuppressActive
+        summarizeUploadJob
       ),
-      summarizeUploadJob
+      {
+        isCreateFromLargeSourceJob: createFromLargeSourceJob,
+        allowDeckWorkflow,
+        blockForDeckEdit: extendActiveDeck,
+      }
     )
 
     // Stream user-facing prose live for real replies. Hold bridging narration when
     // tools are available, and stop emitting once a tool_call arrives — otherwise
     // each tool batch opens a repeated "Arena Copilot >" mothership header.
     // `final_only` still attaches tools for Bedrock but expects a text reply.
+    // Hold duplicate OAuth/blocker essays, and large-source false settles, so the
+    // user does not see the same "Connect Drive" wall five times in one turn.
     const contentBeforeRound = streamedUserFacingText
+    const toolsAvailableForStream = roundTools.length > 0 && postBuildToolMode !== 'final_only'
     const textStreamer = createAssistantRoundTextStreamer({
-      toolsAvailable: roundTools.length > 0 && postBuildToolMode !== 'final_only',
+      toolsAvailable: toolsAvailableForStream,
       contentBeforeRound,
+      shouldHoldDisplay: (display: string) => {
+        if (
+          shouldHoldDuplicateBlockerProse({
+            display,
+            alreadyStreamedText: contentBeforeRound,
+          })
+        ) {
+          return true
+        }
+        if (
+          shouldHoldRepeatedDeckReply({
+            afterForcedRound: isLargeSourceForceStalled(largeSourceForcedAtRound, round),
+            display,
+            alreadyStreamedText: contentBeforeRound,
+          })
+        ) {
+          return true
+        }
+        return createFromLargeSourceJob && isLikelyFalseSettleNarration(display)
+      },
     })
 
     // Keep the trailing Thinking… pulse alive across tool → model gaps so the
@@ -1846,6 +2102,142 @@ export async function* runLocalCopilotAgent(
         continue
       }
 
+      const hasLargeSourcePopulateForForce = turnHasLargeSourcePopulateProgress(turnToolRecords)
+      const hasLargeSourceDeckCompletionForForce = turnHasLargeSourceDeckCompletion(
+        turnToolRecords,
+        { allowWorkflowCompletion: allowDeckWorkflow }
+      )
+      const hasLargeSourceShellForForce = turnHasLargeSourceShellProgress(turnToolRecords)
+      const hasLargeSourceEmitForForce = turnHasLargeSourceEmitProgress(turnToolRecords)
+      const largeSourceForcePhase = resolveCreateFromLargeSourceForcePhase({
+        hasShellProgress: hasLargeSourceShellForForce,
+        hasPopulateProgress: hasLargeSourcePopulateForForce,
+        allowDeckWorkflow,
+      })
+      const suppressForceForBlockerSettle = shouldSuppressToolForceAfterBlockerSettle({
+        streamedUserFacingText,
+        roundDisplayText: intentDisplay,
+      })
+
+      // A forced round that came back text-only means the model declined the nudge; forcing
+      // again only repeats the same answer.
+      const largeSourceForceStalled = isLargeSourceForceStalled(largeSourceForcedAtRound, round)
+      const canForceCreateFromLargeSource =
+        !suppressForceForBlockerSettle &&
+        !largeSourceForceStalled &&
+        shouldForceCreateFromLargeSourceContinuation({
+          postBuildToolMode,
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          forcedContinuations: forcedCreateFromLargeSourceContinuations,
+          maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+          round,
+          maxToolRounds,
+          hasPopulateProgress: hasLargeSourceDeckCompletionForForce,
+        })
+
+      if (canForceCreateFromLargeSource) {
+        forcedCreateFromLargeSourceContinuations += 1
+        largeSourceForcedAtRound = round
+        if (intentDisplay.trim()) {
+          messages.push({ role: 'assistant', content: intentDisplay })
+          assistantText = ''
+        }
+        if (isLikelyFalseSettleNarration(streamedUserFacingText)) {
+          streamedUserFacingText = ''
+          assistantText = ''
+        }
+        messages.push({
+          role: 'user',
+          content: isLikelyFalseSettleNarration(intentDisplay)
+            ? buildFalseSettleContinuationMessage({
+                phase: largeSourceForcePhase,
+                allowDeckWorkflow,
+              })
+            : buildCreateFromLargeSourceContinuationMessage({
+                phase: largeSourceForcePhase,
+                allowDeckWorkflow,
+              }),
+        })
+        logger.info('Arena Copilot forcing create-from-large-source continuation', {
+          round,
+          forcedCreateFromLargeSourceContinuations,
+          route: allowDeckWorkflow ? 'template_workflow' : 'diy',
+          phase: largeSourceForcePhase,
+          hasShellProgress: hasLargeSourceShellForForce,
+          falseSettle: isLikelyFalseSettleNarration(intentDisplay),
+        })
+        continue
+      }
+
+      const canForceFalseSettle =
+        !suppressForceForBlockerSettle &&
+        !largeSourceForceStalled &&
+        shouldForceContinueAfterFalseSettle({
+          postBuildToolMode,
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          hasToolCallsThisRound: false,
+          forcedContinuations: forcedCreateFromLargeSourceContinuations,
+          maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+          round,
+          maxToolRounds,
+          records: turnToolRecords,
+          roundDisplayText: intentDisplay,
+          allowWorkflowCompletion: allowDeckWorkflow,
+        })
+
+      if (canForceFalseSettle) {
+        forcedCreateFromLargeSourceContinuations += 1
+        largeSourceForcedAtRound = round
+        if (intentDisplay.trim()) {
+          messages.push({ role: 'assistant', content: intentDisplay })
+          assistantText = ''
+        }
+        if (isLikelyFalseSettleNarration(streamedUserFacingText)) {
+          streamedUserFacingText = ''
+        }
+        messages.push({
+          role: 'user',
+          content: buildFalseSettleContinuationMessage({
+            phase: largeSourceForcePhase,
+            allowDeckWorkflow,
+          }),
+        })
+        logger.info('Arena Copilot forcing false-settle continuation', {
+          round,
+          forcedCreateFromLargeSourceContinuations,
+          phase: largeSourceForcePhase,
+          preview: truncate(intentDisplay, 160),
+        })
+        continue
+      }
+
+      const canForceEditRange = shouldForceEditRangeContinuation({
+        postBuildToolMode,
+        isEditRangeJob: editRangeJob,
+        forcedContinuations: forcedEditRangeContinuations,
+        maxForcedContinuations: MAX_EDIT_RANGE_CONTINUATION_ROUNDS,
+        round,
+        maxToolRounds,
+        hasEmitProgress: hasLargeSourceEmitForForce,
+      })
+
+      if (canForceEditRange) {
+        forcedEditRangeContinuations += 1
+        if (intentDisplay.trim()) {
+          messages.push({ role: 'assistant', content: intentDisplay })
+          assistantText = ''
+        }
+        messages.push({
+          role: 'user',
+          content: buildEditRangeContinuationMessage(),
+        })
+        logger.info('Arena Copilot forcing edit-range continuation', {
+          round,
+          forcedEditRangeContinuations,
+        })
+        continue
+      }
+
       const hasSuccessfulRead = turnToolRecords.some(
         (record) => record.name === 'read' && record.success
       )
@@ -2130,14 +2522,20 @@ export async function* runLocalCopilotAgent(
       let specialistNext = await specialistRunner.next()
       while (!specialistNext.done) {
         const specialistEvent = specialistNext.value
-        if (
-          specialistEvent.type === 'tool_call_result' &&
-          specialistEvent.toolName === 'oauth_get_auth_link' &&
-          specialistEvent.success &&
-          rememberOAuthConnectControl(specialistEvent.output, specialistEvent.toolCallId)
-        ) {
-          postBuildToolMode = 'done'
-          endTurnAfterThisRound = true
+        if (specialistEvent.type === 'tool_call_result') {
+          if (
+            specialistEvent.toolName === 'oauth_get_auth_link' &&
+            specialistEvent.success &&
+            rememberOAuthConnectControl(specialistEvent.output, specialistEvent.toolCallId)
+          ) {
+            postBuildToolMode = 'done'
+            endTurnAfterThisRound = true
+          } else if (
+            specialistEvent.toolName === 'oauth_get_auth_link' &&
+            !specialistEvent.success
+          ) {
+            noteOAuthAuthLinkFailure(deferredSystemMessages)
+          }
         }
         yield specialistEvent
         specialistNext = await specialistRunner.next()
@@ -2249,6 +2647,8 @@ export async function* runLocalCopilotAgent(
 
         const formattedToolResult = formatToolResultForLlm(call.name, outcome.output, {
           artifactStore: toolCtx.artifactStore,
+          workspaceId: params.workspaceId,
+          ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         })
         const outcomeFollowUps =
           'result' in outcome &&
@@ -2264,12 +2664,28 @@ export async function* runLocalCopilotAgent(
             followUp,
           ]
         }
+        const specialistMandatoryFollowUp = detectMandatoryFollowUpFromExecution(
+          call.name,
+          outcome.success,
+          outcome.output,
+          formattedToolResult
+        )
+        if (specialistMandatoryFollowUp) {
+          pendingFollowUps = [
+            ...pendingFollowUps.filter((item) => item.id !== specialistMandatoryFollowUp.id),
+            specialistMandatoryFollowUp,
+          ]
+        }
         pendingFollowUps = resolveMandatoryFollowUps(
           pendingFollowUps,
           call.name,
           outcome.success,
           outcome.output
         )
+        pendingFollowUps = mergeTemplateDeckMandatoryFollowUp(pendingFollowUps, {
+          allowDeckWorkflow,
+          records: turnToolRecords,
+        })
 
         messages.push({
           role: 'tool',
@@ -2305,11 +2721,16 @@ export async function* runLocalCopilotAgent(
           })
         }
         if (loopGuard.stop && loopGuard.userMessage) {
-          stagnationStopMessage = loopGuard.userMessage
+          stagnationStopMessage = resolveLargeSourceStopOrCloserMessage({
+            isCreateFromLargeSourceJob: createFromLargeSourceJob,
+            records: turnToolRecords,
+            fallbackMessage: loopGuard.userMessage,
+          })
           stagnationSkipModelRound = loopGuard.skipModelRound
           logger.warn('Arena Copilot tool loop hard-stop', {
             toolName: call.name,
             skipModelRound: loopGuard.skipModelRound,
+            incompleteLargeSourceCloser: createFromLargeSourceJob,
           })
           break
         }
@@ -2526,19 +2947,37 @@ export async function* runLocalCopilotAgent(
               }),
               {
                 artifactStore: toolCtx.artifactStore,
+                workspaceId: params.workspaceId,
+                ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
               }
             )
+            const parallelMandatoryFollowUp = detectMandatoryFollowUpFromExecution(
+              parallelCall.name,
+              toolResult.success,
+              toolResult.result,
+              formattedToolResult
+            )
+            if (parallelMandatoryFollowUp) {
+              pendingFollowUps = [
+                ...pendingFollowUps.filter((item) => item.id !== parallelMandatoryFollowUp.id),
+                parallelMandatoryFollowUp,
+              ]
+            }
             pendingFollowUps = resolveMandatoryFollowUps(
               pendingFollowUps,
               parallelCall.name,
               toolResult.success,
               toolResult.result
             )
+            pendingFollowUps = mergeTemplateDeckMandatoryFollowUp(pendingFollowUps, {
+              allowDeckWorkflow,
+              records: turnToolRecords,
+            })
 
             messages.push({
               role: 'tool',
               toolCallId: parallelCall.id,
-              content: formattedToolResult,
+              content: buildToolMessageContent(formattedToolResult, toolResult.modelImages),
             })
             completedToolCallIds.add(parallelCall.id)
 
@@ -2566,12 +3005,17 @@ export async function* runLocalCopilotAgent(
               })
             }
             if (loopGuard.stop && loopGuard.userMessage) {
-              stagnationStopMessage = loopGuard.userMessage
+              stagnationStopMessage = resolveLargeSourceStopOrCloserMessage({
+                isCreateFromLargeSourceJob: createFromLargeSourceJob,
+                records: turnToolRecords,
+                fallbackMessage: loopGuard.userMessage,
+              })
               stagnationSkipModelRound = loopGuard.skipModelRound
               logger.warn('Arena Copilot tool loop hard-stop', {
                 toolName: parallelCall.name,
                 skipModelRound: loopGuard.skipModelRound,
                 parallel: true,
+                incompleteLargeSourceCloser: createFromLargeSourceJob,
               })
               stopAfterParallel = true
               break
@@ -2915,6 +3359,8 @@ export async function* runLocalCopilotAgent(
         }),
         {
           artifactStore: toolCtx.artifactStore,
+          workspaceId: params.workspaceId,
+          ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         }
       )
       const mandatoryFollowUp = detectMandatoryFollowUpFromExecution(
@@ -2935,11 +3381,15 @@ export async function* runLocalCopilotAgent(
         toolResult.success,
         toolResult.result
       )
+      pendingFollowUps = mergeTemplateDeckMandatoryFollowUp(pendingFollowUps, {
+        allowDeckWorkflow,
+        records: turnToolRecords,
+      })
 
       messages.push({
         role: 'tool',
         toolCallId: call.id,
-        content: formattedToolResult,
+        content: buildToolMessageContent(formattedToolResult, toolResult.modelImages),
       })
       completedToolCallIds.add(call.id)
 
@@ -3011,6 +3461,8 @@ export async function* runLocalCopilotAgent(
           content:
             '[System] Auth links for this response will be shown together as one Connect control. Stop. Do not call more tools or restate the completion.',
         })
+      } else if (call.name === 'oauth_get_auth_link' && !toolResult.success) {
+        noteOAuthAuthLinkFailure(deferredSystemMessages)
       }
 
       // KB create + Drive/Notion connector path: after attach/sync, force a
@@ -3081,11 +3533,16 @@ export async function* runLocalCopilotAgent(
         })
       }
       if (loopGuard.stop && loopGuard.userMessage) {
-        stagnationStopMessage = loopGuard.userMessage
+        stagnationStopMessage = resolveLargeSourceStopOrCloserMessage({
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          records: turnToolRecords,
+          fallbackMessage: loopGuard.userMessage,
+        })
         stagnationSkipModelRound = loopGuard.skipModelRound
         logger.warn('Arena Copilot tool loop hard-stop', {
           toolName: call.name,
           skipModelRound: loopGuard.skipModelRound,
+          incompleteLargeSourceCloser: createFromLargeSourceJob,
         })
         break
       }
@@ -3198,6 +3655,77 @@ export async function* runLocalCopilotAgent(
           inspectionCount: countSuccessfulFileInspections(turnToolRecords),
           hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
           preferredPath: activeEditTarget.preferredPath,
+        })
+      }
+    }
+
+    // Mid-stream create-from-large-source: after extract or N inspects, force outline/emit
+    // and keep suppress until durable deck success — shells alone must not lift it.
+    {
+      const hasPopulateProgressMid = turnHasLargeSourcePopulateProgress(turnToolRecords)
+      const hasDeckCompletionMid = turnHasLargeSourceDeckCompletion(turnToolRecords, {
+        allowWorkflowCompletion: allowDeckWorkflow,
+      })
+      const hasShellProgressMid = turnHasLargeSourceShellProgress(turnToolRecords)
+      const wasLargeSourceSuppressActive = forcedCreateFromLargeSourceContinuations > 0
+      const activateLargeSourceSuppress = shouldActivateCreateFromLargeSourceMidStreamSuppress({
+        turnJob,
+        alreadyActive: wasLargeSourceSuppressActive,
+        inspectionCount: countSuccessfulFileInspections(turnToolRecords),
+        inspectionsBeforeEmitNudge: CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
+        hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
+        hasPopulateProgress: hasDeckCompletionMid,
+        forcedContinuations: forcedCreateFromLargeSourceContinuations,
+        maxForcedContinuations: MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS,
+      })
+      if (activateLargeSourceSuppress && !wasLargeSourceSuppressActive && !hasDeckCompletionMid) {
+        forcedCreateFromLargeSourceContinuations += 1
+        const phase = resolveCreateFromLargeSourceForcePhase({
+          hasShellProgress: hasShellProgressMid,
+          hasPopulateProgress: hasPopulateProgressMid,
+          allowDeckWorkflow,
+        })
+        messages.push({
+          role: 'user',
+          content: buildCreateFromLargeSourceContinuationMessage({
+            phase,
+            allowDeckWorkflow,
+          }),
+        })
+        logger.info('Arena Copilot mid-stream create-from-large-source suppress', {
+          round,
+          forcedCreateFromLargeSourceContinuations,
+          route: allowDeckWorkflow ? 'template_workflow' : 'diy',
+          phase,
+          inspectionCount: countSuccessfulFileInspections(turnToolRecords),
+          hasSuccessfulFunctionExecute: turnHasSuccessfulFunctionExecute(turnToolRecords),
+          hasShellProgress: hasShellProgressMid,
+        })
+      }
+    }
+
+    {
+      const hasEmitProgressMid = turnHasLargeSourceEmitProgress(turnToolRecords)
+      const wasEditRangeSuppressActive = forcedEditRangeContinuations > 0
+      const activateEditRangeSuppress = shouldActivateEditRangeMidStreamSuppress({
+        turnJob,
+        alreadyActive: wasEditRangeSuppressActive,
+        inspectionCount: countSuccessfulFileInspections(turnToolRecords),
+        inspectionsBeforeEmitNudge: CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE,
+        hasEmitProgress: hasEmitProgressMid,
+        forcedContinuations: forcedEditRangeContinuations,
+        maxForcedContinuations: MAX_EDIT_RANGE_CONTINUATION_ROUNDS,
+      })
+      if (activateEditRangeSuppress && !wasEditRangeSuppressActive && !hasEmitProgressMid) {
+        forcedEditRangeContinuations += 1
+        messages.push({
+          role: 'user',
+          content: buildEditRangeContinuationMessage(),
+        })
+        logger.info('Arena Copilot mid-stream edit-range suppress', {
+          round,
+          forcedEditRangeContinuations,
+          inspectionCount: countSuccessfulFileInspections(turnToolRecords),
         })
       }
     }
@@ -3468,6 +3996,70 @@ export async function* runLocalCopilotAgent(
     }
   }
 
+  // Hard guarantee: replace leaked mid-run false settles ("I'm blocked / which do you prefer?")
+  // with an honest closer before the turn ends.
+  {
+    const visible = stripIdsFromUserFacingText(
+      stripOptionsTagsForDisplay(streamedUserFacingText, false)
+    ).trim()
+    const replacement = resolveFalseSettleFinishReplacement({
+      isCreateFromLargeSourceJob: createFromLargeSourceJob,
+      records: turnToolRecords,
+      visibleText: visible,
+      allowDeckWorkflow,
+    })
+    if (replacement) {
+      const safe = stripIdsFromUserFacingText(replacement)
+      if (safe && safe !== visible) {
+        assistantText = safe
+        streamedUserFacingText = safe
+        yield { type: 'text_delta', content: safe }
+        logger.info('Arena Copilot replaced false-settle finish text', {
+          hadPresentationUrl: /docs\.google\.com\/presentation\//i.test(safe),
+        })
+      }
+    }
+  }
+
+  // Hard guarantee: Doc/PDF → Slides must leave the presentation URL + Continue when
+  // write/round budget stops mid-deck (prefer finish over generic "couldn't finish").
+  // Named-template asks skip this DIY incomplete closer.
+  if (
+    shouldEnsureIncompleteLargeSourceClosingMessage({
+      isCreateFromLargeSourceJob: createFromLargeSourceJob,
+      records: turnToolRecords,
+      streamedUserFacingText,
+      allowDeckWorkflow,
+    })
+  ) {
+    const closer = buildIncompleteLargeSourceCloserMessage({ records: turnToolRecords })
+    const safe = closer ? stripIdsFromUserFacingText(closer) : ''
+    const visible = stripIdsFromUserFacingText(
+      stripOptionsTagsForDisplay(streamedUserFacingText, false)
+    ).trim()
+    if (safe && safe !== visible) {
+      const shouldReplace =
+        !visible ||
+        isBridgingAssistantNarration(visible) ||
+        /couldn'?t finish/i.test(visible) ||
+        !/docs\.google\.com\/presentation\//i.test(visible)
+      if (shouldReplace) {
+        assistantText = safe
+        streamedUserFacingText = safe
+        yield { type: 'text_delta', content: safe }
+      } else if (!visible.includes(safe.slice(0, Math.min(48, safe.length)))) {
+        const chunk = `\n\n${safe}`
+        assistantText += chunk
+        streamedUserFacingText += chunk
+        yield { type: 'text_delta', content: chunk }
+      }
+      logger.info('Arena Copilot incomplete large-source closer emitted', {
+        remainingHint: /About \d+ slide/.test(safe),
+        hadVisibleProse: Boolean(visible),
+      })
+    }
+  }
+
   // Hard guarantee: complex workflow builds must leave a closing message even when
   // mid-progress create/edit lines already streamed (those previously blocked synthesize).
   if (
@@ -3558,8 +4150,9 @@ export async function* runLocalCopilotAgent(
   }
 
   // Emit at most one follow-up block for the whole turn (never after each tool round).
-  const followUpItems =
-    recommendations.length > 0
+  const followUpItems = deckTemplateUnavailable
+    ? [...DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS]
+    : recommendations.length > 0
       ? recommendations
       : modelFollowUpTitles.length > 0
         ? modelFollowUpTitles
@@ -3694,6 +4287,14 @@ export async function* runLocalCopilotAgent(
     if (nextTask) {
       taskState = nextTask
       await persistTaskState(params.chatId, params.userId, nextTask).catch(() => undefined)
+    }
+
+    const nextActiveDeck = extractActiveDeckFromTurn({
+      previous: activeDeck,
+      toolRecords: turnToolRecords,
+    })
+    if (nextActiveDeck && nextActiveDeck !== activeDeck) {
+      await persistActiveDeck(params.chatId, params.userId, nextActiveDeck).catch(() => undefined)
     }
 
     const nextActiveDocuments = updateActiveDocumentsFromTurn({

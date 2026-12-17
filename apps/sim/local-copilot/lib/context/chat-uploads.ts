@@ -1,5 +1,13 @@
 import type { WorkspaceFileRecord } from '@/lib/uploads/contexts/workspace/file-manager'
+import { isImageFileType } from '@/lib/uploads/utils/file'
 import type { CopilotFileAttachmentRef } from '@/local-copilot/lib/user-turn-content'
+
+const VISION_UPLOAD_NAME_RE = /\.(png|jpe?g|gif|webp)$/i
+
+/** True for upload names the model can see as vision input (png, jpeg, gif, webp). */
+export function isVisionImageUploadName(filename: string): boolean {
+  return VISION_UPLOAD_NAME_RE.test(filename)
+}
 
 /** Prefix for the system note listing chat-scoped uploads. */
 export const CHAT_UPLOADS_INVENTORY_SYSTEM_PREFIX =
@@ -60,6 +68,9 @@ export function formatAttachmentHistoryStub(params: {
     typeof params.size === 'number' && Number.isFinite(params.size) && params.size >= 0
       ? `, ${formatByteSize(params.size)}`
       : ''
+  if (isVisionImageUploadName(params.filename) || isImageFileType(media)) {
+    return `[Attached image: ${params.filename} (${media}${size}). It was shown to you only on the turn it was sent and is not visible now. To look at it again call read("uploads/${params.filename}") — the image comes back attached to the result. Do not ask the user to re-upload.]`
+  }
   return `[Attached: ${params.filename} (${media}${size}). Still on this chat at uploads/${params.filename} — read("uploads/${params.filename}") when you need contents. Do not ask the user to re-upload.]`
 }
 
@@ -105,6 +116,13 @@ export function formatChatUploadsInventorySystemMessage(
     CHAT_UPLOADS_INVENTORY_SYSTEM_PREFIX,
     ...lines,
     'These files are already attached to this chat. Use read("uploads/<filename>") (or tool equivalents) when you need their contents. Large text/HTML uploads are not fully inlined into the prompt — read/grep them, then patch. Never ask the user to re-upload a file that appears here.',
+    ...(uploads.some(
+      (upload) => isVisionImageUploadName(upload.name) || isImageFileType(upload.type)
+    )
+      ? [
+          'Images (png/jpeg/gif/webp) are visible only on the turn they were sent. To look at one again, call read("uploads/<image>") — it returns the image itself. Open only the images you need; never run OCR or sandbox code to see an image.',
+        ]
+      : []),
   ].join('\n')
 }
 

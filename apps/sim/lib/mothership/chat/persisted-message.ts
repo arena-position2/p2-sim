@@ -12,7 +12,10 @@ export type { PersistedContentBlock } from '@/lib/api/contracts/copilot-messages
 
 import { buildMothershipErrorTag } from '@/lib/mothership/chat/error-tag'
 import { isStoredAssistantMessage } from '@/lib/mothership/chat/live-message-id'
-import { compactRetrievalCitations } from '@/lib/mothership/chat/retrieval-citations'
+import {
+  compactRetrievalCitations,
+  compactWebSearchDigest,
+} from '@/lib/mothership/chat/retrieval-citations'
 import {
   mergeAndRedactPersistedBlocks,
   redactSensitiveContent,
@@ -220,7 +223,8 @@ export interface PersistedMessage {
 
 /**
  * Drop persisted tool outputs, keeping `success` and `error`. Bounded UI-state
- * exceptions preserve retrieval citations, watch-to-task identity, a browser
+ * exceptions preserve retrieval citations, a bounded `search_online` digest (so Local
+ * Copilot can tell a later turn what the search returned), watch-to-task identity, a browser
  * takeover's answered question recap, and a compact file-write receipt
  * (`vfsPath`, `size`, …) so a later turn can verify prior creates. Other
  * outputs are never rendered or replayed to the model (the upstream service
@@ -244,6 +248,8 @@ export function stripToolResultOutput<T extends Pick<PersistedMessage, 'contentB
     if (!toolCall || !result || typeof result !== 'object' || !('output' in result)) return block
     const output = result.output
     const citations = result.success ? compactRetrievalCitations(toolCall.name, output) : undefined
+    const searchDigest =
+      result.success && !citations ? compactWebSearchDigest(toolCall.name, output) : undefined
     const taskId =
       result.success && toolCall.name === 'watch' && isPlainRecord(output)
         ? output.taskId
@@ -274,13 +280,15 @@ export function stripToolResultOutput<T extends Pick<PersistedMessage, 'contentB
       success: result.success,
       ...(citations
         ? { output: citations }
-        : watchReceipt
-          ? { output: watchReceipt }
-          : normalizedInstruction
-            ? { output: { userInstruction: normalizedInstruction } }
-            : fileReceipt
-              ? { output: fileReceipt }
-              : {}),
+        : searchDigest
+          ? { output: searchDigest }
+          : watchReceipt
+            ? { output: watchReceipt }
+            : normalizedInstruction
+              ? { output: { userInstruction: normalizedInstruction } }
+              : fileReceipt
+                ? { output: fileReceipt }
+                : {}),
     }
     if (result.error !== undefined) strippedResult.error = result.error
     return { ...block, toolCall: { ...toolCall, result: strippedResult } }

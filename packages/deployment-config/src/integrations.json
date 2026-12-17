@@ -12264,11 +12264,11 @@
       "operations": [
         {
           "name": "Read Presentation",
-          "description": "Read content from a Google Slides presentation"
+          "description": "Read content from a Google Slides presentation. Pass structureOnly=true for a cheap TOC (titles + slide ids). Pass startSlide/endSlide (1-based) to load only that range."
         },
         {
           "name": "Write to Presentation",
-          "description": "Write or update content in a Google Slides presentation"
+          "description": "Write content to a slide. Default mode=append adds a new text box and leaves existing text in place. "
         },
         {
           "name": "Create Presentation",
@@ -12495,7 +12495,7 @@
       "category": "tools",
       "integrationType": "documents",
       "tags": ["google-workspace", "document-processing", "content-management"],
-      "updatedAt": "2026-11-18"
+      "updatedAt": "2026-12-11"
     },
     {
       "type": "google_tasks",

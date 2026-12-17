@@ -8,12 +8,18 @@
  * - glob / read happy path over workspace files (regression: must not 404)
  * - read without secret-trace registry → provenance unavailable (Cloud parity)
  * - executor early intercept for glob/grep/read
+ * - read of an image upload returns the image to the model only (never inside `output`)
+ * - read of a non-image upload never touches the image reader
+ * - oversized/unpreparable image upload → text explanation, no image part
+ * - images per turn are capped, including parallel reads on `{ ...toolCtx }` copies
+ * - an image that is not attached (missing, unreadable, thrown) does not spend a slot
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { executeCopilotFileUseCase, listChatUploads } = vi.hoisted(() => ({
+const { executeCopilotFileUseCase, listChatUploads, readChatUpload } = vi.hoisted(() => ({
   executeCopilotFileUseCase: vi.fn(),
   listChatUploads: vi.fn(),
+  readChatUpload: vi.fn(),
 }))
 
 vi.mock('@/lib/mothership/application/execute-file-use-case', () => ({
@@ -21,13 +27,19 @@ vi.mock('@/lib/mothership/application/execute-file-use-case', () => ({
 }))
 vi.mock('@/lib/mothership/tools/handlers/upload-file-reader', () => ({
   listChatUploads,
+  readChatUpload,
 }))
 
+import { encodeVfsSegment } from '@/lib/vfs/path'
 import { createIncompleteResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 import {
   executeLocalCopilotTool,
   type ToolExecutionContext,
 } from '@/local-copilot/lib/tools/executor'
+import {
+  createCopilotModelImageBudget,
+  MAX_MODEL_IMAGES_PER_TURN,
+} from '@/local-copilot/lib/tools/model-image-budget'
 import { executeLocalVfsTool } from '@/local-copilot/lib/tools/vfs-read-tools'
 import type { LocalCopilotStructuredContext } from '@/local-copilot/lib/types'
 
@@ -174,6 +186,187 @@ describe('executeLocalVfsTool', () => {
     expect(result.success).toBe(false)
     expect(result.error).toMatch(/File read provenance is unavailable/i)
     expect(executeCopilotFileUseCase).not.toHaveBeenCalled()
+  })
+})
+
+describe('read of chat upload images', () => {
+  const IMAGE_BASE64 = 'aW1hZ2UtYnl0ZXM='
+
+  beforeEach(() => {
+    executeCopilotFileUseCase.mockReset()
+    listChatUploads.mockReset()
+    readChatUpload.mockReset()
+    listChatUploads.mockResolvedValue([])
+  })
+
+  it('returns the image as a model-only part, never inside the tool output', async () => {
+    readChatUpload.mockResolvedValue({
+      content: 'Image: shot.png (1.0KB, image/png)',
+      totalLines: 1,
+      attachment: {
+        type: 'image',
+        name: 'shot.png',
+        source: { type: 'base64', media_type: 'image/png', data: IMAGE_BASE64 },
+      },
+    })
+
+    const result = await executeLocalVfsTool(
+      'read',
+      { path: 'uploads/shot.png' },
+      toolCtx({ chatId: 'chat-1' })
+    )
+
+    expect(readChatUpload).toHaveBeenCalledWith('shot.png', 'chat-1')
+    expect(result.success).toBe(true)
+    expect(result.modelImages).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: IMAGE_BASE64 } },
+    ])
+    expect(JSON.stringify(result.output)).not.toContain(IMAGE_BASE64)
+    expect(executeCopilotFileUseCase).not.toHaveBeenCalled()
+  })
+
+  it('decodes percent-encoded upload names before looking the image up', async () => {
+    readChatUpload.mockResolvedValue(null)
+    await executeLocalVfsTool(
+      'read',
+      { path: `uploads/${encodeVfsSegment('Screen Shot 1.png')}` },
+      toolCtx({ chatId: 'chat-1' })
+    )
+
+    expect(readChatUpload).toHaveBeenCalledWith('Screen Shot 1.png', 'chat-1')
+  })
+
+  it('does not use the image reader for non-image uploads', async () => {
+    mockWorkspaceFiles([])
+    const result = await executeLocalVfsTool(
+      'read',
+      { path: 'uploads/report.pdf' },
+      toolCtx({ chatId: 'chat-1' })
+    )
+
+    expect(readChatUpload).not.toHaveBeenCalled()
+    expect(result.success).toBe(true)
+    expect(result.modelImages).toBeUndefined()
+  })
+
+  it('explains an unpreparable image in text without attaching anything', async () => {
+    readChatUpload.mockResolvedValue({
+      content: '[Image "huge.png" could not be prepared for vision]',
+      totalLines: 1,
+    })
+
+    const result = await executeLocalVfsTool(
+      'read',
+      { path: 'uploads/huge.png' },
+      toolCtx({ chatId: 'chat-1' })
+    )
+
+    expect(result.success).toBe(true)
+    expect(result.modelImages).toBeUndefined()
+    expect(result.output).toMatchObject({ content: expect.stringContaining('huge.png') })
+  })
+
+  describe('per-turn image cap', () => {
+    function imageResult(name: string) {
+      return {
+        content: `Image: ${name}`,
+        totalLines: 1,
+        attachment: {
+          type: 'image',
+          name,
+          source: { type: 'base64', media_type: 'image/png', data: IMAGE_BASE64 },
+        },
+      }
+    }
+
+    it('attaches at most MAX_MODEL_IMAGES_PER_TURN images, then explains in text', async () => {
+      readChatUpload.mockImplementation(async (name: string) => imageResult(name))
+      const ctx = toolCtx({ chatId: 'chat-1' })
+
+      const results = []
+      for (let i = 1; i <= MAX_MODEL_IMAGES_PER_TURN + 2; i++) {
+        results.push(await executeLocalVfsTool('read', { path: `uploads/shot-${i}.png` }, ctx))
+      }
+
+      const attached = results.filter((result) => result.modelImages?.length)
+      expect(attached).toHaveLength(MAX_MODEL_IMAGES_PER_TURN)
+      const refused = results.slice(MAX_MODEL_IMAGES_PER_TURN)
+      for (const result of refused) {
+        expect(result.success).toBe(true)
+        expect(result.modelImages).toBeUndefined()
+        expect(result.output).toMatchObject({
+          content: expect.stringMatching(/Image limit reached/),
+        })
+      }
+      expect(readChatUpload).toHaveBeenCalledTimes(MAX_MODEL_IMAGES_PER_TURN)
+    })
+
+    it('shares one budget across parallel reads on ctx copies', async () => {
+      readChatUpload.mockImplementation(async (name: string) => imageResult(name))
+      const ctx = toolCtx({ chatId: 'chat-1', modelImageBudget: createCopilotModelImageBudget() })
+
+      const results = await Promise.all(
+        Array.from({ length: 6 }, (_, i) =>
+          executeLocalVfsTool('read', { path: `uploads/p-${i}.png` }, { ...ctx })
+        )
+      )
+
+      expect(results.filter((result) => result.modelImages?.length)).toHaveLength(
+        MAX_MODEL_IMAGES_PER_TURN
+      )
+    })
+
+    it('does not spend a slot on an image that could not be attached', async () => {
+      readChatUpload.mockImplementation(async (name: string) =>
+        name.startsWith('bad') ? null : imageResult(name)
+      )
+      const ctx = toolCtx({ chatId: 'chat-1' })
+
+      for (let i = 0; i < MAX_MODEL_IMAGES_PER_TURN + 2; i++) {
+        await executeLocalVfsTool('read', { path: `uploads/bad-${i}.png` }, ctx)
+      }
+      const ok = await executeLocalVfsTool('read', { path: 'uploads/good.png' }, ctx)
+
+      expect(ok.modelImages).toHaveLength(1)
+    })
+
+    it('does not spend a slot when the image reader throws', async () => {
+      readChatUpload.mockRejectedValueOnce(new Error('storage down'))
+      readChatUpload.mockImplementation(async (name: string) => imageResult(name))
+      const ctx = toolCtx({ chatId: 'chat-1' })
+
+      const failed = await executeLocalVfsTool('read', { path: 'uploads/a.png' }, ctx)
+      expect(failed.success).toBe(false)
+      expect(ctx.modelImageBudget?.remaining).toBe(MAX_MODEL_IMAGES_PER_TURN)
+    })
+
+    it('leaves the budget alone for non-image reads', async () => {
+      mockWorkspaceFiles([])
+      const ctx = toolCtx({ chatId: 'chat-1' })
+      await executeLocalVfsTool('read', { path: 'uploads/report.pdf' }, ctx)
+      expect(ctx.modelImageBudget).toBeUndefined()
+    })
+  })
+
+  it('carries the image through the executor without leaking it into the result', async () => {
+    readChatUpload.mockResolvedValue({
+      content: 'Image: shot.png (1.0KB, image/png)',
+      totalLines: 1,
+      attachment: {
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/png', data: IMAGE_BASE64 },
+      },
+    })
+
+    const result = await executeLocalCopilotTool(
+      'read',
+      { path: 'uploads/shot.png' },
+      toolCtx({ chatId: 'chat-1' })
+    )
+
+    expect(result.success).toBe(true)
+    expect(result.modelImages).toHaveLength(1)
+    expect(JSON.stringify(result.result)).not.toContain(IMAGE_BASE64)
   })
 })
 
