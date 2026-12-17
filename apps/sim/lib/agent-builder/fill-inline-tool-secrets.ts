@@ -122,6 +122,11 @@ export async function writeInlineSecretOntoWorkflow(params: {
 export async function applyHeldInlineToolSecrets(params: {
   agentId: string
   workflowIds: Iterable<string>
+  /**
+   * Leave the ciphertext on the agent. Verify edits can replace a block and drop the key;
+   * a later apply in the same build writes it back. The last apply of the build omits this.
+   */
+  retainHold?: boolean
 }): Promise<void> {
   const workflowIds = [...new Set(params.workflowIds)].filter((id) => id.length > 0)
   if (workflowIds.length === 0) return
@@ -170,6 +175,8 @@ export async function applyHeldInlineToolSecrets(params: {
     }
     if (wrote) delete remaining[blockType]
   }
+
+  if (params.retainHold) return
 
   try {
     await db

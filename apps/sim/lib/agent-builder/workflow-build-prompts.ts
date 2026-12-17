@@ -82,6 +82,7 @@ export function buildVerifyPrompt(params: BuildVerifyPromptParams): string {
     '\nVerify Instructions (BOUNDED — do not thrash):',
     '- Call get_workflow_run_options, then run_workflow ONCE with Start-shaped sample input (use the options / Start inputFormat; fill required fields with realistic samples from the PRD — prefer a realistic create/write action when the graph writes to tables).',
     `- If the run fails: call edit_workflow to fix the concrete error (broken edges, bad variable refs, unbound Table tableId, missing credentials, empty Response body, wrong terminal). At most ${MAX_VERIFY_FIX_EDITS} edit_workflow fix rounds.`,
+    "- After run_workflow, read the terminal output and each upstream block output. Before accepting an empty list or a blank field, name the upstream block that should have filled it and whether that block's own output was empty or full. If the upstream block has the data and the terminal does not, that is a bug: edit_workflow to map it, then run_workflow again. If that upstream block also returned nothing and it did not error, on a real sample from the PRD, the empty result is valid: say which block and stop. Do not keep editing once the output makes sense. Stay within the edit and run caps.",
     '- After each fix, run_workflow again once. Do not exceed 2 successful re-runs after the first attempt.',
     '- Then STOP calling tools even if the last run still failed. Do not open a long debug loop.',
     '- Do NOT call run_workflow_until_block, run_block, or run_from_block.',

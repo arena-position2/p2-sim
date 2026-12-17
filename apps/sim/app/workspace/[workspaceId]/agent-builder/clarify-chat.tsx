@@ -18,6 +18,8 @@ interface ClarifyChatProps {
   hasPrd?: boolean
   workflowId?: string | null
   staleFromStep?: AgentBuilderStaleStep | null
+  /** Later steps and the canvas stay closed until every required tool is connected. */
+  toolsReady?: boolean
   onAutoStartHandled: () => void
   onGeneratePrd: () => void
   onContinueToTools: () => void
@@ -156,6 +158,7 @@ export function ClarifyChat({
   hasPrd = false,
   workflowId = null,
   staleFromStep = null,
+  toolsReady = false,
   onAutoStartHandled,
   onGeneratePrd,
   onContinueToTools,
@@ -364,13 +367,17 @@ export function ClarifyChat({
       : staleFromStep === 'tools'
         ? { label: 'Recalculate tools', onClick: onContinueToTools }
         : staleFromStep === 'workflow'
-          ? { label: 'Update workflow', onClick: onUpdateWorkflow }
+          ? { label: 'Update workflow', onClick: onUpdateWorkflow, disabled: !toolsReady }
           : staleFromStep === 'test'
-            ? { label: 'Continue to test', onClick: onContinueToTest }
+            ? { label: 'Continue to test', onClick: onContinueToTest, disabled: !toolsReady }
             : staleFromStep === 'ui'
-              ? { label: 'Regenerate UI', onClick: onRegenerateUi }
+              ? { label: 'Regenerate UI', onClick: onRegenerateUi, disabled: !toolsReady }
               : workflowId
-                ? { label: 'Open Workflow', onClick: () => onOpenWorkflow(workflowId) }
+                ? {
+                    label: 'Open Workflow',
+                    onClick: () => onOpenWorkflow(workflowId),
+                    disabled: !toolsReady,
+                  }
                 : { label: 'Continue to Tools', onClick: onContinueToTools }
 
   return (
@@ -392,6 +399,7 @@ export function ClarifyChat({
             {workflowId && staleFromStep ? (
               <Button
                 variant='outline'
+                disabled={!toolsReady}
                 onClick={() => onOpenWorkflow(workflowId)}
                 className='shrink-0 px-4 py-2.5 text-small'
               >

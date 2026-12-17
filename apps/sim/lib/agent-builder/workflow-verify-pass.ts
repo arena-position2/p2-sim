@@ -1,10 +1,11 @@
 import { createLogger } from '@sim/logger'
+import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import {
   BUILD_DISABLED_TOOLS,
+  type BuildVerifyPromptParams,
   buildVerifyPrompt,
   MAX_VERIFY_FIX_EDITS,
   VERIFY_DISABLED_TOOLS,
-  type BuildVerifyPromptParams,
 } from '@/lib/agent-builder/workflow-build-prompts'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
 import type { LocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
@@ -27,6 +28,7 @@ export type WorkflowVerifyOutcome = {
 }
 
 export type RunWorkflowVerifyPassParams = BuildVerifyPromptParams & {
+  agentId: string
   userId: string
   workspaceId: string
   userPermission: string
@@ -34,13 +36,20 @@ export type RunWorkflowVerifyPassParams = BuildVerifyPromptParams & {
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }
 
-function runSucceeded(output: unknown): boolean {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * A run fails only on an explicit error. Empty lists and sparse rows can be a valid result;
+ * the verify prompt asks the copilot to judge those.
+ */
+export function runSucceeded(output: unknown): boolean {
   if (output === null || output === undefined) return false
-  if (typeof output !== 'object') return false
-  const record = output as Record<string, unknown>
-  if (record.success === false) return false
-  if (typeof record.error === 'string' && record.error.trim()) return false
-  if (record.status === 'error' || record.status === 'failed') return false
+  if (!isPlainObject(output)) return false
+  if (output.success === false) return false
+  if (typeof output.error === 'string' && output.error.trim()) return false
+  if (output.status === 'error' || output.status === 'failed') return false
   return true
 }
 
@@ -102,6 +111,14 @@ export async function runWorkflowVerifyPass(
             controller.abort()
             break
           }
+        }
+      } else if (event.type === 'tool_call_result' && event.toolName === 'edit_workflow') {
+        if (event.success) {
+          await applyHeldInlineToolSecrets({
+            agentId: params.agentId,
+            workflowIds: [params.workflowId],
+            retainHold: true,
+          })
         }
       } else if (event.type === 'tool_call_result' && event.toolName === 'run_workflow') {
         outcome.succeeded = event.success && runSucceeded(event.output)

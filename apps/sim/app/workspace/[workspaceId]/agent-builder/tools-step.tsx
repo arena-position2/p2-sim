@@ -58,7 +58,7 @@ export function ToolsStep({
   }, [agentId, queryClient, reportedStale, workspaceId])
 
   const tools = toolsQuery.data?.tools ?? []
-  const allConnected = toolsQuery.data?.allConnected ?? true
+  const allConnected = toolsQuery.data?.allConnected === true
   const resolvedWorkflowId = toolsQuery.data?.workflowId ?? workflowId
   const resolvedStale = reportedStale === undefined ? staleFromStep : reportedStale
   const workflowNeedsUpdate = Boolean(resolvedWorkflowId) && resolvedStale === 'workflow'
@@ -146,7 +146,12 @@ export function ToolsStep({
 
         <div className='flex shrink-0 items-center gap-2'>
           {resolvedWorkflowId && (
-            <Button variant='outline' size='sm' onClick={() => onOpenWorkflow(resolvedWorkflowId)}>
+            <Button
+              variant='outline'
+              size='sm'
+              disabled={!allConnected}
+              onClick={() => onOpenWorkflow(resolvedWorkflowId)}
+            >
               Open Workflow
             </Button>
           )}
@@ -328,33 +333,33 @@ export function ToolsStep({
           <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
             <div className='flex flex-col gap-0.5'>
               <p className='font-medium text-[var(--text-primary)] text-small'>
-                {workflowNeedsUpdate
-                  ? 'Workflow is out of date'
-                  : resolvedWorkflowId
-                    ? 'Workflow created'
-                    : allConnected
-                      ? 'All required tools are connected'
-                      : 'Finish the required tools'}
+                {!allConnected
+                  ? 'Finish the required tools'
+                  : workflowNeedsUpdate
+                    ? 'Workflow is out of date'
+                    : resolvedWorkflowId
+                      ? 'Workflow created'
+                      : 'All required tools are connected'}
               </p>
               <p className='text-[var(--text-muted)] text-caption'>
-                {workflowNeedsUpdate
-                  ? 'The PRD changed. Update the workflow so it matches, or view the current canvas.'
-                  : resolvedWorkflowId
-                    ? 'Your workflow is already saved. View it on the Agent page.'
-                    : allConnected
-                      ? 'Generate the workflow based on your PRD and connected tools.'
-                      : 'Add each API key here. Account tools open in a new tab and show up when you come back. You can also skip to generate the workflow now.'}
+                {!allConnected
+                  ? 'Connect every required account, credential, and API key before continuing.'
+                  : workflowNeedsUpdate
+                    ? 'The PRD changed. Update the workflow so it matches, or view the current canvas.'
+                    : resolvedWorkflowId
+                      ? 'Your workflow is already saved. View it on the Agent page.'
+                      : 'Generate the workflow based on your PRD and connected tools.'}
               </p>
             </div>
             <div className='flex shrink-0 items-center gap-2'>
               {workflowNeedsUpdate ? (
                 <>
-                  <Button variant='outline' onClick={onViewWorkflow}>
+                  <Button variant='outline' disabled={!allConnected} onClick={onViewWorkflow}>
                     View Workflow
                   </Button>
                   <Button
                     variant='primary'
-                    disabled={isCreatingWorkflow}
+                    disabled={!allConnected || isCreatingWorkflow}
                     onClick={onUpdateWorkflow}
                     className='gap-1.5'
                   >
@@ -363,31 +368,25 @@ export function ToolsStep({
                   </Button>
                 </>
               ) : resolvedWorkflowId ? (
-                <Button variant='primary' onClick={onViewWorkflow} className='gap-1.5'>
+                <Button
+                  variant='primary'
+                  disabled={!allConnected}
+                  onClick={onViewWorkflow}
+                  className='gap-1.5'
+                >
                   <Sparkles className='size-[14px]' />
                   View Workflow
                 </Button>
               ) : (
-                <>
-                  {!allConnected && (
-                    <Button
-                      variant='outline'
-                      disabled={isCreatingWorkflow}
-                      onClick={onCreateWorkflow}
-                    >
-                      Skip
-                    </Button>
-                  )}
-                  <Button
-                    variant='primary'
-                    disabled={!allConnected || isCreatingWorkflow}
-                    onClick={onCreateWorkflow}
-                    className='gap-1.5'
-                  >
-                    <Sparkles className='size-[14px]' />
-                    Generate Workflow
-                  </Button>
-                </>
+                <Button
+                  variant='primary'
+                  disabled={!allConnected || isCreatingWorkflow}
+                  onClick={onCreateWorkflow}
+                  className='gap-1.5'
+                >
+                  <Sparkles className='size-[14px]' />
+                  Generate Workflow
+                </Button>
               )}
             </div>
           </div>

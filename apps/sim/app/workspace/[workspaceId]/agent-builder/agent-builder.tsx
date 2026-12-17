@@ -17,6 +17,7 @@ import {
   useAgentBuilderDeployResult,
   useAgentBuilderPrd,
   useAgentBuilderTestCases,
+  useAgentBuilderTools,
   useCreateAgentBuilder,
   useDeployAndTestAgentBuilder,
   useGenerateAgentBuilderTestCases,
@@ -90,6 +91,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     activeAgentId,
     Boolean(activeAgentId && (currentStep === 5 || currentStep === 6))
   )
+  const toolsQuery = useAgentBuilderTools(workspaceId, activeAgentId, Boolean(activeAgentId))
+  const toolsAllowLaterSteps = toolsQuery.isSuccess && toolsQuery.data.allConnected === true
+  const toolsKnownDisconnected = toolsQuery.isSuccess && toolsQuery.data.allConnected === false
 
   useEffect(() => {
     if (agentId && existingAgent.data?.agent && !initialized) {
@@ -269,12 +273,30 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }))
   }
 
+  const goToStep = (stepId: number) => {
+    if (stepId > 3 && !toolsAllowLaterSteps) {
+      if (toolsKnownDisconnected) setCurrentStep(3)
+      return
+    }
+    setCurrentStep(stepId)
+  }
+
+  useEffect(() => {
+    if (toolsKnownDisconnected && currentStep > 3) {
+      setCurrentStep(3)
+    }
+  }, [currentStep, toolsKnownDisconnected])
+
   const handleCreateWorkflow = async (options?: {
     fix?: boolean
     errorContext?: string
     updateFromPrd?: boolean
   }) => {
     if (!activeAgentId || isCreatingWorkflow) return
+    if (!toolsAllowLaterSteps) {
+      if (toolsKnownDisconnected) setCurrentStep(3)
+      return
+    }
     setCurrentStep(4)
     setIsCreatingWorkflow(true)
     setStreamingWorkflowThinking('')
@@ -435,6 +457,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
 
   const handleDeployAndTest = (options?: { regenerate?: boolean }) => {
     if (!activeAgentId || deployAndTest.isPending) return
+    if (!toolsAllowLaterSteps) {
+      if (toolsKnownDisconnected) setCurrentStep(3)
+      return
+    }
     const regenerate = options?.regenerate === true
     setCurrentStep(4)
     deployAndTest.mutate(
@@ -443,7 +469,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
         onSuccess: (data) => {
           // Stay on Agent after regenerate so the new curl/response can be reviewed.
           if (!regenerate && data.executeStatus < 400) {
-            setCurrentStep(5)
+            goToStep(5)
           }
         },
       }
@@ -456,6 +482,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   }
 
   const handleOpenWorkflow = (targetWorkflowId: string) => {
+    if (!toolsAllowLaterSteps) return
     router.push(`/workspace/${workspaceId}/w/${targetWorkflowId}`)
   }
 
@@ -520,7 +547,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }
 
     if (currentStep < AGENT_BUILDER_STEPS.length) {
-      setCurrentStep((prev) => prev + 1)
+      goToStep(currentStep + 1)
     }
   }
 
@@ -538,9 +565,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               <div key={step.id} className='flex items-center gap-2'>
                 <button
                   type='button'
-                  onClick={() => setCurrentStep(step.id)}
+                  disabled={step.id > 3 && !toolsAllowLaterSteps}
+                  onClick={() => goToStep(step.id)}
                   className={cn(
-                    'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-small transition-colors',
+                    'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-small transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                     isActive
                       ? 'bg-[var(--surface-5)] font-medium text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-body)]'
@@ -618,10 +646,15 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               staleFromStep={staleFromStep}
               onAutoStartHandled={() => setShouldStartChat(false)}
               onGeneratePrd={() => void handleGeneratePrd({ regenerate: staleFromStep === 'prd' })}
+              toolsReady={toolsAllowLaterSteps}
               onContinueToTools={() => setCurrentStep(3)}
               onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
-              onContinueToTest={() => setCurrentStep(5)}
+              onContinueToTest={() => goToStep(5)}
               onRegenerateUi={() => {
+                if (!toolsAllowLaterSteps) {
+                  if (toolsKnownDisconnected) setCurrentStep(3)
+                  return
+                }
                 setShouldGenerateUi(true)
                 setCurrentStep(6)
               }}
@@ -766,7 +799,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 staleFromStep={staleFromStep}
                 onCreateWorkflow={() => void handleCreateWorkflow()}
                 onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
-                onViewWorkflow={() => setCurrentStep(4)}
+                onViewWorkflow={() => goToStep(4)}
                 onOpenWorkflow={handleOpenWorkflow}
               />
             ) : currentStep === 4 && activeAgentId ? (
@@ -805,7 +838,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onDeployAndTest={handleDeployAndTest}
-                onContinueToTest={() => setCurrentStep(5)}
+                onContinueToTest={() => goToStep(5)}
               />
             ) : currentStep === 5 && activeAgentId ? (
               <TestStep
@@ -819,6 +852,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}
                 onGenerateUi={() => {
+                  if (!toolsAllowLaterSteps) {
+                    if (toolsKnownDisconnected) setCurrentStep(3)
+                    return
+                  }
                   if (!existingAgent.data?.agent.uiResult) {
                     setShouldGenerateUi(true)
                   }

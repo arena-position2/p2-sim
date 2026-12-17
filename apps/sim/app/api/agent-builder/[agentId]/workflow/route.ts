@@ -537,7 +537,11 @@ export const POST = withRouteHandler(
                 userId,
               })
             }
-            await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
+            await applyHeldInlineToolSecrets({
+              agentId,
+              workflowIds: relatedWorkflowIds,
+              retainHold: true,
+            })
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
@@ -635,7 +639,11 @@ export const POST = withRouteHandler(
                   userId,
                 })
               }
-              await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
+              await applyHeldInlineToolSecrets({
+                agentId,
+                workflowIds: relatedWorkflowIds,
+                retainHold: true,
+              })
               if (prdContent) {
                 await syncStartInputFormatFromPrd(workflowId, prdContent)
               }
@@ -659,6 +667,7 @@ export const POST = withRouteHandler(
             send({ type: 'step', label: 'Verifying workflow with a test run...' })
             let verifyRunSeen = false
             const verifyOutcome = await runWorkflowVerifyPass({
+              agentId,
               agentName: agent.agentName,
               workflowId,
               goals: agent.goals,
@@ -719,7 +728,10 @@ export const POST = withRouteHandler(
               })
               await coerceWorkflowResponseBlocksToEditor(targetWorkflowId)
             }
-            await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
+            await applyHeldInlineToolSecrets({
+              agentId,
+              workflowIds: relatedWorkflowIds,
+            })
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
@@ -864,13 +876,18 @@ export const POST = withRouteHandler(
       }
 
       await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
-      await applyHeldInlineToolSecrets({ agentId, workflowIds: [workflowId] })
+      await applyHeldInlineToolSecrets({
+        agentId,
+        workflowIds: [workflowId],
+        retainHold: true,
+      })
       if (prdContent) {
         await syncStartInputFormatFromPrd(workflowId, prdContent)
       }
 
       if (!(await isBareWorkflowShell(workflowId))) {
         verifyOutcome = await runWorkflowVerifyPass({
+          agentId,
           agentName: agent.agentName,
           workflowId,
           goals: agent.goals,
