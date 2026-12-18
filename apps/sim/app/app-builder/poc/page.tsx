@@ -85,12 +85,9 @@ async function readErrorMessage(res: Response): Promise<string> {
 
 type Settled = { spec: Spec; issues: string[]; fixes: string[] }
 
-/**
- * Applies json-render's deterministic fixes, then lists what still fails validation. Lossy fixes
- * delete references, so they only run once repair attempts are exhausted.
- */
-function settle(spec: Spec, lossy: boolean): Settled {
-  const { spec: fixed, fixes } = autoFixSpec(spec, { lossy })
+/** Applies json-render's deterministic fixes, then lists what still fails validation. */
+function settle(spec: Spec): Settled {
+  const { spec: fixed, fixes } = autoFixSpec(spec)
   const { spec: deduped, fixes: dedupeFixes } = dedupeSharedChildren(fixed)
   const { spec: renamed, fixes: eventFixes } = fixEventNames(deduped)
   const { spec: laidOut, fixes: rowFixes } = fixActionRows(renamed)
@@ -355,7 +352,7 @@ export default function AppBuilderPocPage() {
       prdText: prdText.trim(),
     }
     try {
-      let checked = settle((await requestSpec(payload, showPartial)).spec, false)
+      let checked = settle((await requestSpec(payload, showPartial)).spec)
       for (
         let attempt = 1;
         checked.issues.length > 0 && attempt <= MAX_REPAIR_ATTEMPTS;
@@ -368,10 +365,7 @@ export default function AppBuilderPocPage() {
         }
         let repaired: Settled
         try {
-          repaired = settle(
-            (await requestSpec({ ...payload, repair }, showPartial)).spec,
-            attempt === MAX_REPAIR_ATTEMPTS
-          )
+          repaired = settle((await requestSpec({ ...payload, repair }, showPartial)).spec)
         } catch (error) {
           setGenerateError(
             error instanceof Error ? `Repair failed: ${error.message}` : 'Repair failed.'
@@ -382,19 +376,9 @@ export default function AppBuilderPocPage() {
         if (repaired.issues.length < checked.issues.length) checked = repaired
       }
 
-      // Retries are exhausted: prune references that still dangle. Every applied fix is listed below.
-      let final = checked
-      if (checked.issues.length > 0) {
-        const pruned = settle(checked.spec, true)
-        final = {
-          spec: pruned.spec,
-          issues: pruned.issues,
-          fixes: [...checked.fixes, ...pruned.fixes],
-        }
-      }
-      const finished = final.spec
+      const finished = checked.spec
       seedStateFromSpec(store, finished.state ?? {}, { overwrite: true })
-      setSpecIssues([...final.issues, ...final.fixes.map((fix) => `Applied fix: ${fix}`)])
+      setSpecIssues([...checked.issues, ...checked.fixes.map((fix) => `Applied fix: ${fix}`)])
       setSpec({ ...finished, elements: finished.elements ?? {} })
     } catch (error) {
       setGenerateError(error instanceof Error ? error.message : 'Could not generate the UI.')
@@ -460,7 +444,7 @@ export default function AppBuilderPocPage() {
           writeAssistant(themeChanged ? 'Updated the colors.' : "I couldn't apply that change.")
         return
       }
-      let checked = settle(first.spec, false)
+      let checked = settle(first.spec)
       for (
         let attempt = 1;
         checked.issues.length > 0 && attempt <= MAX_REPAIR_ATTEMPTS;
@@ -473,10 +457,7 @@ export default function AppBuilderPocPage() {
         }
         let repaired: Settled
         try {
-          repaired = settle(
-            (await requestSpec({ ...payload, repair }, showPartial, watch)).spec,
-            attempt === MAX_REPAIR_ATTEMPTS
-          )
+          repaired = settle((await requestSpec({ ...payload, repair }, showPartial, watch)).spec)
         } catch (error) {
           writeAssistant(
             error instanceof Error ? `Repair failed: ${error.message}` : 'Repair failed.'
@@ -485,25 +466,16 @@ export default function AppBuilderPocPage() {
         }
         if (repaired.issues.length < checked.issues.length) checked = repaired
       }
-      let final = checked
-      if (checked.issues.length > 0) {
-        const pruned = settle(checked.spec, true)
-        final = {
-          spec: pruned.spec,
-          issues: pruned.issues,
-          fixes: [...checked.fixes, ...pruned.fixes],
-        }
-      }
-      if (!usableSpec(final.spec)) {
+      if (!usableSpec(checked.spec)) {
         setSpec(previous)
         writeAssistant(
           reply || "That change didn't produce a usable UI, so I kept the previous one."
         )
         return
       }
-      const finished = final.spec
+      const finished = checked.spec
       seedStateFromSpec(store, finished.state ?? {}, { overwrite: false })
-      setSpecIssues([...final.issues, ...final.fixes.map((fix) => `Applied fix: ${fix}`)])
+      setSpecIssues([...checked.issues, ...checked.fixes.map((fix) => `Applied fix: ${fix}`)])
       setSpec({ ...finished, elements: finished.elements ?? {} })
       if (!reply) writeAssistant('Updated the UI.')
     } catch (error) {
