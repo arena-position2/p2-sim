@@ -4,6 +4,7 @@ import type { OAuthProvider } from './types'
 import {
   canonicalizeServiceProviderId,
   credentialProviderMatchesService,
+  credentialUsableForToolService,
   getCanonicalScopesForProvider,
   getMissingRequiredScopes,
   getRequiredScopesForCredential,
@@ -185,12 +186,30 @@ describe('credentialProviderMatchesService', () => {
     expect(credentialProviderMatchesService('salesforce-service-account', salesforce)).toBe(true)
   })
 
-  it('treats Docs/Sheets/Forms credentials as valid for Drive (Slides tools)', () => {
+  it('keeps each Google Drive-family service distinct', () => {
     expect(credentialProviderMatchesService('google-drive', googleDrive)).toBe(true)
-    expect(credentialProviderMatchesService('google-docs', googleDrive)).toBe(true)
-    expect(credentialProviderMatchesService('google-sheets', googleDrive)).toBe(true)
-    expect(credentialProviderMatchesService('google-forms', googleDrive)).toBe(true)
-    expect(credentialProviderMatchesService('google-email', googleDrive)).toBe(false)
+    expect(credentialProviderMatchesService('google-docs', googleDrive)).toBe(false)
+  })
+})
+
+describe('credentialUsableForToolService', () => {
+  const googleDrive = OAUTH_PROVIDERS.google.services['google-drive']
+  const googleDocs = OAUTH_PROVIDERS.google.services['google-docs']
+  const gmail = OAUTH_PROVIDERS.google.services.gmail
+  const salesforce = OAUTH_PROVIDERS.salesforce.services.salesforce
+
+  it('binds any Drive-family credential to a Drive-family tool', () => {
+    expect(credentialUsableForToolService('google-docs', googleDrive)).toBe(true)
+    expect(credentialUsableForToolService('google-sheets', googleDrive)).toBe(true)
+    expect(credentialUsableForToolService('google-forms', googleDrive)).toBe(true)
+    expect(credentialUsableForToolService('google-drive', googleDocs)).toBe(true)
+  })
+
+  it('rejects credentials outside the Drive family and keeps other services strict', () => {
+    expect(credentialUsableForToolService('google-email', googleDrive)).toBe(false)
+    expect(credentialUsableForToolService('google-docs', gmail)).toBe(false)
+    expect(credentialUsableForToolService('salesforce-sandbox', salesforce)).toBe(true)
+    expect(credentialUsableForToolService('google-docs', salesforce)).toBe(false)
   })
 })
 

@@ -831,6 +831,37 @@ export function credentialProviderMatchesService(
 }
 
 /**
+ * Google Workspace OAuth providers whose connections all carry the full Drive
+ * scope, so any one of their tokens authorizes the Drive, Docs, Sheets, Slides,
+ * and Forms APIs.
+ */
+export const GOOGLE_DRIVE_SCOPE_PROVIDERS: ReadonlySet<string> = new Set([
+  'google-drive',
+  'google-docs',
+  'google-sheets',
+  'google-slides',
+  'google-forms',
+])
+
+/**
+ * Whether a credential may be bound to a tool of the given service: anything
+ * {@link credentialProviderMatchesService} accepts, plus a credential from the
+ * Drive scope family for a tool in that family (a Docs connection running a
+ * Slides tool). Kept apart from `credentialProviderMatchesService` so connected
+ * state, listings, and refresh keep treating each Google service as its own.
+ */
+export function credentialUsableForToolService(
+  credentialProviderId: string,
+  service: ServiceProviderIdentity
+): boolean {
+  return (
+    credentialProviderMatchesService(credentialProviderId, service) ||
+    (GOOGLE_DRIVE_SCOPE_PROVIDERS.has(service.providerId) &&
+      GOOGLE_DRIVE_SCOPE_PROVIDERS.has(credentialProviderId))
+  )
+}
+
+/**
  * Every OAuth provider id whose credentials authenticate the service that
  * `providerId` names — the id itself plus any `additionalProviderIds`.
  *

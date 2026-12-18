@@ -1,14 +1,4 @@
-/**
- * Google Workspace OAuth providers that share Drive scopes. A connected Docs
- * account can authorize Drive list/search (and vice versa).
- */
-export const GOOGLE_DRIVE_SCOPE_PROVIDERS = new Set([
-  'google-drive',
-  'google-docs',
-  'google-sheets',
-  'google-slides',
-  'google-forms',
-])
+import { GOOGLE_DRIVE_SCOPE_PROVIDERS } from '@/lib/oauth/utils'
 
 export interface OAuthCredentialPickInput {
   providerId: string

@@ -515,6 +515,11 @@ describe('OAuth Token Refresh', () => {
         endpoint: 'https://oauth2.googleapis.com/token',
         clientPrefix: 'google',
       },
+      ...['google-drive', 'google-docs', 'google-sheets', 'google-forms'].map((providerId) => ({
+        providerId,
+        endpoint: 'https://oauth2.googleapis.com/token',
+        clientPrefix: 'google',
+      })),
       {
         providerId: 'salesforce-sandbox',
         endpoint: 'https://test.salesforce.com/services/oauth2/token',

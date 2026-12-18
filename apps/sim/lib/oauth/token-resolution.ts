@@ -28,7 +28,7 @@ import {
 import { parseQuickBooksAccountId } from '@/lib/oauth/quickbooks'
 import { extractSalesforceInstanceUrl, isSalesforceOAuthProviderId } from '@/lib/oauth/salesforce'
 import {
-  credentialProviderMatchesService,
+  credentialUsableForToolService,
   getDefaultToolScopesForProvider,
   getServiceConfigByProviderId,
   getServiceConfigByServiceId,
@@ -354,7 +354,7 @@ function validateToolCredentialBinding(
     ? (getServiceConfigByServiceId(policy.provider) ??
       getServiceConfigByProviderId(policy.provider))
     : undefined
-  if (!providerId || !service || !credentialProviderMatchesService(providerId, service)) {
+  if (!providerId || !service || !credentialUsableForToolService(providerId, service)) {
     return {
       ok: false,
       status: 400,

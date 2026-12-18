@@ -1,6 +1,6 @@
 import { createLogger } from '@sim/logger'
 import { pickPreferredOAuthCredential } from '@/lib/credentials/pick-oauth-credential'
-import { credentialProviderMatchesService, getServiceConfigByProviderId } from '@/lib/oauth/utils'
+import { credentialUsableForToolService, getServiceConfigByProviderId } from '@/lib/oauth/utils'
 import type { LocalCopilotConnectedIntegration } from '@/local-copilot/lib/types'
 import { resolveGoogleSheetsV2RangeParams } from '@/tools/google_sheets/range'
 import { getTool, resolveToolId, stripVersionSuffix } from '@/tools/utils'
@@ -59,7 +59,7 @@ function remapMismatchedToolCredential(
   const service =
     getServiceConfigByProviderId(toolProvider) ??
     getServiceConfigByProviderId(toolProvider.replace(/-v\d+$/, ''))
-  if (service && credentialProviderMatchesService(selected.providerId, service)) {
+  if (service && credentialUsableForToolService(selected.providerId, service)) {
     return params
   }
 
