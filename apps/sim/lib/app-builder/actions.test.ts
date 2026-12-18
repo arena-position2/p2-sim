@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { auroraActions, writeStatePath } from './actions'
 import type { WorkflowEndpoint } from './curl'
-import { resolveExecuteJsonRoot, RUN_IDLE } from './runtime'
+import { RUN_IDLE, resolveExecuteJsonRoot } from './runtime'
 
 const endpoint: WorkflowEndpoint = {
   name: 'delete',
@@ -311,11 +311,7 @@ describe('saveRow and removeRow', () => {
     const { box, setState } = harness(state)
     await auroraActions.copyState?.({ from: 'data/x', to: '/selection/brief' }, setState, state)
     expect(box.state.selection.brief).toBeNull()
-    await auroraActions.copyState?.(
-      { from: '/data/x', to: '/__proto__/polluted' },
-      setState,
-      state
-    )
+    await auroraActions.copyState?.({ from: '/data/x', to: '/__proto__/polluted' }, setState, state)
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 

@@ -250,7 +250,7 @@ export function TestStep({
                   <span className='text-[var(--text-muted)] text-caption'>
                     Saved: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
                   </span>
-                  <pre className='max-h-96 min-h-32 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption whitespace-pre-wrap break-all'>
+                  <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
                     {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
                   </pre>
                 </div>

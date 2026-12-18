@@ -88,7 +88,10 @@ export function responseBlockEditorPreferenceIssues(
     return issues
   }
 
-  if (mode === 'structured' || (mode !== 'json' && hasNonEmptyBuilderData(builderData) && !hasNonEmptyData(data))) {
+  if (
+    mode === 'structured' ||
+    (mode !== 'json' && hasNonEmptyBuilderData(builderData) && !hasNonEmptyData(data))
+  ) {
     issues.push(
       `Response block "${blockName}" uses Builder mode. Prefer Editor (dataMode: json) with a JSON data body and <block.field> refs for Agent Builder.`
     )
@@ -202,11 +205,7 @@ export function evaluateTerminalOutputPolicy(
     }
   } else {
     // unknown: still reject Function-only sinks; prefer Response when no Agent/Response
-    if (
-      responseSinks.length === 0 &&
-      agentSinks.length === 0 &&
-      functionSinks.length > 0
-    ) {
+    if (responseSinks.length === 0 && agentSinks.length === 0 && functionSinks.length > 0) {
       hardIssues.push(
         `Function cannot be the execute terminal for JSON Render. Current terminal(s): ${sinkNames}. End on Response (structured) or Agent (text).`
       )

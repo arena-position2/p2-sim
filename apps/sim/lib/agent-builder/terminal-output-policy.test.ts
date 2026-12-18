@@ -8,13 +8,15 @@ import {
 
 describe('inferTerminalOutputKind', () => {
   it('reads explicit structured kind', () => {
-    expect(inferTerminalOutputKind('**Output kind:** structured\n**Workflow terminal:** Response')).toBe(
-      'structured'
-    )
+    expect(
+      inferTerminalOutputKind('**Output kind:** structured\n**Workflow terminal:** Response')
+    ).toBe('structured')
   })
 
   it('reads explicit text kind', () => {
-    expect(inferTerminalOutputKind('**Output kind:** text\n**Workflow terminal:** Agent')).toBe('text')
+    expect(inferTerminalOutputKind('**Output kind:** text\n**Workflow terminal:** Agent')).toBe(
+      'text'
+    )
   })
 
   it('infers structured from list keys and example json', () => {

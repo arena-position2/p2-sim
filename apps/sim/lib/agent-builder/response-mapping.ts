@@ -7,7 +7,14 @@ const ITERATION_SUFFIX = /\s*\(iteration\s+\d+\)\s*$/i
 const DUPLICATE_RUN_SUFFIX = /\s*\(([2-9]|\d{2,})\)\s*$/
 const SKIP_BLOCK_NAMES = new Set(['start', 'starter', 'input', 'webhook', 'schedule', 'chat'])
 
-const AGENT_TEXT_KEYS = new Set(['content', 'model', 'tokens', 'toolCalls', 'cost', 'providerTiming'])
+const AGENT_TEXT_KEYS = new Set([
+  'content',
+  'model',
+  'tokens',
+  'toolCalls',
+  'cost',
+  'providerTiming',
+])
 
 export type TerminalKindHint = 'agent-text' | 'response-structured' | 'unknown'
 
@@ -35,7 +42,11 @@ function detectTerminalKind(output: unknown): TerminalKindHint {
   const keys = Object.keys(output as Record<string, unknown>)
   const hasContent = keys.includes('content')
   const nonMeta = keys.filter((key) => !AGENT_TEXT_KEYS.has(key))
-  if (hasContent && typeof (output as Record<string, unknown>).content === 'string' && nonMeta.length === 0) {
+  if (
+    hasContent &&
+    typeof (output as Record<string, unknown>).content === 'string' &&
+    nonMeta.length === 0
+  ) {
     return 'agent-text'
   }
   if (nonMeta.length > 0 || (hasContent && nonMeta.length > 0)) {

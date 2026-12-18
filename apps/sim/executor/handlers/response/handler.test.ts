@@ -12,9 +12,7 @@ const block = {
 
 describe('ResponseBlockHandler editor JSON', () => {
   it('parses stringified lists and scalars left by variable interpolation', async () => {
-    const rows = [
-      { id: 'row_1', data: { title: 'Buy groceries', completed: false } },
-    ]
+    const rows = [{ id: 'row_1', data: { title: 'Buy groceries', completed: false } }]
     const result = await handler.execute({} as ExecutionContext, block, {
       dataMode: 'json',
       data: JSON.stringify({
