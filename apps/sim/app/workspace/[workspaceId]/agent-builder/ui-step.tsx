@@ -26,14 +26,14 @@ import {
   splitCurlText,
   textHasWorkflowApi,
 } from '@/lib/app-builder/curl'
-import { INITIAL_STATE } from '@/lib/app-builder/defaults'
+import { INITIAL_STATE, seedStateFromSpec } from '@/lib/app-builder/defaults'
 import { buildInputContract, readInputContractIssues } from '@/lib/app-builder/input-contract'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
 import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
-import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
+import { dedupeSharedChildren, fixChrome } from '@/lib/app-builder/spec-check'
 import {
   buildUiContract,
   readUiScreenIssues,
@@ -79,7 +79,7 @@ async function readErrorMessage(res: Response): Promise<string> {
 function settleSpec(spec: Spec): Spec {
   const { spec: fixed } = autoFixSpec(spec)
   const { spec: deduped } = dedupeSharedChildren(fixed)
-  return normalizeAuroraSpec(deduped)
+  return fixChrome(normalizeAuroraSpec(deduped)).spec
 }
 
 function isUsableSpec(spec: Spec | null): spec is Spec {
@@ -649,6 +649,8 @@ export function UiStep({
         }
 
         setSpec(settled)
+        const settledState = (settled as Spec & { state?: Record<string, unknown> }).state
+        if (settledState) seedStateFromSpec(store, settledState, { overwrite: !isRevision })
         const saved = await saveUi.mutateAsync({
           agentId,
           body: {
@@ -701,7 +703,10 @@ export function UiStep({
         store.update({ '/config': { endpoints: parsed.endpoints } })
       }
     }
-    setSpec(normalizeAuroraSpec(resolvedSavedUi.spec as Spec))
+    const loaded = fixChrome(normalizeAuroraSpec(resolvedSavedUi.spec as Spec)).spec
+    setSpec(loaded)
+    const loadedState = (loaded as Spec & { state?: Record<string, unknown> }).state
+    if (loadedState) seedStateFromSpec(store, loadedState, { overwrite: true })
     if (resolvedSavedUi.theme) {
       const savedTheme = resolvedSavedUi.theme as ThemeOverride
       themeRef.current = savedTheme

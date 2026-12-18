@@ -10,10 +10,11 @@ import {
   splitCurlText,
   withLoggedInWorkflowEmail,
 } from '@/lib/app-builder/curl'
-import { INITIAL_STATE } from '@/lib/app-builder/defaults'
+import { INITIAL_STATE, seedStateFromSpec } from '@/lib/app-builder/defaults'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
+import { fixChrome } from '@/lib/app-builder/spec-check'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import { useAgentBuilder, useAgentBuilderUi } from '@/hooks/queries/agent-builder'
@@ -26,9 +27,14 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   const saved = ui.data?.result ?? agent.data?.agent.uiResult ?? null
   const [store] = useState(() => createStateStore(INITIAL_STATE))
   const spec = useMemo(
-    () => (saved?.spec?.root ? normalizeAuroraSpec(saved.spec as Spec) : null),
+    () => (saved?.spec?.root ? fixChrome(normalizeAuroraSpec(saved.spec as Spec)).spec : null),
     [saved?.spec]
   )
+
+  useEffect(() => {
+    const state = (spec as (Spec & { state?: Record<string, unknown> }) | null)?.state
+    if (state) seedStateFromSpec(store, state, { overwrite: true })
+  }, [spec, store])
 
   const setState = useMemo<SetState>(
     () => (updater) => {
