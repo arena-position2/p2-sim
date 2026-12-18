@@ -7,6 +7,7 @@ import {
   type ResolvedActiveEditTarget,
   resolveActiveEditTarget,
 } from '@/local-copilot/lib/context/active-documents'
+import type { AttachmentSource } from '@/local-copilot/lib/context/attachment-reference'
 import {
   type CopilotChatConfig,
   loadCopilotChatConfig,
@@ -51,6 +52,8 @@ export interface SettledPromptContextPrefetch {
   currentRequestUploadPaths: string[]
   /** System note listing chat-scoped uploads (pointers only). */
   chatUploadsInventory: string | null
+  /** Earlier uploads on this chat, oldest first. */
+  chatUploads: AttachmentSource[]
   /** True when proceed heuristic auto-inlined prior uploads into the user turn. */
   autoInlinedPriorUploads: boolean
 }
@@ -111,6 +114,11 @@ export function startPromptContextPrefetch(
     return {
       userTurn,
       chatUploadsInventory: formatChatUploadsInventorySystemMessage(uploads),
+      chatUploads: uploads.map((upload) => ({
+        name: upload.name,
+        path: `uploads/${upload.name}`,
+        type: upload.type,
+      })),
       autoInlinedPriorUploads: autoInline,
       currentRequestUploadPaths,
     }
@@ -190,6 +198,7 @@ export function startPromptContextPrefetch(
         activeEditTarget,
         currentRequestUploadPaths: userTurnPrep.currentRequestUploadPaths,
         chatUploadsInventory: userTurnPrep.chatUploadsInventory,
+        chatUploads: userTurnPrep.chatUploads,
         autoInlinedPriorUploads: userTurnPrep.autoInlinedPriorUploads,
       }
     },

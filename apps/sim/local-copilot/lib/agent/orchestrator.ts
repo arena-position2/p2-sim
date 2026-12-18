@@ -93,6 +93,16 @@ import {
 } from '@/local-copilot/lib/context/active-documents'
 import { createArtifactStore, persistArtifacts } from '@/local-copilot/lib/context/artifacts'
 import {
+  type AttachmentGate,
+  buildAttachmentAskFollowUps,
+  buildAttachmentAskMessage,
+  buildAttachmentSourceSystemMessage,
+  isAttachedSourceContext,
+  isSourceFileQuestion,
+  resolveAttachmentChoice,
+  resolveAttachmentGate,
+} from '@/local-copilot/lib/context/attachment-reference'
+import {
   buildLocalCopilotContext,
   contextToPromptJson,
 } from '@/local-copilot/lib/context/build-context'
@@ -666,6 +676,7 @@ export async function* runLocalCopilotAgent(
     userTurn,
     chatConfig,
     chatUploadsInventory,
+    chatUploads,
     activeDocuments,
     activeEditTarget,
     currentRequestUploadPaths,
@@ -721,8 +732,59 @@ export async function* runLocalCopilotAgent(
     submittedUserTurnText,
     rawHistory
   )
+  const workspaceFileSources = (structuredContext.workspaceFiles ?? []).map(
+    ({ name, path, type }) => ({ name, path, type })
+  )
+  const attachmentChoice = acceptedStandardDeckAsk
+    ? null
+    : resolveAttachmentChoice({
+        currentText: submittedUserTurnText,
+        history: rawHistory,
+        currentUploadPaths: currentRequestUploadPaths,
+        sources: [...chatUploads, ...workspaceFileSources],
+      })
   const userTurnText =
-    acceptedStandardDeckAsk ?? resolveContinuationIntentText(submittedUserTurnText, rawHistory)
+    acceptedStandardDeckAsk ??
+    (attachmentChoice
+      ? `${attachmentChoice.originalRequest}\n\nSource file: ${attachmentChoice.sourcePath}`
+      : resolveContinuationIntentText(submittedUserTurnText, rawHistory))
+  // Checked on the submitted text only: a credential continuation replays a request whose
+  // file was attached on the original turn.
+  const hasAttachedSource =
+    currentRequestUploadPaths.length > 0 ||
+    settledPrefetch.autoInlinedPriorUploads ||
+    Boolean(params.fileAttachments?.length) ||
+    (params.contexts ?? []).some(isAttachedSourceContext)
+  const attachmentGate: AttachmentGate = attachmentChoice
+    ? { kind: 'proceed' }
+    : resolveAttachmentGate({
+        text: submittedUserTurnText,
+        hasAttachedSource,
+        chatUploads,
+        workspaceFiles: workspaceFileSources,
+      })
+  const attachmentAsk = attachmentGate.kind === 'ask' ? attachmentGate : null
+  const attachmentSourceMessage = attachmentChoice
+    ? buildAttachmentSourceSystemMessage({
+        sourcePath: attachmentChoice.sourcePath,
+        reason: 'chosen',
+      })
+    : attachmentGate.kind === 'use_earlier'
+      ? buildAttachmentSourceSystemMessage({
+          sourcePath: attachmentGate.source.path,
+          reason: 'earlier_upload',
+        })
+      : null
+  // With a file attached or chosen, a "which file?" reply is a stall, not a real question.
+  const sourceFileMissing = !hasAttachedSource && !attachmentSourceMessage
+  let sourceQuestionSettled = false
+  if (attachmentGate.kind !== 'proceed' || attachmentChoice) {
+    logger.info('Arena Copilot attachment gate', {
+      gate: attachmentChoice ? 'resumed_with_choice' : attachmentGate.kind,
+      candidateCount: attachmentAsk?.candidates.length ?? 0,
+      priorUploadCount: chatUploads.length,
+    })
+  }
   const continuesPriorAsk = userTurnText !== submittedUserTurnText
   const requestedTurnJob = resolveTurnJob({
     userMessage: userTurnText,
@@ -743,6 +805,7 @@ export async function* runLocalCopilotAgent(
   const namedDeckTemplate =
     requestedTurnJob === 'create_from_large_source' &&
     !acceptedStandardDeckAsk &&
+    !attachmentAsk &&
     !continuesActiveDeck
       ? matchNamedDeckTemplate(userTurnText)
       : null
@@ -760,6 +823,7 @@ export async function* runLocalCopilotAgent(
     continuesActiveDeck ||
     (activeDeck !== null &&
       !acceptedStandardDeckAsk &&
+      !attachmentAsk &&
       !deckTemplateUnavailable &&
       (requestedTurnJob === 'general' || requestedTurnJob === 'edit_range') &&
       looksLikeExtendActiveDeckIntent(userTurnText))
@@ -769,8 +833,9 @@ export async function* runLocalCopilotAgent(
       requestedTurnJob,
     })
   }
-  // Ask first: no deck work (and no tools) until the user accepts a standard deck.
-  const turnJob = deckTemplateUnavailable || continuesActiveDeck ? 'general' : requestedTurnJob
+  // Ask first: no deck work (and no tools) until the user accepts a standard deck or names the file.
+  const turnJob =
+    attachmentAsk || deckTemplateUnavailable || continuesActiveDeck ? 'general' : requestedTurnJob
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
@@ -880,6 +945,9 @@ export async function* runLocalCopilotAgent(
       ...(sessionMemory ? [formatSessionMemorySystemMessage(sessionMemory)] : []),
       ...(recentFailuresMessage ? [recentFailuresMessage] : []),
       ...(chatUploadsInventory ? [{ role: 'system' as const, content: chatUploadsInventory }] : []),
+      ...(attachmentSourceMessage
+        ? [{ role: 'system' as const, content: attachmentSourceMessage }]
+        : []),
       ...(pinnedConstraints.length > 0
         ? [formatSessionConstraintsSystemMessage(pinnedConstraints)]
         : []),
@@ -1151,7 +1219,7 @@ export async function* runLocalCopilotAgent(
     specialistHintInsertAt += 1
   }
 
-  const parallelDomains = selectParallelSubagentDomains(intent)
+  const parallelDomains = attachmentAsk ? [] : selectParallelSubagentDomains(intent)
   if (parallelDomains.length >= 2) {
     const parallel = runParallelSubagents({
       domains: parallelDomains,
@@ -1214,7 +1282,7 @@ export async function* runLocalCopilotAgent(
       memory: getLocalCopilotMemorySnapshot(),
     })
   } else {
-    const passDomain = specialistPassDomain(intent)
+    const passDomain = attachmentAsk ? null : specialistPassDomain(intent)
     if (passDomain && passDomain !== 'general') {
       const pass = runSpecialistPass({
         domain: passDomain,
@@ -1273,7 +1341,11 @@ export async function* runLocalCopilotAgent(
   let successfulPopulateEdits = 0
   /** Only gate tools after create→populate this turn — not after ordinary prompt edits. */
   let createdWorkflowThisTurn = false
-  let postBuildToolMode: PostBuildToolMode = deckTemplateUnavailable ? 'final_only' : 'all'
+  let postBuildToolMode: PostBuildToolMode = attachmentAsk
+    ? 'done'
+    : deckTemplateUnavailable
+      ? 'final_only'
+      : 'all'
   let endTurnAfterThisRound = false
   /** Failed oauth_get_auth_link calls this turn — capped before Integrations fallback settle. */
   let oauthAuthLinkFailures = 0
@@ -1438,6 +1510,12 @@ export async function* runLocalCopilotAgent(
   // (workspace_file → edit_content) so prepare-without-apply cannot stall on
   // the last normal round.
   const maxRoundExclusive = maxToolRounds + MAX_FORCED_FOLLOW_UP_ROUNDS
+  if (attachmentAsk) {
+    const askText = buildAttachmentAskMessage(attachmentAsk)
+    assistantText = askText
+    streamedUserFacingText = askText
+    yield { type: 'text_delta', content: askText }
+  }
   for (let round = 0; round < maxRoundExclusive; round++) {
     if (stagnationStopMessage) break
     if (postBuildToolMode === 'done') break
@@ -1569,7 +1647,11 @@ export async function* runLocalCopilotAgent(
         ) {
           return true
         }
-        return createFromLargeSourceJob && isLikelyFalseSettleNarration(display)
+        return (
+          createFromLargeSourceJob &&
+          isLikelyFalseSettleNarration(display) &&
+          !(sourceFileMissing && isSourceFileQuestion(display))
+        )
       },
     })
 
@@ -1859,6 +1941,14 @@ export async function* runLocalCopilotAgent(
     }
 
     if (pendingToolCalls.length === 0) {
+      const intentDisplay =
+        stripIdsFromUserFacingText(stripOptionsTagsForDisplay(roundRawText, false)) || roundRawText
+      if (sourceFileMissing && isSourceFileQuestion(intentDisplay)) {
+        sourceQuestionSettled = true
+        postBuildToolMode = 'done'
+        logger.info('Arena Copilot settled on source-file question', { round })
+        break
+      }
       const shouldForceOauthFollowUp =
         postBuildToolMode === 'oauth_only' && pendingFollowUpsAreOauthOnly(pendingFollowUps)
       const canForceFollowUp = canForceMandatoryFollowUp({
@@ -1895,8 +1985,6 @@ export async function* runLocalCopilotAgent(
         continue
       }
 
-      const intentDisplay =
-        stripIdsFromUserFacingText(stripOptionsTagsForDisplay(roundRawText, false)) || roundRawText
       const canForceIntentContinuation =
         postBuildToolMode === 'all' &&
         forcedIntentContinuations < MAX_INTENT_CONTINUATION_ROUNDS &&
@@ -4005,12 +4093,14 @@ export async function* runLocalCopilotAgent(
     const visible = stripIdsFromUserFacingText(
       stripOptionsTagsForDisplay(streamedUserFacingText, false)
     ).trim()
-    const replacement = resolveFalseSettleFinishReplacement({
-      isCreateFromLargeSourceJob: createFromLargeSourceJob,
-      records: turnToolRecords,
-      visibleText: visible,
-      allowDeckWorkflow,
-    })
+    const replacement = sourceQuestionSettled
+      ? null
+      : resolveFalseSettleFinishReplacement({
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          records: turnToolRecords,
+          visibleText: visible,
+          allowDeckWorkflow,
+        })
     if (replacement) {
       const safe = stripIdsFromUserFacingText(replacement)
       if (safe && safe !== visible) {
@@ -4159,15 +4249,17 @@ export async function* runLocalCopilotAgent(
   }
 
   // Emit at most one follow-up block for the whole turn (never after each tool round).
-  const followUpItems = deckTemplateUnavailable
-    ? [...DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS]
-    : recommendations.length > 0
-      ? recommendations
-      : modelFollowUpTitles.length > 0
-        ? modelFollowUpTitles
-        : /Reply "Continue"/.test(streamedUserFacingText)
-          ? ['Continue']
-          : []
+  const followUpItems = attachmentAsk
+    ? buildAttachmentAskFollowUps(attachmentAsk)
+    : deckTemplateUnavailable
+      ? [...DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS]
+      : recommendations.length > 0
+        ? recommendations
+        : modelFollowUpTitles.length > 0
+          ? modelFollowUpTitles
+          : /Reply "Continue"/.test(streamedUserFacingText)
+            ? ['Continue']
+            : []
   if (followUpItems.length > 0 && !hasOptionsTag(assistantText)) {
     const optionsTag = formatOptionsTag(followUpItems)
     assistantText += optionsTag
