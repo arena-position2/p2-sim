@@ -25,7 +25,7 @@ export default function ApiParamTable({ props }: AtomProps<'api_param_table'>) {
 
   return (
     <AtomCard bodyClassName='p-0'>
-      <div className='overflow-x-auto rounded-xl border border-[var(--aurora-line)]'>
+      <div className='max-w-full overflow-x-auto rounded-xl border border-[var(--aurora-line)]'>
         <table className='w-full border-collapse text-left text-[13px]'>
           <thead>
             <tr className='border-[var(--aurora-line)] border-b bg-[var(--aurora-glass2)] font-semibold text-[11px] text-[var(--aurora-text3)] uppercase tracking-[0.06em]'>

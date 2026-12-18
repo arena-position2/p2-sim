@@ -23,16 +23,6 @@ type Ripple = {
   size: number
 }
 
-const ALIGN_CLASSES: Record<string, string> = {
-  left: 'justify-start',
-  'flex-start': 'justify-start',
-  start: 'justify-start',
-  center: 'justify-center',
-  right: 'justify-end',
-  'flex-end': 'justify-end',
-  end: 'justify-end',
-}
-
 /** Relative luminance of a #rgb / #rrggbb hex color so light custom accents get dark text instead of white-on-white. */
 function isLightHex(value: string): boolean {
   const m = value.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
@@ -58,8 +48,6 @@ export default function RippleButton({ props, emit }: AtomProps<'ripple_button'>
   const accent = color(props.accent ?? raw.color)
   const sizeKey = text(props.size, 'md').toLowerCase()
   const fullWidth = bool(props.full_width, false)
-  const alignKey = text(props.align, 'flex-start').toLowerCase()
-  const alignClass = ALIGN_CLASSES[alignKey] ?? 'justify-start'
 
   const [ripples, setRipples] = useState<Ripple[]>([])
   const nextId = useRef(0)
@@ -135,7 +123,10 @@ export default function RippleButton({ props, emit }: AtomProps<'ripple_button'>
   )
 
   return (
-    <div data-a2ui-motion className={`flex min-w-0 ${alignClass}`}>
+    <div
+      data-a2ui-motion
+      className={fullWidth ? 'flex w-full min-w-0' : 'inline-flex w-fit max-w-full shrink-0'}
+    >
       <MotionStyles />
       {href && href !== '#' ? (
         <a

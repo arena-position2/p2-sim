@@ -510,6 +510,12 @@ html.dark .abm-signal-severity,
   background: var(--sev-dark);
 }
 
+/* Wide rows scroll inside the column. Tables otherwise widen the page even when overflow-x is auto. */
+[data-aurora-listing] .overflow-x-auto {
+  max-width: 100%;
+  contain: paint;
+}
+
 [data-aurora-listing] .aurora-detail {
   width: 100%;
   max-width: 100%;

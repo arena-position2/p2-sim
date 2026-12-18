@@ -42,7 +42,7 @@ export function AtomCard({
       style={style}
     >
       {hasHeader ? (
-        <header className='mb-3 flex min-w-0 items-start justify-between gap-3'>
+        <header className='mb-3 flex min-w-0 flex-wrap items-start justify-between gap-3'>
           <div className='min-w-0'>
             {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
             {title ? <AtomTitle>{title}</AtomTitle> : null}
@@ -374,11 +374,18 @@ export function MediaImage({
   const url = safeMediaUrl(src)
   if (!url) return null
   return (
-    <img
-      src={url}
-      alt={text(alt)}
-      loading='lazy'
-      className={cn('block w-full', fit === 'cover' ? 'object-cover' : 'object-contain', className)}
-    />
+    <span
+      className={cn('relative block w-full overflow-hidden bg-[var(--aurora-inset)]', className)}
+    >
+      <img
+        src={url}
+        alt={text(alt)}
+        loading='lazy'
+        className={cn(
+          'absolute inset-0 size-full',
+          fit === 'cover' ? 'object-cover' : 'object-contain'
+        )}
+      />
+    </span>
   )
 }

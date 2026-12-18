@@ -75,10 +75,10 @@ export default function MetricRow({ props }: AtomProps<'metric_row'>) {
           return (
             <div
               key={index}
-              className='flex min-w-0 flex-col items-center justify-center px-3 py-3.5 text-center sm:px-4'
+              className='flex min-w-0 flex-col items-start justify-center px-4 py-4 text-left'
             >
               <div
-                className={`flex max-w-full flex-wrap items-baseline justify-center gap-0.5 font-bold tabular-nums ${valueSizeClass(value)}`}
+                className={`flex max-w-full flex-wrap items-baseline justify-start gap-0.5 font-bold tabular-nums ${valueSizeClass(value)}`}
                 style={{ color: itemAccent }}
               >
                 {prefix ? (

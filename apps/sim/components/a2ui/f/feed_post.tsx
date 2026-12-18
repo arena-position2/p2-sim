@@ -49,7 +49,11 @@ export default function FeedPost({ props, emit }: AtomProps<'feed_post'>) {
           aria-label={`Open post by ${author}`}
           className='block w-full cursor-pointer'
         >
-          <MediaImage src={image} alt={caption || `Photo by ${author}`} className='aspect-square' />
+          <MediaImage
+            src={image}
+            alt={caption || `Photo by ${author}`}
+            className='aspect-[16/10] max-h-72'
+          />
         </button>
       ) : null}
 

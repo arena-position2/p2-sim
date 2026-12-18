@@ -960,6 +960,11 @@ export const AURORA_ACTION_DEFINITIONS = {
     description:
       'Remove every row whose key field (default "id") equals id from the array at statePath, e.g. {"statePath": "/data/<name>", "id": {"$state": "/selection/<name>/id"}} on a delete confirmation. Use it instead of removeState, whose index only exists inside a repeat.',
   },
+  reload: {
+    params: z.object({}),
+    description:
+      'Show the loading skeleton, then mark the run done without changing /data. Use it for Refresh on a list that already lives in state, so the page reloads and creates, edits, and deletes stay.',
+  },
   exportCsv: {
     params: z.object({ source: z.string() }),
     description:

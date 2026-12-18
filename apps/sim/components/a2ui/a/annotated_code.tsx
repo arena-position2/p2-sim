@@ -83,7 +83,7 @@ export default function AnnotatedCode({ props, emit }: AtomProps<'annotated_code
       }
       title={caption || (language ? `${language.toUpperCase()} Walkthrough` : 'Annotated Code')}
     >
-      <div className='overflow-x-auto rounded-xl border border-[var(--aurora-line)] bg-[var(--aurora-inset)]'>
+      <div className='max-w-full overflow-x-auto rounded-xl border border-[var(--aurora-line)] bg-[var(--aurora-inset)]'>
         <pre className='m-0 py-3 font-mono text-[12.5px] text-[var(--aurora-text)] leading-6'>
           <code>
             {lines.map((line, i) => {
@@ -93,7 +93,7 @@ export default function AnnotatedCode({ props, emit }: AtomProps<'annotated_code
               return (
                 <div
                   key={lineNum}
-                  className={`flex items-baseline px-3.5 transition-colors ${
+                  className={`flex w-max min-w-full items-baseline px-3.5 transition-colors ${
                     isHighlighted
                       ? 'bg-[var(--aurora-warn-bg)]'
                       : markers.length > 0
@@ -107,7 +107,7 @@ export default function AnnotatedCode({ props, emit }: AtomProps<'annotated_code
                   >
                     {lineNum}
                   </span>
-                  <span className='min-w-0 flex-1 whitespace-pre'>{line || ' '}</span>
+                  <span className='whitespace-pre'>{line || ' '}</span>
                   {markers.length > 0 ? (
                     <span className='ml-2 inline-flex shrink-0 items-center gap-1'>
                       {markers.map((marker) => (

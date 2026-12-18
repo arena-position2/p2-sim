@@ -1,7 +1,7 @@
 'use client'
 
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
-import { type AtomProps, pick, rec, Rich, TONE, type Tone, text, toneOf } from '../shared'
+import { type AtomProps, pick, Rich, rec, TONE, type Tone, text, toneOf } from '../shared'
 import { AtomIcon } from '../shared/icon'
 
 function FeedbackIcon({ tone }: { tone: Tone }) {

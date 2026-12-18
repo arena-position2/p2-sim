@@ -258,6 +258,22 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
     })
   },
 
+  /**
+   * Shows the loading skeleton, then marks the run done. The list stays as it is, so Refresh
+   * on a local todo list reloads the view without throwing away creates, edits, or deletes.
+   */
+  reload: async (_params, setState) => {
+    setState((prev) => ({
+      ...prev,
+      run: { ...RUN_IDLE, status: 'running', endpoint: 'list', error: '' },
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    setState((prev) => ({
+      ...prev,
+      run: { ...RUN_IDLE, status: 'done', endpoint: 'list', error: '' },
+    }))
+  },
+
   exportCsv: async (params, _setState, state) => {
     const source = params?.source ?? ''
     const downloadable = downloadableOf(readStatePath(state, source))

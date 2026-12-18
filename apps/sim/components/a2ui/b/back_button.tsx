@@ -49,7 +49,7 @@ export default function BackButton({ props, emit }: AtomProps<'back_button'>) {
   if (resolvedHref && resolvedHref !== '#') {
     const external = /^https:/i.test(resolvedHref)
     return (
-      <div>
+      <div className='inline-flex w-fit max-w-full shrink-0'>
         <a
           href={resolvedHref}
           className={baseClass}
@@ -64,7 +64,7 @@ export default function BackButton({ props, emit }: AtomProps<'back_button'>) {
   }
 
   return (
-    <div>
+    <div className='inline-flex w-fit max-w-full shrink-0'>
       <button
         type='button'
         className={baseClass}

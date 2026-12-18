@@ -155,9 +155,7 @@ export function AtomIcon({
         name={emojiLucide}
         className={cn('shrink-0', className)}
         size={size}
-        fallback={() => (
-          <span className='inline-block shrink-0' style={{ width: size, height: size }} />
-        )}
+        fallback={() => <CircleDot aria-hidden className={cn('shrink-0', className)} size={size} />}
       />
     )
   }
@@ -171,9 +169,7 @@ export function AtomIcon({
         name={dynamicName}
         className={cn('shrink-0', className)}
         size={size}
-        fallback={() => (
-          <span className='inline-block shrink-0' style={{ width: size, height: size }} />
-        )}
+        fallback={() => <CircleDot aria-hidden className={cn('shrink-0', className)} size={size} />}
       />
     )
   }

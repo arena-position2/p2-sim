@@ -223,7 +223,7 @@ export default function DataTableSortable({
 
   return (
     <AtomCard title={title || undefined}>
-      <div className='overflow-x-auto rounded-xl border border-[var(--aurora-line)]'>
+      <div className='overflow-x-auto rounded-xl border border-[var(--aurora-line)] [contain:paint]'>
         <table className='w-full border-collapse text-left text-[13px]'>
           <thead>
             <tr className='border-[var(--aurora-line2)] border-b bg-[var(--aurora-glass2)]'>
@@ -345,7 +345,7 @@ export default function DataTableSortable({
                     return (
                       <td
                         key={`${col.key}-${col.index}`}
-                        className={`${pad} text-[var(--aurora-text)] ${alignRight ? 'text-right font-mono tabular-nums' : ''}`}
+                        className={`whitespace-nowrap ${pad} text-[var(--aurora-text)] ${alignRight ? 'text-right font-mono tabular-nums' : ''}`}
                       >
                         {text(row.cells[colIndex])}
                       </td>

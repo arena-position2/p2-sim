@@ -19,6 +19,7 @@ import { formatDriveTime, resolveDriveFileType } from './_de2-drive'
 export default function DriveFolderContents({ props, emit }: AtomProps<'drive_folder_contents'>) {
   const raw = rec(props)
   const title = text(props.title, 'Folder Contents')
+  const source = text(props.source, 'Drive')
   const folderId = text(props.folder_id)
   const count = clamp(Math.round(num(props.count, 12)), 1, 30)
   const entries = itemsOf(raw, 'items', 'files').map((item, index) => {
@@ -35,7 +36,7 @@ export default function DriveFolderContents({ props, emit }: AtomProps<'drive_fo
 
   return (
     <AtomCard
-      eyebrow='Google Drive'
+      eyebrow={source}
       title={
         <span className='inline-flex items-center gap-2'>
           <Folder className='size-4 shrink-0 text-[var(--aurora-warn-text)]' />

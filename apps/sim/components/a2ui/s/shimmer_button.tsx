@@ -1,17 +1,30 @@
 'use client'
 
+import type { CSSProperties } from 'react'
 import { type AtomProps, animation, color, MotionStyles, pick, rec, safeUrl, text } from '../shared'
 
 const SIZE_CLASSES: Record<string, string> = {
-  sm: 'px-4 py-2 text-[13px]',
-  md: 'px-6 py-3 text-[14px]',
-  lg: 'px-8 py-3.5 text-[16px]',
+  sm: 'h-9 px-4 text-[13px]',
+  md: 'h-11 px-6 text-[14px]',
+  lg: 'h-12 px-8 text-[16px]',
 }
 
 const SPEED_MS: Record<string, number> = {
   slow: 3200,
   normal: 1900,
   fast: 1000,
+}
+
+/** Light text on a dark fill, dark text on a light fill. CSS variables stay with the theme. */
+function readableInk(background: string): string {
+  const match = /^#([\da-f]{6})$/i.exec(background.trim())
+  if (!match?.[1]) return 'var(--aurora-text)'
+  const value = Number.parseInt(match[1], 16)
+  const red = (value >> 16) & 255
+  const green = (value >> 8) & 255
+  const blue = value & 255
+  const luma = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
+  return luma > 0.62 ? '#0f172a' : '#f8fafc'
 }
 
 export default function ShimmerButton({ props, emit }: AtomProps<'shimmer_button'>) {
@@ -27,18 +40,32 @@ export default function ShimmerButton({ props, emit }: AtomProps<'shimmer_button
   const sizeClass = SIZE_CLASSES[sizeKey] ?? SIZE_CLASSES.md
   const durationMs = SPEED_MS[speedKey] ?? SPEED_MS.normal
 
-  const shimmerBg = `linear-gradient(105deg, ${bg} 36%, color-mix(in srgb, ${accent} 55%, transparent) 50%, ${bg} 64%)`
+  const shimmerBg = `linear-gradient(105deg, transparent 36%, color-mix(in srgb, ${accent} 70%, white) 50%, transparent 64%)`
+  const ink = readableInk(bg)
 
-  const commonClass = `inline-flex cursor-pointer items-center justify-center rounded-xl border border-[var(--aurora-line)] font-semibold tracking-[0.01em] text-[var(--aurora-text)] shadow-sm transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)] focus-visible:ring-offset-2 ${sizeClass}`
+  const commonClass = `relative inline-flex w-fit max-w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-[var(--aurora-line)] font-semibold tracking-[0.01em] shadow-sm transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)] focus-visible:ring-offset-2 ${sizeClass}`
 
-  const style: React.CSSProperties = {
-    backgroundImage: shimmerBg,
-    backgroundSize: '200% auto',
-    animation: animation('a2ui-shimmer', durationMs, 0, 'linear infinite'),
-  }
+  const style: CSSProperties = { background: bg, color: ink }
+  const face = (
+    <>
+      <span
+        aria-hidden
+        className='pointer-events-none absolute inset-0'
+        style={{
+          backgroundImage: shimmerBg,
+          backgroundSize: '200% auto',
+          animation: animation('a2ui-shimmer', durationMs, 0, 'linear infinite'),
+        }}
+      />
+      <span className='relative'>{label}</span>
+    </>
+  )
 
   return (
-    <div data-a2ui-motion className='flex flex-col items-start gap-1.5'>
+    <div
+      data-a2ui-motion
+      className='inline-flex w-fit max-w-full shrink-0 flex-col items-start gap-1.5'
+    >
       <MotionStyles />
       {href && href !== '#' ? (
         <a
@@ -49,11 +76,11 @@ export default function ShimmerButton({ props, emit }: AtomProps<'shimmer_button
           className={commonClass}
           style={style}
         >
-          {label}
+          {face}
         </a>
       ) : (
         <button type='button' onClick={() => emit('press')} className={commonClass} style={style}>
-          {label}
+          {face}
         </button>
       )}
       {description ? <p className='text-[12px] text-[var(--aurora-text3)]'>{description}</p> : null}
