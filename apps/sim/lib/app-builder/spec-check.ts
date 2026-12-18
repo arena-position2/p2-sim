@@ -835,6 +835,19 @@ const RUN_STARTED_VISIBLE = { $state: '/run/status', neq: 'idle' } as const
 
 /** Every stream event the run keeps: each block's status as a step row, and the live answer while it writes. */
 function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes: string[]): void {
+  const hasIndicator = Object.values(elements).some(
+    (element) => element.type === 'loading_dots' || element.type === 'spinner'
+  )
+  if (!hasIndicator) {
+    const key = freshKey(elements, 'run-status')
+    elements[key] = {
+      type: 'loading_dots',
+      props: { label: 'Running…', size: 'sm' },
+      visible: RUN_VISIBLE,
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: a Running indicator while /run/status is running`)
+  }
   const bound = JSON.stringify(elements)
   if (!bound.includes('"/run/steps"')) {
     const key = freshKey(elements, 'run-steps')
@@ -896,30 +909,137 @@ function freshKey(elements: Spec['elements'], base: string): string {
   return `${base}-${n}`
 }
 
+export type SkeletonShape =
+  | 'table'
+  | 'stats'
+  | 'chart'
+  | 'cards'
+  | 'list'
+  | 'form'
+  | 'media'
+  | 'text'
+  | 'card'
+
+const NO_SKELETON_ATOM =
+  /^(chat_|conversation_|message_|typing_indicator$|nav_|navigation_|tab_bar|bottom_tab_bar|tabs?$|tab_group|content_tabs|breadcrumb|columns$|modal$|bottom_sheet|split_pane|collapsible_panel|accordion_item|faq_accordion|site_footer|store_header|page_header)/
+const TABLE_ATOM =
+  /^(table|data_table_sortable|data_table|data_grid|inventory_table|product_spec_table|api_param_table|llm_comparison_table|comparison_grid)$/
+const STAT_ATOM =
+  /(^|_)(stat|stats|metric|metrics|kpi|counter|gauge|score|donut|delta|trend|progress|countdown|xp|budget|meter|sla|confidence|speed)(_|$)/
+const CHART_ATOM =
+  /(^|_)(chart|chartjs|histogram|histogram2d|heatmap|funnel|waterfall|sankey|candlestick|scatter|radar|polar|pie|bar|treemap|sunburst|box_plot|plot|contour|venn|ternary|cohort|sparkline|stacked_area|parallel_coords|chord|arc_diagram)(_|$)/
+const FORM_ATOM =
+  /(^|_)(form|input|select|checkbox|radio|switch|slider|toggle|picker|textarea|otp|combobox|choicebox|segmented|quantity|variant|domain|searchbox)(_|$)/
+const MEDIA_ATOM =
+  /(^|_)(image|images|photo|photos|video|videos|audio|gallery|youtube|embed|embeds|media|pdf|lottie|logo|logos|thumbnail|carousel|screenshot|player|figma|preview|reel|zoomable|hotspot|avatar_group|clipart)(_|$)/
+const CARD_ATOM =
+  /(^|_)(card|cards|tile|tiles|product|post|story|hero|testimonial|person|profile|restaurant|ride|coupon|order|receipt|offer|course|case|review|pricing|tier|resource|resources|stay|stack|member|hub|result|feed)(_|$)/
+const LIST_ATOM =
+  /(^|_)(list|lists|checklist|checklists|steps?|timeline|tasks?|log|logs|queue|inbox|notifications?|notification_stack|tree|history|activity|agenda|pipeline|ticker|transaction|changelog|rail|board|swimlane|roadmap|playbook|leaderboard|ranking|sortable)(_|$)/
+
+const TEXT_ATOM =
+  /(^|_)(text|markdown|paragraph|heading|subheading|body|blockquote|quote|callout|summary|prose|note|faq|glossary|takeaways?|alert|banner|intro|closing|footnote|article|code|snippet|reveal|typewriter|word|scramble|highlight|box)(_|$)/
+
+const SKELETON_LINES: Record<SkeletonShape, number> = {
+  table: 4,
+  stats: 3,
+  chart: 3,
+  cards: 3,
+  list: 3,
+  form: 2,
+  media: 1,
+  text: 3,
+  card: 3,
+}
+
+/** Skeleton family for one atom, from its name. Null means it shows no placeholder (chat, nav, and tab chrome). */
+export function skeletonShapeFor(type: string): SkeletonShape | null {
+  if (NO_SKELETON_ATOM.test(type)) return null
+  if (TABLE_ATOM.test(type)) return 'table'
+  if (/_card$/.test(type)) return 'cards'
+  if (STAT_ATOM.test(type)) return 'stats'
+  if (CHART_ATOM.test(type)) return 'chart'
+  if (FORM_ATOM.test(type)) return 'form'
+  if (MEDIA_ATOM.test(type)) return 'media'
+  if (CARD_ATOM.test(type)) return 'cards'
+  if (LIST_ATOM.test(type)) return 'list'
+  if (TEXT_ATOM.test(type)) return 'text'
+  return 'card'
+}
+
+/** Only the atoms that render fetched rows or output. Live text, steps, and thinking have their own panels. */
+function bindsFetchedData(element: Element): boolean {
+  const text = JSON.stringify(element.props ?? {})
+  return (
+    text.includes('"/data/') || text.includes('"/run/output') || text.includes('"/run/sections')
+  )
+}
+
+function mentionsRunStatus(element: Element): boolean {
+  return JSON.stringify(element.visible ?? null).includes('/run/status')
+}
+
+const RUN_NOT_RUNNING = { $state: '/run/status', neq: 'running' } as const
+
+function hiddenWhileRunning(visible: unknown): unknown {
+  return visible === undefined || visible === null
+    ? RUN_NOT_RUNNING
+    : { $and: [visible, RUN_NOT_RUNNING] }
+}
+
+function parentKeyOf(elements: Spec['elements'], key: string): string | undefined {
+  return Object.keys(elements).find((parent) => (elements[parent]?.children ?? []).includes(key))
+}
+
 /**
- * Every app that calls an endpoint shows a skeleton while `/run/status` is "running", the run error when it
- * fails, the step rows from `/run/steps`, and the live answer. The model is told to emit these; this fills in
- * whichever it leaves out.
+ * Each leaf atom that renders fetched data gets a skeleton of its own family beside it. The atom is hidden
+ * while `/run/status` is "running", so its stale rows never sit under the placeholder.
+ */
+function ensureDataSkeletons(elements: Spec['elements'], fixes: string[]): void {
+  const leaves = Object.keys(elements).filter((key) => {
+    const element = elements[key]
+    if (!element || element.type === 'loading_skeleton') return false
+    if (element.children?.length) return false
+    if (!bindsFetchedData(element) || mentionsRunStatus(element)) return false
+    return skeletonShapeFor(element.type) !== null
+  })
+  for (const key of leaves) {
+    const element = elements[key]
+    const parent = parentKeyOf(elements, key)
+    const parentElement = parent ? elements[parent] : undefined
+    if (!element || !parent || !parentElement) continue
+    const shape = skeletonShapeFor(element.type) ?? 'card'
+    const skeletonKey = freshKey(elements, `run-loading-${key}`)
+    elements[skeletonKey] = {
+      type: 'loading_skeleton',
+      props: { shape, lines: SKELETON_LINES[shape] },
+      visible: RUN_VISIBLE,
+    } as Element
+    elements[key] = { ...element, visible: hiddenWhileRunning(element.visible) } as Element
+    const siblings = parentElement.children ?? []
+    const at = siblings.indexOf(key)
+    elements[parent] = {
+      ...parentElement,
+      children: [...siblings.slice(0, at + 1), skeletonKey, ...siblings.slice(at + 1)],
+    } as Element
+    fixes.push(`Added elements.${skeletonKey}: a ${shape} skeleton for ${key} while the run is going`)
+  }
+}
+
+/**
+ * Every app that calls an endpoint shows a skeleton beside each atom that renders fetched data, matched to that
+ * atom's family, while `/run/status` is "running". Also the run error, the step rows from `/run/steps`, the live
+ * answer, reasoning, and stream warnings. Atoms the model already gated on `/run/status` are left alone.
  */
 export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
   if (!callsEndpoint(spec)) return { spec, fixes: [] }
   const elements: Spec['elements'] = { ...(spec.elements ?? {}) }
-  const root = elements[spec.root]
-  if (!root) return { spec, fixes: [] }
+  if (!elements[spec.root]) return { spec, fixes: [] }
 
   const fixes: string[] = []
   const prepend: string[] = []
   const hasSkeleton = Object.values(elements).some((element) => element.type === 'loading_skeleton')
-  if (!hasSkeleton) {
-    const key = freshKey(elements, 'run-loading')
-    elements[key] = {
-      type: 'loading_skeleton',
-      props: { lines: 4 },
-      visible: RUN_VISIBLE,
-    } as Element
-    prepend.push(key)
-    fixes.push(`Added elements.${key}: a skeleton while /run/status is running`)
-  }
+  if (!hasSkeleton) ensureDataSkeletons(elements, fixes)
   const hasError = Object.values(elements).some((element) => {
     if (element.type !== 'inline_feedback_message') return false
     return isRecord(element.props) && element.props.type === 'error'
@@ -935,8 +1055,9 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
     fixes.push(`Added elements.${key}: the /run/error message while /run/status is error`)
   }
   ensureRunProgress(elements, prepend, fixes)
-  if (!prepend.length) return { spec, fixes: [] }
-  elements[spec.root] = { ...root, children: [...prepend, ...childKeys(root)] }
+  if (!prepend.length && !fixes.length) return { spec, fixes: [] }
+  const root = elements[spec.root]
+  if (root && prepend.length) elements[spec.root] = { ...root, children: [...prepend, ...childKeys(root)] }
   return { spec: { ...spec, elements }, fixes }
 }
 

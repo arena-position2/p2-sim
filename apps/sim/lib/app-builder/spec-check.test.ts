@@ -400,19 +400,30 @@ describe('ensureRunFeedback', () => {
         },
       })
     )
-    expect(fixes.some((fix) => fix.includes('run-loading'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('run-loading-table'))).toBe(true)
     expect(fixes.some((fix) => fix.includes('run-error'))).toBe(true)
-    expect(fixed.elements['run-loading']).toMatchObject({
+    expect(fixed.elements['run-loading-table']).toMatchObject({
       type: 'loading_skeleton',
-      props: { lines: 4 },
+      props: { shape: 'table', lines: 4 },
       visible: { $state: '/run/status', eq: 'running' },
     })
+    expect(fixed.elements.table?.visible).toEqual({ $state: '/run/status', neq: 'running' })
+    expect(fixed.elements.page?.children).toContain('run-loading-table')
     expect(fixed.elements['run-error']).toMatchObject({
       type: 'inline_feedback_message',
       props: { type: 'error', message: { $state: '/run/error' } },
       visible: { $state: '/run/status', eq: 'error' },
     })
-    expect(fixed.elements.page?.children?.slice(0, 2)).toEqual(['run-loading', 'run-error'])
+    expect(fixed.elements.page?.children).toEqual([
+      'run-error',
+      'run-status',
+      'run-steps',
+      'run-thinking',
+      'run-live',
+      'run-stream-errors',
+      'table',
+      'run-loading-table',
+    ])
   })
 
   it('shows each streamed step and the live answer for a run the spec never mentioned', () => {
@@ -482,6 +493,7 @@ describe('ensureRunFeedback', () => {
     )
     expect(fixes.filter((fix) => /elements\.run-(loading|error)\b/.test(fix))).toEqual([])
     expect(fixed.elements.page?.children).toEqual([
+      'run-status',
       'run-steps',
       'run-thinking',
       'run-live',

@@ -1,22 +1,100 @@
 'use client'
 
-import type { KeyboardEvent } from 'react'
-import { ArrowUp, Paperclip, Square } from 'lucide-react'
+import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { ArrowUp, Paperclip, Square, X } from 'lucide-react'
 import { type AtomProps, bool, isRec, list, text, useAtomValue } from '../shared'
+
+interface AttachmentItem {
+  name: string
+  size?: number
+  type?: string
+}
+
+function normalizeAttachments(raw: unknown): AttachmentItem[] {
+  return list(raw)
+    .map((item): AttachmentItem | null => {
+      if (isRec(item)) {
+        const name = text(item.name)
+        if (!name) return null
+        return {
+          name,
+          size: typeof item.size === 'number' ? item.size : undefined,
+          type: typeof item.type === 'string' ? item.type : undefined,
+        }
+      }
+      const name = text(item)
+      return name ? { name } : null
+    })
+    .filter((item): item is AttachmentItem => item !== null)
+}
+
+function formatSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 
 export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'chat_composer'>) {
   const [draft, setDraft] = useAtomValue<string>(props.value ?? undefined, bindings?.value, '')
+  const [boundAttachments, setBoundAttachments] = useAtomValue<unknown[]>(
+    Array.isArray(props.attachments) ? props.attachments : undefined,
+    bindings?.attachments,
+    []
+  )
+  const [localFiles, setLocalFiles] = useState<AttachmentItem[]>([])
+  const [dragging, setDragging] = useState(false)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
   const streaming = text(props.status) === 'streaming'
   const disabled = bool(props.disabled)
   const model = text(props.model)
-  const names = list(props.attachments)
-    .map((item) => (isRec(item) ? text(item.name) : text(item)))
-    .filter(Boolean)
-  const canSend = !disabled && !streaming && draft.trim().length > 0
-  const stacked = Boolean(model)
+  const showAttach = !on || on('attach').bound || props.attach !== false
+
+  const attachments = bindings?.attachments
+    ? normalizeAttachments(boundAttachments)
+    : localFiles.length > 0
+      ? localFiles
+      : normalizeAttachments(props.attachments)
+
+  const canSend = !disabled && !streaming && (draft.trim().length > 0 || attachments.length > 0)
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 44), 176)}px`
+  }, [draft])
+
+  const addFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    const next: AttachmentItem[] = Array.from(files).map((file) => ({
+      name: file.name,
+      size: file.size,
+      type: file.type,
+    }))
+    if (bindings?.attachments) {
+      setBoundAttachments([...normalizeAttachments(boundAttachments), ...next])
+    } else {
+      setLocalFiles((prev) => [...prev, ...next])
+    }
+    emit('attach')
+  }
+
+  const removeAttachment = (index: number) => {
+    if (bindings?.attachments) {
+      const current = normalizeAttachments(boundAttachments)
+      setBoundAttachments(current.filter((_, i) => i !== index))
+    } else {
+      setLocalFiles((prev) => prev.filter((_, i) => i !== index))
+    }
+  }
 
   const send = () => {
-    if (canSend) emit('send')
+    if (!canSend) return
+    emit('send')
+    if (!bindings?.attachments && localFiles.length > 0) setLocalFiles([])
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -26,18 +104,23 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
     }
   }
 
-  const attachButton =
-    !on || on('attach').bound || props.attach === true ? (
-      <button
-        type='button'
-        aria-label='Attach file'
-        disabled={disabled}
-        onClick={() => emit('attach')}
-        className='inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[var(--aurora-text2)] transition-colors hover:bg-[var(--aurora-glass2)] hover:text-[var(--aurora-text)] disabled:cursor-not-allowed disabled:opacity-40'
-      >
-        <Paperclip aria-hidden className='size-4' />
-      </button>
-    ) : null
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!showAttach || disabled) return
+    event.preventDefault()
+    if (!dragging) setDragging(true)
+  }
+
+  const onDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setDragging(false)
+  }
+
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    setDragging(false)
+    if (!showAttach || disabled) return
+    addFiles(event.dataTransfer.files)
+  }
 
   const actionButton = streaming ? (
     <button
@@ -60,70 +143,90 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
     </button>
   )
 
-  if (stacked) {
-    return (
-      <div className='mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-[var(--aurora-line)] bg-[var(--aurora-card)] px-3 py-2.5 focus-within:ring-2 focus-within:ring-[var(--aurora-accent)]/35'>
-        {names.length ? (
-          <div className='flex flex-wrap gap-1.5'>
-            {names.map((name, index) => (
-              <span
-                key={`${name}-${index}`}
-                className='inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] px-2.5 py-1 text-[12px] text-[var(--aurora-text2)]'
-              >
-                <Paperclip aria-hidden className='size-3 shrink-0' />
-                <span className='truncate'>{name}</span>
-              </span>
-            ))}
-          </div>
-        ) : null}
-        <textarea
-          rows={1}
-          value={draft}
-          placeholder={text(props.placeholder, 'Message')}
-          disabled={disabled}
-          aria-label={text(props.placeholder, 'Message')}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          className='max-h-40 min-h-[24px] w-full resize-none bg-transparent text-[14px] text-[var(--aurora-text)] leading-relaxed placeholder:text-[var(--aurora-text3)] focus-visible:outline-none disabled:opacity-60'
-        />
-        <div className='flex items-center justify-between gap-2'>
-          <div className='flex min-w-0 items-center gap-1.5'>
-            {attachButton}
-            <span className='truncate text-[12px] text-[var(--aurora-text3)]'>{model}</span>
-          </div>
-          {actionButton}
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className='flex shrink-0 flex-col gap-2 border-[var(--aurora-line)] border-t bg-[var(--aurora-card)] px-3 py-3'>
-      {names.length ? (
-        <div className='flex flex-wrap gap-1.5 px-1'>
-          {names.map((name, index) => (
-            <span
-              key={`${name}-${index}`}
-              className='inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] px-2.5 py-1 text-[12px] text-[var(--aurora-text2)]'
-            >
-              <Paperclip aria-hidden className='size-3 shrink-0' />
-              <span className='truncate'>{name}</span>
-            </span>
-          ))}
+    <div
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={`mx-auto flex w-full max-w-3xl flex-col gap-2.5 rounded-2xl border bg-[var(--aurora-card)] px-4 py-3 transition-colors focus-within:ring-2 focus-within:ring-[var(--aurora-accent)]/35 ${
+        dragging
+          ? 'border-[var(--aurora-accent)] bg-[var(--aurora-accent-tint)]/30'
+          : 'border-[var(--aurora-line)]'
+      }`}
+    >
+      {attachments.length > 0 ? (
+        <div className='flex flex-wrap gap-2'>
+          {attachments.map((item, index) => {
+            const sizeLabel = formatSize(item.size)
+            return (
+              <span
+                key={`${item.name}-${index}`}
+                className='inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] py-1 pr-1.5 pl-2.5 text-[12px] text-[var(--aurora-text2)]'
+              >
+                <Paperclip aria-hidden className='size-3 shrink-0 text-[var(--aurora-text3)]' />
+                <span className='max-w-[200px] truncate font-medium text-[var(--aurora-text)]'>
+                  {item.name}
+                </span>
+                {sizeLabel ? (
+                  <span className='shrink-0 text-[11px] text-[var(--aurora-text3)]'>
+                    {sizeLabel}
+                  </span>
+                ) : null}
+                <button
+                  type='button'
+                  aria-label={`Remove ${item.name}`}
+                  onClick={() => removeAttachment(index)}
+                  className='inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--aurora-text3)] transition-colors hover:bg-[var(--aurora-line)] hover:text-[var(--aurora-text)]'
+                >
+                  <X aria-hidden className='size-3' />
+                </button>
+              </span>
+            )
+          })}
         </div>
       ) : null}
-      <div className='flex items-end gap-2'>
-        {attachButton}
-        <textarea
-          rows={1}
-          value={draft}
-          placeholder={text(props.placeholder, 'Type a message')}
-          disabled={disabled}
-          aria-label={text(props.placeholder, 'Type a message')}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          className='max-h-36 min-h-[38px] flex-1 resize-none rounded-xl border border-[var(--aurora-line)] bg-[var(--aurora-inset)] px-3.5 py-2 text-[13.5px] text-[var(--aurora-text)] leading-snug placeholder:text-[var(--aurora-text3)] focus:border-[var(--aurora-accent)] focus:outline-none disabled:opacity-60'
-        />
+
+      <textarea
+        ref={textareaRef}
+        rows={1}
+        value={draft}
+        placeholder={text(props.placeholder, 'Message…')}
+        disabled={disabled}
+        aria-label={text(props.placeholder, 'Message')}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={onKeyDown}
+        className='max-h-44 min-h-[44px] w-full resize-none bg-transparent py-1.5 text-[14px] text-[var(--aurora-text)] leading-relaxed placeholder:text-[var(--aurora-text3)] focus-visible:outline-none disabled:opacity-60'
+      />
+
+      <div className='flex items-center justify-between gap-2 pt-0.5'>
+        <div className='flex min-w-0 items-center gap-2'>
+          {showAttach ? (
+            <>
+              <input
+                ref={fileInputRef}
+                type='file'
+                multiple
+                className='hidden'
+                onChange={(event) => {
+                  addFiles(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+              <button
+                type='button'
+                aria-label='Attach file'
+                disabled={disabled}
+                onClick={() => fileInputRef.current?.click()}
+                className='inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[var(--aurora-text2)] transition-colors hover:bg-[var(--aurora-glass2)] hover:text-[var(--aurora-text)] disabled:cursor-not-allowed disabled:opacity-40'
+              >
+                <Paperclip aria-hidden className='size-4' />
+              </button>
+            </>
+          ) : null}
+          {model ? (
+            <span className='truncate text-[12px] text-[var(--aurora-text3)]'>{model}</span>
+          ) : null}
+        </div>
         {actionButton}
       </div>
     </div>

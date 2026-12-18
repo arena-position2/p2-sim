@@ -26,7 +26,7 @@ export default function InlineFeedbackMessage({ props }: AtomProps<'inline_feedb
       role={isUrgent ? 'alert' : 'status'}
       className={`inline-flex max-w-full items-start gap-1.5 font-medium text-[13px] leading-snug ${t.text}`}
     >
-      <span className='mt-0.5 shrink-0'>
+      <span className='inline-flex h-[1.375em] shrink-0 items-center'>
         {iconName ? <AtomIcon name={iconName} size={14} /> : <FeedbackIcon tone={tone} />}
       </span>
       <span className='min-w-0 break-words'>
