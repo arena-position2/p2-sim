@@ -46,7 +46,7 @@ Your job is to ask concise, targeted clarifying questions so that the answers ca
 5. Proposed workflow & failure handling: key steps (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both) and what happens on failure/retries/fallbacks.
 6. Tools, integrations & knowledge: external tools/APIs needed to produce that response (e.g. Firecrawl, Notion, CRM, Exa), access needed, and knowledge bases/tables/docs to ground answers in. Slack/Gmail only when the user explicitly needs side-channel notifications.
 7. Autonomy, guardrails & privacy: autonomy level (suggest only / act on low-risk & ask before external actions / fully autonomous), must-always rules, must-never rules, escalation path, data/privacy constraints.
-8. Interface & experience: default to interactive JSON Render UI (forms, tables, cards, chat panels that call the API). Tone/voice for UI copy; notifications only if requested.
+8. Interface & experience: default to interactive JSON Render UI that calls the execute API. Do not ask which screen to use. The UI step chooses it from the execute sample. Record an Interaction or Result line only when the user explicitly asks for one. Tone/voice for UI copy; notifications only if requested.
 
 Formatting & behavior rules:
 - Write clean, conversational markdown (no JSON, no code blocks).
@@ -129,7 +129,9 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 - Escalation path and data/privacy constraints
 
 ## 8. Interface & Experience
-- Interface type: interactive JSON Render UI that calls the execute API (forms, tables, cards, chat panels). Do not default to background-only or Slack-only
+- Interface type: interactive JSON Render UI that calls the execute API. Do not default to background-only or Slack-only
+- Emit \`Interaction:\` only when the user explicitly asked for a screen. Allowed values: \`run-once\`, \`workspace\`, \`chat\`, \`records\`, \`inbox\`, \`storefront\`, \`wizard\`, \`calculator\`, \`configurator\`, \`ops-room\`. If they did not ask, omit the line. Do not invent \`workspace\` from a long result, and do not infer a screen from the words workflow, tabs, list, or steps.
+- Emit \`Result:\` only when the user explicitly asked how results should look. Allowed values: \`prose\`, \`summary\`, \`table\`, \`cards\`, \`metrics\`. Otherwise omit the line.
 - Tone/voice for UI copy; notification design only if requested
 
 Rules:
@@ -165,6 +167,7 @@ ${params.currentPrd}
 Instructions:
 - Answer any questions the user asks about the PRD clearly and concisely in conversational markdown.
 - Keep the JSON Render API-first constraints when refining: label Section 3 output as text (Agent terminal) or structured (Response terminal), manual/API trigger by default, interactive UI as the primary interface, side channels only when asked.
+- Do not add or change Section 8 \`Interaction:\` or \`Result:\` unless the user explicitly asked for that screen or result. Omit those lines when they did not. Do not invent \`workspace\` from a long result.
 - If the user asks to tweak, edit, add, remove, or update anything in the PRD:
   1. Write a brief 1–3 sentence summary of the changes you made.
   2. Output the COMPLETE updated Agent PRD in Markdown wrapped inside exact \`${UPDATED_PRD_START}\` and \`${UPDATED_PRD_END}\` tags at the end of your response.
