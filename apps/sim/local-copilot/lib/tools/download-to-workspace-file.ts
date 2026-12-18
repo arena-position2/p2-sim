@@ -61,6 +61,16 @@ export async function executeDownloadToWorkspaceFile(
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return fail('url must be an http(s) URL')
   }
+  // Arena/Sim file-serve URLs need a session bearer; unauthenticated fetch → 401.
+  // Prefer materialize_file (uploads) or google_drive_* / google_docs_* with OAuth.
+  if (parsed.pathname.includes('/api/files/serve/')) {
+    return fail(
+      'download_to_workspace_file cannot fetch /api/files/serve/ URLs (they require auth and return 401). ' +
+        'For chat uploads use materialize_file. For Google Drive export/download, use the ' +
+        'workspacePath under files/ from the tool result (Arena promotes copilot/ exports automatically) ' +
+        'and mount it in function_execute — or google_docs_read and create_file for text.'
+    )
+  }
 
   const fileName = stringArg(args, 'fileName')
   const requestedPath =

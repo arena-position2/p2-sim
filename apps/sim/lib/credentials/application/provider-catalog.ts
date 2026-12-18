@@ -610,6 +610,30 @@ function getServiceAccountDescriptor(providerId: string): ServiceAccountDescript
   throw new Error(`Service-account provider ${providerId} is missing its canonical descriptor`)
 }
 
+/**
+ * Label for one authorization option on an OAuth catalog entry.
+ *
+ * Salesforce-style multi-server services set `providerIdLabels`. Google Drive/
+ * Docs/Sheets/Forms also list sibling provider ids (shared scopes) without
+ * picker labels — failing closed there broke Copilot `oauth_get_auth_link` for
+ * every provider when the catalog map hit those services. Fall back so connect
+ * still works; the Integrations modal already skips the picker when labels are
+ * absent on the OAuth config.
+ */
+function authorizationOptionLabel(params: {
+  serviceName: string
+  primaryProviderId: string
+  providerId: string
+  providerIds: readonly string[]
+  labels: Readonly<Record<string, string>> | undefined
+}): string {
+  if (params.providerIds.length === 1) return params.serviceName
+  const configured = params.labels?.[params.providerId]?.trim()
+  if (configured) return configured
+  if (params.providerId === params.primaryProviderId) return params.serviceName
+  return params.providerId
+}
+
 export async function listCredentialProviderCatalog(
   principal: Principal,
   context: CredentialProviderCatalogContext,
@@ -643,16 +667,16 @@ export async function listCredentialProviderCatalog(
       throw new Error(`OAuth service ${service.serviceId} is missing its canonical configuration`)
     }
     const providerIds = [service.providerId, ...(service.additionalProviderIds ?? [])]
-    if (providerIds.length > 1 && !config.providerIdLabels) {
-      throw new Error(`OAuth service ${service.serviceId} is missing provider option labels`)
-    }
-    const authorizationOptions = providerIds.map((providerId) => {
-      const label = providerIds.length === 1 ? service.name : config.providerIdLabels?.[providerId]
-      if (!label) {
-        throw new Error(`OAuth provider ${providerId} is missing its authorization option label`)
-      }
-      return { providerId, label }
-    })
+    const authorizationOptions = providerIds.map((providerId) => ({
+      providerId,
+      label: authorizationOptionLabel({
+        serviceName: service.name,
+        primaryProviderId: service.providerId,
+        providerId,
+        providerIds,
+        labels: config.providerIdLabels,
+      }),
+    }))
 
     return {
       type: 'oauth',

@@ -58,6 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  window.history.replaceState({}, '', '/')
   vi.unstubAllGlobals()
 })
 
@@ -116,6 +117,15 @@ describe('ThemeProvider theme stores', () => {
 
     expect(classes).toContain('light')
     expect(classes).not.toContain('dark')
+  })
+
+  it('lets Arena ?theme= win over a stale sim-theme on workspace', () => {
+    window.history.replaceState({}, '', '/workspace/ws-1/home?theme=dark')
+    localStorage.setItem('sim-theme', 'light')
+    const classes = render('/workspace/ws-1/home')
+    expect(classes).toContain('dark')
+    expect(classes).not.toContain('light')
+    expect(localStorage.getItem('sim-theme')).toBe('dark')
   })
 
   it('follows the account theme on deployed chat', () => {

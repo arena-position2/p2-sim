@@ -233,6 +233,13 @@ export const HTTP = {
 } as const
 
 export const AGENT = {
+  /**
+   * Arena note (Agent platform default — see getPlatformDefaultAgentModel):
+   * Upstream uses this literal as the Agent UI/runtime default. Arena still keeps
+   * it as the executor last-resort when a run has no model set; new canvas blocks
+   * seed from the LLM catalog (openai.defaultModel), not from this constant.
+   * Do not wire UI seeding back to AGENT.DEFAULT_MODEL on sync.
+   */
   DEFAULT_MODEL: 'gpt-5',
   get DEFAULT_FUNCTION_TIMEOUT() {
     return getMaxExecutionTimeout()

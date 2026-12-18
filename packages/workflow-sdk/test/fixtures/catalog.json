@@ -30,7 +30,10 @@
           "storage": "native",
           "title": "Model",
           "required": true,
-          "defaultValue": "gpt-5",
+          "defaultValue": "gpt-6-luna",
+          "valueDefault": {
+            "constant": "gpt-6-luna"
+          },
           "options": [
             {
               "id": "jev-latest",
@@ -9135,7 +9138,10 @@
           "serviceId": "google-sheets",
           "credentialProviders": [
             "google-sheets",
-            "google-service-account"
+            "google-service-account",
+            "google-drive",
+            "google-docs",
+            "google-forms"
           ]
         },
         {
@@ -9775,7 +9781,10 @@
           "serviceId": "google-sheets",
           "credentialProviders": [
             "google-sheets",
-            "google-service-account"
+            "google-service-account",
+            "google-drive",
+            "google-docs",
+            "google-forms"
           ]
         },
         {
@@ -36568,7 +36577,10 @@
           "serviceId": "google-sheets",
           "credentialProviders": [
             "google-sheets",
-            "google-service-account"
+            "google-service-account",
+            "google-drive",
+            "google-docs",
+            "google-forms"
           ]
         },
         {

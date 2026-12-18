@@ -17,7 +17,29 @@ export type AnthropicContentBlock =
   | { type: 'thinking'; thinking: string; signature: string }
   | { type: 'redacted_thinking'; data: string }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; tool_use_id: string; content: string }
+  | {
+      type: 'tool_result'
+      tool_use_id: string
+      content: string | AnthropicToolResultPart[]
+    }
+
+type AnthropicToolResultPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+
+/** Tool results carry images only when a vision read attached them; otherwise plain text. */
+function toAnthropicToolResultContent(
+  content: string | ChatMessageContentPart[]
+): string | AnthropicToolResultPart[] {
+  if (typeof content === 'string') return content
+  if (!content.some((part) => part.type === 'image')) return getMessageContentText(content)
+  return content.map(
+    (part): AnthropicToolResultPart =>
+      part.type === 'text'
+        ? { type: 'text', text: part.text }
+        : { type: 'image', source: part.source }
+  )
+}
 
 function toAnthropicUserContent(
   content: string | ChatMessageContentPart[]
@@ -141,7 +163,7 @@ export function convertMessagesToAnthropic(messages: ChatMessage[]): {
         toolResults.push({
           type: 'tool_result',
           tool_use_id: toolMessage.toolCallId ?? '',
-          content: getMessageContentText(toolMessage.content),
+          content: toAnthropicToolResultContent(toolMessage.content),
         })
         index += 1
       }

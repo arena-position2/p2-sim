@@ -763,7 +763,13 @@ describe('OAuth access-token refresh headroom', () => {
       })
       expect(mocks.refreshOAuthToken).toHaveBeenCalledTimes(refresh ? 1 : 0)
       if (refresh)
-        expect(mocks.refreshOAuthToken).toHaveBeenCalledWith('slack', 'installation-refresh-token')
+        expect(mocks.refreshOAuthToken).toHaveBeenCalledWith(
+          'slack',
+          'installation-refresh-token',
+          undefined,
+          undefined,
+          expect.any(Function)
+        )
       expect(fanOutSlackTokenChain).toHaveBeenCalledWith(
         'TEXAMPLE',
         expect.objectContaining({

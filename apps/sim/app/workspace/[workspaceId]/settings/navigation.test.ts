@@ -48,7 +48,7 @@ describe('unified settings navigation', () => {
         .map(({ id }) => id)
 
     expect(idsForSection('account')).toEqual(
-      expect.arrayContaining(['teammates', 'recently-deleted'])
+      expect.arrayContaining(['access', 'teammates', 'recently-deleted'])
     )
     expect(idsForSection('account')).not.toContain('general')
     expect(idsForSection('help')).toEqual(['docs'])

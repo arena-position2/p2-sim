@@ -30,7 +30,7 @@ export const GET = defineInternalJsonRoute({
   mapInput: ({ params, query }) => ({
     workspaceId: params.id,
     query: query.q,
-    folderId: query.folderId,
+    folderId: query.folderId === 'root' ? null : query.folderId,
     recursive: query.recursive,
     limit: query.limit,
   }),

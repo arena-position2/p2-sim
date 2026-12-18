@@ -731,6 +731,11 @@ export interface AssistantRoundTextStreamerOptions {
   toolsAvailable: boolean
   /** User-visible prose already streamed in earlier rounds of this turn. */
   contentBeforeRound: string
+  /**
+   * Extra hold while tools are available (e.g. large-source false settles).
+   * Return true to keep `display` in the LLM transcript only.
+   */
+  shouldHoldDisplay?: (display: string) => boolean
 }
 
 export interface AssistantRoundTextStreamer {
@@ -812,6 +817,10 @@ export function createAssistantRoundTextStreamer(
         return null
       }
 
+      if (options.toolsAvailable && options.shouldHoldDisplay?.(display)) {
+        return null
+      }
+
       if (contentLooksLikeCompletion(options.contentBeforeRound)) {
         return null
       }
@@ -837,6 +846,11 @@ export function createAssistantRoundTextStreamer(
           display,
         })
       ) {
+        return { display, remainder: null }
+      }
+      // Text-only round: still hold false settles / custom holds so they never
+      // become the settled bubble before a force-continue can run.
+      if (options.toolsAvailable && options.shouldHoldDisplay?.(display)) {
         return { display, remainder: null }
       }
 

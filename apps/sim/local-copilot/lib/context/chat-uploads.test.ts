@@ -27,6 +27,26 @@ describe('formatAttachmentHistoryStubs', () => {
     expect(stub).not.toContain('Contents of')
   })
 
+  it('tells the model an image is not visible now and how to view it again', () => {
+    const stub = formatAttachmentHistoryStub({
+      filename: 'shot.png',
+      mediaType: 'image/png',
+      size: 2048,
+    })
+    expect(stub).toContain('[Attached image: shot.png')
+    expect(stub).toMatch(/not visible now/)
+    expect(stub).toContain('read("uploads/shot.png")')
+    expect(stub).toMatch(/Do not ask the user to re-upload/)
+  })
+
+  it('treats an image with a generic media type as an image by its extension', () => {
+    const stub = formatAttachmentHistoryStub({
+      filename: 'IMG_1.jpg',
+      mediaType: 'application/octet-stream',
+    })
+    expect(stub).toContain('[Attached image: IMG_1.jpg')
+  })
+
   it('joins multiple attachments', () => {
     const stubs = formatAttachmentHistoryStubs([
       { filename: 'a.pdf', media_type: 'application/pdf', size: 10 },
@@ -50,6 +70,16 @@ describe('formatChatUploadsInventorySystemMessage', () => {
     expect(message).toContain('uploads/Screens.pdf')
     expect(message).toMatch(/Never ask the user to re-upload/)
     expect(message).toMatch(/not fully inlined/i)
+    expect(message).not.toMatch(/Images \(png/)
+  })
+
+  it('adds image-viewing guidance only when the chat has an image', () => {
+    const message = formatChatUploadsInventorySystemMessage([
+      { name: 'Screens.pdf', type: 'application/pdf', size: 4096 },
+      { name: 'shot.png', type: 'image/png', size: 2048 },
+    ])
+    expect(message).toMatch(/visible only on the turn they were sent/)
+    expect(message).toContain('read("uploads/<image>")')
   })
 })
 

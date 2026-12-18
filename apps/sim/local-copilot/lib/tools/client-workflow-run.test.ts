@@ -188,4 +188,30 @@ describe('waitForLocalClientWorkflowTool', () => {
       logs: [{ blockName: 'Extract Fields', success: false }],
     })
   })
+
+  it('marks background detach so the model can query_logs for the presentation URL', async () => {
+    waitForWorkflowToolCompletion.mockResolvedValueOnce({
+      status: 'background',
+      message: 'Workflow execution is continuing in the background.',
+      data: {
+        workflowId: 'wf-1',
+        executionId: 'exec-bg',
+        status: 'running',
+      },
+    })
+
+    const result = await waitForLocalClientWorkflowTool({
+      toolName: 'run_workflow',
+      args: { workflowId: 'wf-1' },
+      ctx: toolCtx({ runId: 'run-1', activeToolCallId: 'tc-1' }),
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.error).toMatch(/continuing in the background/i)
+    expect(result.result).toMatchObject({
+      executionId: 'exec-bg',
+      status: 'running',
+      needsFollowUpWorkflowLogs: true,
+    })
+  })
 })

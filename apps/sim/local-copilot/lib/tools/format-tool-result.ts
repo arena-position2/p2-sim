@@ -11,6 +11,18 @@ import {
   maybeOffloadToolResult,
 } from '@/local-copilot/lib/context/artifacts'
 import { sanitizeForLlm } from '@/local-copilot/lib/security/sanitize'
+import {
+  enrichCredentialMissingToolResult,
+  enrichFailedOAuthGetAuthLinkResult,
+  inferOAuthProviderFromCredentialError,
+  isOAuthConnectFollowUp,
+  oauthConnectFollowUpId,
+  toolResultErrorText,
+} from '@/local-copilot/lib/tools/oauth-credential-follow-up'
+import {
+  buildTemplateDiySlidesBlockedMessage,
+  TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+} from '@/local-copilot/lib/writes/large-source-job'
 
 const FUNCTION_EXECUTE_STDOUT_MAX = 12_000
 
@@ -144,6 +156,64 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 
+const BACKGROUND_WORKFLOW_MESSAGE =
+  /continuing in the background|running in (the )?background|status["']?\s*:\s*["']?running/i
+
+function executionIdFromWorkflowPayload(record: Record<string, unknown>, raw: unknown): string {
+  if (typeof record.executionId === 'string' && record.executionId.trim()) {
+    return record.executionId.trim()
+  }
+  const nested = asRecord(record.data)
+  if (typeof nested.executionId === 'string' && nested.executionId.trim()) {
+    return nested.executionId.trim()
+  }
+  const rawRecord = asRecord(raw)
+  if (typeof rawRecord.executionId === 'string' && rawRecord.executionId.trim()) {
+    return rawRecord.executionId.trim()
+  }
+  const rawNested = asRecord(rawRecord.data)
+  if (typeof rawNested.executionId === 'string' && rawNested.executionId.trim()) {
+    return rawNested.executionId.trim()
+  }
+  return ''
+}
+
+function isBackgroundWorkflowPayload(record: Record<string, unknown>, raw: unknown): boolean {
+  if (record.needsFollowUpWorkflowLogs === true) return true
+  const status = typeof record.status === 'string' ? record.status : ''
+  if (status === 'running' || status === 'background') return true
+  const message =
+    toolResultErrorText(record) ||
+    (typeof record.message === 'string' ? record.message : '') ||
+    (typeof asRecord(raw).message === 'string' ? String(asRecord(raw).message) : '') ||
+    (typeof asRecord(raw).error === 'string' ? String(asRecord(raw).error) : '')
+  return BACKGROUND_WORKFLOW_MESSAGE.test(message)
+}
+
+/**
+ * Detached / background run_workflow: steer the model to query_logs until a URL appears.
+ */
+export function enrichBackgroundWorkflowFollowUp(
+  record: Record<string, unknown>,
+  raw: unknown
+): Record<string, unknown> | null {
+  if (!isBackgroundWorkflowPayload(record, raw)) return null
+  const executionId = executionIdFromWorkflowPayload(record, raw)
+  const executionBit = executionId
+    ? `executionId "${executionId}"`
+    : 'the executionId from this result'
+  return {
+    ...record,
+    needsFollowUpWorkflowLogs: true,
+    ...(executionId ? { executionId } : {}),
+    followUpHint:
+      `Workflow is still running (${executionBit}). Call query_logs({ view: "trace", ` +
+      `executionId: ${executionId ? `"${executionId}"` : '<executionId>'} }) now and keep ` +
+      'checking until the run finishes; then return the presentation URL from the block ' +
+      'outputs. Do not DIY google_slides_create / google_slides_write.',
+  }
+}
+
 /**
  * True when `workflowState` is already Copilot-shaped (`sanitizeForCopilot` output),
  * not a full editor {@link WorkflowState}. Re-sanitizing Copilot blocks used to
@@ -242,13 +312,12 @@ export function coalesceToolExecutionPayloadForLlm(params: {
   const record = asRecord(params.result)
   const hasFields = Object.keys(record).length > 0
   if (hasFields) {
-    if (
-      !params.success &&
-      params.error &&
-      typeof record.error !== 'string' &&
-      typeof record.message !== 'string'
-    ) {
-      return { ...record, success: false, error: params.error }
+    if (!params.success) {
+      return {
+        ...record,
+        success: false,
+        ...(params.error && typeof record.error !== 'string' ? { error: params.error } : {}),
+      }
     }
     return params.result
   }
@@ -307,7 +376,12 @@ const FOLLOW_UP_FIELD_KEYS = [
   'needsFollowUpPatchRepair',
   'needsFollowUpRun',
   'needsOAuthConnect',
+  'oauthProviderName',
+  'oauthLinkFailed',
+  'doNotRetryOAuthLink',
+  'workspaceIntegrationsUrl',
   'followUpHint',
+  'userHint',
   'editPrecondition',
 ] as const
 
@@ -677,6 +751,123 @@ function enrichInvokeIntegrationResultForLlm(
     }
   }
 
+  if (record.success === false) {
+    const provider = inferOAuthProviderFromCredentialError(toolResultErrorText(record))
+    if (provider) {
+      return enrichCredentialMissingToolResult(record, provider)
+    }
+  }
+
+  if (
+    (toolId === 'google_drive_export' || toolId === 'google_drive_download') &&
+    record.success !== false
+  ) {
+    const nested = asRecord(output)
+    const deep = asRecord(nested.output)
+    const workspacePath =
+      (typeof nested.workspacePath === 'string' && nested.workspacePath) ||
+      (typeof deep.workspacePath === 'string' && deep.workspacePath) ||
+      ''
+    if (workspacePath.startsWith('files/')) {
+      return {
+        ...record,
+        followUpHint:
+          `Exported file promoted to ${workspacePath}. Mount that path via function_execute ` +
+          'inputs.files — clean-extract once to files/…/source-text.txt (collapse PDF newlines; ' +
+          'stdout only "wrote N pages, M chars"; do not save raw word-per-line extract as .md), ' +
+          'then create_file files/…/deck-outline.md, then emit Slides from the outline. ' +
+          'Do NOT download_to_workspace_file the serve URL and do NOT mount the copilot/ key.',
+      }
+    }
+    return {
+      ...record,
+      followUpHint:
+        'Export stored under copilot/ (not sandbox-mountable). Prefer a result that includes ' +
+        'workspacePath under files/, or write durable text with google_docs_read → create_file. ' +
+        'Do NOT download_to_workspace_file /api/files/serve/ URLs.',
+    }
+  }
+
+  if (toolId === 'google_slides_write' && record.success !== false) {
+    const nested = asRecord(output)
+    const slideTextAfter =
+      typeof nested.slideTextAfter === 'string'
+        ? nested.slideTextAfter
+        : typeof asRecord(nested.output).slideTextAfter === 'string'
+          ? (asRecord(nested.output).slideTextAfter as string)
+          : ''
+    const mode =
+      typeof nested.mode === 'string'
+        ? nested.mode
+        : typeof asRecord(nested.output).mode === 'string'
+          ? (asRecord(nested.output).mode as string)
+          : 'append'
+    return {
+      ...record,
+      needsFollowUpSlidesVerify: true,
+      followUpHint:
+        `google_slides_write used mode=${mode}. Read output.slideTextAfter` +
+        (slideTextAfter
+          ? ` (now: ${JSON.stringify(slideTextAfter.slice(0, 240))}${slideTextAfter.length > 240 ? '…' : ''})`
+          : '') +
+        ' — only tell the user Done if it matches the requested content. ' +
+        'For "keep only / replace / set content", you must pass mode=replace (fills TITLE/BODY ' +
+        'placeholders on layout slides — first line = title; append leaves old bullets / overlays). ' +
+        'Optional: google_slides_read with startSlide/endSlide (1-based) to double-check.',
+    }
+  }
+
+  if (toolId === 'google_slides_create' && record.success !== false) {
+    const nested = asRecord(output)
+    const deep = asRecord(nested.output)
+    const metadata = asRecord(nested.metadata)
+    const deepMeta = asRecord(deep.metadata)
+    const url =
+      (typeof metadata.url === 'string' && metadata.url) ||
+      (typeof deepMeta.url === 'string' && deepMeta.url) ||
+      ''
+    const presentationId =
+      (typeof metadata.presentationId === 'string' && metadata.presentationId) ||
+      (typeof deepMeta.presentationId === 'string' && deepMeta.presentationId) ||
+      ''
+    return {
+      ...record,
+      needsFollowUpSlidesPopulate: true,
+      followUpHint:
+        'Presentation created' +
+        (url ? ` (${url})` : presentationId ? ` (id=${presentationId})` : '') +
+        '. Prefer google_slides_batch_update with multiple createSlide requests in ONE call ' +
+        'for remaining shells — do not fire many parallel google_slides_add_slide. ' +
+        'Then google_slides_write mode=replace per outline slide IMMEDIATELY — do NOT ' +
+        'function_execute / load_copilot_artifact to re-extract PDF pages. Always return the ' +
+        'presentation link when finishing; if content is incomplete, share the link and how many ' +
+        'slides remain (ask them to reply Continue).',
+    }
+  }
+
+  if (toolId === 'google_slides_add_slide' && record.success !== false) {
+    return {
+      ...record,
+      needsFollowUpSlidesPopulate: true,
+      followUpHint:
+        'Slide shell added. Prefer google_slides_batch_update for remaining shells in one call ' +
+        'instead of more parallel add_slide. Write content with google_slides_write mode=replace ' +
+        'now — do not re-page the source. Keep the presentation URL — do not end on empty shells.',
+    }
+  }
+
+  if (toolId === 'google_slides_batch_update' && record.success !== false) {
+    return {
+      ...record,
+      needsFollowUpSlidesPopulate: true,
+      followUpHint:
+        'Batch update applied. Write non-empty title/bullets with google_slides_write ' +
+        '(mode=replace) now — do not function_execute to re-extract pages. Verify slideTextAfter / ' +
+        'structureOnly read, then return the presentation link. For createSlide objectId values, ' +
+        'use at least 5 characters (e.g. slide_02) — shorter ids like s2 are rejected by the API.',
+    }
+  }
+
   return record
 }
 
@@ -687,7 +878,12 @@ function enrichInvokeIntegrationResultForLlm(
 export function formatToolResultForLlm(
   toolName: string,
   result: unknown,
-  options?: { artifactStore?: ArtifactStore }
+  options?: {
+    artifactStore?: ArtifactStore
+    workspaceId?: string
+    /** Named-template Doc→Slides: force run_workflow after options / blocked DIY. */
+    templateDeckJob?: boolean
+  }
 ): string {
   let formatted: unknown = result
 
@@ -695,10 +891,32 @@ export function formatToolResultForLlm(
     formatted = enrichCodeExecutionResultForLlm(asRecord(result))
   } else if (toolName === 'invoke_integration_tool') {
     formatted = enrichInvokeIntegrationResultForLlm(asRecord(result))
+  } else if (toolName === 'get_workflow_run_options' && options?.templateDeckJob) {
+    const record = asRecord(result)
+    if (record.success !== false) {
+      formatted = {
+        ...record,
+        needsFollowUpTemplateRun: true,
+        followUpHint:
+          'Named-template ask: run options are loaded. Call run_workflow NOW with the ' +
+          'extracted source-text as workflow_input. Do not google_slides_create / DIY.',
+      }
+    }
+  } else if (toolName === 'oauth_get_auth_link') {
+    const record = asRecord(result)
+    if (record.success === false) {
+      formatted = enrichFailedOAuthGetAuthLinkResult(record, {
+        workspaceId: options?.workspaceId,
+      })
+    } else {
+      formatted = record
+    }
   } else if (toolName === 'create_file') {
     const record = asRecord(result)
     const data = asRecord(record.data)
-    const size = typeof data.size === 'number' ? data.size : 0
+    // Replayed history keeps a flat receipt (`size` beside `success`), not the live `data` envelope.
+    const size =
+      typeof data.size === 'number' ? data.size : typeof record.size === 'number' ? record.size : 0
     if (record.success === false) {
       const createErrorType = typeof record.errorType === 'string' ? record.errorType : ''
       formatted = {
@@ -711,7 +929,9 @@ export function formatToolResultForLlm(
     } else if (size === 0) {
       const filePath =
         (typeof data.vfsPath === 'string' && data.vfsPath) ||
+        (typeof record.vfsPath === 'string' && record.vfsPath) ||
         (typeof data.name === 'string' && data.name) ||
+        (typeof record.name === 'string' && record.name) ||
         ''
       const message =
         (typeof record.message === 'string' && record.message) ||
@@ -879,14 +1099,25 @@ export function formatToolResultForLlm(
     toolName === 'run_block' ||
     toolName === 'run_from_block'
   ) {
+    const record = asRecord(formatted)
     const capabilityHint = functionCapabilityFollowUpHint(result)
     if (capabilityHint) {
-      const record = asRecord(formatted)
       formatted = {
         ...record,
         functionCapabilityError: true,
         followUpHint: capabilityHint,
       }
+    } else if (record.success === false) {
+      const provider = inferOAuthProviderFromCredentialError(toolResultErrorText(record))
+      if (provider) {
+        formatted = enrichCredentialMissingToolResult(record, provider)
+      } else {
+        const background = enrichBackgroundWorkflowFollowUp(record, result)
+        if (background) formatted = background
+      }
+    } else {
+      const background = enrichBackgroundWorkflowFollowUp(record, result)
+      if (background) formatted = background
     }
   }
 
@@ -1039,11 +1270,24 @@ function detectMandatoryFollowUpFromRecord(
   }
 
   if (parsed.needsOAuthConnect === true) {
+    const provider =
+      typeof parsed.oauthProviderName === 'string' && parsed.oauthProviderName.trim()
+        ? parsed.oauthProviderName.trim()
+        : null
+    const userHint =
+      typeof parsed.userHint === 'string' && parsed.userHint.trim()
+        ? parsed.userHint.trim()
+        : provider
+          ? `Connect ${provider} in this chat (or Workspace → Integrations), then reply Connected.`
+          : undefined
     return {
-      id: 'edit_workflow:oauth',
+      id: provider ? oauthConnectFollowUpId(provider) : 'edit_workflow:oauth',
       hint:
         hint ??
-        'Missing OAuth credential. Call oauth_get_auth_link once for each missing provider in this response, then stop.',
+        (provider
+          ? `Missing ${provider} OAuth credential. Call oauth_get_auth_link({ providerName: "${provider}" }) once, then stop.`
+          : 'Missing OAuth credential. Call oauth_get_auth_link once for each missing provider in this response, then stop.'),
+      ...(userHint ? { userHint } : {}),
       resolveWith: ['oauth_get_auth_link'],
     }
   }
@@ -1079,6 +1323,34 @@ function detectMandatoryFollowUpFromRecord(
     }
   }
 
+  if (
+    parsed.needsFollowUpWorkflowLogs === true ||
+    ((toolName === 'run_workflow' || toolName === 'run_workflow_until_block') &&
+      isBackgroundWorkflowPayload(parsed, parsed))
+  ) {
+    const executionId =
+      typeof parsed.executionId === 'string' && parsed.executionId.trim()
+        ? parsed.executionId.trim()
+        : null
+    return {
+      id: 'run_workflow:query-logs',
+      hint:
+        hint ??
+        (executionId
+          ? `Workflow is still running. Call query_logs({ view: "trace", executionId: "${executionId}" }) until it finishes, then return the presentation URL.`
+          : 'Workflow is still running in the background. Call query_logs with the executionId until it finishes, then return the presentation URL.'),
+      resolveWith: ['query_logs'],
+    }
+  }
+
+  if (parsed.needsFollowUpTemplateRun === true) {
+    return {
+      id: TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+      hint: hint ?? buildTemplateDiySlidesBlockedMessage(),
+      resolveWith: ['get_workflow_run_options', 'run_workflow'],
+    }
+  }
+
   return null
 }
 
@@ -1092,6 +1364,8 @@ export const WRITE_CRITICAL_FOLLOW_UP_IDS = new Set([
   'create_file:write',
   'create_file:workspace-file',
   'workspace_file:patch-repair',
+  TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
+  'run_workflow:query-logs',
 ])
 
 /**
@@ -1149,9 +1423,12 @@ export function resolveMandatoryFollowUps(
   success: boolean,
   result: unknown
 ): MandatoryFollowUp[] {
-  if (!success) return pending
-
   let next = pending
+  // Named-template follow-up clears once run_workflow was attempted (incl. background).
+  if (toolName === 'run_workflow') {
+    next = next.filter((item) => item.id !== TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID)
+  }
+  if (!success) return next
 
   if (toolName === 'edit_content') {
     next = next.filter(
@@ -1204,14 +1481,29 @@ export function resolveMandatoryFollowUps(
   }
 
   if (toolName === 'oauth_get_auth_link') {
-    next = next.filter((item) => item.id !== 'edit_workflow:oauth')
+    next = next.filter((item) => !isOAuthConnectFollowUp(item))
   }
 
   if (toolName === 'run_workflow') {
     next = next.filter((item) => item.id !== 'create_workflow:run')
   }
 
+  if (toolName === 'query_logs') {
+    // Keep polling until logs include a presentation URL; clear only then.
+    if (resultContainsPresentationUrlForFollowUp(result)) {
+      next = next.filter((item) => item.id !== 'run_workflow:query-logs')
+    }
+  }
+
   return next
+}
+
+function resultContainsPresentationUrlForFollowUp(result: unknown): boolean {
+  try {
+    return /docs\.google\.com\/presentation\//i.test(JSON.stringify(result ?? ''))
+  } catch {
+    return false
+  }
 }
 
 /**

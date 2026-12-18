@@ -67,6 +67,54 @@ describe('convertMessagesToAnthropic system caching', () => {
     })
   })
 
+  it('sends an image attached to a tool result as an image block inside tool_result', () => {
+    const image = {
+      type: 'image' as const,
+      source: { type: 'base64' as const, media_type: 'image/png', data: 'AAAA' },
+    }
+    const { anthropicMessages } = convertMessagesToAnthropic([
+      { role: 'user', content: 'build from the screenshot' },
+      {
+        role: 'assistant',
+        content: '',
+        toolCalls: [{ id: 't1', name: 'read', arguments: '{"path":"uploads/shot.png"}' }],
+      },
+      {
+        role: 'tool',
+        toolCallId: 't1',
+        content: [{ type: 'text', text: '{"content":"Image: shot.png"}' }, image],
+      },
+    ])
+
+    expect(anthropicMessages[2]).toEqual({
+      role: 'user',
+      content: [
+        {
+          type: 'tool_result',
+          tool_use_id: 't1',
+          content: [{ type: 'text', text: '{"content":"Image: shot.png"}' }, image],
+        },
+      ],
+    })
+  })
+
+  it('keeps a text-only tool result as a plain string', () => {
+    const { anthropicMessages } = convertMessagesToAnthropic([
+      { role: 'user', content: 'go' },
+      {
+        role: 'assistant',
+        content: '',
+        toolCalls: [{ id: 't1', name: 'grep', arguments: '{}' }],
+      },
+      { role: 'tool', toolCallId: 't1', content: [{ type: 'text', text: '{"ok":true}' }] },
+    ])
+
+    expect(anthropicMessages[2]).toEqual({
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 't1', content: '{"ok":true}' }],
+    })
+  })
+
   it('skips unsigned Anthropic thinking blocks so tool-loop history stays valid', () => {
     const { anthropicMessages } = convertMessagesToAnthropic([
       { role: 'user', content: 'edit the file' },

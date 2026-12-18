@@ -291,4 +291,18 @@ describe('executeOAuthGetAuthLink', () => {
     expect(result.output).not.toHaveProperty('oauth_url')
     expect(JSON.stringify(result)).not.toContain('private database')
   })
+
+  it('masks agent-mode infra failures without a fake authorize URL and points at Integrations', async () => {
+    mocks.execute.mockRejectedValue(new Error('private database connection details'))
+    const result = await executeOAuthGetAuthLink({ providerName: 'google-drive' }, context)
+    expect(result.success).toBe(false)
+    expect(result.error).toBe('The operation failed due to a system error. Please retry.')
+    expect(result.output).not.toHaveProperty('oauth_url')
+    expect(result.output).toMatchObject({
+      workspaceIntegrationsUrl: 'https://sim.test/workspace/workspace-1/integrations',
+      providerName: 'google-drive',
+    })
+    expect(String((result.output as { message?: string }).message)).toMatch(/Integrations/)
+    expect(JSON.stringify(result)).not.toContain('private database')
+  })
 })

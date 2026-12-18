@@ -13,6 +13,7 @@ import {
   createToolStagnationTracker,
   extractFileExplorePathKey,
   fingerprintToolCall,
+  isSuccessfulGoogleSlidesAddSlide,
   resolveStagnationAction,
 } from '@/local-copilot/lib/agent/tool-stagnation'
 
@@ -33,6 +34,47 @@ function miss(search: string, errorType: string) {
     },
   }
 }
+
+describe('google_slides_add_slide stagnation exemption', () => {
+  const addSlideArgs = JSON.stringify({
+    toolId: 'google_slides_add_slide',
+    params: { presentationId: 'pres_1', credentialId: 'cred_1' },
+  })
+
+  it('detects successful add_slide calls', () => {
+    expect(
+      isSuccessfulGoogleSlidesAddSlide('invoke_integration_tool', addSlideArgs, { success: true })
+    ).toBe(true)
+    expect(
+      isSuccessfulGoogleSlidesAddSlide(
+        'invoke_integration_tool',
+        JSON.stringify({ toolId: 'google_slides_write', params: {} }),
+        { success: true }
+      )
+    ).toBe(false)
+  })
+
+  it('does not stagnate after many successful identical add_slide calls', () => {
+    const tracker = createToolStagnationTracker()
+    for (let i = 0; i < 8; i += 1) {
+      expect(
+        tracker.record('invoke_integration_tool', addSlideArgs, true, {
+          success: true,
+          toolId: 'google_slides_add_slide',
+          output: { slideId: `slide_${i}` },
+        })
+      ).toBeNull()
+    }
+  })
+
+  it('still stagnates on repeated failed add_slide with the same args', () => {
+    const tracker = createToolStagnationTracker()
+    const fail = { success: false, error: 'quota' }
+    expect(tracker.record('invoke_integration_tool', addSlideArgs, false, fail)).toBeNull()
+    expect(tracker.record('invoke_integration_tool', addSlideArgs, false, fail)).toBeNull()
+    expect(tracker.record('invoke_integration_tool', addSlideArgs, false, fail)).not.toBeNull()
+  })
+})
 
 describe('stagnation user-facing copy', () => {
   it('does not confess retries or loops to the user', () => {
@@ -199,5 +241,27 @@ describe('file explore hard-stop', () => {
     expect(tracker.record('read', JSON.stringify({ path: contentPath }), false)).toBeNull()
     expect(tracker.record('read', JSON.stringify({ path: contentPath }), false)).toBeNull()
     expect(tracker.record('read', JSON.stringify({ path: contentPath }), true)).toBeNull()
+  })
+
+  it('resets after materialize_file / function_execute for large-source jobs', () => {
+    const tracker = createFileExploreTracker(3, 100, 'create_from_large_source')
+    const planPath = 'files/Position2 Business Plan/plan-text.txt/content'
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 0 }), true)).toBeNull()
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 50 }), true)).toBeNull()
+    expect(
+      tracker.record('materialize_file', JSON.stringify({ fileNames: ['plan.pdf'] }), true)
+    ).toBeNull()
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 0 }), true)).toBeNull()
+    expect(
+      tracker.record('function_execute', JSON.stringify({ code: 'print(1)' }), true)
+    ).toBeNull()
+    expect(tracker.record('read', JSON.stringify({ path: planPath, offset: 10 }), true)).toBeNull()
+  })
+
+  it('uses create_from_large_source closer copy', () => {
+    const tracker = createFileExploreTracker(2, 100, 'create_from_large_source')
+    tracker.record('read', JSON.stringify({ path: contentPath, offset: 0 }), true)
+    const hit = tracker.record('read', JSON.stringify({ path: contentPath, offset: 100 }), true)
+    expect(hit?.message).toMatch(/outline|Google Slides|Continue/i)
   })
 })

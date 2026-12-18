@@ -9,6 +9,12 @@
 /** Forced follow-up rounds before the turn stops chasing mandatory follow-ups. */
 export const MAX_FORCED_FOLLOW_UP_ROUNDS = 6
 
+/**
+ * Failed `oauth_get_auth_link` calls in one turn before we drop the oauth
+ * follow-up and settle with the Integrations fallback (no more thrash).
+ */
+export const MAX_OAUTH_AUTH_LINK_FAILURES = 2
+
 /** Cap for "I am applying…" prose with no tool call — avoid infinite nudge loops. */
 export const MAX_INTENT_CONTINUATION_ROUNDS = 5
 
@@ -71,6 +77,22 @@ export const MAX_CREATE_FROM_DOCUMENT_CONTINUATION_ROUNDS = 2
  * on create-from-document — well below file_explore_hard_stop (16).
  */
 export const CREATE_FROM_DOCUMENT_INSPECTIONS_BEFORE_CREATE_NUDGE = 3
+
+/**
+ * Soft forces on create-from-large-source (outline then populate). Prefer finishing
+ * writes over early stagnation — DIY decks often need many google_slides_write calls.
+ */
+export const MAX_CREATE_FROM_LARGE_SOURCE_CONTINUATION_ROUNDS = 8
+
+/**
+ * Successful inspects of source-text before mid-stream outline force.
+ * Kept far below file_explore_hard_stop (16) — the PDF→deck failure mode is
+ * "extract once then re-read source-text forever".
+ */
+export const CREATE_FROM_LARGE_SOURCE_INSPECTIONS_BEFORE_EMIT_NUDGE = 3
+
+/** Soft forces on edit_range before the model reloads the whole deck again. */
+export const MAX_EDIT_RANGE_CONTINUATION_ROUNDS = 2
 
 /**
  * Successful read/grep/glob/load_copilot_artifact calls on the same path

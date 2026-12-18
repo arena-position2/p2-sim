@@ -757,6 +757,52 @@ describe('compactToolCallParams', () => {
 })
 
 describe('stripToolResultOutput', () => {
+  it('keeps a bounded digest of search_online results so a later turn can see what it found', () => {
+    const message: PersistedMessage = {
+      id: 'msg-online',
+      role: 'assistant',
+      content: '',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      contentBlocks: [
+        {
+          type: 'tool',
+          phase: 'call',
+          toolCall: {
+            id: 'online',
+            name: 'search_online',
+            state: 'success',
+            result: {
+              success: true,
+              output: {
+                query: 'capital of France',
+                type: 'search',
+                source: 'exa',
+                totalResults: 7,
+                results: Array.from({ length: 7 }, (_, i) => ({
+                  title: `Result ${i}`,
+                  link: `https://example.com/${i}`,
+                  snippet: 'x'.repeat(1000),
+                  position: i + 1,
+                })),
+              },
+            },
+          },
+        },
+      ],
+    }
+
+    const output = stripToolResultOutput(stripToolResultOutput(message)).contentBlocks?.[0].toolCall
+      ?.result?.output as { results: Array<Record<string, unknown>>; totalResults: number }
+
+    expect(output.totalResults).toBe(7)
+    expect(output.results).toHaveLength(5)
+    expect(output.results[0]).toEqual({
+      title: 'Result 0',
+      link: 'https://example.com/0',
+      snippet: 'x'.repeat(300),
+    })
+  })
+
   it('keeps the partial-coverage marker of an empty search through save and reload', () => {
     const message: PersistedMessage = {
       id: 'msg-search',

@@ -161,7 +161,7 @@ export function formatActiveDocumentsSystemMessage(
       'Image uploads (png/jpeg/gif/webp) are reference only — never preferredPath.',
       ...(resolution?.reason === 'image_reference'
         ? [
-            'resolveReason image_reference: create a NEW file with create_file from the image — do not explore or patch unrelated existing HTML.',
+            'resolveReason image_reference: create a NEW file with create_file from the image — do not explore or patch unrelated existing HTML. If the image is not attached to this turn, read("uploads/<image>") once first to see it.',
           ]
         : []),
       'If the user names a file, edit that path only.',

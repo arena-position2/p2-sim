@@ -171,8 +171,11 @@ export async function extractWorkspaceFileRecordText(
    * `allowPlainText` need the editable source so greps for `class=` / `<script`
    * work and patches stay surgical. Decode those as plain text instead.
    */
-  const parseExtension =
-    input.allowPlainText && (extension === 'html' || extension === 'htm') ? 'txt' : extension
+  const readsHtmlAsSource =
+    input.allowPlainText === true && (extension === 'html' || extension === 'htm')
+  const parseExtension = readsHtmlAsSource ? 'txt' : extension
+  /** Without `literal`, the byte sniffer sees `<!DOCTYPE html` and routes `.txt` back to HtmlParser. */
+  const textMode = readsHtmlAsSource ? ('literal' as const) : undefined
 
   const maxBytes = Math.min(input.maxBytes ?? MAX_TEXT_EXTRACTION_BYTES, MAX_TEXT_EXTRACTION_BYTES)
 
@@ -207,6 +210,7 @@ export async function extractWorkspaceFileRecordText(
       principal,
       kind: 'workspace-file',
       signal,
+      textMode,
     })),
   }
 }
@@ -221,9 +225,14 @@ export async function extractFileTextFromBytes(
   format: string,
   fileName: string,
   window: { offset?: number; limit?: number },
-  options: { principal?: Principal; kind: ContentSourceKind; signal?: AbortSignal }
+  options: {
+    principal?: Principal
+    kind: ContentSourceKind
+    signal?: AbortSignal
+    textMode?: 'literal'
+  }
 ): Promise<ExtractedFileText> {
-  const parsed = await parseFileText(content, format, fileName, options.signal)
+  const parsed = await parseFileText(content, format, fileName, options.signal, options.textMode)
   const metadata = parsed.metadata ?? {}
   const truncated = metadata.truncated === true
   const ranged = window.offset !== undefined || window.limit !== undefined
@@ -264,7 +273,8 @@ async function parseFileText(
   content: Buffer,
   extension: string,
   fileName: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  textMode?: 'literal'
 ) {
   signal?.throwIfAborted()
   if (content.byteLength === 0) {
@@ -274,6 +284,7 @@ async function parseFileText(
     return await parseWorkspaceFileText(content, extension, {
       maxTextBytes: MAX_TEXT_EXTRACTION_BYTES,
       signal,
+      textMode,
     })
   } catch (error) {
     signal?.throwIfAborted()

@@ -515,3 +515,89 @@ describe('synthesizeAssistantSummaryFromTools discovery-only', () => {
     ).toMatch(/looked up the available blocks/i)
   })
 })
+
+describe('synthesizeAssistantSummaryFromTools Connect pause', () => {
+  const oauthPause: ToolTurnRecord = {
+    name: 'oauth_get_auth_link',
+    success: true,
+    result: {
+      oauth_url: 'https://example.com/oauth/start',
+      providerName: 'Google Drive',
+    },
+  }
+  const pipelineRecords: ToolTurnRecord[] = [
+    { name: 'materialize_file', success: true, result: { message: 'available at files/x.pdf' } },
+    {
+      name: 'list_integration_tools',
+      success: true,
+      result: {
+        message: 'Found 56 google_slides tool(s). Call invoke_integration_tool with the exact id.',
+      },
+    },
+    { name: 'function_execute', success: true, result: { stdout: '9 20564' } },
+    {
+      name: 'create_file',
+      success: true,
+      result: { message: 'File "deck-outline.md" created successfully (6199 bytes)' },
+    },
+    {
+      name: 'workspace_file',
+      success: true,
+      result: {
+        message:
+          'Intent set: append to "deck-outline.md". Wait for this success result, then call apply_file_edit in the next step.',
+      },
+    },
+    {
+      name: 'edit_content',
+      success: true,
+      result: { message: 'File "deck-outline.md" appended to successfully (10764 bytes)' },
+    },
+    {
+      name: 'invoke_integration_tool',
+      success: false,
+      result: { toolId: 'google_slides_create' },
+    },
+  ]
+
+  it('shows only the Connect line when the turn ends on the Connect card', () => {
+    expect(synthesizeAssistantSummaryFromTools([...pipelineRecords, oauthPause])).toBe(
+      'Connect Google Drive, then continue.'
+    )
+  })
+
+  it('keeps workflow build progress ahead of the Connect line', () => {
+    const summary = synthesizeAssistantSummaryFromTools([
+      {
+        name: 'create_workflow',
+        success: true,
+        result: { workflowName: 'Inbox Triage' },
+      },
+      { name: 'edit_workflow', success: true, result: { message: 'Updated blocks.' } },
+      oauthPause,
+    ])
+    expect(summary).toContain('Inbox Triage')
+    expect(summary).toContain('Connect Google Drive, then continue.')
+  })
+
+  it('still reports a code answer when the turn is only a function_execute', () => {
+    expect(
+      synthesizeAssistantSummaryFromTools([
+        { name: 'function_execute', success: true, result: { stdout: '42' } },
+      ])
+    ).toBe('42')
+  })
+
+  it('never echoes the integration catalog or the workspace_file intent protocol', () => {
+    const summary = synthesizeAssistantSummaryFromTools([
+      pipelineRecords[1] as ToolTurnRecord,
+      pipelineRecords[4] as ToolTurnRecord,
+      {
+        name: 'create_file',
+        success: true,
+        result: { message: 'File "notes.md" created successfully' },
+      },
+    ])
+    expect(summary).toBe('File "notes.md" created successfully')
+  })
+})

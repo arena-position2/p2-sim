@@ -10,6 +10,7 @@ describe('themeFoucScriptSource', () => {
     expect(source).toContain('"login"')
     expect(source).toContain('"pricing"')
     expect(source).toContain('localStorage.getItem("sim-theme")')
+    expect(source).toContain('URLSearchParams(location.search).get("theme")')
     expect(source).toContain('prefers-color-scheme: dark')
     expect(source).toMatch(/forceLight=\[""/)
   })

@@ -1,18 +1,9 @@
 import { Body, Container, Font, Head, Html, Img, Preview, Section } from '@react-email/components'
 import { baseStyles } from '@/components/emails/_styles'
 import { EmailFooter } from '@/components/emails/components/email-footer'
+import { EMAIL_WORDMARK_SIZE } from '@/lib/branding'
 import { getBaseUrl } from '@/lib/core/utils/urls'
-
-/**
- * Display box for `public/brand/color/email/wordmark.png`, a raster export of the
- * brand outlines since email clients strip inline SVG. Both dimensions are pinned
- * because email clients do no responsive image selection.
- *
- * The PNG's 272x164 canvas is frozen: sent mail refetches that URL forever with
- * the size it was sent with, so re-export onto the same canvas. This box is safe
- * to retune on its own; the canvas is 6x it, so the mark stays crisp.
- */
-const WORDMARK_SIZE = { width: '43', height: '26' } as const
+import { getBrandConfig } from '@/ee/whitelabeling'
 
 interface EmailLayoutProps {
   /** Preview text shown in email client list view */
@@ -31,6 +22,19 @@ interface EmailLayoutProps {
 /**
  * Shared email layout wrapper providing consistent structure.
  * Includes Html, Head, Body, Container with logo header, and Footer.
+ *
+ * Arena branding (re-apply on email-layout sync): header mark from brand config
+ * (default Arena logo). Local `public/brand/color/email/wordmark.png` remains
+ * the fallback when no remote mark is configured.
+ *
+ * Upstream header (restore if Arena branding is dropped):
+ *   <Img
+ *     src={`${baseUrl}/brand/color/email/wordmark.png`}
+ *     alt='Sim'
+ *     width='43'
+ *     height='26'
+ *     style={{ display: 'block' }}
+ *   />
  */
 export function EmailLayout({
   preview,
@@ -39,6 +43,13 @@ export function EmailLayout({
   showUnsubscribe,
 }: EmailLayoutProps) {
   const baseUrl = getBaseUrl()
+  const brand = getBrandConfig()
+  const brandName = brand.isWhitelabeled ? brand.name : 'Arena'
+  const logoSrc =
+    brand.logoUrlBlacktext ||
+    brand.logoUrl ||
+    brand.wordmarkUrl ||
+    `${baseUrl}/brand/color/email/wordmark.png`
 
   return (
     <Html>
@@ -66,9 +77,10 @@ export function EmailLayout({
         <Container style={baseStyles.container}>
           <Section style={baseStyles.header}>
             <Img
-              src={`${baseUrl}/brand/color/email/wordmark.png`}
-              alt='Sim'
-              {...WORDMARK_SIZE}
+              src={logoSrc}
+              alt={brandName}
+              width={String(EMAIL_WORDMARK_SIZE.width)}
+              height={String(EMAIL_WORDMARK_SIZE.height)}
               style={{ display: 'block' }}
             />
           </Section>

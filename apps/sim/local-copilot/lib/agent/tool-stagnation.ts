@@ -25,6 +25,10 @@ const FILE_EXPLORE_MUTATION_TOOLS = new Set([
   'delete_file',
   'rename_file',
   'move_file',
+  // Transform jobs (deck-from-PDF, etc.): durable extract/materialize counts as progress
+  // even when the source PDF itself is never patched.
+  'materialize_file',
+  'function_execute',
 ])
 
 /**
@@ -126,6 +130,12 @@ export function createToolStagnationTracker(threshold = TOOL_STAGNATION_THRESHOL
       if (STAGNATION_EXEMPT_TOOLS.has(toolName)) {
         return null
       }
+      // Each successful google_slides_add_slide creates a new shell — identical
+      // presentationId args are expected. Coalescing them to stagnation killed
+      // DIY deck emit after ~3 adds (Cases 1/4).
+      if (success && isSuccessfulGoogleSlidesAddSlide(toolName, argsJson, result)) {
+        return null
+      }
 
       const fingerprint = fingerprintToolCall(toolName, argsJson, success, result)
       const count = (counts.get(fingerprint) ?? 0) + 1
@@ -148,6 +158,32 @@ export function createToolStagnationTracker(threshold = TOOL_STAGNATION_THRESHOL
     },
     reset() {
       counts.clear()
+    },
+  }
+}
+
+/**
+ * One-time soft warning when the same artifact is loaded again with identical
+ * args — fires on the second load, before the third trips the stagnation stop.
+ */
+export function createRepeatedArtifactLoadWarner(): {
+  record: (toolName: string, argsJson: string, success: boolean) => string | null
+} {
+  const counts = new Map<string, number>()
+
+  return {
+    record(toolName, argsJson, success) {
+      if (!success || toolName !== 'load_copilot_artifact') return null
+      const key = normalizeArgsForStagnation(toolName, argsJson, success, undefined)
+      const count = (counts.get(key) ?? 0) + 1
+      counts.set(key, count)
+      if (count !== 2) return null
+      return (
+        '[System] You already loaded this exact artifact. Its content is the same — do not ' +
+        'load it a third time. Write what you need to a durable files/… path (create_file or a ' +
+        'function_execute that writes under files/) and continue from that, or proceed with the ' +
+        'content you have.'
+      )
     },
   }
 }
@@ -258,6 +294,40 @@ export function buildFileExploreStopMessage(options: {
     )
   }
 
+  if (options.turnJob === 'create_from_large_source') {
+    if (options.reason === 'total') {
+      return (
+        `I inspected the source ${options.count} times but did not finish the deck. ` +
+        'Reply "Continue" to write source-text.txt + deck-outline.md and emit Google Slides — do not re-upload.'
+      )
+    }
+    const label =
+      options.pathKey.startsWith('artifact:') || options.pathKey.startsWith('__')
+        ? 'the source'
+        : options.pathKey
+    return (
+      `I kept reading ${label} (${options.count} looks) without writing an outline or deck. ` +
+      'Reply "Continue" to write source-text.txt + deck-outline.md then Google Slides from that outline.'
+    )
+  }
+
+  if (options.turnJob === 'edit_range') {
+    if (options.reason === 'total') {
+      return (
+        `I inspected the presentation ${options.count} times without rewriting the requested range. ` +
+        'Reply "Continue" to load only those slides and write them back.'
+      )
+    }
+    const label =
+      options.pathKey.startsWith('artifact:') || options.pathKey.startsWith('__')
+        ? 'the presentation'
+        : options.pathKey
+    return (
+      `I kept reading ${label} (${options.count} looks) without rewriting the slide/page range. ` +
+      'Reply "Continue" — use a structure-only read, then edit only that range.'
+    )
+  }
+
   if (options.reason === 'total') {
     return (
       `I inspected the file ${options.count} times but did not finish applying the fix. ` +
@@ -288,6 +358,24 @@ export function buildFileExploreSystemMessage(
       (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
       '. Do not call read, grep, glob, or load_copilot_artifact again this turn. ' +
       'If you can still call tools, call create_file once for the prototype; otherwise tell the user no file was created.'
+    )
+  }
+  if (options?.turnJob === 'create_from_large_source') {
+    return (
+      `[System] File-explore hard-stop: ${hit.reason === 'path' ? hit.count : hit.totalInspections} ` +
+      `inspection tool(s) without outline/deck progress` +
+      (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
+      '. Do not call read, grep, glob, or load_copilot_artifact again this turn. ' +
+      'If you can still call tools: ensure source-text.txt exists (clean extract), create_file ' +
+      'deck-outline.md (bullets), then emit Google Slides from the outline; otherwise tell the user to reply Continue.'
+    )
+  }
+  if (options?.turnJob === 'edit_range') {
+    return (
+      `[System] File-explore hard-stop: ${hit.reason === 'path' ? hit.count : hit.totalInspections} ` +
+      `inspection tool(s) without a range write-back` +
+      (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
+      '. Do not re-read the full deck. Load only the requested slide/page range and write those slides back.'
     )
   }
   return (
@@ -603,4 +691,34 @@ function successOutcomeSignature(toolName: string, result: unknown): string {
     return `needs_follow_up:${outcomeSignature(result)}`
   }
   return 'ok'
+}
+
+/**
+ * True when invoke_integration_tool successfully added a Google Slides slide.
+ */
+export function isSuccessfulGoogleSlidesAddSlide(
+  toolName: string,
+  argsJson: string,
+  result: unknown
+): boolean {
+  if (toolName !== 'invoke_integration_tool') return false
+  const toolId = integrationToolIdFromArgsOrResult(argsJson, result)
+  return toolId === 'google_slides_add_slide'
+}
+
+function integrationToolIdFromArgsOrResult(argsJson: string, result: unknown): string {
+  try {
+    const parsed = JSON.parse(argsJson.trim() || '{}') as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const toolId = (parsed as Record<string, unknown>).toolId
+      if (typeof toolId === 'string' && toolId.trim()) return toolId.trim()
+    }
+  } catch {
+    // Fall through to result.
+  }
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    const record = result as Record<string, unknown>
+    if (typeof record.toolId === 'string' && record.toolId.trim()) return record.toolId.trim()
+  }
+  return ''
 }

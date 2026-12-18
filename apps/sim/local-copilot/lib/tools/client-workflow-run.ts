@@ -1,7 +1,10 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike, toArray } from '@sim/utils/object'
-import { ASYNC_TOOL_STATUS } from '@/lib/mothership/async-runs/lifecycle'
+import {
+  ASYNC_TOOL_CONFIRMATION_STATUS,
+  ASYNC_TOOL_STATUS,
+} from '@/lib/mothership/async-runs/lifecycle'
 import { upsertAsyncToolCall } from '@/lib/mothership/async-runs/repository'
 import { CLIENT_TOOL_RESULT_TIMEOUT_MS } from '@/lib/mothership/constants'
 import {
@@ -170,12 +173,33 @@ export async function waitForLocalClientWorkflowTool(params: {
     }
 
     const success = completion.status === MothershipStreamV1ToolOutcome.success
-    const data = isRecordLike(completion.data) ? completion.data : { success }
+    const isBackground = completion.status === ASYNC_TOOL_CONFIRMATION_STATUS.background
+    const data: Record<string, unknown> = isRecordLike(completion.data)
+      ? { ...completion.data }
+      : { success }
+    if (isBackground) {
+      // Detached run: keep executionId/workflowId and mark status so the agent polls query_logs.
+      if (typeof data.status !== 'string' || !data.status.trim()) {
+        data.status = 'running'
+      }
+      if (typeof data.message !== 'string' || !data.message.trim()) {
+        data.message = completion.message || 'Workflow execution is continuing in the background.'
+      }
+      data.needsFollowUpWorkflowLogs = true
+    }
     return {
       toolName,
       success,
       result: data,
-      ...(success ? {} : { error: completion.message || 'Workflow run failed' }),
+      ...(success
+        ? {}
+        : {
+            error:
+              completion.message ||
+              (isBackground
+                ? 'Workflow execution is continuing in the background.'
+                : 'Workflow run failed'),
+          }),
     }
   } catch (error) {
     const message = getErrorMessage(error, 'Workflow run failed')
