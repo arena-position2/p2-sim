@@ -184,7 +184,11 @@
     "socket.io-parser": "4.2.7",
     "source-map-js": "1.2.2",
     "systeminformation": "5.33.16",
-    "ws": "8.22.1"
+    "ws": "8.22.1",
+    "postcss-selector-parser": "6.1.6",
+    "readdir-glob": {
+      "minimatch": "11.0.18"
+    }
   },
   "optionalDependencies": {
     "@next/swc-darwin-arm64": "16.4.5",
@@ -206,7 +210,7 @@
     "ajv": "8.20.0",
     "commander": "^11.1.0",
     "concurrently": "10.0.6",
-    "glob": "13.0.6",
+    "glob": "14.0.9",
     "gray-matter": "4.0.3",
     "husky": "9.1.7",
     "knip": "6.44.1",
