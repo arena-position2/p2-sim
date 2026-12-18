@@ -1056,8 +1056,36 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
   }
   ensureRunProgress(elements, prepend, fixes)
   if (!prepend.length && !fixes.length) return { spec, fixes: [] }
-  const root = elements[spec.root]
-  if (root && prepend.length) elements[spec.root] = { ...root, children: [...prepend, ...childKeys(root)] }
+  if (prepend.length) {
+    const composerKey = Object.keys(elements).find((k) => elements[k]?.type === 'chat_composer')
+    const composerParent = composerKey
+      ? Object.keys(elements).find((k) => childKeys(elements[k]).includes(composerKey))
+      : undefined
+    if (composerKey && composerParent && elements[composerParent]) {
+      const parentEl = elements[composerParent]
+      const siblings = childKeys(parentEl)
+      const at = siblings.indexOf(composerKey)
+      elements[composerParent] = {
+        ...parentEl,
+        children: [...siblings.slice(0, at), ...prepend, ...siblings.slice(at)],
+      } as Element
+    } else {
+      const root = elements[spec.root]
+      if (root) {
+        const children = childKeys(root)
+        const afterHeader =
+          children.length > 0 && elements[children[0]]?.type === 'page_header' ? 1 : 0
+        elements[spec.root] = {
+          ...root,
+          children: [
+            ...children.slice(0, afterHeader),
+            ...prepend,
+            ...children.slice(afterHeader),
+          ],
+        } as Element
+      }
+    }
+  }
   return { spec: { ...spec, elements }, fixes }
 }
 

@@ -2115,7 +2115,7 @@ const MULTI_PAGE_AGENT = recipe(
 )
 
 const MASTER_DETAIL_DOCUMENT = recipe(
-  'Recipe 8, assistant chat on one page (AI assistant / ChatGPT / copilot): a page_header, then a tab_group bound to /ui/page. The Chats tab stacks a search and New chat row, a conversation_list, then the open thread (chat_header, chat_sequence style "document", chat_composer). No sidebar and no fixed height. Conversations and messages live under /ui. The thread is filtered by /ui/activeConversation. When an endpoint exists, drop the sample replies. Composer send pushes the user turn, runs the endpoint into /data/result, and clears the draft. A watch on /data/result/content appends the assistant turn, so a failed run does not repeat the previous reply. Rename the input key to the endpoint field.',
+  'Recipe 8, assistant chat on one page (AI assistant / ChatGPT / copilot): a page_header, then a tab_group bound to /ui/page. The Chats tab uses columns with layout "sidebar-left" (no fixed height): the left pane (chat-sidebar) holds the search + New chat row and conversation_list; the right pane (thread) holds chat_header, chat_sequence style "document", any optional form inputs in a cols: 2 grid (never layout "row"), and chat_composer. Conversations and messages live under /ui. The thread is filtered by /ui/activeConversation. When an endpoint exists, drop the sample replies. Composer send pushes the user turn, runs the endpoint into /data/result, and clears the draft. A watch on /data/result/content appends the assistant turn, so a failed run does not repeat the previous reply. Rename the input key to the endpoint field.',
   {
     page: {
       type: 'columns',
@@ -2136,8 +2136,13 @@ const MASTER_DETAIL_DOCUMENT = recipe(
     },
     chats: {
       type: 'columns',
-      props: { items: [], gap: '1rem' },
-      children: ['chat-bar', 'history-list', 'thread-loading', 'thread-error', 'thread'],
+      props: { items: [], layout: 'sidebar-left', gap: '1.25rem' },
+      children: ['chat-sidebar', 'thread'],
+    },
+    'chat-sidebar': {
+      type: 'columns',
+      props: { items: [], gap: '0.75rem' },
+      children: ['chat-bar', 'history-list'],
     },
     'chat-bar': {
       type: 'columns',

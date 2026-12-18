@@ -108,6 +108,9 @@ export default function TabGroup({ props, bindings, emit, children }: AtomProps<
       : null
 
   if (!renderPanel && !text(raw.title) && childList.length > 0) {
+    if (options.length <= 1) {
+      return <div className='flex min-w-0 flex-col gap-5'>{activeChild}</div>
+    }
     return (
       <div className='flex min-w-0 flex-col gap-5'>
         <div className='aurora-g !rounded-2xl flex min-w-0 items-center px-3 py-2'>{tablist}</div>
