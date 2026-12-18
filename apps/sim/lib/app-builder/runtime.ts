@@ -91,6 +91,7 @@ export type RunState = {
   endpoint: string
   blocks: RunBlock[]
   streamErrors: RunStreamError[]
+  streamErrorText: string
   output: unknown
   blockOutputs: unknown
   error: string
@@ -106,6 +107,7 @@ export const RUN_IDLE: RunState = {
   endpoint: '',
   blocks: [],
   streamErrors: [],
+  streamErrorText: '',
   output: null,
   blockOutputs: null,
   error: '',
@@ -226,16 +228,58 @@ function liveOf(run: WorkflowRunState): RunLive {
   }
 }
 
+function summarizeSection(preview: unknown): string {
+  if (!preview || typeof preview !== 'object' || Array.isArray(preview)) return ''
+  const parts: string[] = []
+  for (const [key, value] of Object.entries(preview as Record<string, unknown>)) {
+    if (Array.isArray(value)) {
+      parts.push(`${key}: ${value.length} ${value.length === 1 ? 'item' : 'items'}`)
+    } else if (typeof value === 'string' && value.trim()) {
+      const clipped = value.trim().length > 80 ? `${value.trim().slice(0, 80)}…` : value.trim()
+      parts.push(`${key}: ${clipped}`)
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
+      parts.push(`${key}: ${String(value)}`)
+    }
+    if (parts.length >= 3) break
+  }
+  return parts.join(' · ')
+}
+
+function stepsWithDetails(run: WorkflowRunState): RunStep[] {
+  const blocksById = new Map(run.blocks.map((block) => [block.blockId, block]))
+  return run.steps.map((step) => {
+    const parts: string[] = []
+    const block = blocksById.get(step.blockId)
+    if (block) {
+      const tools = Object.values(block.tools)
+      if (tools.length > 0) {
+        parts.push(`Tools: ${tools.map((tool) => `${tool.name} (${tool.status})`).join(', ')}`)
+      }
+    }
+    const sectionSummary = summarizeSection(run.sections[step.slug])
+    if (sectionSummary) parts.push(sectionSummary)
+    const detail = parts.join(' — ')
+    return detail ? { ...step, detail } : step
+  })
+}
+
+function formatStreamErrors(errors: RunStreamError[]): string {
+  return errors
+    .map((entry) => (entry.blockId ? `${entry.blockId}: ${entry.error}` : entry.error))
+    .join('\n')
+}
+
 export function fromStream(run: WorkflowRunState, endpoint: string): RunState {
   return {
     status: run.status,
     endpoint,
     blocks: run.blocks.map(projectBlock),
     streamErrors: run.streamErrors,
+    streamErrorText: formatStreamErrors(run.streamErrors),
     output: outputOf(run.finalData),
     blockOutputs: blockOutputsOf(run.finalData),
     error: run.error,
-    steps: run.steps,
+    steps: stepsWithDetails(run),
     sections: run.sections,
     live: liveOf(run),
   }

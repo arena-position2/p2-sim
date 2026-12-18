@@ -831,6 +831,57 @@ export function fixChrome(spec: Spec): { spec: Spec; fixes: string[] } {
 
 const RUN_VISIBLE = { $state: '/run/status', eq: 'running' } as const
 const RUN_ERROR_VISIBLE = { $state: '/run/status', eq: 'error' } as const
+const RUN_STARTED_VISIBLE = { $state: '/run/status', neq: 'idle' } as const
+
+/** Every stream event the run keeps: each block's status as a step row, and the live answer while it writes. */
+function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes: string[]): void {
+  const bound = JSON.stringify(elements)
+  if (!bound.includes('"/run/steps"')) {
+    const key = freshKey(elements, 'run-steps')
+    elements[key] = {
+      type: 'steps',
+      props: { items: { $state: '/run/steps' } },
+      visible: RUN_STARTED_VISIBLE,
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: a step row per streamed block, bound to /run/steps`)
+  }
+  if (!bound.includes('"/run/live/thinking"')) {
+    const key = freshKey(elements, 'run-thinking')
+    elements[key] = {
+      type: 'expandable_text',
+      props: { summary: 'Reasoning', details: { $state: '/run/live/thinking' } },
+      visible: { $state: '/run/live/thinking', neq: '' },
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: streamed reasoning from /run/live/thinking`)
+  }
+  if (!bound.includes('"/run/live/content"')) {
+    const key = freshKey(elements, 'run-live')
+    elements[key] = {
+      type: 'text_callout',
+      props: {
+        variant: 'info',
+        description: { $state: '/run/live/content' },
+      },
+      visible: RUN_VISIBLE,
+    } as Element
+    prepend.push(key)
+    fixes.push(
+      `Added elements.${key}: the live answer while the run writes, from /run/live/content`
+    )
+  }
+  if (!bound.includes('"/run/streamErrorText"')) {
+    const key = freshKey(elements, 'run-stream-errors')
+    elements[key] = {
+      type: 'inline_feedback_message',
+      props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
+      visible: RUN_STARTED_VISIBLE,
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: streamed warnings from /run/streamErrorText`)
+  }
+}
 
 function callsEndpoint(spec: Spec): boolean {
   return Object.values(spec.elements ?? {}).some((element) =>
@@ -846,8 +897,9 @@ function freshKey(elements: Spec['elements'], base: string): string {
 }
 
 /**
- * Every app that calls an endpoint shows a skeleton while `/run/status` is "running" and the run error when it
- * fails. The PRD does not have to mention loading; the model is told to emit these, and this fills them in when it does not.
+ * Every app that calls an endpoint shows a skeleton while `/run/status` is "running", the run error when it
+ * fails, the step rows from `/run/steps`, and the live answer. The model is told to emit these; this fills in
+ * whichever it leaves out.
  */
 export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
   if (!callsEndpoint(spec)) return { spec, fixes: [] }
@@ -882,6 +934,7 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
     prepend.push(key)
     fixes.push(`Added elements.${key}: the /run/error message while /run/status is error`)
   }
+  ensureRunProgress(elements, prepend, fixes)
   if (!prepend.length) return { spec, fixes: [] }
   elements[spec.root] = { ...root, children: [...prepend, ...childKeys(root)] }
   return { spec: { ...spec, elements }, fixes }

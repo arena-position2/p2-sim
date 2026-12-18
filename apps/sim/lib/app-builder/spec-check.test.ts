@@ -415,6 +415,47 @@ describe('ensureRunFeedback', () => {
     expect(fixed.elements.page?.children?.slice(0, 2)).toEqual(['run-loading', 'run-error'])
   })
 
+  it('shows each streamed step and the live answer for a run the spec never mentioned', () => {
+    const { spec: fixed, fixes } = fixChrome(
+      spec({
+        table: {
+          type: 'data_table_sortable',
+          props: { columns: [{ key: 'title', label: 'Title' }], rows: { $state: '/data/tasks' } },
+          watch: {
+            '/filters/status': {
+              action: 'runEndpoint',
+              params: { endpoint: 'read', target: '/data/tasks' },
+            },
+          },
+        },
+      })
+    )
+    expect(fixes.some((fix) => fix.includes('/run/steps'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('/run/live/thinking'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('/run/live/content'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('/run/streamErrorText'))).toBe(true)
+    expect(fixed.elements['run-steps']).toMatchObject({
+      type: 'steps',
+      props: { items: { $state: '/run/steps' } },
+      visible: { $state: '/run/status', neq: 'idle' },
+    })
+    expect(fixed.elements['run-thinking']).toMatchObject({
+      type: 'expandable_text',
+      props: { summary: 'Reasoning', details: { $state: '/run/live/thinking' } },
+      visible: { $state: '/run/live/thinking', neq: '' },
+    })
+    expect(fixed.elements['run-live']).toMatchObject({
+      type: 'text_callout',
+      props: { description: { $state: '/run/live/content' } },
+      visible: { $state: '/run/status', eq: 'running' },
+    })
+    expect(fixed.elements['run-stream-errors']).toMatchObject({
+      type: 'inline_feedback_message',
+      props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
+      visible: { $state: '/run/status', neq: 'idle' },
+    })
+  })
+
   it('does not add a second skeleton when the spec already binds run status', () => {
     const { spec: fixed, fixes } = fixChrome(
       spec(
@@ -439,8 +480,16 @@ describe('ensureRunFeedback', () => {
         ['run-loading', 'run-error', 'load']
       )
     )
-    expect(fixes.filter((fix) => fix.startsWith('Added elements.run-'))).toEqual([])
-    expect(fixed.elements.page?.children).toEqual(['run-loading', 'run-error', 'load'])
+    expect(fixes.filter((fix) => /elements\.run-(loading|error)\b/.test(fix))).toEqual([])
+    expect(fixed.elements.page?.children).toEqual([
+      'run-steps',
+      'run-thinking',
+      'run-live',
+      'run-stream-errors',
+      'run-loading',
+      'run-error',
+      'load',
+    ])
   })
 })
 
