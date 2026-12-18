@@ -833,6 +833,9 @@ function buildAuthRequest(
  * *different* authorization server for the same service, so it must reach
  * `getProviderAuthConfig` intact — collapsing it to the base would silently
  * refresh a sandbox token against the production endpoint.
+ *
+ * A service's own `providerId` wins over any other service listing the same id
+ * as additional, so a primary id never resolves to itself as an alternate server.
  */
 function getBaseProviderForService(providerId: string): string {
   if (providerId in OAUTH_PROVIDERS) {
@@ -844,6 +847,11 @@ function getBaseProviderForService(providerId: string): string {
       if (service.providerId === providerId) {
         return baseProvider
       }
+    }
+  }
+
+  for (const config of Object.values(OAUTH_PROVIDERS)) {
+    for (const service of Object.values(config.services)) {
       if (service.additionalProviderIds?.includes(providerId)) {
         return providerId
       }
