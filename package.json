@@ -187,7 +187,7 @@
     "ws": "8.22.1",
     "postcss-selector-parser": "6.1.6",
     "readdir-glob": {
-      "minimatch": "11.0.18"
+      "minimatch": "11.0.4"
     }
   },
   "optionalDependencies": {
