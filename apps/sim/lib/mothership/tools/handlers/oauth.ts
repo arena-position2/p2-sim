@@ -1,3 +1,5 @@
+import { createLogger } from '@sim/logger'
+import { toError } from '@sim/utils/errors'
 import { oauthGetAuthLinkInputSchema } from '@/lib/api/contracts/mothership-assistant-tools'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import { prepareCredentialConnection } from '@/lib/credentials/application/prepare-credential-connection'
@@ -11,6 +13,8 @@ import type {
   ToolExecutionResult,
 } from '@/lib/mothership/tool-executor/types'
 import { APP_ENTRY_PATH } from '@/lib/navigation/paths'
+
+const logger = createLogger('OAuthGetAuthLink')
 
 export async function executeOAuthGetAuthLink(
   rawParams: Record<string, unknown>,
@@ -129,18 +133,29 @@ export async function executeOAuthGetAuthLink(
     }
   } catch (err) {
     const message = messageForCopilotApplicationError(err)
+    logger.warn('oauth_get_auth_link failed', {
+      providerName,
+      workspaceId: context.workspaceId ?? null,
+      requestMode: context.requestMode ?? null,
+      toolCallId: context.toolCallId ?? null,
+      error: toError(err).message,
+      callerMessage: message,
+    })
     if (context.requestMode === 'assistant') {
       return { success: false, error: message, output: { message } }
     }
-    const workspaceUrl = context.workspaceId
-      ? `${baseUrl}/workspace/${context.workspaceId}`
+    const workspaceIntegrationsUrl = context.workspaceId
+      ? `${baseUrl}/workspace/${context.workspaceId}/integrations`
       : `${baseUrl}${APP_ENTRY_PATH}`
     return {
       success: false,
       error: message,
       output: {
-        message: `Could not generate a direct OAuth link for ${providerName}. Connect manually from the workspace.`,
-        oauth_url: workspaceUrl,
+        message:
+          `Could not generate a direct OAuth link for ${providerName}. ` +
+          `Open Workspace → Integrations and connect ${providerName}, then reply Connected.`,
+        workspaceIntegrationsUrl,
+        providerName,
         error: message,
       },
     }

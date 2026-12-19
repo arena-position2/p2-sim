@@ -1,7 +1,18 @@
 import { createLogger } from '@sim/logger'
+import { generateRandomString } from '@sim/utils/random'
 import { outboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import type { GoogleSlidesToolParams, GoogleSlidesWriteResponse } from '@/tools/google_slides/types'
-import { batchUpdateUrl, slidesPresentationUrl } from '@/tools/google_slides/utils'
+import {
+  batchUpdateUrl,
+  extractPageText,
+  type SlidesPage,
+  slidesPresentationUrl,
+} from '@/tools/google_slides/utils'
+import {
+  buildGoogleSlidesWriteRequests,
+  collectTextShapeObjectIds,
+  normalizeGoogleSlidesWriteMode,
+} from '@/tools/google_slides/write-requests'
 import type { ToolConfig } from '@/tools/types'
 
 const logger = createLogger('GoogleSlidesWriteTool')
@@ -9,8 +20,13 @@ const logger = createLogger('GoogleSlidesWriteTool')
 export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResponse> = {
   id: 'google_slides_write',
   name: 'Write to Google Slides Presentation',
-  description: 'Write or update content in a Google Slides presentation',
-  version: '1.0',
+  description:
+    'Write content to a slide. Default mode=append adds a new text box and leaves existing text in place. ' +
+    'Use mode=replace to set slide content (required for keep-only / rewrite): on TITLE_AND_BODY layouts ' +
+    'fills title/body placeholders (first line = title, rest = body) instead of stacking a floating text ' +
+    'box over "Click to add…". BLANK slides still use a text box. After writing, output.slideTextAfter ' +
+    'is the slide plain text — confirm it matches before telling the user Done.',
+  version: '1.1',
   oauth: {
     required: true,
     provider: 'google-drive',
@@ -38,7 +54,14 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
       type: 'number',
       required: false,
       visibility: 'user-or-llm',
-      description: 'The index of the slide to write to (defaults to first slide)',
+      description: 'Zero-based index of the slide to write to (defaults to 0 = first slide)',
+    },
+    mode: {
+      type: 'string',
+      required: false,
+      visibility: 'user-or-llm',
+      description:
+        'append (default): add a new text box, keep old text. replace: fill TITLE/BODY placeholders when present (first line = title), else clear text shapes and write a text box.',
     },
   },
 
@@ -49,7 +72,6 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
     },
     method: 'GET',
     headers: (params) => {
-      // Validate access token
       if (!params.accessToken) {
         throw new Error('Access token is required')
       }
@@ -60,12 +82,11 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
     },
   },
 
-  postProcess: async (result, params, _executeTool) => {
+  postProcess: async (result, params) => {
     if (!result.success) {
       return result
     }
 
-    // Validate content
     if (!params.content) {
       throw new Error('Content is required')
     }
@@ -76,8 +97,9 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
       throw new Error('Presentation ID is required')
     }
 
+    const mode = normalizeGoogleSlidesWriteMode(params.mode)
+
     try {
-      // Get the presentation data from the initial read
       const presentationData = await outboundFetch(slidesPresentationUrl(presentationId), {
         method: 'GET',
         headers: {
@@ -96,7 +118,7 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
         typeof params.slideIndex === 'string'
           ? Number.parseInt(params.slideIndex, 10)
           : (params.slideIndex ?? 0)
-      const slide = presentationData.slides?.[slideIndex]
+      const slide = presentationData.slides?.[slideIndex] as SyncedSlide | undefined
 
       if (Number.isNaN(slideIndex) || slideIndex < 0) {
         return {
@@ -104,61 +126,36 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
           error: 'Slide index must be a non-negative number',
           output: {
             updatedContent: false,
+            mode,
             metadata,
           },
         }
       }
 
-      if (!slide) {
+      if (!slide?.objectId) {
         return {
           success: false,
           error: `Slide at index ${slideIndex} not found`,
           output: {
             updatedContent: false,
+            mode,
             metadata,
           },
         }
       }
 
-      // Create requests to add content to the slide
-      const textBoxId = `textbox_${Date.now()}`
-      const requests = [
-        {
-          createShape: {
-            objectId: textBoxId,
-            shapeType: 'TEXT_BOX',
-            elementProperties: {
-              pageObjectId: slide.objectId,
-              size: {
-                width: {
-                  magnitude: 400,
-                  unit: 'PT',
-                },
-                height: {
-                  magnitude: 100,
-                  unit: 'PT',
-                },
-              },
-              transform: {
-                scaleX: 1,
-                scaleY: 1,
-                translateX: 50,
-                translateY: 100,
-                unit: 'PT',
-              },
-            },
-          },
-        },
-        {
-          insertText: {
-            objectId: textBoxId,
-            text: params.content,
-            insertionIndex: 0,
-          },
-        },
-      ]
+      const textBoxId = `textbox_${Date.now()}_${generateRandomString(6)}`
+      const textShapeObjectIds =
+        mode === 'replace' ? collectTextShapeObjectIds(slide as SlidesPage) : []
+      const requests = buildGoogleSlidesWriteRequests({
+        slideObjectId: slide.objectId,
+        content: params.content,
+        mode,
+        textShapeObjectIds,
+        textBoxId,
+        slide: slide as SlidesPage,
+      })
 
-      // Make the batchUpdate request
       const updateResponse = await outboundFetch(batchUpdateUrl(presentationId), {
         method: 'POST',
         headers: {
@@ -170,22 +167,45 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
 
       if (!updateResponse.ok) {
         const errorText = await updateResponse.text()
-        logger.error('Failed to update presentation:', { errorText })
+        logger.error('Failed to update presentation:', { errorText, mode, slideIndex })
         return {
           success: false,
           error: 'Failed to update presentation',
           output: {
             updatedContent: false,
+            mode,
             metadata,
           },
         }
+      }
+
+      // Read-back verify: return what the slide actually contains after the write.
+      let slideTextAfter = ''
+      try {
+        const verified = await outboundFetch(slidesPresentationUrl(presentationId), {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${params.accessToken}`,
+          },
+        }).then((res) => res.json())
+        const verifiedSlide = verified.slides?.[slideIndex] as SyncedSlide | undefined
+        slideTextAfter = extractPageText(verifiedSlide as SlidesPage | undefined)
+      } catch (verifyError) {
+        logger.warn('Slide write succeeded but read-back failed', { verifyError, slideIndex })
       }
 
       return {
         success: true,
         output: {
           updatedContent: true,
+          mode,
+          slideIndex,
+          clearedShapeCount: textShapeObjectIds.length,
+          slideTextAfter,
           metadata,
+          verifyHint:
+            'Compare slideTextAfter to the requested content before telling the user Done. ' +
+            'If they asked to keep only / replace content and old bullets remain, retry with mode=replace.',
         },
       }
     } catch (error) {
@@ -198,6 +218,31 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
     updatedContent: {
       type: 'boolean',
       description: 'Indicates if presentation content was updated successfully',
+    },
+    mode: {
+      type: 'string',
+      description: 'Write mode used: append or replace',
+      optional: true,
+    },
+    slideIndex: {
+      type: 'number',
+      description: 'Zero-based slide index that was written',
+      optional: true,
+    },
+    clearedShapeCount: {
+      type: 'number',
+      description: 'Number of shapes cleared when mode=replace',
+      optional: true,
+    },
+    slideTextAfter: {
+      type: 'string',
+      description: 'Plain text on the slide after the write (read-back verify)',
+      optional: true,
+    },
+    verifyHint: {
+      type: 'string',
+      description: 'Reminder to confirm slideTextAfter before claiming Done',
+      optional: true,
     },
     metadata: {
       type: 'json',
@@ -224,7 +269,6 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
   },
 
   transformResponse: async (response: Response) => {
-    // This is just for the initial read, the actual response comes from postProcess
     const data = await response.json()
 
     const metadata = {
@@ -243,3 +287,6 @@ export const writeTool: ToolConfig<GoogleSlidesToolParams, GoogleSlidesWriteResp
     }
   },
 }
+
+/** Minimal slide shape used when typing presentation GET payloads. */
+type SyncedSlide = SlidesPage & { objectId?: string }

@@ -13,6 +13,21 @@ export function getMessageContentText(content: string | ChatMessageContentPart[]
     .join('\n')
 }
 
+/** Image part of a chat message, as produced by vision reads. */
+export type ChatImagePart = Extract<ChatMessageContentPart, { type: 'image' }>
+
+/**
+ * Builds the model-facing content of a tool result. Images ride along only in memory for the
+ * current run: callers persist and stream the text result, never these parts.
+ */
+export function buildToolMessageContent(
+  text: string,
+  images: readonly ChatImagePart[] | undefined
+): string | ChatMessageContentPart[] {
+  if (!images?.length) return text
+  return [{ type: 'text', text }, ...images]
+}
+
 /**
  * Collapses a single text part back to a plain string for providers that only accept text.
  */

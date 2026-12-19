@@ -29,6 +29,7 @@ import { unresolvedThinkingBlockText } from '@/local-copilot/lib/agent/thinking-
 import type { LocalTurnCostAccumulator } from '@/local-copilot/lib/billing/turn-cost-accumulator'
 import { resolveLocalCopilotMaxOutputTokens } from '@/local-copilot/lib/context/context-budget'
 import { getLocalCopilotMemorySnapshot } from '@/local-copilot/lib/diagnostics'
+import { buildToolMessageContent } from '@/local-copilot/lib/providers/message-content'
 import type {
   AnthropicThinkingHistoryBlock,
   ChatMessage,
@@ -671,7 +672,11 @@ export async function executeSpecialistLoop(
         if (!toolResult.success && toolResult.error) {
           errors.push(toolResult.error)
         }
-        messages.push({ role: 'tool', toolCallId: call.id, content: llmPayload })
+        messages.push({
+          role: 'tool',
+          toolCallId: call.id,
+          content: buildToolMessageContent(llmPayload, toolResult.modelImages),
+        })
         await emitSpecialistEvent(
           events,
           {

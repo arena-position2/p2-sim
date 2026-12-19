@@ -1,4 +1,5 @@
 import { createLogger } from '@sim/logger'
+import { sanitizeGoogleSlidesBatchUpdateRequests } from '@/tools/google_slides/sanitize-batch-update-requests'
 import { authJsonHeaders, batchUpdateUrl, presentationUrl } from '@/tools/google_slides/utils'
 import type { ToolConfig } from '@/tools/types'
 
@@ -79,7 +80,15 @@ export const batchUpdateTool: ToolConfig<BatchUpdateParams, BatchUpdateResponse>
         throw new Error('Requests array must contain at least one Request')
       }
 
-      const body: Record<string, unknown> = { requests }
+      const sanitized = sanitizeGoogleSlidesBatchUpdateRequests(requests)
+      if (sanitized.rewrittenCount > 0) {
+        logger.info('Sanitized short Google Slides batchUpdate objectIds', {
+          rewrittenCount: sanitized.rewrittenCount,
+          presentationId: params.presentationId,
+        })
+      }
+
+      const body: Record<string, unknown> = { requests: sanitized.requests }
 
       if (params.writeControl?.trim()) {
         try {

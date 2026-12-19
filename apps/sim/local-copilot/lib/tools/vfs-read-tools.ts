@@ -2,7 +2,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage, toError } from '@sim/utils/errors'
 import { executeCopilotFileUseCase } from '@/lib/mothership/application/execute-file-use-case'
 import { TOOL_RESULT_MAX_INLINE_CHARS } from '@/lib/mothership/constants'
-import { listChatUploads } from '@/lib/mothership/tools/handlers/upload-file-reader'
+import { listChatUploads, readChatUpload } from '@/lib/mothership/tools/handlers/upload-file-reader'
 import {
   type GrepOptions,
   grepReadResult,
@@ -11,12 +11,20 @@ import {
   WorkspaceFileGrepError,
 } from '@/lib/mothership/vfs/operations'
 import { canonicalWorkspaceFilePath } from '@/lib/mothership/vfs/path-utils'
-import { encodeVfsSegment } from '@/lib/vfs/path'
+import { decodeVfsSegmentSafe, encodeVfsSegment } from '@/lib/vfs/path'
 import { listAllWorkspaceFiles } from '@/lib/workspace-files/application/list-workspace-files'
 import { readWorkspaceFileText } from '@/lib/workspace-files/application/read-workspace-file-text'
+import { isVisionImageUploadName } from '@/local-copilot/lib/context/chat-uploads'
+import type { ChatImagePart } from '@/local-copilot/lib/providers/message-content'
 import { clampReadResultForLocalModel } from '@/local-copilot/lib/tools/clamp-read-result'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
 import type { ToolExecutionContext } from '@/local-copilot/lib/tools/executor'
+import {
+  claimModelImageSlot,
+  createCopilotModelImageBudget,
+  MAX_MODEL_IMAGES_PER_TURN,
+  releaseModelImageSlot,
+} from '@/local-copilot/lib/tools/model-image-budget'
 import { withLocalWorkspaceFileDeliveryObservation } from '@/local-copilot/lib/tools/observe-workspace-file-delivery'
 
 const logger = createLogger('LocalCopilotVfsReadTools')
@@ -39,6 +47,8 @@ export interface LocalVfsToolResult {
   success: boolean
   output?: unknown
   error?: string
+  /** Vision parts for the model only; never part of `output`. */
+  modelImages?: ChatImagePart[]
 }
 
 /**
@@ -242,6 +252,12 @@ async function executeLocalVfsRead(
   const offset = numberArg(params, 'offset')
   const limit = numberArg(params, 'limit')
   const reference = stripContentSuffix(path)
+
+  if (ctx.chatId) {
+    const imageRead = await readChatUploadImageForModel(reference, ctx.chatId, ctx)
+    if (imageRead) return imageRead
+  }
+
   const delegation = toCopilotServerToolContext(ctx)
 
   const { text, truncated } = await withLocalWorkspaceFileDeliveryObservation(ctx, () =>
@@ -270,6 +286,58 @@ async function executeLocalVfsRead(
   }
 
   return { success: true, output: clamped }
+}
+
+/**
+ * `read("uploads/<image>")`: returns the (resized) image as a vision part so the model can look
+ * at an earlier upload again. Same reader the upload turn uses, so no new content leaves the store.
+ * At most {@link MAX_MODEL_IMAGES_PER_TURN} images are attached per user turn; later reads get a
+ * text note instead. Returns null for non-image paths and unknown uploads, which fall through to
+ * the text read.
+ */
+async function readChatUploadImageForModel(
+  reference: string,
+  chatId: string,
+  ctx: ToolExecutionContext
+): Promise<LocalVfsToolResult | null> {
+  if (!reference.startsWith('uploads/')) return null
+  const name = decodeVfsSegmentSafe(reference.slice('uploads/'.length))
+  if (!isVisionImageUploadName(name)) return null
+
+  ctx.modelImageBudget ??= createCopilotModelImageBudget()
+  const budget = ctx.modelImageBudget
+  if (!claimModelImageSlot(budget)) {
+    return {
+      success: true,
+      output: {
+        content: `Image limit reached: at most ${MAX_MODEL_IMAGES_PER_TURN} images can be opened per turn and they are already attached. Work from those, or tell the user which other image you need and continue next turn.`,
+        totalLines: 1,
+      },
+    }
+  }
+
+  let attached = false
+  try {
+    const result = await readChatUpload(name, chatId)
+    if (!result) return null
+
+    const attachment = result.attachment
+    if (attachment?.type === 'image' && attachment.source.type === 'base64') {
+      attached = true
+      return {
+        success: true,
+        output: {
+          content: `${result.content}. The image is attached to this result — look at it directly.`,
+          totalLines: 1,
+        },
+        modelImages: [{ type: 'image', source: attachment.source }],
+      }
+    }
+
+    return { success: true, output: { content: result.content, totalLines: result.totalLines } }
+  } finally {
+    if (!attached) releaseModelImageSlot(budget)
+  }
 }
 
 async function buildWorkspaceFilesPathMap(ctx: ToolExecutionContext): Promise<Map<string, string>> {

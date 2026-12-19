@@ -392,6 +392,9 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
           'https://www.googleapis.com/auth/drive.file',
           'https://www.googleapis.com/auth/drive',
         ],
+        // Docs/Sheets/Forms share Drive file scopes — Copilot + Slides tools may
+        // use any of these connected accounts interchangeably.
+        additionalProviderIds: ['google-docs', 'google-sheets', 'google-forms'],
         serviceAccountProviderId: 'google-service-account',
       },
       'google-docs': {
@@ -406,6 +409,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
           'https://www.googleapis.com/auth/drive.file',
           'https://www.googleapis.com/auth/drive',
         ],
+        additionalProviderIds: ['google-drive', 'google-sheets', 'google-forms'],
         serviceAccountProviderId: 'google-service-account',
       },
       'google-sheets': {
@@ -420,6 +424,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
           'https://www.googleapis.com/auth/drive.file',
           'https://www.googleapis.com/auth/drive',
         ],
+        additionalProviderIds: ['google-drive', 'google-docs', 'google-forms'],
         serviceAccountProviderId: 'google-service-account',
       },
       'google-forms': {
@@ -435,6 +440,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
           'https://www.googleapis.com/auth/forms.body',
           'https://www.googleapis.com/auth/forms.responses.readonly',
         ],
+        additionalProviderIds: ['google-drive', 'google-docs', 'google-sheets'],
         serviceAccountProviderId: 'google-service-account',
       },
       'google-calendar': {

@@ -293,7 +293,7 @@ describe('readWorkspaceFileText', () => {
     expect(mocks.parseBuffer).toHaveBeenCalledWith(
       Buffer.from(html),
       'txt',
-      expect.objectContaining({ contentMode: 'complete' })
+      expect.objectContaining({ contentMode: 'complete', textMode: 'literal' })
     )
 
     mocks.parseBuffer.mockClear()

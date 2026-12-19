@@ -191,6 +191,58 @@ describe('listCredentialProviderCatalog', () => {
       expect.objectContaining({ allowedIntegrationTypes: new Set(['salesforce', 'trello']) })
     )
   })
+
+  it('keeps Google Drive sibling provider ids without picker labels (Copilot connect)', async () => {
+    mocks.getAllOAuthServices.mockReturnValue([
+      {
+        serviceId: 'google-drive',
+        providerId: 'google-drive',
+        additionalProviderIds: ['google-docs', 'google-sheets', 'google-forms'],
+        name: 'Google Drive',
+        description: 'Streamline file organization and document workflows.',
+        baseProvider: 'google',
+        authType: 'oauth' as const,
+      },
+      {
+        serviceId: 'trello',
+        providerId: 'trello',
+        name: 'Trello',
+        description: 'Connect Trello.',
+        baseProvider: 'trello',
+        authType: 'oauth' as const,
+      },
+    ])
+    mocks.getAllowedIntegrationsFromEnv.mockReturnValue(null)
+    permissionGroupsResolveMockFns.mockGetUserPermissionConfig.mockResolvedValue({
+      allowedIntegrations: null,
+    })
+    mocks.createVisibility.mockReturnValue({
+      isOAuthServiceVisible: () => true,
+      isCredentialVisible: () => true,
+    })
+    mocks.getServiceConfigByServiceId.mockImplementation((serviceId: string) => {
+      if (serviceId === 'google-drive') return { providerId: 'google-drive' }
+      if (serviceId === 'trello') return { providerId: 'trello' }
+      return null
+    })
+
+    const catalog = await listCredentialProviderCatalog(personalPrincipal, context)
+    const drive = catalog.find(
+      (entry) => entry.type === 'oauth' && entry.serviceId === 'google-drive'
+    )
+
+    expect(drive).toMatchObject({
+      type: 'oauth',
+      serviceId: 'google-drive',
+      available: true,
+      authorizationOptions: [
+        { providerId: 'google-drive', label: 'Google Drive' },
+        { providerId: 'google-docs', label: 'google-docs' },
+        { providerId: 'google-sheets', label: 'google-sheets' },
+        { providerId: 'google-forms', label: 'google-forms' },
+      ],
+    })
+  })
 })
 
 describe('requireAvailableServiceAccountCredentialProvider', () => {
