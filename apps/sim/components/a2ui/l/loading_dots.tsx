@@ -33,7 +33,7 @@ export default function LoadingDots({ props }: AtomProps<'loading_dots'>) {
       role='status'
       aria-label={label || 'Loading'}
       data-a2ui-motion
-      className={`flex items-center gap-1.5 py-2 ${justify}`}
+      className={`flex items-center gap-1.5 ${justify}`}
     >
       <MotionStyles />
       <style href='a2ui-loading-dots' precedence='default'>

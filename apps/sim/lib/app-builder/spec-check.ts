@@ -831,8 +831,6 @@ export function fixChrome(spec: Spec): { spec: Spec; fixes: string[] } {
 
 const RUN_VISIBLE = { $state: '/run/status', eq: 'running' } as const
 const RUN_ERROR_VISIBLE = { $state: '/run/status', eq: 'error' } as const
-const RUN_STARTED_VISIBLE = { $state: '/run/status', neq: 'idle' } as const
-
 /** Every stream event the run keeps: each block's status as a step row, and the live answer while it writes. */
 function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes: string[]): void {
   const hasIndicator = Object.values(elements).some(
@@ -854,7 +852,7 @@ function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes:
     elements[key] = {
       type: 'steps',
       props: { items: { $state: '/run/steps' } },
-      visible: RUN_STARTED_VISIBLE,
+      visible: { $state: '/run/steps/0' },
     } as Element
     prepend.push(key)
     fixes.push(`Added elements.${key}: a step row per streamed block, bound to /run/steps`)
@@ -864,7 +862,7 @@ function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes:
     elements[key] = {
       type: 'expandable_text',
       props: { summary: 'Reasoning', details: { $state: '/run/live/thinking' } },
-      visible: { $state: '/run/live/thinking', neq: '' },
+      visible: { $state: '/run/live/thinking' },
     } as Element
     prepend.push(key)
     fixes.push(`Added elements.${key}: streamed reasoning from /run/live/thinking`)
@@ -877,7 +875,7 @@ function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes:
         variant: 'info',
         description: { $state: '/run/live/content' },
       },
-      visible: RUN_VISIBLE,
+      visible: { $state: '/run/live/content' },
     } as Element
     prepend.push(key)
     fixes.push(
@@ -889,7 +887,7 @@ function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes:
     elements[key] = {
       type: 'inline_feedback_message',
       props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
-      visible: RUN_STARTED_VISIBLE,
+      visible: { $state: '/run/streamErrorText' },
     } as Element
     prepend.push(key)
     fixes.push(`Added elements.${key}: streamed warnings from /run/streamErrorText`)
@@ -909,127 +907,10 @@ function freshKey(elements: Spec['elements'], base: string): string {
   return `${base}-${n}`
 }
 
-export type SkeletonShape =
-  | 'table'
-  | 'stats'
-  | 'chart'
-  | 'cards'
-  | 'list'
-  | 'form'
-  | 'media'
-  | 'text'
-  | 'card'
-
-const NO_SKELETON_ATOM =
-  /^(chat_|conversation_|message_|typing_indicator$|nav_|navigation_|tab_bar|bottom_tab_bar|tabs?$|tab_group|content_tabs|breadcrumb|columns$|modal$|bottom_sheet|split_pane|collapsible_panel|accordion_item|faq_accordion|site_footer|store_header|page_header)/
-const TABLE_ATOM =
-  /^(table|data_table_sortable|data_table|data_grid|inventory_table|product_spec_table|api_param_table|llm_comparison_table|comparison_grid)$/
-const STAT_ATOM =
-  /(^|_)(stat|stats|metric|metrics|kpi|counter|gauge|score|donut|delta|trend|progress|countdown|xp|budget|meter|sla|confidence|speed)(_|$)/
-const CHART_ATOM =
-  /(^|_)(chart|chartjs|histogram|histogram2d|heatmap|funnel|waterfall|sankey|candlestick|scatter|radar|polar|pie|bar|treemap|sunburst|box_plot|plot|contour|venn|ternary|cohort|sparkline|stacked_area|parallel_coords|chord|arc_diagram)(_|$)/
-const FORM_ATOM =
-  /(^|_)(form|input|select|checkbox|radio|switch|slider|toggle|picker|textarea|otp|combobox|choicebox|segmented|quantity|variant|domain|searchbox)(_|$)/
-const MEDIA_ATOM =
-  /(^|_)(image|images|photo|photos|video|videos|audio|gallery|youtube|embed|embeds|media|pdf|lottie|logo|logos|thumbnail|carousel|screenshot|player|figma|preview|reel|zoomable|hotspot|avatar_group|clipart)(_|$)/
-const CARD_ATOM =
-  /(^|_)(card|cards|tile|tiles|product|post|story|hero|testimonial|person|profile|restaurant|ride|coupon|order|receipt|offer|course|case|review|pricing|tier|resource|resources|stay|stack|member|hub|result|feed)(_|$)/
-const LIST_ATOM =
-  /(^|_)(list|lists|checklist|checklists|steps?|timeline|tasks?|log|logs|queue|inbox|notifications?|notification_stack|tree|history|activity|agenda|pipeline|ticker|transaction|changelog|rail|board|swimlane|roadmap|playbook|leaderboard|ranking|sortable)(_|$)/
-
-const TEXT_ATOM =
-  /(^|_)(text|markdown|paragraph|heading|subheading|body|blockquote|quote|callout|summary|prose|note|faq|glossary|takeaways?|alert|banner|intro|closing|footnote|article|code|snippet|reveal|typewriter|word|scramble|highlight|box)(_|$)/
-
-const SKELETON_LINES: Record<SkeletonShape, number> = {
-  table: 4,
-  stats: 3,
-  chart: 3,
-  cards: 3,
-  list: 3,
-  form: 2,
-  media: 1,
-  text: 3,
-  card: 3,
-}
-
-/** Skeleton family for one atom, from its name. Null means it shows no placeholder (chat, nav, and tab chrome). */
-export function skeletonShapeFor(type: string): SkeletonShape | null {
-  if (NO_SKELETON_ATOM.test(type)) return null
-  if (TABLE_ATOM.test(type)) return 'table'
-  if (/_card$/.test(type)) return 'cards'
-  if (STAT_ATOM.test(type)) return 'stats'
-  if (CHART_ATOM.test(type)) return 'chart'
-  if (FORM_ATOM.test(type)) return 'form'
-  if (MEDIA_ATOM.test(type)) return 'media'
-  if (CARD_ATOM.test(type)) return 'cards'
-  if (LIST_ATOM.test(type)) return 'list'
-  if (TEXT_ATOM.test(type)) return 'text'
-  return 'card'
-}
-
-/** Only the atoms that render fetched rows or output. Live text, steps, and thinking have their own panels. */
-function bindsFetchedData(element: Element): boolean {
-  const text = JSON.stringify(element.props ?? {})
-  return (
-    text.includes('"/data/') || text.includes('"/run/output') || text.includes('"/run/sections')
-  )
-}
-
-function mentionsRunStatus(element: Element): boolean {
-  return JSON.stringify(element.visible ?? null).includes('/run/status')
-}
-
-const RUN_NOT_RUNNING = { $state: '/run/status', neq: 'running' } as const
-
-function hiddenWhileRunning(visible: unknown): unknown {
-  return visible === undefined || visible === null
-    ? RUN_NOT_RUNNING
-    : { $and: [visible, RUN_NOT_RUNNING] }
-}
-
-function parentKeyOf(elements: Spec['elements'], key: string): string | undefined {
-  return Object.keys(elements).find((parent) => (elements[parent]?.children ?? []).includes(key))
-}
-
 /**
- * Each leaf atom that renders fetched data gets a skeleton of its own family beside it. The atom is hidden
- * while `/run/status` is "running", so its stale rows never sit under the placeholder.
- */
-function ensureDataSkeletons(elements: Spec['elements'], fixes: string[]): void {
-  const leaves = Object.keys(elements).filter((key) => {
-    const element = elements[key]
-    if (!element || element.type === 'loading_skeleton') return false
-    if (element.children?.length) return false
-    if (!bindsFetchedData(element) || mentionsRunStatus(element)) return false
-    return skeletonShapeFor(element.type) !== null
-  })
-  for (const key of leaves) {
-    const element = elements[key]
-    const parent = parentKeyOf(elements, key)
-    const parentElement = parent ? elements[parent] : undefined
-    if (!element || !parent || !parentElement) continue
-    const shape = skeletonShapeFor(element.type) ?? 'card'
-    const skeletonKey = freshKey(elements, `run-loading-${key}`)
-    elements[skeletonKey] = {
-      type: 'loading_skeleton',
-      props: { shape, lines: SKELETON_LINES[shape] },
-      visible: RUN_VISIBLE,
-    } as Element
-    elements[key] = { ...element, visible: hiddenWhileRunning(element.visible) } as Element
-    const siblings = parentElement.children ?? []
-    const at = siblings.indexOf(key)
-    elements[parent] = {
-      ...parentElement,
-      children: [...siblings.slice(0, at + 1), skeletonKey, ...siblings.slice(at + 1)],
-    } as Element
-    fixes.push(`Added elements.${skeletonKey}: a ${shape} skeleton for ${key} while the run is going`)
-  }
-}
-
-/**
- * Every app that calls an endpoint shows a skeleton beside each atom that renders fetched data, matched to that
- * atom's family, while `/run/status` is "running". Also the run error, the step rows from `/run/steps`, the live
- * answer, reasoning, and stream warnings. Atoms the model already gated on `/run/status` are left alone.
+ * Every app that calls an endpoint shows the run error, a compact Running line, the step rows from `/run/steps`,
+ * the live answer, reasoning, and stream warnings. A panel stays out of the tree until it has something to show,
+ * so an empty row does not open a gap under the header. No generic loading skeleton is inserted.
  */
 export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
   if (!callsEndpoint(spec)) return { spec, fixes: [] }
@@ -1038,8 +919,6 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
 
   const fixes: string[] = []
   const prepend: string[] = []
-  const hasSkeleton = Object.values(elements).some((element) => element.type === 'loading_skeleton')
-  if (!hasSkeleton) ensureDataSkeletons(elements, fixes)
   const hasError = Object.values(elements).some((element) => {
     if (element.type !== 'inline_feedback_message') return false
     return isRecord(element.props) && element.props.type === 'error'
@@ -1055,7 +934,6 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
     fixes.push(`Added elements.${key}: the /run/error message while /run/status is error`)
   }
   ensureRunProgress(elements, prepend, fixes)
-  if (!prepend.length && !fixes.length) return { spec, fixes: [] }
   if (prepend.length) {
     const composerKey = Object.keys(elements).find((k) => elements[k]?.type === 'chat_composer')
     const composerParent = composerKey
@@ -1077,16 +955,96 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
           children.length > 0 && elements[children[0]]?.type === 'page_header' ? 1 : 0
         elements[spec.root] = {
           ...root,
-          children: [
-            ...children.slice(0, afterHeader),
-            ...prepend,
-            ...children.slice(afterHeader),
-          ],
+          children: [...children.slice(0, afterHeader), ...prepend, ...children.slice(afterHeader)],
         } as Element
       }
     }
   }
+  tightenRunChrome(elements, fixes)
+  if (!fixes.length) return { spec, fixes: [] }
   return { spec: { ...spec, elements }, fixes }
+}
+
+const STEP_TIMELINE_TYPES = new Set(['status_timeline', 'steps', 'stepper'])
+const UNTIL_STEPS = {
+  $and: [
+    { $state: '/run/status', eq: 'running' },
+    { $state: '/run/steps/0', not: true },
+  ],
+} as const
+
+function visibleWhileRunning(visible: unknown): boolean {
+  const text = JSON.stringify(visible ?? null)
+  return text.includes('"/run/status"') && text.includes('"running"')
+}
+
+function hasRunningStepTimeline(elements: Spec['elements']): boolean {
+  return Object.values(elements).some(
+    (element) =>
+      STEP_TIMELINE_TYPES.has(element.type) &&
+      JSON.stringify(element).includes('"/run/steps"') &&
+      visibleWhileRunning((element as { visible?: unknown }).visible)
+  )
+}
+
+function dropChild(elements: Spec['elements'], key: string): void {
+  for (const [parentKey, parent] of Object.entries(elements)) {
+    const children = childKeys(parent)
+    if (!children.includes(key)) continue
+    elements[parentKey] = {
+      ...parent,
+      children: children.filter((child) => child !== key),
+    } as Element
+  }
+  delete elements[key]
+}
+
+/**
+ * A step timeline already names each block. A skeleton and a Running line for the whole call sit on top of
+ * it and open a gap. Empty live and warning rows do the same when their text has not arrived.
+ */
+function tightenRunChrome(elements: Spec['elements'], fixes: string[]): void {
+  for (const [key, element] of Object.entries(elements)) {
+    const visible = (element as { visible?: unknown }).visible
+    const paths = collect(element.props, '$state')
+    if (
+      element.type === 'text_callout' &&
+      paths.includes('/run/live/content') &&
+      JSON.stringify(visible ?? null) !== JSON.stringify({ $state: '/run/live/content' })
+    ) {
+      elements[key] = { ...element, visible: { $state: '/run/live/content' } } as Element
+      fixes.push(`Hid elements.${key} until /run/live/content has text`)
+    }
+    if (
+      element.type === 'inline_feedback_message' &&
+      paths.includes('/run/streamErrorText') &&
+      JSON.stringify(visible ?? null) !== JSON.stringify({ $state: '/run/streamErrorText' })
+    ) {
+      elements[key] = { ...element, visible: { $state: '/run/streamErrorText' } } as Element
+      fixes.push(`Hid elements.${key} until a stream warning arrives`)
+    }
+  }
+  if (!hasRunningStepTimeline(elements)) return
+  const remove: string[] = []
+  for (const [key, element] of Object.entries(elements)) {
+    const visible = (element as { visible?: unknown }).visible
+    if (element.type === 'loading_skeleton' && visibleWhileRunning(visible)) {
+      remove.push(key)
+      continue
+    }
+    if (
+      (element.type === 'loading_dots' || element.type === 'spinner') &&
+      visibleWhileRunning(visible) &&
+      !JSON.stringify(visible ?? null).includes('"/run/steps/0"')
+    ) {
+      elements[key] = { ...element, visible: UNTIL_STEPS } as Element
+      fixes.push(`Hid elements.${key} once /run/steps has a row`)
+    }
+  }
+  for (const key of remove) {
+    dropChild(elements, key)
+    fixes.push(`Removed elements.${key}: the step timeline already shows progress`)
+  }
 }
 
 /**

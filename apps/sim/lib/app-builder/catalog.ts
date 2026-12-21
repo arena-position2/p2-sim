@@ -463,7 +463,7 @@ export const AURORA_CORE_COMPONENTS = {
         .max(12),
     }),
     description:
-      'Ordered checklist with a status per step: done, active, pending, or error. Use for a plan or a known sequence of stages. For a streamed workflow that lists includeSteps, bind items to {"$state": "/run/steps"} — each row has title (or name) and status. RunSteps is the older per-block rail on /run/blocks; prefer Steps on /run/steps when that path is present.',
+      'Ordered checklist with a status per step: done, active, pending, or error. Use for a plan or a known sequence of stages. For a streamed workflow that lists includeSteps, bind items to {"$state": "/run/steps"} — each row has title (or name), status, and detail (the description that step received). Show that list while the run is running, and do not add a loading skeleton beside it. RunSteps is the older per-block rail on /run/blocks; prefer Steps on /run/steps when that path is present.',
     example: {
       items: [
         { title: 'Read the PRD', status: 'done' },

@@ -45,6 +45,20 @@ export function text(value: unknown, fallback = ''): string {
   return fallback
 }
 
+/** A short label for a step status. Unknown values stay as received. */
+export function statusLabel(raw: unknown): string {
+  const key = text(raw).trim().toLowerCase()
+  if (!key) return ''
+  if (key === 'done' || key === 'completed' || key === 'complete' || key === 'success')
+    return 'Done'
+  if (key === 'active' || key === 'running' || key === 'in_progress' || key === 'in-progress')
+    return 'Running'
+  if (key === 'error' || key === 'failed' || key === 'failure') return 'Failed'
+  if (key === 'pending' || key === 'upcoming') return 'Waiting'
+  if (key === 'warning' || key === 'warn') return 'Warning'
+  return text(raw).trim()
+}
+
 /** The first non-empty text among several candidate fields. Atoms accept the field aliases their payloads use. */
 export function pick(source: Rec, ...keys: string[]): string {
   for (const key of keys) {

@@ -228,6 +228,33 @@ function liveOf(run: WorkflowRunState): RunLive {
   }
 }
 
+function clipDetail(value: string): string {
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  return trimmed.length > 180 ? `${trimmed.slice(0, 180)}…` : trimmed
+}
+
+/** The sentence a step actually returned: a description, message, or status. A key dump is the fallback. */
+function receivedDetail(preview: unknown): string {
+  if (typeof preview === 'string') return clipDetail(preview)
+  if (Array.isArray(preview)) {
+    return preview.length ? `${preview.length} ${preview.length === 1 ? 'item' : 'items'}` : ''
+  }
+  if (!preview || typeof preview !== 'object') return ''
+  const record = preview as Record<string, unknown>
+  for (const key of ['description', 'message', 'summary', 'detail', 'text']) {
+    const value = record[key]
+    if (typeof value === 'string' && value.trim()) return clipDetail(value)
+  }
+  const status = record.status
+  if (typeof status === 'string' && status.trim() && status.trim().length < 80) return status.trim()
+  const content = record.content
+  if (typeof content === 'string' && content.trim() && !/^[[{]/.test(content.trim())) {
+    return clipDetail(content)
+  }
+  return summarizeSection(preview)
+}
+
 function summarizeSection(preview: unknown): string {
   if (!preview || typeof preview !== 'object' || Array.isArray(preview)) return ''
   const parts: string[] = []
@@ -245,20 +272,38 @@ function summarizeSection(preview: unknown): string {
   return parts.join(' · ')
 }
 
+function toolActivity(tools: { name: string; status: string }[]): string {
+  return tools
+    .map((tool) => {
+      const name = tool.name.replace(/_/g, ' ')
+      if (tool.status === 'running') return `Running ${name}`
+      if (tool.status === 'success') return `${name} finished`
+      if (tool.status === 'error') return `${name} failed`
+      if (tool.status === 'cancelled') return `${name} cancelled`
+      return name
+    })
+    .join(' · ')
+}
+
+function statusSentence(status: string): string {
+  if (status === 'active') return 'Running'
+  if (status === 'done') return 'Done'
+  if (status === 'error') return 'Failed'
+  if (status === 'pending') return 'Waiting'
+  return ''
+}
+
 function stepsWithDetails(run: WorkflowRunState): RunStep[] {
   const blocksById = new Map(run.blocks.map((block) => [block.blockId, block]))
   return run.steps.map((step) => {
     const parts: string[] = []
     const block = blocksById.get(step.blockId)
-    if (block) {
-      const tools = Object.values(block.tools)
-      if (tools.length > 0) {
-        parts.push(`Tools: ${tools.map((tool) => `${tool.name} (${tool.status})`).join(', ')}`)
-      }
-    }
-    const sectionSummary = summarizeSection(run.sections[step.slug])
-    if (sectionSummary) parts.push(sectionSummary)
-    const detail = parts.join(' — ')
+    const tools = block ? toolActivity(Object.values(block.tools)) : ''
+    if (tools) parts.push(tools)
+    if (step.detail?.trim() && !parts.includes(step.detail.trim())) parts.push(step.detail.trim())
+    const sectionSummary = receivedDetail(run.sections[step.slug])
+    if (sectionSummary && !parts.includes(sectionSummary)) parts.push(sectionSummary)
+    const detail = parts.join(' — ') || statusSentence(step.status)
     return detail ? { ...step, detail } : step
   })
 }

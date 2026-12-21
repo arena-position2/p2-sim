@@ -42,7 +42,7 @@ export default function PageHeader({ props }: AtomProps<'page_header'>) {
   return (
     <header
       className={`min-w-0 ${
-        filled ? 'rounded-2xl border px-5 py-4 sm:px-6' : 'border-b pb-4'
+        filled ? 'rounded-2xl border px-5 py-4 sm:px-6' : 'border-b pb-1'
       } ${dark ? 'border-slate-50/15 text-slate-50' : 'border-[var(--aurora-line)] text-[var(--aurora-text)]'}`}
       style={surfaceStyle}
     >
