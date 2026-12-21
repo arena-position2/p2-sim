@@ -237,7 +237,7 @@ function strictSchema(node: OutputSchemaNode): Record<string, unknown> {
   return base
 }
 
-function responseFormat(name: string, node: OutputSchemaNode): string {
+export function responseFormat(name: string, node: OutputSchemaNode): string {
   return JSON.stringify(
     {
       name: normalizeWorkflowBlockName(name).replace(/[^a-z0-9_]/g, '_') || 'output',

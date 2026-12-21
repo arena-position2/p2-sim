@@ -410,6 +410,8 @@ export async function buildAgentWorkflowsFromSpec(
     const workflowId = workflowIds[entry.id]
     const compiled = compiledById.get(entry.id)
     if (!workflowId || !compiled) continue
+    // A verify run executes the workflow, which for records would write to the agent's live table.
+    if (recordsTable) continue
     const name = agentWorkflowName(agent.agentName, entry)
     params.onStep?.(`Verifying "${name}" with a test run...`)
     const outcome = await runWorkflowVerifyPass({
