@@ -8,7 +8,9 @@ import {
   type AgentSpec,
   CHAT_CONVERSATION_KEY,
   CHAT_MESSAGE_KEY,
+  DELIVERY_BLOCK_TYPES,
   type OutputSchemaNode,
+  type ScheduleConfig,
 } from '@/lib/agent-builder/spec'
 import type { StoredTool } from '@/lib/workflows/tool-input/types'
 import { getBlock } from '@/blocks'
@@ -25,7 +27,10 @@ const FORMAT_KEY = 'format'
 const ANSWER_KEY = 'answer'
 const RESPONSE_KEY = 'response'
 const ASSISTANT_KEY = 'assistant'
+const SCHEDULE_KEY = 'schedule'
+const DELIVERY_KEY = 'delivery'
 const COLUMN_WIDTH = 320
+const ROW_HEIGHT = 200
 
 export interface CompileWorkflowInput {
   spec: AgentSpec
@@ -51,7 +56,10 @@ export interface CompiledWorkflow {
 
 interface GraphBuilder {
   blocks: Record<string, BlockState>
+  /** The chain every run walks, Start first. */
   order: string[]
+  /** Other triggers. Each joins the chain at its first block after Start. */
+  entries: string[]
   blockIds: Record<string, string>
   ownedValues: Record<string, Record<string, unknown>>
   usedNames: Set<string>
@@ -88,7 +96,8 @@ function addBlock(
   key: string,
   type: string,
   requestedName: string,
-  values: Record<string, unknown>
+  values: Record<string, unknown>,
+  placement: 'chain' | 'entry' = 'chain'
 ): PlacedBlock {
   const id = builder.previousBlockIds[key] ?? generateId()
   const name = uniqueName(builder, requestedName)
@@ -96,7 +105,10 @@ function addBlock(
     id,
     type,
     name,
-    position: { x: builder.order.length * COLUMN_WIDTH, y: 0 },
+    position:
+      placement === 'chain'
+        ? { x: builder.order.length * COLUMN_WIDTH, y: 0 }
+        : { x: 0, y: (builder.entries.length + 1) * ROW_HEIGHT },
   })
   for (const [subBlockId, value] of Object.entries(values)) {
     const existing = block.subBlocks[subBlockId]
@@ -107,7 +119,8 @@ function addBlock(
     }
   }
   builder.blocks[id] = block
-  builder.order.push(id)
+  if (placement === 'chain') builder.order.push(id)
+  else builder.entries.push(id)
   builder.blockIds[key] = id
   builder.ownedValues[id] = structuredClone(values)
   return { id, ref: normalizeWorkflowBlockName(name) }
@@ -205,19 +218,117 @@ function systemPrompt(spec: AgentSpec, purpose: string, extra: string[] = []): s
   ].join('\n')
 }
 
-function contextMessage(inputs: SpecInput[], startRef: string, previous: PlacedOutput[]): string {
-  const inputLines = inputs.map((input) => `${input.label}: <${startRef}.${input.key}>`)
+interface PlacedOutput {
+  label: string
+  reference: string
+}
+
+/**
+ * How a step reads each agent input: a Start field for a run the caller starts, or the fixed
+ * setting for a background agent, whose scheduled runs start at the Schedule block with no input.
+ */
+interface InputSource {
+  value: (input: SpecInput) => string
+  /** The message when the step has no inputs and nothing before it. */
+  empty: string
+}
+
+function startInputs(startRef: string): InputSource {
+  return {
+    value: (input) => `<${startRef}.${input.key}>`,
+    empty: `<${startRef}.input>`,
+  }
+}
+
+function settingInputs(settings: Record<string, unknown>): InputSource {
+  return {
+    value: (input) => {
+      const setting = settings[input.key]
+      if (setting === undefined || setting === null) return ''
+      return typeof setting === 'string' ? setting : JSON.stringify(setting)
+    },
+    empty: 'Run the task now.',
+  }
+}
+
+function contextMessage(
+  inputs: SpecInput[],
+  source: InputSource,
+  previous: PlacedOutput[]
+): string {
+  const inputLines = inputs.flatMap((input) => {
+    const value = source.value(input)
+    return value ? [`${input.label}: ${value}`] : []
+  })
   const previousLines = previous.map((output) => `${output.label}:\n${output.reference}`)
   const sections = [
     ...(inputLines.length > 0 ? ['Inputs:', ...inputLines] : []),
     ...(previousLines.length > 0 ? ['', 'Results so far:', ...previousLines] : []),
   ]
-  return sections.length > 0 ? sections.join('\n') : `<${startRef}.input>`
+  return sections.length > 0 ? sections.join('\n') : source.empty
 }
 
-interface PlacedOutput {
-  label: string
-  reference: string
+/** Values for the Schedule block's fields; minute and hourly schedules carry no timezone. */
+function scheduleValues(schedule: ScheduleConfig): Record<string, unknown> {
+  switch (schedule.kind) {
+    case 'minutes':
+      return { scheduleType: 'minutes', minutesInterval: String(schedule.every), timezone: 'UTC' }
+    case 'hourly':
+      return { scheduleType: 'hourly', hourlyMinute: String(schedule.minute), timezone: 'UTC' }
+    case 'daily':
+      return { scheduleType: 'daily', dailyTime: schedule.time, timezone: schedule.timezone }
+    case 'weekly':
+      return {
+        scheduleType: 'weekly',
+        weeklyDay: schedule.day,
+        weeklyDayTime: schedule.time,
+        timezone: schedule.timezone,
+      }
+    case 'monthly':
+      return {
+        scheduleType: 'monthly',
+        monthlyDay: String(schedule.day),
+        monthlyTime: schedule.time,
+        timezone: schedule.timezone,
+      }
+    case 'custom':
+      return {
+        scheduleType: 'custom',
+        cronExpression: schedule.cron,
+        timezone: schedule.timezone,
+      }
+  }
+}
+
+/** The text a delivery sends: the answer, or one line per top-level result field. */
+function deliveryText(output: SpecOutput, resultRef: string): string {
+  if (output.kind !== 'structured') return `<${resultRef}.content>`
+  return Object.entries(output.schema.properties ?? {})
+    .map(([key, child]) => `${child.description ?? humanize(key)}: <${resultRef}.${key}>`)
+    .join('\n')
+}
+
+function deliveryValues(
+  spec: AgentSpec,
+  delivery: NonNullable<NonNullable<AgentSpec['background']>['delivery']>,
+  text: string
+): Record<string, unknown> {
+  if (delivery.channel === 'email') {
+    return {
+      operation: 'send_gmail',
+      to: delivery.to,
+      subject: spec.name,
+      body: text,
+    }
+  }
+  return {
+    operation: 'send',
+    authMethod: 'oauth',
+    destinationType: 'channel',
+    channel: delivery.to,
+    messageFormat: 'text',
+    text: `*${spec.name}*\n${text}`,
+  }
 }
 
 /** Strict structured-output schema for an Agent block, from the spec's output schema. */
@@ -273,16 +384,16 @@ function workflowIo(
 function subCallMapping(
   sub: SpecWorkflow,
   callerInputs: SpecInput[],
-  startRef: string,
+  source: InputSource,
   previous: PlacedOutput[]
 ): Record<string, string> {
-  const callerKeys = new Set(callerInputs.map((input) => input.key))
+  const callerByKey = new Map(callerInputs.map((input) => [input.key, input]))
   const latest = previous.at(-1)?.reference ?? ''
   return Object.fromEntries(
-    (sub.inputs ?? []).map((input) => [
-      input.key,
-      callerKeys.has(input.key) ? `<${startRef}.${input.key}>` : latest,
-    ])
+    (sub.inputs ?? []).map((input) => {
+      const caller = callerByKey.get(input.key)
+      return [input.key, caller ? source.value(caller) : latest]
+    })
   )
 }
 
@@ -301,9 +412,22 @@ function compileRunOnce(
 ): string {
   const { spec } = input
   const { inputs, output } = workflowIo(spec, workflow)
+  const background =
+    spec.class === 'background' && workflow.role === 'main' ? spec.background : undefined
   const start = addBlock(builder, START_KEY, 'start_trigger', 'Start', {
-    inputFormat: inputFormat(inputs),
+    inputFormat: inputFormat(background ? [] : inputs),
   })
+  if (background) {
+    addBlock(
+      builder,
+      SCHEDULE_KEY,
+      'schedule',
+      'Schedule',
+      scheduleValues(background.schedule),
+      'entry'
+    )
+  }
+  const source = background ? settingInputs(background.settings) : startInputs(start.ref)
 
   const steps = workflow.stepIds.flatMap((stepId) => {
     const step = spec.steps.find((entry) => entry.id === stepId)
@@ -320,7 +444,7 @@ function compileRunOnce(
     if (sub) {
       const block = addBlock(builder, `step:${step.id}`, 'workflow_input', `Run ${sub.name}`, {
         workflowId: input.subWorkflowIds[sub.id] ?? '',
-        inputMapping: subCallMapping(sub, inputs, start.ref, previous),
+        inputMapping: subCallMapping(sub, inputs, source, previous),
       })
       previous.push({ label: sub.name, reference: `<${block.ref}.result>` })
       lastAgent = null
@@ -340,7 +464,7 @@ function compileRunOnce(
               : []
           ),
         },
-        { role: 'user', content: contextMessage(inputs, start.ref, previous) },
+        { role: 'user', content: contextMessage(inputs, source, previous) },
       ],
       tools: stepTools(spec, step),
     }
@@ -364,12 +488,13 @@ function compileRunOnce(
               ...describeSchema(output.schema),
             ]),
           },
-          { role: 'user', content: contextMessage(inputs, start.ref, previous) },
+          { role: 'user', content: contextMessage(inputs, source, previous) },
         ],
         tools: [],
         responseFormat: responseFormat(FORMAT_KEY, output.schema),
       })
     }
+    addDelivery(builder, spec, background, output, formatter.ref)
     const response = addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
       dataMode: 'json',
       data: responseData(formatter.ref, output.schema),
@@ -378,18 +503,48 @@ function compileRunOnce(
     return response.id
   }
 
-  if (lastAgent) return lastAgent.block.id
-  const answer = addBlock(builder, ANSWER_KEY, 'agent', 'Write answer', {
-    messages: [
-      {
-        role: 'system',
-        content: systemPrompt(spec, output.description ?? 'Write the final answer.'),
-      },
-      { role: 'user', content: contextMessage(inputs, start.ref, previous) },
-    ],
-    tools: [],
+  const answer =
+    lastAgent?.block ??
+    addBlock(builder, ANSWER_KEY, 'agent', 'Write answer', {
+      messages: [
+        {
+          role: 'system',
+          content: systemPrompt(spec, output.description ?? 'Write the final answer.'),
+        },
+        { role: 'user', content: contextMessage(inputs, source, previous) },
+      ],
+      tools: [],
+    })
+  if (!background) return answer.id
+
+  // A background run ends on a Response so delivery can run before it and the run history
+  // reads one shape. Its body is `{ content }`, which the text output check accepts.
+  addDelivery(builder, spec, background, output, answer.ref)
+  const response = addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
+    dataMode: 'json',
+    data: JSON.stringify({ content: `<${answer.ref}.content>` }, null, 2),
+    status: '200',
   })
-  return answer.id
+  return response.id
+}
+
+function addDelivery(
+  builder: GraphBuilder,
+  spec: AgentSpec,
+  background: AgentSpec['background'],
+  output: SpecOutput,
+  resultRef: string
+): void {
+  const delivery = background?.delivery
+  if (!delivery) return
+  const blockType = DELIVERY_BLOCK_TYPES[delivery.channel]
+  addBlock(
+    builder,
+    DELIVERY_KEY,
+    blockType,
+    delivery.channel === 'email' ? 'Email result' : 'Post result to Slack',
+    deliveryValues(spec, delivery, deliveryText(output, resultRef))
+  )
 }
 
 function compileChat(builder: GraphBuilder, input: CompileWorkflowInput): string {
@@ -440,6 +595,10 @@ function compileChat(builder: GraphBuilder, input: CompileWorkflowInput): string
  * A run-once workflow chains one Agent per step and ends on that Agent (text output) or on a
  * Response block whose JSON body maps the last Agent's structured fields. A chat agent is one
  * Agent with conversation memory, every tool, and each sub-workflow attached as a tool.
+ *
+ * A background agent's main workflow is the run-once chain plus a Schedule block that joins it
+ * after Start. Its steps read the fixed settings instead of Start fields, an optional email or
+ * Slack step sends the result, and it always ends on a Response block.
  */
 export function compileWorkflowSkeleton(input: CompileWorkflowInput): CompiledWorkflow {
   const workflow = input.spec.workflows.find((entry) => entry.id === input.specWorkflowId)
@@ -448,6 +607,7 @@ export function compileWorkflowSkeleton(input: CompileWorkflowInput): CompiledWo
   const builder: GraphBuilder = {
     blocks: {},
     order: [],
+    entries: [],
     blockIds: {},
     ownedValues: {},
     usedNames: new Set(),
@@ -458,9 +618,16 @@ export function compileWorkflowSkeleton(input: CompileWorkflowInput): CompiledWo
       ? compileChat(builder, input)
       : compileRunOnce(builder, input, workflow)
 
-  const edges = builder.order.slice(1).map((target, index) => ({
+  const links: [string, string][] = builder.order
+    .slice(1)
+    .map((target, index) => [builder.order[index], target])
+  const firstStep = builder.order[1]
+  if (firstStep) {
+    for (const entry of builder.entries) links.push([entry, firstStep])
+  }
+  const edges = links.map(([source, target]) => ({
     id: generateId(),
-    source: builder.order[index],
+    source,
     target,
     sourceHandle: 'source',
     targetHandle: 'target',

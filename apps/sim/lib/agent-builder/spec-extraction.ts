@@ -2,7 +2,14 @@ import { createLogger } from '@sim/logger'
 import { z } from 'zod'
 import { getAvailableSimToolsSummary } from '@/lib/agent-builder/available-tools'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
-import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
+import {
+  type AgentSpec,
+  agentSpecSchema,
+  BACKGROUND_INTERACTION,
+  DELIVERY_BLOCK_TYPES,
+  MIN_SCHEDULE_INTERVAL_MINUTES,
+  SCHEDULE_DAYS,
+} from '@/lib/agent-builder/spec'
 import { getBlock } from '@/blocks/registry'
 import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 
@@ -15,7 +22,8 @@ const UPDATED_SPEC_END = '</UPDATED_SPEC>'
 /** Rules the JSON Schema cannot express; `agentSpecSchema` enforces each one. */
 const SPEC_RULES = `Rules the JSON must satisfy:
 - version is 1.
-- class "run-once": the user fills a form and gets one result. output.kind is "text" or "structured", ui.interaction is "run-once". A text output uses ui.result "prose" or "summary". A structured output never uses "prose".
+- class "run-once": the user fills a form and gets one result. output.kind is "text" or "structured", ui.interaction is "run-once". A text output uses ui.result "prose" or "summary". A structured output never uses "prose". Set ui.run to "async" only when one run can take more than about a minute; the screen then queues the run and shows its status. Omit ui.run otherwise. No other class sets ui.run.
+- class "background": runs by itself on a schedule. Requires "background" with schedule, settings, and optional delivery. schedule.kind is "minutes" (every: ${MIN_SCHEDULE_INTERVAL_MINUTES} to 59), "hourly" (minute 0-59), "daily" (time "HH:MM", timezone), "weekly" (day ${SCHEDULE_DAYS.join('|')}, time, timezone), "monthly" (day 1-31, time, timezone), or "custom" (cron, timezone) whose runs are at least ${MIN_SCHEDULE_INTERVAL_MINUTES} minutes apart. timezone is an IANA name such as "Asia/Kolkata". settings maps input keys to the value every scheduled run uses, with a value for every required input. No input is type "files". delivery is {channel: "email" | "slack", to} only when the user asked to receive each result; channel "email" needs a "${DELIVERY_BLOCK_TYPES.email}" tool and an email address in "to", and "slack" needs a "${DELIVERY_BLOCK_TYPES.slack}" tool and a Slack channel ID such as "C0123456789" in "to" (never a #name). output.kind is "text" or "structured" with the same ui.result rules as run-once, and ui.interaction is "${BACKGROUND_INTERACTION}".
 - class "chat": an ongoing conversation. output.kind is "stream", ui.interaction is "chat", ui.result is "prose". The user's turn is the input "message"; list any other inputs only for fixed context. Never add an input named "conversationId": the app sets it. Each example input is {"message": "<one user turn>"}.
 - class "records": a CRUD tracker/CRM/inventory backed by a workspace table. Requires a "records" object with entity ({singular, plural}), fields (unique keys, never "id"/"createdAt"/"updatedAt"; type in string|number|boolean|date|select|currency|json; select fields list non-empty options), operations (must include "list", subset of list|create|read|update|delete), actions (up to 5 per-record AI actions with stepIds and editable writes), optional defaultSort, and optional filters (select/boolean fields only). output.kind is "structured" with listPath "rows", ui.interaction is "records", ui.result is "table" or "cards". workflows has "records_list" as role "main" (stepIds: []) and one role "sub" workflow per other enabled operation ("records_create", "records_read", "records_update", "records_delete") and per AI action ("action_<id>"). Operations + actions combined cannot exceed 10.
 - class "multi-step": a wizard of 2 to 6 stages. The user reviews each stage result and chooses to continue before the next stage runs. Requires "stages": each has id (identifier, at most 40 characters), title, purpose, inputs (fields the user fills on that stage; keys unique across every stage), output (kind "structured", schema type "object"), and stepIds (one or more steps). ui.interaction is "wizard" and ui.result is "summary". inputs and output on the agent are exactly the first stage's inputs and output. workflows has one entry per stage, id "stage_<stage id>", in the same order. The first is role "main" and omits inputs and output. Each later workflow is role "sub"; its inputs are every top-level property of the previous stage output (required, labeled from the key) followed by that stage's own inputs, and its output is that stage's output. A stage input key must not repeat a field the previous stage already returns. Do not put every step on the main workflow.

@@ -1,3 +1,4 @@
+import { describeSchedule } from '@/lib/agent-builder/spec/background'
 import type { AgentSpec, OutputSchemaNode } from '@/lib/agent-builder/spec/schema'
 
 type SpecOutput = AgentSpec['output']
@@ -182,6 +183,29 @@ function stageLines(spec: AgentSpec): string[] {
   ]
 }
 
+function backgroundLines(spec: AgentSpec): string[] {
+  if (spec.class !== 'background' || !spec.background) return []
+  const { schedule, settings, delivery } = spec.background
+  const labelByKey = new Map(spec.inputs.map((input) => [input.key, input.label]))
+  return [
+    '## Schedule & Settings',
+    `- **Runs:** ${describeSchedule(schedule)}`,
+    '- **Settings used by every scheduled run:**',
+    ...bullets(
+      Object.entries(settings).map(
+        ([key, value]) => `**${labelByKey.get(key) ?? key}:** ${exampleCell(value)}`
+      ),
+      'None'
+    ).map((line) => `  ${line}`),
+    `- **Delivery:** ${
+      delivery
+        ? `${delivery.channel === 'email' ? 'Email' : 'Slack'} to ${delivery.to}`
+        : 'Run history only'
+    }`,
+    '',
+  ]
+}
+
 /**
  * The human-readable PRD for a spec. Deterministic, so the same spec always renders the same
  * document, and every section the builder reads from a PRD (tool types, Interaction, Result)
@@ -191,20 +215,30 @@ export function renderAgentPrd(spec: AgentSpec): string {
   const isChat = spec.class === 'chat'
   const isRecords = spec.class === 'records'
   const isMultiStep = spec.class === 'multi-step'
+  const background = spec.class === 'background' ? spec.background : undefined
+  const isAsync = spec.class === 'run-once' && spec.ui.run === 'async'
   const agentTypeLabel = isChat
     ? 'Chat (ongoing conversation)'
     : isRecords && spec.records
       ? `Records (CRUD tracker for ${spec.records.entity.plural})`
       : isMultiStep
         ? 'Multi-step (wizard: each stage waits for the user)'
-        : 'Run once (form in, result out)'
+        : background
+          ? 'Background (runs on a schedule)'
+          : isAsync
+            ? 'Run once, in the background (form in, result when the job finishes)'
+            : 'Run once (form in, result out)'
   const triggerLine = isChat
     ? '- Trigger: each chat message calls the deployed workflow, which streams the reply.'
     : isRecords
       ? '- Trigger: each CRUD operation and AI action is a deployed workflow called by the UI.'
       : isMultiStep
         ? '- Trigger: the user runs one stage at a time. The next stage does not run until they continue.'
-        : '- Trigger: manual / API execute (Start, deploy, then the UI calls execute).'
+        : background
+          ? `- Trigger: a schedule. ${describeSchedule(background.schedule)}. The screen also has **Run now**.`
+          : isAsync
+            ? '- Trigger: the form queues a run. The screen shows its status and the result when it finishes.'
+            : '- Trigger: manual / API execute (Start, deploy, then the UI calls execute).'
   const lines = [
     `# ${spec.name} — Agent PRD`,
     '',
@@ -221,6 +255,7 @@ export function renderAgentPrd(spec: AgentSpec): string {
     '',
     ...recordsLines(spec),
     ...stageLines(spec),
+    ...backgroundLines(spec),
     '## 3. Inputs & Outputs',
     '- **Inputs & Input Types**',
     '',

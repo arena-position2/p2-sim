@@ -1,10 +1,22 @@
+import { Cron } from 'croner'
 import { z } from 'zod'
 import { UI_INTERACTIONS, UI_RESULTS } from '@/lib/app-builder/ui-contract'
 
 /** Shape version of the stored spec JSON. Bumped only when the stored shape changes. */
 const AGENT_SPEC_VERSION = 1
 
-const AGENT_CLASSES = ['run-once', 'chat', 'records', 'multi-step'] as const
+const AGENT_CLASSES = ['run-once', 'chat', 'records', 'multi-step', 'background'] as const
+
+/** The screen a background agent uses: its schedule, last result, and run history. */
+export const BACKGROUND_INTERACTION = 'ops-room'
+
+/** The shortest gap between two scheduled runs. Each run can call a model, so it costs money. */
+export const MIN_SCHEDULE_INTERVAL_MINUTES = 15
+
+export const SCHEDULE_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const
+
+/** The block that sends a background run's result, per delivery channel. */
+export const DELIVERY_BLOCK_TYPES = { email: 'gmail_v2', slack: 'slack_v2' } as const
 
 export const RECORD_FIELD_TYPES = [
   'string',
@@ -152,6 +164,66 @@ const recordsConfigSchema = z.object({
   filters: z.array(identifierSchema).max(20).optional(),
 })
 
+function isTimezone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const clockTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 09:00')
+const timezoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(isTimezone, 'Use an IANA timezone such as Asia/Kolkata')
+
+/** Mirrors the Schedule block's frequencies, so each one compiles to that block's fields. */
+const scheduleSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('minutes'),
+    every: z.number().int().min(MIN_SCHEDULE_INTERVAL_MINUTES).max(59),
+  }),
+  z.object({ kind: z.literal('hourly'), minute: z.number().int().min(0).max(59) }),
+  z.object({ kind: z.literal('daily'), time: clockTimeSchema, timezone: timezoneSchema }),
+  z.object({
+    kind: z.literal('weekly'),
+    day: z.enum(SCHEDULE_DAYS),
+    time: clockTimeSchema,
+    timezone: timezoneSchema,
+  }),
+  z.object({
+    kind: z.literal('monthly'),
+    day: z.number().int().min(1).max(31),
+    time: clockTimeSchema,
+    timezone: timezoneSchema,
+  }),
+  z.object({
+    kind: z.literal('custom'),
+    cron: z.string().trim().min(1).max(100),
+    timezone: timezoneSchema,
+  }),
+])
+
+const backgroundSchema = z.object({
+  schedule: scheduleSchema,
+  /** The value every scheduled run passes for each agent input. */
+  settings: z.record(identifierSchema, z.unknown()),
+  /** Where each run's result is sent, besides the run history. */
+  delivery: z
+    .object({
+      channel: z.enum(['email', 'slack']),
+      /** An email address, or a Slack channel such as #ops. */
+      to: shortText,
+    })
+    .optional(),
+})
+
 const workflowSchema = z.object({
   id: identifierSchema,
   role: z.enum(['main', 'sub']),
@@ -177,6 +249,8 @@ const agentSpecObjectSchema = z.object({
   records: recordsConfigSchema.optional(),
   /** Present only for a multi-step agent: the wizard stages, in order. */
   stages: z.array(stageSchema).min(2).max(6).optional(),
+  /** Present only for a background agent: when it runs and with which settings. */
+  background: backgroundSchema.optional(),
   guardrails: z.object({
     mustAlways: z.array(shortText).max(30),
     mustNever: z.array(shortText).max(30),
@@ -185,6 +259,8 @@ const agentSpecObjectSchema = z.object({
   ui: z.object({
     interaction: z.enum(UI_INTERACTIONS),
     result: z.enum(UI_RESULTS),
+    /** `async` queues a run-once run and polls it, for runs too long to wait on. */
+    run: z.enum(['sync', 'async']).optional(),
   }),
   examples: z
     .array(
@@ -330,6 +406,12 @@ function checkClassShape(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
   if (spec.class !== 'multi-step' && spec.stages) {
     addIssue(ctx, ['stages'], 'Only a multi-step agent declares stages')
   }
+  if (spec.class !== 'background' && spec.background) {
+    addIssue(ctx, ['background'], 'Only a background agent declares a schedule')
+  }
+  if (spec.class !== 'run-once' && spec.ui.run) {
+    addIssue(ctx, ['ui', 'run'], 'Only a run-once agent chooses how its run is waited on')
+  }
   if (spec.class === 'records') {
     if (!spec.records) {
       addIssue(ctx, ['records'], 'A records agent must declare a records schema')
@@ -367,11 +449,27 @@ function checkClassShape(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
     }
     return
   }
-  if (spec.output.kind === 'stream') {
-    addIssue(ctx, ['output', 'kind'], 'A run-once agent returns text or structured output')
-  }
-  if (spec.ui.interaction !== 'run-once') {
-    addIssue(ctx, ['ui', 'interaction'], 'A run-once agent uses the form and result screen')
+  if (spec.class === 'background') {
+    if (!spec.background) {
+      addIssue(ctx, ['background'], 'A background agent must declare its schedule')
+    }
+    if (spec.output.kind === 'stream') {
+      addIssue(ctx, ['output', 'kind'], 'A background agent returns text or structured output')
+    }
+    if (spec.ui.interaction !== BACKGROUND_INTERACTION) {
+      addIssue(
+        ctx,
+        ['ui', 'interaction'],
+        `A background agent uses the "${BACKGROUND_INTERACTION}" run history screen`
+      )
+    }
+  } else {
+    if (spec.output.kind === 'stream') {
+      addIssue(ctx, ['output', 'kind'], 'A run-once agent returns text or structured output')
+    }
+    if (spec.ui.interaction !== 'run-once') {
+      addIssue(ctx, ['ui', 'interaction'], 'A run-once agent uses the form and result screen')
+    }
   }
   const textResults = ['prose', 'summary']
   if (spec.output.kind === 'text' && !textResults.includes(spec.ui.result)) {
@@ -704,12 +802,75 @@ function checkWorkflows(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
   }
 }
 
+const CRON_RUNS_CHECKED = 48
+const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Slack's send takes a conversation id (public C…, private G…), never a `#name`. */
+const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]{8,}$/
+
+function cronScheduleIssue(cron: string, timezone: string): string | null {
+  let runs: Date[]
+  try {
+    runs = new Cron(cron, { timezone, paused: true }).nextRuns(CRON_RUNS_CHECKED)
+  } catch {
+    return 'Use a valid five-field cron expression such as 0 9 * * 1-5'
+  }
+  if (runs.length === 0) return 'The cron expression never runs'
+  for (let index = 1; index < runs.length; index++) {
+    const gap = runs[index].getTime() - runs[index - 1].getTime()
+    if (gap < MIN_SCHEDULE_INTERVAL_MINUTES * 60_000) {
+      return `Runs must be at least ${MIN_SCHEDULE_INTERVAL_MINUTES} minutes apart`
+    }
+  }
+  return null
+}
+
+function checkBackground(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
+  if (spec.class !== 'background' || !spec.background) return
+  const { schedule, settings, delivery } = spec.background
+  if (schedule.kind === 'custom') {
+    const issue = cronScheduleIssue(schedule.cron, schedule.timezone)
+    if (issue) addIssue(ctx, ['background', 'schedule', 'cron'], issue)
+  }
+
+  const inputKeys = new Set(spec.inputs.map((input) => input.key))
+  for (const key of Object.keys(settings)) {
+    if (!inputKeys.has(key))
+      addIssue(ctx, ['background', 'settings', key], `"${key}" is not an input`)
+  }
+  for (const [index, input] of spec.inputs.entries()) {
+    if (input.type === 'files') {
+      addIssue(ctx, ['inputs', index, 'type'], 'A scheduled run cannot upload files')
+    }
+    const value = settings[input.key]
+    if (input.required && (value === undefined || value === null || value === '')) {
+      addIssue(ctx, ['background', 'settings'], `Set a value for the required input "${input.key}"`)
+    }
+  }
+
+  if (!delivery) return
+  const blockType = DELIVERY_BLOCK_TYPES[delivery.channel]
+  if (!spec.tools.some((tool) => tool.blockType === blockType)) {
+    addIssue(
+      ctx,
+      ['background', 'delivery', 'channel'],
+      `Sending by ${delivery.channel} needs the "${blockType}" tool`
+    )
+  }
+  if (delivery.channel === 'email' && !EMAIL_ADDRESS.test(delivery.to)) {
+    addIssue(ctx, ['background', 'delivery', 'to'], 'Use an email address')
+  }
+  if (delivery.channel === 'slack' && !SLACK_CHANNEL_ID.test(delivery.to)) {
+    addIssue(ctx, ['background', 'delivery', 'to'], 'Use a Slack channel ID such as C0123456789')
+  }
+}
+
 /** The typed agent definition the builder compiles into workflows, tests, and the UI. */
 export const agentSpecSchema = agentSpecObjectSchema.superRefine((spec, ctx) => {
   checkStructuredOutput(ctx, spec.output, ['output'])
   checkClassShape(ctx, spec)
   checkRecords(ctx, spec)
   checkStages(ctx, spec)
+  checkBackground(ctx, spec)
   checkReferences(ctx, spec)
   checkWorkflows(ctx, spec)
 })
@@ -722,3 +883,4 @@ export type RecordField = z.infer<typeof recordFieldSchema>
 export type RecordAction = z.infer<typeof recordActionSchema>
 export type RecordOperation = (typeof RECORD_OPERATIONS)[number]
 export type RecordFieldType = (typeof RECORD_FIELD_TYPES)[number]
+export type ScheduleConfig = z.infer<typeof backgroundSchema>['schedule']
