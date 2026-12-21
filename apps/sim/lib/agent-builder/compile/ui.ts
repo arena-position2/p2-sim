@@ -1201,13 +1201,26 @@ export function bindingContractForSpec(spec: AgentSpec): BindingContract {
       itemKeys: ['id', ...spec.records.fields.map((field) => field.key)],
       objectRows: true,
     }
+    const responseTargets = [
+      ...spec.records.operations.map((operation) =>
+        recordsTarget(recordOperationWorkflowId(operation))
+      ),
+      ...spec.records.actions.map((action) => recordsTarget(recordActionWorkflowId(action.id))),
+      '/data/rowAction',
+    ]
     return {
       version: 1,
       defaultTarget: listTarget,
       unwrappedJsonStrings: false,
       lists: [list],
       primaryList: list,
-      fields: [],
+      fields: responseTargets
+        .filter((statePath) => statePath !== listTarget)
+        .map((statePath) => ({
+          key: statePath.slice('/data/'.length),
+          statePath,
+          kind: 'object' as const,
+        })),
       forbiddenSiblingPaths: [],
       rules: [
         'Each runEndpoint params.endpoint is a spec workflow id; its params.target is "/data/<that id>".',
@@ -1253,12 +1266,19 @@ export function bindingContractForSpec(spec: AgentSpec): BindingContract {
   }
 }
 
-/** Start fields of the compiled main workflow, which are the only keys the screen may post. */
+/**
+ * Keys the screen may post. Run-once and chat post the main workflow's start fields.
+ * A records screen also posts the entity fields and the row id to the other workflows.
+ */
 export function inputContractForSpec(spec: AgentSpec): InputContract | null {
+  const recordsKeys =
+    spec.class === 'records' && spec.records
+      ? [...spec.records.fields.map((field) => field.key), 'id']
+      : []
   const keys =
     spec.class === 'chat'
       ? [CHAT_MESSAGE_KEY, ...formInputs(spec).map((input) => input.key), CHAT_CONVERSATION_KEY]
-      : spec.inputs.map((input) => input.key)
+      : [...spec.inputs.map((input) => input.key), ...recordsKeys]
   return buildInputContract({ inputFields: keys.map((key) => ({ key, type: 'string' })) })
 }
 
