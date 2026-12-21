@@ -64,6 +64,7 @@ function toText(input: AgentSpecInput, value: unknown): string {
 
 /** Reads each text field back into its input type, or returns the field errors. */
 function readValues(
+  spec: AgentSpec,
   inputs: AgentSpecInput[],
   texts: Record<string, string>,
   files: Record<string, TestFileReference[]>
@@ -82,7 +83,11 @@ function readValues(
     if (!text) {
       if (input.required) {
         errors[input.key] =
-          realValueKind(input) === 'url' ? 'Paste a link to run this case' : 'Required'
+          realValueKind(input, spec) === 'url'
+            ? 'Paste a link to run this case'
+            : realValueKind(input, spec) === 'verbatim'
+              ? 'Paste the text or a link to run this case'
+              : 'Required'
       } else {
         values[input.key] = null
       }
@@ -145,10 +150,18 @@ export function TestCaseEditModal({
   if (open && !prevOpen) {
     const nextTexts: Record<string, string> = {}
     const nextFiles: Record<string, TestFileReference[]> = {}
+    const confirmed = new Set(example?.confirmedInputs ?? [])
     for (const input of inputs) {
       const value = example?.input[input.key]
-      if (input.type === 'files') nextFiles[input.key] = readTestFileReferences(value) ?? []
-      else nextTexts[input.key] = toText(input, value)
+      if (input.type === 'files') {
+        nextFiles[input.key] = readTestFileReferences(value) ?? []
+        continue
+      }
+      const invented =
+        missingInputs.includes(input.key) &&
+        realValueKind(input, spec) === 'verbatim' &&
+        !confirmed.has(input.key)
+      nextTexts[input.key] = invented ? '' : toText(input, value)
     }
     setTexts(nextTexts)
     setFiles(nextFiles)
@@ -200,7 +213,7 @@ export function TestCaseEditModal({
   }
 
   const handleSave = async () => {
-    const read = readValues(inputs, texts, files)
+    const read = readValues(spec, inputs, texts, files)
     const nextErrors: FieldErrors = 'errors' in read ? { ...read.errors } : {}
     if (!expectation.trim()) nextErrors.expectation = 'Describe what a good result looks like'
     if (Object.values(nextErrors).some(Boolean) || !('values' in read)) {
@@ -244,7 +257,7 @@ export function TestCaseEditModal({
       </ChipModalHeader>
       <ChipModalBody>
         {inputs.map((input) => {
-          const kind = realValueKind(input)
+          const kind = realValueKind(input, spec)
           if (input.type === 'files') {
             const chosen = files[input.key] ?? []
             return (
@@ -305,6 +318,26 @@ export function TestCaseEditModal({
                 }}
                 error={errors[input.key]}
                 hint={neededHint(input)}
+                disabled={busy}
+              />
+            )
+          }
+          if (kind === 'verbatim') {
+            return (
+              <ChipModalField
+                key={input.key}
+                type='textarea'
+                title={input.label}
+                required={input.required}
+                rows={5}
+                placeholder='Paste the text or a link'
+                value={texts[input.key] ?? ''}
+                onChange={(value) => {
+                  setTexts((prev) => ({ ...prev, [input.key]: value }))
+                  clearError(input.key)
+                }}
+                error={errors[input.key]}
+                hint={neededHint(input) ?? 'The test runs this text, or opens the link.'}
                 disabled={busy}
               />
             )

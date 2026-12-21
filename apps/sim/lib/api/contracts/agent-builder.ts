@@ -475,7 +475,7 @@ const agentBuilderTestCaseItemSchema = z.object({
   /** Position in `spec.examples` of the example this case ran. Absent for a pre-spec agent. */
   exampleIndex: z.number().int().min(0).optional(),
   source: z.enum(['example', 'generated']).optional(),
-  /** `needs-input`: not run, because an input needs a real link or file from the user. */
+  /** `needs-input`: not run, because an input needs pasted text, a real link, or a file from the user. */
   status: z.enum(['ran', 'needs-input']).optional(),
   missingInputs: z.array(z.string()).optional(),
   heldReason: z.string().optional(),

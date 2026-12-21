@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Button, cn, Loader } from '@sim/emcn'
+import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
 import { Check, Download, Pencil, Sparkles } from '@sim/emcn/icons'
+import { getErrorMessage } from '@sim/utils/errors'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import type {
@@ -10,10 +11,11 @@ import type {
   AgentBuilderTestCasesResult,
 } from '@/lib/api/contracts/agent-builder'
 import { TestCaseEditModal } from '@/app/workspace/[workspaceId]/agent-builder/test-case-edit-modal'
+import { useUpdateAgentBuilderTestCase } from '@/hooks/queries/agent-builder'
 
 const TEST_GENERATION_STAGES = [
   'Reading the agent spec and workflow cURL request...',
-  'Writing test examples, leaving links and files for you...',
+  'Writing test examples, leaving text, links, and files for you...',
   'Checking links and running each example against the deployed API...',
   'Saving input and output JSON files...',
   'Compiling & saving the Markdown test case document...',
@@ -35,6 +37,129 @@ interface TestStepProps {
   onResolveStale?: () => void
   onGenerateTestCases: () => void
   onGenerateUi: () => void
+}
+
+const HIDDEN_CASE_FIELDS = new Set(['input', 'conversationId', 'files'])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function innerInput(payload: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(payload)
+    if (!isRecord(parsed) || !isRecord(parsed.input)) return {}
+    return parsed.input
+  } catch {
+    return {}
+  }
+}
+
+function fieldLabel(key: string): string {
+  const label = key.replace(/[_-]+/g, ' ').trim()
+  return label ? label.charAt(0).toUpperCase() + label.slice(1) : key
+}
+
+function LegacyCaseForm({
+  workspaceId,
+  agentId,
+  specRevision,
+  testCase,
+}: {
+  workspaceId: string
+  agentId: string
+  specRevision: number
+  testCase: AgentBuilderTestCase
+}) {
+  const updateTestCase = useUpdateAgentBuilderTestCase()
+  const fields = innerInput(testCase.inputPayload)
+  const missing = new Set(testCase.missingInputs ?? [])
+  const keys = [
+    ...(testCase.missingInputs ?? []),
+    ...Object.keys(fields).filter(
+      (key) => !missing.has(key) && !HIDDEN_CASE_FIELDS.has(key) && typeof fields[key] !== 'object'
+    ),
+  ]
+  const [texts, setTexts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(keys.map((key) => [key, typeof fields[key] === 'string' ? fields[key] : '']))
+  )
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [general, setGeneral] = useState<string | null>(null)
+  const exampleIndex = testCase.exampleIndex
+  if (exampleIndex === undefined) return null
+
+  const save = async () => {
+    setErrors({})
+    setGeneral(null)
+    const input = { ...fields }
+    for (const key of keys) input[key] = texts[key] ?? ''
+    try {
+      const response = await updateTestCase.mutateAsync({
+        workspaceId,
+        agentId,
+        exampleIndex,
+        input,
+        expectation: testCase.description,
+        expectedRevision: specRevision,
+      })
+      if (response.linkIssues.length > 0) {
+        setErrors(
+          Object.fromEntries(response.linkIssues.map((issue) => [issue.field, issue.message]))
+        )
+      }
+    } catch (error) {
+      setGeneral(getErrorMessage(error, 'Failed to run the test case'))
+    }
+  }
+
+  return (
+    <div className='flex flex-col gap-3'>
+      <p className='text-[var(--text-muted)] text-caption'>
+        Paste the article text or a link. Provide one of them, then run this case.
+      </p>
+      {keys.map((key) => {
+        const long = key.includes('text') || key.includes('article_text')
+        const value = texts[key] ?? ''
+        const onChange = (next: string) => {
+          setTexts((prev) => ({ ...prev, [key]: next }))
+          if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }))
+        }
+        return (
+          <div key={key} className='flex flex-col gap-1'>
+            <span className='text-[var(--text-secondary)] text-caption'>{fieldLabel(key)}</span>
+            {long ? (
+              <ChipTextarea
+                rows={4}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+              />
+            ) : (
+              <ChipInput
+                value={value}
+                placeholder={
+                  key.includes('url') || key.includes('website') ? 'https://' : undefined
+                }
+                onChange={(event) => onChange(event.target.value)}
+              />
+            )}
+            {errors[key] ? (
+              <span className='text-[var(--text-error)] text-caption'>{errors[key]}</span>
+            ) : null}
+          </div>
+        )
+      })}
+      {general ? <p className='text-[var(--text-error)] text-caption'>{general}</p> : null}
+      <Button
+        variant='primary'
+        size='sm'
+        className='self-start'
+        disabled={updateTestCase.isPending}
+        onClick={() => void save()}
+      >
+        {updateTestCase.isPending ? 'Checking and running...' : 'Run this case'}
+      </Button>
+    </div>
+  )
 }
 
 function inputLabels(spec: AgentSpec | null, keys: string[]): string {
@@ -67,8 +192,24 @@ export function TestStep({
 }: TestStepProps) {
   const [stageIndex, setStageIndex] = useState(0)
   const [editing, setEditing] = useState<{ exampleIndex: number; missing: string[] } | null>(null)
+  const [legacyOpen, setLegacyOpen] = useState<number | null>(null)
+  const [runInFlight, setRunInFlight] = useState(false)
   const canEdit = spec !== null && specRevision !== null
   const waiting = testCasesResult?.testCases.filter((tc) => tc.status === 'needs-input').length ?? 0
+
+  if (isGeneratingTestCases && !runInFlight) setRunInFlight(true)
+  if (!isGeneratingTestCases && runInFlight) {
+    setRunInFlight(false)
+    const firstWaiting = testCasesResult?.testCases.find(
+      (testCase) => testCase.status === 'needs-input' && testCase.exampleIndex !== undefined
+    )
+    if (canEdit && firstWaiting?.exampleIndex !== undefined) {
+      setEditing({
+        exampleIndex: firstWaiting.exampleIndex,
+        missing: firstWaiting.missingInputs ?? [],
+      })
+    }
+  }
 
   useEffect(() => {
     if (!isGeneratingTestCases) {
@@ -117,7 +258,8 @@ export function TestStep({
           </h1>
           <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
             Run your agent's examples (up to 6) against the deployed API and save the test case
-            document and input/output files. Cases that need a real link or file wait for you.
+            document and input/output files. Cases that need real text, a link, or a file wait for
+            you.
           </p>
         </div>
 
@@ -270,27 +412,42 @@ export function TestStep({
 
                   {needsInput ? (
                     <div className='flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3'>
-                      <p className='text-[var(--text-primary)] text-small'>
-                        This case needs a real value for{' '}
-                        <strong>{inputLabels(spec, tc.missingInputs ?? [])}</strong> before it can
-                        run.
-                      </p>
-                      {tc.heldReason ? (
-                        <p className='text-[var(--text-error)] text-caption'>{tc.heldReason}</p>
-                      ) : null}
                       {editable ? (
-                        <Button
-                          variant='primary'
-                          size='sm'
-                          className='self-start'
-                          disabled={isGeneratingTestCases}
-                          onClick={() =>
-                            setEditing({ exampleIndex, missing: tc.missingInputs ?? [] })
-                          }
-                        >
-                          Add input and run
-                        </Button>
-                      ) : null}
+                        <>
+                          <p className='text-[var(--text-primary)] text-small'>
+                            This case needs a real value for{' '}
+                            <strong>{inputLabels(spec, tc.missingInputs ?? [])}</strong> before it
+                            can run.
+                          </p>
+                          {tc.heldReason ? (
+                            <p className='text-[var(--text-error)] text-caption'>{tc.heldReason}</p>
+                          ) : null}
+                          <Button
+                            variant='primary'
+                            size='sm'
+                            className='self-start'
+                            disabled={isGeneratingTestCases}
+                            onClick={() =>
+                              setEditing({ exampleIndex, missing: tc.missingInputs ?? [] })
+                            }
+                          >
+                            Add input and run
+                          </Button>
+                        </>
+                      ) : exampleIndex !== undefined ? (
+                        <LegacyCaseForm
+                          key={tc.inputPayload}
+                          workspaceId={workspaceId}
+                          agentId={agentId}
+                          specRevision={specRevision ?? 0}
+                          testCase={tc}
+                        />
+                      ) : (
+                        <p className='text-[var(--text-primary)] text-small'>
+                          This case needs a real value before it can run. Run all again to fill it
+                          in.
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -329,6 +486,27 @@ export function TestStep({
                           {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
                         </pre>
                       </div>
+                      {!canEdit && exampleIndex !== undefined ? (
+                        legacyOpen === exampleIndex ? (
+                          <LegacyCaseForm
+                            key={tc.inputPayload}
+                            workspaceId={workspaceId}
+                            agentId={agentId}
+                            specRevision={specRevision ?? 0}
+                            testCase={tc}
+                          />
+                        ) : (
+                          <Button
+                            variant='outline'
+                            size='sm'
+                            className='self-start'
+                            disabled={isGeneratingTestCases}
+                            onClick={() => setLegacyOpen(exampleIndex)}
+                          >
+                            Change input and run
+                          </Button>
+                        )
+                      ) : null}
                     </>
                   )}
                 </div>
@@ -341,7 +519,7 @@ export function TestStep({
               {uiBlocked && staleFromStep === 'test'
                 ? 'The workflow changed since this run. Run all again before you generate the UI.'
                 : waiting > 0
-                  ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} a real link or file. You can generate the UI now or add them first.`
+                  ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} real text, a link, or a file. You can generate the UI now or add them first.`
                   : 'Test cases and I/O files are saved. Ready to generate the UI for your agent.'}
             </p>
             <Button

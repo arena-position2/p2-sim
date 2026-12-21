@@ -2,6 +2,7 @@ import { resolvePrincipalSubjectUserId } from '@sim/auth/principal'
 import { db } from '@sim/db'
 import { agentBuilder, user } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
+import { isRecordLike } from '@sim/utils/object'
 import { and, eq, isNull } from 'drizzle-orm'
 import { agentBuilderOperations } from '@/lib/agent-builder/application/operations'
 import {
@@ -26,6 +27,7 @@ import {
 import {
   checkExampleLinks,
   executeTestCase,
+  heldCase,
   openTestRun,
   runSpecExample,
   type StoredTestCase,
@@ -38,7 +40,11 @@ import {
   MAX_TEST_FILE_BYTES,
   readTestFileReferences,
   realValueInputs,
+  sourceEntryError,
+  sourceFieldKeys,
+  verbatimInputKeys,
 } from '@/lib/agent-builder/test-inputs'
+import { checkTestLink } from '@/lib/agent-builder/test-link-check.server'
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
@@ -257,11 +263,32 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
       })
       testCases = []
       for (const [index, sample] of cases.entries()) {
+        const executeInput = asExecuteBody(sample.input, executeBodyExample)
+        const inner = isRecordLike(executeInput.input) ? { ...executeInput.input } : null
+        const sources = inner ? sourceFieldKeys(Object.keys(inner), row.goals) : []
+        if (inner && sources.length > 0) {
+          for (const key of sources) inner[key] = ''
+          testCases.push(
+            heldCase(
+              {
+                index: index + 1,
+                title: sample.title,
+                description: sample.description,
+                exampleIndex: index,
+                source: 'generated',
+              },
+              inner,
+              sources,
+              'Paste the article text or a link. Provide one of them.'
+            )
+          )
+          continue
+        }
         testCases.push(
           await executeTestCase(
             run,
             { index: index + 1, title: sample.title, description: sample.description },
-            { executeInput: asExecuteBody(sample.input, executeBodyExample) }
+            { executeInput }
           )
         )
       }
@@ -335,6 +362,83 @@ async function checkExampleFiles(
 }
 
 /**
+ * Runs one case of an agent built before the spec existed, after the user supplies the text or
+ * link the generator is not allowed to invent. A bad pair or a dead link is returned and nothing
+ * is saved.
+ */
+async function runLegacyTestCase(params: {
+  input: UpdateAgentTestCaseInput
+  workspaceId: string
+  userId: string
+  row: Awaited<ReturnType<typeof readAgentRow>>
+}): Promise<UpdateAgentTestCaseResult> {
+  const { input, row, userId, workspaceId } = params
+  const existing = row.testCasesResult?.testCases ?? []
+  const current = existing.find((testCase) => testCase.exampleIndex === input.exampleIndex)
+  if (!current) throw new OrchestrationError('not_found', 'Test case not found')
+
+  const fields: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(input.input)) {
+    fields[key] = typeof value === 'string' ? value.trim() : value
+  }
+  const sources =
+    current.missingInputs && current.missingInputs.length > 0
+      ? current.missingInputs
+      : sourceFieldKeys(Object.keys(fields), row.goals)
+  const entryError = sourceEntryError(fields, sources)
+  if (entryError) {
+    return {
+      result: row.testCasesResult ?? null,
+      revision: row.specRevision,
+      linkIssues: [entryError],
+    }
+  }
+  for (const key of sources) {
+    const value = fields[key]
+    if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) continue
+    const check = await checkTestLink(value)
+    if (!check.ok) {
+      return {
+        result: row.testCasesResult ?? null,
+        revision: row.specRevision,
+        linkIssues: [{ field: key, message: check.message }],
+      }
+    }
+  }
+
+  const run = await openTestRun(await runTarget(row, workspaceId, userId))
+  const ran = await executeTestCase(
+    run,
+    {
+      index: current.index,
+      title: current.title,
+      description: input.expectation,
+      exampleIndex: input.exampleIndex,
+      source: current.source ?? 'generated',
+    },
+    { executeInput: { input: fields } }
+  )
+  const target = { workspaceId, agentId: input.agentId }
+  const result = await db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select({ testCasesResult: agentBuilder.testCasesResult })
+      .from(agentBuilder)
+      .where(agentScope(target))
+      .for('update')
+      .limit(1)
+    if (!locked) throw agentNotFound()
+    const cases = locked.testCasesResult?.testCases ?? []
+    const at = cases.findIndex((testCase) => testCase.exampleIndex === input.exampleIndex)
+    const testCases =
+      at >= 0 ? cases.map((testCase, index) => (index === at ? ran : testCase)) : [...cases, ran]
+    const next = await writeTestCasesResult(run, testCases)
+    await tx.update(agentBuilder).set({ testCasesResult: next }).where(agentScope(target))
+    return next
+  })
+  return { result, revision: row.specRevision, linkIssues: [] }
+}
+
+/**
  * Replaces one example's input and expectation, then re-runs only that case. Links are requested
  * first, outside the agent row lock, and a link that does not answer stops the edit before
  * anything is saved. The UI result is left alone: the input and output contract did not change.
@@ -350,7 +454,18 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
     const row = await readAgentRow(target)
     const spec = readStoredSpec(input.agentId, row.spec)
     if (!spec) {
-      throw new OrchestrationError('validation', 'Save the agent spec before editing its tests.')
+      if (row.specRevision !== input.expectedRevision) {
+        throw new OrchestrationError(
+          'conflict',
+          'The spec changed since you opened the tests. Reload them and edit again.'
+        )
+      }
+      return runLegacyTestCase({
+        input,
+        workspaceId: context.workspaceId,
+        userId,
+        row,
+      })
     }
     if (row.specRevision !== input.expectedRevision) {
       throw new OrchestrationError(
@@ -362,9 +477,14 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
       throw new OrchestrationError('not_found', 'Test case not found')
     }
 
+    const confirmedInputs = verbatimInputKeys(spec)
     const examples = spec.examples.map((example, index) =>
       index === input.exampleIndex
-        ? { input: input.input, expectation: input.expectation }
+        ? {
+            input: input.input,
+            expectation: input.expectation,
+            ...(confirmedInputs.length > 0 ? { confirmedInputs } : {}),
+          }
         : example
     )
     const parsed = agentSpecSchema.safeParse({ ...spec, examples })

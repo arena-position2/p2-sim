@@ -151,9 +151,10 @@ export async function generateLegacyTestCases(params: {
 
 function describeInputs(spec: AgentSpec): string {
   const lines = spec.inputs.map((input) => {
-    const kind = realValueKind(input)
+    const kind = realValueKind(input, spec)
+    const qualifier = kind === 'url' ? ', link' : kind === 'verbatim' ? ', text or link' : ''
     const parts = [
-      `${input.key} (${input.type}${kind === 'url' ? ', link' : ''}, ${input.required ? 'required' : 'optional'})`,
+      `${input.key} (${input.type}${qualifier}, ${input.required ? 'required' : 'optional'})`,
       input.description ? `: ${input.description}` : '',
       kind ? ' — always null; the user gives a real one' : '',
     ]
@@ -179,7 +180,7 @@ async function askForExamples(spec: AgentSpec, count: number): Promise<unknown> 
           'You are a QA engineer writing test cases for an AI agent from its spec.',
           `Write ${count} test cases that cover the operations the spec describes: the main path, a narrower request, and one invalid or empty input when the agent has to handle one. Do not repeat an existing example.`,
           'Each case has "input", an object keyed only by the listed input keys, and "expectation", one or two sentences a reviewer can check the output against.',
-          'Include every required input. An input marked "always null" is a link or a file the user provides, so set it to null and never invent a URL.',
+          'Include every required input. An input marked "always null" is text, a link, or a file the user provides, so set it to null. Never invent a URL or sample text.',
           'Respond ONLY with JSON: {"cases": [{"input": {...}, "expectation": "..."}]}',
         ].join('\n'),
       },
@@ -205,8 +206,8 @@ async function askForExamples(spec: AgentSpec, count: number): Promise<unknown> 
 }
 
 /**
- * Keeps only listed input keys and fills a required link or file the model left out with null,
- * so the case is saved and the user is asked for the value.
+ * Keeps only listed input keys and clears text, links, and files the model invented, so the case
+ * is saved and the user is asked for the value.
  */
 function readExample(spec: AgentSpec, candidate: unknown): AgentSpecExample | null {
   if (!isRecordLike(candidate) || !isRecordLike(candidate.input)) return null
@@ -218,9 +219,13 @@ function readExample(spec: AgentSpec, candidate: unknown): AgentSpecExample | nu
     if (allowed.has(key)) input[key] = value
   }
   for (const field of spec.inputs) {
-    const kind = realValueKind(field)
-    if (kind && !(field.key in input)) input[field.key] = null
-    if (kind === 'url' && typeof input[field.key] === 'string') input[field.key] = null
+    const kind = realValueKind(field, spec)
+    if (!kind) continue
+    if (kind === 'files') {
+      if (!(field.key in input)) input[field.key] = null
+      continue
+    }
+    input[field.key] = null
   }
   return { input, expectation: candidate.expectation.trim().slice(0, 4000) }
 }

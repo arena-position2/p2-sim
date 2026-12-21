@@ -34,12 +34,14 @@ import { describeSchedule } from '@/lib/agent-builder/spec/background'
 type SpecInput = AgentSpec['inputs'][number]
 type FieldNodeType = OutputSchemaNode['type']
 
-/** `link` is a string input with `format: 'url'`; test runs ask the user for a real one. */
+/** `link` is `format: 'url'`. `source` is `format: 'verbatim'`: pasted text or a link. */
 const LINK_INPUT_TYPE = 'link'
+const SOURCE_INPUT_TYPE = 'source'
 
 const INPUT_TYPE_OPTIONS: ChipSelectOption[] = [
   'string',
   LINK_INPUT_TYPE,
+  SOURCE_INPUT_TYPE,
   'number',
   'boolean',
   'object',
@@ -652,7 +654,13 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
               />
               <ChipSelect
                 options={INPUT_TYPE_OPTIONS}
-                value={input.format === 'url' ? LINK_INPUT_TYPE : input.type}
+                value={
+                  input.format === 'url'
+                    ? LINK_INPUT_TYPE
+                    : input.format === 'verbatim'
+                      ? SOURCE_INPUT_TYPE
+                      : input.type
+                }
                 onChange={(value) =>
                   setDraft(
                     updateInput(
@@ -660,7 +668,9 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
                       index,
                       value === LINK_INPUT_TYPE
                         ? { type: 'string', format: 'url' }
-                        : { type: value as SpecInput['type'], format: undefined }
+                        : value === SOURCE_INPUT_TYPE
+                          ? { type: 'string', format: 'verbatim' }
+                          : { type: value as SpecInput['type'], format: undefined }
                     )
                   )
                 }

@@ -11,6 +11,7 @@ import {
 import { type AgentSpec, CHAT_CONVERSATION_KEY } from '@/lib/agent-builder/spec'
 import {
   exampleLinks,
+  inputForTestRun,
   MAX_TEST_FILE_BYTES,
   missingRealValues,
   readTestFileReferences,
@@ -192,7 +193,7 @@ export async function executeTestCase(
   }
 }
 
-function heldCase(
+export function heldCase(
   label: CaseLabel,
   input: Record<string, unknown>,
   missingInputs: string[],
@@ -290,9 +291,9 @@ function isEmptyValue(value: unknown): boolean {
 }
 
 /**
- * Runs `spec.examples[exampleIndex]`. An example that still needs a real link or file, or whose
- * link does not answer, is held as `needs-input` instead of run, so no case is judged on a
- * made-up value. Link checks need the workspace's outbound scope.
+ * Runs `spec.examples[exampleIndex]`. An example that still needs pasted text, a real link, or a
+ * file, or whose link does not answer, is held as `needs-input` instead of run, so no case is
+ * judged on a made-up value. Link checks need the workspace's outbound scope.
  */
 export async function runSpecExample(
   run: TestRun,
@@ -306,26 +307,27 @@ export async function runSpecExample(
   const example = spec.examples[exampleIndex]
   const { linksChecked, ...rest } = label
   const caseLabel = { ...rest, exampleIndex }
-  const missing = missingRealValues(spec, example.input)
-  if (missing.length > 0) return heldCase(caseLabel, example.input, missing)
+  const input = inputForTestRun(spec, example)
+  const missing = missingRealValues(spec, input)
+  if (missing.length > 0) return heldCase(caseLabel, input, missing)
 
-  const linkIssues = linksChecked ? [] : await checkExampleLinks(spec, example.input)
+  const linkIssues = linksChecked ? [] : await checkExampleLinks(spec, input)
   if (linkIssues.length > 0) {
     return heldCase(
       caseLabel,
-      example.input,
+      input,
       linkIssues.map((issue) => issue.field),
       linkIssues.map((issue) => issue.message).join(' ')
     )
   }
 
-  const resolved = await resolveExampleFiles(run, spec, example.input)
-  if (!resolved.ok) return heldCase(caseLabel, example.input, [resolved.field], resolved.message)
+  const resolved = await resolveExampleFiles(run, spec, input)
+  if (!resolved.ok) return heldCase(caseLabel, input, [resolved.field], resolved.message)
 
   const optionalKeys = new Set(spec.inputs.filter((i) => !i.required).map((i) => i.key))
   const values: Record<string, unknown> = {}
   const display: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(example.input)) {
+  for (const [key, value] of Object.entries(input)) {
     if (optionalKeys.has(key) && isEmptyValue(value)) continue
     values[key] = resolved.files.get(key) ?? value
     display[key] = value
