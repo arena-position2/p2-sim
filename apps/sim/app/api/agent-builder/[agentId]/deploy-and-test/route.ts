@@ -675,38 +675,11 @@ export const POST = withRouteHandler(
       goals: agent.goals,
     }
 
-    const savedPrimary =
-      !regenerate && agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
-        ? agent.deployResult
-        : null
-
-    let primaryOutcome: DeployedWorkflowOutcome
     let anyFreshRun = false
-    if (savedPrimary) {
-      primaryOutcome = {
-        stored: toPrimaryFields(savedPrimary),
-        responseBody: await readStoredResponseBody(workspaceId, savedPrimary.responseFilePath),
-      }
-    } else {
-      try {
-        primaryOutcome = await deployAndTestWorkflow({
-          ...sharedParams,
-          workflowId,
-          label: agent.agentName,
-          responseFileSlug: agentSlug,
-          input: spec?.examples[0]?.input,
-        })
-      } catch (error) {
-        return NextResponse.json(
-          { error: getErrorMessage(error, 'Failed to deploy workflow') },
-          { status: 500 }
-        )
-      }
-      anyFreshRun = true
-    }
 
     // Every other workflow this build created is deployed and tested too. A saved successful
     // result is reused unless regenerate is set, so a retry only redeploys what still needs it.
+    // They deploy before the main workflow, whose test run calls the deployed sub-workflows.
     const linkedTargets = await loadActiveAgentWorkflows(
       workspaceId,
       (agent.workflowIds ?? []).filter((id) => id !== workflowId)
@@ -766,6 +739,35 @@ export const POST = withRouteHandler(
           responseBody: '',
         })
       }
+    }
+
+    const savedPrimary =
+      !regenerate && agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
+        ? agent.deployResult
+        : null
+
+    let primaryOutcome: DeployedWorkflowOutcome
+    if (savedPrimary) {
+      primaryOutcome = {
+        stored: toPrimaryFields(savedPrimary),
+        responseBody: await readStoredResponseBody(workspaceId, savedPrimary.responseFilePath),
+      }
+    } else {
+      try {
+        primaryOutcome = await deployAndTestWorkflow({
+          ...sharedParams,
+          workflowId,
+          label: agent.agentName,
+          responseFileSlug: agentSlug,
+          input: spec?.examples[0]?.input,
+        })
+      } catch (error) {
+        return NextResponse.json(
+          { error: getErrorMessage(error, 'Failed to deploy workflow') },
+          { status: 500 }
+        )
+      }
+      anyFreshRun = true
     }
 
     const linkedStored = linkedOutcomes.map((outcome) => outcome.stored)

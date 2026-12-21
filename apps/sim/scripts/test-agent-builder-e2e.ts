@@ -7,19 +7,22 @@ import { isRecordLike } from '@sim/utils/object'
 import {
   type AgentSpec,
   agentTableName,
+  deriveMultiStepWorkflows,
   deriveRecordsWorkflows,
   RECORDS_ANY_FILTER_VALUE,
   type RecordsConfig,
   recordListInputs,
   recordListOutput,
+  type StageConfig,
+  stageWorkflowId,
 } from '@/lib/agent-builder/spec'
 import { parseWorkflowCurls, splitCurlText, type WorkflowEndpoint } from '@/lib/app-builder/curl'
 
 /**
- * Builds a run-once agent with a sub-workflow, a chat agent, and a records agent end to end
- * against a running app (spec, workflow build, deploy, example tests, UI build and revision,
- * rename, and for records every CRUD and AI action endpoint against the agent's own table),
- * then removes them. The build, judge, and UI steps call real models, so
+ * Builds a run-once agent with a sub-workflow, a chat agent, a records agent, and a multi-step
+ * wizard end to end against a running app (spec, workflow build, deploy, example tests, UI build
+ * and revision, rename, for records every CRUD and AI action endpoint against the agent's own
+ * table, and for the wizard each stage run in order on the previous result), then removes them. The build, judge, and UI steps call real models, so
  * the target app needs provider keys and the `agent-builder-spec` flag on for the
  * workspace: run it against staging or a key-equipped local app, never production.
  * The clarify chat is skipped: each agent gets a fixed spec through the editor's PUT.
@@ -36,11 +39,11 @@ function requiredEnvironment(name: string): string {
 const baseUrl = new URL(requiredEnvironment('AGENT_BUILDER_E2E_BASE_URL'))
 const cookie = requiredEnvironment('AGENT_BUILDER_E2E_COOKIE')
 const workspaceId = requiredEnvironment('AGENT_BUILDER_E2E_WORKSPACE_ID')
-/** `records`, `run-once-chat`, or `test-cases` runs one scenario; unset runs all. */
+/** `records`, `run-once-chat`, `test-cases`, or `multi-step` runs one scenario; unset runs all. */
 const scenario = process.env.AGENT_BUILDER_E2E_SCENARIO ?? 'all'
 assert(
-  ['all', 'records', 'run-once-chat', 'test-cases'].includes(scenario),
-  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, test-cases, or unset'
+  ['all', 'records', 'run-once-chat', 'test-cases', 'multi-step'].includes(scenario),
+  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, test-cases, multi-step, or unset'
 )
 assert(
   ['localhost', '127.0.0.1', '::1', 'test-v1-agent.thearena.ai'].includes(baseUrl.hostname) ||
@@ -107,7 +110,7 @@ const RUN_ONCE_SPEC: AgentSpec = {
     mustNever: ['Invent facts'],
     autonomy: 'suggest',
   },
-  ui: { interaction: 'run-once', result: 'cards' },
+  ui: { interaction: 'run-once', result: 'summary' },
   examples: [
     {
       input: { company: 'A 200-person logistics firm that tracks shipments in spreadsheets' },
@@ -280,6 +283,76 @@ const LINK_SPEC: AgentSpec = {
   workflows: [
     { id: 'main', role: 'main', name: 'Describe', purpose: 'Describe', stepIds: ['describe'] },
   ],
+}
+
+const WIZARD_STAGES: StageConfig[] = [
+  {
+    id: 'outline',
+    title: 'Outline',
+    purpose: 'Draft a three-point outline for a short blog post',
+    inputs: [
+      {
+        key: 'topic',
+        label: 'Topic',
+        type: 'string',
+        required: true,
+        example: 'Why small teams should automate their weekly reports',
+      },
+    ],
+    output: {
+      kind: 'structured',
+      schema: {
+        type: 'object',
+        required: ['outline'],
+        properties: { outline: { type: 'string', description: 'Three numbered points' } },
+      },
+    },
+    stepIds: ['outline_post'],
+  },
+  {
+    id: 'draft',
+    title: 'Draft',
+    purpose: 'Write the post from the reviewed outline',
+    inputs: [{ key: 'tone', label: 'Tone', type: 'string', required: true, example: 'Friendly' }],
+    output: {
+      kind: 'structured',
+      schema: {
+        type: 'object',
+        required: ['draft'],
+        properties: { draft: { type: 'string', description: 'The post, under 200 words' } },
+      },
+    },
+    stepIds: ['draft_post'],
+  },
+]
+
+const WIZARD_TOPIC = 'Why small teams should automate their weekly reports'
+
+const WIZARD_SPEC: AgentSpec = {
+  version: 1,
+  class: 'multi-step',
+  name: `E2E wizard ${generateShortId()}`,
+  goal: 'Outline a short blog post, let the user review it, then write the post',
+  successCriteria: 'An outline the user approves, then a post that follows it',
+  primaryUser: 'Marketing writer',
+  nonGoals: ['Publishing the post'],
+  inputs: WIZARD_STAGES[0].inputs,
+  output: WIZARD_STAGES[0].output,
+  steps: [
+    { id: 'outline_post', purpose: 'Write a three-point outline for the topic', toolIds: [] },
+    { id: 'draft_post', purpose: 'Write the post from the outline in the tone', toolIds: [] },
+  ],
+  tools: [],
+  guardrails: { mustAlways: [], mustNever: ['Invent statistics'], autonomy: 'suggest' },
+  ui: { interaction: 'wizard', result: 'summary' },
+  examples: [
+    {
+      input: { topic: WIZARD_TOPIC },
+      expectation: 'A numbered outline of about three points about automating weekly reports',
+    },
+  ],
+  workflows: deriveMultiStepWorkflows(WIZARD_STAGES),
+  stages: WIZARD_STAGES,
 }
 
 async function check(name: string, run: () => Promise<unknown>) {
@@ -648,6 +721,67 @@ async function run() {
   if (scenario === 'all' || scenario === 'run-once-chat') await runRunOnceAndChat()
   if (scenario === 'all' || scenario === 'records') await runRecords()
   if (scenario === 'all' || scenario === 'test-cases') await runLinkTestCases()
+  if (scenario === 'all' || scenario === 'multi-step') await runMultiStep()
+}
+
+async function runMultiStep() {
+  let wizardAgent: BuiltAgent | undefined
+  await check('saves a multi-step spec', async () => {
+    wizardAgent = await createAgent(WIZARD_SPEC)
+  })
+  assert(wizardAgent)
+  const wizard = wizardAgent
+  await check('builds and deploys every stage, running only the first', () =>
+    buildAndDeploy(wizard)
+  )
+  await check('places the stage workflows in one agent folder', async () => {
+    await agentFolderOf(wizard)
+  })
+  await check('passes the first stage example', () => runExamples(wizard))
+  await check('runs each stage on the previous stage result', async () => {
+    const { names, endpoints } = await appEndpointsOf(wizard)
+    const stageIds = WIZARD_STAGES.map((stage) => stageWorkflowId(stage.id))
+    assert.equal(names[0], stageIds[0], 'The first stage is the default endpoint')
+    assert.deepEqual([...names].sort(), [...stageIds].sort(), 'Every stage has an endpoint')
+    const call = (name: string, input: Record<string, unknown>) => {
+      const endpoint = endpoints.get(name)
+      assert(endpoint, `No endpoint for ${name}`)
+      return callEndpoint(endpoint, input)
+    }
+    const outlined = await call(stageIds[0], { topic: WIZARD_TOPIC })
+    assert(
+      typeof outlined.outline === 'string' && outlined.outline.trim(),
+      'The first stage returns an outline'
+    )
+    const drafted = await call(stageIds[1], { outline: outlined.outline, tone: 'Friendly' })
+    assert(
+      typeof drafted.draft === 'string' && drafted.draft.trim(),
+      'The second stage returns a draft from the outline'
+    )
+  })
+  await check('builds a stepper screen that calls only deployed stages', async () => {
+    const compiled = record(
+      (
+        await request(agentPath(wizard.id, '/ui/compile'), {
+          method: 'POST',
+          body: { workspaceId },
+        })
+      ).result
+    )
+    const elements = record(record(compiled.spec).elements)
+    const stepper = Object.values(elements)
+      .map(record)
+      .find((element) => element.type === 'stepper')
+    assert(stepper, 'The wizard screen has a stepper')
+    const steps = record(stepper.props).steps
+    assert(Array.isArray(steps) && steps.length === WIZARD_STAGES.length, 'One step per stage')
+    const { names } = await appEndpointsOf(wizard)
+    const called = runEndpointNames(elements)
+    assert.equal(called.size, WIZARD_STAGES.length, 'Each stage has its own run button')
+    for (const endpoint of called) {
+      assert(names.includes(endpoint), `The screen calls "${endpoint}", which is deployed`)
+    }
+  })
 }
 
 async function runLinkTestCases() {
