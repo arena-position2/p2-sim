@@ -4,12 +4,21 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateShortId } from '@sim/utils/id'
 import { isRecordLike } from '@sim/utils/object'
-import type { AgentSpec } from '@/lib/agent-builder/spec'
+import {
+  type AgentSpec,
+  deriveRecordsWorkflows,
+  RECORDS_ANY_FILTER_VALUE,
+  type RecordsConfig,
+  recordListInputs,
+  recordListOutput,
+} from '@/lib/agent-builder/spec'
+import { parseWorkflowCurls, splitCurlText, type WorkflowEndpoint } from '@/lib/app-builder/curl'
 
 /**
- * Builds a run-once agent with a sub-workflow and a chat agent end to end against a
- * running app (spec, workflow build, deploy, example tests, UI build and revision,
- * rename), then removes both. The build, judge, and UI steps call real models, so
+ * Builds a run-once agent with a sub-workflow, a chat agent, and a records agent end to end
+ * against a running app (spec, workflow build, deploy, example tests, UI build and revision,
+ * rename, and for records every CRUD and AI action endpoint against the agent's own table),
+ * then removes them. The build, judge, and UI steps call real models, so
  * the target app needs provider keys and the `agent-builder-spec` flag on for the
  * workspace: run it against staging or a key-equipped local app, never production.
  * The clarify chat is skipped: each agent gets a fixed spec through the editor's PUT.
@@ -26,6 +35,12 @@ function requiredEnvironment(name: string): string {
 const baseUrl = new URL(requiredEnvironment('AGENT_BUILDER_E2E_BASE_URL'))
 const cookie = requiredEnvironment('AGENT_BUILDER_E2E_COOKIE')
 const workspaceId = requiredEnvironment('AGENT_BUILDER_E2E_WORKSPACE_ID')
+/** `records` or `run-once-chat` runs one scenario; unset runs both. */
+const scenario = process.env.AGENT_BUILDER_E2E_SCENARIO ?? 'all'
+assert(
+  ['all', 'records', 'run-once-chat'].includes(scenario),
+  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, or unset'
+)
 assert(
   ['localhost', '127.0.0.1', '::1'].includes(baseUrl.hostname) ||
     baseUrl.hostname.includes('staging'),
@@ -150,7 +165,96 @@ const CHAT_SPEC: AgentSpec = {
   ],
 }
 
-async function check(name: string, run: () => Promise<void>) {
+const RECORDS_CONFIG: RecordsConfig = {
+  entity: { singular: 'Lead', plural: 'Leads' },
+  fields: [
+    {
+      key: 'name',
+      label: 'Name',
+      type: 'string',
+      required: true,
+      editable: true,
+      showInList: true,
+      searchable: true,
+    },
+    {
+      key: 'stage',
+      label: 'Stage',
+      type: 'select',
+      options: ['New', 'Qualified', 'Won'],
+      required: false,
+      editable: true,
+      showInList: true,
+      searchable: false,
+    },
+    {
+      key: 'value',
+      label: 'Deal value',
+      type: 'currency',
+      required: false,
+      editable: true,
+      showInList: true,
+      searchable: false,
+    },
+    {
+      key: 'hot',
+      label: 'Hot',
+      type: 'boolean',
+      required: false,
+      editable: true,
+      showInList: false,
+      searchable: false,
+    },
+    {
+      key: 'score',
+      label: 'Score',
+      type: 'number',
+      required: false,
+      editable: false,
+      showInList: true,
+      searchable: false,
+    },
+  ],
+  operations: ['list', 'create', 'read', 'update', 'delete'],
+  actions: [
+    {
+      id: 'score',
+      label: 'Score lead',
+      purpose: 'Rate how likely the lead is to buy',
+      stepIds: ['score_lead'],
+      writes: ['score'],
+    },
+  ],
+  defaultSort: { field: 'name', direction: 'asc' },
+  filters: ['stage', 'hot'],
+}
+
+const RECORDS_SPEC: AgentSpec = {
+  version: 1,
+  class: 'records',
+  name: `E2E records ${generateShortId()}`,
+  goal: 'Track sales leads and score how likely each one is to buy',
+  successCriteria: 'Every lead can be created, found, edited, scored, and deleted',
+  primaryUser: 'Sales representative',
+  nonGoals: ['Contacting the lead'],
+  inputs: recordListInputs(RECORDS_CONFIG),
+  output: recordListOutput(RECORDS_CONFIG),
+  steps: [
+    {
+      id: 'score_lead',
+      purpose: 'Rate from 0 to 100 how likely the lead is to buy from its stage, value, and heat',
+      toolIds: [],
+    },
+  ],
+  tools: [],
+  guardrails: { mustAlways: [], mustNever: ['Invent facts'], autonomy: 'act-low-risk' },
+  ui: { interaction: 'records', result: 'table' },
+  examples: [],
+  workflows: deriveRecordsWorkflows(RECORDS_CONFIG),
+  records: RECORDS_CONFIG,
+}
+
+async function check(name: string, run: () => Promise<unknown>) {
   const started = performance.now()
   try {
     await run()
@@ -326,6 +430,128 @@ async function buildAndReviseUi(agent: BuiltAgent, message: string, tiers: strin
   const versions = listed.versions.map(record)
   assert.deepEqual(versions.map((item) => item.version).sort(), [1, 2, 3])
   assert.equal(versions.find((item) => item.version === 3)?.tier, 'restore')
+  return compiled
+}
+
+/** The deployed endpoint of every spec workflow, as the agent app loads them. */
+async function appEndpointsOf(agent: BuiltAgent) {
+  const stored = record((await request(agentPath(agent.id, `?workspaceId=${workspaceId}`))).agent)
+  assert(Array.isArray(stored.appEndpoints), 'The agent lists its app endpoints')
+  const entries = stored.appEndpoints.map(record)
+  const endpoints = new Map<string, WorkflowEndpoint>()
+  for (const entry of entries) {
+    const parsed = parseWorkflowCurls(splitCurlText(String(entry.curlCommand)).curls)
+    assert(parsed.ok && parsed.endpoints[0], `The "${entry.name}" curl parses`)
+    endpoints.set(String(entry.name), parsed.endpoints[0])
+  }
+  return { names: entries.map((entry) => String(entry.name)), endpoints }
+}
+
+async function callEndpoint(endpoint: WorkflowEndpoint, input: Record<string, unknown>) {
+  requestCount++
+  // boundary-raw-fetch: the e2e harness calls the deployed workflow API with its own API key
+  const response = await fetch(endpoint.url, {
+    method: endpoint.method,
+    headers: { ...endpoint.headers, 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(STEP_TIMEOUT_MS),
+  })
+  const text = await response.text()
+  assert(response.ok, `${endpoint.name} returned ${response.status}: ${text.slice(0, 500)}`)
+  return record(JSON.parse(text))
+}
+
+/** Drives every records endpoint against the agent's live table, as the screen would. */
+async function exerciseRecords(agent: BuiltAgent) {
+  const { names, endpoints } = await appEndpointsOf(agent)
+  assert.equal(names[0], 'records_list', 'The list workflow is the default endpoint')
+  assert.deepEqual(
+    [...names].sort(),
+    agent.spec.workflows.map((entry) => entry.id).sort(),
+    'Every records workflow has an endpoint'
+  )
+  const call = (name: string, input: Record<string, unknown>) => {
+    const endpoint = endpoints.get(name)
+    assert(endpoint, `No endpoint for ${name}`)
+    return callEndpoint(endpoint, input)
+  }
+  const listIds = async (input: Record<string, unknown>) => {
+    const listed = await call('records_list', input)
+    assert(Array.isArray(listed.rows), 'The list returns rows')
+    return listed.rows.map((row) => String(record(row).id))
+  }
+
+  const created = record(
+    (
+      await call('records_create', {
+        name: 'Acme Logistics',
+        stage: 'New',
+        value: '1200',
+        hot: 'true',
+      })
+    ).row
+  )
+  const id = String(created.id)
+  assert(id && id !== 'undefined', 'The created record has an id')
+  assert.equal(created.name, 'Acme Logistics', 'The record comes back flattened')
+  assert.equal(created.value, 1200, 'A form string becomes a currency number')
+  assert.equal(created.hot, true, 'A form string becomes a boolean')
+  const other = String(
+    record((await call('records_create', { name: 'Birch Retail', stage: 'Won', value: 300 })).row)
+      .id
+  )
+
+  assert((await listIds({})).includes(id), 'The list shows the new record')
+  const searched = await listIds({ search: 'acme' })
+  assert(searched.includes(id) && !searched.includes(other), 'Search matches case-insensitively')
+  assert(!(await listIds({ stage: 'Won' })).includes(id), 'A select filter narrows the list')
+  const all = await listIds({ stage: RECORDS_ANY_FILTER_VALUE, hot: 'true' })
+  assert(all.includes(id) && !all.includes(other), 'The All option skips its filter')
+
+  const updated = record((await call('records_update', { id, stage: 'Won' })).row)
+  assert.equal(updated.stage, 'Won', 'The update writes the sent field')
+  assert.equal(updated.name, 'Acme Logistics', 'The update keeps fields it was not sent')
+  assert.equal(record((await call('records_read', { id })).row).stage, 'Won')
+
+  const scored = record((await call('action_score', { id })).row)
+  assert.equal(typeof scored.score, 'number', 'The AI action writes its field')
+  assert.equal(scored.name, 'Acme Logistics', 'The AI action keeps the other fields')
+
+  assert.equal((await call('records_delete', { id })).deleted, true)
+  await call('records_delete', { id: other })
+  const left = await listIds({})
+  assert(!left.includes(id) && !left.includes(other), 'Deleted records leave the list')
+}
+
+function runEndpointNames(value: unknown, names: Set<string> = new Set()): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) runEndpointNames(item, names)
+  } else if (isRecordLike(value)) {
+    if (value.action === 'runEndpoint' && isRecordLike(value.params)) {
+      const endpoint = value.params.endpoint
+      if (typeof endpoint === 'string') names.add(endpoint)
+    }
+    for (const item of Object.values(value)) runEndpointNames(item, names)
+  }
+  return names
+}
+
+async function checkRecordsScreen(agent: BuiltAgent, compiled: Record<string, unknown>) {
+  const elements = record(record(compiled.spec).elements)
+  const table = Object.values(elements)
+    .map(record)
+    .find((element) => element.type === 'data_table_sortable')
+  assert(table, 'The records screen has a table')
+  const rowActions = record(table.props).row_actions
+  assert(Array.isArray(rowActions))
+  assert(
+    rowActions.map(record).some((action) => action.id === 'action_score'),
+    'The AI action is a row button'
+  )
+  const { names } = await appEndpointsOf(agent)
+  for (const endpoint of runEndpointNames(elements)) {
+    assert(names.includes(endpoint), `The screen calls "${endpoint}", which is deployed`)
+  }
 }
 
 async function renameAgent(agent: BuiltAgent, folderId: string) {
@@ -343,6 +569,17 @@ async function renameAgent(agent: BuiltAgent, folderId: string) {
     workflows.some((item) => item.name === renamed),
     'The main workflow follows the agent name'
   )
+}
+
+/** Agent tables are named after their agent and outlive it, so remove them by name. */
+async function removeAgentTables() {
+  const listed = record((await request(`/api/table?workspaceId=${workspaceId}`)).data)
+  assert(Array.isArray(listed.tables))
+  for (const table of listed.tables.map(record)) {
+    if (String(table.name).startsWith(RECORDS_SPEC.name)) {
+      await request(`/api/table/${table.id}?workspaceId=${workspaceId}`, { method: 'DELETE' })
+    }
+  }
 }
 
 async function cleanup() {
@@ -365,9 +602,15 @@ async function cleanup() {
   for (const folderId of folderIds) {
     await request(`/api/folders/${folderId}?resourceType=workflow`, { method: 'DELETE' })
   }
+  await removeAgentTables()
 }
 
 async function run() {
+  if (scenario !== 'records') await runRunOnceAndChat()
+  if (scenario !== 'run-once-chat') await runRecords()
+}
+
+async function runRunOnceAndChat() {
   let runOnce: BuiltAgent | undefined
   let chat: BuiltAgent | undefined
   await check('saves a run-once spec with a sub-workflow and a chat spec', async () => {
@@ -398,6 +641,32 @@ async function run() {
   await check('renames the agent folder, workflows, and spec together', () =>
     renameAgent(runOnceAgent, runOnceFolder)
   )
+}
+
+async function runRecords() {
+  let recordsAgent: BuiltAgent | undefined
+  await check('saves a records spec', async () => {
+    recordsAgent = await createAgent(RECORDS_SPEC)
+  })
+  assert(recordsAgent)
+  const records = recordsAgent
+  await check('builds and deploys every records workflow without running them', () =>
+    buildAndDeploy(records)
+  )
+  await check('places the records workflows in one agent folder', async () => {
+    await agentFolderOf(records)
+  })
+  await check('creates, lists, searches, filters, updates, scores, and deletes records', () =>
+    exerciseRecords(records)
+  )
+  await check('builds, revises, and restores the records UI', async () => {
+    const compiled = await buildAndReviseUi(
+      records,
+      'Change the new lead button label to "Add lead"',
+      ['slots']
+    )
+    await checkRecordsScreen(records, compiled)
+  })
 }
 
 try {
