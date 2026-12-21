@@ -182,7 +182,7 @@ export const LOCAL_COPILOT_PROMPT_SECTIONS: readonly LocalCopilotPromptSection[]
   {
     id: 'workflowEditRetry',
     /** How to react to skippedItems / lint / deferred connections. */
-    content: `- When edit_workflow returns skippedItems, inputValidationErrors, needsFollowUpEdit, or a non-credential workflowLintMessage, call edit_workflow again with corrected operations. If the only lint is a missing OAuth credential (needsOAuthConnect), call oauth_get_auth_link once for each missing provider in this response, then stop — do not re-edit.
+    content: `- When edit_workflow returns skippedItems, inputValidationErrors, needsFollowUpEdit, or a non-credential workflowLintMessage, call edit_workflow again with corrected operations. If the only lint is a missing OAuth credential (needsOAuthConnect), call oauth_get_auth_link once for each missing provider in this response, then stop — do not re-edit. If it returns needsAccountBinding, the provider is already connected: call edit_workflow to set the credential input to that credentialId, and never ask the user to connect it again.
 - deferredConnections in edit_workflow results are normal — the engine wires them when target blocks exist. Do not re-issue deferred edges unless the target id was a typo.`,
   },
   {

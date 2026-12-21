@@ -2,6 +2,7 @@ import { truncate } from '@sim/utils/string'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { REDACTED_MARKER } from '@/lib/core/security/redaction'
 import { documentLayoutFollowUpHint } from '@/lib/mothership/chat/document-format-guidance'
+import { getProviderIdFromServiceId } from '@/lib/oauth/utils'
 import { sanitizeForCopilot } from '@/lib/workflows/sanitization/json-sanitizer'
 import { getBlock } from '@/blocks/registry'
 import { MAX_POPULATE_EDITS } from '@/local-copilot/lib/agent/limits'
@@ -19,6 +20,7 @@ import {
   oauthConnectFollowUpId,
   toolResultErrorText,
 } from '@/local-copilot/lib/tools/oauth-credential-follow-up'
+import type { LocalCopilotConnectedIntegration } from '@/local-copilot/lib/types'
 import {
   buildTemplateDiySlidesBlockedMessage,
   TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
@@ -457,6 +459,7 @@ const FOLLOW_UP_FIELD_KEYS = [
   'needsFollowUpPatchRepair',
   'needsFollowUpRun',
   'needsOAuthConnect',
+  'needsAccountBinding',
   'oauthProviderName',
   'oauthLinkFailed',
   'doNotRetryOAuthLink',
@@ -622,6 +625,66 @@ export function isOAuthOnlyEditResult(output: unknown): boolean {
       message.replace(/\b(gmail account|google account|slack account)\b/gi, '')
     )
   )
+}
+
+const ACCOUNT_BINDING_FOLLOW_UP_ID = 'edit_workflow:bind-account'
+
+type ConnectedIntegrationRef = Pick<
+  LocalCopilotConnectedIntegration,
+  'providerId' | 'credentialId' | 'isOwn'
+>
+
+/**
+ * OAuth provider ids behind the missing credential fields of an OAuth-only edit
+ * lint. Empty when any field cannot be mapped, so callers fall back to asking
+ * the user to connect.
+ */
+function missingOAuthProviderIds(output: unknown): string[] {
+  const lint = asRecord(asRecord(output).workflowLint)
+  const fieldIssues = Array.isArray(lint.fieldIssues) ? lint.fieldIssues : []
+  const providers = new Set<string>()
+  for (const issue of fieldIssues) {
+    const row = asRecord(issue)
+    const missing = Array.isArray(row.missingRequiredFields)
+      ? row.missingRequiredFields.filter((value): value is string => typeof value === 'string')
+      : []
+    if (missing.length === 0) continue
+    const blockType = typeof row.blockType === 'string' ? row.blockType : undefined
+    const subBlocks = blockType ? (getBlock(blockType)?.subBlocks ?? []) : []
+    for (const field of missing) {
+      const label = field.trim().toLowerCase()
+      const serviceId = subBlocks.find(
+        (subBlock) =>
+          subBlock.type === 'oauth-input' &&
+          ((subBlock.title ?? '').trim().toLowerCase() === label ||
+            subBlock.id.trim().toLowerCase() === label)
+      )?.serviceId
+      if (!serviceId) return []
+      providers.add(getProviderIdFromServiceId(serviceId))
+    }
+  }
+  return [...providers]
+}
+
+/**
+ * Credential ids to bind when every provider missing from an OAuth-only edit
+ * lint is already connected; null when at least one still needs a connection.
+ */
+function connectedCredentialsForMissingProviders(
+  output: unknown,
+  connected: readonly ConnectedIntegrationRef[] | undefined
+): Array<{ providerId: string; credentialId: string }> | null {
+  if (!connected?.length) return null
+  const providers = missingOAuthProviderIds(output)
+  if (providers.length === 0) return null
+  const bindings: Array<{ providerId: string; credentialId: string }> = []
+  for (const providerId of providers) {
+    const matches = connected.filter((item) => item.providerId === providerId)
+    const match = matches.find((item) => item.isOwn) ?? matches[0]
+    if (!match) return null
+    bindings.push({ providerId, credentialId: match.credentialId })
+  }
+  return bindings
 }
 
 /**
@@ -964,6 +1027,8 @@ export function formatToolResultForLlm(
     workspaceId?: string
     /** Named-template Doc→Slides: force run_workflow after options / blocked DIY. */
     templateDeckJob?: boolean
+    /** Workspace OAuth connections, so credential-only lint can ask for a binding edit. */
+    connectedIntegrations?: readonly ConnectedIntegrationRef[]
   }
 ): string {
   let formatted: unknown = result
@@ -1127,9 +1192,24 @@ export function formatToolResultForLlm(
               ? 'Pass workflowId (or create_workflow first), then edit_workflow.'
               : 'Retry edit_workflow with a trusted tool call.'
     } else if (isOAuthOnlyEditResult(record)) {
-      next.needsOAuthConnect = true
-      next.followUpHint =
-        'Workflow structure is complete. The only remaining lint is a missing OAuth credential — call oauth_get_auth_link once for each missing provider in this response, then STOP. Do not re-edit; edits cannot clear credential lint.'
+      const bindings = connectedCredentialsForMissingProviders(
+        record,
+        options?.connectedIntegrations
+      )
+      if (bindings) {
+        const bindingList = bindings
+          .map((binding) => `${binding.providerId}: ${binding.credentialId}`)
+          .join(', ')
+        next.needsAccountBinding = true
+        next.followUpHint =
+          'Workflow structure is complete. The only remaining lint is an unselected account on blocks whose provider is already connected in this workspace. ' +
+          `Call edit_workflow once more and set each such block's credential input to the connected credentialId (${bindingList}). ` +
+          'Do not ask the user to connect or reconnect these providers — they are already connected.'
+      } else {
+        next.needsOAuthConnect = true
+        next.followUpHint =
+          'Workflow structure is complete. The only remaining lint is a missing OAuth credential — call oauth_get_auth_link once for each missing provider in this response, then STOP. Do not re-edit; edits cannot clear credential lint.'
+      }
     }
 
     if (
@@ -1312,6 +1392,16 @@ function detectMandatoryFollowUpFromRecord(
       hint: hint ?? PATCH_REPAIR_FOLLOW_UP_HINT,
       userHint: PATCH_REPAIR_USER_HINT,
       resolveWith: ['read', 'grep'],
+    }
+  }
+
+  if (parsed.needsAccountBinding === true) {
+    return {
+      id: ACCOUNT_BINDING_FOLLOW_UP_ID,
+      hint:
+        hint ??
+        "Call edit_workflow and set each block's credential input to the already-connected credentialId.",
+      resolveWith: ['edit_workflow'],
     }
   }
 
@@ -1553,6 +1643,11 @@ export function resolveMandatoryFollowUps(
         item.id !== 'edit_workflow:reread' &&
         item.id !== 'edit_workflow:workflow-id'
     )
+    if (!isOAuthOnlyEditResult(result)) {
+      next = next.filter(
+        (item) => item.id !== ACCOUNT_BINDING_FOLLOW_UP_ID && item.id !== 'edit_workflow:oauth'
+      )
+    }
   }
 
   if (toolName === 'get_blocks_metadata') {
@@ -1573,6 +1668,14 @@ export function resolveMandatoryFollowUps(
 
   if (toolName === 'run_workflow') {
     next = next.filter((item) => item.id !== 'create_workflow:run')
+    const run = asRecord(result)
+    const runFailed =
+      run.success === false || Boolean(run.error) || Boolean(asRecord(run.output).error)
+    if (!runFailed) {
+      next = next.filter(
+        (item) => item.id !== ACCOUNT_BINDING_FOLLOW_UP_ID && !isOAuthConnectFollowUp(item)
+      )
+    }
   }
 
   if (toolName === 'query_logs') {

@@ -2743,6 +2743,7 @@ export async function* runLocalCopilotAgent(
         const formattedToolResult = formatToolResultForLlm(call.name, outcome.output, {
           artifactStore: toolCtx.artifactStore,
           workspaceId: params.workspaceId,
+          connectedIntegrations: toolCtx.structuredContext.connectedIntegrations,
           ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         })
         const outcomeFollowUps =
@@ -3043,6 +3044,7 @@ export async function* runLocalCopilotAgent(
               {
                 artifactStore: toolCtx.artifactStore,
                 workspaceId: params.workspaceId,
+                connectedIntegrations: toolCtx.structuredContext.connectedIntegrations,
                 ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
               }
             )
@@ -3455,6 +3457,7 @@ export async function* runLocalCopilotAgent(
         {
           artifactStore: toolCtx.artifactStore,
           workspaceId: params.workspaceId,
+          connectedIntegrations: toolCtx.structuredContext.connectedIntegrations,
           ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         }
       )

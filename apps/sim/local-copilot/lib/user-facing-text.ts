@@ -13,6 +13,12 @@ import { stripUntrustedSecurityControls } from '@/local-copilot/lib/security/tru
 /** Any UUID-shaped token (not only RFC version/variant nibbles). */
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
 
+/** An `ID` label only goes with the UUID it introduces; the English word "ID" stays. */
+const ID_LABELED_UUID_PATTERN = new RegExp(
+  `\\(\\s*IDs?\\s*[:=]?\\s*${UUID_PATTERN.source}\\s*\\)|\\bIDs?\\s*[:=]?\\s*${UUID_PATTERN.source}`,
+  'gi'
+)
+
 /** Anthropic / OpenAI / Responses API tool-call ids. */
 const PROVIDER_TOOL_CALL_ID_PATTERN = /\b(?:toolu_|call_|fc_)[A-Za-z0-9_-]{6,}\b/g
 
@@ -109,9 +115,10 @@ export function stripIdsFromUserFacingText(text: string): string {
       ''
     )
     .replace(PROVIDER_TOOL_CALL_ID_PATTERN, '')
+    .replace(ID_LABELED_UUID_PATTERN, '')
     .replace(UUID_PATTERN, '')
     .replace(/\(\s*IDs?\s*:?\s*\)/gi, '')
-    .replace(/\bIDs?\s*:?\s*(?=[.,;)\]]|$)/gi, '')
+    .replace(/\bIDs?\s*:\s*(?=[.,;)\]]|$)/gi, '')
     .replace(/\[\s*\]/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/ ?\n{3,}/g, '\n\n')

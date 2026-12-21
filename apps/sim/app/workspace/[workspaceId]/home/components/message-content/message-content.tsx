@@ -1341,7 +1341,11 @@ function MessageContentInner({
   return (
     <div>
       {thinkingText ? (
-        <AgentStreamThinkingChrome thinking={thinkingText} isStreaming={isThinkingStreaming} />
+        <AgentStreamThinkingChrome
+          thinking={thinkingText}
+          isStreaming={isThinkingStreaming}
+          defaultCollapsed
+        />
       ) : null}
       <div
         className={cn(

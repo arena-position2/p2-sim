@@ -19,6 +19,7 @@ import { getLocalCopilotMemorySnapshot } from '@/local-copilot/lib/diagnostics'
 import { generateWorkflowPatchFromRequest } from '@/local-copilot/lib/patches/generate'
 import { validateWorkflowPatch, validateWorkflowState } from '@/local-copilot/lib/patches/validate'
 import type { ChatImagePart } from '@/local-copilot/lib/providers/message-content'
+import { stripRedactionPlaceholders } from '@/local-copilot/lib/security/sanitize'
 import { coerceLocalEditAgentTools } from '@/local-copilot/lib/tools/coerce-edit-agent-tools'
 import { coerceLocalEditDropdownInputs } from '@/local-copilot/lib/tools/coerce-edit-dropdown-inputs'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
@@ -959,6 +960,17 @@ async function executeLocalCopilotToolInner(
             : {}),
         }
       )
+
+      const placeholderStrip = stripRedactionPlaceholders(
+        Array.isArray(enrichedArgs.operations) ? enrichedArgs.operations : []
+      )
+      if (placeholderStrip.droppedPaths.length > 0) {
+        enrichedArgs.operations = placeholderStrip.operations
+        logger.warn('Arena Copilot dropped redaction placeholders from edit_workflow params', {
+          workflowId: ctx.workflowId,
+          droppedPaths: placeholderStrip.droppedPaths,
+        })
+      }
 
       const lookBefore = assertEditWorkflowLookBeforeWrite({
         operations: enrichedArgs.operations,
