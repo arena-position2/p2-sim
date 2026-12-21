@@ -4,6 +4,9 @@ import {
   CHAT_CONVERSATION_KEY,
   CHAT_MESSAGE_KEY,
   type OutputSchemaNode,
+  RECORDS_ANY_FILTER_VALUE,
+  type RecordField,
+  type RecordOperation,
   recordActionWorkflowId,
   recordOperationWorkflowId,
 } from '@/lib/agent-builder/spec'
@@ -766,356 +769,379 @@ function recordsTarget(workflowId: string): string {
   return `/data/${workflowId}`
 }
 
+/** The row the table's Edit, Delete, and AI action buttons act on. */
+const RECORD_SELECTION = '/selection/record'
+/** The id of the AI row action last pressed; it names the action's workflow endpoint. */
+const RECORD_ROW_ACTION = '/ui/rowAction'
+/** Watched when the list has no search or filter, so the first page still loads on open. */
+const RECORDS_RELOAD = '/ui/reload'
+
+function runRecordsEndpoint(workflowId: unknown, target: string, input?: Record<string, unknown>) {
+  return {
+    action: 'runEndpoint',
+    params: { endpoint: workflowId, target, ...(input ? { input } : {}) },
+  }
+}
+
+function setStateAction(statePath: string, value: unknown) {
+  return { action: 'setState', params: { statePath, value } }
+}
+
+function recordFieldInput(
+  tree: TreeBuilder,
+  id: string,
+  field: RecordField,
+  label: string,
+  statePath: string,
+  slotIds: string[]
+): string {
+  const base = { label, name: field.key, value: { $bindState: statePath } }
+  const required = { required: field.required }
+  const element: UiElement =
+    field.type === 'select'
+      ? { type: 'form_select', props: { ...base, ...required, options: field.options ?? [] } }
+      : field.type === 'boolean'
+        ? { type: 'toggle_switch', props: base }
+        : field.type === 'json'
+          ? { type: 'form_textarea', props: { ...base, ...required, rows: 4 } }
+          : field.type === 'date'
+            ? { type: 'form_date_picker', props: { ...base, ...required } }
+            : {
+                type: 'form_input',
+                props: {
+                  ...base,
+                  ...required,
+                  ...(field.type === 'number' || field.type === 'currency'
+                    ? { type: 'number' }
+                    : {}),
+                },
+              }
+  return tree.add(id, element, slotIds)
+}
+
+function recordColumnType(field: RecordField | undefined): string | undefined {
+  if (field?.type === 'number' || field?.type === 'currency') return 'number'
+  if (field?.type === 'date') return 'date'
+  return undefined
+}
+
+/**
+ * The records screen follows the app builder's CRUD table recipe: a toolbar (search, refresh,
+ * filter popover, create drawer), a table with Edit, Delete, and AI action row buttons, an edit
+ * drawer prefilled from the clicked row, and a delete confirmation. Each operation calls its own
+ * workflow endpoint, named by spec workflow id.
+ */
 function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string {
   const records = spec.records
   if (!records) return compileRunOnce(tree, spec, slots)
 
   const listWfId = recordOperationWorkflowId('list')
-  const createWfId = recordOperationWorkflowId('create')
-  const updateWfId = recordOperationWorkflowId('update')
-  const deleteWfId = recordOperationWorkflowId('delete')
-  const hasCreate = records.operations.includes('create')
-  const hasUpdate = records.operations.includes('update')
-  const hasDelete = records.operations.includes('delete')
+  const listTarget = recordsTarget(listWfId)
+  const has = (operation: RecordOperation) => records.operations.includes(operation)
+  const singular = slots.entitySingular ?? records.entity.singular
+  const plural = slots.entityPlural ?? records.entity.plural
+  const fieldByKey = new Map(records.fields.map((field) => [field.key, field]))
   const hasSearch = records.fields.some((field) => field.searchable)
+  const filterFields = (records.filters ?? []).flatMap((key) => {
+    const field = fieldByKey.get(key)
+    return field ? [field] : []
+  })
+  const editableFields = records.fields.filter((field) => field.editable)
+  const fieldLabel = (field: RecordField) => slots.formFieldLabels?.[field.key] ?? field.label
 
-  const listInput: Record<string, unknown> = {
+  // runEndpoint merges `/form` into every call, so the list names each filter to override it.
+  const listInput = {
     ...(hasSearch ? { search: { $state: '/filters/search' } } : {}),
     ...Object.fromEntries(
-      (records.filters ?? []).map((key) => [key, { $state: `/filters/${key}` }])
+      filterFields.map((field) => [field.key, { $state: `/filters/${field.key}` }])
     ),
   }
-  const runListAction = {
-    action: 'runEndpoint',
-    params: {
-      workflowId: listWfId,
-      target: recordsTarget(listWfId),
-      input: listInput,
-    },
-  }
+  const runList = runRecordsEndpoint(listWfId, listTarget, listInput)
+  const selected = (key: string) => ({ $state: `${RECORD_SELECTION}/${key}` })
 
-  const top = [
-    tree.add('header-title', { type: 'heading', props: { text: slots.title, level: 1 } }, [
-      'title',
-    ]),
-    tree.add('header-subtitle', { type: 'text', props: { text: slots.subtitle, muted: true } }, [
-      'subtitle',
-    ]),
-  ]
-
-  const toolbarChildren: string[] = []
-  if (hasSearch) {
-    toolbarChildren.push(
-      tree.add('records-search', {
-        type: 'input',
-        props: {
-          placeholder: `Search ${(slots.entityPlural ?? records.entity.plural).toLowerCase()}…`,
-          value: { $bindState: '/filters/search' },
-        },
-        on: { submit: [runListAction] },
-      })
-    )
-  }
-
-  const fieldByKey = new Map(records.fields.map((field) => [field.key, field]))
-  for (const key of records.filters ?? []) {
-    const field = fieldByKey.get(key)
-    if (!field) continue
-    const options =
-      field.type === 'boolean'
-        ? [
-            { label: 'All', value: '' },
-            { label: 'Yes', value: 'true' },
-            { label: 'No', value: 'false' },
-          ]
-        : [
-            { label: `All ${field.label}`, value: '' },
-            ...(field.options ?? []).map((opt) => ({ label: opt, value: opt })),
-          ]
-    toolbarChildren.push(
-      tree.add(`records-filter-${key}`, {
-        type: 'select',
-        props: {
-          label: field.label,
-          options,
-          value: { $bindState: `/filters/${key}` },
-        },
-        on: { change: [runListAction] },
-      })
-    )
-  }
-
-  toolbarChildren.push(
-    tree.add('records-refresh', {
-      type: 'button',
-      props: { label: 'Refresh', variant: 'outline' },
-      on: { press: [runListAction] },
-    })
+  tree.add(
+    'header',
+    { type: 'page_header', props: { title: slots.title, subtitle: slots.subtitle } },
+    ['title', 'subtitle']
   )
 
-  if (hasCreate) {
-    toolbarChildren.push(
+  const toolbarRight = [
+    tree.add('refresh', {
+      type: 'ripple_button',
+      props: { label: 'Refresh', icon: 'refresh-cw', variant: 'secondary' },
+      on: { press: runList },
+    }),
+  ]
+
+  if (filterFields.length > 0) {
+    const filterInputs = filterFields.map((field) =>
+      tree.add(`filter-${field.key}`, {
+        type: 'form_select',
+        props: {
+          label: field.label,
+          name: field.key,
+          options:
+            field.type === 'boolean'
+              ? [
+                  { value: RECORDS_ANY_FILTER_VALUE, label: 'All' },
+                  { value: 'true', label: 'Yes' },
+                  { value: 'false', label: 'No' },
+                ]
+              : [
+                  { value: RECORDS_ANY_FILTER_VALUE, label: 'All' },
+                  ...(field.options ?? []).map((option) => ({ value: option, label: option })),
+                ],
+          value: { $bindState: `/filters/${field.key}` },
+        },
+      })
+    )
+    toolbarRight.push(
+      tree.add('filter', {
+        type: 'modal',
+        props: {
+          title: 'Filter',
+          presentation: 'popover',
+          trigger_label: 'Filter',
+          trigger_icon: 'sliders-horizontal',
+          trigger_variant: 'secondary',
+        },
+        children: filterInputs,
+      })
+    )
+  }
+
+  if (has('create')) {
+    const createInputs = editableFields.map((field) =>
+      recordFieldInput(tree, `new-${field.key}`, field, fieldLabel(field), `/form/${field.key}`, [
+        `formFieldLabels.${field.key}`,
+      ])
+    )
+    const createWfId = recordOperationWorkflowId('create')
+    const create = tree.add('create', {
+      type: 'ripple_button',
+      props: { label: `Create ${singular.toLowerCase()}`, full_width: true },
+      on: {
+        press: [
+          runRecordsEndpoint(
+            createWfId,
+            recordsTarget(createWfId),
+            Object.fromEntries(
+              editableFields.map((field) => [field.key, { $state: `/form/${field.key}` }])
+            )
+          ),
+          runList,
+          setStateAction('/ui/createOpen', false),
+          setStateAction('/form', {}),
+        ],
+      },
+    })
+    const newLabel = slots.newLabel ?? `New ${singular.toLowerCase()}`
+    toolbarRight.push(
       tree.add(
-        'records-new',
+        'create-drawer',
         {
-          type: 'button',
+          type: 'modal',
           props: {
-            label: slots.newLabel ?? `New ${records.entity.singular}`,
-            variant: 'primary',
+            title: newLabel,
+            presentation: 'drawer',
+            trigger_label: newLabel,
+            trigger_icon: 'plus',
+            open: { $bindState: '/ui/createOpen' },
           },
-          on: {
-            press: [
-              { action: 'setState', params: { statePath: '/ui/formMode', value: 'create' } },
-              { action: 'setState', params: { statePath: '/ui/editingId', value: '' } },
-              { action: 'setState', params: { statePath: '/form', value: {} } },
-              { action: 'setState', params: { statePath: '/ui/formOpen', value: true } },
-            ],
-          },
+          children: [...createInputs, create],
         },
         ['newLabel']
       )
     )
   }
 
-  const toolbar = tree.add('records-toolbar', {
-    type: 'row',
-    props: { gap: '0.5rem', wrap: true },
+  const toolbarChildren = [
+    ...(hasSearch
+      ? [
+          tree.add('search', {
+            type: 'form_input',
+            props: {
+              type: 'search',
+              name: 'search',
+              placeholder: `Search ${plural.toLowerCase()}`,
+              value: { $bindState: '/filters/search' },
+            },
+          }),
+        ]
+      : []),
+    tree.add('toolbar-right', {
+      type: 'columns',
+      props: { items: [], layout: 'row', align: 'center', gap: '0.5rem' },
+      children: toolbarRight,
+    }),
+  ]
+  const toolbar = tree.add('toolbar', {
+    type: 'columns',
+    props: { items: [], layout: 'row', justify: 'between', align: 'center', gap: '0.75rem' },
     children: toolbarChildren,
+  })
+
+  const failed = tree.add('failed', {
+    type: 'inline_feedback_message',
+    props: { type: 'error', message: { $state: '/run/error' } },
+    visible: FAILED,
+  })
+  const loading = tree.add('loading', {
+    type: 'loading_skeleton',
+    props: { lines: 3 },
+    visible: RUNNING,
   })
 
   const visibleColumns = (
     slots.columns.length > 0
       ? slots.columns
-      : records.fields.filter((f) => f.showInList).map((f) => f.key)
+      : records.fields.filter((field) => field.showInList).map((field) => field.key)
   ).filter((key) => fieldByKey.has(key))
 
-  const rowActions: Array<Record<string, unknown>> = []
-  if (hasUpdate) {
-    rowActions.push({
-      id: 'edit',
-      label: 'Edit',
-      on: {
-        press: [
-          { action: 'setState', params: { statePath: '/ui/formMode', value: 'edit' } },
-          {
-            action: 'setState',
-            params: { statePath: '/ui/editingId', value: { $item: 'id' } },
-          },
-          { action: 'setState', params: { statePath: '/form', value: { $item: '.' } } },
-          { action: 'setState', params: { statePath: '/ui/formOpen', value: true } },
-        ],
-      },
-    })
-  }
-  for (const action of records.actions) {
-    const actionWfId = recordActionWorkflowId(action.id)
-    rowActions.push({
-      id: action.id,
+  const rowActions: Array<Record<string, unknown>> = [
+    ...(has('update') ? [{ id: 'edit', label: 'Edit', icon: 'pencil' }] : []),
+    ...records.actions.map((action) => ({
+      id: recordActionWorkflowId(action.id),
       label: slots.actionLabels?.[action.id] ?? action.label,
-      on: {
-        press: [
-          {
-            action: 'runEndpoint',
-            params: {
-              workflowId: actionWfId,
-              target: recordsTarget(actionWfId),
-              input: { id: { $item: 'id' } },
-            },
-          },
-          runListAction,
-        ],
-      },
-    })
+      icon: 'sparkles',
+    })),
+    ...(has('delete') ? [{ id: 'delete', label: 'Delete', icon: 'trash-2', tone: 'danger' }] : []),
+  ]
+  const tableEvents: Record<string, unknown> = {
+    ...(has('update') ? { edit: setStateAction('/ui/editOpen', true) } : {}),
+    ...(has('delete') ? { delete: setStateAction('/ui/deleteOpen', true) } : {}),
+    ...(records.actions.length > 0
+      ? {
+          action: [
+            runRecordsEndpoint({ $state: RECORD_ROW_ACTION }, '/data/rowAction', {
+              id: selected('id'),
+            }),
+            runList,
+          ],
+        }
+      : {}),
   }
-  if (hasDelete) {
-    rowActions.push({
-      id: 'delete',
-      label: 'Delete',
-      variant: 'destructive',
-      on: {
-        press: [
-          {
-            action: 'setState',
-            params: { statePath: '/ui/deleteId', value: { $item: 'id' } },
-          },
-        ],
-      },
-    })
-  }
-
-  const list = tree.add(
-    'records-list',
+  const watchedPaths = [
+    ...(hasSearch ? ['/filters/search'] : []),
+    ...filterFields.map((field) => `/filters/${field.key}`),
+  ]
+  const table = tree.add(
+    'records',
     {
-      type: spec.ui.result === 'cards' ? 'cards' : 'table',
+      type: 'data_table_sortable',
       props: {
-        rows: { $state: `${recordsTarget(listWfId)}/rows` },
-        columns: visibleColumns.map((key) => ({
-          key,
-          label: slots.itemLabels[key] ?? fieldByKey.get(key)?.label ?? humanize(key),
-        })),
-        actions: rowActions,
-        emptyTitle: slots.emptyTitle,
-        emptyText: slots.emptyText,
+        columns: visibleColumns.map((key) => {
+          const type = recordColumnType(fieldByKey.get(key))
+          return {
+            key,
+            label: slots.itemLabels[key] ?? fieldByKey.get(key)?.label ?? humanize(key),
+            ...(type ? { type } : {}),
+          }
+        }),
+        rows: { $state: `${listTarget}/rows` },
+        selection: { $bindState: RECORD_SELECTION },
+        action: { $bindState: RECORD_ROW_ACTION },
+        row_actions: rowActions,
+        empty_text: slots.emptyText,
       },
+      on: tableEvents,
+      // The app runs each watch once on open, so the first page loads without a press.
+      watch: Object.fromEntries(
+        (watchedPaths.length > 0 ? watchedPaths : [RECORDS_RELOAD]).map((path) => [path, runList])
+      ),
     },
-    ['columns', 'emptyTitle', 'emptyText', ...visibleColumns.map((k) => `itemLabels.${k}`)]
+    [
+      'columns',
+      'emptyText',
+      ...visibleColumns.map((key) => `itemLabels.${key}`),
+      ...records.actions.map((action) => `actionLabels.${action.id}`),
+    ]
   )
 
-  const pageChildren = [...top, toolbar, list]
+  const sectionChildren = [toolbar, failed, loading, table]
 
-  if (hasCreate || hasUpdate) {
-    const editableFields = records.fields.filter((field) => field.editable)
-    const formInputsIds = editableFields.map((field) => {
-      const label = slots.formFieldLabels?.[field.key] ?? field.label
-      const inputType =
-        field.type === 'select'
-          ? 'select'
-          : field.type === 'boolean'
-            ? 'checkbox'
-            : field.type === 'json'
-              ? 'textarea'
-              : field.type === 'number' || field.type === 'currency'
-                ? 'number'
-                : field.type === 'date'
-                  ? 'date'
-                  : 'input'
-      return tree.add(
-        `records-form-${field.key}`,
-        {
-          type: inputType,
-          props: {
-            label,
-            required: field.required,
-            value: { $bindState: `/form/${field.key}` },
-            ...(field.type === 'select'
-              ? { options: (field.options ?? []).map((opt) => ({ label: opt, value: opt })) }
-              : {}),
-          },
-        },
+  if (has('update')) {
+    const updateWfId = recordOperationWorkflowId('update')
+    const editInputs = editableFields.map((field) =>
+      recordFieldInput(
+        tree,
+        `edit-${field.key}`,
+        field,
+        fieldLabel(field),
+        `${RECORD_SELECTION}/${field.key}`,
         [`formFieldLabels.${field.key}`]
       )
+    )
+    const save = tree.add('save', {
+      type: 'ripple_button',
+      props: { label: 'Save changes', full_width: true },
+      on: {
+        press: [
+          runRecordsEndpoint(updateWfId, recordsTarget(updateWfId), {
+            id: selected('id'),
+            ...Object.fromEntries(editableFields.map((field) => [field.key, selected(field.key)])),
+          }),
+          runList,
+          setStateAction('/ui/editOpen', false),
+        ],
+      },
     })
-
-    const formPayload = Object.fromEntries(
-      editableFields.map((field) => [field.key, { $state: `/form/${field.key}` }])
-    )
-    const formButtons: string[] = []
-    if (hasCreate) {
-      formButtons.push(
-        tree.add('records-form-create', {
-          type: 'button',
-          props: { label: `Create ${records.entity.singular}`, variant: 'primary' },
-          visible: { $state: '/ui/formMode', eq: 'create' },
-          on: {
-            press: [
-              {
-                action: 'runEndpoint',
-                params: {
-                  workflowId: createWfId,
-                  target: recordsTarget(createWfId),
-                  input: formPayload,
-                },
-              },
-              { action: 'setState', params: { statePath: '/ui/formOpen', value: false } },
-              runListAction,
-            ],
-          },
-        })
-      )
-    }
-    if (hasUpdate) {
-      formButtons.push(
-        tree.add('records-form-update', {
-          type: 'button',
-          props: { label: `Save ${records.entity.singular}`, variant: 'primary' },
-          visible: { $state: '/ui/formMode', eq: 'edit' },
-          on: {
-            press: [
-              {
-                action: 'runEndpoint',
-                params: {
-                  workflowId: updateWfId,
-                  target: recordsTarget(updateWfId),
-                  input: { id: { $state: '/ui/editingId' }, ...formPayload },
-                },
-              },
-              { action: 'setState', params: { statePath: '/ui/formOpen', value: false } },
-              runListAction,
-            ],
-          },
-        })
-      )
-    }
-    formButtons.push(
-      tree.add('records-form-cancel', {
-        type: 'button',
-        props: { label: 'Cancel', variant: 'outline' },
-        on: {
-          press: [{ action: 'setState', params: { statePath: '/ui/formOpen', value: false } }],
+    sectionChildren.push(
+      tree.add('edit-drawer', {
+        type: 'modal',
+        props: {
+          title: `Edit ${singular.toLowerCase()}`,
+          presentation: 'drawer',
+          trigger: false,
+          open: { $bindState: '/ui/editOpen' },
         },
-      })
-    )
-
-    pageChildren.push(
-      tree.add('records-form-drawer', {
-        type: 'card',
-        props: { title: slots.entitySingular ?? records.entity.singular },
-        visible: { $state: '/ui/formOpen' },
-        children: [...formInputsIds, ...formButtons],
+        children: [...editInputs, save],
       })
     )
   }
 
-  if (hasDelete) {
-    const confirmText = tree.add(
-      'records-delete-text',
+  if (has('delete')) {
+    const deleteWfId = recordOperationWorkflowId('delete')
+    const message = tree.add(
+      'delete-message',
       {
-        type: 'text',
+        type: 'text_block',
         props: {
-          text: slots.deleteConfirm ?? `Delete this ${records.entity.singular.toLowerCase()}?`,
+          text: slots.deleteConfirm ?? `This removes the ${singular.toLowerCase()} permanently.`,
         },
       },
       ['deleteConfirm']
     )
-    const confirmBtn = tree.add('records-delete-confirm', {
-      type: 'button',
-      props: { label: 'Delete', variant: 'destructive' },
-      on: {
-        press: [
-          {
-            action: 'runEndpoint',
-            params: {
-              workflowId: deleteWfId,
-              target: recordsTarget(deleteWfId),
-              input: { id: { $state: '/ui/deleteId' } },
-            },
-          },
-          { action: 'setState', params: { statePath: '/ui/deleteId', value: '' } },
-          runListAction,
-        ],
-      },
-    })
-    const cancelBtn = tree.add('records-delete-cancel', {
-      type: 'button',
-      props: { label: 'Cancel', variant: 'outline' },
-      on: {
-        press: [{ action: 'setState', params: { statePath: '/ui/deleteId', value: '' } }],
-      },
-    })
-    pageChildren.push(
-      tree.add('records-delete-banner', {
-        type: 'row',
-        props: { gap: '0.5rem' },
-        visible: { $state: '/ui/deleteId' },
-        children: [confirmText, confirmBtn, cancelBtn],
+    sectionChildren.push(
+      tree.add('delete-confirm', {
+        type: 'modal',
+        props: {
+          title: `Delete this ${singular.toLowerCase()}?`,
+          trigger: false,
+          open: { $bindState: '/ui/deleteOpen' },
+          confirm_label: 'Delete',
+          close_label: 'Cancel',
+        },
+        children: [message],
+        on: {
+          press: [
+            runRecordsEndpoint(deleteWfId, recordsTarget(deleteWfId), { id: selected('id') }),
+            runList,
+          ],
+        },
       })
     )
   }
 
+  const section = tree.add('records-section', {
+    type: 'columns',
+    props: { items: [] },
+    children: sectionChildren,
+  })
   return tree.add('page', {
     type: 'columns',
-    props: { items: [], gap: '1rem' },
-    children: pageChildren,
+    props: { items: [] },
+    children: ['header', section],
   })
 }
 
@@ -1143,8 +1169,20 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
       : spec.class === 'records'
         ? {
             data: { [recordOperationWorkflowId('list')]: { rows: [] } },
-            filters: { search: '' },
-            ui: { formOpen: false, formMode: 'create', editingId: '', deleteId: '' },
+            filters: {
+              search: '',
+              ...Object.fromEntries(
+                (spec.records?.filters ?? []).map((key) => [key, RECORDS_ANY_FILTER_VALUE])
+              ),
+            },
+            selection: { record: null },
+            ui: {
+              createOpen: false,
+              editOpen: false,
+              deleteOpen: false,
+              rowAction: '',
+              reload: 0,
+            },
             form: {},
           }
         : spec.ui.result === 'cards' && listKey
@@ -1155,6 +1193,27 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
 
 /** The paths the compiled screen may bind, built from the output schema rather than a sample. */
 export function bindingContractForSpec(spec: AgentSpec): BindingContract {
+  if (spec.class === 'records' && spec.records) {
+    const listTarget = recordsTarget(recordOperationWorkflowId('list'))
+    const list = {
+      key: 'rows',
+      statePath: `${listTarget}/rows`,
+      itemKeys: ['id', ...spec.records.fields.map((field) => field.key)],
+      objectRows: true,
+    }
+    return {
+      version: 1,
+      defaultTarget: listTarget,
+      unwrappedJsonStrings: false,
+      lists: [list],
+      primaryList: list,
+      fields: [],
+      forbiddenSiblingPaths: [],
+      rules: [
+        'Each runEndpoint params.endpoint is a spec workflow id; its params.target is "/data/<that id>".',
+      ],
+    }
+  }
   const view = outputView(spec)
   const textOutput = spec.output.kind !== 'structured'
   const fields: BindingContract['fields'] = textOutput

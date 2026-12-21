@@ -10,6 +10,12 @@ import type {
 type SpecInput = AgentSpec['inputs'][number]
 type SpecWorkflow = AgentSpec['workflows'][number]
 
+/**
+ * Filter value meaning "no filter". A select cannot offer an empty value, so the screen's "All"
+ * option sends this and the list workflow skips it.
+ */
+export const RECORDS_ANY_FILTER_VALUE = '*'
+
 /** Workflow id for a records CRUD operation. */
 export function recordOperationWorkflowId(operation: RecordOperation): string {
   return `records_${operation}`

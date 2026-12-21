@@ -68,6 +68,8 @@ const agentBuilderRecordSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** One deployed endpoint per spec workflow, named by spec workflow id, main workflow first. */
+  appEndpoints: z.array(z.object({ name: z.string(), curlCommand: z.string() })).optional(),
   uiResult: agentBuilderUiResultSchema.nullable().optional(),
   staleFromStep: agentBuilderStaleStepSchema.nullable().optional(),
   userId: z.string(),

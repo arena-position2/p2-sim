@@ -8,6 +8,7 @@ import { type CompiledWorkflow, responseFormat } from '@/lib/agent-builder/compi
 import {
   type AgentSpec,
   type OutputSchemaNode,
+  RECORDS_ANY_FILTER_VALUE,
   type RecordAction,
   type RecordField,
   type RecordsConfig,
@@ -26,6 +27,7 @@ const BUILD_KEY = 'build'
 const TABLE_KEY = 'table'
 const AGENT_KEY = 'agent'
 const UPDATE_KEY = 'update'
+const FLATTEN_KEY = 'flatten'
 const RESPONSE_KEY = 'response'
 const COLUMN_WIDTH = 320
 const DEFAULT_PAGE_SIZE = 50
@@ -144,7 +146,7 @@ function listQueryCode(records: RecordsConfig, startRef: string): string {
   const fieldByKey = new Map(records.fields.map((field) => [field.key, field]))
   const lines = [
     'const clauses = []',
-    'const present = (value) => value !== undefined && value !== null && value !== ""',
+    `const present = (value) => value !== undefined && value !== null && value !== "" && value !== ${JSON.stringify(RECORDS_ANY_FILTER_VALUE)}`,
   ]
   if (searchable.length > 0) {
     lines.push(
@@ -171,15 +173,33 @@ function listQueryCode(records: RecordsConfig, startRef: string): string {
   return lines.join('\n')
 }
 
+/** Converts a form value (often a string) to the column type, or skips it when it is blank. */
+function fieldAssignment(field: RecordField, variable: string): string {
+  const key = JSON.stringify(field.key)
+  const sent = `${variable} !== undefined && ${variable} !== null`
+  const filled = `${sent} && ${variable} !== ""`
+  switch (field.type) {
+    case 'number':
+    case 'currency':
+      return `if (${filled} && Number.isFinite(Number(${variable}))) data[${key}] = Number(${variable})`
+    case 'boolean':
+      return `if (${filled}) data[${key}] = ${variable} === true || ${variable} === "true"`
+    case 'json':
+      return `if (${filled}) { try { data[${key}] = typeof ${variable} === "string" ? JSON.parse(${variable}) : ${variable} } catch { data[${key}] = ${variable} } }`
+    case 'date':
+      return `if (${filled}) data[${key}] = ${variable}`
+    default:
+      return `if (${sent}) data[${key}] = ${variable}`
+  }
+}
+
 /** Function body that keeps only the fields the caller sent, so an update never blanks the rest. */
 function rowDataCode(fields: RecordField[], startRef: string): string {
   const lines = ['const data = {}']
   for (const [index, field] of fields.entries()) {
     const variable = `field${index}`
     lines.push(`const ${variable} = <${startRef}.${field.key}>`)
-    lines.push(
-      `if (${variable} !== undefined && ${variable} !== null) data[${JSON.stringify(field.key)}] = ${variable}`
-    )
+    lines.push(fieldAssignment(field, variable))
   }
   lines.push('return data')
   return lines.join('\n')
@@ -214,10 +234,21 @@ function actionSystemPrompt(spec: AgentSpec, action: RecordAction): string {
   ].join('\n')
 }
 
+/** Table tools return `{ id, data, createdAt, updatedAt }`; the spec's record is that row flattened. */
+const FLATTEN_ROW_JS =
+  'const flatten = (row) => row && typeof row === "object" ? { id: row.id, ...(row.data ?? {}), createdAt: row.createdAt, updatedAt: row.updatedAt } : row'
+
 function rowResponse(builder: GraphBuilder, rowRef: string): void {
+  const flat = addBlock(
+    builder,
+    FLATTEN_KEY,
+    'function',
+    'Flatten Record',
+    functionValues([FLATTEN_ROW_JS, `return flatten(<${rowRef}.row>)`].join('\n'))
+  )
   addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
     dataMode: 'json',
-    data: JSON.stringify({ row: `<${rowRef}.row>` }, null, 2),
+    data: JSON.stringify({ row: `<${flat.ref}.result>` }, null, 2),
     status: '200',
   })
 }
@@ -281,10 +312,17 @@ export function compileRecordsWorkflowSkeleton(
       }),
       TABLE_CANONICAL_MODES
     )
+    const flat = addBlock(
+      builder,
+      FLATTEN_KEY,
+      'function',
+      'Flatten Records',
+      functionValues([FLATTEN_ROW_JS, `return (<${table.ref}.rows> ?? []).map(flatten)`].join('\n'))
+    )
     addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
       dataMode: 'json',
       data: JSON.stringify(
-        { rows: `<${table.ref}.rows>`, nextCursor: `<${table.ref}.nextCursor>` },
+        { rows: `<${flat.ref}.result>`, nextCursor: `<${table.ref}.nextCursor>` },
         null,
         2
       ),

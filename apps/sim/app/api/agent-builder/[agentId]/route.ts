@@ -17,6 +17,26 @@ import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderDetailAPI')
 
+type AgentBuilderRow = typeof agentBuilder.$inferSelect
+
+/** Deployed curl for each spec workflow, main workflow first so it stays the default endpoint. */
+function appEndpoints(row: AgentBuilderRow): Array<{ name: string; curlCommand: string }> {
+  const deploy = row.deployResult
+  const idsBySpec = row.specWorkflowIds
+  if (!deploy || !idsBySpec) return []
+  const curlByWorkflowId = new Map<string, string>()
+  if (row.workflowId && deploy.curlCommand) curlByWorkflowId.set(row.workflowId, deploy.curlCommand)
+  for (const linked of deploy.linkedWorkflows ?? []) {
+    if (linked.curlCommand) curlByWorkflowId.set(linked.workflowId, linked.curlCommand)
+  }
+  return Object.entries(idsBySpec)
+    .sort(([, a], [, b]) => Number(b === row.workflowId) - Number(a === row.workflowId))
+    .flatMap(([name, workflowId]) => {
+      const curlCommand = curlByWorkflowId.get(workflowId)
+      return curlCommand ? [{ name, curlCommand }] : []
+    })
+}
+
 export const GET = withRouteHandler(
   async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
     const session = await getSession()
@@ -65,6 +85,7 @@ export const GET = withRouteHandler(
         workflowId: row.workflowId ?? null,
         requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
         deployResult: row.deployResult ?? null,
+        appEndpoints: appEndpoints(row),
         uiResult: row.uiResult ?? null,
         staleFromStep: row.staleFromStep ?? null,
         userId: row.userId,
