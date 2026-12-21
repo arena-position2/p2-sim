@@ -42,7 +42,7 @@ import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces
 const logger = createLogger('AgentBuilderTestCasesAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
-const MAX_TEST_CASES = 15
+const MAX_TEST_CASES = 4
 
 export const maxDuration = 900
 
