@@ -177,6 +177,8 @@ interface AgentStepProps {
   isDeploying: boolean
   deployError: string | null
   deployResult: DeployAndTestResult | null
+  /** A deploy result, test run, or UI exists that applying a fix would clear. */
+  hasLaterResults?: boolean
   staleFromStep?: AgentBuilderStaleStep | null
   onResolveStale?: () => void
   onRetryCreateWorkflow: () => void
@@ -197,6 +199,7 @@ export function AgentStep({
   isDeploying,
   deployError,
   deployResult,
+  hasLaterResults = false,
   staleFromStep = null,
   onResolveStale,
   onRetryCreateWorkflow,
@@ -265,7 +268,9 @@ export function AgentStep({
               : isDeploying
                 ? 'Creating API key, deploying your workflow, and running a live test.'
                 : workflowId
-                  ? 'Your workflow is ready. Inspect it below, deploy & test, and generate your agent UI.'
+                  ? deployResult && deployResult.executeStatus < 400
+                    ? 'Your agent is deployed. Check the response below, then continue to Test.'
+                    : 'Your workflow is ready. Deploy it and check the response before you continue to Test.'
                   : 'Generate your workflow to continue.'}
           </p>
         </div>
@@ -432,6 +437,11 @@ export function AgentStep({
                     className='w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--surface-5)] px-3 py-2 text-[var(--text-primary)] text-caption placeholder:text-[var(--text-muted)] focus:border-[var(--brand-blue)] focus:outline-none'
                   />
                 </div>
+                {hasLaterResults ? (
+                  <p className='text-[var(--text-muted)] text-caption'>
+                    Applying a fix clears the deploy result, tests, and UI.
+                  </p>
+                ) : null}
                 <div className='flex items-center justify-end gap-2'>
                   <Button
                     variant='outline'

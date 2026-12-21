@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { Check, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
-import type { AgentBuilderStaleStep } from '@/lib/agent-builder/stale-step'
+import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { requestJson } from '@/lib/api/client/request'
 import { saveAgentBuilderToolSecretContract } from '@/lib/api/contracts/agent-builder'
 import { INTEGRATIONS } from '@/lib/integrations'
@@ -21,6 +21,9 @@ interface ToolsStepProps {
   workflowId: string | null
   isCreatingWorkflow?: boolean
   staleFromStep?: AgentBuilderStaleStep | null
+  /** The builder moved the user here from a later step because a required tool disconnected. */
+  returnedForDisconnect?: boolean
+  onGoToClarify: () => void
   onCreateWorkflow: () => void
   onUpdateWorkflow: () => void
   onViewWorkflow: () => void
@@ -34,6 +37,8 @@ export function ToolsStep({
   workflowId,
   isCreatingWorkflow = false,
   staleFromStep = null,
+  returnedForDisconnect = false,
+  onGoToClarify,
   onCreateWorkflow,
   onUpdateWorkflow,
   onViewWorkflow,
@@ -62,6 +67,7 @@ export function ToolsStep({
   const resolvedWorkflowId = toolsQuery.data?.workflowId ?? workflowId
   const resolvedStale = reportedStale === undefined ? staleFromStep : reportedStale
   const workflowNeedsUpdate = Boolean(resolvedWorkflowId) && resolvedStale === 'workflow'
+  const prdStale = resolvedStale === 'prd'
 
   const handleConnectTool = (tool: {
     blockType: string
@@ -133,6 +139,19 @@ export function ToolsStep({
 
   return (
     <div className='flex flex-col gap-6'>
+      {prdStale ? (
+        <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
+          <p className='text-[var(--text-primary)] text-small'>{staleStepMessage('prd')}</p>
+          <Button variant='primary' className='shrink-0' onClick={onGoToClarify}>
+            Go to Clarify
+          </Button>
+        </div>
+      ) : null}
+      {returnedForDisconnect && !allConnected ? (
+        <div className='rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4 text-[var(--text-primary)] text-small'>
+          A required account is no longer connected. Reconnect it to continue.
+        </div>
+      ) : null}
       <div className='flex items-start justify-between gap-4'>
         <div>
           <h1 className='text-2xl text-[var(--text-primary)] tracking-tight'>
@@ -206,12 +225,12 @@ export function ToolsStep({
           </div>
           {workflowNeedsUpdate ? (
             <div className='flex shrink-0 items-center gap-2'>
-              <Button variant='outline' onClick={onViewWorkflow}>
+              <Button variant='outline' disabled={prdStale} onClick={onViewWorkflow}>
                 View Workflow
               </Button>
               <Button
                 variant='primary'
-                disabled={isCreatingWorkflow}
+                disabled={prdStale || isCreatingWorkflow}
                 onClick={onUpdateWorkflow}
                 className='gap-1.5'
               >
@@ -222,7 +241,7 @@ export function ToolsStep({
           ) : !resolvedWorkflowId ? (
             <Button
               variant='primary'
-              disabled={isCreatingWorkflow}
+              disabled={prdStale || isCreatingWorkflow}
               onClick={onCreateWorkflow}
               className='shrink-0 gap-1.5'
             >
@@ -230,7 +249,12 @@ export function ToolsStep({
               Generate Workflow
             </Button>
           ) : (
-            <Button variant='primary' onClick={onViewWorkflow} className='shrink-0 gap-1.5'>
+            <Button
+              variant='primary'
+              disabled={prdStale}
+              onClick={onViewWorkflow}
+              className='shrink-0 gap-1.5'
+            >
               <Sparkles className='size-[14px]' />
               View Workflow
             </Button>
@@ -354,12 +378,16 @@ export function ToolsStep({
             <div className='flex shrink-0 items-center gap-2'>
               {workflowNeedsUpdate ? (
                 <>
-                  <Button variant='outline' disabled={!allConnected} onClick={onViewWorkflow}>
+                  <Button
+                    variant='outline'
+                    disabled={prdStale || !allConnected}
+                    onClick={onViewWorkflow}
+                  >
                     View Workflow
                   </Button>
                   <Button
                     variant='primary'
-                    disabled={!allConnected || isCreatingWorkflow}
+                    disabled={prdStale || !allConnected || isCreatingWorkflow}
                     onClick={onUpdateWorkflow}
                     className='gap-1.5'
                   >
@@ -370,7 +398,7 @@ export function ToolsStep({
               ) : resolvedWorkflowId ? (
                 <Button
                   variant='primary'
-                  disabled={!allConnected}
+                  disabled={prdStale || !allConnected}
                   onClick={onViewWorkflow}
                   className='gap-1.5'
                 >
@@ -380,7 +408,7 @@ export function ToolsStep({
               ) : (
                 <Button
                   variant='primary'
-                  disabled={!allConnected || isCreatingWorkflow}
+                  disabled={prdStale || !allConnected || isCreatingWorkflow}
                   onClick={onCreateWorkflow}
                   className='gap-1.5'
                 >

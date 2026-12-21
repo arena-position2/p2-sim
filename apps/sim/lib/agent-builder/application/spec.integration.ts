@@ -5,7 +5,9 @@
  * built step it invalidates, and the PRD rendered from a spec is the one the UI step reads. The
  * PRD file in workspace Files (local object storage) always holds the latest saved spec, and a
  * save whose file write fails stores no spec. Renaming the spec renames the agent, its folder,
- * and its workflows; an edit that leaves the name alone renames nothing.
+ * and its workflows; an edit that leaves the name alone renames nothing. A Purpose goal edit is
+ * written into the spec (a goal the spec cannot hold is refused), and Tools deriving its list
+ * leaves an earlier stale PRD step in place.
  */
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -39,7 +41,9 @@ import {
   fetchWorkspaceFileBuffer,
   getWorkspaceFileByName,
 } from '@/lib/uploads/contexts/workspace/file-manager'
+import { PATCH as patchAgent } from '@/app/api/agent-builder/[agentId]/route'
 import { GET, PUT } from '@/app/api/agent-builder/[agentId]/spec/route'
+import { GET as getTools } from '@/app/api/agent-builder/[agentId]/tools/route'
 
 let storageRoot = ''
 
@@ -125,6 +129,26 @@ function putSpec(agentId: string, spec: unknown, expectedRevision: number) {
       body: JSON.stringify({ workspaceId, spec, expectedRevision }),
       headers: { 'content-type': 'application/json' },
     }),
+    { params: Promise.resolve({ agentId }) }
+  )
+}
+
+function patchPurpose(agentId: string, agentName: string, goals: string) {
+  return patchAgent(
+    new NextRequest(`http://localhost:3000/api/agent-builder/${agentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ workspaceId, agentName, goals }),
+      headers: { 'content-type': 'application/json' },
+    }),
+    { params: Promise.resolve({ agentId }) }
+  )
+}
+
+function readTools(agentId: string) {
+  return getTools(
+    new NextRequest(
+      `http://localhost:3000/api/agent-builder/${agentId}/tools?workspaceId=${workspaceId}`
+    ),
     { params: Promise.resolve({ agentId }) }
   )
 }
@@ -494,5 +518,53 @@ describe('agent spec route', () => {
       folder: agentName,
       workflow: agentName,
     })
+  })
+
+  it('writes a Purpose goal edit into the spec and marks the workflow, not the PRD', async () => {
+    const agentId = await insertAgent({ workflowId: generateId() })
+    signIn(writerId)
+    expect((await putSpec(agentId, RUN_ONCE_SPEC, 0)).status).toBe(200)
+    const goal = 'Return ranked long-tail keyword ideas for a seed topic'
+
+    const response = await patchPurpose(agentId, 'Spec fixture', goal)
+
+    expect(response.status).toBe(200)
+    expect((await response.json()).agent.staleFromStep).toBe('workflow')
+    const row = await readAgent(agentId)
+    expect(row).toMatchObject({ specRevision: 2, staleFromStep: 'workflow' })
+    expect((row.spec as AgentSpec).goal).toBe(goal)
+    expect(await readPrdFile(agentId)).toBe(renderAgentPrd({ ...RUN_ONCE_SPEC, goal }))
+  })
+
+  it('refuses a Purpose goal longer than the spec holds and stores nothing', async () => {
+    const agentId = await insertAgent({ workflowId: generateId() })
+    signIn(writerId)
+    expect((await putSpec(agentId, RUN_ONCE_SPEC, 0)).status).toBe(200)
+
+    const response = await patchPurpose(agentId, 'Spec fixture', 'x'.repeat(4_001))
+
+    expect(response.status).toBe(400)
+    const [row] = await db
+      .select({ goals: agentBuilder.goals, specRevision: agentBuilder.specRevision })
+      .from(agentBuilder)
+      .where(eq(agentBuilder.id, agentId))
+    expect(row).toEqual({ goals: 'Fixture goal', specRevision: 1 })
+    expect((await readAgent(agentId)).staleFromStep).toBeNull()
+  })
+
+  it('keeps a stale PRD step when Tools derives the tool list', async () => {
+    const agentId = await insertAgent({ workflowId: generateId() })
+    signIn(writerId)
+    expect((await putSpec(agentId, RUN_ONCE_SPEC, 0)).status).toBe(200)
+    await db
+      .update(agentBuilder)
+      .set({ staleFromStep: 'prd', requiredTools: null })
+      .where(eq(agentBuilder.id, agentId))
+
+    const response = await readTools(agentId)
+
+    expect(response.status).toBe(200)
+    expect((await response.json()).staleFromStep).toBe('prd')
+    expect((await readAgent(agentId)).staleFromStep).toBe('prd')
   })
 })

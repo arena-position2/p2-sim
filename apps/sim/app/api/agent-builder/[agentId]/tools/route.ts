@@ -507,7 +507,7 @@ export const GET = withRouteHandler(
 
     let staleFromStep = agent.staleFromStep ?? null
     const persistRequiredTools = async () => {
-      const advance = Boolean(workflowId) && !Array.isArray(agent.requiredTools)
+      const advance = Boolean(workflowId) && agent.staleFromStep === 'tools'
       if (advance) staleFromStep = 'workflow'
       await db
         .update(agentBuilder)

@@ -332,6 +332,28 @@ export function useAgentBuilderTools(workspaceId: string, agentId?: string, enab
   })
 }
 
+/** Re-derives the agent's required tools from its current spec or PRD, replacing the saved list. */
+export function useRefreshAgentBuilderTools() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
+      requestJson(getAgentBuilderToolsContract, {
+        params: { agentId },
+        query: { workspaceId, refresh: 'true' },
+      }),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(
+        agentBuilderKeys.tools(variables.workspaceId, variables.agentId),
+        data
+      )
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+      })
+    },
+  })
+}
+
 export function useAgentBuilderDeployResult(workspaceId: string, agentId?: string, enabled = true) {
   return useQuery({
     queryKey: agentBuilderKeys.deployResult(workspaceId, agentId ?? ''),

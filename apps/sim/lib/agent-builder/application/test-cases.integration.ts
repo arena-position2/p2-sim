@@ -6,7 +6,8 @@
  * without marking the tests stale; filling a link re-runs only that case; a link that does not
  * answer, or points at a refused address, saves and runs nothing; a stored file reaches the
  * execute body inline; files from another workspace or over the limit are refused; a stale
- * revision, a read-only member, and an unknown input key are refused.
+ * revision, a read-only member, and an unknown input key are refused; a full run clears a stale
+ * test step, and a run while an earlier step is stale is refused before a key is created.
  */
 import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -509,4 +510,47 @@ describe('agent test case routes', () => {
     expect(linkHits).toEqual([])
     expect((await readAgent(agentId)).specRevision).toBe(before.specRevision)
   })
+
+  it.each([
+    ['no UI', null, null],
+    ['a UI built before the run', { spec: { root: 'x', elements: {} }, generatedAt: 'then' }, 'ui'],
+  ] as const)(
+    'clears the stale test step after a full run with %s',
+    async (_label, ui, expected) => {
+      const agentId = await insertAgent({ staleFromStep: 'test', uiResult: ui })
+      signIn(writerId)
+      modelReplies.push('{"cases": []}')
+
+      expect((await runAll(agentId)).status).toBe(200)
+
+      const row = await readAgent(agentId)
+      expect(row.staleFromStep).toBe(expected)
+      expect(row.uiResult).toBeNull()
+    }
+  )
+
+  it.each(['prd', 'tools', 'workflow'] as const)(
+    'refuses a run while the %s step is stale and creates no key',
+    async (stale) => {
+      const agentId = await insertAgent({ staleFromStep: stale })
+      signIn(writerId)
+      const keysBefore = await db
+        .select({ id: apiKey.id })
+        .from(apiKey)
+        .where(eq(apiKey.workspaceId, workspaceId))
+
+      expect((await runAll(agentId)).status).toBe(400)
+
+      const keysAfter = await db
+        .select({ id: apiKey.id })
+        .from(apiKey)
+        .where(eq(apiKey.workspaceId, workspaceId))
+      expect(keysAfter).toHaveLength(keysBefore.length)
+      expect(executeBodies).toEqual([])
+      expect(await readAgent(agentId)).toMatchObject({
+        staleFromStep: stale,
+        testCasesResult: null,
+      })
+    }
+  )
 })

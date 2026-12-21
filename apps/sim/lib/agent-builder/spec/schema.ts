@@ -48,7 +48,10 @@ const identifierSchema = z
   .regex(IDENTIFIER, 'Use letters, digits, and underscores, starting with a letter')
 
 const shortText = z.string().trim().min(1).max(500)
-const longText = z.string().trim().min(1).max(4_000)
+/** The longest goal or example expectation a spec holds. The Purpose goal allows more. */
+export const SPEC_LONG_TEXT_MAX_LENGTH = 4_000
+
+const longText = z.string().trim().min(1).max(SPEC_LONG_TEXT_MAX_LENGTH)
 
 const outputSchemaTypeSchema = z.enum(['string', 'number', 'integer', 'boolean', 'object', 'array'])
 

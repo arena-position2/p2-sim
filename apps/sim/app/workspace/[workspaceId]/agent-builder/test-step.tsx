@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { Check, Download, Pencil, Sparkles } from '@sim/emcn/icons'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
@@ -67,7 +67,6 @@ export function TestStep({
 }: TestStepProps) {
   const [stageIndex, setStageIndex] = useState(0)
   const [editing, setEditing] = useState<{ exampleIndex: number; missing: string[] } | null>(null)
-  const autoStartedForWorkflowRef = useRef<string | null>(null)
   const canEdit = spec !== null && specRevision !== null
   const waiting = testCasesResult?.testCases.filter((tc) => tc.status === 'needs-input').length ?? 0
 
@@ -84,20 +83,8 @@ export function TestStep({
 
   const blockedByEarlierStep =
     staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
-  useEffect(() => {
-    if (blockedByEarlierStep) return
-    if (!workflowId || isLoadingExisting || isGeneratingTestCases || testCasesResult) return
-    if (autoStartedForWorkflowRef.current === workflowId) return
-    autoStartedForWorkflowRef.current = workflowId
-    onGenerateTestCases()
-  }, [
-    blockedByEarlierStep,
-    workflowId,
-    isLoadingExisting,
-    isGeneratingTestCases,
-    testCasesResult,
-    onGenerateTestCases,
-  ])
+  const uiBlocked = spec !== null && (blockedByEarlierStep || staleFromStep === 'test')
+
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
     const url = URL.createObjectURL(blob)
@@ -136,7 +123,7 @@ export function TestStep({
 
         <Button
           variant='primary'
-          disabled={!workflowId || isGeneratingTestCases}
+          disabled={!workflowId || blockedByEarlierStep || isGeneratingTestCases}
           onClick={onGenerateTestCases}
           className='shrink-0 gap-1.5'
         >
@@ -351,11 +338,18 @@ export function TestStep({
 
           <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
             <p className='text-[var(--text-muted)] text-caption'>
-              {waiting > 0
-                ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} a real link or file. You can generate the UI now or add them first.`
-                : 'Test cases and I/O files are saved. Ready to generate the UI for your agent.'}
+              {uiBlocked && staleFromStep === 'test'
+                ? 'The workflow changed since this run. Run all again before you generate the UI.'
+                : waiting > 0
+                  ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} a real link or file. You can generate the UI now or add them first.`
+                  : 'Test cases and I/O files are saved. Ready to generate the UI for your agent.'}
             </p>
-            <Button variant='primary' onClick={onGenerateUi} className='shrink-0 gap-1.5'>
+            <Button
+              variant='primary'
+              disabled={uiBlocked || isGeneratingTestCases}
+              onClick={onGenerateUi}
+              className='shrink-0 gap-1.5'
+            >
               <Sparkles className='size-[14px]' />
               Generate UI
             </Button>
@@ -367,12 +361,10 @@ export function TestStep({
             Create and deploy a workflow before generating test cases.
           </p>
         </div>
-      ) : isLoadingExisting || !testCasesError ? (
+      ) : isLoadingExisting ? (
         <div className='flex items-center justify-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 px-6 py-16 text-[var(--text-muted)] text-small'>
           <Loader className='size-4 animate-spin' />
-          <span>
-            {isLoadingExisting ? 'Loading saved test cases...' : 'Starting test case generation...'}
-          </span>
+          <span>Loading saved test cases...</span>
         </div>
       ) : null}
 

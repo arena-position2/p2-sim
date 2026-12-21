@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
-import { ChevronRight, PanelLeft } from '@sim/emcn/icons'
+import { ChevronRight } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
@@ -24,6 +24,7 @@ import {
   useCreateAgentBuilder,
   useDeployAndTestAgentBuilder,
   useGenerateAgentBuilderTestCases,
+  useRefreshAgentBuilderTools,
   useUpdateAgentBuilder,
   useUpdateAgentBuilderPrd,
   useUpdateAgentBuilderSpec,
@@ -55,6 +56,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const [initialized, setInitialized] = useState(!agentId)
   const [shouldStartChat, setShouldStartChat] = useState(false)
   const [shouldGenerateUi, setShouldGenerateUi] = useState(false)
+  const [returnedForDisconnect, setReturnedForDisconnect] = useState(false)
   const [isGeneratingPrd, setIsGeneratingPrd] = useState(false)
   const [streamingPrdThinking, setStreamingPrdThinking] = useState('')
   const [streamingPrdContent, setStreamingPrdContent] = useState('')
@@ -76,7 +78,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     thinking?: string
   } | null>(null)
 
-  const existingAgent = useAgentBuilder(workspaceId, agentId)
+  const existingAgent = useAgentBuilder(workspaceId, activeAgentId)
   const createAgentBuilder = useCreateAgentBuilder()
   const updateAgentBuilder = useUpdateAgentBuilder()
   const updatePrd = useUpdateAgentBuilderPrd()
@@ -104,6 +106,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     Boolean(activeAgentId && (currentStep === 5 || currentStep === 6))
   )
   const toolsQuery = useAgentBuilderTools(workspaceId, activeAgentId, Boolean(activeAgentId))
+  const refreshTools = useRefreshAgentBuilderTools()
   const toolsAllowLaterSteps = toolsQuery.isSuccess && toolsQuery.data.allConnected === true
   const toolsKnownDisconnected = toolsQuery.isSuccess && toolsQuery.data.allConnected === false
 
@@ -301,9 +304,14 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }))
   }
 
+  const returnToTools = () => {
+    setReturnedForDisconnect(true)
+    setCurrentStep(3)
+  }
+
   const goToStep = (stepId: number) => {
     if (stepId > 3 && !toolsAllowLaterSteps) {
-      if (toolsKnownDisconnected) setCurrentStep(3)
+      if (toolsKnownDisconnected) returnToTools()
       return
     }
     setCurrentStep(stepId)
@@ -311,6 +319,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
 
   useEffect(() => {
     if (toolsKnownDisconnected && currentStep > 3) {
+      setReturnedForDisconnect(true)
       setCurrentStep(3)
     }
   }, [currentStep, toolsKnownDisconnected])
@@ -322,7 +331,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   }) => {
     if (!activeAgentId || isCreatingWorkflow) return
     if (!toolsAllowLaterSteps) {
-      if (toolsKnownDisconnected) setCurrentStep(3)
+      if (toolsKnownDisconnected) returnToTools()
       return
     }
     setCurrentStep(4)
@@ -486,22 +495,15 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const handleDeployAndTest = (options?: { regenerate?: boolean }) => {
     if (!activeAgentId || deployAndTest.isPending) return
     if (!toolsAllowLaterSteps) {
-      if (toolsKnownDisconnected) setCurrentStep(3)
+      if (toolsKnownDisconnected) returnToTools()
       return
     }
-    const regenerate = options?.regenerate === true
     setCurrentStep(4)
-    deployAndTest.mutate(
-      { agentId: activeAgentId, workspaceId, regenerate },
-      {
-        onSuccess: (data) => {
-          // Stay on Agent after regenerate so the new curl/response can be reviewed.
-          if (!regenerate && data.executeStatus < 400) {
-            goToStep(5)
-          }
-        },
-      }
-    )
+    deployAndTest.mutate({
+      agentId: activeAgentId,
+      workspaceId,
+      regenerate: options?.regenerate === true,
+    })
   }
 
   const handleGenerateTestCases = () => {
@@ -562,6 +564,11 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             goals: agentGoal.trim(),
           })
           setActiveAgentId(created.agent.id)
+          window.history.replaceState(
+            null,
+            '',
+            `/workspace/${workspaceId}/agent-builder/${created.agent.id}`
+          )
           savedConversationId = created.agent.conversationId ?? null
         }
 
@@ -628,38 +635,30 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             )
           })}
         </nav>
-
-        <button
-          type='button'
-          aria-label='Toggle panel'
-          className='flex size-7 items-center justify-center rounded-md text-[var(--text-icon)] transition-colors hover:bg-[var(--surface-5)] hover:text-[var(--text-primary)]'
-        >
-          <PanelLeft className='size-[14px]' />
-        </button>
       </header>
 
-      {currentStep !== 6 && (
-        <div className='flex items-center justify-between border-[var(--border)] border-b px-7 py-2.5'>
-          <div className='flex items-center gap-1.5 text-caption'>
-            <button
-              type='button'
-              onClick={() => router.push(`/workspace/${workspaceId}/agent-builder`)}
-              className='text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]'
-            >
-              Agents
-            </button>
-            <ChevronRight className='size-3 text-[var(--text-muted)]' />
-            <span className='font-medium text-[var(--text-primary)]'>{breadcrumbName}</span>
-          </div>
+      <div className='flex items-center justify-between border-[var(--border)] border-b px-7 py-2.5'>
+        <div className='flex items-center gap-1.5 text-caption'>
+          <button
+            type='button'
+            onClick={() => router.push(`/workspace/${workspaceId}/agent-builder`)}
+            className='text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]'
+          >
+            Agents
+          </button>
+          <ChevronRight className='size-3 text-[var(--text-muted)]' />
+          <span className='font-medium text-[var(--text-primary)]'>{breadcrumbName}</span>
+        </div>
 
+        {currentStep !== 6 ? (
           <div className='h-1 w-32 overflow-hidden rounded-full bg-[var(--surface-5)]'>
             <div
               className='h-full rounded-full bg-[var(--border)] transition-all'
               style={{ width: `${(currentStep / AGENT_BUILDER_STEPS.length) * 100}%` }}
             />
           </div>
-        </div>
-      )}
+        ) : null}
+      </div>
 
       {currentStep === 2 && activeAgentId ? (
         <div className='flex min-h-0 w-full flex-1 overflow-hidden'>
@@ -678,11 +677,19 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               onGeneratePrd={() => void handleGeneratePrd({ regenerate: staleFromStep === 'prd' })}
               toolsReady={toolsAllowLaterSteps}
               onContinueToTools={() => setCurrentStep(3)}
+              isRecalculatingTools={refreshTools.isPending}
+              onRecalculateTools={() =>
+                refreshTools.mutate(
+                  { agentId: activeAgentId, workspaceId },
+                  { onSettled: () => setCurrentStep(3) }
+                )
+              }
+              onContinueToAgent={() => goToStep(4)}
               onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
               onContinueToTest={() => goToStep(5)}
               onRegenerateUi={() => {
                 if (!toolsAllowLaterSteps) {
-                  if (toolsKnownDisconnected) setCurrentStep(3)
+                  if (toolsKnownDisconnected) returnToTools()
                   return
                 }
                 setShouldGenerateUi(true)
@@ -850,6 +857,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 workflowId={workflowId}
                 isCreatingWorkflow={isCreatingWorkflow}
                 staleFromStep={staleFromStep}
+                returnedForDisconnect={returnedForDisconnect}
+                onGoToClarify={() => setCurrentStep(2)}
                 onCreateWorkflow={() => void handleCreateWorkflow()}
                 onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
                 onViewWorkflow={() => goToStep(4)}
@@ -872,6 +881,13 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 isDeploying={deployAndTest.isPending}
                 deployError={deployAndTest.error?.message ?? null}
                 deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
+                hasLaterResults={Boolean(
+                  deployAndTest.data ??
+                    existingAgent.data?.agent.deployResult ??
+                    testCasesQuery.data?.result ??
+                    generateTestCases.data ??
+                    existingAgent.data?.agent.uiResult
+                )}
                 onRetryCreateWorkflow={() => void handleCreateWorkflow()}
                 onFixWorkflow={(fixInstructions) => {
                   const activeDeploy = deployAndTest.data ?? deployResultQuery.data?.result ?? null
@@ -910,7 +926,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 onGenerateTestCases={handleGenerateTestCases}
                 onGenerateUi={() => {
                   if (!toolsAllowLaterSteps) {
-                    if (toolsKnownDisconnected) setCurrentStep(3)
+                    if (toolsKnownDisconnected) returnToTools()
                     return
                   }
                   if (!existingAgent.data?.agent.uiResult) {

@@ -4,7 +4,8 @@ import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { renameAgentArtifacts } from '@/lib/agent-builder/application/agent-folder'
-import { readStoredSpec, saveAgentSpec } from '@/lib/agent-builder/application/spec'
+import { readStoredSpec, saveAgentSpecInTransaction } from '@/lib/agent-builder/application/spec'
+import { agentSpecSchema, SPEC_LONG_TEXT_MAX_LENGTH } from '@/lib/agent-builder/spec'
 import {
   deleteAgentBuilderContract,
   getAgentBuilderContract,
@@ -117,58 +118,76 @@ export const PATCH = withRouteHandler(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    const scope = and(
+      eq(agentBuilder.id, agentId),
+      eq(agentBuilder.workspaceId, workspaceId),
+      isNull(agentBuilder.deletedAt)
+    )
     const [existing] = await db
       .select({
         agentName: agentBuilder.agentName,
         goals: agentBuilder.goals,
         prdPath: agentBuilder.prdPath,
+        spec: agentBuilder.spec,
       })
       .from(agentBuilder)
-      .where(
-        and(
-          eq(agentBuilder.id, agentId),
-          eq(agentBuilder.workspaceId, workspaceId),
-          isNull(agentBuilder.deletedAt)
-        )
-      )
+      .where(scope)
       .limit(1)
     if (!existing) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
+    const nameChanged = existing.agentName.trim() !== agentName.trim()
     const goalChanged = existing.goals.trim() !== goals.trim()
-    const [updated] = await db
-      .update(agentBuilder)
-      .set({
-        agentName,
-        goals,
-        ...(goalChanged && existing.prdPath ? { staleFromStep: 'prd' as const } : {}),
-      })
-      .where(
-        and(
-          eq(agentBuilder.id, agentId),
-          eq(agentBuilder.workspaceId, workspaceId),
-          isNull(agentBuilder.deletedAt)
-        )
+    const spec = readStoredSpec(agentId, existing.spec)
+    const specPatch = {
+      ...(nameChanged && spec?.name !== agentName.trim() ? { name: agentName.trim() } : {}),
+      ...(goalChanged && spec?.goal !== goals.trim() ? { goal: goals.trim() } : {}),
+    }
+    const nextSpec =
+      spec && Object.keys(specPatch).length > 0
+        ? agentSpecSchema.safeParse({ ...spec, ...specPatch })
+        : null
+    if (nextSpec && !nextSpec.success) {
+      const issue = nextSpec.error.issues[0]
+      return NextResponse.json(
+        {
+          error:
+            issue?.path[0] === 'goal'
+              ? `The goal must be ${SPEC_LONG_TEXT_MAX_LENGTH.toLocaleString('en-US')} characters or fewer.`
+              : (issue?.message ?? 'The agent spec is invalid.'),
+        },
+        { status: 400 }
       )
-      .returning()
+    }
+
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(agentBuilder)
+        .set({
+          agentName,
+          goals,
+          ...(!spec && goalChanged && existing.prdPath ? { staleFromStep: 'prd' as const } : {}),
+        })
+        .where(scope)
+        .returning()
+      if (!row || !nextSpec?.success) return row
+      const saved = await saveAgentSpecInTransaction(tx, {
+        workspaceId,
+        agentId,
+        userId: session.user.id,
+        spec: nextSpec.data,
+        expectedRevision: null,
+        source: 'edit',
+      })
+      return { ...row, staleFromStep: saved.staleFromStep }
+    })
 
     if (!updated) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    if (existing.agentName.trim() !== agentName.trim()) {
-      const spec = readStoredSpec(agentId, updated.spec)
-      if (spec && spec.name !== updated.agentName.trim()) {
-        await saveAgentSpec({
-          workspaceId,
-          agentId,
-          userId: session.user.id,
-          spec: { ...spec, name: updated.agentName.trim() },
-          expectedRevision: null,
-          source: 'edit',
-        })
-      }
+    if (nameChanged) {
       await renameAgentArtifacts({
         workspaceId,
         agentId,

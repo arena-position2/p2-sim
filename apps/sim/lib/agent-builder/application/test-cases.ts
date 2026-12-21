@@ -11,6 +11,7 @@ import {
 } from '@/lib/agent-builder/application/spec'
 import { withSelectedOutputs } from '@/lib/agent-builder/response-mapping'
 import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
+import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
 import {
   buildStartExecuteBody,
   describeStartFields,
@@ -97,6 +98,7 @@ async function readAgentRow(target: AgentTargetInput) {
       uiResult: agentBuilder.uiResult,
       spec: agentBuilder.spec,
       specRevision: agentBuilder.specRevision,
+      staleFromStep: agentBuilder.staleFromStep,
       testCasesResult: agentBuilder.testCasesResult,
     })
     .from(agentBuilder)
@@ -104,6 +106,23 @@ async function readAgentRow(target: AgentTargetInput) {
     .limit(1)
   if (!row) throw agentNotFound()
   return row
+}
+
+/** A test run checks the deployed workflow, so it is meaningless while that workflow is out of date. */
+function isBeforeTests(step: AgentBuilderStaleStep | null): boolean {
+  return step !== null && staleStepNumber(step) < staleStepNumber('test')
+}
+
+/**
+ * The cursor after a full run, read under the row lock so an edit made while the cases ran
+ * keeps the earlier step it marked. A UI built before this run no longer matches its results.
+ */
+function staleStepAfterTestRun(
+  current: AgentBuilderStaleStep | null,
+  hadUi: boolean
+): AgentBuilderStaleStep | null {
+  if (isBeforeTests(current)) return current
+  return hadUi || current === 'ui' ? 'ui' : null
 }
 
 async function runTarget(
@@ -175,6 +194,9 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
     const userId = requireUserId(principal)
     const target = { workspaceId: context.workspaceId, agentId: input.agentId }
     const row = await readAgentRow(target)
+    if (isBeforeTests(row.staleFromStep ?? null)) {
+      throw new OrchestrationError('validation', 'Update the workflow before running tests.')
+    }
     const run = await openTestRun(await runTarget(row, context.workspaceId, userId))
 
     let spec = readStoredSpec(input.agentId, row.spec)
@@ -241,13 +263,24 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
     }
 
     const result = await writeTestCasesResult(run, testCases)
-    await db
-      .update(agentBuilder)
-      .set({
-        testCasesResult: result,
-        ...(row.uiResult ? { uiResult: null, staleFromStep: 'ui' as const } : {}),
-      })
-      .where(agentScope(target))
+    await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ staleFromStep: agentBuilder.staleFromStep, uiResult: agentBuilder.uiResult })
+        .from(agentBuilder)
+        .where(agentScope(target))
+        .for('update')
+        .limit(1)
+      if (!locked) throw agentNotFound()
+      const hadUi = Boolean(locked.uiResult)
+      await tx
+        .update(agentBuilder)
+        .set({
+          testCasesResult: result,
+          staleFromStep: staleStepAfterTestRun(locked.staleFromStep ?? null, hadUi),
+          ...(hadUi ? { uiResult: null } : {}),
+        })
+        .where(agentScope(target))
+    })
 
     logger.info('Ran agent builder test cases', {
       agentId: input.agentId,

@@ -33,6 +33,7 @@ export {
   type RecordsConfig,
   SCHEDULE_DAYS,
   type ScheduleConfig,
+  SPEC_LONG_TEXT_MAX_LENGTH,
   type StageConfig,
   stageWorkflowId,
 } from '@/lib/agent-builder/spec/schema'

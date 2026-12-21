@@ -112,7 +112,7 @@ export function SpecUiStep({
     if (!autoGenerate || uiQuery.isLoading || autoTriggeredRef.current) return
     autoTriggeredRef.current = true
     onAutoGenerateHandled()
-    if (!compiled && canRebuild) runCompile(false)
+    if (canRebuild && (!compiled || staleFromStep === 'ui')) runCompile(false)
   })
 
   useEffect(() => {
