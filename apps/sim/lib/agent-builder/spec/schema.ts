@@ -4,7 +4,7 @@ import { UI_INTERACTIONS, UI_RESULTS } from '@/lib/app-builder/ui-contract'
 /** Shape version of the stored spec JSON. Bumped only when the stored shape changes. */
 const AGENT_SPEC_VERSION = 1
 
-const AGENT_CLASSES = ['run-once', 'chat', 'records'] as const
+const AGENT_CLASSES = ['run-once', 'chat', 'records', 'multi-step'] as const
 
 export const RECORD_FIELD_TYPES = [
   'string',
@@ -70,6 +70,8 @@ const inputSchema = z.object({
   required: z.boolean(),
   description: z.string().trim().max(500).optional(),
   example: z.unknown().optional(),
+  /** A string the agent reads as a web link. Test runs ask the user for a real, reachable one. */
+  format: z.enum(['url']).optional(),
 })
 
 const outputSchema = z.discriminatedUnion('kind', [
@@ -116,6 +118,23 @@ const recordActionSchema = z.object({
   writes: z.array(identifierSchema).max(40),
 })
 
+const stageOutputSchema = z.object({
+  kind: z.literal('structured'),
+  schema: outputSchemaNodeSchema,
+  listPath: identifierSchema.optional(),
+  lift: identifierSchema.optional(),
+})
+
+const stageSchema = z.object({
+  id: identifierSchema.max(40),
+  title: shortText,
+  purpose: shortText,
+  /** Fields the user fills on this stage. Earlier results are added by the compiler. */
+  inputs: z.array(inputSchema).max(20),
+  output: stageOutputSchema,
+  stepIds: z.array(identifierSchema).min(1).max(20),
+})
+
 const recordsConfigSchema = z.object({
   entity: z.object({
     singular: shortText,
@@ -156,6 +175,8 @@ const agentSpecObjectSchema = z.object({
   steps: z.array(stepSchema).max(50),
   tools: z.array(toolSchema).max(50),
   records: recordsConfigSchema.optional(),
+  /** Present only for a multi-step agent: the wizard stages, in order. */
+  stages: z.array(stageSchema).min(2).max(6).optional(),
   guardrails: z.object({
     mustAlways: z.array(shortText).max(30),
     mustNever: z.array(shortText).max(30),
@@ -235,9 +256,79 @@ function checkStructuredOutput(
   }
 }
 
+export type StageConfig = z.infer<typeof stageSchema>
+type StageInput = z.infer<typeof inputSchema>
+
+/** Workflow id for one wizard stage. The id stays an identifier because the stage id is capped. */
+export function stageWorkflowId(stageId: string): string {
+  return `stage_${stageId}`
+}
+
+function inputTypeFor(node: OutputSchemaNode): StageInput['type'] {
+  if (node.type === 'number' || node.type === 'integer') return 'number'
+  if (node.type === 'boolean') return 'boolean'
+  if (node.type === 'object') return 'object'
+  if (node.type === 'array') return 'array'
+  return 'string'
+}
+
+function stageLabel(key: string): string {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : key
+}
+
+/** Fields the next stage receives from this stage's structured output. */
+export function carriedStageInputs(output: StageConfig['output']): StageInput[] {
+  return Object.entries(output.schema.properties ?? {}).map(([key, node]) => ({
+    key,
+    label: stageLabel(key),
+    type: inputTypeFor(node),
+    required: true,
+    ...(node.description ? { description: node.description } : {}),
+  }))
+}
+
+/**
+ * One workflow per stage. The first stage is the main workflow and uses the agent inputs and
+ * output. Each later stage is a sub-workflow whose inputs are the previous stage's output
+ * fields plus the fields the user fills on that stage.
+ */
+export function deriveMultiStepWorkflows(stages: StageConfig[]): AgentSpecObject['workflows'] {
+  let carried: StageInput[] = []
+  return stages.map((stage, index) => {
+    const inputs = [...carried, ...stage.inputs]
+    carried = carriedStageInputs(stage.output)
+    if (index === 0) {
+      return {
+        id: stageWorkflowId(stage.id),
+        role: 'main' as const,
+        name: stage.title,
+        purpose: stage.purpose,
+        stepIds: stage.stepIds,
+      }
+    }
+    return {
+      id: stageWorkflowId(stage.id),
+      role: 'sub' as const,
+      name: stage.title,
+      purpose: stage.purpose,
+      stepIds: stage.stepIds,
+      inputs,
+      output: stage.output,
+    }
+  })
+}
+
 function checkClassShape(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
   if (spec.class !== 'records' && spec.records) {
     addIssue(ctx, ['records'], 'Only a records agent declares a records schema')
+  }
+  if (spec.class !== 'multi-step' && spec.stages) {
+    addIssue(ctx, ['stages'], 'Only a multi-step agent declares stages')
   }
   if (spec.class === 'records') {
     if (!spec.records) {
@@ -251,6 +342,19 @@ function checkClassShape(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
     }
     if (!['table', 'cards'].includes(spec.ui.result)) {
       addIssue(ctx, ['ui', 'result'], 'A records agent shows rows as a table or cards')
+    }
+    return
+  }
+  if (spec.class === 'multi-step') {
+    if (!spec.stages) addIssue(ctx, ['stages'], 'A multi-step agent must declare its stages')
+    if (spec.output.kind !== 'structured') {
+      addIssue(ctx, ['output', 'kind'], 'The first stage returns structured output')
+    }
+    if (spec.ui.interaction !== 'wizard') {
+      addIssue(ctx, ['ui', 'interaction'], 'A multi-step agent uses the wizard screen')
+    }
+    if (spec.ui.result !== 'summary') {
+      addIssue(ctx, ['ui', 'result'], 'A multi-step agent shows each stage result as a summary')
     }
     return
   }
@@ -414,6 +518,63 @@ function checkRecords(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
   }
 }
 
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+function checkStages(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
+  if (spec.class !== 'multi-step' || !spec.stages) return
+  const stages = spec.stages
+  checkDuplicates(
+    ctx,
+    stages.map((stage) => stage.id),
+    ['stages'],
+    'stage id'
+  )
+  const userKeys = stages.flatMap((stage) => stage.inputs.map((input) => input.key))
+  checkDuplicates(ctx, userKeys, ['stages'], 'stage input key')
+
+  for (const [index, stage] of stages.entries()) {
+    checkStructuredOutput(ctx, stage.output, ['stages', index, 'output'])
+    if (stage.output.schema.type !== 'object') {
+      addIssue(ctx, ['stages', index, 'output', 'schema'], 'A stage result is a JSON object')
+    }
+    if (index === 0) continue
+    const carried = new Set(carriedStageInputs(stages[index - 1].output).map((input) => input.key))
+    for (const [inputIndex, input] of stage.inputs.entries()) {
+      if (carried.has(input.key)) {
+        addIssue(
+          ctx,
+          ['stages', index, 'inputs', inputIndex, 'key'],
+          `"${input.key}" is already provided by the previous stage`
+        )
+      }
+    }
+  }
+
+  if (stableJson(spec.inputs) !== stableJson(stages[0].inputs)) {
+    addIssue(ctx, ['inputs'], 'The agent inputs are the first stage inputs')
+  }
+  if (stableJson(spec.output) !== stableJson(stages[0].output)) {
+    addIssue(ctx, ['output'], 'The agent output is the first stage output')
+  }
+  if (stableJson(spec.workflows) !== stableJson(deriveMultiStepWorkflows(stages))) {
+    addIssue(
+      ctx,
+      ['workflows'],
+      'Workflows must be one per stage: stage_<id>, the first as main, each later stage taking the previous result'
+    )
+  }
+}
+
 function checkReferences(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
   checkDuplicates(
     ctx,
@@ -446,6 +607,12 @@ function checkReferences(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
       if (!toolTypes.has(toolId)) {
         addIssue(ctx, ['steps', stepIndex, 'toolIds', toolIndex], `Tool "${toolId}" is not listed`)
       }
+    }
+  }
+
+  for (const [index, input] of spec.inputs.entries()) {
+    if (input.format && input.type !== 'string') {
+      addIssue(ctx, ['inputs', index, 'format'], 'Only a string input is a link')
     }
   }
 
@@ -542,11 +709,14 @@ export const agentSpecSchema = agentSpecObjectSchema.superRefine((spec, ctx) => 
   checkStructuredOutput(ctx, spec.output, ['output'])
   checkClassShape(ctx, spec)
   checkRecords(ctx, spec)
+  checkStages(ctx, spec)
   checkReferences(ctx, spec)
   checkWorkflows(ctx, spec)
 })
 
 export type AgentSpec = z.infer<typeof agentSpecSchema>
+export type AgentSpecInput = AgentSpec['inputs'][number]
+export type AgentSpecExample = AgentSpec['examples'][number]
 export type RecordsConfig = z.infer<typeof recordsConfigSchema>
 export type RecordField = z.infer<typeof recordFieldSchema>
 export type RecordAction = z.infer<typeof recordActionSchema>

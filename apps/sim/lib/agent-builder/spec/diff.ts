@@ -20,6 +20,7 @@ const FIELD_STALE_STEP: Record<keyof AgentSpec, AgentBuilderStaleStep | null> = 
   output: 'workflow',
   steps: 'workflow',
   records: null,
+  stages: 'workflow',
   guardrails: 'workflow',
   workflows: 'workflow',
   successCriteria: 'test',

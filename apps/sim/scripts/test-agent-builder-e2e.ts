@@ -36,11 +36,11 @@ function requiredEnvironment(name: string): string {
 const baseUrl = new URL(requiredEnvironment('AGENT_BUILDER_E2E_BASE_URL'))
 const cookie = requiredEnvironment('AGENT_BUILDER_E2E_COOKIE')
 const workspaceId = requiredEnvironment('AGENT_BUILDER_E2E_WORKSPACE_ID')
-/** `records` or `run-once-chat` runs one scenario; unset runs both. */
+/** `records`, `run-once-chat`, or `test-cases` runs one scenario; unset runs all. */
 const scenario = process.env.AGENT_BUILDER_E2E_SCENARIO ?? 'all'
 assert(
-  ['all', 'records', 'run-once-chat'].includes(scenario),
-  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, or unset'
+  ['all', 'records', 'run-once-chat', 'test-cases'].includes(scenario),
+  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, test-cases, or unset'
 )
 assert(
   ['localhost', '127.0.0.1', '::1', 'test-v1-agent.thearena.ai'].includes(baseUrl.hostname) ||
@@ -255,6 +255,33 @@ const RECORDS_SPEC: AgentSpec = {
   records: RECORDS_CONFIG,
 }
 
+const PUBLIC_ARTICLE_URL = 'https://en.wikipedia.org/wiki/Large_language_model'
+const MISSING_ARTICLE_URL = `https://en.wikipedia.org/wiki/E2E_missing_${generateShortId()}`
+
+const LINK_SPEC: AgentSpec = {
+  version: 1,
+  class: 'run-once',
+  name: `E2E link agent ${generateShortId()}`,
+  goal: 'Write a one-sentence description of the web page at a link',
+  successCriteria: 'One sentence that names the page subject',
+  primaryUser: 'Editor',
+  nonGoals: [],
+  inputs: [
+    { key: 'articleUrl', label: 'Article link', type: 'string', required: true, format: 'url' },
+  ],
+  output: { kind: 'text' },
+  steps: [{ id: 'describe', purpose: 'Describe the page at the link', toolIds: [] }],
+  tools: [],
+  guardrails: { mustAlways: [], mustNever: [], autonomy: 'suggest' },
+  ui: { interaction: 'run-once', result: 'prose' },
+  examples: [
+    { input: { articleUrl: null }, expectation: 'One sentence about the page at the link' },
+  ],
+  workflows: [
+    { id: 'main', role: 'main', name: 'Describe', purpose: 'Describe', stepIds: ['describe'] },
+  ],
+}
+
 async function check(name: string, run: () => Promise<unknown>) {
   const started = performance.now()
   try {
@@ -396,9 +423,9 @@ async function runExamples(agent: BuiltAgent) {
     body: { workspaceId },
   })
   assert(Array.isArray(tested.testCases))
-  const verdicts = tested.testCases.map(record).filter((item) => item.verdict !== undefined)
-  assert.equal(verdicts.length, agent.spec.examples.length, 'Every spec example ran')
-  for (const item of verdicts) {
+  const authored = tested.testCases.map(record).filter((item) => item.source === 'example')
+  assert.equal(authored.length, agent.spec.examples.length, 'Every spec example ran')
+  for (const item of authored) {
     assert.equal(item.verdict, 'pass', `Example "${item.title}" failed: ${item.reason}`)
   }
 }
@@ -414,7 +441,14 @@ async function buildAndReviseUi(agent: BuiltAgent, message: string, tiers: strin
     body: { workspaceId, message, baseVersion: 1 },
   })
   assert(tiers.includes(String(revised.tier)), `Unexpected revision tier ${revised.tier}`)
-  assert.equal(record(revised.result).version, 2, 'The revision saves version 2')
+  const revisedResult = record(revised.result)
+  assert.equal(revisedResult.version, 2, 'The revision saves version 2')
+  if (message.includes('Add lead')) {
+    assert(
+      JSON.stringify(revisedResult.spec).includes('Add lead'),
+      'The revised screen uses the requested label'
+    )
+  }
   await request(agentPath(agent.id, '/ui/revise'), {
     method: 'POST',
     body: { workspaceId, message, baseVersion: 1 },
@@ -611,8 +645,76 @@ async function cleanup() {
 }
 
 async function run() {
-  if (scenario !== 'records') await runRunOnceAndChat()
-  if (scenario !== 'run-once-chat') await runRecords()
+  if (scenario === 'all' || scenario === 'run-once-chat') await runRunOnceAndChat()
+  if (scenario === 'all' || scenario === 'records') await runRecords()
+  if (scenario === 'all' || scenario === 'test-cases') await runLinkTestCases()
+}
+
+async function runLinkTestCases() {
+  let linkAgent: BuiltAgent | undefined
+  await check('saves and deploys an agent that reads a link', async () => {
+    linkAgent = await createAgent(LINK_SPEC)
+    await buildAndDeploy(linkAgent)
+  })
+  assert(linkAgent)
+  const agent = linkAgent
+  let revision = 0
+  await check('holds the case that needs a real link instead of running it', async () => {
+    const tested = await request(agentPath(agent.id, '/test-cases'), {
+      method: 'POST',
+      body: { workspaceId },
+    })
+    assert(Array.isArray(tested.testCases))
+    const first = tested.testCases.map(record).find((item) => item.exampleIndex === 0)
+    assert(first, 'The authored example is listed')
+    assert.equal(first.status, 'needs-input')
+    assert.deepEqual(first.missingInputs, ['articleUrl'])
+    const spec = await request(agentPath(agent.id, `/spec?workspaceId=${workspaceId}`))
+    revision = Number(spec.revision)
+  })
+  await check('refuses a link that returns 404 and saves nothing', async () => {
+    const edited = await request(agentPath(agent.id, '/test-cases'), {
+      method: 'PATCH',
+      body: {
+        workspaceId,
+        exampleIndex: 0,
+        input: { articleUrl: MISSING_ARTICLE_URL },
+        expectation: 'One sentence about the page at the link',
+        expectedRevision: revision,
+      },
+    })
+    assert.deepEqual(edited.linkIssues, [
+      { field: 'articleUrl', message: 'This page returned 404.' },
+    ])
+    assert.equal(edited.revision, revision, 'The spec revision did not move')
+  })
+  await check('runs only the filled case with a real link', async () => {
+    const before = await request(agentPath(agent.id, `/test-cases?workspaceId=${workspaceId}`))
+    const beforeCases = record(before.result).testCases
+    assert(Array.isArray(beforeCases))
+    const edited = await request(agentPath(agent.id, '/test-cases'), {
+      method: 'PATCH',
+      body: {
+        workspaceId,
+        exampleIndex: 0,
+        input: { articleUrl: PUBLIC_ARTICLE_URL },
+        expectation: 'One sentence about the page at the link',
+        expectedRevision: revision,
+      },
+    })
+    assert.deepEqual(edited.linkIssues, [])
+    assert.equal(edited.revision, revision + 1)
+    const cases = record(edited.result).testCases
+    assert(Array.isArray(cases))
+    const first = cases.map(record).find((item) => item.exampleIndex === 0)
+    assert(first, 'The filled case is listed')
+    assert.equal(first.status, 'ran')
+    assert(Number(first.statusCode) >= 200 && Number(first.statusCode) < 300, 'The case ran')
+    assert(String(first.inputPayload).includes(PUBLIC_ARTICLE_URL), 'The run got the link')
+    const others = (items: unknown[]) =>
+      JSON.stringify(items.map(record).filter((item) => item.exampleIndex !== 0))
+    assert.equal(others(cases), others(beforeCases), 'The other cases did not change')
+  })
 }
 
 async function runRunOnceAndChat() {

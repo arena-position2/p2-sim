@@ -10542,6 +10542,8 @@ export const agentBuilder = pgTable(
       docFilePath: string
       docFileName: string
       docContent: string
+      /** Workspace Files folder that holds files the user gives test cases. */
+      inputFolderId?: string
       testCases: Array<{
         index: number
         title: string
@@ -10553,6 +10555,13 @@ export const agentBuilder = pgTable(
         outputFilePath: string
         verdict?: 'pass' | 'fail'
         reason?: string
+        /** Position in `spec.examples` of the example this case ran. */
+        exampleIndex?: number
+        source?: 'example' | 'generated'
+        /** `needs-input` cases were not run: an input needs a real link or file from the user. */
+        status?: 'ran' | 'needs-input'
+        missingInputs?: string[]
+        heldReason?: string
       }>
     }>(),
     /**

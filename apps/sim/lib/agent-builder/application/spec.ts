@@ -55,7 +55,8 @@ interface SaveAgentSpecParams {
   userId: string
   spec: AgentSpec
   expectedRevision: number | null
-  source: 'edit' | 'generate'
+  /** `test-cases` saves examples the Test step just ran, so it leaves the stale step as it is. */
+  source: 'edit' | 'generate' | 'test-cases'
 }
 
 export type AgentBuilderTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -128,6 +129,8 @@ export async function saveAgentSpecInTransaction(
   let staleFromStep: AgentBuilderStaleStep | null
   if (params.source === 'generate') {
     staleFromStep = row.hasBuiltArtifact ? 'tools' : null
+  } else if (params.source === 'test-cases') {
+    staleFromStep = currentStale
   } else {
     staleFromStep = row.hasBuiltArtifact
       ? staleStepAfterSpecEdit(previous, params.spec, currentStale)

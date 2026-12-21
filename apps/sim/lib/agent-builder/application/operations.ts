@@ -49,4 +49,28 @@ export const agentBuilderOperations = {
     capability: 'none',
     principalKinds: ['session'],
   }),
+  // permission-group-exempt: reading the agent's last test run, governed by workspace role
+  readTestCases: defineWorkspaceOperation({
+    id: 'agent_builder.test_cases.read',
+    minimumRole: 'read',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
+  // permission-group-exempt: a test run executes only the agent's own deployed workflow, as a write-role key would
+  runTestCases: defineWorkspaceOperation({
+    id: 'agent_builder.test_cases.run',
+    minimumRole: 'write',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
+  // permission-group-exempt: editing one example and re-running it, the same reach as a full test run
+  updateTestCase: defineWorkspaceOperation({
+    id: 'agent_builder.test_cases.update',
+    minimumRole: 'write',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
 } as const

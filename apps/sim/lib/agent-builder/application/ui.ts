@@ -365,10 +365,18 @@ export const reviseAgentUi = defineAuthorizedWorkspaceUseCase({
       }
     }
 
-    const nextSpec =
+    const parsedLayout =
       plan.tier === 'layout'
-        ? agentSpecSchema.parse({ ...spec, ui: { ...spec.ui, result: plan.result } })
-        : spec
+        ? agentSpecSchema.safeParse({ ...spec, ui: { ...spec.ui, result: plan.result } })
+        : null
+    if (parsedLayout && !parsedLayout.success) {
+      return {
+        ...unchanged,
+        tier: 'none',
+        reply: 'That layout is not available for this agent.',
+      }
+    }
+    const nextSpec = parsedLayout?.success ? parsedLayout.data : spec
     const nextSlots =
       plan.tier === 'slots'
         ? plan.slots

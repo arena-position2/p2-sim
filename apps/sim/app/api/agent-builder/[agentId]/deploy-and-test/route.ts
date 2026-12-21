@@ -732,7 +732,7 @@ export const POST = withRouteHandler(
           workflowId: target.id,
           label: target.name,
           responseFileSlug: `${agentSlug}-${toAgentSlug(target.name)}-${target.id.slice(-6)}`,
-          skipExecute: spec?.class === 'records',
+          skipExecute: spec?.class === 'records' || spec?.class === 'multi-step',
         })
         linkedOutcomes.push({
           stored: {
