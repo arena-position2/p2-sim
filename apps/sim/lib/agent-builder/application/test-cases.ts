@@ -9,6 +9,7 @@ import {
   readStoredSpec,
   saveAgentSpecInTransaction,
 } from '@/lib/agent-builder/application/spec'
+import { SCHEDULE_ON_MESSAGE } from '@/lib/agent-builder/build-status'
 import { withSelectedOutputs } from '@/lib/agent-builder/response-mapping'
 import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
@@ -100,6 +101,7 @@ async function readAgentRow(target: AgentTargetInput) {
       specRevision: agentBuilder.specRevision,
       staleFromStep: agentBuilder.staleFromStep,
       testCasesResult: agentBuilder.testCasesResult,
+      scheduleEnabled: agentBuilder.scheduleEnabled,
     })
     .from(agentBuilder)
     .where(agentScope(target))
@@ -132,6 +134,9 @@ async function runTarget(
 ): Promise<TestRunTarget> {
   if (!row.workflowId) {
     throw new OrchestrationError('validation', 'Workflow has not been created for this agent yet')
+  }
+  if (row.scheduleEnabled) {
+    throw new OrchestrationError('conflict', SCHEDULE_ON_MESSAGE)
   }
   const [actor] = await db
     .select({ email: user.email })

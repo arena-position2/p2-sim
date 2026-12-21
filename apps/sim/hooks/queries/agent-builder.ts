@@ -15,6 +15,7 @@ import {
   getAgentBuilderChatContract,
   getAgentBuilderContract,
   getAgentBuilderPrdContract,
+  getAgentBuilderScheduleContract,
   getAgentBuilderSpecContract,
   getAgentBuilderTestCasesContract,
   getAgentBuilderToolsContract,
@@ -27,6 +28,7 @@ import {
   reviseAgentBuilderUiContract,
   type SaveAgentBuilderUiBody,
   saveAgentBuilderUiContract,
+  setAgentBuilderScheduleContract,
   type UpdateAgentBuilderBody,
   type UpdateAgentBuilderTestCaseBody,
   updateAgentBuilderContract,
@@ -56,6 +58,26 @@ const agentBuilderKeys = {
     [...agentBuilderKeys.all, 'ui', workspaceId, agentId] as const,
   uiVersions: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'ui-versions', workspaceId, agentId] as const,
+  schedule: (workspaceId: string, agentId: string) =>
+    [...agentBuilderKeys.all, 'schedule', workspaceId, agentId] as const,
+}
+
+const AGENT_BUILDER_SCHEDULE_STALE_TIME = 30 * 1000
+
+/** A background agent's schedule, next run, and recent runs; refreshed while the page is open. */
+export function useAgentBuilderSchedule(workspaceId: string, agentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: agentBuilderKeys.schedule(workspaceId, agentId),
+    queryFn: ({ signal }) =>
+      requestJson(getAgentBuilderScheduleContract, {
+        params: { agentId },
+        query: { workspaceId },
+        signal,
+      }),
+    enabled: Boolean(workspaceId && agentId && enabled),
+    staleTime: AGENT_BUILDER_SCHEDULE_STALE_TIME,
+    refetchInterval: 60_000,
+  })
 }
 
 export function useAgentBuilders(workspaceId: string) {
@@ -561,6 +583,35 @@ export function useRestoreAgentBuilderUiVersion() {
   })
 }
 
+/** Turns a background agent's schedule on or off; the workflow is redeployed either way. */
+export function useSetAgentBuilderSchedule() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      enabled,
+    }: {
+      agentId: string
+      workspaceId: string
+      enabled: boolean
+    }) =>
+      requestJson(setAgentBuilderScheduleContract, {
+        params: { agentId },
+        body: { workspaceId, enabled },
+      }),
+    onSettled: (_data, _error, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.schedule(variables.workspaceId, variables.agentId),
+      })
+    },
+  })
+}
+
 export function useDeployAndTestAgentBuilder() {
   const queryClient = useQueryClient()
 
@@ -588,6 +639,11 @@ export function useDeployAndTestAgentBuilder() {
       })
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.list(variables.workspaceId),
+      })
+    },
+    onError: (_error, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.deployResult(variables.workspaceId, variables.agentId),
       })
     },
   })

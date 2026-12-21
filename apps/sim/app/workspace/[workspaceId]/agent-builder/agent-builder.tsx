@@ -3,11 +3,18 @@
 import { useEffect, useState } from 'react'
 import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
 import { ChevronRight } from '@sim/emcn/icons'
+import { isRecordLike } from '@sim/utils/object'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
+import { runBlockedReason } from '@/lib/agent-builder/build-status'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
+import { describeSchedule } from '@/lib/agent-builder/spec/background'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
-import { AgentStep } from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
+import { agentBuilderRequirementsGapSchema } from '@/lib/api/contracts/agent-builder'
+import {
+  AgentStep,
+  type WorkflowVerifyOutcome,
+} from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
 import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify-chat'
 import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
 import { SpecUiStep } from '@/app/workspace/[workspaceId]/agent-builder/spec-ui-step'
@@ -76,6 +83,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     status: string
     summary: string
     thinking?: string
+    verify: WorkflowVerifyOutcome | null
   } | null>(null)
 
   const existingAgent = useAgentBuilder(workspaceId, activeAgentId)
@@ -119,23 +127,28 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       const status = agent.status
 
       const stale = agent.staleFromStep
-      const nextStep = stale
-        ? staleStepNumber(stale)
-        : status === 'UI_GENERATED' || stage === 'UI_GENERATED' || Boolean(agent.uiResult)
+      const hasConversation = stage === 'CONVERSATION_STARTED' || Boolean(agent.conversationId)
+      const milestone =
+        status === 'UI_GENERATED' || stage === 'UI_GENERATED' || Boolean(agent.uiResult)
           ? 6
-          : status === 'DEPLOYED' ||
-              stage === 'DEPLOYED' ||
-              status === 'WORKFLOW_CREATED' ||
-              stage === 'WORKFLOW_CREATED' ||
-              Boolean(agent.workflowId)
-            ? 4
-            : status === 'PRD_GENERATED' || stage === 'PRD_GENERATED' || Boolean(agent.prdPath)
-              ? 3
-              : stage === 'CONVERSATION_STARTED' || Boolean(agent.conversationId)
-                ? 2
-                : 1
+          : agent.hasTestResults
+            ? 5
+            : agent.buildStatus === 'succeeded' ||
+                Boolean(agent.deployResult) ||
+                status === 'DEPLOYED' ||
+                stage === 'DEPLOYED' ||
+                status === 'WORKFLOW_CREATED' ||
+                stage === 'WORKFLOW_CREATED' ||
+                Boolean(agent.workflowId)
+              ? 4
+              : agent.prdPath
+                ? 3
+                : hasConversation
+                  ? 2
+                  : 1
+      const resumeStep = stale ? staleStepNumber(stale) : milestone
 
-      setCurrentStep(nextStep)
+      setCurrentStep(agent.prdPath || resumeStep < 3 ? resumeStep : hasConversation ? 2 : 1)
       setInitialized(true)
     }
   }, [agentId, existingAgent.data, initialized])
@@ -180,13 +193,20 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     createdWorkflowResult?.workflowId ?? existingAgent.data?.agent.workflowId ?? null
   const staleFromStep: AgentBuilderStaleStep | null =
     existingAgent.data?.agent.staleFromStep ?? null
+  const savedBuildError =
+    !isCreatingWorkflow && existingAgent.data?.agent.buildStatus === 'failed'
+      ? (existingAgent.data.agent.buildError ?? 'The last workflow build did not finish.')
+      : null
   const showPrdPanel = Boolean(
     currentStep === 2 &&
       activeAgentId &&
       (isGeneratingPrd || prdContent || prdPath || prdStreamError)
   )
 
-  const handleGeneratePrd = async (options?: { regenerate?: boolean }) => {
+  const handleGeneratePrd = async (options?: {
+    regenerate?: boolean
+    acceptDefaults?: boolean
+  }) => {
     if (!activeAgentId || isGeneratingPrd) return
     setIsGeneratingPrd(true)
     setStreamingPrdThinking('')
@@ -204,9 +224,21 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
         body: JSON.stringify({
           workspaceId,
           ...(options?.regenerate ? { regenerate: true } : {}),
+          ...(options?.acceptDefaults ? { acceptDefaults: true } : {}),
         }),
       })
 
+      if (response.status === 409) {
+        const gap = agentBuilderRequirementsGapSchema.safeParse(await response.json())
+        void queryClient.invalidateQueries({
+          queryKey: ['agent-builder', 'chat', workspaceId, activeAgentId],
+        })
+        throw new Error(
+          gap.success && gap.data.missing.length > 0
+            ? `Still open: ${gap.data.missing.map((item) => item.label.toLowerCase()).join('; ')}. Answer these in the chat first.`
+            : 'Some decisions are still open. Answer them in the chat first.'
+        )
+      }
       if (!response.ok || !response.body) {
         throw new Error(`Request failed (${response.status})`)
       }
@@ -310,6 +342,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   }
 
   const goToStep = (stepId: number) => {
+    if (stepId >= 3 && !prdPath) return
     if (stepId > 3 && !toolsAllowLaterSteps) {
       if (toolsKnownDisconnected) returnToTools()
       return
@@ -350,145 +383,134 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       generateTestCases.reset()
     }
 
-    const maxAttempts = 3
+    // One attempt: a failed build already did model work and may have saved a partial draft, so
+    // retrying is the user's call (the Retry button), never automatic.
     try {
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        if (attempt > 1) {
-          setStreamingWorkflowSteps((prev) => [
-            ...prev,
-            `Retrying workflow ${options?.fix ? 'fix' : 'generation'} (attempt ${attempt} of ${maxAttempts})...`,
-          ])
-          await new Promise((resolve) => window.setTimeout(resolve, 2000))
+      // boundary-raw-fetch: streaming SSE response from agent-builder workflow generation endpoint
+      const response = await fetch(`/api/agent-builder/${activeAgentId}/workflow`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({
+          workspaceId,
+          ...(prdContent ? { prdContent } : {}),
+          ...(options?.fix ? { fix: true } : {}),
+          ...(options?.updateFromPrd ? { updateFromPrd: true } : {}),
+          ...(options?.errorContext ? { errorContext: options.errorContext } : {}),
+        }),
+      })
+
+      if (!response.ok || !response.body) {
+        const body: unknown = await response.json().catch(() => null)
+        throw new Error(
+          isRecordLike(body) && typeof body.error === 'string'
+            ? body.error
+            : `Request failed (${response.status})`
+        )
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let fullThinking = ''
+      let completed = false
+
+      const processRawEvent = (rawEvent: string) => {
+        const line = rawEvent.trim()
+        if (!line.startsWith('data:')) return
+        const jsonStr = line.slice(5).trim()
+        if (!jsonStr) return
+
+        const event = JSON.parse(jsonStr) as {
+          type: string
+          content?: string
+          label?: string
+          workflowId?: string
+          status?: string
+          summary?: string
+          thinking?: string
+          message?: string
+          verify?: WorkflowVerifyOutcome | null
         }
 
-        try {
-          // boundary-raw-fetch: streaming SSE response from agent-builder workflow generation endpoint
-          const response = await fetch(`/api/agent-builder/${activeAgentId}/workflow`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'text/event-stream',
-            },
-            body: JSON.stringify({
-              workspaceId,
-              ...(prdContent ? { prdContent } : {}),
-              ...(options?.fix ? { fix: true } : {}),
-              ...(options?.updateFromPrd ? { updateFromPrd: true } : {}),
-              ...(options?.errorContext ? { errorContext: options.errorContext } : {}),
-            }),
+        if (event.type === 'thinking' && event.content) {
+          fullThinking += event.content
+          setStreamingWorkflowThinking(fullThinking)
+        } else if (event.type === 'step' && event.label) {
+          const label = event.label
+          setStreamingWorkflowSteps((prev) => {
+            if (prev[prev.length - 1] === label) return prev
+            // Collapse repeats from tool loops (metadata/artifact calls fire many times).
+            if (prev.includes(label)) {
+              return [...prev.filter((step) => step !== label), label]
+            }
+            return [...prev, label]
           })
-
-          if (!response.ok || !response.body) {
-            throw new Error(`Request failed (${response.status})`)
-          }
-
-          const reader = response.body.getReader()
-          const decoder = new TextDecoder()
-          let buffer = ''
-          let fullThinking = ''
-          let completed = false
-
-          const processRawEvent = (rawEvent: string) => {
-            const line = rawEvent.trim()
-            if (!line.startsWith('data:')) return
-            const jsonStr = line.slice(5).trim()
-            if (!jsonStr) return
-
-            const event = JSON.parse(jsonStr) as {
-              type: string
-              content?: string
-              label?: string
-              workflowId?: string
-              status?: string
-              summary?: string
-              thinking?: string
-              message?: string
-            }
-
-            if (event.type === 'thinking' && event.content) {
-              fullThinking += event.content
-              setStreamingWorkflowThinking(fullThinking)
-            } else if (event.type === 'step' && event.label) {
-              const label = event.label
-              setStreamingWorkflowSteps((prev) => {
-                if (prev[prev.length - 1] === label) return prev
-                // Collapse repeats from tool loops (metadata/artifact calls fire many times).
-                if (prev.includes(label)) {
-                  return [...prev.filter((step) => step !== label), label]
-                }
-                return [...prev, label]
-              })
-            } else if (event.type === 'done' && event.workflowId) {
-              completed = true
-              setCreatedWorkflowResult({
-                workflowId: event.workflowId,
-                status: event.status ?? 'WORKFLOW_CREATED',
-                summary: event.summary ?? 'Workflow created successfully.',
-                thinking: event.thinking ?? (fullThinking.trim() || undefined),
-              })
-              void queryClient.invalidateQueries({
-                queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
-              })
-              void queryClient.invalidateQueries({
-                queryKey: ['agent-builder', 'list', workspaceId],
-              })
-              void queryClient.invalidateQueries({
-                queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
-              })
-              void queryClient.invalidateQueries({
-                queryKey: ['agent-builder', 'deploy-result', workspaceId, activeAgentId],
-              })
-              void queryClient.invalidateQueries({
-                queryKey: ['agent-builder', 'test-cases', workspaceId, activeAgentId],
-              })
-              void queryClient.invalidateQueries({
-                queryKey: ['agent-builder', 'ui', workspaceId, activeAgentId],
-              })
-              void queryClient.invalidateQueries({
-                queryKey: ['workflows'],
-              })
-              void queryClient.refetchQueries({
-                queryKey: ['workflows', 'state', event.workflowId],
-              })
-            } else if (event.type === 'error') {
-              throw new Error(event.message || 'Failed to generate workflow')
-            }
-          }
-
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) {
-              buffer += decoder.decode()
-              if (buffer.trim()) {
-                processRawEvent(buffer)
-              }
-              break
-            }
-
-            buffer += decoder.decode(value, { stream: true })
-            const events = buffer.split('\n\n')
-            buffer = events.pop() ?? ''
-
-            for (const rawEvent of events) {
-              processRawEvent(rawEvent)
-            }
-          }
-
-          if (completed) {
-            setWorkflowStreamError(null)
-            return
-          }
-          throw new Error('Workflow generation ended before completion')
-        } catch (err) {
-          if (attempt === maxAttempts) {
-            setWorkflowStreamError(
-              err instanceof Error ? err.message : 'Failed to generate workflow'
-            )
-          }
+        } else if (event.type === 'done' && event.workflowId) {
+          completed = true
+          setCreatedWorkflowResult({
+            workflowId: event.workflowId,
+            status: event.status ?? 'WORKFLOW_CREATED',
+            summary: event.summary ?? 'Workflow created successfully.',
+            thinking: event.thinking ?? (fullThinking.trim() || undefined),
+            verify: event.verify ?? null,
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['agent-builder', 'list', workspaceId],
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['agent-builder', 'deploy-result', workspaceId, activeAgentId],
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['agent-builder', 'test-cases', workspaceId, activeAgentId],
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['agent-builder', 'ui', workspaceId, activeAgentId],
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['workflows'],
+          })
+          void queryClient.refetchQueries({
+            queryKey: ['workflows', 'state', event.workflowId],
+          })
+        } else if (event.type === 'error') {
+          throw new Error(event.message || 'Failed to generate workflow')
         }
       }
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) {
+          buffer += decoder.decode()
+          if (buffer.trim()) {
+            processRawEvent(buffer)
+          }
+          break
+        }
+
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split('\n\n')
+        buffer = events.pop() ?? ''
+
+        for (const rawEvent of events) {
+          processRawEvent(rawEvent)
+        }
+      }
+
+      if (!completed) throw new Error('Workflow generation ended before completion')
+      setWorkflowStreamError(null)
+    } catch (err) {
+      setWorkflowStreamError(err instanceof Error ? err.message : 'Failed to generate workflow')
     } finally {
       setIsCreatingWorkflow(false)
+      void queryClient.invalidateQueries({
+        queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
+      })
     }
   }
 
@@ -533,7 +555,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const canContinue =
     currentStep === 1
       ? agentName.trim().length > 0 && agentGoal.trim().length > 0 && !isSaving
-      : true
+      : currentStep === 2
+        ? Boolean(prdPath)
+        : true
 
   const handleBack = () => {
     if (currentStep > 1) {
@@ -602,7 +626,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               <div key={step.id} className='flex items-center gap-2'>
                 <button
                   type='button'
-                  disabled={step.id > 3 && !toolsAllowLaterSteps}
+                  disabled={(step.id >= 3 && !prdPath) || (step.id > 3 && !toolsAllowLaterSteps)}
                   onClick={() => goToStep(step.id)}
                   className={cn(
                     'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-small transition-colors disabled:cursor-not-allowed disabled:opacity-50',
@@ -674,7 +698,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               workflowId={workflowId}
               staleFromStep={staleFromStep}
               onAutoStartHandled={() => setShouldStartChat(false)}
-              onGeneratePrd={() => void handleGeneratePrd({ regenerate: staleFromStep === 'prd' })}
+              onGeneratePrd={(acceptDefaults) =>
+                void handleGeneratePrd({ regenerate: staleFromStep === 'prd', acceptDefaults })
+              }
               toolsReady={toolsAllowLaterSteps}
               onContinueToTools={() => setCurrentStep(3)}
               isRecalculatingTools={refreshTools.isPending}
@@ -753,6 +779,15 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               agentName={agentName || breadcrumbName}
               specRevision={specQuery.data.revision}
               staleFromStep={staleFromStep}
+              schedule={
+                specQuery.data.spec.class === 'background' && specQuery.data.spec.background
+                  ? {
+                      description: describeSchedule(specQuery.data.spec.background.schedule),
+                      delivery: specQuery.data.spec.background.delivery?.to ?? null,
+                      enabled: existingAgent.data?.agent.scheduleEnabled === true,
+                    }
+                  : null
+              }
               autoGenerate={shouldGenerateUi}
               onAutoGenerateHandled={() => setShouldGenerateUi(false)}
             />
@@ -877,7 +912,17 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 }
                 workflowSteps={streamingWorkflowSteps}
                 isCreatingWorkflow={isCreatingWorkflow}
-                workflowError={workflowStreamError}
+                workflowError={workflowStreamError ?? savedBuildError}
+                verify={createdWorkflowResult?.verify ?? null}
+                deployBlockedReason={
+                  isCreatingWorkflow || !existingAgent.data?.agent
+                    ? null
+                    : (runBlockedReason({
+                        buildStatus: existingAgent.data.agent.buildStatus ?? null,
+                        staleFromStep,
+                        scheduleEnabled: existingAgent.data.agent.scheduleEnabled === true,
+                      })?.message ?? null)
+                }
                 isDeploying={deployAndTest.isPending}
                 deployError={deployAndTest.error?.message ?? null}
                 deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}

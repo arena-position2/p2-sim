@@ -65,6 +65,22 @@ export const agentBuilderOperations = {
     capability: 'none',
     principalKinds: ['session'],
   }),
+  // permission-group-exempt: turning the schedule on redeploys only the agent's own workflow, as Deploy & Test already does
+  setSchedule: defineWorkspaceOperation({
+    id: 'agent_builder.schedule.set',
+    minimumRole: 'write',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
+  // permission-group-exempt: reading the agent's schedule and its own run history, governed by workspace role like `workflows.read`
+  readSchedule: defineWorkspaceOperation({
+    id: 'agent_builder.schedule.read',
+    minimumRole: 'read',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
   // permission-group-exempt: editing one example and re-running it, the same reach as a full test run
   updateTestCase: defineWorkspaceOperation({
     id: 'agent_builder.test_cases.update',

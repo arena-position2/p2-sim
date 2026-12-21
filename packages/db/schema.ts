@@ -10524,6 +10524,11 @@ export const agentBuilder = pgTable(
       executeStatus: number
       responseFilePath: string
       responseFileName: string
+      /**
+       * Why the main workflow did not deploy or run. The other primary fields are then empty and
+       * `executeStatus` is 500, while `linkedWorkflows` keeps what did deploy.
+       */
+      error?: string | null
       /** Deploy and test results for each linked sub-workflow, in `workflowIds` order. */
       linkedWorkflows?: Array<{
         workflowId: string
@@ -10609,6 +10614,24 @@ export const agentBuilder = pgTable(
     }),
     /** Map from `spec.records.fields[].key` to the Sim Table column id, so label renames keep the column. */
     specTableColumnIds: jsonb('spec_table_column_ids').$type<Record<string, string>>(),
+    /**
+     * A background agent's main workflow carries its Schedule and delivery blocks only while
+     * this is true, so build-time test runs never send results or start the cron.
+     */
+    scheduleEnabled: boolean('schedule_enabled').notNull().default(false),
+    /**
+     * Outcome of the last workflow build. Null for agents built before it was recorded. A
+     * `building` row whose `buildStartedAt` is older than the build lease is treated as failed.
+     */
+    buildStatus: text('build_status').$type<'building' | 'succeeded' | 'failed'>(),
+    /** Why the last build failed, shown to the user beside Retry. */
+    buildError: text('build_error'),
+    buildStartedAt: timestamp('build_started_at', { withTimezone: true }),
+    /**
+     * The requirements checklist read from the clarify conversation, which gates PRD
+     * generation. Its shape is `RequirementsChecklist` in the app; null until first assessed.
+     */
+    requirements: jsonb('requirements').$type<Record<string, unknown>>(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

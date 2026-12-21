@@ -15,6 +15,7 @@ import {
   useCompileAgentBuilderUi,
   useRestoreAgentBuilderUiVersion,
   useReviseAgentBuilderUi,
+  useSetAgentBuilderSchedule,
   useUpdateAgentBuilderSpec,
 } from '@/hooks/queries/agent-builder'
 
@@ -36,14 +37,66 @@ interface ChatTurn {
   proposal?: { spec: AgentSpec; summary: string; applied: boolean }
 }
 
+interface AgentSchedule {
+  /** When the agent runs, in plain language. */
+  description: string
+  /** Who each result is sent to, when it is sent anywhere. */
+  delivery: string | null
+  enabled: boolean
+}
+
 interface SpecUiStepProps {
   workspaceId: string
   agentId: string
   agentName: string
   specRevision: number
   staleFromStep: AgentBuilderStaleStep | null
+  /** Set for a background agent. */
+  schedule: AgentSchedule | null
   autoGenerate: boolean
   onAutoGenerateHandled: () => void
+}
+
+/**
+ * A background agent's schedule stays off while it is built and tested, so nothing is sent and
+ * the cron does not run. Turning it on here is the last step of the wizard.
+ */
+function ScheduleBar({
+  workspaceId,
+  agentId,
+  schedule,
+}: {
+  workspaceId: string
+  agentId: string
+  schedule: AgentSchedule
+}) {
+  const setSchedule = useSetAgentBuilderSchedule()
+  const next = !schedule.enabled
+  const status = schedule.enabled
+    ? `On. ${schedule.description}${schedule.delivery ? `, sending each result to ${schedule.delivery}` : ''}.`
+    : `Off. Once on, it runs: ${schedule.description}. Test runs never send results.`
+
+  return (
+    <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b px-6 py-3'>
+      <div className='min-w-0'>
+        <p className='text-[var(--text-primary)] text-small'>Schedule</p>
+        <p className='text-[var(--text-muted)] text-caption'>{status}</p>
+        {setSchedule.error ? (
+          <p className='text-[var(--text-error)] text-caption'>{setSchedule.error.message}</p>
+        ) : null}
+      </div>
+      <Button
+        variant={next ? 'primary' : 'outline'}
+        size='sm'
+        disabled={setSchedule.isPending}
+        onClick={() => setSchedule.mutate({ agentId, workspaceId, enabled: next })}
+        className='shrink-0 gap-1.5'
+      >
+        {setSchedule.isPending ? <Loader className='size-[14px] animate-spin' /> : null}
+        {next ? 'Turn on schedule' : 'Turn off schedule'}
+      </Button>
+    </div>
+  )
 }
 
 function savedTurns(versions: AgentBuilderUiVersion[]): ChatTurn[] {
@@ -73,6 +126,7 @@ export function SpecUiStep({
   agentName,
   specRevision,
   staleFromStep,
+  schedule,
   autoGenerate,
   onAutoGenerateHandled,
 }: SpecUiStepProps) {
@@ -266,6 +320,10 @@ export function SpecUiStep({
           </Button>
         </div>
       </div>
+
+      {schedule && compiled ? (
+        <ScheduleBar workspaceId={workspaceId} agentId={agentId} schedule={schedule} />
+      ) : null}
 
       {staleFromStep || outOfDate ? (
         <div className='shrink-0 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3 text-[var(--text-primary)] text-small'>

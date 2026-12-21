@@ -15,7 +15,9 @@ import { omit } from '@sim/utils/object'
 import {
   type AgentSpec,
   agentSpecSchema,
+  DELIVERY_BLOCK_TYPES,
   deriveRecordsWorkflows,
+  MIN_SCHEDULE_INTERVAL_MINUTES,
   type OutputSchemaNode,
   RECORD_FIELD_TYPES,
   RECORD_OPERATIONS,
@@ -24,7 +26,10 @@ import {
   type RecordsConfig,
   recordListInputs,
   recordListOutput,
+  SCHEDULE_DAYS,
+  type ScheduleConfig,
 } from '@/lib/agent-builder/spec'
+import { describeSchedule } from '@/lib/agent-builder/spec/background'
 
 type SpecInput = AgentSpec['inputs'][number]
 type FieldNodeType = OutputSchemaNode['type']
@@ -352,6 +357,220 @@ function FieldList({ title, output, scope, onChange }: FieldListProps) {
   )
 }
 
+type ScheduleKind = ScheduleConfig['kind']
+
+const SCHEDULE_KIND_OPTIONS: ChipSelectOption[] = [
+  { label: 'Every N minutes', value: 'minutes' },
+  { label: 'Hourly', value: 'hourly' },
+  { label: 'Daily', value: 'daily' },
+  { label: 'Weekly', value: 'weekly' },
+  { label: 'Monthly', value: 'monthly' },
+  { label: 'Cron', value: 'custom' },
+]
+
+const DAY_OPTIONS: ChipSelectOption[] = SCHEDULE_DAYS.map((day) => ({ label: day, value: day }))
+
+const DELIVERY_OPTIONS: ChipSelectOption[] = [
+  { label: 'Run history only', value: '' },
+  { label: 'Email', value: 'email' },
+  { label: 'Slack', value: 'slack' },
+]
+
+/** Switches the schedule kind, keeping the time and timezone the previous kind had. */
+function scheduleForKind(kind: ScheduleKind, previous: ScheduleConfig): ScheduleConfig {
+  const timezone = 'timezone' in previous ? previous.timezone : 'UTC'
+  const time = 'time' in previous ? previous.time : '09:00'
+  switch (kind) {
+    case 'minutes':
+      return { kind, every: MIN_SCHEDULE_INTERVAL_MINUTES }
+    case 'hourly':
+      return { kind, minute: 0 }
+    case 'daily':
+      return { kind, time, timezone }
+    case 'weekly':
+      return { kind, day: 'MON', time, timezone }
+    case 'monthly':
+      return { kind, day: 1, time, timezone }
+    case 'custom':
+      return { kind, cron: '0 9 * * *', timezone }
+  }
+}
+
+function toInteger(text: string): number {
+  const value = Number.parseInt(text, 10)
+  return Number.isFinite(value) ? value : 0
+}
+
+interface BackgroundSectionProps {
+  draft: AgentSpec
+  background: NonNullable<AgentSpec['background']>
+  onChange: (next: AgentSpec) => void
+}
+
+/** Schedule, fixed settings, and delivery; a delivery channel also adds the tool it sends with. */
+function BackgroundSection({ draft, background, onChange }: BackgroundSectionProps) {
+  const { schedule, settings, delivery } = background
+  const setBackground = (patch: Partial<typeof background>) =>
+    onChange({ ...draft, background: { ...background, ...patch } })
+  const setSchedule = (next: ScheduleConfig) => setBackground({ schedule: next })
+  const setDeliveryChannel = (channel: string) => {
+    if (channel !== 'email' && channel !== 'slack') {
+      onChange({ ...draft, background: omit(background, ['delivery']) })
+      return
+    }
+    const blockType = DELIVERY_BLOCK_TYPES[channel]
+    onChange({
+      ...draft,
+      tools: draft.tools.some((tool) => tool.blockType === blockType)
+        ? draft.tools
+        : [...draft.tools, { blockType, purpose: `Sends each result by ${channel}` }],
+      background: { ...background, delivery: { channel, to: delivery?.to ?? '' } },
+    })
+  }
+
+  return (
+    <section className='flex flex-col'>
+      <SectionTitle>Schedule and delivery</SectionTitle>
+      <div className='flex flex-col gap-4'>
+        <p className='text-[var(--text-body)] text-small'>{describeSchedule(schedule)}</p>
+        <div className='flex flex-wrap items-end gap-3'>
+          <Field label='Runs'>
+            <ChipSelect
+              options={SCHEDULE_KIND_OPTIONS}
+              value={schedule.kind}
+              onChange={(value) => setSchedule(scheduleForKind(value as ScheduleKind, schedule))}
+              className='w-[170px]'
+            />
+          </Field>
+          {schedule.kind === 'minutes' && (
+            <Field label='Every (minutes)'>
+              <ChipInput
+                value={String(schedule.every)}
+                onChange={(event) =>
+                  setSchedule({ ...schedule, every: toInteger(event.target.value) })
+                }
+                className='w-[110px]'
+              />
+            </Field>
+          )}
+          {schedule.kind === 'hourly' && (
+            <Field label='At minute'>
+              <ChipInput
+                value={String(schedule.minute)}
+                onChange={(event) =>
+                  setSchedule({ ...schedule, minute: toInteger(event.target.value) })
+                }
+                className='w-[110px]'
+              />
+            </Field>
+          )}
+          {schedule.kind === 'weekly' && (
+            <Field label='Day'>
+              <ChipSelect
+                options={DAY_OPTIONS}
+                value={schedule.day}
+                onChange={(value) =>
+                  setSchedule({ ...schedule, day: value as (typeof SCHEDULE_DAYS)[number] })
+                }
+                className='w-[110px]'
+              />
+            </Field>
+          )}
+          {schedule.kind === 'monthly' && (
+            <Field label='Day of month'>
+              <ChipInput
+                value={String(schedule.day)}
+                onChange={(event) =>
+                  setSchedule({ ...schedule, day: toInteger(event.target.value) })
+                }
+                className='w-[110px]'
+              />
+            </Field>
+          )}
+          {schedule.kind === 'custom' && (
+            <Field label='Cron'>
+              <ChipInput
+                value={schedule.cron}
+                onChange={(event) => setSchedule({ ...schedule, cron: event.target.value })}
+                className='w-[160px]'
+                inputClassName='font-mono'
+              />
+            </Field>
+          )}
+          {'time' in schedule && (
+            <Field label='Time (24h)'>
+              <ChipInput
+                value={schedule.time}
+                placeholder='09:00'
+                onChange={(event) => setSchedule({ ...schedule, time: event.target.value })}
+                className='w-[110px]'
+              />
+            </Field>
+          )}
+          {'timezone' in schedule && (
+            <Field label='Timezone'>
+              <ChipInput
+                value={schedule.timezone}
+                placeholder='Asia/Kolkata'
+                onChange={(event) => setSchedule({ ...schedule, timezone: event.target.value })}
+                className='w-[200px]'
+              />
+            </Field>
+          )}
+        </div>
+        {draft.inputs.length > 0 && (
+          <Field label='Settings every run uses'>
+            <div className='flex flex-col gap-2'>
+              {draft.inputs.map((input) => (
+                <div key={input.key} className='flex items-center gap-2'>
+                  <span className='w-[160px] truncate font-mono text-[var(--text-body)] text-small'>
+                    {input.key}
+                  </span>
+                  <ChipInput
+                    aria-label={`${input.label} setting`}
+                    value={exampleText(settings[input.key])}
+                    onChange={(event) =>
+                      setBackground({
+                        settings: {
+                          ...settings,
+                          [input.key]: parseExampleValue(input.type, event.target.value),
+                        },
+                      })
+                    }
+                    className='min-w-0 flex-1'
+                  />
+                </div>
+              ))}
+            </div>
+          </Field>
+        )}
+        <div className='flex flex-wrap items-end gap-3'>
+          <Field label='Send each result by'>
+            <ChipSelect
+              options={DELIVERY_OPTIONS}
+              value={delivery?.channel ?? ''}
+              onChange={setDeliveryChannel}
+              className='w-[170px]'
+            />
+          </Field>
+          {delivery && (
+            <Field label={delivery.channel === 'email' ? 'Email address' : 'Slack channel ID'}>
+              <ChipInput
+                value={delivery.to}
+                placeholder={delivery.channel === 'email' ? 'lead@example.com' : 'C0123456789'}
+                onChange={(event) =>
+                  setBackground({ delivery: { ...delivery, to: event.target.value } })
+                }
+                className='w-[260px]'
+              />
+            </Field>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 interface SpecEditorProps {
   spec: AgentSpec
   isSaving: boolean
@@ -489,15 +708,21 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
         </div>
       </section>
 
+      {draft.class === 'background' && draft.background && (
+        <BackgroundSection draft={draft} background={draft.background} onChange={setDraft} />
+      )}
+
       <section className='flex flex-col'>
         <SectionTitle>Result</SectionTitle>
         <div className='flex flex-col gap-4'>
           <p className='text-[var(--text-body)] text-small'>
             {draft.class === 'chat'
               ? 'Chat agent: replies stream into a conversation.'
-              : draft.output.kind === 'text'
-                ? 'Run-once agent: each run returns text.'
-                : 'Run-once agent: each run returns structured fields.'}
+              : draft.class === 'background'
+                ? 'Background agent: each scheduled run records its result in the run history.'
+                : draft.output.kind === 'text'
+                  ? 'Run-once agent: each run returns text.'
+                  : 'Run-once agent: each run returns structured fields.'}
           </p>
           <Field label='Shown as'>
             <ChipSelect

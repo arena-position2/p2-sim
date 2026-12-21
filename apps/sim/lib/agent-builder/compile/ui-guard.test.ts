@@ -40,6 +40,21 @@ const agentSpec: AgentSpec = agentSpecSchema.parse({
   workflows: [{ id: 'main', role: 'main', name: 'Main', purpose: 'Score', stepIds: ['score'] }],
 })
 
+function digestSpec(): AgentSpec {
+  return agentSpecSchema.parse({
+    ...agentSpec,
+    class: 'background',
+    name: 'Morning digest',
+    inputs: [{ key: 'queue', label: 'Queue', type: 'string', required: true }],
+    background: {
+      schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' },
+      settings: { queue: 'support' },
+    },
+    ui: { interaction: 'ops-room', result: 'summary' },
+    examples: [{ input: { queue: 'support' }, expectation: 'Summarises the queue' }],
+  })
+}
+
 const slots = defaultAgentUiSlots(agentSpec)
 const before = compileAgentUi(agentSpec, slots)
 
@@ -88,6 +103,40 @@ describe('checkUiRevision', () => {
       changedSlots: ['runLabel'],
     })
     expect(check.issues.some((issue) => issue.startsWith('The revision adds a write'))).toBe(true)
+  })
+
+  it('rejects a scheduled-agent screen whose run button drops a fixed setting', () => {
+    const digest = digestSpec()
+    const digestBefore = compileAgentUi(digest, defaultAgentUiSlots(digest))
+    const after = structuredClone(digestBefore)
+    after.spec.elements.run.on = {
+      press: { action: 'runEndpoint', params: { target: '/data/result', input: {} } },
+    }
+    const check = checkUiRevision({
+      tier: 'data',
+      agentSpec: digest,
+      before: digestBefore,
+      after,
+      changedSlots: [],
+    })
+    expect(check.issues).toContain('The screen needs a run button that sends every fixed setting.')
+  })
+
+  it('rejects a scheduled-agent screen without its recent runs', () => {
+    const digest = digestSpec()
+    const digestBefore = compileAgentUi(digest, defaultAgentUiSlots(digest))
+    const after = structuredClone(digestBefore)
+    const { runs, ...elements } = after.spec.elements
+    after.spec.elements = elements
+    after.spec.elements.history.children = []
+    const check = checkUiRevision({
+      tier: 'data',
+      agentSpec: digest,
+      before: digestBefore,
+      after,
+      changedSlots: [],
+    })
+    expect(check.issues).toContain('The screen must show the recent runs from /ops/runs.')
   })
 
   it('keeps every write when the layout switches and lists the slots it drops', () => {

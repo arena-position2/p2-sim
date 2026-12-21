@@ -5,7 +5,7 @@ import { UI_INTERACTIONS, UI_RESULTS } from '@/lib/app-builder/ui-contract'
 /** Shape version of the stored spec JSON. Bumped only when the stored shape changes. */
 const AGENT_SPEC_VERSION = 1
 
-const AGENT_CLASSES = ['run-once', 'chat', 'records', 'multi-step', 'background'] as const
+export const AGENT_CLASSES = ['run-once', 'chat', 'records', 'multi-step', 'background'] as const
 
 /** The screen a background agent uses: its schedule, last result, and run history. */
 export const BACKGROUND_INTERACTION = 'ops-room'
@@ -187,7 +187,7 @@ const timezoneSchema = z
   .refine(isTimezone, 'Use an IANA timezone such as Asia/Kolkata')
 
 /** Mirrors the Schedule block's frequencies, so each one compiles to that block's fields. */
-const scheduleSchema = z.discriminatedUnion('kind', [
+export const scheduleSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('minutes'),
     every: z.number().int().min(MIN_SCHEDULE_INTERVAL_MINUTES).max(59),

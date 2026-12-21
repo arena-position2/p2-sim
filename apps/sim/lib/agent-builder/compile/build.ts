@@ -8,6 +8,7 @@ import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { agentWorkflowName, ensureAgentFolder } from '@/lib/agent-builder/application/agent-folder'
 import { ensureAgentTable } from '@/lib/agent-builder/application/agent-table'
+import { SCHEDULE_ON_MESSAGE } from '@/lib/agent-builder/build-status'
 import { compileRecordsWorkflowSkeleton } from '@/lib/agent-builder/compile/records-workflow'
 import {
   type CompiledWorkflow,
@@ -25,6 +26,7 @@ import {
   type FillPromptBlock,
 } from '@/lib/agent-builder/workflow-build-prompts'
 import { runWorkflowVerifyPass } from '@/lib/agent-builder/workflow-verify-pass'
+import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { moveWorkflowsBulk } from '@/lib/workflows/application/move-workflows-bulk'
 import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-lifecycle'
 import {
@@ -278,6 +280,7 @@ export async function buildAgentWorkflowsFromSpec(
       deployResult: agentBuilder.deployResult,
       testCasesResult: agentBuilder.testCasesResult,
       uiResult: agentBuilder.uiResult,
+      scheduleEnabled: agentBuilder.scheduleEnabled,
     })
     .from(agentBuilder)
     .where(
@@ -285,6 +288,7 @@ export async function buildAgentWorkflowsFromSpec(
     )
     .limit(1)
   if (!agent) throw new Error('Agent not found')
+  if (agent.scheduleEnabled) throw new OrchestrationError('conflict', SCHEDULE_ON_MESSAGE)
 
   const { spec } = params
   const main = spec.workflows.find((entry) => entry.role === 'main')
@@ -346,6 +350,13 @@ export async function buildAgentWorkflowsFromSpec(
       }
       workflowId = created.workflow.id
       workflowIds[entry.id] = workflowId
+      // A build that fails later must leave this id behind, or its retry creates another copy.
+      await db
+        .update(agentBuilder)
+        .set({ specWorkflowIds: { ...workflowIds } })
+        .where(
+          and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+        )
     }
 
     params.onStep?.(`Compiling "${name}" from the spec...`)

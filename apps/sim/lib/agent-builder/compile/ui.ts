@@ -1,4 +1,4 @@
-import { isRecordLike } from '@sim/utils/object'
+import { isRecordLike, toRecord } from '@sim/utils/object'
 import {
   type AgentSpec,
   CHAT_CONVERSATION_KEY,
@@ -12,6 +12,7 @@ import {
   recordOperationWorkflowId,
   stageWorkflowId,
 } from '@/lib/agent-builder/spec'
+import { describeDelivery, describeSchedule } from '@/lib/agent-builder/spec/background'
 import type { BindingContract } from '@/lib/app-builder/binding-contract'
 import { buildInputContract, type InputContract } from '@/lib/app-builder/input-contract'
 import { buildUiContract, type UiContract } from '@/lib/app-builder/ui-contract'
@@ -181,7 +182,7 @@ export function defaultAgentUiSlots(spec: AgentSpec): AgentUiSlots {
     title: spec.name,
     subtitle: spec.goal.slice(0, MAX_TEXT),
     inputsTitle: spec.class === 'chat' ? 'Context' : 'Inputs',
-    runLabel: 'Run',
+    runLabel: spec.class === 'background' ? 'Run now' : 'Run',
     inputs: Object.fromEntries(
       formInputs(spec).map((input) => [
         input.key,
@@ -200,7 +201,9 @@ export function defaultAgentUiSlots(spec: AgentSpec): AgentUiSlots {
         ? 'Start a chat to talk to the agent.'
         : records
           ? `Create your first ${records.entity.singular.toLowerCase()} to get started.`
-          : 'Fill in the inputs and run the agent.',
+          : spec.class === 'background'
+            ? 'Run it now, or wait for the next scheduled run.'
+            : 'Fill in the inputs and run the agent.',
     fieldLabels: Object.fromEntries(
       [...view.metricKeys, ...view.textKeys, ...view.stringListKeys].map((key) => [
         key,
@@ -544,6 +547,15 @@ function compileRunOnce(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     },
     ['inputsTitle']
   )
+  return tree.add('page', {
+    type: 'columns',
+    props: { items: [] },
+    children: ['header', 'inputs', ...addRunResult(tree, spec, slots)],
+  })
+}
+
+/** Loading, error, and empty states, then the result section `spec.ui.result` picks. */
+function addRunResult(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string[] {
   tree.add('loading', { type: 'loading_skeleton', props: { lines: 4 }, visible: RUNNING })
   tree.add('failed', {
     type: 'inline_feedback_message',
@@ -594,11 +606,117 @@ function compileRunOnce(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     visible: DONE,
     children: sections,
   })
+  return ['loading', 'failed', 'empty', 'result']
+}
+
+/** Where the agent app writes a background agent's schedule status and recent runs. */
+export const OPS_STATE_PATH = '/ops'
+
+function compileBackground(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string {
+  tree.add(
+    'header',
+    { type: 'page_header', props: { title: slots.title, subtitle: slots.subtitle } },
+    ['title', 'subtitle']
+  )
+  tree.add('schedule-fields', {
+    type: 'key_value',
+    props: {
+      items: [
+        { key: 'Runs', description: { $state: `${OPS_STATE_PATH}/schedule` } },
+        { key: 'Status', description: { $state: `${OPS_STATE_PATH}/status` } },
+        { key: 'Next run', description: { $state: `${OPS_STATE_PATH}/nextRun` } },
+        { key: 'Sends to', description: { $state: `${OPS_STATE_PATH}/delivery` } },
+      ],
+    },
+  })
+  const run = tree.add(
+    'run',
+    {
+      type: 'ripple_button',
+      props: { label: slots.runLabel, full_width: true },
+      on: {
+        press: {
+          action: 'runEndpoint',
+          params: { target: RESULT_TARGET, input: spec.background?.settings ?? {} },
+        },
+      },
+    },
+    ['runLabel']
+  )
+  tree.add('schedule', {
+    type: 'glass_card',
+    props: { title: 'Schedule' },
+    children: ['schedule-fields', run],
+  })
+  tree.add('runs', {
+    type: 'data_table_sortable',
+    props: {
+      columns: [
+        { key: 'startedAt', label: 'Started' },
+        { key: 'trigger', label: 'Trigger' },
+        { key: 'status', label: 'Status' },
+        { key: 'duration', label: 'Duration' },
+      ],
+      rows: { $state: `${OPS_STATE_PATH}/runs` },
+      empty_text: 'No runs yet.',
+    },
+  })
+  tree.add('history', { type: 'glass_card', props: { title: 'Recent runs' }, children: ['runs'] })
   return tree.add('page', {
     type: 'columns',
     props: { items: [] },
-    children: ['header', 'inputs', 'loading', 'failed', 'empty', 'result'],
+    children: ['header', 'schedule', 'history', ...addRunResult(tree, spec, slots)],
   })
+}
+
+function collectRunInputs(value: unknown, found: Array<Record<string, unknown>>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectRunInputs(item, found)
+    return
+  }
+  if (!isRecordLike(value)) return
+  if (value.action === 'runEndpoint' && isRecordLike(value.params)) {
+    found.push(toRecord(value.params.input))
+  }
+  for (const child of Object.values(value)) collectRunInputs(child, found)
+}
+
+function bindsState(value: unknown, path: string): boolean {
+  if (Array.isArray(value)) return value.some((item) => bindsState(item, path))
+  if (!isRecordLike(value)) return false
+  if (value.$state === path) return true
+  return Object.values(value).some((child) => bindsState(child, path))
+}
+
+/**
+ * A background screen must keep the recent runs and a run button that sends every fixed
+ * setting, since a scheduled agent has no form to fill them in.
+ */
+export function readBackgroundScreenIssues(spec: AgentSpec, ui: CompiledAgentUi): string[] {
+  if (spec.class !== 'background' || !spec.background) return []
+  const issues: string[] = []
+  const runs: Array<Record<string, unknown>> = []
+  collectRunInputs(ui.spec.elements, runs)
+  const settingKeys = Object.keys(spec.background.settings)
+  if (!runs.some((input) => settingKeys.every((key) => key in input))) {
+    issues.push('The screen needs a run button that sends every fixed setting.')
+  }
+  if (!bindsState(ui.spec.elements, `${OPS_STATE_PATH}/runs`)) {
+    issues.push(`The screen must show the recent runs from ${OPS_STATE_PATH}/runs.`)
+  }
+  return issues
+}
+
+/** The ops state a background screen opens with, before the app loads the live status. */
+function backgroundOpsState(spec: AgentSpec): Record<string, unknown> {
+  const background = spec.background
+  return {
+    schedule: background ? describeSchedule(background.schedule) : '',
+    status: 'Off',
+    nextRun: 'Not scheduled',
+    delivery: describeDelivery(background?.delivery) ?? 'Run history only',
+    runs: [],
+  }
 }
 
 function startConversation(slots: AgentUiSlots): unknown[] {
@@ -1305,7 +1423,8 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
  * Builds the agent's screen from its spec: `run-once` is a form, a run button, status, and the
  * result section `spec.ui.result` picks; `chat` is a conversation list and a streaming thread;
  * `records` is a searchable/filterable list with create/edit drawer, delete confirm, and AI actions;
- * `multi-step` is a wizard whose stages run one at a time.
+ * `multi-step` is a wizard whose stages run one at a time; `background` is an operations screen
+ * with the schedule, the next run, recent runs, and a Run now button that uses the fixed settings.
  * The same spec and slots always produce the same tree.
  */
 export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAgentUi {
@@ -1317,7 +1436,9 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
         ? compileRecords(tree, spec, slots)
         : spec.class === 'multi-step'
           ? compileMultiStep(tree, spec, slots)
-          : compileRunOnce(tree, spec, slots)
+          : spec.class === 'background'
+            ? compileBackground(tree, spec, slots)
+            : compileRunOnce(tree, spec, slots)
   const listKey = outputView(spec).listKey
   const state: Record<string, unknown> =
     spec.class === 'chat'
@@ -1346,9 +1467,12 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
           }
         : spec.class === 'multi-step'
           ? { ui: { step: 0 }, form: {}, data: {} }
-          : spec.ui.result === 'cards' && listKey
-            ? { data: { result: { [listKey]: [] } } }
-            : {}
+          : {
+              ...(spec.ui.result === 'cards' && listKey
+                ? { data: { result: { [listKey]: [] } } }
+                : {}),
+              ...(spec.class === 'background' ? { ops: backgroundOpsState(spec) } : {}),
+            }
   return { spec: { root, elements: tree.elements, state }, slotMap: tree.slotMap }
 }
 

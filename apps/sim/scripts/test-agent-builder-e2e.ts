@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { sleep } from '@sim/utils/helpers'
 import { generateShortId } from '@sim/utils/id'
 import { isRecordLike } from '@sim/utils/object'
 import {
   type AgentSpec,
+  agentSpecSchema,
   agentTableName,
   deriveMultiStepWorkflows,
   deriveRecordsWorkflows,
@@ -25,7 +27,11 @@ import { parseWorkflowCurls, splitCurlText, type WorkflowEndpoint } from '@/lib/
  * table, and for the wizard each stage run in order on the previous result), then removes them. The build, judge, and UI steps call real models, so
  * the target app needs provider keys and the `agent-builder-spec` flag on for the
  * workspace: run it against staging or a key-equipped local app, never production.
- * The clarify chat is skipped: each agent gets a fixed spec through the editor's PUT.
+ * Those agents get a fixed spec through the editor's PUT; the `journey` scenario instead starts
+ * from a thin brief and goes through the clarify chat, the requirements gate, a cut-off build
+ * and its retry, test runs with the schedule off, the schedule toggle, and the scheduled screen.
+ * It asserts on stored state (checklist items, 409 bodies, build status, block types), never on
+ * the model's wording.
  */
 const logger = createLogger('AgentBuilderE2E')
 const STEP_TIMEOUT_MS = 10 * 60 * 1000
@@ -39,11 +45,11 @@ function requiredEnvironment(name: string): string {
 const baseUrl = new URL(requiredEnvironment('AGENT_BUILDER_E2E_BASE_URL'))
 const cookie = requiredEnvironment('AGENT_BUILDER_E2E_COOKIE')
 const workspaceId = requiredEnvironment('AGENT_BUILDER_E2E_WORKSPACE_ID')
-/** `records`, `run-once-chat`, `test-cases`, or `multi-step` runs one scenario; unset runs all. */
+/** `records`, `run-once-chat`, `test-cases`, `multi-step`, or `journey` runs one scenario; unset runs all. */
 const scenario = process.env.AGENT_BUILDER_E2E_SCENARIO ?? 'all'
 assert(
-  ['all', 'records', 'run-once-chat', 'test-cases', 'multi-step'].includes(scenario),
-  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, test-cases, multi-step, or unset'
+  ['all', 'records', 'run-once-chat', 'test-cases', 'multi-step', 'journey'].includes(scenario),
+  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, test-cases, multi-step, journey, or unset'
 )
 assert(
   ['localhost', '127.0.0.1', '::1', 'test-v1-agent.thearena.ai'].includes(baseUrl.hostname) ||
@@ -722,6 +728,210 @@ async function run() {
   if (scenario === 'all' || scenario === 'records') await runRecords()
   if (scenario === 'all' || scenario === 'test-cases') await runLinkTestCases()
   if (scenario === 'all' || scenario === 'multi-step') await runMultiStep()
+  if (scenario === 'all' || scenario === 'journey') await runJourney()
+}
+
+/** One clarify turn over the real SSE stream; returns the `done` event. */
+async function chatTurn(agentId: string, message?: string): Promise<Record<string, unknown>> {
+  requestCount++
+  // boundary-raw-fetch: the clarify chat replies over a server-sent event stream
+  const response = await fetch(new URL(agentPath(agentId, '/chat'), baseUrl), {
+    method: 'POST',
+    headers: {
+      cookie,
+      origin: baseUrl.origin,
+      accept: 'text/event-stream',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ workspaceId, ...(message ? { message } : {}) }),
+    signal: AbortSignal.timeout(STEP_TIMEOUT_MS),
+  })
+  assert.equal(response.status, 200, `POST chat returned ${response.status}`)
+  const events = (await response.text())
+    .split('\n\n')
+    .map((chunk) => chunk.trim())
+    .filter((chunk) => chunk.startsWith('data:'))
+    .map((chunk) => record(JSON.parse(chunk.slice(5).trim())))
+  const failure = events.find((event) => event.type === 'error')
+  assert(!failure, `The clarify turn failed: ${String(failure?.message)}`)
+  const done = events.find((event) => event.type === 'done')
+  assert(done, 'The clarify turn finished')
+  return done
+}
+
+async function agentDetail(agentId: string) {
+  return record((await request(agentPath(agentId, `?workspaceId=${workspaceId}`))).agent)
+}
+
+async function waitForBuildToSettle(agentId: string): Promise<string> {
+  const deadline = Date.now() + STEP_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    const status = (await agentDetail(agentId)).buildStatus
+    if (status !== 'building') return String(status)
+    await sleep(5000)
+  }
+  throw new Error('The build did not settle before the timeout')
+}
+
+async function workflowBlockTypes(workflowId: string): Promise<string[]> {
+  const loaded = record((await request(`/api/workflows/${workflowId}`)).data)
+  const blocks = record(record(loaded.state).blocks)
+  return Object.values(blocks).map((block) => String(record(block).type))
+}
+
+const NEVER_DEFAULTED_IDS = ['agent_class', 'outcome', 'cadence', 'timezone', 'delivery']
+const DIGEST_RECIPIENT = `e2e-digest-${generateShortId().toLowerCase()}@example.com`
+
+/**
+ * The real wizard journey for a thin brief: Clarify keeps the PRD gated until the decisions that
+ * need an answer are settled, accepting defaults covers the rest, the spec follows the agreed
+ * schedule and recipient, a build cut off mid-way settles and its retry adds no workflows, and
+ * every test run happens with the schedule off and no delivery block in the workflow.
+ */
+async function runJourney() {
+  let agentId = ''
+  await check('keeps the PRD gated while a thin brief leaves decisions open', async () => {
+    const created = await request('/api/agent-builder', {
+      method: 'POST',
+      body: {
+        workspaceId,
+        agentName: `E2E digest ${generateShortId()}`,
+        goals: 'Help with support',
+      },
+      expected: 201,
+    })
+    agentId = String(record(created.agent).id)
+    createdAgentIds.push(agentId)
+    const first = await chatTurn(agentId)
+    assert.equal(first.readyForPrd, false, 'A thin brief is not ready for a PRD')
+    const gated = await request(agentPath(agentId, '/prd'), {
+      method: 'POST',
+      body: { workspaceId, acceptDefaults: true },
+      expected: 409,
+    })
+    assert(Array.isArray(gated.missing))
+    const missing = gated.missing.map((item) => String(record(item).id))
+    assert(
+      missing.some((id) => NEVER_DEFAULTED_IDS.includes(id)),
+      `Accepting defaults cannot settle ${missing.join(', ')}`
+    )
+    const chat = await request(agentPath(agentId, `/chat?workspaceId=${workspaceId}`))
+    assert(isRecordLike(chat.requirements), 'The checklist is stored with the conversation')
+  })
+
+  await check('generates the PRD once the answers and accepted defaults settle it', async () => {
+    await chatTurn(
+      agentId,
+      [
+        'It is a background agent that runs by itself on a schedule.',
+        'Each run produces a digest of the overnight support tickets: how many arrived, the top three issues, and a short summary.',
+        'It runs every day at 08:00 in the Asia/Kolkata timezone.',
+        'Every run uses the fixed setting queue = "support".',
+        `Email each digest to ${DIGEST_RECIPIENT}.`,
+        'It writes or sends nothing else outside Arena.',
+        'Use sensible defaults for anything else, including the examples.',
+      ].join(' ')
+    )
+    await request(agentPath(agentId, '/prd'), {
+      method: 'POST',
+      body: { workspaceId, acceptDefaults: true },
+    })
+    const spec = record(
+      (await request(agentPath(agentId, `/spec?workspaceId=${workspaceId}`))).spec
+    )
+    assert.equal(spec.class, 'background')
+    const background = record(spec.background)
+    assert.deepEqual(record(background.schedule), {
+      kind: 'daily',
+      time: '08:00',
+      timezone: 'Asia/Kolkata',
+    })
+    assert.deepEqual(record(background.delivery), { channel: 'email', to: DIGEST_RECIPIENT })
+  })
+
+  await check('settles a build cut off mid-way and retries it without new workflows', async () => {
+    requestCount++
+    // boundary-raw-fetch: the build is cut off on purpose to stand in for a closed tab
+    await fetch(new URL(agentPath(agentId, '/workflow'), baseUrl), {
+      method: 'POST',
+      headers: {
+        cookie,
+        origin: baseUrl.origin,
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ workspaceId }),
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => null)
+    await waitForBuildToSettle(agentId)
+    await request(agentPath(agentId, '/workflow'), { method: 'POST', body: { workspaceId } })
+    const detail = await agentDetail(agentId)
+    assert.equal(detail.buildStatus, 'succeeded')
+    const spec = agentSpecSchema.parse(
+      (await request(agentPath(agentId, `/spec?workspaceId=${workspaceId}`))).spec
+    )
+    const workflows = await listWorkspaceWorkflows()
+    const folderId = workflows.find((item) => item.id === detail.workflowId)?.folderId
+    assert(typeof folderId === 'string', 'The main workflow sits in the agent folder')
+    assert.equal(
+      workflows.filter((item) => item.folderId === folderId).length,
+      spec.workflows.length,
+      'The cut-off build and its retries made one workflow per spec workflow'
+    )
+  })
+
+  await check('deploys and tests with the schedule off and no delivery block', async () => {
+    const { workflowId } = await agentDetail(agentId)
+    const types = await workflowBlockTypes(String(workflowId))
+    assert(!types.includes('schedule'), 'The test workflow has no Schedule block')
+    assert(!types.includes('gmail_v2'), 'The test workflow cannot send the digest')
+    const deployed = await request(agentPath(agentId, '/deploy-and-test'), {
+      method: 'POST',
+      body: { workspaceId, regenerate: true },
+    })
+    const status = Number(deployed.executeStatus)
+    assert(status >= 200 && status < 300, `The deployed run returned ${status}`)
+    await request(agentPath(agentId, '/test-cases'), { method: 'POST', body: { workspaceId } })
+    assert.equal((await agentDetail(agentId)).hasTestResults, true, 'Resume lands on Test')
+    const schedule = await request(agentPath(agentId, `/schedule?workspaceId=${workspaceId}`))
+    assert.equal(schedule.enabled, false)
+    assert.equal(schedule.nextRunAt, null)
+  })
+
+  await check('turns the schedule on and off, refusing test runs while it is on', async () => {
+    await request(agentPath(agentId, '/schedule'), {
+      method: 'POST',
+      body: { workspaceId, enabled: true },
+    })
+    try {
+      const live = await request(agentPath(agentId, `/schedule?workspaceId=${workspaceId}`))
+      assert.equal(live.enabled, true)
+      assert.equal(typeof live.nextRunAt, 'string', 'A live schedule has a next run')
+      await request(agentPath(agentId, '/test-cases'), {
+        method: 'POST',
+        body: { workspaceId },
+        expected: 409,
+      })
+    } finally {
+      await request(agentPath(agentId, '/schedule'), {
+        method: 'POST',
+        body: { workspaceId, enabled: false },
+      })
+    }
+    const { workflowId } = await agentDetail(agentId)
+    assert(!(await workflowBlockTypes(String(workflowId))).includes('schedule'))
+  })
+
+  await check('builds the scheduled-agent screen with its runs and Run now', async () => {
+    const compiled = record(
+      (await request(agentPath(agentId, '/ui/compile'), { method: 'POST', body: { workspaceId } }))
+        .result
+    )
+    const tree = record(compiled.spec)
+    assert(isRecordLike(record(tree.state).ops), 'The screen opens with the schedule status')
+    assert(runEndpointNames(tree.elements).size > 0, 'The screen has a Run now action')
+    assert(isRecordLike((await agentDetail(agentId)).uiResult), 'Resume lands on UI')
+  })
 }
 
 async function runMultiStep() {

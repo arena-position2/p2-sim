@@ -11,6 +11,7 @@ export {
 } from '@/lib/agent-builder/spec/records'
 export { renderAgentPrd } from '@/lib/agent-builder/spec/render-prd'
 export {
+  AGENT_CLASSES,
   type AgentSpec,
   type AgentSpecExample,
   type AgentSpecInput,
@@ -35,5 +36,6 @@ export {
   type ScheduleConfig,
   SPEC_LONG_TEXT_MAX_LENGTH,
   type StageConfig,
+  scheduleSchema,
   stageWorkflowId,
 } from '@/lib/agent-builder/spec/schema'

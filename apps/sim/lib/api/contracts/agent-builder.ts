@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { REQUIREMENT_IDS, requirementsChecklistSchema } from '@/lib/agent-builder/requirements'
 import { agentSpecSchema } from '@/lib/agent-builder/spec'
 import { AGENT_BUILDER_STALE_STEPS } from '@/lib/agent-builder/stale-step'
 import { workspaceIdSchema } from '@/lib/api/contracts/primitives'
@@ -72,6 +73,13 @@ const agentBuilderRecordSchema = z.object({
   appEndpoints: z.array(z.object({ name: z.string(), curlCommand: z.string() })).optional(),
   uiResult: agentBuilderUiResultSchema.nullable().optional(),
   staleFromStep: agentBuilderStaleStepSchema.nullable().optional(),
+  /** Last workflow build; `failed` also covers a build whose lease ran out. */
+  buildStatus: z.enum(['building', 'succeeded', 'failed']).nullable().optional(),
+  buildError: z.string().nullable().optional(),
+  /** A background agent's schedule is live: its workflow has the Schedule and delivery blocks. */
+  scheduleEnabled: z.boolean().optional(),
+  /** A test run is saved, so the builder can reopen on the Test step. */
+  hasTestResults: z.boolean().optional(),
   userId: z.string(),
   workspaceId: z.string(),
   createdBy: z.string(),
@@ -106,6 +114,8 @@ const getAgentBuilderChatResponseSchema = z.object({
   currentStage: z.string(),
   messages: z.array(agentBuilderChatMessageSchema),
   readyForPrd: z.boolean(),
+  /** The requirements checklist from the last clarify turn; null until one is assessed. */
+  requirements: requirementsChecklistSchema.nullable().optional(),
 })
 
 const postAgentBuilderChatResponseSchema = z.object({
@@ -184,6 +194,20 @@ const generateAgentBuilderPrdBodySchema = z.object({
   workspaceId: workspaceIdSchema,
   /** Skip the saved-PRD shortcut and write a new PRD from the current goal and conversation. */
   regenerate: z.boolean().optional(),
+  /** Use the proposed default for each open item that may be defaulted. */
+  acceptDefaults: z.boolean().optional(),
+})
+
+/** The 409 body when the conversation has not settled every required decision yet. */
+export const agentBuilderRequirementsGapSchema = z.object({
+  error: z.string(),
+  missing: z.array(
+    z.object({
+      id: z.enum(REQUIREMENT_IDS),
+      label: z.string(),
+      proposedDefault: z.string().optional(),
+    })
+  ),
 })
 
 const getAgentBuilderPrdResponseSchema = z.object({
@@ -322,6 +346,8 @@ const deployAndTestAgentBuilderResponseSchema = z.object({
   responseFilePath: z.string(),
   responseFileName: z.string(),
   responseBody: z.string(),
+  /** Why the main workflow did not deploy or run; the linked results are still reported. */
+  error: z.string().nullable().optional(),
   /** Where the run's output breaks the spec's declared output; empty when it matches. */
   outputIssues: z.array(z.string()).optional(),
   linkedWorkflows: z.array(agentBuilderLinkedWorkflowResultSchema),
@@ -384,6 +410,50 @@ export const deployAndTestAgentBuilderContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: deployAndTestAgentBuilderBodySchema,
   response: { mode: 'json', schema: deployAndTestAgentBuilderResponseSchema },
+})
+
+const setAgentBuilderScheduleBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  enabled: z.boolean(),
+})
+
+const setAgentBuilderScheduleResponseSchema = z.object({
+  enabled: z.boolean(),
+  /** When the agent runs, in plain language. */
+  schedule: z.string(),
+  deploymentVersion: z.number().nullable(),
+})
+
+const getAgentBuilderScheduleResponseSchema = z.object({
+  enabled: z.boolean(),
+  schedule: z.string(),
+  delivery: z.string().nullable(),
+  nextRunAt: z.string().nullable(),
+  runs: z.array(
+    z.object({
+      executionId: z.string(),
+      status: z.string(),
+      trigger: z.string(),
+      startedAt: z.string(),
+      durationMs: z.number().nullable(),
+    })
+  ),
+})
+
+export const getAgentBuilderScheduleContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/agent-builder/[agentId]/schedule',
+  params: agentBuilderIdParamsSchema,
+  query: listAgentBuildersQuerySchema,
+  response: { mode: 'json', schema: getAgentBuilderScheduleResponseSchema },
+})
+
+export const setAgentBuilderScheduleContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/schedule',
+  params: agentBuilderIdParamsSchema,
+  body: setAgentBuilderScheduleBodySchema,
+  response: { mode: 'json', schema: setAgentBuilderScheduleResponseSchema },
 })
 
 const generateAgentBuilderTestCasesBodySchema = z.object({

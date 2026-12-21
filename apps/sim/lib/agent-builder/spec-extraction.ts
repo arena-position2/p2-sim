@@ -2,6 +2,7 @@ import { createLogger } from '@sim/logger'
 import { z } from 'zod'
 import { getAvailableSimToolsSummary } from '@/lib/agent-builder/available-tools'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
+import { REQUIREMENT_LABELS, type RequirementsChecklist } from '@/lib/agent-builder/requirements'
 import {
   type AgentSpec,
   agentSpecSchema,
@@ -84,7 +85,8 @@ Instructions:
 - When the user only asks a question, answer it and do not include the tags.`
 }
 
-function parseJsonObject(raw: string): unknown {
+/** Reads the first JSON object in a model reply, with or without a code fence around it. */
+export function parseJsonObject(raw: string): unknown {
   const unfenced = raw
     .trim()
     .replace(/^```(?:json)?\s*\n?/i, '')
@@ -125,6 +127,65 @@ function checkCandidate(candidate: unknown): SpecCheck {
   return { spec: parsed.data, issues: null }
 }
 
+/**
+ * Holds the spec to the decisions in the checklist: the agreed class, and for a background
+ * agent the agreed schedule and delivery, which overwrite whatever the model wrote.
+ */
+function checkAgainstRequirements(
+  check: SpecCheck,
+  requirements: RequirementsChecklist | undefined
+): SpecCheck {
+  if (!check.spec || !requirements) return check
+  const spec = check.spec
+  if (requirements.agentClass && spec.class !== requirements.agentClass) {
+    return {
+      spec: null,
+      issues: [
+        `class: the user agreed on a "${requirements.agentClass}" agent, so write a "${requirements.agentClass}" spec`,
+      ],
+    }
+  }
+  if (spec.class !== 'background' || !spec.background) return check
+
+  const { delivery, schedule } = requirements
+  const background = { ...spec.background, ...(schedule ? { schedule } : {}) }
+  let tools = spec.tools
+  if (delivery === 'none') {
+    background.delivery = undefined
+  } else if (delivery) {
+    background.delivery = delivery
+    const blockType = DELIVERY_BLOCK_TYPES[delivery.channel]
+    if (!tools.some((tool) => tool.blockType === blockType)) {
+      tools = [...tools, { blockType, purpose: `Sends each result by ${delivery.channel}` }]
+    }
+  }
+  return checkCandidate({ ...spec, tools, background })
+}
+
+function requirementsBlock(requirements: RequirementsChecklist): string {
+  const agreed = requirements.items
+    .filter((item) => item.status === 'answered' && item.summary)
+    .map((item) => `- ${REQUIREMENT_LABELS[item.id]}: ${item.summary}`)
+  const defaults = requirements.items
+    .filter((item) => item.status === 'defaulted' && item.proposedDefault)
+    .map((item) => `- ${REQUIREMENT_LABELS[item.id]}: ${item.proposedDefault}`)
+  return [
+    requirements.agentClass ? `The agent class is "${requirements.agentClass}".` : '',
+    agreed.length > 0 ? `Decisions the user made:\n${agreed.join('\n')}` : '',
+    defaults.length > 0 ? `Defaults the user accepted:\n${defaults.join('\n')}` : '',
+    requirements.schedule
+      ? `Use exactly this schedule: ${JSON.stringify(requirements.schedule)}`
+      : '',
+    requirements.delivery === 'none'
+      ? 'Omit background.delivery: results stay in the run history.'
+      : requirements.delivery
+        ? `Use exactly this delivery: ${JSON.stringify(requirements.delivery)}`
+        : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 /** The spec the model wrote failed validation twice; `issues` says why. */
 export class AgentSpecExtractionError extends Error {
   constructor(readonly issues: string[]) {
@@ -156,18 +217,23 @@ export async function extractAgentSpec(params: {
   agentName: string
   goals: string
   conversation: ChatMessage[]
+  /** The checklist the PRD gate passed; the spec must agree with it. */
+  requirements?: RequirementsChecklist
 }): Promise<AgentSpec> {
+  const agreed = params.requirements ? requirementsBlock(params.requirements) : ''
   const messages: ChatMessage[] = [
     { role: 'system', content: buildExtractionSystemPrompt(params) },
     ...params.conversation,
     {
       role: 'user',
-      content: `Write the AgentSpec for "${params.agentName}" from our conversation above.`,
+      content: `Write the AgentSpec for "${params.agentName}" from our conversation above.${agreed ? `\n\n${agreed}` : ''}`,
     },
   ]
+  const check = (raw: string) =>
+    checkAgainstRequirements(checkCandidate(parseJsonObject(raw)), params.requirements)
 
   const first = await complete(messages)
-  const firstCheck = checkCandidate(parseJsonObject(first))
+  const firstCheck = check(first)
   if (firstCheck.spec) return firstCheck.spec
 
   logger.warn('Agent spec failed validation, retrying once', {
@@ -181,7 +247,7 @@ export async function extractAgentSpec(params: {
       content: `That AgentSpec is invalid:\n${firstCheck.issues.map((issue) => `- ${issue}`).join('\n')}\n\nReply with the corrected AgentSpec JSON object only.`,
     },
   ])
-  const retryCheck = checkCandidate(parseJsonObject(retry))
+  const retryCheck = check(retry)
   if (retryCheck.spec) return retryCheck.spec
   throw new AgentSpecExtractionError(retryCheck.issues)
 }

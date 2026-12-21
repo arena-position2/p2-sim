@@ -4,6 +4,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { storeRequirements } from '@/lib/agent-builder/application/requirements'
 import { readStoredSpec, saveAgentSpec } from '@/lib/agent-builder/application/spec'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
@@ -12,6 +13,14 @@ import {
   extractReadyForPrd,
   extractUpdatedPrd,
 } from '@/lib/agent-builder/prd-clarification-prompt'
+import {
+  REQUIREMENT_LABELS,
+  type RequirementsChecklist,
+  readRequirements,
+  requiredRequirementIds,
+  requirementGaps,
+} from '@/lib/agent-builder/requirements'
+import { assessRequirements } from '@/lib/agent-builder/requirements-assessment'
 import {
   buildSpecRefinementSystemPrompt,
   extractUpdatedSpec,
@@ -23,6 +32,7 @@ import {
 } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
+import { isFeatureEnabled } from '@/lib/core/config/feature-flags'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
@@ -93,12 +103,15 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
+    const requirements = readRequirements(agent.requirements)
+
     if (!agent.conversationId) {
       return NextResponse.json({
         conversationId: null,
         currentStage: agent.currentStage ?? 'STAGE_1_COMPLETED',
         messages: [],
         readyForPrd: false,
+        requirements,
       })
     }
 
@@ -111,6 +124,7 @@ export const GET = withRouteHandler(
       currentStage: agent.currentStage ?? 'STAGE_1_COMPLETED',
       messages,
       readyForPrd: Boolean(lastAssistant?.readyForPrd),
+      requirements,
     })
   }
 )
@@ -223,6 +237,12 @@ export const POST = withRouteHandler(
     }
 
     const isRefiningPrd = Boolean(currentPrdContent) || Boolean(currentSpec)
+    const specFlow =
+      !isRefiningPrd && (await isFeatureEnabled('agent-builder-spec', { workspaceId, userId }))
+    const storedRequirements = readRequirements(agent.requirements)
+    const openItems = storedRequirements
+      ? requirementGaps(storedRequirements, { acceptDefaults: false })
+      : requiredRequirementIds(null).map((id) => ({ id, label: REQUIREMENT_LABELS[id] }))
     const systemPrompt = currentSpec
       ? buildSpecRefinementSystemPrompt({
           agentName: agent.agentName,
@@ -238,7 +258,8 @@ export const POST = withRouteHandler(
         : buildPrdClarificationSystemPrompt({
             agentName: agent.agentName,
             goals: agent.goals,
-            specFlow: true,
+            specFlow,
+            openItems,
           })
 
     const llmMessages: ChatMessage[] = [
@@ -306,6 +327,7 @@ export const POST = withRouteHandler(
 
           let cleanText: string
           let readyForPrd = isRefiningPrd
+          let requirements: RequirementsChecklist | undefined
           let updatedPrd: { prdPath: string; fileName: string; content: string } | undefined
 
           if (currentSpec) {
@@ -366,6 +388,23 @@ export const POST = withRouteHandler(
                 content: extracted.updatedPrdContent,
               }
             }
+          } else if (specFlow) {
+            cleanText = extractReadyForPrd(accumulated).cleanText
+            try {
+              requirements = await assessRequirements({
+                agentName: agent.agentName,
+                goals: agent.goals,
+                conversation: [...llmMessages.slice(1), { role: 'assistant', content: cleanText }],
+              })
+              await storeRequirements({ workspaceId, agentId }, requirements)
+              readyForPrd = requirementGaps(requirements, { acceptDefaults: false }).length === 0
+            } catch (error) {
+              logger.warn('Could not assess agent requirements after a clarify turn', {
+                agentId,
+                error: getErrorMessage(error),
+              })
+              readyForPrd = false
+            }
           } else {
             const extracted = extractReadyForPrd(accumulated)
             cleanText = extracted.cleanText
@@ -391,6 +430,7 @@ export const POST = withRouteHandler(
             text: cleanText,
             thinking: cleanThinking,
             readyForPrd,
+            ...(requirements ? { requirements } : {}),
             ...(updatedPrd ? { updatedPrd } : {}),
           })
         } catch (error) {

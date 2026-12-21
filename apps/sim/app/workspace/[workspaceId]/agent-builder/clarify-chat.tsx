@@ -4,6 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, Check, ChevronRight, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
+import {
+  onlyDefaultsRemain,
+  type RequirementsChecklist,
+  requirementGaps,
+} from '@/lib/agent-builder/requirements'
 import type { AgentBuilderStaleStep } from '@/lib/agent-builder/stale-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useAgentBuilderChat } from '@/hooks/queries/agent-builder'
@@ -21,7 +26,7 @@ interface ClarifyChatProps {
   /** Later steps and the canvas stay closed until every required tool is connected. */
   toolsReady?: boolean
   onAutoStartHandled: () => void
-  onGeneratePrd: () => void
+  onGeneratePrd: (acceptDefaults?: boolean) => void
   onContinueToTools: () => void
   isRecalculatingTools?: boolean
   onRecalculateTools: () => void
@@ -250,6 +255,7 @@ export function ClarifyChat({
         let fullText = ''
         let fullThinking = ''
         let finalReady = false
+        let finalRequirements = chatQuery.data?.requirements ?? null
         let resolvedConversationId: string | null = null
         let resolvedStage = 'CONVERSATION_STARTED'
 
@@ -277,6 +283,7 @@ export function ClarifyChat({
               currentStage?: string
               message?: string
               updatedPrd?: { prdPath: string; fileName: string; content: string }
+              requirements?: RequirementsChecklist
             }
 
             if (event.type === 'meta') {
@@ -292,6 +299,7 @@ export function ClarifyChat({
               fullText = event.text ?? fullText
               fullThinking = event.thinking ?? fullThinking
               finalReady = Boolean(event.readyForPrd)
+              if (event.requirements) finalRequirements = event.requirements
               if (event.conversationId) resolvedConversationId = event.conversationId
               if (event.currentStage) resolvedStage = event.currentStage
               if (event.updatedPrd) onPrdUpdated?.(event.updatedPrd)
@@ -318,6 +326,7 @@ export function ClarifyChat({
             conversationId: resolvedConversationId ?? chatQuery.data?.conversationId ?? null,
             currentStage: resolvedStage,
             readyForPrd: finalReady,
+            requirements: finalRequirements,
             messages: next.map((m) => ({
               id: m.id,
               role: m.role,
@@ -346,7 +355,17 @@ export function ClarifyChat({
         setIsStreaming(false)
       }
     },
-    [agentGoal, agentId, agentName, isStreaming, onPrdUpdated, queryClient, workspaceId]
+    [
+      agentGoal,
+      agentId,
+      agentName,
+      chatQuery.data?.conversationId,
+      chatQuery.data?.requirements,
+      isStreaming,
+      onPrdUpdated,
+      queryClient,
+      workspaceId,
+    ]
   )
 
   useEffect(() => {
@@ -368,25 +387,32 @@ export function ClarifyChat({
     void sendStreamingMessage(trimmed)
   }
 
+  const requirements = chatQuery.data?.requirements ?? null
+  const openItems = requirements ? requirementGaps(requirements, { acceptDefaults: false }) : []
+  const defaultsOnly = requirements ? onlyDefaultsRemain(requirements) : false
+
+  const toolsAction = { label: 'Continue to Tools', onClick: onContinueToTools }
   const nextAction: { label: string; onClick: () => void; disabled?: boolean } | null = !hasPrd
     ? null
     : staleFromStep === 'prd'
-      ? { label: 'Regenerate PRD', onClick: onGeneratePrd, disabled: isGeneratingPrd }
+      ? { label: 'Regenerate PRD', onClick: () => onGeneratePrd(), disabled: isGeneratingPrd }
       : staleFromStep === 'tools'
         ? {
             label: isRecalculatingTools ? 'Recalculating tools...' : 'Recalculate tools',
             onClick: onRecalculateTools,
             disabled: isRecalculatingTools,
           }
-        : staleFromStep === 'workflow'
-          ? { label: 'Update workflow', onClick: onUpdateWorkflow, disabled: !toolsReady }
-          : staleFromStep === 'test'
-            ? { label: 'Continue to test', onClick: onContinueToTest, disabled: !toolsReady }
-            : staleFromStep === 'ui'
-              ? { label: 'Regenerate UI', onClick: onRegenerateUi, disabled: !toolsReady }
-              : workflowId
-                ? { label: 'Continue to Agent', onClick: onContinueToAgent, disabled: !toolsReady }
-                : { label: 'Continue to Tools', onClick: onContinueToTools }
+        : !toolsReady
+          ? toolsAction
+          : staleFromStep === 'workflow'
+            ? { label: 'Update workflow', onClick: onUpdateWorkflow }
+            : staleFromStep === 'test'
+              ? { label: 'Continue to test', onClick: onContinueToTest }
+              : staleFromStep === 'ui'
+                ? { label: 'Regenerate UI', onClick: onRegenerateUi }
+                : workflowId
+                  ? { label: 'Continue to Agent', onClick: onContinueToAgent }
+                  : toolsAction
 
   return (
     <div className='flex h-full min-h-0 w-full flex-col'>
@@ -424,7 +450,7 @@ export function ClarifyChat({
                 {nextAction.label}
                 <ChevronRight className='size-4' />
               </Button>
-              {!staleFromStep && !workflowId ? (
+              {nextAction === toolsAction ? (
                 <p className='text-[var(--text-muted)] text-caption'>
                   Next: connect required tools
                 </p>
@@ -529,7 +555,7 @@ export function ClarifyChat({
               <Button
                 variant='primary'
                 disabled={isGeneratingPrd}
-                onClick={onGeneratePrd}
+                onClick={() => onGeneratePrd()}
                 className='shrink-0 gap-1.5'
               >
                 {isGeneratingPrd ? (
@@ -544,6 +570,54 @@ export function ClarifyChat({
                   </>
                 )}
               </Button>
+            </div>
+          ) : null}
+
+          {openItems.length > 0 && !readyForPrd && !hasPrd && !isStreaming ? (
+            <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
+              <div className='flex items-start justify-between gap-4'>
+                <div className='flex flex-col gap-0.5'>
+                  <p className='font-medium text-[var(--text-primary)] text-small'>
+                    Still open before the PRD
+                  </p>
+                  <p className='text-[var(--text-muted)] text-caption'>
+                    {defaultsOnly
+                      ? 'Each of these has a default you can accept, or answer it in the chat.'
+                      : 'Answer these in the chat. Items with a default can be skipped once the rest are settled.'}
+                  </p>
+                </div>
+                {defaultsOnly ? (
+                  <Button
+                    variant='primary'
+                    disabled={isGeneratingPrd}
+                    onClick={() => onGeneratePrd(true)}
+                    className='shrink-0 gap-1.5'
+                  >
+                    {isGeneratingPrd ? (
+                      <Loader className='size-[14px] animate-spin' />
+                    ) : (
+                      <Sparkles className='size-[14px]' />
+                    )}
+                    Accept defaults and generate
+                  </Button>
+                ) : null}
+              </div>
+              <ul className='flex flex-col gap-1.5'>
+                {openItems.map((item) => (
+                  <li key={item.id} className='flex items-start gap-2 text-small'>
+                    <span className='mt-2 size-1 shrink-0 rounded-full bg-[var(--text-muted)]' />
+                    <span className='text-[var(--text-body)]'>
+                      {item.label}
+                      {item.proposedDefault ? (
+                        <span className='text-[var(--text-muted)]'>
+                          {' '}
+                          · Default: {item.proposedDefault}
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
 

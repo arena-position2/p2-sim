@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createStateStore, type Spec } from '@json-render/core'
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
+import { OPS_STATE_PATH } from '@/lib/agent-builder/compile/ui'
 import { auroraActions } from '@/lib/app-builder/actions'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
@@ -18,7 +19,11 @@ import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
-import { useAgentBuilder, useAgentBuilderUi } from '@/hooks/queries/agent-builder'
+import {
+  useAgentBuilder,
+  useAgentBuilderSchedule,
+  useAgentBuilderUi,
+} from '@/hooks/queries/agent-builder'
 
 export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentId: string }) {
   const agent = useAgentBuilder(workspaceId, agentId)
@@ -97,6 +102,28 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     }
     if (Object.keys(missing).length > 0) store.update(missing)
   }, [compiledState, store])
+
+  const isBackground = Boolean(compiledState && 'ops' in compiledState)
+  const schedule = useAgentBuilderSchedule(workspaceId, agentId, isBackground)
+  useEffect(() => {
+    if (!schedule.data) return
+    const { enabled, nextRunAt, delivery, runs } = schedule.data
+    store.update({
+      [OPS_STATE_PATH]: {
+        schedule: schedule.data.schedule,
+        status: enabled ? 'On' : 'Off',
+        nextRun: enabled && nextRunAt ? new Date(nextRunAt).toLocaleString() : 'Not scheduled',
+        delivery: delivery ?? 'Run history only',
+        runs: runs.map((run) => ({
+          id: run.executionId,
+          startedAt: new Date(run.startedAt).toLocaleString(),
+          trigger: run.trigger,
+          status: run.status,
+          duration: run.durationMs === null ? '' : `${Math.round(run.durationMs / 1000)}s`,
+        })),
+      },
+    })
+  }, [schedule.data, store])
 
   useEffect(() => {
     if (!spec || !loadedEndpoints) return

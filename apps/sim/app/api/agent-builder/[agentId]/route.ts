@@ -5,6 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { renameAgentArtifacts } from '@/lib/agent-builder/application/agent-folder'
 import { readStoredSpec, saveAgentSpecInTransaction } from '@/lib/agent-builder/application/spec'
+import { effectiveBuildStatus } from '@/lib/agent-builder/build-status'
 import { agentSpecSchema, SPEC_LONG_TEXT_MAX_LENGTH } from '@/lib/agent-builder/spec'
 import {
   deleteAgentBuilderContract,
@@ -36,6 +37,18 @@ function appEndpoints(row: AgentBuilderRow): Array<{ name: string; curlCommand: 
       const curlCommand = curlByWorkflowId.get(workflowId)
       return curlCommand ? [{ name, curlCommand }] : []
     })
+}
+
+function buildFields(row: AgentBuilderRow) {
+  return {
+    buildStatus: effectiveBuildStatus({
+      buildStatus: row.buildStatus ?? null,
+      buildStartedAt: row.buildStartedAt ?? null,
+    }),
+    buildError: row.buildError ?? null,
+    scheduleEnabled: row.scheduleEnabled,
+    hasTestResults: Boolean(row.testCasesResult),
+  }
 }
 
 export const GET = withRouteHandler(
@@ -89,6 +102,7 @@ export const GET = withRouteHandler(
         appEndpoints: appEndpoints(row),
         uiResult: row.uiResult ?? null,
         staleFromStep: row.staleFromStep ?? null,
+        ...buildFields(row),
         userId: row.userId,
         workspaceId: row.workspaceId,
         createdBy: row.createdBy,
@@ -167,6 +181,7 @@ export const PATCH = withRouteHandler(
         .set({
           agentName,
           goals,
+          ...(goalChanged ? { requirements: null } : {}),
           ...(!spec && goalChanged && existing.prdPath ? { staleFromStep: 'prd' as const } : {}),
         })
         .where(scope)
@@ -218,6 +233,7 @@ export const PATCH = withRouteHandler(
         deployResult: updated.deployResult ?? null,
         uiResult: updated.uiResult ?? null,
         staleFromStep: updated.staleFromStep ?? null,
+        ...buildFields(updated),
         userId: updated.userId,
         workspaceId: updated.workspaceId,
         createdBy: updated.createdBy,

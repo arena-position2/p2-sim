@@ -111,6 +111,7 @@ interface DeployAndTestResult {
   responseFilePath: string
   responseFileName: string
   responseBody: string
+  error?: string | null
   linkedWorkflows: LinkedWorkflowDeployResult[]
   status: string
   currentStage: string
@@ -165,6 +166,15 @@ function LinkedWorkflowCard({ linked }: { linked: LinkedWorkflowDeployResult }) 
   )
 }
 
+/** The build's own test run of the workflow, from the build's `done` event. */
+export interface WorkflowVerifyOutcome {
+  ran: boolean
+  succeeded: boolean | null
+  runCount: number
+  editCount: number
+  abortedReason?: string | null
+}
+
 interface AgentStepProps {
   workspaceId: string
   agentName: string
@@ -173,7 +183,11 @@ interface AgentStepProps {
   workflowThinking?: string | null
   workflowSteps?: string[]
   isCreatingWorkflow: boolean
+  /** The last build's failure, also when it left a partial draft behind. */
   workflowError: string | null
+  verify?: WorkflowVerifyOutcome | null
+  /** Why Deploy & Test is unavailable right now. */
+  deployBlockedReason?: string | null
   isDeploying: boolean
   deployError: string | null
   deployResult: DeployAndTestResult | null
@@ -196,6 +210,8 @@ export function AgentStep({
   workflowSteps = [],
   isCreatingWorkflow,
   workflowError,
+  verify = null,
+  deployBlockedReason = null,
   isDeploying,
   deployError,
   deployResult,
@@ -373,7 +389,7 @@ export function AgentStep({
                 {(!deployResult || deployResult.executeStatus >= 400) && (
                   <Button
                     variant='primary'
-                    disabled={isDeploying}
+                    disabled={isDeploying || Boolean(deployBlockedReason)}
                     onClick={() => onDeployAndTest()}
                     className='shrink-0 gap-1.5'
                   >
@@ -393,7 +409,7 @@ export function AgentStep({
                 {deployResult && deployResult.executeStatus < 400 && (
                   <Button
                     variant='outline'
-                    disabled={isDeploying}
+                    disabled={isDeploying || Boolean(deployBlockedReason)}
                     onClick={() => onDeployAndTest({ regenerate: true })}
                     className='shrink-0 gap-1.5'
                   >
@@ -483,11 +499,38 @@ export function AgentStep({
             )}
           </div>
 
-          {workflowError && (
-            <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
-              {workflowError}
+          {workflowError ? (
+            <div className='flex items-center justify-between gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4'>
+              <div className='flex min-w-0 flex-col gap-1'>
+                <p className='text-[var(--text-error)] text-small'>{workflowError}</p>
+                <p className='text-[var(--text-muted)] text-caption'>
+                  The workflow below is what the build saved before it stopped.
+                </p>
+              </div>
+              <Button variant='primary' onClick={onRetryCreateWorkflow} className='shrink-0'>
+                Retry
+              </Button>
             </div>
-          )}
+          ) : verify && verify.succeeded === false ? (
+            <div className='flex items-center justify-between gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4'>
+              <p className='text-[var(--text-primary)] text-small'>
+                The test run during the build failed
+                {verify.abortedReason ? `: ${verify.abortedReason}` : ''}. Fix the workflow before
+                you deploy it.
+              </p>
+              <Button
+                variant='outline'
+                onClick={() => setIsFixPanelOpen(true)}
+                className='shrink-0'
+              >
+                Fix Workflow
+              </Button>
+            </div>
+          ) : null}
+
+          {deployBlockedReason && !workflowError && !earlierStale ? (
+            <p className='text-[var(--text-muted)] text-caption'>{deployBlockedReason}</p>
+          ) : null}
 
           {isDeploying && (
             <div
@@ -552,13 +595,30 @@ export function AgentStep({
             )}
           </div>
 
-          {deployError && (
+          {deployError && deployError !== deployResult?.error && (
             <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
               {deployError}
             </div>
           )}
 
-          {deployResult && (
+          {deployResult?.error ? (
+            <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-5'>
+              <p className='text-[var(--text-error)] text-small'>{deployResult.error}</p>
+              {deployResult.linkedWorkflows.length > 0 && (
+                <div className='flex flex-col gap-3'>
+                  <span className='text-[var(--text-muted)] text-caption'>
+                    These linked workflows were handled before it stopped. Retry reuses the ones
+                    that passed.
+                  </span>
+                  {deployResult.linkedWorkflows.map((linked) => (
+                    <LinkedWorkflowCard key={linked.workflowId} linked={linked} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {deployResult && !deployResult.error && (
             <div className='flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-5'>
               <div className='flex items-center justify-between gap-3'>
                 <div className='flex items-center gap-2'>

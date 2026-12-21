@@ -4,10 +4,12 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { currentRequirements } from '@/lib/agent-builder/application/requirements'
 import { saveAgentSpec } from '@/lib/agent-builder/application/spec'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import { buildPrdGenerationSystemPrompt } from '@/lib/agent-builder/prd-clarification-prompt'
 import { toAgentSlug, writeAgentPrdFile } from '@/lib/agent-builder/prd-file'
+import { type RequirementsChecklist, requirementGaps } from '@/lib/agent-builder/requirements'
 import { extractAgentSpec } from '@/lib/agent-builder/spec-extraction'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
@@ -126,7 +128,7 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId, regenerate = false } = parsed.data.body
+    const { workspaceId, regenerate = false, acceptDefaults = false } = parsed.data.body
     const userId = session.user.id
 
     const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
@@ -204,11 +206,41 @@ export const POST = withRouteHandler(
     const nextStage = 'PRD_GENERATED'
 
     if (await isFeatureEnabled('agent-builder-spec', { workspaceId, userId })) {
+      let requirements: RequirementsChecklist
+      try {
+        requirements = await currentRequirements({
+          workspaceId,
+          agentId,
+          agentName: agent.agentName,
+          goals: agent.goals,
+          stored: agent.requirements,
+          conversation,
+        })
+      } catch (error) {
+        logger.error('Failed to assess agent requirements', {
+          agentId,
+          workspaceId,
+          error: getErrorMessage(error),
+        })
+        return NextResponse.json(
+          { error: getErrorMessage(error, 'Could not check the requirements. Try again.') },
+          { status: 500 }
+        )
+      }
+      const missing = requirementGaps(requirements, { acceptDefaults })
+      if (missing.length > 0) {
+        return NextResponse.json(
+          { error: 'Some decisions are still open. Answer them in the chat first.', missing },
+          { status: 409 }
+        )
+      }
+
       const generateFromSpec = async () => {
         const spec = await extractAgentSpec({
           agentName: agent.agentName,
           goals: agent.goals,
           conversation,
+          requirements,
         })
         const saved = await saveAgentSpec({
           workspaceId,

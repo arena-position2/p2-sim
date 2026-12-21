@@ -40,6 +40,11 @@ export interface CompileWorkflowInput {
   subWorkflowIds: Record<string, string>
   /** Block ids from the previous compile, keyed by block key, so a recompile keeps them. */
   previousBlockIds?: Record<string, string>
+  /**
+   * Adds a background agent's Schedule and delivery blocks. Off while the agent is built and
+   * tested, so a verify or test run never sends a result and a deploy never starts the cron.
+   */
+  liveSchedule?: boolean
 }
 
 export interface CompiledWorkflow {
@@ -414,18 +419,12 @@ function compileRunOnce(
   const { inputs, output } = workflowIo(spec, workflow)
   const background =
     spec.class === 'background' && workflow.role === 'main' ? spec.background : undefined
+  const live = background && input.liveSchedule ? background : undefined
   const start = addBlock(builder, START_KEY, 'start_trigger', 'Start', {
     inputFormat: inputFormat(background ? [] : inputs),
   })
-  if (background) {
-    addBlock(
-      builder,
-      SCHEDULE_KEY,
-      'schedule',
-      'Schedule',
-      scheduleValues(background.schedule),
-      'entry'
-    )
+  if (live) {
+    addBlock(builder, SCHEDULE_KEY, 'schedule', 'Schedule', scheduleValues(live.schedule), 'entry')
   }
   const source = background ? settingInputs(background.settings) : startInputs(start.ref)
 
@@ -494,7 +493,7 @@ function compileRunOnce(
         responseFormat: responseFormat(FORMAT_KEY, output.schema),
       })
     }
-    addDelivery(builder, spec, background, output, formatter.ref)
+    addDelivery(builder, spec, live, output, formatter.ref)
     const response = addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
       dataMode: 'json',
       data: responseData(formatter.ref, output.schema),
@@ -519,7 +518,7 @@ function compileRunOnce(
 
   // A background run ends on a Response so delivery can run before it and the run history
   // reads one shape. Its body is `{ content }`, which the text output check accepts.
-  addDelivery(builder, spec, background, output, answer.ref)
+  addDelivery(builder, spec, live, output, answer.ref)
   const response = addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
     dataMode: 'json',
     data: JSON.stringify({ content: `<${answer.ref}.content>` }, null, 2),

@@ -4,6 +4,7 @@ import {
   bindingContractForSpec,
   type CompiledAgentUi,
   inputContractForSpec,
+  readBackgroundScreenIssues,
   uiContractForSpec,
 } from '@/lib/agent-builder/compile/ui'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
@@ -61,6 +62,7 @@ export function readCompiledUiIssues(agentSpec: AgentSpec, ui: CompiledAgentUi):
     ...readBindingContractIssues(ui.spec, bindingContractForSpec(agentSpec)),
     ...readInputContractIssues(ui.spec, inputContractForSpec(agentSpec)),
     ...readUiScreenIssues(ui.spec, uiContractForSpec(agentSpec)),
+    ...readBackgroundScreenIssues(agentSpec, ui),
   ]
 }
 

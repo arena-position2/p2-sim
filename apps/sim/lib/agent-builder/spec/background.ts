@@ -27,3 +27,11 @@ export function describeSchedule(schedule: ScheduleConfig): string {
       return `On the cron schedule ${schedule.cron} (${schedule.timezone})`
   }
 }
+
+/** Where each result goes, such as "Email to lead@acme.io"; null when it stays in the run history. */
+export function describeDelivery(
+  delivery: { channel: 'email' | 'slack'; to: string } | undefined
+): string | null {
+  if (!delivery) return null
+  return `${delivery.channel === 'email' ? 'Email' : 'Slack'} to ${delivery.to}`
+}

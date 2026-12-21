@@ -9,6 +9,7 @@ import { isRecordLike, omit } from '@sim/utils/object'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { readStoredSpec } from '@/lib/agent-builder/application/spec'
+import { effectiveBuildStatus, runBlockedReason } from '@/lib/agent-builder/build-status'
 import { checkRunOutput } from '@/lib/agent-builder/compile/output-check'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
@@ -32,6 +33,7 @@ import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
 import { getSession } from '@/lib/auth'
+import { statusForOrchestrationError } from '@/lib/core/orchestration/types'
 import { getBaseUrl, getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import {
@@ -201,6 +203,21 @@ function toPrimaryFields(result: StoredDeployResult): StoredDeployFields {
     executeStatus: result.executeStatus,
     responseFilePath: result.responseFilePath,
     responseFileName: result.responseFileName,
+    error: result.error ?? null,
+  }
+}
+
+/** The primary fields saved when the main workflow failed to deploy or run. */
+function failedPrimaryFields(error: string): StoredDeployFields {
+  return {
+    apiKeyId: '',
+    apiKeyName: '',
+    deploymentVersion: null,
+    curlCommand: '',
+    executeStatus: 500,
+    responseFilePath: '',
+    responseFileName: '',
+    error,
   }
 }
 
@@ -624,6 +641,21 @@ export const POST = withRouteHandler(
       )
     }
 
+    const blocked = runBlockedReason({
+      buildStatus: effectiveBuildStatus({
+        buildStatus: agent.buildStatus ?? null,
+        buildStartedAt: agent.buildStartedAt ?? null,
+      }),
+      staleFromStep: agent.staleFromStep ?? null,
+      scheduleEnabled: agent.scheduleEnabled,
+    })
+    if (blocked) {
+      return NextResponse.json(
+        { error: blocked.message },
+        { status: statusForOrchestrationError(blocked.code) }
+      )
+    }
+
     const workflowId = agent.workflowId
     const agentSlug = toAgentSlug(agent.agentName)
     const cookieHeader = request.headers.get('cookie') ?? ''
@@ -676,6 +708,22 @@ export const POST = withRouteHandler(
     }
 
     let anyFreshRun = false
+    const agentScope = and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId))
+    const savedPrimary =
+      !regenerate && agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
+        ? agent.deployResult
+        : null
+    // Each outcome is saved as it lands, so a request that dies partway, or a main workflow that
+    // fails, still leaves the linked deploys it made on record for the retry to reuse.
+    const saveProgress = async (primary: StoredDeployFields, linked: StoredLinkedWorkflow[]) => {
+      await db
+        .update(agentBuilder)
+        .set({ deployResult: { ...primary, linkedWorkflows: linked } })
+        .where(agentScope)
+    }
+    const pendingPrimary = savedPrimary
+      ? toPrimaryFields(savedPrimary)
+      : failedPrimaryFields('The main workflow was not deployed: the deploy stopped before it.')
 
     // Every other workflow this build created is deployed and tested too. A saved successful
     // result is reused unless regenerate is set, so a retry only redeploys what still needs it.
@@ -739,12 +787,11 @@ export const POST = withRouteHandler(
           responseBody: '',
         })
       }
+      await saveProgress(
+        pendingPrimary,
+        linkedOutcomes.map((outcome) => outcome.stored)
+      )
     }
-
-    const savedPrimary =
-      !regenerate && agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
-        ? agent.deployResult
-        : null
 
     let primaryOutcome: DeployedWorkflowOutcome
     if (savedPrimary) {
@@ -762,10 +809,12 @@ export const POST = withRouteHandler(
           input: spec?.examples[0]?.input,
         })
       } catch (error) {
-        return NextResponse.json(
-          { error: getErrorMessage(error, 'Failed to deploy workflow') },
-          { status: 500 }
+        const message = getErrorMessage(error, 'Failed to deploy workflow')
+        await saveProgress(
+          failedPrimaryFields(message),
+          linkedOutcomes.map((outcome) => outcome.stored)
         )
+        return NextResponse.json({ error: message }, { status: 500 })
       }
       anyFreshRun = true
     }
@@ -782,7 +831,7 @@ export const POST = withRouteHandler(
           currentStage: nextStage,
           deployResult: { ...primaryOutcome.stored, linkedWorkflows: linkedStored },
         })
-        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        .where(agentScope)
 
       logger.info('Deployed and tested agent builder workflows', {
         agentId,

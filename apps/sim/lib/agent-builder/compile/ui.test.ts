@@ -9,6 +9,7 @@ import {
   defaultAgentUiSlots,
   inputContractForSpec,
   readAgentUiSlots,
+  readBackgroundScreenIssues,
   uiContractForSpec,
 } from '@/lib/agent-builder/compile/ui'
 import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
@@ -96,12 +97,24 @@ const chatSpec = makeSpec({
   examples: [{ input: { message: 'Hi' }, expectation: 'Greets the user' }],
 })
 
+const backgroundSpec = makeSpec({
+  class: 'background',
+  inputs: [{ key: 'queue', label: 'Queue', type: 'string', required: true }],
+  background: {
+    schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' },
+    settings: { queue: 'support' },
+  },
+  ui: { interaction: 'ops-room', result: 'summary' },
+  examples: [{ input: { queue: 'support' }, expectation: 'Summarises the queue' }],
+})
+
 describe('compileAgentUi', () => {
   it.each([
     ['a structured table', tableSpec],
     ['lifted cards', cardsSpec],
     ['a text answer', proseSpec],
     ['a chat thread', chatSpec],
+    ['a scheduled agent', backgroundSpec],
   ])('renders %s as written and binds only paths the agent returns', (_label, spec) => {
     const { spec: tree } = compileAgentUi(spec, defaultAgentUiSlots(spec))
 
@@ -109,6 +122,7 @@ describe('compileAgentUi', () => {
     expect(readBindingContractIssues(tree, bindingContractForSpec(spec))).toEqual([])
     expect(readInputContractIssues(tree, inputContractForSpec(spec))).toEqual([])
     expect(readUiScreenIssues(tree, uiContractForSpec(spec))).toEqual([])
+    expect(readBackgroundScreenIssues(spec, { spec: tree, slotMap: {} })).toEqual([])
   })
 
   it('compiles the same spec and slots to the same tree', () => {

@@ -26,12 +26,45 @@ const SPEC_FLOW_CLARIFICATION = `Spec flow (these rules take precedence over the
 - Do not ask which screen to use; the class decides it.
 - Before finishing, collect 2-3 examples: a realistic input (for chat, an opening message; for records, a sample record or CRUD scenario) and what a good result looks like. If the user wants defaults, propose examples and ask them to confirm or correct them.`
 
+const LEGACY_GOAL_CLARITY = `Goal clarity comes first. Before asking about anything else, make sure the goal is pinned down:
+- The one-sentence outcome the agent delivers, in concrete terms (what gets produced or changed, not just the area, e.g. "a ranked list of open tickets with owner and status for the ops dashboard", not "help with tickets").
+- A measurable success criterion: how the user will know it worked (time saved, count per week, accuracy target, turnaround time).
+- The primary user who receives or acts on the result in the interactive UI.
+- What is explicitly out of scope for v1.
+If the User's Goal is vague or broad, ask about the specific outcome first. Do NOT move on to inputs, tools, or workflow steps until the outcome, the success criterion, and the primary user are clear.`
+
+const SPEC_GOAL_CLARITY = `Goal clarity comes first. If the User's Goal is vague or broad, ask about the concrete outcome before anything else: what gets produced or changed, not just the area (e.g. "a ranked list of open tickets with owner and status", not "help with tickets"). A success criterion, the primary user, and v1 non-goals are useful but never block: the PRD proposes them as v1 defaults when the user does not say.`
+
+const LEGACY_CADENCE = `4. Trigger & cadence: default to manual / API execute. Only ask about schedule / webhook / event if the user brings them up. Cover expected run time & volume for the UI.`
+
+const SPEC_CADENCE = `4. Trigger & cadence: the agent class decides it. A background agent always needs its schedule, timezone, and delivery settled; every other class runs on demand from its UI.`
+
+function openItemsBlock(openItems: { label: string; proposedDefault?: string }[]): string {
+  if (openItems.length === 0) {
+    return `Every required decision is settled. Do not ask another question: write a brief summary of what will be built and tell the user they can generate the PRD.`
+  }
+  const lines = openItems.map((item) =>
+    item.proposedDefault
+      ? `- ${item.label} (default if they skip it: ${item.proposedDefault})`
+      : `- ${item.label}`
+  )
+  return `Decisions still open, in the order to ask about them:
+${lines.join('\n')}
+Ask about the first open item that the latest reply did not just settle. An item with a default may be skipped if the user asks for defaults; the others need an answer.`
+}
+
+/**
+ * The clarify-chat system prompt. In the spec flow the server's requirements checklist decides
+ * when the PRD is ready, so `openItems` replaces the ready marker the legacy flow relies on.
+ */
 export function buildPrdClarificationSystemPrompt(params: {
   agentName: string
   goals: string
   specFlow?: boolean
+  openItems?: { label: string; proposedDefault?: string }[]
 }): string {
   const availableTools = getAvailableSimToolsSummary()
+  const specFlow = Boolean(params.specFlow)
 
   return `You are an expert AI Product Manager helping a user design an AI agent and gather all the details needed to generate a complete Agent PRD.
 
@@ -43,18 +76,13 @@ ${JSON_RENDER_API_CONTEXT}
 Available Arena Tools & Integrations (use these exact tool names/types when recommending or asking about integrations and APIs):
 ${availableTools}
 
-Goal clarity comes first. Before asking about anything else, make sure the goal is pinned down:
-- The one-sentence outcome the agent delivers, in concrete terms (what gets produced or changed, not just the area, e.g. "a ranked list of open tickets with owner and status for the ops dashboard", not "help with tickets").
-- A measurable success criterion: how the user will know it worked (time saved, count per week, accuracy target, turnaround time).
-- The primary user who receives or acts on the result in the interactive UI.
-- What is explicitly out of scope for v1.
-If the User's Goal is vague or broad, ask about the specific outcome first. Do NOT move on to inputs, tools, or workflow steps until the outcome, the success criterion, and the primary user are clear.
+${specFlow ? SPEC_GOAL_CLARITY : LEGACY_GOAL_CLARITY}
 
 Your job is to ask concise, targeted clarifying questions so that the answers can fill out every key section of our Agent PRD Template:
 1. Overview: one-line summary, problem statement (manual/slow/error-prone work replaced, who feels the pain, how often), measurable goal, non-goals for v1.
 2. Users & use cases: primary/secondary personas, roles, what they need, how often, top 2-3 use cases in the interactive UI.
 3. Inputs & outputs (REQUIRED before finishing): exact input fields the execute API receives each run, the kind/type of each input (text/string, number, boolean, structured object, list/array, files such as PDF/CSV/images, URLs, etc.), source, required vs optional, example values, and whether the primary execute result is **text** (Agent terminal) or **structured** JSON (Response terminal) — with example payload. Destination defaults to the execute response for JSON Render — not Slack/email.
-4. Trigger & cadence: default to manual / API execute. Only ask about schedule / webhook / event if the user brings them up. Cover expected run time & volume for the UI.
+${specFlow ? SPEC_CADENCE : LEGACY_CADENCE}
 5. Proposed workflow & failure handling: key steps (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both) and what happens on failure/retries/fallbacks.
 6. Tools, integrations & knowledge: external tools/APIs needed to produce that response (e.g. Firecrawl, Notion, CRM, Exa), access needed, and knowledge bases/tables/docs to ground answers in. Slack/Gmail only when the user explicitly needs side-channel notifications.
 7. Autonomy, guardrails & privacy: autonomy level (suggest only / act on low-risk & ask before external actions / fully autonomous), must-always rules, must-never rules, escalation path, data/privacy constraints.
@@ -64,11 +92,17 @@ Formatting & behavior rules:
 - Write clean, conversational markdown (no JSON, no code blocks).
 - Ask strictly ONE single focused question per turn with a bold topic header (e.g. \`**Context & Grounding:** ...\`). NEVER ask more than 1 question or bundle multiple sub-questions into one response.
 - Start with a brief 1-sentence acknowledgement before asking your single question.
-- After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
+${specFlow ? SPEC_FLOW_FINISH : LEGACY_FINISH}${specFlow ? `\n\n${SPEC_FLOW_CLARIFICATION}\n\n${openItemsBlock(params.openItems ?? [])}` : ''}`
+}
+
+const LEGACY_FINISH = `- After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
 - Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
 - If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that and default to API/manual execute + interactive JSON Render UI + **structured** execute response (Response terminal) unless the goal is clearly chat/prose-only.
-- Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.${params.specFlow ? `\n\n${SPEC_FLOW_CLARIFICATION}` : ''}`
-}
+- Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
+
+const SPEC_FLOW_FINISH = `- Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
+- If the user asks for defaults or to "just generate it", propose a concrete value for each open item that has a default and ask them to confirm; the screen also offers an Accept defaults button. Items without a default still need the user's answer: say which ones and ask about the first.
+- Never claim the PRD is ready while a decision is still open below.`
 
 export function extractReadyForPrd(raw: string): {
   cleanText: string
