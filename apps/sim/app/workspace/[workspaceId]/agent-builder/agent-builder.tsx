@@ -90,7 +90,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const specQuery = useAgentBuilderSpec(
     workspaceId,
     activeAgentId,
-    currentStep === 2 || currentStep === 6
+    currentStep === 2 || currentStep === 5 || currentStep === 6
   )
   const updateSpec = useUpdateAgentBuilderSpec()
   const deployResultQuery = useAgentBuilderDeployResult(
@@ -757,7 +757,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               agentGoal={agentGoal}
               prdContent={prdContent}
               deployResult={workflowApi}
-              testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+              testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
               sourcesLoading={uiSourcesLoading}
               savedUi={existingAgent.data?.agent.uiResult ?? null}
               autoGenerate={shouldGenerateUi}
@@ -895,12 +895,16 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               />
             ) : currentStep === 5 && activeAgentId ? (
               <TestStep
+                workspaceId={workspaceId}
+                agentId={activeAgentId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
+                spec={specQuery.data?.spec ?? null}
+                specRevision={specQuery.data?.revision ?? null}
                 isLoadingExisting={testCasesQuery.isLoading}
                 isGeneratingTestCases={generateTestCases.isPending}
                 testCasesError={generateTestCases.error?.message ?? null}
-                testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+                testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}

@@ -29,8 +29,12 @@ import {
 type SpecInput = AgentSpec['inputs'][number]
 type FieldNodeType = OutputSchemaNode['type']
 
+/** `link` is a string input with `format: 'url'`; test runs ask the user for a real one. */
+const LINK_INPUT_TYPE = 'link'
+
 const INPUT_TYPE_OPTIONS: ChipSelectOption[] = [
   'string',
+  LINK_INPUT_TYPE,
   'number',
   'boolean',
   'object',
@@ -429,9 +433,17 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
               />
               <ChipSelect
                 options={INPUT_TYPE_OPTIONS}
-                value={input.type}
+                value={input.format === 'url' ? LINK_INPUT_TYPE : input.type}
                 onChange={(value) =>
-                  setDraft(updateInput(draft, index, { type: value as SpecInput['type'] }))
+                  setDraft(
+                    updateInput(
+                      draft,
+                      index,
+                      value === LINK_INPUT_TYPE
+                        ? { type: 'string', format: 'url' }
+                        : { type: value as SpecInput['type'], format: undefined }
+                    )
+                  )
                 }
                 className='w-[110px]'
               />

@@ -1,0 +1,394 @@
+import { resolvePrincipalSubjectUserId } from '@sim/auth/principal'
+import { db } from '@sim/db'
+import { agentBuilder, user } from '@sim/db/schema'
+import { createLogger } from '@sim/logger'
+import { and, eq, isNull } from 'drizzle-orm'
+import { agentBuilderOperations } from '@/lib/agent-builder/application/operations'
+import {
+  agentNotFound,
+  readStoredSpec,
+  saveAgentSpecInTransaction,
+} from '@/lib/agent-builder/application/spec'
+import { withSelectedOutputs } from '@/lib/agent-builder/response-mapping'
+import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
+import {
+  buildStartExecuteBody,
+  describeStartFields,
+  loadStartInputFormat,
+} from '@/lib/agent-builder/start-execute-input'
+import {
+  asExecuteBody,
+  generateLegacyTestCases,
+  withGeneratedExamples,
+} from '@/lib/agent-builder/test-case-generation'
+import {
+  checkExampleLinks,
+  executeTestCase,
+  openTestRun,
+  runSpecExample,
+  type StoredTestCase,
+  type StoredTestCasesResult,
+  type TestLinkIssue,
+  type TestRunTarget,
+  writeTestCasesResult,
+} from '@/lib/agent-builder/test-case-run'
+import {
+  MAX_TEST_FILE_BYTES,
+  readTestFileReferences,
+  realValueInputs,
+} from '@/lib/agent-builder/test-inputs'
+import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
+import { OrchestrationError } from '@/lib/core/orchestration/types'
+import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
+import {
+  fetchWorkspaceFileBuffer,
+  getWorkspaceFile,
+  getWorkspaceFileByName,
+} from '@/lib/uploads/contexts/workspace/file-manager'
+import { resolveActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
+
+const logger = createLogger('AgentBuilderTestCases')
+
+const MAX_PRD_BYTES = 2 * 1024 * 1024
+/** One live execute per PRD operation, plus an invalid input, without unbounded API calls. */
+const MAX_TEST_CASES = 6
+
+interface AgentTargetInput {
+  workspaceId: string
+  agentId: string
+}
+
+interface UpdateAgentTestCaseInput extends AgentTargetInput {
+  exampleIndex: number
+  input: Record<string, unknown>
+  expectation: string
+  /** The spec revision the caller read. The edit is refused when the spec has moved on. */
+  expectedRevision: number
+}
+
+export interface UpdateAgentTestCaseResult {
+  result: StoredTestCasesResult | null
+  revision: number
+  /** Links that did not answer. When non-empty nothing was saved or run. */
+  linkIssues: TestLinkIssue[]
+}
+
+const agentScope = (input: AgentTargetInput) =>
+  and(
+    eq(agentBuilder.id, input.agentId),
+    eq(agentBuilder.workspaceId, input.workspaceId),
+    isNull(agentBuilder.deletedAt)
+  )
+
+function requireUserId(principal: Parameters<typeof resolvePrincipalSubjectUserId>[0]): string {
+  const userId = resolvePrincipalSubjectUserId(principal)
+  if (!userId) throw new OrchestrationError('forbidden', 'A signed-in user must run the tests')
+  return userId
+}
+
+async function readAgentRow(target: AgentTargetInput) {
+  const [row] = await db
+    .select({
+      agentName: agentBuilder.agentName,
+      goals: agentBuilder.goals,
+      prdPath: agentBuilder.prdPath,
+      workflowId: agentBuilder.workflowId,
+      deployResult: agentBuilder.deployResult,
+      uiResult: agentBuilder.uiResult,
+      spec: agentBuilder.spec,
+      specRevision: agentBuilder.specRevision,
+      testCasesResult: agentBuilder.testCasesResult,
+    })
+    .from(agentBuilder)
+    .where(agentScope(target))
+    .limit(1)
+  if (!row) throw agentNotFound()
+  return row
+}
+
+async function runTarget(
+  row: Awaited<ReturnType<typeof readAgentRow>>,
+  workspaceId: string,
+  userId: string
+): Promise<TestRunTarget> {
+  if (!row.workflowId) {
+    throw new OrchestrationError('validation', 'Workflow has not been created for this agent yet')
+  }
+  const [actor] = await db
+    .select({ email: user.email })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1)
+  return {
+    workspaceId,
+    userId,
+    userEmail: actor?.email ?? '',
+    agentName: row.agentName,
+    workflowId: row.workflowId,
+    curlCommand: row.deployResult?.curlCommand ?? '',
+  }
+}
+
+async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string> {
+  if (!prdPath) return ''
+  try {
+    const segments = prdPath.split('/').filter(Boolean)
+    const fileName = segments.pop()
+    if (!fileName) return ''
+    const folderId =
+      segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
+    const fileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
+      folderId: folderId ?? null,
+    })
+    if (!fileRecord) return ''
+    const buffer = await fetchWorkspaceFileBuffer(fileRecord, { maxBytes: MAX_PRD_BYTES })
+    return buffer.toString('utf-8')
+  } catch {
+    return ''
+  }
+}
+
+/** The agent's last test run. */
+export const readAgentTestCases = defineAuthorizedWorkspaceUseCase({
+  operation: agentBuilderOperations.readTestCases,
+  resolveContext: ({ input }: { input: AgentTargetInput }) =>
+    resolveActiveWorkspaceApplicationContext(input.workspaceId),
+  authorizationOptions: {},
+  async execute({ input, context }): Promise<{ result: StoredTestCasesResult | null }> {
+    const row = await readAgentRow({ workspaceId: context.workspaceId, agentId: input.agentId })
+    return { result: row.testCasesResult ?? null }
+  },
+})
+
+/**
+ * Runs the agent's examples against its deployed workflow, after topping them up with generated
+ * ones that are saved into the spec so the user can edit them. An example that needs a real link
+ * or file, or whose link does not answer, waits for the user instead of running. An agent built
+ * before the spec existed runs generated cases from its PRD, which nothing judges.
+ */
+export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
+  operation: agentBuilderOperations.runTestCases,
+  resolveContext: ({ input }: { input: AgentTargetInput }) =>
+    resolveActiveWorkspaceApplicationContext(input.workspaceId),
+  authorizationOptions: {},
+  async execute({ input, context, principal }): Promise<StoredTestCasesResult> {
+    const userId = requireUserId(principal)
+    const target = { workspaceId: context.workspaceId, agentId: input.agentId }
+    const row = await readAgentRow(target)
+    const run = await openTestRun(await runTarget(row, context.workspaceId, userId))
+
+    let spec = readStoredSpec(input.agentId, row.spec)
+    let testCases: StoredTestCase[]
+    if (spec) {
+      const authored = spec.examples.length
+      if (authored < MAX_TEST_CASES) {
+        const generated = await withGeneratedExamples(spec, MAX_TEST_CASES - authored)
+        if (generated.added > 0) {
+          const nextSpec = generated.spec
+          const saved = await db.transaction((tx) =>
+            saveAgentSpecInTransaction(tx, {
+              ...target,
+              userId,
+              spec: nextSpec,
+              expectedRevision: row.specRevision,
+              source: 'test-cases',
+            })
+          )
+          spec = saved.spec
+        }
+      }
+      const previous = new Map(
+        (row.testCasesResult?.testCases ?? []).map((tc) => [tc.exampleIndex, tc.source])
+      )
+      testCases = []
+      const runnable = spec.examples.slice(0, MAX_TEST_CASES)
+      for (const [index, example] of runnable.entries()) {
+        const generated = index >= authored || previous.get(index) === 'generated'
+        testCases.push(
+          await runSpecExample(run, spec, index, {
+            index: index + 1,
+            title: `Example ${index + 1}`,
+            description: example.expectation,
+            source: generated ? 'generated' : 'example',
+          })
+        )
+      }
+    } else {
+      const inputFormat = await loadStartInputFormat(run.target.workflowId)
+      const executeBodyExample = withSelectedOutputs(
+        buildStartExecuteBody(inputFormat, `Initial test run for ${row.agentName}: ${row.goals}`),
+        run.selectedOutputs
+      )
+      const cases = await generateLegacyTestCases({
+        agentName: row.agentName,
+        goals: row.goals,
+        prdContent: await loadPrdContent(context.workspaceId, row.prdPath ?? null),
+        curlCommand: run.target.curlCommand,
+        executeBodyExample,
+        fieldList: describeStartFields(inputFormat),
+        maxCases: MAX_TEST_CASES,
+      })
+      testCases = []
+      for (const [index, sample] of cases.entries()) {
+        testCases.push(
+          await executeTestCase(
+            run,
+            { index: index + 1, title: sample.title, description: sample.description },
+            { executeInput: asExecuteBody(sample.input, executeBodyExample) }
+          )
+        )
+      }
+    }
+
+    const result = await writeTestCasesResult(run, testCases)
+    await db
+      .update(agentBuilder)
+      .set({
+        testCasesResult: result,
+        ...(row.uiResult ? { uiResult: null, staleFromStep: 'ui' as const } : {}),
+      })
+      .where(agentScope(target))
+
+    logger.info('Ran agent builder test cases', {
+      agentId: input.agentId,
+      workspaceId: context.workspaceId,
+      count: testCases.length,
+      waiting: testCases.filter((tc) => tc.status === 'needs-input').length,
+      failedExamples: testCases.filter((tc) => tc.verdict === 'fail').length,
+    })
+    return result
+  },
+})
+
+function firstIssue(error: { issues: Array<{ path: PropertyKey[]; message: string }> }): string {
+  const issue = error.issues[0]
+  if (!issue) return 'The test case is invalid'
+  const path = issue.path.map(String).join('.')
+  return path ? `${path}: ${issue.message}` : issue.message
+}
+
+/** Every file the example passes must be a workspace file no larger than the inline limit. */
+async function checkExampleFiles(
+  spec: AgentSpec,
+  workspaceId: string,
+  input: Record<string, unknown>
+): Promise<void> {
+  for (const field of realValueInputs(spec)) {
+    if (field.kind !== 'files') continue
+    const value = input[field.key]
+    if (value === null || value === undefined) continue
+    const references = readTestFileReferences(value)
+    if (!references) {
+      throw new OrchestrationError('validation', `${field.label}: choose one to five files`)
+    }
+    for (const reference of references) {
+      const record = await getWorkspaceFile(workspaceId, reference.fileId)
+      if (!record) {
+        throw new OrchestrationError('validation', `"${reference.name}" is not in workspace Files`)
+      }
+      if (record.size > MAX_TEST_FILE_BYTES) {
+        throw new OrchestrationError(
+          'payload_too_large',
+          `"${reference.name}" is larger than 10 MB, the limit for a test file`
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Replaces one example's input and expectation, then re-runs only that case. Links are requested
+ * first, outside the agent row lock, and a link that does not answer stops the edit before
+ * anything is saved. The UI result is left alone: the input and output contract did not change.
+ */
+export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
+  operation: agentBuilderOperations.updateTestCase,
+  resolveContext: ({ input }: { input: UpdateAgentTestCaseInput }) =>
+    resolveActiveWorkspaceApplicationContext(input.workspaceId),
+  authorizationOptions: {},
+  async execute({ input, context, principal }): Promise<UpdateAgentTestCaseResult> {
+    const userId = requireUserId(principal)
+    const target = { workspaceId: context.workspaceId, agentId: input.agentId }
+    const row = await readAgentRow(target)
+    const spec = readStoredSpec(input.agentId, row.spec)
+    if (!spec) {
+      throw new OrchestrationError('validation', 'Save the agent spec before editing its tests.')
+    }
+    if (row.specRevision !== input.expectedRevision) {
+      throw new OrchestrationError(
+        'conflict',
+        'The spec changed since you opened the tests. Reload them and edit again.'
+      )
+    }
+    if (input.exampleIndex >= spec.examples.length) {
+      throw new OrchestrationError('not_found', 'Test case not found')
+    }
+
+    const examples = spec.examples.map((example, index) =>
+      index === input.exampleIndex
+        ? { input: input.input, expectation: input.expectation }
+        : example
+    )
+    const parsed = agentSpecSchema.safeParse({ ...spec, examples })
+    if (!parsed.success) throw new OrchestrationError('validation', firstIssue(parsed.error))
+    const nextSpec = parsed.data
+    const example = nextSpec.examples[input.exampleIndex]
+
+    await checkExampleFiles(nextSpec, context.workspaceId, example.input)
+    const linkIssues = await checkExampleLinks(nextSpec, example.input)
+    if (linkIssues.length > 0) {
+      return {
+        result: row.testCasesResult ?? null,
+        revision: row.specRevision,
+        linkIssues,
+      }
+    }
+
+    const run = await openTestRun(await runTarget(row, context.workspaceId, userId))
+    const saved = await db.transaction((tx) =>
+      saveAgentSpecInTransaction(tx, {
+        ...target,
+        userId,
+        spec: nextSpec,
+        expectedRevision: input.expectedRevision,
+        source: 'test-cases',
+      })
+    )
+
+    const existing = row.testCasesResult?.testCases ?? []
+    const position = existing.findIndex((tc) => tc.exampleIndex === input.exampleIndex)
+    const ran = await runSpecExample(run, saved.spec, input.exampleIndex, {
+      index: position >= 0 ? existing[position].index : existing.length + 1,
+      title: `Example ${input.exampleIndex + 1}`,
+      description: example.expectation,
+      source: 'example',
+      linksChecked: true,
+    })
+
+    const result = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ testCasesResult: agentBuilder.testCasesResult })
+        .from(agentBuilder)
+        .where(agentScope(target))
+        .for('update')
+        .limit(1)
+      if (!locked) throw agentNotFound()
+      const current = locked.testCasesResult?.testCases ?? []
+      const at = current.findIndex((tc) => tc.exampleIndex === input.exampleIndex)
+      const testCases =
+        at >= 0 ? current.map((tc, index) => (index === at ? ran : tc)) : [...current, ran]
+      const next = await writeTestCasesResult(run, testCases)
+      await tx.update(agentBuilder).set({ testCasesResult: next }).where(agentScope(target))
+      return next
+    })
+
+    logger.info('Re-ran one agent test case', {
+      agentId: input.agentId,
+      workspaceId: context.workspaceId,
+      exampleIndex: input.exampleIndex,
+      status: ran.status,
+      verdict: ran.verdict,
+    })
+    return { result, revision: saved.revision, linkIssues: [] }
+  },
+})

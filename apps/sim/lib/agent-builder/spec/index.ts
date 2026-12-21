@@ -12,6 +12,8 @@ export {
 export { renderAgentPrd } from '@/lib/agent-builder/spec/render-prd'
 export {
   type AgentSpec,
+  type AgentSpecExample,
+  type AgentSpecInput,
   agentSpecSchema,
   CHAT_CONVERSATION_KEY,
   CHAT_MESSAGE_KEY,

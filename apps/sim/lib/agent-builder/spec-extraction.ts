@@ -23,7 +23,8 @@ const SPEC_RULES = `Rules the JSON must satisfy:
 - ui.result "table" or "cards" needs output.listPath: the name of an array property of the output whose items are the rows or cards. "lift" is optional and names an object property of each item that holds the row fields.
 - inputs[].key, steps[].id, and workflows[].id are identifiers (letters, digits, underscores, starting with a letter) and are unique.
 - tools[].blockType is an exact Arena tool type from the catalog. Every steps[].toolIds entry is one of the listed tools[].blockType values. List each tool once.
-- examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input.
+- An input that takes a web link (an article, page, or document URL) is type "string" with format "url". An input that takes an uploaded document or image is type "files". Only a string input has a format.
+- examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input. Set a "url" input to a link only when the user gave a real one, and a "files" input always to null; otherwise set it to null so the test run asks the user for it. Never use example.com or a made-up link.
 - workflows: exactly one with role "main", and it has no inputs or output (it uses the agent's). Every step belongs to exactly one workflow. Use one main workflow that owns every step unless a part of the job is reusable or independently testable; then make it a "sub" workflow with its own inputs and a structured output, and give the main step that runs it callsWorkflow set to the sub id. Only main-workflow steps call sub-workflows.`
 
 function specJsonSchema(): string {

@@ -28,9 +28,11 @@ import {
   type SaveAgentBuilderUiBody,
   saveAgentBuilderUiContract,
   type UpdateAgentBuilderBody,
+  type UpdateAgentBuilderTestCaseBody,
   updateAgentBuilderContract,
   updateAgentBuilderPrdContract,
   updateAgentBuilderSpecContract,
+  updateAgentBuilderTestCaseContract,
 } from '@/lib/api/contracts/agent-builder'
 
 const agentBuilderKeys = {
@@ -374,6 +376,39 @@ export function useGenerateAgentBuilderTestCases() {
         agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
         { result: data }
       )
+      invalidateAfterExampleSave(queryClient, variables.workspaceId, variables.agentId)
+    },
+  })
+}
+
+/** A test run can save generated examples into the spec, which rewrites the PRD. */
+function invalidateAfterExampleSave(
+  queryClient: ReturnType<typeof useQueryClient>,
+  workspaceId: string,
+  agentId: string
+) {
+  void queryClient.invalidateQueries({ queryKey: agentBuilderKeys.spec(workspaceId, agentId) })
+  void queryClient.invalidateQueries({ queryKey: agentBuilderKeys.prd(workspaceId, agentId) })
+  void queryClient.invalidateQueries({ queryKey: agentBuilderKeys.detail(workspaceId, agentId) })
+}
+
+/**
+ * Saves one example's input and expectation and re-runs only that case. When a link does not
+ * answer the response lists it in `linkIssues` and nothing is saved.
+ */
+export function useUpdateAgentBuilderTestCase() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ agentId, ...body }: UpdateAgentBuilderTestCaseBody & { agentId: string }) =>
+      requestJson(updateAgentBuilderTestCaseContract, { params: { agentId }, body }),
+    onSuccess: (data, variables) => {
+      if (data.linkIssues.length > 0) return
+      queryClient.setQueryData(
+        agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
+        { result: data.result }
+      )
+      invalidateAfterExampleSave(queryClient, variables.workspaceId, variables.agentId)
     },
   })
 }

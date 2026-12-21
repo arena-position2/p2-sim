@@ -70,6 +70,8 @@ const inputSchema = z.object({
   required: z.boolean(),
   description: z.string().trim().max(500).optional(),
   example: z.unknown().optional(),
+  /** A string the agent reads as a web link. Test runs ask the user for a real, reachable one. */
+  format: z.enum(['url']).optional(),
 })
 
 const outputSchema = z.discriminatedUnion('kind', [
@@ -608,6 +610,12 @@ function checkReferences(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
     }
   }
 
+  for (const [index, input] of spec.inputs.entries()) {
+    if (input.format && input.type !== 'string') {
+      addIssue(ctx, ['inputs', index, 'format'], 'Only a string input is a link')
+    }
+  }
+
   const inputKeys = new Set(spec.inputs.map((input) => input.key))
   if (spec.class === 'chat') {
     inputKeys.add(CHAT_MESSAGE_KEY)
@@ -707,6 +715,8 @@ export const agentSpecSchema = agentSpecObjectSchema.superRefine((spec, ctx) => 
 })
 
 export type AgentSpec = z.infer<typeof agentSpecSchema>
+export type AgentSpecInput = AgentSpec['inputs'][number]
+export type AgentSpecExample = AgentSpec['examples'][number]
 export type RecordsConfig = z.infer<typeof recordsConfigSchema>
 export type RecordField = z.infer<typeof recordFieldSchema>
 export type RecordAction = z.infer<typeof recordActionSchema>

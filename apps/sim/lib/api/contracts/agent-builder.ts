@@ -402,14 +402,28 @@ const agentBuilderTestCaseItemSchema = z.object({
   /** Set for spec examples: pass when the output matches the schema and the expectation. */
   verdict: z.enum(['pass', 'fail']).optional(),
   reason: z.string().optional(),
+  /** Position in `spec.examples` of the example this case ran. Absent for a pre-spec agent. */
+  exampleIndex: z.number().int().min(0).optional(),
+  source: z.enum(['example', 'generated']).optional(),
+  /** `needs-input`: not run, because an input needs a real link or file from the user. */
+  status: z.enum(['ran', 'needs-input']).optional(),
+  missingInputs: z.array(z.string()).optional(),
+  heldReason: z.string().optional(),
 })
 
 const generateAgentBuilderTestCasesResponseSchema = z.object({
   docFilePath: z.string(),
   docFileName: z.string(),
   docContent: z.string(),
+  /** Workspace Files folder for files the user gives test cases. */
+  inputFolderId: z.string().optional(),
   testCases: z.array(agentBuilderTestCaseItemSchema),
 })
+
+export type AgentBuilderTestCasesResult = z.infer<
+  typeof generateAgentBuilderTestCasesResponseSchema
+>
+export type AgentBuilderTestCase = AgentBuilderTestCasesResult['testCases'][number]
 
 const getAgentBuilderTestCasesResponseSchema = z.object({
   result: generateAgentBuilderTestCasesResponseSchema.nullable(),
@@ -429,6 +443,32 @@ export const generateAgentBuilderTestCasesContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: generateAgentBuilderTestCasesBodySchema,
   response: { mode: 'json', schema: generateAgentBuilderTestCasesResponseSchema },
+})
+
+const updateAgentBuilderTestCaseBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  exampleIndex: z.number().int().min(0).max(9),
+  input: z.record(z.string(), z.unknown()),
+  expectation: z.string().trim().min(1).max(4_000),
+  /** The spec revision the Test step loaded. A stale revision is refused with 409. */
+  expectedRevision: z.number().int().min(0),
+})
+
+const updateAgentBuilderTestCaseResponseSchema = z.object({
+  result: generateAgentBuilderTestCasesResponseSchema.nullable(),
+  revision: z.number().int().min(0),
+  /** Links that did not answer; when any are listed nothing was saved or run. */
+  linkIssues: z.array(z.object({ field: z.string(), message: z.string() })),
+})
+
+export type UpdateAgentBuilderTestCaseBody = z.input<typeof updateAgentBuilderTestCaseBodySchema>
+
+export const updateAgentBuilderTestCaseContract = defineRouteContract({
+  method: 'PATCH',
+  path: '/api/agent-builder/[agentId]/test-cases',
+  params: agentBuilderIdParamsSchema,
+  body: updateAgentBuilderTestCaseBodySchema,
+  response: { mode: 'json', schema: updateAgentBuilderTestCaseResponseSchema },
 })
 
 const agentBuilderSpecResponseSchema = z.object({
