@@ -1031,6 +1031,11 @@ export function formatToolResultForLlm(
     connectedIntegrations?: readonly ConnectedIntegrationRef[]
   }
 ): string {
+  // A history stand-in has no output to inspect; tool-specific enrichers would read it as empty.
+  if (asRecord(result).outputOmittedFromHistory === true) {
+    return compactStringifyForLlm(sanitizeForLlm(result))
+  }
+
   let formatted: unknown = result
 
   if (toolName === 'function_execute') {

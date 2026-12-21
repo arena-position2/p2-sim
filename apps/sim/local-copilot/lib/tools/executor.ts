@@ -67,6 +67,7 @@ import {
 } from '@/local-copilot/lib/tools/resolve-block-ids-arg'
 import { resolveLocalCopilotToolName } from '@/local-copilot/lib/tools/resolve-tool-name-alias'
 import { resolveWorkflowStateForLocalTool } from '@/local-copilot/lib/tools/resolve-workflow-state'
+import { slackChannelNameHint } from '@/local-copilot/lib/tools/slack-channel-reference'
 import {
   rememberSlidesCreate,
   reuseSlidesCreate,
@@ -1093,12 +1094,19 @@ async function executeLocalCopilotToolInner(
         }
       }
 
+      const slackChannelHint = mutation.success
+        ? slackChannelNameHint(
+            Array.isArray(enrichedArgs.operations) ? enrichedArgs.operations : [],
+            ctx.structuredContext.workflow?.blocks
+          )
+        : undefined
       const output =
         mutation.output && typeof mutation.output === 'object'
           ? {
               ...(mutation.output as Record<string, unknown>),
               workflowId: targetWorkflowId,
               ...(ctx.workflowRevision ? { revision: ctx.workflowRevision } : {}),
+              ...(slackChannelHint ? { slackChannelHint } : {}),
             }
           : mutation.output
 
@@ -1616,8 +1624,12 @@ async function executeLocalCopilotToolInner(
         variables: state.variables ?? {},
       })
 
-      const { formatWorkflowLintMessage, hasWorkflowLintIssues, lintEditedWorkflowState } =
-        await import('@/lib/workflows/editing/lint')
+      const {
+        collectWorkflowFieldIssues,
+        formatWorkflowLintMessage,
+        hasWorkflowLintIssues,
+        lintEditedWorkflowState,
+      } = await import('@/lib/workflows/editing/lint')
       const workflowLint = lintEditedWorkflowState({
         blocks: state.blocks ?? {},
         edges: state.edges ?? [],
@@ -1625,6 +1637,15 @@ async function executeLocalCopilotToolInner(
       const workflowLintMessage = hasWorkflowLintIssues(workflowLint)
         ? formatWorkflowLintMessage(workflowLint)
         : undefined
+      // Kept out of workflowLintMessage: post-mutation verification reads that field, and an
+      // unbound account or a value the user still has to supply must not mark the edit failed.
+      const missingRequiredFields = collectWorkflowFieldIssues(state.blocks ?? {})
+        .filter((issue) => issue.missingRequiredFields.length > 0)
+        .map((issue) => ({
+          blockId: issue.blockId,
+          blockName: issue.blockName,
+          fields: issue.missingRequiredFields,
+        }))
 
       return {
         toolName,
@@ -1634,6 +1655,19 @@ async function executeLocalCopilotToolInner(
           ...(resolvedWorkflowId ? { workflowId: resolvedWorkflowId } : {}),
           workflowLint,
           ...(workflowLintMessage ? { workflowLintMessage } : {}),
+          ...(missingRequiredFields.length > 0
+            ? {
+                readyToRun: false,
+                missingRequiredFields,
+                missingRequiredFieldsHint: `Empty required fields will fail at run time: ${missingRequiredFields
+                  .map(
+                    (issue) => `"${issue.blockName ?? issue.blockId}" (${issue.fields.join(', ')})`
+                  )
+                  .join(
+                    '; '
+                  )}. Set them with edit_workflow, or ask the user for values you do not know.`,
+              }
+            : {}),
         },
       }
     }

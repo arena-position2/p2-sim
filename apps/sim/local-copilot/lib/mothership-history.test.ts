@@ -87,6 +87,35 @@ describe('assistantMessageToChatHistory', () => {
     expect(toolMessage.content).toContain('does not mean it returned nothing')
   })
 
+  it.each(['function_execute', 'invoke_integration_tool', 'create_file', 'workspace_file'])(
+    'never adds a tool-specific empty-output hint to a stripped %s result',
+    (toolName) => {
+      const message: PersistedMessage = {
+        id: `a-omitted-${toolName}`,
+        role: 'assistant',
+        content: '',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        contentBlocks: [
+          {
+            type: MothershipStreamV1EventType.tool,
+            toolCall: {
+              id: 't1',
+              name: toolName,
+              state: MothershipStreamV1ToolOutcome.success,
+              params: {},
+              result: { success: true },
+            },
+          },
+        ],
+      }
+
+      const content = String(assistantMessageToChatHistory(message)[1].content)
+
+      expect(content).toContain('outputOmittedFromHistory')
+      expect(content).not.toMatch(/outputHint|followUpHint|were empty|no captured text/i)
+    }
+  )
+
   it('omits unsigned prior CoT so the next user message can think fresh', () => {
     const message: PersistedMessage = {
       id: 'a3',
