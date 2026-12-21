@@ -2815,6 +2815,8 @@ export const GENERATED_SCHEMA_TABLES = {
     'specWorkflowIds',
     'specBlockIds',
     'compiledSpecRevision',
+    'specTableId',
+    'specTableColumnIds',
     'userId',
     'workspaceId',
     'createdBy',

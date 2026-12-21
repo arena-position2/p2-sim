@@ -19,6 +19,7 @@ const FIELD_STALE_STEP: Record<keyof AgentSpec, AgentBuilderStaleStep | null> = 
   inputs: 'workflow',
   output: 'workflow',
   steps: 'workflow',
+  records: null,
   guardrails: 'workflow',
   workflows: 'workflow',
   successCriteria: 'test',
@@ -39,6 +40,33 @@ function earlierStep(
   return AGENT_BUILDER_STALE_STEPS.indexOf(a) <= AGENT_BUILDER_STALE_STEPS.indexOf(b) ? a : b
 }
 
+function recordsWorkflowShape(records: AgentSpec['records']) {
+  if (!records) return null
+  return {
+    fields: records.fields.map((field) => ({
+      key: field.key,
+      type: field.type,
+      options: field.options,
+      required: field.required,
+      editable: field.editable,
+      searchable: field.searchable,
+    })),
+    operations: records.operations,
+    actions: records.actions,
+  }
+}
+
+function staleStepForRecords(
+  previous: AgentSpec['records'],
+  next: AgentSpec['records']
+): AgentBuilderStaleStep | null {
+  if (sameValue(previous, next)) return null
+  if (!sameValue(recordsWorkflowShape(previous), recordsWorkflowShape(next))) {
+    return 'workflow'
+  }
+  return 'ui'
+}
+
 /**
  * The earliest step a spec edit invalidates, combined with the step already stale. Every step
  * after the returned one is stale too. A first spec (no previous one) invalidates nothing that
@@ -56,5 +84,6 @@ export function staleStepAfterSpecEdit(
       stale = earlierStep(stale, FIELD_STALE_STEP[field])
     }
   }
+  stale = earlierStep(stale, staleStepForRecords(previous.records, next.records))
   return stale
 }

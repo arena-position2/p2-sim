@@ -1,4 +1,12 @@
 export { staleStepAfterSpecEdit } from '@/lib/agent-builder/spec/diff'
+export {
+  deriveRecordsWorkflows,
+  recordActionWorkflowId,
+  recordListInputs,
+  recordListOutput,
+  recordOperationWorkflowId,
+  recordRowOutputSchema,
+} from '@/lib/agent-builder/spec/records'
 export { renderAgentPrd } from '@/lib/agent-builder/spec/render-prd'
 export {
   type AgentSpec,
@@ -6,4 +14,12 @@ export {
   CHAT_CONVERSATION_KEY,
   CHAT_MESSAGE_KEY,
   type OutputSchemaNode,
+  RECORD_FIELD_TYPES,
+  RECORD_OPERATIONS,
+  RESERVED_RECORD_FIELD_KEYS,
+  type RecordAction,
+  type RecordField,
+  type RecordFieldType,
+  type RecordOperation,
+  type RecordsConfig,
 } from '@/lib/agent-builder/spec/schema'

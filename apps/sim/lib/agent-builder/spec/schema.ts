@@ -4,7 +4,21 @@ import { UI_INTERACTIONS, UI_RESULTS } from '@/lib/app-builder/ui-contract'
 /** Shape version of the stored spec JSON. Bumped only when the stored shape changes. */
 const AGENT_SPEC_VERSION = 1
 
-const AGENT_CLASSES = ['run-once', 'chat'] as const
+const AGENT_CLASSES = ['run-once', 'chat', 'records'] as const
+
+export const RECORD_FIELD_TYPES = [
+  'string',
+  'number',
+  'boolean',
+  'date',
+  'select',
+  'currency',
+  'json',
+] as const
+
+export const RECORD_OPERATIONS = ['list', 'create', 'read', 'update', 'delete'] as const
+
+export const RESERVED_RECORD_FIELD_KEYS = new Set(['id', 'createdAt', 'updatedAt'])
 
 /** The chat input that carries the user's turn. A chat spec may list it; it is always present. */
 export const CHAT_MESSAGE_KEY = 'message'
@@ -83,6 +97,42 @@ const toolSchema = z.object({
   purpose: shortText,
 })
 
+const recordFieldSchema = z.object({
+  key: identifierSchema,
+  label: shortText,
+  type: z.enum(RECORD_FIELD_TYPES),
+  options: z.array(shortText).min(1).max(50).optional(),
+  required: z.boolean(),
+  editable: z.boolean(),
+  showInList: z.boolean(),
+  searchable: z.boolean(),
+})
+
+const recordActionSchema = z.object({
+  id: identifierSchema,
+  label: shortText,
+  purpose: shortText,
+  stepIds: z.array(identifierSchema).min(1).max(20),
+  writes: z.array(identifierSchema).max(40),
+})
+
+const recordsConfigSchema = z.object({
+  entity: z.object({
+    singular: shortText,
+    plural: shortText,
+  }),
+  fields: z.array(recordFieldSchema).min(1).max(40),
+  operations: z.array(z.enum(RECORD_OPERATIONS)).min(1).max(5),
+  actions: z.array(recordActionSchema).max(5),
+  defaultSort: z
+    .object({
+      field: identifierSchema,
+      direction: z.enum(['asc', 'desc']),
+    })
+    .optional(),
+  filters: z.array(identifierSchema).max(20).optional(),
+})
+
 const workflowSchema = z.object({
   id: identifierSchema,
   role: z.enum(['main', 'sub']),
@@ -103,8 +153,9 @@ const agentSpecObjectSchema = z.object({
   nonGoals: z.array(shortText).max(20),
   inputs: z.array(inputSchema).max(50),
   output: outputSchema,
-  steps: z.array(stepSchema).min(1).max(50),
+  steps: z.array(stepSchema).max(50),
   tools: z.array(toolSchema).max(50),
+  records: recordsConfigSchema.optional(),
   guardrails: z.object({
     mustAlways: z.array(shortText).max(30),
     mustNever: z.array(shortText).max(30),
@@ -185,6 +236,24 @@ function checkStructuredOutput(
 }
 
 function checkClassShape(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
+  if (spec.class !== 'records' && spec.records) {
+    addIssue(ctx, ['records'], 'Only a records agent declares a records schema')
+  }
+  if (spec.class === 'records') {
+    if (!spec.records) {
+      addIssue(ctx, ['records'], 'A records agent must declare a records schema')
+    }
+    if (spec.output.kind !== 'structured') {
+      addIssue(ctx, ['output', 'kind'], 'A records agent returns structured output')
+    }
+    if (spec.ui.interaction !== 'records') {
+      addIssue(ctx, ['ui', 'interaction'], 'A records agent uses the records screen')
+    }
+    if (!['table', 'cards'].includes(spec.ui.result)) {
+      addIssue(ctx, ['ui', 'result'], 'A records agent shows rows as a table or cards')
+    }
+    return
+  }
   if (spec.class === 'chat') {
     if (spec.output.kind !== 'stream') {
       addIssue(ctx, ['output', 'kind'], 'A chat agent streams text')
@@ -217,6 +286,131 @@ function checkClassShape(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
     !spec.output.listPath
   ) {
     addIssue(ctx, ['output', 'listPath'], 'A table or cards result needs a listPath')
+  }
+}
+
+function checkRecords(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
+  if (spec.class !== 'records' || !spec.records) return
+  const { fields, operations, actions, defaultSort, filters } = spec.records
+
+  checkDuplicates(
+    ctx,
+    fields.map((field) => field.key),
+    ['records', 'fields'],
+    'record field key'
+  )
+  checkDuplicates(ctx, operations, ['records', 'operations'], 'record operation')
+  checkDuplicates(
+    ctx,
+    actions.map((action) => action.id),
+    ['records', 'actions'],
+    'record action id'
+  )
+
+  if (!operations.includes('list')) {
+    addIssue(ctx, ['records', 'operations'], 'A records agent must enable the "list" operation')
+  }
+  if (operations.length + actions.length > 10) {
+    addIssue(
+      ctx,
+      ['records', 'actions'],
+      'Operations and AI actions combined cannot exceed 10 workflows'
+    )
+  }
+
+  const fieldByKey = new Map(fields.map((field) => [field.key, field]))
+  for (const [index, field] of fields.entries()) {
+    if (RESERVED_RECORD_FIELD_KEYS.has(field.key)) {
+      addIssue(
+        ctx,
+        ['records', 'fields', index, 'key'],
+        `"${field.key}" is reserved for system columns`
+      )
+    }
+    if (field.type === 'select') {
+      if (!field.options || field.options.length === 0) {
+        addIssue(
+          ctx,
+          ['records', 'fields', index, 'options'],
+          'A select field must list at least one option'
+        )
+      } else {
+        checkDuplicates(ctx, field.options, ['records', 'fields', index, 'options'], 'option')
+      }
+    } else if (field.options) {
+      addIssue(ctx, ['records', 'fields', index, 'options'], 'Only select fields declare options')
+    }
+  }
+
+  if (defaultSort && !fieldByKey.has(defaultSort.field)) {
+    addIssue(
+      ctx,
+      ['records', 'defaultSort', 'field'],
+      `Sort field "${defaultSort.field}" is not defined`
+    )
+  }
+
+  if (filters) {
+    checkDuplicates(ctx, filters, ['records', 'filters'], 'filter field')
+    for (const [index, key] of filters.entries()) {
+      const field = fieldByKey.get(key)
+      if (!field) {
+        addIssue(ctx, ['records', 'filters', index], `Filter field "${key}" is not defined`)
+      } else if (field.type !== 'select' && field.type !== 'boolean') {
+        addIssue(
+          ctx,
+          ['records', 'filters', index],
+          `Filter field "${key}" must be a select or boolean field`
+        )
+      }
+    }
+  }
+
+  const stepIds = new Set(spec.steps.map((step) => step.id))
+  const actionOwnerByStep = new Map<string, string>()
+  for (const [actionIndex, action] of actions.entries()) {
+    checkDuplicates(
+      ctx,
+      action.writes,
+      ['records', 'actions', actionIndex, 'writes'],
+      'write field'
+    )
+    for (const [writeIndex, key] of action.writes.entries()) {
+      const field = fieldByKey.get(key)
+      if (!field) {
+        addIssue(
+          ctx,
+          ['records', 'actions', actionIndex, 'writes', writeIndex],
+          `Write field "${key}" is not defined`
+        )
+      } else if (!field.editable) {
+        addIssue(
+          ctx,
+          ['records', 'actions', actionIndex, 'writes', writeIndex],
+          `Write field "${key}" must be editable`
+        )
+      }
+    }
+    for (const [stepIndex, stepId] of action.stepIds.entries()) {
+      if (!stepIds.has(stepId)) {
+        addIssue(
+          ctx,
+          ['records', 'actions', actionIndex, 'stepIds', stepIndex],
+          `Step "${stepId}" is not defined`
+        )
+        continue
+      }
+      const owner = actionOwnerByStep.get(stepId)
+      if (owner) {
+        addIssue(
+          ctx,
+          ['records', 'actions', actionIndex, 'stepIds', stepIndex],
+          `Step "${stepId}" is already in action "${owner}"`
+        )
+        continue
+      }
+      actionOwnerByStep.set(stepId, action.id)
+    }
   }
 }
 
@@ -280,6 +474,9 @@ function checkReferences(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
 }
 
 function checkWorkflows(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
+  if (spec.class !== 'records' && spec.steps.length === 0) {
+    addIssue(ctx, ['steps'], 'Declare at least one step')
+  }
   const mains = spec.workflows.filter((workflow) => workflow.role === 'main')
   if (mains.length !== 1) {
     addIssue(ctx, ['workflows'], 'Declare exactly one main workflow')
@@ -344,8 +541,14 @@ function checkWorkflows(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
 export const agentSpecSchema = agentSpecObjectSchema.superRefine((spec, ctx) => {
   checkStructuredOutput(ctx, spec.output, ['output'])
   checkClassShape(ctx, spec)
+  checkRecords(ctx, spec)
   checkReferences(ctx, spec)
   checkWorkflows(ctx, spec)
 })
 
 export type AgentSpec = z.infer<typeof agentSpecSchema>
+export type RecordsConfig = z.infer<typeof recordsConfigSchema>
+export type RecordField = z.infer<typeof recordFieldSchema>
+export type RecordAction = z.infer<typeof recordActionSchema>
+export type RecordOperation = (typeof RECORD_OPERATIONS)[number]
+export type RecordFieldType = (typeof RECORD_FIELD_TYPES)[number]

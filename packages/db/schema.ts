@@ -10594,6 +10594,12 @@ export const agentBuilder = pgTable(
     specBlockIds: jsonb('spec_block_ids').$type<Record<string, Record<string, string>>>(),
     /** Spec revision the saved workflows were last compiled from. */
     compiledSpecRevision: integer('compiled_spec_revision'),
+    /** Agent-owned Sim Table for `records` agents. */
+    specTableId: text('spec_table_id').references(() => userTableDefinitions.id, {
+      onDelete: 'set null',
+    }),
+    /** Map from `spec.records.fields[].key` to the Sim Table column id, so label renames keep the column. */
+    specTableColumnIds: jsonb('spec_table_column_ids').$type<Record<string, string>>(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

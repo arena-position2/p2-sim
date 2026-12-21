@@ -128,6 +128,49 @@ function workflowLines(spec: AgentSpec): string[] {
   })
 }
 
+function recordsLines(spec: AgentSpec): string[] {
+  if (spec.class !== 'records' || !spec.records) return []
+  const { entity, fields, operations, actions, defaultSort, filters } = spec.records
+  return [
+    '## Record Schema',
+    `- **Entity:** ${entity.singular} / ${entity.plural}`,
+    `- **Enabled operations:** ${operations.join(', ')}`,
+    ...(defaultSort
+      ? [`- **Default sort:** \`${defaultSort.field}\` (${defaultSort.direction})`]
+      : []),
+    ...(filters && filters.length > 0
+      ? [`- **Filters:** ${filters.map((f) => `\`${f}\``).join(', ')}`]
+      : []),
+    '',
+    ...table(
+      ['Field', 'Label', 'Type', 'Required', 'Editable', 'In List', 'Searchable', 'Options'],
+      fields.map((field) => [
+        `\`${cell(field.key)}\``,
+        cell(field.label),
+        cell(field.type),
+        field.required ? 'Yes' : 'No',
+        field.editable ? 'Yes' : 'No',
+        field.showInList ? 'Yes' : 'No',
+        field.searchable ? 'Yes' : 'No',
+        field.options ? cell(field.options.join(', ')) : '-',
+      ])
+    ),
+    ...(actions.length > 0
+      ? [
+          '',
+          '- **AI Actions:**',
+          ...actions.map(
+            (action) =>
+              `  - **${action.label}** (\`${action.id}\`): ${action.purpose}${
+                action.writes.length > 0 ? ` (writes: ${action.writes.join(', ')})` : ''
+              }`
+          ),
+        ]
+      : []),
+    '',
+  ]
+}
+
 /**
  * The human-readable PRD for a spec. Deterministic, so the same spec always renders the same
  * document, and every section the builder reads from a PRD (tool types, Interaction, Result)
@@ -135,12 +178,23 @@ function workflowLines(spec: AgentSpec): string[] {
  */
 export function renderAgentPrd(spec: AgentSpec): string {
   const isChat = spec.class === 'chat'
+  const isRecords = spec.class === 'records'
+  const agentTypeLabel = isChat
+    ? 'Chat (ongoing conversation)'
+    : isRecords && spec.records
+      ? `Records (CRUD tracker for ${spec.records.entity.plural})`
+      : 'Run once (form in, result out)'
+  const triggerLine = isChat
+    ? '- Trigger: each chat message calls the deployed workflow, which streams the reply.'
+    : isRecords
+      ? '- Trigger: each CRUD operation and AI action is a deployed workflow called by the UI.'
+      : '- Trigger: manual / API execute (Start, deploy, then the UI calls execute).'
   const lines = [
     `# ${spec.name} — Agent PRD`,
     '',
     '## 1. Overview',
     `- **One-line summary:** ${spec.goal}`,
-    `- **Agent type:** ${isChat ? 'Chat (ongoing conversation)' : 'Run once (form in, result out)'}`,
+    `- **Agent type:** ${agentTypeLabel}`,
     `- **Measurable goal:** ${spec.successCriteria}`,
     '- **Non-goals (v1):**',
     ...bullets(spec.nonGoals, 'None listed').map((line) => `  ${line}`),
@@ -149,6 +203,7 @@ export function renderAgentPrd(spec: AgentSpec): string {
     `- **Primary user:** ${spec.primaryUser}`,
     ...spec.examples.map((example, index) => `- **Example ${index + 1}:** ${example.expectation}`),
     '',
+    ...recordsLines(spec),
     '## 3. Inputs & Outputs',
     '- **Inputs & Input Types**',
     '',
@@ -158,9 +213,7 @@ export function renderAgentPrd(spec: AgentSpec): string {
     ...outputLines(spec.output),
     '',
     '## 4. Trigger & Cadence',
-    isChat
-      ? '- Trigger: each chat message calls the deployed workflow, which streams the reply.'
-      : '- Trigger: manual / API execute (Start, deploy, then the UI calls execute).',
+    triggerLine,
     '',
     '## 5. Proposed Workflow & Failure Handling',
     ...workflowLines(spec),

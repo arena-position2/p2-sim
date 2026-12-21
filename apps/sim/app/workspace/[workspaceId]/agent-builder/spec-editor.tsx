@@ -12,7 +12,19 @@ import {
 } from '@sim/emcn'
 import { Check, Plus, Trash, X } from '@sim/emcn/icons'
 import { omit } from '@sim/utils/object'
-import { type AgentSpec, agentSpecSchema, type OutputSchemaNode } from '@/lib/agent-builder/spec'
+import {
+  type AgentSpec,
+  agentSpecSchema,
+  deriveRecordsWorkflows,
+  type OutputSchemaNode,
+  RECORD_FIELD_TYPES,
+  RECORD_OPERATIONS,
+  type RecordField,
+  type RecordOperation,
+  type RecordsConfig,
+  recordListInputs,
+  recordListOutput,
+} from '@/lib/agent-builder/spec'
 
 type SpecInput = AgentSpec['inputs'][number]
 type FieldNodeType = OutputSchemaNode['type']
@@ -43,13 +55,30 @@ const RESULT_LABELS: Record<AgentSpec['ui']['result'], string> = {
   metrics: 'Metrics',
 }
 
+const RECORD_FIELD_TYPE_OPTIONS: ChipSelectOption[] = RECORD_FIELD_TYPES.map((type) => ({
+  label: type,
+  value: type,
+}))
+
+function updateRecords(spec: AgentSpec, nextRecords: RecordsConfig): AgentSpec {
+  return {
+    ...spec,
+    records: nextRecords,
+    inputs: recordListInputs(nextRecords),
+    output: recordListOutput(nextRecords),
+    workflows: deriveRecordsWorkflows(nextRecords),
+  }
+}
+
 function resultOptions(spec: AgentSpec): ChipSelectOption[] {
   const allowed: AgentSpec['ui']['result'][] =
     spec.class === 'chat'
       ? ['prose']
-      : spec.output.kind === 'text'
-        ? ['prose', 'summary']
-        : ['summary', 'table', 'cards', 'metrics']
+      : spec.class === 'records'
+        ? ['table', 'cards']
+        : spec.output.kind === 'text'
+          ? ['prose', 'summary']
+          : ['summary', 'table', 'cards', 'metrics']
   return allowed.map((value) => ({ label: RESULT_LABELS[value], value }))
 }
 
@@ -666,6 +695,210 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
           </Button>
         </div>
       </section>
+
+      {draft.class === 'records' && draft.records && (
+        <section className='flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-4)] p-4'>
+          <span className='font-medium text-[var(--text-primary)] text-sm'>Records</span>
+          <div className='grid grid-cols-2 gap-2'>
+            <ChipInput
+              aria-label='Entity singular'
+              placeholder='Singular (e.g. Lead)'
+              value={draft.records.entity.singular}
+              onChange={(event) => {
+                if (!draft.records) return
+                setDraft(
+                  updateRecords(draft, {
+                    ...draft.records,
+                    entity: { ...draft.records.entity, singular: event.target.value },
+                  })
+                )
+              }}
+            />
+            <ChipInput
+              aria-label='Entity plural'
+              placeholder='Plural (e.g. Leads)'
+              value={draft.records.entity.plural}
+              onChange={(event) => {
+                if (!draft.records) return
+                setDraft(
+                  updateRecords(draft, {
+                    ...draft.records,
+                    entity: { ...draft.records.entity, plural: event.target.value },
+                  })
+                )
+              }}
+            />
+          </div>
+          <div className='flex flex-wrap items-center gap-3'>
+            {RECORD_OPERATIONS.map((operation: RecordOperation) => {
+              const enabled = draft.records?.operations.includes(operation) ?? false
+              const opId = `record-op-${operation}`
+              return (
+                <label
+                  key={operation}
+                  htmlFor={opId}
+                  className='flex items-center gap-1.5 text-[var(--text-secondary)] text-caption'
+                >
+                  <Checkbox
+                    id={opId}
+                    checked={enabled}
+                    disabled={operation === 'list'}
+                    onCheckedChange={(checked) => {
+                      if (!draft.records) return
+                      const nextOps = checked
+                        ? [...draft.records.operations, operation]
+                        : draft.records.operations.filter((item) => item !== operation)
+                      setDraft(updateRecords(draft, { ...draft.records, operations: nextOps }))
+                    }}
+                  />
+                  {operation}
+                </label>
+              )
+            })}
+          </div>
+          <div className='flex flex-col gap-2'>
+            {draft.records.fields.map((field: RecordField, fieldIndex: number) => (
+              <div
+                key={`${field.key}-${fieldIndex}`}
+                className='flex flex-col gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-5)] p-2.5'
+              >
+                <div className='flex items-center gap-2'>
+                  <ChipInput
+                    aria-label={`Record field ${fieldIndex + 1} key`}
+                    placeholder='field_key'
+                    value={field.key}
+                    onChange={(event) => {
+                      if (!draft.records) return
+                      const fields = draft.records.fields.map((item, i) =>
+                        i === fieldIndex ? { ...item, key: event.target.value } : item
+                      )
+                      setDraft(updateRecords(draft, { ...draft.records, fields }))
+                    }}
+                    className='w-36'
+                  />
+                  <ChipInput
+                    aria-label={`Record field ${fieldIndex + 1} label`}
+                    placeholder='Label'
+                    value={field.label}
+                    onChange={(event) => {
+                      if (!draft.records) return
+                      const fields = draft.records.fields.map((item, i) =>
+                        i === fieldIndex ? { ...item, label: event.target.value } : item
+                      )
+                      setDraft(updateRecords(draft, { ...draft.records, fields }))
+                    }}
+                    className='min-w-0 flex-1'
+                  />
+                  <ChipSelect
+                    aria-label={`Record field ${fieldIndex + 1} type`}
+                    value={field.type}
+                    options={RECORD_FIELD_TYPE_OPTIONS}
+                    onChange={(value) => {
+                      if (!draft.records) return
+                      const nextType = value as RecordField['type']
+                      const fields = draft.records.fields.map((item, i) =>
+                        i === fieldIndex
+                          ? {
+                              ...item,
+                              type: nextType,
+                              options:
+                                nextType === 'select' ? (item.options ?? ['Option 1']) : undefined,
+                            }
+                          : item
+                      )
+                      setDraft(updateRecords(draft, { ...draft.records, fields }))
+                    }}
+                  />
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    aria-label={`Remove record field ${field.key}`}
+                    disabled={(draft.records?.fields.length ?? 0) <= 1}
+                    onClick={() => {
+                      if (!draft.records) return
+                      const fields = draft.records.fields.filter((_, i) => i !== fieldIndex)
+                      setDraft(updateRecords(draft, { ...draft.records, fields }))
+                    }}
+                  >
+                    <Trash className='size-[14px]' />
+                  </Button>
+                </div>
+                {field.type === 'select' && (
+                  <ChipInput
+                    aria-label={`Record field ${fieldIndex + 1} options`}
+                    placeholder='Comma-separated options'
+                    value={(field.options ?? []).join(', ')}
+                    onChange={(event) => {
+                      if (!draft.records) return
+                      const options = event.target.value
+                        .split(',')
+                        .map((part) => part.trim())
+                        .filter(Boolean)
+                      const fields = draft.records.fields.map((item, i) =>
+                        i === fieldIndex ? { ...item, options } : item
+                      )
+                      setDraft(updateRecords(draft, { ...draft.records, fields }))
+                    }}
+                  />
+                )}
+                <div className='flex flex-wrap items-center gap-3'>
+                  {(['required', 'editable', 'showInList', 'searchable'] as const).map((flag) => {
+                    const flagId = `record-field-${fieldIndex}-${flag}`
+                    return (
+                      <label
+                        key={flag}
+                        htmlFor={flagId}
+                        className='flex items-center gap-1.5 text-[var(--text-secondary)] text-caption'
+                      >
+                        <Checkbox
+                          id={flagId}
+                          checked={field[flag]}
+                          onCheckedChange={(checked) => {
+                            if (!draft.records) return
+                            const fields = draft.records.fields.map((item, i) =>
+                              i === fieldIndex ? { ...item, [flag]: Boolean(checked) } : item
+                            )
+                            setDraft(updateRecords(draft, { ...draft.records, fields }))
+                          }}
+                        />
+                        {flag}
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+            <Button
+              variant='outline'
+              size='sm'
+              className='gap-1.5 self-start'
+              disabled={draft.records.fields.length >= 40}
+              onClick={() => {
+                if (!draft.records) return
+                const nextIndex = draft.records.fields.length + 1
+                const nextField: RecordField = {
+                  key: `field_${nextIndex}`,
+                  label: `Field ${nextIndex}`,
+                  type: 'string',
+                  required: false,
+                  editable: true,
+                  showInList: true,
+                  searchable: false,
+                }
+                setDraft(
+                  updateRecords(draft, {
+                    ...draft.records,
+                    fields: [...draft.records.fields, nextField],
+                  })
+                )
+              }}
+            >
+              <Plus className='size-[14px]' />
+              Add field
+            </Button>
+          </div>
+        </section>
+      )}
 
       {issues.length > 0 && (
         <div className='flex flex-col gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-3'>
