@@ -176,8 +176,7 @@ function listQueryCode(records: RecordsConfig, startRef: string): string {
 /** Converts a form value (often a string) to the column type, or skips it when it is blank. */
 function fieldAssignment(field: RecordField, variable: string): string {
   const key = JSON.stringify(field.key)
-  const sent = `${variable} !== undefined && ${variable} !== null`
-  const filled = `${sent} && ${variable} !== ""`
+  const filled = `${variable} !== undefined && ${variable} !== null && ${variable} !== ""`
   switch (field.type) {
     case 'number':
     case 'currency':
@@ -189,7 +188,8 @@ function fieldAssignment(field: RecordField, variable: string): string {
     case 'date':
       return `if (${filled}) data[${key}] = ${variable}`
     default:
-      return `if (${sent}) data[${key}] = ${variable}`
+      // An omitted start field arrives as "", so a blank string is not a write.
+      return `if (${filled}) data[${key}] = ${variable}`
   }
 }
 
