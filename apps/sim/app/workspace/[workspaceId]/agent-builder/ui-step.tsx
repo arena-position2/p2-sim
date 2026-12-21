@@ -1,0 +1,679 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  autoFixSpec,
+  createSpecStreamCompiler,
+  createStateStore,
+  type Spec,
+} from '@json-render/core'
+import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
+import { Button, cn, Loader } from '@sim/emcn'
+import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
+import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
+import type {
+  AgentBuilderUiResult,
+  SaveAgentBuilderUiBody,
+} from '@/lib/api/contracts/agent-builder'
+import { auroraComputedFunctions } from '@/lib/app-builder/computed'
+import {
+  asRecord,
+  parseWorkflowCurls,
+  replaceSimEmailInText,
+  splitCurlText,
+  textHasWorkflowApi,
+} from '@/lib/app-builder/curl'
+import { INITIAL_STATE } from '@/lib/app-builder/defaults'
+import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
+import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
+import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
+import { useSession } from '@/lib/auth/client'
+import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
+import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
+import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
+import { useAgentBuilderUi, useSaveAgentBuilderUi } from '@/hooks/queries/agent-builder'
+
+interface DeployResultSummary {
+  apiKeyName?: string
+  curlCommand: string
+  executeStatus: number
+  responseBody?: string
+}
+
+interface UiStepProps {
+  workspaceId: string
+  agentId: string
+  agentName: string
+  agentGoal: string
+  prdContent: string | null
+  deployResult: DeployResultSummary | null
+  testCasesResult: AgentBuilderTestCasesResult | null
+  savedUi?: AgentBuilderUiResult | null
+  sourcesLoading?: boolean
+  autoGenerate?: boolean
+  onAutoGenerateHandled?: () => void
+}
+
+async function readErrorMessage(res: Response): Promise<string> {
+  const body: unknown = await res.json().catch(() => null)
+  const error = asRecord(body).error
+  return typeof error === 'string' ? error : `Request failed with status ${res.status}`
+}
+
+function settleSpec(spec: Spec): Spec {
+  const { spec: fixed } = autoFixSpec(spec, { lossy: false })
+  const { spec: deduped } = dedupeSharedChildren(fixed)
+  return deduped
+}
+
+function isUsableSpec(spec: Spec | null): spec is Spec {
+  return Boolean(spec?.root && spec.elements && Object.keys(spec.elements).length > 0)
+}
+
+export function UiStep({
+  workspaceId,
+  agentId,
+  agentName,
+  agentGoal,
+  prdContent,
+  deployResult,
+  testCasesResult,
+  savedUi = null,
+  sourcesLoading = false,
+  autoGenerate = false,
+  onAutoGenerateHandled,
+}: UiStepProps) {
+  const [store] = useState(() => createStateStore(INITIAL_STATE))
+  const [spec, setSpec] = useState<Spec | null>(null)
+  const [theme, setTheme] = useState<ThemeOverride>({})
+  const themeRef = useRef<ThemeOverride>({})
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [isChatOpen, setIsChatOpen] = useState(true)
+  const [chatInput, setChatInput] = useState('')
+  const [chatMessages, setChatMessages] = useState<
+    Array<{ id: string; role: 'user' | 'assistant'; text: string }>
+  >([])
+  const chatBottomRef = useRef<HTMLDivElement>(null)
+  const chatInputRef = useRef<HTMLTextAreaElement>(null)
+  const previewContainerRef = useRef<HTMLDivElement>(null)
+  const appPath = `/workspace/${workspaceId}/agent-builder/${agentId}/app`
+  const uiQuery = useAgentBuilderUi(workspaceId, agentId, Boolean(agentId))
+  const resolvedSavedUi = uiQuery.data?.result ?? savedUi
+  const [savedPath, setSavedPath] = useState<string | null>(resolvedSavedUi ? appPath : null)
+  const autoTriggeredRef = useRef(false)
+  const saveUi = useSaveAgentBuilderUi()
+  const { data: session, isPending: sessionPending } = useSession()
+  const actorEmail = session?.user?.email?.trim() ?? ''
+
+  const setState = useMemo<SetState>(
+    () => (updater) => {
+      const previous = store.getSnapshot()
+      const next = updater(previous)
+      const changes: Record<string, unknown> = {}
+      for (const key of Object.keys(next)) {
+        if (next[key] !== previous[key]) changes[`/${key}`] = next[key]
+      }
+      if (Object.keys(changes).length > 0) store.update(changes)
+    },
+    [store]
+  )
+
+  const actionHandlers = useMemo(
+    () =>
+      buildHandlers(
+        () => setState,
+        () => store.getSnapshot()
+      ),
+    [setState, store]
+  )
+
+  const combinedPrdText = useMemo(() => {
+    const sections: string[] = []
+    if (prdContent?.trim()) {
+      sections.push(`# Agent PRD\n\n${prdContent.trim()}`)
+    }
+    if (deployResult?.curlCommand.trim()) {
+      const lines = ['# Workflow API', '', '```bash', deployResult.curlCommand.trim(), '```']
+      if (deployResult.responseBody?.trim()) {
+        const mapping = formatResponseMappingMarkdown(deployResult.responseBody)
+        if (mapping) {
+          lines.push('', mapping)
+        }
+        lines.push(
+          '',
+          `Sample Response (HTTP ${deployResult.executeStatus}):`,
+          '```json',
+          deployResult.responseBody.trim(),
+          '```'
+        )
+      }
+      sections.push(lines.join('\n'))
+    }
+    if (testCasesResult?.docContent?.trim()) {
+      sections.push(`# Test Cases\n\n${testCasesResult.docContent.trim()}`)
+    }
+    return replaceSimEmailInText(sections.join('\n\n---\n\n'), actorEmail)
+  }, [actorEmail, deployResult, prdContent, testCasesResult])
+
+  const openChat = useCallback(() => {
+    setIsChatOpen(true)
+    setError(null)
+    requestAnimationFrame(() => {
+      chatInputRef.current?.focus()
+    })
+  }, [])
+
+  const generateUi = useCallback(
+    async (customInstructions?: string) => {
+      if (isGenerating || sessionPending) return
+      if (textHasWorkflowApi(combinedPrdText) && !actorEmail) {
+        setError('A signed-in email is required to call this workflow.')
+        return
+      }
+      const existingSpecSnapshot = isUsableSpec(spec) ? spec : null
+      const previousThemeSnapshot: ThemeOverride = { ...themeRef.current }
+      const trimmedInstructions = customInstructions?.trim() ?? ''
+      const isRevision = Boolean(existingSpecSnapshot && trimmedInstructions)
+
+      // Never rebuild an existing UI without the user's change request — otherwise
+      // the builder invents a new layout that ignores what they already have.
+      if (existingSpecSnapshot && !trimmedInstructions) {
+        setError('Describe the changes you want, then send.')
+        openChat()
+        return {
+          ok: false as const,
+          error: 'Describe the changes you want, then send.',
+        }
+      }
+
+      setIsGenerating(true)
+      setError(null)
+      // Fresh generate clears the canvas. Edits keep the current preview and use the revision API.
+      if (!isRevision) {
+        setSpec(null)
+        themeRef.current = {}
+        setTheme({})
+      }
+
+      const restorePreviousUi = () => {
+        if (!isRevision || !existingSpecSnapshot) return
+        setSpec(existingSpecSnapshot)
+        themeRef.current = previousThemeSnapshot
+        setTheme(previousThemeSnapshot)
+      }
+
+      try {
+        const { curls } = splitCurlText(combinedPrdText)
+        if (curls.trim()) {
+          const parsed = parseWorkflowCurls(curls)
+          if (parsed.ok) {
+            store.update({ '/config': { endpoints: parsed.endpoints } })
+          }
+        } else {
+          store.update({ '/config': { endpoints: [] } })
+        }
+
+        const prompt = isRevision
+          ? [
+              `Interactive web application UI for "${agentName || 'this agent'}".`,
+              agentGoal ? `Goal: ${agentGoal}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : [
+              `Build an interactive web application UI for "${agentName || 'this agent'}".`,
+              agentGoal ? `Goal: ${agentGoal}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+
+        const history = chatMessages
+          .filter((msg) => msg.text.trim().length > 0)
+          .slice(-HISTORY_CAP)
+          .map((msg) => ({
+            role: msg.role,
+            content: msg.text,
+          }))
+
+        // boundary-raw-fetch: /api/app-builder returns a streaming plain-text json-render patch stream
+        const response = await fetch('/api/app-builder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            prdText: combinedPrdText,
+            ...(isRevision && existingSpecSnapshot
+              ? {
+                  revision: {
+                    message: trimmedInstructions,
+                    history,
+                    theme: themeRef.current,
+                    previousSpec: existingSpecSnapshot,
+                  },
+                }
+              : {}),
+          }),
+        })
+
+        if (!response.ok || !response.body) {
+          throw new Error(await readErrorMessage(response))
+        }
+
+        const compiler = createSpecStreamCompiler<Spec>({ root: '', elements: {} })
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        let sawPatch = false
+        let reply = ''
+
+        const processHeaders = (text: string) => {
+          buffer += text
+          const lines = buffer.split('\n')
+          buffer = lines.pop() ?? ''
+          for (const line of lines) {
+            const header = readRevisionLine(line)
+            if (header?.kind === 'theme') {
+              themeRef.current = isRevision
+                ? { ...themeRef.current, ...header.theme }
+                : header.theme
+              setTheme(themeRef.current)
+            } else if (header?.kind === 'reply' && header.text) {
+              reply = header.text
+            }
+          }
+        }
+
+        while (true) {
+          const { done, value } = await reader.read()
+          if (value) {
+            const chunk = decoder.decode(value, { stream: !done })
+            processHeaders(chunk)
+            const { result, newPatches } = compiler.push(chunk)
+            if (newPatches.length > 0) {
+              sawPatch = true
+              setSpec({ ...result, elements: result.elements ?? {} })
+            }
+          }
+          if (done) {
+            const tail = decoder.decode()
+            if (tail) {
+              processHeaders(tail)
+              const { result, newPatches } = compiler.push(tail)
+              if (newPatches.length > 0) {
+                sawPatch = true
+                setSpec({ ...result, elements: result.elements ?? {} })
+              }
+            }
+            break
+          }
+        }
+
+        if (buffer.trim()) {
+          const header = readRevisionLine(buffer)
+          if (header?.kind === 'theme') {
+            themeRef.current = isRevision ? { ...themeRef.current, ...header.theme } : header.theme
+            setTheme(themeRef.current)
+          } else if (header?.kind === 'reply' && header.text) {
+            reply = header.text
+          }
+        }
+
+        // No spec patches: color-only success, or a no-op / failed edit — keep current UI.
+        if (isRevision && !sawPatch && existingSpecSnapshot) {
+          const themeChanged =
+            JSON.stringify(themeRef.current) !== JSON.stringify(previousThemeSnapshot)
+          if (!themeChanged && !reply) {
+            restorePreviousUi()
+            return {
+              ok: false as const,
+              error: "I couldn't apply that change.",
+            }
+          }
+          setSpec(existingSpecSnapshot)
+          await saveUi.mutateAsync({
+            agentId,
+            body: {
+              workspaceId,
+              spec: existingSpecSnapshot as SaveAgentBuilderUiBody['spec'],
+              ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
+              prompt: `${prompt}\n\nLatest edit:\n${trimmedInstructions}`,
+            },
+          })
+          setSavedPath(appPath)
+          return {
+            ok: true as const,
+            reply: reply || (themeChanged ? 'Updated the colors.' : 'Updated the UI.'),
+          }
+        }
+
+        const finalSpec = compiler.getResult()
+        if (!isUsableSpec(finalSpec)) {
+          if (isRevision && existingSpecSnapshot) {
+            restorePreviousUi()
+            return {
+              ok: false as const,
+              error: reply || "That change didn't produce a usable UI, so I kept the previous one.",
+            }
+          }
+          throw new Error('No renderable UI was returned by the app builder.')
+        }
+        const settled = settleSpec(finalSpec)
+        setSpec(settled)
+        const saved = await saveUi.mutateAsync({
+          agentId,
+          body: {
+            workspaceId,
+            // Spec from json-render has no index signature; the save contract uses zod .passthrough().
+            spec: settled as SaveAgentBuilderUiBody['spec'],
+            ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
+            prompt: isRevision ? `${prompt}\n\nLatest edit:\n${trimmedInstructions}` : prompt,
+          },
+        })
+        if (saved.result) setSavedPath(appPath)
+        return { ok: true as const, reply: reply || undefined }
+      } catch (err) {
+        restorePreviousUi()
+        const message = err instanceof Error ? err.message : 'Failed to generate UI'
+        setError(message)
+        return { ok: false as const, error: message }
+      } finally {
+        setIsGenerating(false)
+      }
+    },
+    [
+      actorEmail,
+      agentGoal,
+      agentId,
+      agentName,
+      appPath,
+      chatMessages,
+      combinedPrdText,
+      isGenerating,
+      openChat,
+      saveUi,
+      sessionPending,
+      spec,
+      store,
+      workspaceId,
+    ]
+  )
+
+  useEffect(() => {
+    if (spec || isGenerating || !resolvedSavedUi) return
+    const { curls } = splitCurlText(combinedPrdText)
+    if (curls.trim()) {
+      const parsed = parseWorkflowCurls(curls)
+      if (parsed.ok) {
+        store.update({ '/config': { endpoints: parsed.endpoints } })
+      }
+    }
+    setSpec(resolvedSavedUi.spec as Spec)
+    if (resolvedSavedUi.theme) {
+      const savedTheme = resolvedSavedUi.theme as ThemeOverride
+      themeRef.current = savedTheme
+      setTheme(savedTheme)
+    }
+    setSavedPath(appPath)
+  }, [appPath, combinedPrdText, isGenerating, resolvedSavedUi, spec, store])
+
+  useEffect(() => {
+    if (
+      !autoGenerate ||
+      sourcesLoading ||
+      sessionPending ||
+      uiQuery.isLoading ||
+      autoTriggeredRef.current
+    ) {
+      return
+    }
+    autoTriggeredRef.current = true
+    onAutoGenerateHandled?.()
+    if (resolvedSavedUi) return
+    void generateUi()
+  }, [
+    autoGenerate,
+    generateUi,
+    onAutoGenerateHandled,
+    resolvedSavedUi,
+    sessionPending,
+    sourcesLoading,
+    uiQuery.isLoading,
+  ])
+
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [chatMessages.length, isGenerating])
+
+  const handleSendChat = async () => {
+    const trimmed = chatInput.trim()
+    if (!trimmed || isGenerating || sessionPending) return
+    setChatInput('')
+    setChatMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: 'user', text: trimmed }])
+
+    // Pass only the latest message; generateUi sends prior turns as revision.history.
+    const result = await generateUi(trimmed)
+    if (result?.ok) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          text: result.reply || 'Updated the UI based on your request.',
+        },
+      ])
+    } else if (result && !result.ok) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          text: `Could not update UI: ${result.error}`,
+        },
+      ])
+    }
+  }
+
+  return (
+    <div className='flex h-full min-h-0 flex-col'>
+      <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b px-6 py-3'>
+        <div className='min-w-0'>
+          <h1 className='truncate text-[var(--text-primary)] text-base tracking-tight'>
+            <span className='font-semibold'>UI</span>{' '}
+            <span className='font-normal'>for {agentName || 'your agent'}</span>
+          </h1>
+          <p className='truncate text-[var(--text-muted)] text-caption'>
+            Interactive agent UI generated from your PRD, deployed workflow API, and test cases.
+          </p>
+        </div>
+
+        <div className='flex shrink-0 items-center gap-2'>
+          {isUsableSpec(spec) || chatMessages.length > 0 ? (
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => {
+                if (isChatOpen) {
+                  setIsChatOpen(false)
+                  return
+                }
+                openChat()
+              }}
+              className='gap-1.5'
+            >
+              <MessageSquareText className='size-[14px]' />
+              {isChatOpen ? 'Hide chat' : 'Show chat'}
+            </Button>
+          ) : (
+            <Button
+              variant='primary'
+              disabled={isGenerating || sourcesLoading || sessionPending}
+              onClick={() => void generateUi()}
+              className='gap-1.5'
+            >
+              {isGenerating ? (
+                <>
+                  <Loader className='size-[14px] animate-spin' />
+                  Generating UI...
+                </>
+              ) : (
+                <>
+                  <Sparkles className='size-[14px]' />
+                  Generate UI
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className='flex shrink-0 items-center justify-between gap-4 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3'>
+          <p className='text-[var(--text-error)] text-small'>{error}</p>
+          <Button
+            variant='primary'
+            onClick={() => {
+              if (isUsableSpec(spec) || chatMessages.length > 0) {
+                openChat()
+              } else {
+                void generateUi()
+              }
+            }}
+            className='shrink-0'
+          >
+            {isUsableSpec(spec) || chatMessages.length > 0 ? 'Describe changes' : 'Retry'}
+          </Button>
+        </div>
+      )}
+
+      <div className='flex min-h-0 flex-1 overflow-hidden'>
+        {isChatOpen && (isUsableSpec(spec) || chatMessages.length > 0) && (
+          <aside className='flex h-full w-[340px] shrink-0 flex-col border-[var(--border)] border-r bg-[var(--bg)]'>
+            <div className='shrink-0 border-[var(--border)] border-b px-4 py-3'>
+              <p className='font-medium text-[var(--text-primary)] text-small'>Edit UI</p>
+            </div>
+
+            <div className='min-h-0 flex-1 overflow-y-auto px-4 py-4'>
+              {chatMessages.length === 0 ? (
+                <div className='flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-3.5 text-[var(--text-muted)] text-caption leading-relaxed'>
+                  <p className='font-medium text-[var(--text-secondary)]'>
+                    Describe a change, then send:
+                  </p>
+                  <p>• &ldquo;Make it a two-column layout with results on the right&rdquo;</p>
+                  <p>• &ldquo;Add a search/filter bar above the table&rdquo;</p>
+                  <p>• &ldquo;Keep the current layout, but use a cleaner card header&rdquo;</p>
+                </div>
+              ) : (
+                <div className='flex flex-col gap-3'>
+                  {chatMessages.map((msg) =>
+                    msg.role === 'user' ? (
+                      <div key={msg.id} className='flex justify-end'>
+                        <div className='max-w-[85%] rounded-2xl rounded-br-md bg-[var(--surface-5)] px-3.5 py-2.5 text-[var(--text-primary)] text-caption leading-relaxed'>
+                          <p className='whitespace-pre-wrap'>{msg.text}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={msg.id} className='flex items-start gap-2'>
+                        <div className='mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-5)] text-[var(--text-icon)]'>
+                          <Sparkles className='size-3' />
+                        </div>
+                        <p className='pt-0.5 text-[var(--text-body)] text-caption leading-relaxed'>
+                          {msg.text}
+                        </p>
+                      </div>
+                    )
+                  )}
+                  {isGenerating && (
+                    <div className='flex items-center gap-2 text-[var(--text-muted)] text-caption'>
+                      <Loader className='size-3.5 animate-spin' />
+                      <span>Updating UI...</span>
+                    </div>
+                  )}
+                  <div ref={chatBottomRef} />
+                </div>
+              )}
+            </div>
+
+            <div className='shrink-0 border-[var(--border)] border-t p-3'>
+              <div className='flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2 transition-colors focus-within:border-[var(--text-muted)]'>
+                <textarea
+                  ref={chatInputRef}
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      void handleSendChat()
+                    }
+                  }}
+                  placeholder='Describe what to change...'
+                  rows={5}
+                  disabled={isGenerating}
+                  className='min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-[var(--text-primary)] text-caption leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
+                />
+                <button
+                  type='button'
+                  disabled={!chatInput.trim() || isGenerating || sessionPending}
+                  onClick={() => void handleSendChat()}
+                  aria-label='Apply UI changes'
+                  className={cn(
+                    'flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium text-caption transition-colors',
+                    chatInput.trim() && !isGenerating && !sessionPending
+                      ? 'bg-[var(--text-primary)] text-[var(--bg)] hover:opacity-90'
+                      : 'cursor-not-allowed bg-[var(--surface-5)] text-[var(--text-muted)]'
+                  )}
+                >
+                  <ArrowUp className='size-3.5' />
+                </button>
+              </div>
+            </div>
+          </aside>
+        )}
+
+        <div className='min-h-0 flex-1 overflow-y-auto'>
+          {(sourcesLoading || sessionPending) && !isUsableSpec(spec) ? (
+            <div className='flex h-full min-h-[320px] items-center justify-center gap-3 px-6'>
+              <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
+              <span className='text-[var(--text-primary)] text-small'>
+                Loading the PRD and workflow API...
+              </span>
+            </div>
+          ) : isGenerating && !isUsableSpec(spec) ? (
+            <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
+              <ThinkingStatus variant='ui' isStreaming className='w-full max-w-md bg-[var(--bg)]' />
+            </div>
+          ) : isUsableSpec(spec) ? (
+            <AuroraSpecFrame theme={theme}>
+              {savedPath ? (
+                <div className='mb-4 flex justify-end'>
+                  <a
+                    href={savedPath}
+                    className='text-[13px] text-[var(--aurora-accent)] underline-offset-2 hover:underline'
+                  >
+                    Open app
+                  </a>
+                </div>
+              ) : null}
+              <div ref={previewContainerRef}>
+                <JSONUIProvider
+                  registry={registry}
+                  store={store}
+                  handlers={actionHandlers}
+                  functions={auroraComputedFunctions}
+                >
+                  <Renderer spec={spec} registry={registry} loading={isGenerating} />
+                </JSONUIProvider>
+              </div>
+            </AuroraSpecFrame>
+          ) : (
+            <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
+              <p className='text-[var(--text-muted)] text-small'>
+                Click Generate UI to create your interactive agent interface.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

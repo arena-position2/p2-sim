@@ -2793,6 +2793,26 @@ export const GENERATED_SCHEMA_TABLES = {
     'deliveredAt',
     'lastError',
   ],
+  agentBuilder: [
+    'id',
+    'agentName',
+    'goals',
+    'status',
+    'currentStage',
+    'conversationId',
+    'prdPath',
+    'workflowId',
+    'workflowIds',
+    'requiredTools',
+    'deployResult',
+    'testCasesResult',
+    'uiResult',
+    'userId',
+    'workspaceId',
+    'createdBy',
+    'createdTs',
+    'deletedAt',
+  ],
 } as const
 
 /** Every `pgEnum` export mapped to its values. */
