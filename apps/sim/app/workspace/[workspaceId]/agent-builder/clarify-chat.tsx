@@ -75,6 +75,8 @@ function cleanChatText(text: string): string {
     .replaceAll('[READY_FOR_PRD]', '')
     .replace(/<UPDATED_PRD>[\s\S]*?(?:<\/UPDATED_PRD>|$)/gi, '')
     .replace(/<\/?UPDATED_PRD>/gi, '')
+    .replace(/<UPDATED_SPEC>[\s\S]*?(?:<\/UPDATED_SPEC>|$)/gi, '')
+    .replace(/<\/?UPDATED_SPEC>/gi, '')
     .trim()
 }
 

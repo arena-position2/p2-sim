@@ -1,0 +1,430 @@
+import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
+import { createLogger } from '@sim/logger'
+import { getErrorMessage } from '@sim/utils/errors'
+import { generateShortId } from '@sim/utils/id'
+import { isRecordLike } from '@sim/utils/object'
+import type { AgentSpec } from '@/lib/agent-builder/spec'
+
+/**
+ * Builds a run-once agent with a sub-workflow and a chat agent end to end against a
+ * running app (spec, workflow build, deploy, example tests, UI build and revision,
+ * rename), then removes both. The build, judge, and UI steps call real models, so
+ * the target app needs provider keys and the `agent-builder-spec` flag on for the
+ * workspace: run it against staging or a key-equipped local app, never production.
+ * The clarify chat is skipped: each agent gets a fixed spec through the editor's PUT.
+ */
+const logger = createLogger('AgentBuilderE2E')
+const STEP_TIMEOUT_MS = 10 * 60 * 1000
+
+function requiredEnvironment(name: string): string {
+  const value = process.env[name]
+  assert(value, `${name} must be explicitly provided`)
+  return value
+}
+
+const baseUrl = new URL(requiredEnvironment('AGENT_BUILDER_E2E_BASE_URL'))
+const cookie = requiredEnvironment('AGENT_BUILDER_E2E_COOKIE')
+const workspaceId = requiredEnvironment('AGENT_BUILDER_E2E_WORKSPACE_ID')
+assert(
+  ['localhost', '127.0.0.1', '::1'].includes(baseUrl.hostname) ||
+    baseUrl.hostname.includes('staging'),
+  'AGENT_BUILDER_E2E_BASE_URL must be a loopback or staging host'
+)
+
+interface Check {
+  name: string
+  status: 'passed' | 'failed'
+  durationMs: number
+  error?: string
+}
+
+interface BuiltAgent {
+  id: string
+  name: string
+  spec: AgentSpec
+}
+
+const checks: Check[] = []
+const createdAgentIds: string[] = []
+const startedAt = new Date().toISOString()
+let requestCount = 0
+
+const SHARED_NAME = `E2E agent ${generateShortId()}`
+
+const RUN_ONCE_SPEC: AgentSpec = {
+  version: 1,
+  class: 'run-once',
+  name: SHARED_NAME,
+  goal: 'Score how well a company fits a B2B analytics product and explain the verdict',
+  successCriteria: 'A 0-100 score and a one-sentence verdict for every company',
+  primaryUser: 'Sales development representative',
+  nonGoals: ['Contacting the company'],
+  inputs: [
+    {
+      key: 'company',
+      label: 'Company',
+      type: 'string',
+      required: true,
+      example: 'A 200-person logistics firm that tracks shipments in spreadsheets',
+    },
+  ],
+  output: {
+    kind: 'structured',
+    schema: {
+      type: 'object',
+      required: ['score', 'verdict'],
+      properties: {
+        score: { type: 'number', description: 'Fit from 0 to 100' },
+        verdict: { type: 'string', description: 'One sentence explaining the score' },
+      },
+    },
+  },
+  steps: [
+    { id: 'score', purpose: 'Score the company fit', toolIds: [], callsWorkflow: 'scorer' },
+    { id: 'rate', purpose: 'Rate the fit from 0 to 100 with a reason', toolIds: [] },
+    { id: 'summarize', purpose: 'Write the verdict from the score', toolIds: [] },
+  ],
+  tools: [],
+  guardrails: {
+    mustAlways: ['Explain the score'],
+    mustNever: ['Invent facts'],
+    autonomy: 'suggest',
+  },
+  ui: { interaction: 'run-once', result: 'cards' },
+  examples: [
+    {
+      input: { company: 'A 200-person logistics firm that tracks shipments in spreadsheets' },
+      expectation: 'A score from 0 to 100 and a one-sentence verdict about analytics fit',
+    },
+  ],
+  workflows: [
+    {
+      id: 'main',
+      role: 'main',
+      name: 'Fit scoring',
+      purpose: 'Score a company and write the verdict',
+      stepIds: ['score', 'summarize'],
+    },
+    {
+      id: 'scorer',
+      role: 'sub',
+      name: 'Scorer',
+      purpose: 'Rate one company',
+      stepIds: ['rate'],
+      inputs: [{ key: 'company', label: 'Company', type: 'string', required: true }],
+      output: {
+        kind: 'structured',
+        schema: {
+          type: 'object',
+          required: ['score', 'reason'],
+          properties: { score: { type: 'number' }, reason: { type: 'string' } },
+        },
+      },
+    },
+  ],
+}
+
+const CHAT_SPEC: AgentSpec = {
+  version: 1,
+  class: 'chat',
+  name: SHARED_NAME,
+  goal: 'Answer questions about resetting a password in a web app',
+  successCriteria: 'Clear numbered reset steps in one reply',
+  primaryUser: 'End user locked out of their account',
+  nonGoals: ['Changing account data'],
+  inputs: [{ key: 'message', label: 'Message', type: 'string', required: true }],
+  output: { kind: 'stream' },
+  steps: [{ id: 'answer', purpose: 'Answer the question', toolIds: [] }],
+  tools: [],
+  guardrails: { mustAlways: [], mustNever: ['Ask for the password'], autonomy: 'suggest' },
+  ui: { interaction: 'chat', result: 'prose' },
+  examples: [
+    {
+      input: { message: 'How do I reset my password?' },
+      expectation: 'Steps to reset a password that never ask for the current password',
+    },
+  ],
+  workflows: [
+    { id: 'main', role: 'main', name: 'Support', purpose: 'Answer', stepIds: ['answer'] },
+  ],
+}
+
+async function check(name: string, run: () => Promise<void>) {
+  const started = performance.now()
+  try {
+    await run()
+    checks.push({ name, status: 'passed', durationMs: Math.round(performance.now() - started) })
+    logger.info(`PASS ${name}`)
+  } catch (error) {
+    checks.push({
+      name,
+      status: 'failed',
+      durationMs: Math.round(performance.now() - started),
+      error: getErrorMessage(error),
+    })
+    throw error
+  }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  assert(isRecordLike(value), 'Expected a JSON object')
+  return value
+}
+
+async function request(
+  path: string,
+  options: { method?: string; body?: unknown; expected?: number } = {}
+): Promise<Record<string, unknown>> {
+  requestCount++
+  // boundary-raw-fetch: the e2e harness calls the running app across its real HTTP boundary
+  const response = await fetch(new URL(path, baseUrl), {
+    method: options.method ?? 'GET',
+    headers: {
+      cookie,
+      origin: baseUrl.origin,
+      accept: 'application/json',
+      ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    signal: AbortSignal.timeout(STEP_TIMEOUT_MS),
+  })
+  const text = await response.text()
+  const expected = options.expected ?? 200
+  assert.equal(
+    response.status,
+    expected,
+    `${options.method ?? 'GET'} ${path} returned ${response.status}: ${text.slice(0, 500)}`
+  )
+  return text ? record(JSON.parse(text)) : {}
+}
+
+function agentPath(agentId: string, suffix = '') {
+  return `/api/agent-builder/${agentId}${suffix}`
+}
+
+async function createAgent(spec: AgentSpec): Promise<BuiltAgent> {
+  const created = await request('/api/agent-builder', {
+    method: 'POST',
+    body: { workspaceId, agentName: spec.name, goals: spec.goal },
+  })
+  const id = String(record(created.agent).id)
+  createdAgentIds.push(id)
+  const saved = await request(agentPath(id, '/spec'), {
+    method: 'PUT',
+    body: { workspaceId, spec, expectedRevision: 0 },
+  })
+  assert.equal(saved.revision, 1)
+  assert.equal(typeof saved.prdMarkdown, 'string', 'The saved spec renders a PRD')
+  return { id, name: spec.name, spec }
+}
+
+async function listWorkspaceWorkflows() {
+  const listed = await request(`/api/workflows?workspaceId=${workspaceId}`)
+  assert(Array.isArray(listed.data))
+  return listed.data.map(record)
+}
+
+async function listWorkspaceFolders() {
+  const listed = await request(`/api/folders?workspaceId=${workspaceId}&resourceType=workflow`)
+  assert(Array.isArray(listed.folders))
+  return listed.folders.map(record)
+}
+
+/** The agent's workflows, asserted to sit together in one root folder. */
+async function agentFolderOf(agent: BuiltAgent): Promise<string> {
+  const stored = record((await request(agentPath(agent.id, `?workspaceId=${workspaceId}`))).agent)
+  const mainId = String(stored.workflowId)
+  const workflows = await listWorkspaceWorkflows()
+  const main = workflows.find((item) => item.id === mainId)
+  assert(main, 'The main workflow is listed in the workspace')
+  const folderId = main.folderId
+  assert(typeof folderId === 'string', 'The main workflow sits in a folder')
+  const folder = (await listWorkspaceFolders()).find((item) => item.id === folderId)
+  assert(folder, 'The agent folder is listed')
+  assert.equal(folder.parentId, null, 'The agent folder sits at the root')
+  assert(String(folder.name).startsWith(agent.name), 'The folder carries the agent name')
+  const inFolder = workflows.filter((item) => item.folderId === folderId)
+  assert.equal(
+    inFolder.length,
+    agent.spec.workflows.length,
+    'The folder holds exactly the agent workflows'
+  )
+  for (const entry of agent.spec.workflows) {
+    const expected = entry.role === 'main' ? agent.name : `${agent.name} - ${entry.name}`
+    assert(
+      inFolder.some((item) => item.name === expected),
+      `The folder holds the "${expected}" workflow`
+    )
+  }
+  return folderId
+}
+
+async function buildAndDeploy(agent: BuiltAgent) {
+  const built = await request(agentPath(agent.id, '/workflow'), {
+    method: 'POST',
+    body: { workspaceId },
+  })
+  assert.equal(typeof built.workflowId, 'string')
+  const deployed = await request(agentPath(agent.id, '/deploy-and-test'), {
+    method: 'POST',
+    body: { workspaceId, regenerate: true },
+  })
+  const status = Number(deployed.executeStatus)
+  assert(status >= 200 && status < 300, `The deployed run returned ${status}`)
+  assert.deepEqual(deployed.outputIssues ?? [], [], 'The run output matches the spec')
+  assert(Array.isArray(deployed.linkedWorkflows))
+  const subCount = agent.spec.workflows.filter((entry) => entry.role === 'sub').length
+  assert.equal(deployed.linkedWorkflows.length, subCount, 'Every sub-workflow is deployed')
+  for (const linked of deployed.linkedWorkflows.map(record)) {
+    assert.equal(linked.error, null, `Sub-workflow "${linked.workflowName}" deployed`)
+  }
+}
+
+async function runExamples(agent: BuiltAgent) {
+  const tested = await request(agentPath(agent.id, '/test-cases'), {
+    method: 'POST',
+    body: { workspaceId },
+  })
+  assert(Array.isArray(tested.testCases))
+  const verdicts = tested.testCases.map(record).filter((item) => item.verdict !== undefined)
+  assert.equal(verdicts.length, agent.spec.examples.length, 'Every spec example ran')
+  for (const item of verdicts) {
+    assert.equal(item.verdict, 'pass', `Example "${item.title}" failed: ${item.reason}`)
+  }
+}
+
+async function buildAndReviseUi(agent: BuiltAgent, message: string, tiers: string[]) {
+  const compiled = record(
+    (await request(agentPath(agent.id, '/ui/compile'), { method: 'POST', body: { workspaceId } }))
+      .result
+  )
+  assert.equal(compiled.version, 1, 'The first UI build saves version 1')
+  const revised = await request(agentPath(agent.id, '/ui/revise'), {
+    method: 'POST',
+    body: { workspaceId, message, baseVersion: 1 },
+  })
+  assert(tiers.includes(String(revised.tier)), `Unexpected revision tier ${revised.tier}`)
+  assert.equal(record(revised.result).version, 2, 'The revision saves version 2')
+  await request(agentPath(agent.id, '/ui/revise'), {
+    method: 'POST',
+    body: { workspaceId, message, baseVersion: 1 },
+    expected: 409,
+  })
+  const restored = record(
+    (
+      await request(agentPath(agent.id, '/ui/versions'), {
+        method: 'POST',
+        body: { workspaceId, version: 1 },
+      })
+    ).result
+  )
+  assert.equal(restored.version, 3, 'Restoring saves a new version')
+  assert.deepEqual(restored.slots, compiled.slots, 'Restoring brings back version 1')
+  const listed = await request(agentPath(agent.id, `/ui/versions?workspaceId=${workspaceId}`))
+  assert(Array.isArray(listed.versions))
+  const versions = listed.versions.map(record)
+  assert.deepEqual(versions.map((item) => item.version).sort(), [1, 2, 3])
+  assert.equal(versions.find((item) => item.version === 3)?.tier, 'restore')
+}
+
+async function renameAgent(agent: BuiltAgent, folderId: string) {
+  const renamed = `${agent.name} renamed`
+  await request(agentPath(agent.id), {
+    method: 'PATCH',
+    body: { workspaceId, agentName: renamed, goals: agent.spec.goal },
+  })
+  const spec = await request(agentPath(agent.id, `/spec?workspaceId=${workspaceId}`))
+  assert.equal(record(spec.spec).name, renamed, 'The spec follows the agent name')
+  const folder = (await listWorkspaceFolders()).find((item) => item.id === folderId)
+  assert(String(folder?.name).startsWith(renamed), 'The folder follows the agent name')
+  const workflows = (await listWorkspaceWorkflows()).filter((item) => item.folderId === folderId)
+  assert(
+    workflows.some((item) => item.name === renamed),
+    'The main workflow follows the agent name'
+  )
+}
+
+async function cleanup() {
+  const folderIds = new Set<string>()
+  for (const agentId of createdAgentIds) {
+    const stored = await request(agentPath(agentId, `?workspaceId=${workspaceId}`)).catch(
+      () => null
+    )
+    const mainId = stored ? record(stored.agent).workflowId : null
+    const workflows = await listWorkspaceWorkflows()
+    const folderId = workflows.find((item) => item.id === mainId)?.folderId
+    if (typeof folderId === 'string') {
+      folderIds.add(folderId)
+      for (const item of workflows.filter((entry) => entry.folderId === folderId)) {
+        await request(`/api/workflows/${item.id}`, { method: 'DELETE' })
+      }
+    }
+    await request(agentPath(agentId, `?workspaceId=${workspaceId}`), { method: 'DELETE' })
+  }
+  for (const folderId of folderIds) {
+    await request(`/api/folders/${folderId}?resourceType=workflow`, { method: 'DELETE' })
+  }
+}
+
+async function run() {
+  let runOnce: BuiltAgent | undefined
+  let chat: BuiltAgent | undefined
+  await check('saves a run-once spec with a sub-workflow and a chat spec', async () => {
+    runOnce = await createAgent(RUN_ONCE_SPEC)
+    chat = await createAgent(CHAT_SPEC)
+  })
+  assert(runOnce && chat)
+  const runOnceAgent = runOnce
+  const chatAgent = chat
+  await check('builds and deploys the run-once agent and its sub-workflow', () =>
+    buildAndDeploy(runOnceAgent)
+  )
+  await check('builds and deploys the chat agent', () => buildAndDeploy(chatAgent))
+  let runOnceFolder = ''
+  await check('places each same-named agent in its own folder', async () => {
+    runOnceFolder = await agentFolderOf(runOnceAgent)
+    const chatFolder = await agentFolderOf(chatAgent)
+    assert.notEqual(runOnceFolder, chatFolder, 'Same-named agents get separate folders')
+  })
+  await check('passes the run-once spec examples', () => runExamples(runOnceAgent))
+  await check('passes the chat spec examples', () => runExamples(chatAgent))
+  await check('builds, revises, and restores the run-once UI', () =>
+    buildAndReviseUi(runOnceAgent, 'Change the run button label to "Score company"', ['slots'])
+  )
+  await check('builds, revises, and restores the chat UI', () =>
+    buildAndReviseUi(chatAgent, 'Make the accent color dark green', ['theme'])
+  )
+  await check('renames the agent folder, workflows, and spec together', () =>
+    renameAgent(runOnceAgent, runOnceFolder)
+  )
+}
+
+try {
+  await run()
+} catch (error) {
+  logger.error('Agent builder E2E failed', { error: getErrorMessage(error) })
+  process.exitCode = 1
+} finally {
+  try {
+    await cleanup()
+    logger.info('Removed the E2E agents, workflows, and folders')
+  } catch (error) {
+    logger.error('Agent builder E2E cleanup failed', { error: getErrorMessage(error) })
+    process.exitCode = 1
+  }
+  const report = {
+    startedAt,
+    completedAt: new Date().toISOString(),
+    status: process.exitCode ? 'failed' : 'passed',
+    transport: `Real HTTP against ${baseUrl.origin} with real model providers`,
+    requestCount,
+    checks,
+  }
+  if (process.env.AGENT_BUILDER_REPORT_PATH) {
+    await writeFile(process.env.AGENT_BUILDER_REPORT_PATH, `${JSON.stringify(report, null, 2)}\n`)
+  }
+  logger.info(
+    `Agent builder E2E ${report.status}: ${checks.filter((item) => item.status === 'passed').length}/${checks.length} checks, ${requestCount} HTTP requests`
+  )
+}

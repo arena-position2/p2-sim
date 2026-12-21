@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { requestJson } from '@/lib/api/client/request'
 import {
   type AgentBuilderChatBody,
   type AgentBuilderUiResult,
   type CreateAgentBuilderBody,
+  compileAgentBuilderUiContract,
   createAgentBuilderContract,
   createAgentBuilderWorkflowContract,
   deleteAgentBuilderContract,
@@ -13,17 +15,22 @@ import {
   getAgentBuilderChatContract,
   getAgentBuilderContract,
   getAgentBuilderPrdContract,
+  getAgentBuilderSpecContract,
   getAgentBuilderTestCasesContract,
   getAgentBuilderToolsContract,
   getAgentBuilderUiContract,
   getDeployAndTestAgentBuilderContract,
   listAgentBuildersContract,
+  listAgentBuilderUiVersionsContract,
   postAgentBuilderChatContract,
+  restoreAgentBuilderUiVersionContract,
+  reviseAgentBuilderUiContract,
   type SaveAgentBuilderUiBody,
   saveAgentBuilderUiContract,
   type UpdateAgentBuilderBody,
   updateAgentBuilderContract,
   updateAgentBuilderPrdContract,
+  updateAgentBuilderSpecContract,
 } from '@/lib/api/contracts/agent-builder'
 
 const agentBuilderKeys = {
@@ -35,6 +42,8 @@ const agentBuilderKeys = {
     [...agentBuilderKeys.all, 'chat', workspaceId, agentId] as const,
   prd: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'prd', workspaceId, agentId] as const,
+  spec: (workspaceId: string, agentId: string) =>
+    [...agentBuilderKeys.all, 'spec', workspaceId, agentId] as const,
   tools: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'tools', workspaceId, agentId] as const,
   deployResult: (workspaceId: string, agentId: string) =>
@@ -43,6 +52,8 @@ const agentBuilderKeys = {
     [...agentBuilderKeys.all, 'test-cases', workspaceId, agentId] as const,
   ui: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'ui', workspaceId, agentId] as const,
+  uiVersions: (workspaceId: string, agentId: string) =>
+    [...agentBuilderKeys.all, 'ui-versions', workspaceId, agentId] as const,
 }
 
 export function useAgentBuilders(workspaceId: string) {
@@ -225,6 +236,57 @@ export function useUpdateAgentBuilderPrd() {
   })
 }
 
+export function useAgentBuilderSpec(workspaceId: string, agentId?: string, enabled = true) {
+  return useQuery({
+    queryKey: agentBuilderKeys.spec(workspaceId, agentId ?? ''),
+    queryFn: ({ signal }) =>
+      requestJson(getAgentBuilderSpecContract, {
+        params: { agentId: agentId ?? '' },
+        query: { workspaceId },
+        signal,
+      }),
+    enabled: Boolean(workspaceId && agentId && enabled),
+  })
+}
+
+/** Saves a whole spec against the revision it was read at; a stale revision fails with 409. */
+export function useUpdateAgentBuilderSpec() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      spec,
+      expectedRevision,
+    }: {
+      agentId: string
+      workspaceId: string
+      spec: AgentSpec
+      expectedRevision: number
+    }) =>
+      requestJson(updateAgentBuilderSpecContract, {
+        params: { agentId },
+        body: { workspaceId, spec, expectedRevision },
+      }),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(
+        agentBuilderKeys.spec(variables.workspaceId, variables.agentId),
+        data
+      )
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.prd(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.tools(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+      })
+    },
+  })
+}
+
 export function useCreateAgentBuilderWorkflow() {
   const queryClient = useQueryClient()
 
@@ -349,6 +411,96 @@ export function useSaveAgentBuilderUi() {
         queryKey: agentBuilderKeys.detail(variables.body.workspaceId, variables.agentId),
       })
     },
+  })
+}
+
+type AgentUiWriteVariables = { agentId: string; workspaceId: string }
+
+function useSettleAgentUiWrite() {
+  const queryClient = useQueryClient()
+  return (result: AgentBuilderUiResult | null, variables: AgentUiWriteVariables) => {
+    queryClient.setQueryData(agentBuilderKeys.ui(variables.workspaceId, variables.agentId), {
+      result,
+    })
+    void queryClient.invalidateQueries({
+      queryKey: agentBuilderKeys.uiVersions(variables.workspaceId, variables.agentId),
+    })
+    void queryClient.invalidateQueries({
+      queryKey: agentBuilderKeys.spec(variables.workspaceId, variables.agentId),
+    })
+    void queryClient.invalidateQueries({
+      queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+    })
+  }
+}
+
+/** Compiles the agent's UI from its saved spec and saves it as a new UI version. */
+export function useCompileAgentBuilderUi() {
+  const settle = useSettleAgentUiWrite()
+  return useMutation({
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      refillCopy = false,
+    }: AgentUiWriteVariables & { refillCopy?: boolean }) =>
+      requestJson(compileAgentBuilderUiContract, {
+        params: { agentId },
+        body: { workspaceId, refillCopy },
+      }),
+    onSuccess: (data, variables) => settle(data.result, variables),
+  })
+}
+
+/** Sends one revision-chat request; a saved revision replaces the cached UI. */
+export function useReviseAgentBuilderUi() {
+  const settle = useSettleAgentUiWrite()
+  return useMutation({
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      message,
+      history,
+      baseVersion,
+    }: AgentUiWriteVariables & {
+      message: string
+      history: Array<{ role: 'user' | 'assistant'; content: string }>
+      baseVersion: number
+    }) =>
+      requestJson(reviseAgentBuilderUiContract, {
+        params: { agentId },
+        body: { workspaceId, message, history, baseVersion },
+      }),
+    onSuccess: (data, variables) => {
+      if (data.result && data.result.version !== variables.baseVersion) {
+        settle(data.result, variables)
+      }
+    },
+  })
+}
+
+export function useAgentBuilderUiVersions(workspaceId: string, agentId?: string, enabled = true) {
+  return useQuery({
+    queryKey: agentBuilderKeys.uiVersions(workspaceId, agentId ?? ''),
+    queryFn: ({ signal }) =>
+      requestJson(listAgentBuilderUiVersionsContract, {
+        params: { agentId: agentId ?? '' },
+        query: { workspaceId },
+        signal,
+      }),
+    enabled: Boolean(workspaceId && agentId && enabled),
+  })
+}
+
+/** Makes an earlier UI version current again, saved as a new version. */
+export function useRestoreAgentBuilderUiVersion() {
+  const settle = useSettleAgentUiWrite()
+  return useMutation({
+    mutationFn: ({ agentId, workspaceId, version }: AgentUiWriteVariables & { version: number }) =>
+      requestJson(restoreAgentBuilderUiVersionContract, {
+        params: { agentId },
+        body: { workspaceId, version },
+      }),
+    onSuccess: (data, variables) => settle(data.result, variables),
   })
 }
 

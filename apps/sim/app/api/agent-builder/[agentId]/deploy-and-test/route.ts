@@ -5,9 +5,11 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
-import { omit } from '@sim/utils/object'
+import { isRecordLike, omit } from '@sim/utils/object'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { readStoredSpec } from '@/lib/agent-builder/application/spec'
+import { checkRunOutput } from '@/lib/agent-builder/compile/output-check'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
@@ -16,6 +18,7 @@ import {
   responseHasBlockOutputs,
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
+import type { AgentSpec } from '@/lib/agent-builder/spec'
 import {
   buildStartExecuteBody,
   loadStartInputFormat,
@@ -107,6 +110,8 @@ interface DeployWorkflowParams {
   label: string
   /** File name stem for the saved response, unique per workflow within the agent. */
   responseFileSlug: string
+  /** Start inputs to run with instead of generated placeholders, such as a spec example. */
+  input?: Record<string, unknown>
 }
 
 function normalizeWorkflowInputType(rawType: unknown): string {
@@ -346,7 +351,19 @@ async function deployAndTestWorkflow(
   const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
   const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
   const inputFormat = await loadStartInputFormat(workflowId)
-  let payload = buildStartExecuteBody(inputFormat, `Initial test run for ${agentName}: ${goals}`)
+  const placeholderBody = buildStartExecuteBody(
+    inputFormat,
+    `Initial test run for ${agentName}: ${goals}`
+  )
+  let payload: Record<string, unknown> = params.input
+    ? {
+        ...placeholderBody,
+        input: {
+          ...(isRecordLike(placeholderBody.input) ? placeholderBody.input : {}),
+          ...params.input,
+        },
+      }
+    : placeholderBody
   const [blockRows, edgeRows] = await Promise.all([
     db
       .select({
@@ -606,8 +623,14 @@ export const POST = withRouteHandler(
     const cookieHeader = request.headers.get('cookie') ?? ''
     const userEmail = session.user.email ?? ''
 
-    const prdText = await loadPrdContent(workspaceId, agent.prdPath ?? null)
-    const terminalCheck = await checkTerminalOutputPolicy(workflowId, { prdText })
+    const spec = readStoredSpec(agentId, agent.spec)
+    const terminalCheck = spec
+      ? await checkTerminalOutputPolicy(workflowId, {
+          expected: spec.output.kind === 'structured' ? 'structured' : 'text',
+        })
+      : await checkTerminalOutputPolicy(workflowId, {
+          prdText: await loadPrdContent(workspaceId, agent.prdPath ?? null),
+        })
     if (!terminalCheck.ok) {
       logger.warn('Terminal output policy rejected deploy', {
         agentId,
@@ -665,6 +688,7 @@ export const POST = withRouteHandler(
           workflowId,
           label: agent.agentName,
           responseFileSlug: agentSlug,
+          input: spec?.examples[0]?.input,
         })
       } catch (error) {
         return NextResponse.json(
@@ -760,14 +784,42 @@ export const POST = withRouteHandler(
       })
     }
 
+    const specOutputFor = (targetId: string): AgentSpec['output'] | null => {
+      if (!spec) return null
+      if (targetId === workflowId) return spec.output
+      const specId = Object.entries(agent.specWorkflowIds ?? {}).find(
+        ([, id]) => id === targetId
+      )?.[0]
+      return spec.workflows.find((entry) => entry.id === specId)?.output ?? null
+    }
+    const outputIssuesFor = (targetId: string, responseBody: string): string[] | undefined => {
+      const output = specOutputFor(targetId)
+      return output ? checkRunOutput(output, responseBody) : undefined
+    }
+    const primaryOutputIssues = outputIssuesFor(workflowId, primaryOutcome.responseBody)
+    if (primaryOutputIssues?.length) {
+      logger.warn('Agent output did not match the spec', {
+        agentId,
+        workflowId,
+        issues: primaryOutputIssues,
+      })
+    }
+
     return NextResponse.json({
       workflowId,
       ...primaryOutcome.stored,
       responseBody: primaryOutcome.responseBody,
-      linkedWorkflows: linkedOutcomes.map((outcome) => ({
-        ...outcome.stored,
-        responseBody: outcome.responseBody,
-      })),
+      ...(primaryOutputIssues ? { outputIssues: primaryOutputIssues } : {}),
+      linkedWorkflows: linkedOutcomes.map((outcome) => {
+        const issues = outcome.stored.error
+          ? undefined
+          : outputIssuesFor(outcome.stored.workflowId, outcome.responseBody)
+        return {
+          ...outcome.stored,
+          responseBody: outcome.responseBody,
+          ...(issues ? { outputIssues: issues } : {}),
+        }
+      }),
       status: anyFreshRun ? nextStatus : (agent.status ?? nextStatus),
       currentStage: anyFreshRun ? nextStage : (agent.currentStage ?? nextStage),
     })

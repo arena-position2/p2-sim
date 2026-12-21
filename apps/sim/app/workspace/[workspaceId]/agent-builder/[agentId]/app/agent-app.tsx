@@ -70,6 +70,18 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     })
   }, [actorEmail, agent.data?.agent.deployResult?.curlCommand, store])
 
+  // Generated (pre-spec) screens keep sample rows in state; only compiled screens seed from it.
+  const compiledState = saved?.slots ? saved.spec.state : undefined
+  useEffect(() => {
+    if (!compiledState) return
+    const current = store.getSnapshot()
+    const missing: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(compiledState)) {
+      if (current[key] === undefined) missing[`/${key}`] = value
+    }
+    if (Object.keys(missing).length > 0) store.update(missing)
+  }, [compiledState, store])
+
   if (agent.isLoading || ui.isLoading) {
     return (
       <div className='flex h-full items-center justify-center'>

@@ -33,6 +33,8 @@ export type RunWorkflowVerifyPassParams = BuildVerifyPromptParams & {
   workspaceId: string
   userPermission: string
   catalogId: LocalCopilotCatalogId
+  /** Tools to block on top of {@link VERIFY_DISABLED_TOOLS}. */
+  extraDisabledTools?: readonly string[]
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }
 
@@ -82,7 +84,7 @@ export async function runWorkflowVerifyPass(
       message,
       userPermission: params.userPermission,
       catalogId: params.catalogId,
-      disabledTools: [...VERIFY_DISABLED_TOOLS],
+      disabledTools: [...VERIFY_DISABLED_TOOLS, ...(params.extraDisabledTools ?? [])],
       // Agent Builder SSE has no client tool executor — run headlessly.
       forceServerWorkflowRuns: true,
       signal: controller.signal,

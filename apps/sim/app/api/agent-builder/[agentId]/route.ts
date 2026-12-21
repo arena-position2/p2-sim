@@ -3,6 +3,8 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { renameAgentArtifacts } from '@/lib/agent-builder/application/agent-folder'
+import { readStoredSpec, saveAgentSpec } from '@/lib/agent-builder/application/spec'
 import {
   deleteAgentBuilderContract,
   getAgentBuilderContract,
@@ -95,7 +97,11 @@ export const PATCH = withRouteHandler(
     }
 
     const [existing] = await db
-      .select({ goals: agentBuilder.goals, prdPath: agentBuilder.prdPath })
+      .select({
+        agentName: agentBuilder.agentName,
+        goals: agentBuilder.goals,
+        prdPath: agentBuilder.prdPath,
+      })
       .from(agentBuilder)
       .where(
         and(
@@ -128,6 +134,27 @@ export const PATCH = withRouteHandler(
 
     if (!updated) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+
+    if (existing.agentName.trim() !== agentName.trim()) {
+      const spec = readStoredSpec(agentId, updated.spec)
+      if (spec && spec.name !== updated.agentName.trim()) {
+        await saveAgentSpec({
+          workspaceId,
+          agentId,
+          userId: session.user.id,
+          spec: { ...spec, name: updated.agentName.trim() },
+          expectedRevision: null,
+          source: 'edit',
+        })
+      }
+      await renameAgentArtifacts({
+        workspaceId,
+        agentId,
+        userId: session.user.id,
+        name: updated.agentName,
+        spec,
+      })
     }
 
     logger.info('Updated agent builder entry', {
