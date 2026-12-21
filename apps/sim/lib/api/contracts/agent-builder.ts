@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { agentSpecSchema } from '@/lib/agent-builder/spec'
 import { AGENT_BUILDER_STALE_STEPS } from '@/lib/agent-builder/stale-step'
 import { workspaceIdSchema } from '@/lib/api/contracts/primitives'
 import { defineRouteContract } from '@/lib/api/contracts/types'
@@ -40,6 +41,9 @@ const agentBuilderUiResultSchema = z.object({
   theme: z.record(z.string(), z.string()).optional(),
   prompt: z.string().optional(),
   generatedAt: z.string(),
+  slots: z.record(z.string(), z.unknown()).optional(),
+  version: z.number().int().optional(),
+  specRevision: z.number().int().optional(),
 })
 
 const agentBuilderRecordSchema = z.object({
@@ -64,6 +68,8 @@ const agentBuilderRecordSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** One deployed endpoint per spec workflow, named by spec workflow id, main workflow first. */
+  appEndpoints: z.array(z.object({ name: z.string(), curlCommand: z.string() })).optional(),
   uiResult: agentBuilderUiResultSchema.nullable().optional(),
   staleFromStep: agentBuilderStaleStepSchema.nullable().optional(),
   userId: z.string(),
@@ -302,6 +308,8 @@ const agentBuilderLinkedWorkflowResultSchema = z.object({
   responseFilePath: z.string().nullable(),
   responseFileName: z.string().nullable(),
   responseBody: z.string(),
+  /** Where the run's output breaks the spec's declared output; empty when it matches. */
+  outputIssues: z.array(z.string()).optional(),
 })
 
 const deployAndTestAgentBuilderResponseSchema = z.object({
@@ -314,6 +322,8 @@ const deployAndTestAgentBuilderResponseSchema = z.object({
   responseFilePath: z.string(),
   responseFileName: z.string(),
   responseBody: z.string(),
+  /** Where the run's output breaks the spec's declared output; empty when it matches. */
+  outputIssues: z.array(z.string()).optional(),
   linkedWorkflows: z.array(agentBuilderLinkedWorkflowResultSchema),
   status: z.string(),
   currentStage: z.string(),
@@ -389,6 +399,9 @@ const agentBuilderTestCaseItemSchema = z.object({
   outputBody: z.string(),
   inputFilePath: z.string(),
   outputFilePath: z.string(),
+  /** Set for spec examples: pass when the output matches the schema and the expectation. */
+  verdict: z.enum(['pass', 'fail']).optional(),
+  reason: z.string().optional(),
 })
 
 const generateAgentBuilderTestCasesResponseSchema = z.object({
@@ -416,6 +429,36 @@ export const generateAgentBuilderTestCasesContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: generateAgentBuilderTestCasesBodySchema,
   response: { mode: 'json', schema: generateAgentBuilderTestCasesResponseSchema },
+})
+
+const agentBuilderSpecResponseSchema = z.object({
+  spec: agentSpecSchema.nullable(),
+  revision: z.number().int().min(0),
+  prdMarkdown: z.string().nullable(),
+  staleFromStep: agentBuilderStaleStepSchema.nullable(),
+})
+
+const updateAgentBuilderSpecBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  spec: agentSpecSchema,
+  /** The revision the editor loaded. A stale revision is refused with 409. */
+  expectedRevision: z.number().int().min(0),
+})
+
+export const getAgentBuilderSpecContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/agent-builder/[agentId]/spec',
+  params: agentBuilderIdParamsSchema,
+  query: listAgentBuildersQuerySchema,
+  response: { mode: 'json', schema: agentBuilderSpecResponseSchema },
+})
+
+export const updateAgentBuilderSpecContract = defineRouteContract({
+  method: 'PUT',
+  path: '/api/agent-builder/[agentId]/spec',
+  params: agentBuilderIdParamsSchema,
+  body: updateAgentBuilderSpecBodySchema,
+  response: { mode: 'json', schema: agentBuilderSpecResponseSchema },
 })
 
 const saveAgentBuilderUiBodySchema = z.object({
@@ -446,4 +489,90 @@ export const saveAgentBuilderUiContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: saveAgentBuilderUiBodySchema,
   response: { mode: 'json', schema: getAgentBuilderUiResponseSchema },
+})
+
+/** How far a UI revision reaches: colors, copy and shown fields, result layout, or the agent's data. */
+const AGENT_UI_REVISION_TIERS = ['theme', 'slots', 'layout', 'data', 'none'] as const
+export type AgentUiRevisionTier = (typeof AGENT_UI_REVISION_TIERS)[number]
+
+const compileAgentBuilderUiBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  /** Ask for fresh copy instead of keeping the saved titles and labels. */
+  refillCopy: z.boolean().default(false),
+})
+
+export const compileAgentBuilderUiContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/ui/compile',
+  params: agentBuilderIdParamsSchema,
+  body: compileAgentBuilderUiBodySchema,
+  response: {
+    mode: 'json',
+    schema: z.object({ result: agentBuilderUiResultSchema }),
+  },
+})
+
+const agentBuilderUiChatTurnSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().trim().min(1).max(2_000),
+})
+
+const reviseAgentBuilderUiBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  message: z.string().trim().min(1, 'Describe the change').max(2_000),
+  history: z.array(agentBuilderUiChatTurnSchema).max(8).default([]),
+  /** The UI version on screen. A revision against an older version is refused with 409. */
+  baseVersion: z.number().int().min(1),
+})
+
+const reviseAgentBuilderUiResponseSchema = z.object({
+  result: agentBuilderUiResultSchema.nullable(),
+  tier: z.enum(AGENT_UI_REVISION_TIERS),
+  reply: z.string(),
+  changedSlots: z.array(z.string()),
+  droppedSlots: z.array(z.string()),
+  issues: z.array(z.string()),
+  proposal: z.object({ spec: agentSpecSchema, summary: z.string() }).nullable(),
+})
+
+export const reviseAgentBuilderUiContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/ui/revise',
+  params: agentBuilderIdParamsSchema,
+  body: reviseAgentBuilderUiBodySchema,
+  response: { mode: 'json', schema: reviseAgentBuilderUiResponseSchema },
+})
+
+const agentBuilderUiVersionSchema = z.object({
+  version: z.number().int(),
+  tier: z.string(),
+  layout: z.string().nullable(),
+  request: z.string().nullable(),
+  reply: z.string().nullable(),
+  specRevision: z.number().int().nullable(),
+  createdAt: z.string(),
+})
+
+export type AgentBuilderUiVersion = z.infer<typeof agentBuilderUiVersionSchema>
+
+export const listAgentBuilderUiVersionsContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/agent-builder/[agentId]/ui/versions',
+  params: agentBuilderIdParamsSchema,
+  query: listAgentBuildersQuerySchema,
+  response: {
+    mode: 'json',
+    schema: z.object({ versions: z.array(agentBuilderUiVersionSchema) }),
+  },
+})
+
+export const restoreAgentBuilderUiVersionContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/ui/versions',
+  params: agentBuilderIdParamsSchema,
+  body: z.object({ workspaceId: workspaceIdSchema, version: z.number().int().min(1) }),
+  response: {
+    mode: 'json',
+    schema: z.object({ result: agentBuilderUiResultSchema }),
+  },
 })

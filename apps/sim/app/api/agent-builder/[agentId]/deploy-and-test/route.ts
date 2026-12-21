@@ -5,9 +5,11 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
-import { omit } from '@sim/utils/object'
+import { isRecordLike, omit } from '@sim/utils/object'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { readStoredSpec } from '@/lib/agent-builder/application/spec'
+import { checkRunOutput } from '@/lib/agent-builder/compile/output-check'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
@@ -16,6 +18,7 @@ import {
   responseHasBlockOutputs,
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
+import type { AgentSpec } from '@/lib/agent-builder/spec'
 import {
   buildStartExecuteBody,
   loadStartInputFormat,
@@ -107,7 +110,14 @@ interface DeployWorkflowParams {
   label: string
   /** File name stem for the saved response, unique per workflow within the agent. */
   responseFileSlug: string
+  /** Start inputs to run with instead of generated placeholders, such as a spec example. */
+  input?: Record<string, unknown>
+  /** Deploy without a test run, for workflows whose run would write to a live records table. */
+  skipExecute?: boolean
 }
+
+/** Stored for a workflow that was deployed but deliberately not executed. */
+const DEPLOYED_NOT_RUN_STATUS = 204
 
 function normalizeWorkflowInputType(rawType: unknown): string {
   if (typeof rawType !== 'string') return 'string'
@@ -346,7 +356,19 @@ async function deployAndTestWorkflow(
   const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
   const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
   const inputFormat = await loadStartInputFormat(workflowId)
-  let payload = buildStartExecuteBody(inputFormat, `Initial test run for ${agentName}: ${goals}`)
+  const placeholderBody = buildStartExecuteBody(
+    inputFormat,
+    `Initial test run for ${agentName}: ${goals}`
+  )
+  let payload: Record<string, unknown> = params.input
+    ? {
+        ...placeholderBody,
+        input: {
+          ...(isRecordLike(placeholderBody.input) ? placeholderBody.input : {}),
+          ...params.input,
+        },
+      }
+    : placeholderBody
   const [blockRows, edgeRows] = await Promise.all([
     db
       .select({
@@ -381,84 +403,85 @@ async function deployAndTestWorkflow(
     edgeRows
   )
 
-  let executeStatus = 200
+  let executeStatus = params.skipExecute ? DEPLOYED_NOT_RUN_STATUS : 200
   let responseBody = ''
-  try {
-    const firstExecutionId = generateId()
-    // boundary-raw-fetch: invoke deployed workflow execute endpoint with newly created workspace API key
-    const execResponse = await fetch(internalExecuteUrl, {
-      method: 'POST',
-      headers: {
-        'X-API-Key': plainApiKey,
-        [WORKFLOW_EXECUTION_ID_HEADER]: firstExecutionId,
-        ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
-    executeStatus = execResponse.status
-    // Persist raw wire body for JSON Render binding (pretty-print only — no trace enrich).
-    const rawText = await execResponse.text()
+  if (!params.skipExecute)
     try {
-      responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
-    } catch {
-      responseBody = rawText
-    }
-
-    // Bake selectedOutputs into the curl only when a second raw execute already returns wire blockOutputs.
-    const mapping = buildUiResponseMapping(responseBody)
-    if (
-      !streamPlan.fields.stream &&
-      mapping &&
-      mapping.selectedOutputs.length > 0 &&
-      executeStatus >= 200 &&
-      executeStatus < 300
-    ) {
-      const verifiedPayload = withSelectedOutputs(payload, mapping.selectedOutputs)
-      const verifyExecutionId = generateId()
-      // boundary-raw-fetch: re-execute with selectedOutputs to verify live blockOutputs shape
-      const verifyResponse = await fetch(internalExecuteUrl, {
+      const firstExecutionId = generateId()
+      // boundary-raw-fetch: invoke deployed workflow execute endpoint with newly created workspace API key
+      const execResponse = await fetch(internalExecuteUrl, {
         method: 'POST',
         headers: {
           'X-API-Key': plainApiKey,
-          [WORKFLOW_EXECUTION_ID_HEADER]: verifyExecutionId,
+          [WORKFLOW_EXECUTION_ID_HEADER]: firstExecutionId,
           ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(verifiedPayload),
+        body: JSON.stringify(payload),
       })
-      if (verifyResponse.ok) {
-        const verifyText = await verifyResponse.text()
-        let verifiedBody = verifyText
-        try {
-          verifiedBody = JSON.stringify(JSON.parse(verifyText), null, 2)
-        } catch {}
-        if (responseHasBlockOutputs(verifiedBody)) {
-          payload = verifiedPayload
-          responseBody = verifiedBody
-          executeStatus = verifyResponse.status
+      executeStatus = execResponse.status
+      // Persist raw wire body for JSON Render binding (pretty-print only — no trace enrich).
+      const rawText = await execResponse.text()
+      try {
+        responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
+      } catch {
+        responseBody = rawText
+      }
+
+      // Bake selectedOutputs into the curl only when a second raw execute already returns wire blockOutputs.
+      const mapping = buildUiResponseMapping(responseBody)
+      if (
+        !streamPlan.fields.stream &&
+        mapping &&
+        mapping.selectedOutputs.length > 0 &&
+        executeStatus >= 200 &&
+        executeStatus < 300
+      ) {
+        const verifiedPayload = withSelectedOutputs(payload, mapping.selectedOutputs)
+        const verifyExecutionId = generateId()
+        // boundary-raw-fetch: re-execute with selectedOutputs to verify live blockOutputs shape
+        const verifyResponse = await fetch(internalExecuteUrl, {
+          method: 'POST',
+          headers: {
+            'X-API-Key': plainApiKey,
+            [WORKFLOW_EXECUTION_ID_HEADER]: verifyExecutionId,
+            ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(verifiedPayload),
+        })
+        if (verifyResponse.ok) {
+          const verifyText = await verifyResponse.text()
+          let verifiedBody = verifyText
+          try {
+            verifiedBody = JSON.stringify(JSON.parse(verifyText), null, 2)
+          } catch {}
+          if (responseHasBlockOutputs(verifiedBody)) {
+            payload = verifiedPayload
+            responseBody = verifiedBody
+            executeStatus = verifyResponse.status
+          } else {
+            logger.warn('selectedOutputs verify lacked wire blockOutputs; curl stays input-only', {
+              workflowId,
+              selectedOutputs: mapping.selectedOutputs,
+            })
+          }
         } else {
-          logger.warn('selectedOutputs verify lacked wire blockOutputs; curl stays input-only', {
+          logger.warn('selectedOutputs verify execute failed; curl stays input-only', {
             workflowId,
+            status: verifyResponse.status,
             selectedOutputs: mapping.selectedOutputs,
           })
         }
-      } else {
-        logger.warn('selectedOutputs verify execute failed; curl stays input-only', {
-          workflowId,
-          status: verifyResponse.status,
-          selectedOutputs: mapping.selectedOutputs,
-        })
       }
+    } catch (error) {
+      executeStatus = 500
+      responseBody = JSON.stringify(
+        { error: getErrorMessage(error, 'Failed to execute deployed workflow') },
+        null,
+        2
+      )
     }
-  } catch (error) {
-    executeStatus = 500
-    responseBody = JSON.stringify(
-      { error: getErrorMessage(error, 'Failed to execute deployed workflow') },
-      null,
-      2
-    )
-  }
 
   const curlPayload: Record<string, unknown> = streamPlan.fields.stream
     ? {
@@ -606,8 +629,14 @@ export const POST = withRouteHandler(
     const cookieHeader = request.headers.get('cookie') ?? ''
     const userEmail = session.user.email ?? ''
 
-    const prdText = await loadPrdContent(workspaceId, agent.prdPath ?? null)
-    const terminalCheck = await checkTerminalOutputPolicy(workflowId, { prdText })
+    const spec = readStoredSpec(agentId, agent.spec)
+    const terminalCheck = spec
+      ? await checkTerminalOutputPolicy(workflowId, {
+          expected: spec.output.kind === 'structured' ? 'structured' : 'text',
+        })
+      : await checkTerminalOutputPolicy(workflowId, {
+          prdText: await loadPrdContent(workspaceId, agent.prdPath ?? null),
+        })
     if (!terminalCheck.ok) {
       logger.warn('Terminal output policy rejected deploy', {
         agentId,
@@ -665,6 +694,7 @@ export const POST = withRouteHandler(
           workflowId,
           label: agent.agentName,
           responseFileSlug: agentSlug,
+          input: spec?.examples[0]?.input,
         })
       } catch (error) {
         return NextResponse.json(
@@ -702,6 +732,7 @@ export const POST = withRouteHandler(
           workflowId: target.id,
           label: target.name,
           responseFileSlug: `${agentSlug}-${toAgentSlug(target.name)}-${target.id.slice(-6)}`,
+          skipExecute: spec?.class === 'records',
         })
         linkedOutcomes.push({
           stored: {
@@ -760,14 +791,43 @@ export const POST = withRouteHandler(
       })
     }
 
+    const specOutputFor = (targetId: string): AgentSpec['output'] | null => {
+      if (!spec) return null
+      if (targetId === workflowId) return spec.output
+      const specId = Object.entries(agent.specWorkflowIds ?? {}).find(
+        ([, id]) => id === targetId
+      )?.[0]
+      return spec.workflows.find((entry) => entry.id === specId)?.output ?? null
+    }
+    const outputIssuesFor = (targetId: string, responseBody: string): string[] | undefined => {
+      const output = specOutputFor(targetId)
+      return output ? checkRunOutput(output, responseBody) : undefined
+    }
+    const primaryOutputIssues = outputIssuesFor(workflowId, primaryOutcome.responseBody)
+    if (primaryOutputIssues?.length) {
+      logger.warn('Agent output did not match the spec', {
+        agentId,
+        workflowId,
+        issues: primaryOutputIssues,
+      })
+    }
+
     return NextResponse.json({
       workflowId,
       ...primaryOutcome.stored,
       responseBody: primaryOutcome.responseBody,
-      linkedWorkflows: linkedOutcomes.map((outcome) => ({
-        ...outcome.stored,
-        responseBody: outcome.responseBody,
-      })),
+      ...(primaryOutputIssues ? { outputIssues: primaryOutputIssues } : {}),
+      linkedWorkflows: linkedOutcomes.map((outcome) => {
+        const issues =
+          outcome.stored.error || outcome.stored.executeStatus === DEPLOYED_NOT_RUN_STATUS
+            ? undefined
+            : outputIssuesFor(outcome.stored.workflowId, outcome.responseBody)
+        return {
+          ...outcome.stored,
+          responseBody: outcome.responseBody,
+          ...(issues ? { outputIssues: issues } : {}),
+        }
+      }),
       status: anyFreshRun ? nextStatus : (agent.status ?? nextStatus),
       currentStage: anyFreshRun ? nextStage : (agent.currentStage ?? nextStage),
     })

@@ -1,4 +1,4 @@
-import { type Spec, validateSpec } from '@json-render/core'
+import { type Spec, type VisibilityCondition, validateSpec } from '@json-render/core'
 import type { ZodType } from 'zod'
 import { INPUT_BINDINGS } from '@/components/a2ui/input-bindings'
 import { auroraCatalog } from './catalog'
@@ -966,12 +966,12 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
 }
 
 const STEP_TIMELINE_TYPES = new Set(['status_timeline', 'steps', 'stepper'])
-const UNTIL_STEPS = {
+const UNTIL_STEPS: VisibilityCondition = {
   $and: [
     { $state: '/run/status', eq: 'running' },
     { $state: '/run/steps/0', not: true },
   ],
-} as const
+}
 
 function visibleWhileRunning(visible: unknown): boolean {
   const text = JSON.stringify(visible ?? null)
@@ -1037,7 +1037,7 @@ function tightenRunChrome(elements: Spec['elements'], fixes: string[]): void {
       visibleWhileRunning(visible) &&
       !JSON.stringify(visible ?? null).includes('"/run/steps/0"')
     ) {
-      elements[key] = { ...element, visible: UNTIL_STEPS } as Element
+      elements[key] = { ...element, visible: UNTIL_STEPS }
       fixes.push(`Hid elements.${key} once /run/steps has a row`)
     }
   }

@@ -102,13 +102,15 @@ export default function LoadingSkeleton({ props }: AtomProps<'loading_skeleton'>
           </div>
         ) : shapeKind === 'chart' ? (
           <div className='flex h-40 items-end gap-3 border-[var(--aurora-line)] border-b px-2 pb-2'>
-            {[0.45, 0.8, 0.6, 0.95, 0.7, 0.5].slice(0, Math.max(3, lines * 2)).map((height, idx) => (
-              <div
-                key={idx}
-                className='flex-1 rounded-t-md'
-                style={{ ...SHIMMER_STYLE, height: `${height * 100}%` }}
-              />
-            ))}
+            {[0.45, 0.8, 0.6, 0.95, 0.7, 0.5]
+              .slice(0, Math.max(3, lines * 2))
+              .map((height, idx) => (
+                <div
+                  key={idx}
+                  className='flex-1 rounded-t-md'
+                  style={{ ...SHIMMER_STYLE, height: `${height * 100}%` }}
+                />
+              ))}
           </div>
         ) : shapeKind === 'form' ? (
           <div className='flex flex-col gap-4'>

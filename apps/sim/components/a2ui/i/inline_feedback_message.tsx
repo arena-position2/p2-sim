@@ -30,7 +30,10 @@ export default function InlineFeedbackMessage({ props }: AtomProps<'inline_feedb
         {iconName ? <AtomIcon name={iconName} size={14} /> : <FeedbackIcon tone={tone} />}
       </span>
       <span className='min-w-0 break-words'>
-        <Rich value={message} className='text-[13px] text-inherit leading-snug [&>p]:m-0 [&>p]:leading-snug' />
+        <Rich
+          value={message}
+          className='text-[13px] text-inherit leading-snug [&>p]:m-0 [&>p]:leading-snug'
+        />
       </span>
     </div>
   )

@@ -95,6 +95,62 @@ export function buildVerifyPrompt(params: BuildVerifyPromptParams): string {
     .join('\n')
 }
 
+/** The fill pass may only configure blocks; anything that changes the compiled graph is blocked. */
+export const FILL_DISABLED_TOOLS = [
+  ...BUILD_DISABLED_TOOLS,
+  'create_workflow',
+  'propose_workflow_patch',
+] as const
+
+export interface FillPromptBlock {
+  blockId: string
+  name: string
+  purpose: string
+  tools: Array<{ type: string; title: string; toolId: string }>
+}
+
+export interface BuildFillPromptParams {
+  agentName: string
+  workflowId: string
+  workflowName: string
+  goals: string
+  blocks: FillPromptBlock[]
+  connectedCredentialsSummary: string
+}
+
+/**
+ * The only Copilot pass on a compiled workflow before verify: set the tool parameters and
+ * credentials the compiler cannot know. The graph itself is fixed, and anything the pass adds,
+ * removes, or rewires is reverted afterwards.
+ */
+export function buildFillPrompt(params: BuildFillPromptParams): string {
+  const blockLines = params.blocks.flatMap((block) => [
+    `- Block "${block.name}" (id: ${block.blockId}): ${block.purpose}`,
+    ...block.tools.map(
+      (tool) => `  - tool ${tool.title} (type: ${tool.type}, toolId: ${tool.toolId})`
+    ),
+  ])
+  return [
+    `Configure the tools on the compiled Arena workflow "${params.workflowName}" for the agent "${params.agentName}" (workflowId: ${params.workflowId}).`,
+    `Goal: ${params.goals}`,
+    '\n--- Blocks to configure ---',
+    ...blockLines,
+    params.connectedCredentialsSummary
+      ? `\n--- Connected User Credentials (use these exact credentialId values) ---\n${params.connectedCredentialsSummary}`
+      : '',
+    '\nInstructions:',
+    '- The graph is already built from the agent spec. First call get_workflow_context, then call get_blocks_metadata for the tool types listed above.',
+    "- For each listed tool, pick the operation that serves its block's purpose and set the parameters that must be fixed in advance (account, channel, table, sheet, model settings). Leave parameters the Agent should decide per run empty.",
+    "- Set each tool's credential to the matching credentialId from Connected User Credentials.",
+    '- Use edit_workflow only to edit the listed blocks. Do NOT add, delete, or connect blocks, and do NOT add or remove tools.',
+    '- Do NOT change Agent messages or responseFormat, the Start inputs, the Response body, or a Workflow block target. The spec owns them and any change is reverted.',
+    ...TABLE_BINDING_LINES,
+    '- Call validate_workflow once, then stop. Do NOT call run_workflow in this turn.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 /** Shared Response Editor + terminal lines for build / fix / populate prompts. */
 export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'populate'): string[] {
   const shared = [

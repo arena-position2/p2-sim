@@ -147,6 +147,13 @@ const FEATURE_FLAGS = {
       'ACTIVITY_ROLLUP_MAINTENANCE.',
     fallback: 'ACTIVITY_ROLLUP_MAINTENANCE',
   },
+  'agent-builder-spec': {
+    description:
+      'Agent Builder spec flow: clarify into a typed AgentSpec, render the PRD from it, edit it ' +
+      'in the spec editor, and read tools from it. Supports workspace, user, and admin rollout; ' +
+      'disabled by default, which keeps the markdown PRD flow.',
+    fallback: 'AGENT_BUILDER_SPEC',
+  },
   'mothership-abandoned-run-takeover-disabled': {
     description:
       'Kill switch for Sim taking over Chat runs whose controller died (a deploy or a crash) and ' +

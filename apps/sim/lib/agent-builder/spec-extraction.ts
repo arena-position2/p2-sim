@@ -1,0 +1,202 @@
+import { createLogger } from '@sim/logger'
+import { z } from 'zod'
+import { getAvailableSimToolsSummary } from '@/lib/agent-builder/available-tools'
+import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
+import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
+import { getBlock } from '@/blocks/registry'
+import type { ChatMessage } from '@/local-copilot/lib/providers/types'
+
+const logger = createLogger('AgentSpecExtract')
+
+const MAX_REPORTED_ISSUES = 20
+const UPDATED_SPEC_START = '<UPDATED_SPEC>'
+const UPDATED_SPEC_END = '</UPDATED_SPEC>'
+
+/** Rules the JSON Schema cannot express; `agentSpecSchema` enforces each one. */
+const SPEC_RULES = `Rules the JSON must satisfy:
+- version is 1.
+- class "run-once": the user fills a form and gets one result. output.kind is "text" or "structured", ui.interaction is "run-once". A text output uses ui.result "prose" or "summary". A structured output never uses "prose".
+- class "chat": an ongoing conversation. output.kind is "stream", ui.interaction is "chat", ui.result is "prose". The user's turn is the input "message"; list any other inputs only for fixed context. Never add an input named "conversationId": the app sets it. Each example input is {"message": "<one user turn>"}.
+- class "records": a CRUD tracker/CRM/inventory backed by a workspace table. Requires a "records" object with entity ({singular, plural}), fields (unique keys, never "id"/"createdAt"/"updatedAt"; type in string|number|boolean|date|select|currency|json; select fields list non-empty options), operations (must include "list", subset of list|create|read|update|delete), actions (up to 5 per-record AI actions with stepIds and editable writes), optional defaultSort, and optional filters (select/boolean fields only). output.kind is "structured" with listPath "rows", ui.interaction is "records", ui.result is "table" or "cards". workflows has "records_list" as role "main" (stepIds: []) and one role "sub" workflow per other enabled operation ("records_create", "records_read", "records_update", "records_delete") and per AI action ("action_<id>"). Operations + actions combined cannot exceed 10.
+- A structured output schema is an object (type "object" with properties), nested at most 6 levels, and every name in "required" is a defined property.
+- ui.result "table" or "cards" needs output.listPath: the name of an array property of the output whose items are the rows or cards. "lift" is optional and names an object property of each item that holds the row fields.
+- inputs[].key, steps[].id, and workflows[].id are identifiers (letters, digits, underscores, starting with a letter) and are unique.
+- tools[].blockType is an exact Arena tool type from the catalog. Every steps[].toolIds entry is one of the listed tools[].blockType values. List each tool once.
+- examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input.
+- workflows: exactly one with role "main", and it has no inputs or output (it uses the agent's). Every step belongs to exactly one workflow. Use one main workflow that owns every step unless a part of the job is reusable or independently testable; then make it a "sub" workflow with its own inputs and a structured output, and give the main step that runs it callsWorkflow set to the sub id. Only main-workflow steps call sub-workflows.`
+
+function specJsonSchema(): string {
+  return JSON.stringify(z.toJSONSchema(agentSpecSchema, { io: 'input', unrepresentable: 'any' }))
+}
+
+function contextBlock(params: { agentName: string; goals: string }): string {
+  return `Agent Name: ${params.agentName}
+User's Goal: ${params.goals}
+
+Available Arena Tools & Integrations:
+${getAvailableSimToolsSummary()}
+
+AgentSpec JSON Schema:
+${specJsonSchema()}
+
+${SPEC_RULES}`
+}
+
+function buildExtractionSystemPrompt(params: { agentName: string; goals: string }): string {
+  return `You turn an agent-design conversation into an AgentSpec: the typed definition Arena compiles into workflows, tests, and the agent's UI.
+
+${contextBlock(params)}
+
+Ground every field in the conversation. Where the user gave no detail, choose a pragmatic v1 default: a manual run, an interactive UI, and for run-once a structured output the UI can bind to. Include a tool only when a step needs it, never one the user ruled out. Add an "agent" tool only for AI reasoning (writing, summarizing, classifying, extracting from unstructured text).
+
+Reply with the AgentSpec JSON object only: no markdown fences and no commentary.`
+}
+
+/**
+ * The system prompt for refining a saved spec in the builder chat. A change comes back inside
+ * `<UPDATED_SPEC>` tags; {@link extractUpdatedSpec} reads it.
+ */
+export function buildSpecRefinementSystemPrompt(params: {
+  agentName: string
+  goals: string
+  spec: AgentSpec
+}): string {
+  return `You help a user review and change their agent's spec, the typed definition Arena compiles into workflows, tests, and the agent's UI. The user sees it as a PRD.
+
+${contextBlock(params)}
+
+Current AgentSpec:
+${JSON.stringify(params.spec)}
+
+Instructions:
+- Answer questions about the agent in concise conversational markdown. Refer to fields by what they mean (inputs, result, tools), not by JSON paths.
+- When the user asks for a change, make only that change and keep every other field exactly as it is. Then write a 1-3 sentence summary of what changed, followed by the complete updated AgentSpec JSON between ${UPDATED_SPEC_START} and ${UPDATED_SPEC_END}, with no markdown fence inside the tags.
+- When the user only asks a question, answer it and do not include the tags.`
+}
+
+function parseJsonObject(raw: string): unknown {
+  const unfenced = raw
+    .trim()
+    .replace(/^```(?:json)?\s*\n?/i, '')
+    .replace(/\n?```\s*$/, '')
+  const start = unfenced.indexOf('{')
+  const end = unfenced.lastIndexOf('}')
+  if (start === -1 || end <= start) return undefined
+  try {
+    return JSON.parse(unfenced.slice(start, end + 1))
+  } catch {
+    return undefined
+  }
+}
+
+type SpecCheck = { spec: AgentSpec; issues: null } | { spec: null; issues: string[] }
+
+/** Validates model output as an AgentSpec whose tools are all registered blocks. */
+function checkCandidate(candidate: unknown): SpecCheck {
+  if (candidate === undefined) return { spec: null, issues: ['The reply was not a JSON object.'] }
+  const parsed = agentSpecSchema.safeParse(candidate)
+  if (!parsed.success) {
+    return {
+      spec: null,
+      issues: parsed.error.issues
+        .slice(0, MAX_REPORTED_ISSUES)
+        .map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`),
+    }
+  }
+  const unknownTools = parsed.data.tools
+    .map((tool) => tool.blockType)
+    .filter((blockType) => !getBlock(blockType))
+  if (unknownTools.length > 0) {
+    return {
+      spec: null,
+      issues: unknownTools.map((blockType) => `tools: "${blockType}" is not an Arena tool type`),
+    }
+  }
+  return { spec: parsed.data, issues: null }
+}
+
+/** The spec the model wrote failed validation twice; `issues` says why. */
+export class AgentSpecExtractionError extends Error {
+  constructor(readonly issues: string[]) {
+    super('The agent spec could not be built from the conversation. Try generating it again.')
+    this.name = 'AgentSpecExtractionError'
+  }
+}
+
+async function complete(messages: ChatMessage[]): Promise<string> {
+  const { config, provider } = getAgentBuilderProvider()
+  let text = ''
+  for await (const chunk of provider.chatCompletionStream({
+    model: config.model,
+    messages,
+    temperature: 0.2,
+    maxTokens: 8192,
+    thinkingLevel: 'medium',
+  })) {
+    if (chunk.type === 'text' && chunk.content) text += chunk.content
+  }
+  return text
+}
+
+/**
+ * Builds the AgentSpec from the clarification conversation. A reply that fails validation is
+ * sent back once with its issues; a second failure throws {@link AgentSpecExtractionError}.
+ */
+export async function extractAgentSpec(params: {
+  agentName: string
+  goals: string
+  conversation: ChatMessage[]
+}): Promise<AgentSpec> {
+  const messages: ChatMessage[] = [
+    { role: 'system', content: buildExtractionSystemPrompt(params) },
+    ...params.conversation,
+    {
+      role: 'user',
+      content: `Write the AgentSpec for "${params.agentName}" from our conversation above.`,
+    },
+  ]
+
+  const first = await complete(messages)
+  const firstCheck = checkCandidate(parseJsonObject(first))
+  if (firstCheck.spec) return firstCheck.spec
+
+  logger.warn('Agent spec failed validation, retrying once', {
+    issueCount: firstCheck.issues.length,
+  })
+  const retry = await complete([
+    ...messages,
+    { role: 'assistant', content: first },
+    {
+      role: 'user',
+      content: `That AgentSpec is invalid:\n${firstCheck.issues.map((issue) => `- ${issue}`).join('\n')}\n\nReply with the corrected AgentSpec JSON object only.`,
+    },
+  ])
+  const retryCheck = checkCandidate(parseJsonObject(retry))
+  if (retryCheck.spec) return retryCheck.spec
+  throw new AgentSpecExtractionError(retryCheck.issues)
+}
+
+/**
+ * Splits a refinement reply into the text shown to the user and the updated spec it carries.
+ * `issues` is set when the reply carried a spec that failed validation, so nothing is saved.
+ */
+export function extractUpdatedSpec(raw: string): {
+  cleanText: string
+  spec: AgentSpec | null
+  issues: string[] | null
+} {
+  const startIdx = raw.indexOf(UPDATED_SPEC_START)
+  if (startIdx === -1) return { cleanText: raw.trim(), spec: null, issues: null }
+  const endIdx = raw.indexOf(UPDATED_SPEC_END, startIdx + UPDATED_SPEC_START.length)
+  const body =
+    endIdx === -1
+      ? raw.slice(startIdx + UPDATED_SPEC_START.length)
+      : raw.slice(startIdx + UPDATED_SPEC_START.length, endIdx)
+  const after = endIdx === -1 ? '' : raw.slice(endIdx + UPDATED_SPEC_END.length).trim()
+  const cleanText =
+    [raw.slice(0, startIdx).trim(), after].filter(Boolean).join('\n\n') || 'Updated the spec.'
+  const check = checkCandidate(parseJsonObject(body))
+  return check.spec
+    ? { cleanText, spec: check.spec, issues: null }
+    : { cleanText, spec: null, issues: check.issues }
+}

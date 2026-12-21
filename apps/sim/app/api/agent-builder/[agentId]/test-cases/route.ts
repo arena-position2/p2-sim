@@ -2,13 +2,17 @@ import { db } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { generateShortId } from '@sim/utils/id'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { readStoredSpec } from '@/lib/agent-builder/application/spec'
+import { judgeExampleRun } from '@/lib/agent-builder/compile/example-judge'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
   selectedOutputsFromCurlCommand,
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
+import { type AgentSpec, CHAT_CONVERSATION_KEY, renderAgentPrd } from '@/lib/agent-builder/spec'
 import {
   buildStartExecuteBody,
   describeStartFields,
@@ -45,6 +49,22 @@ interface GeneratedSampleCase {
   title: string
   description: string
   input: Record<string, unknown>
+  /** Set for a spec example, which is judged against it. */
+  example?: AgentSpec['examples'][number]
+}
+
+function exampleCases(spec: AgentSpec): GeneratedSampleCase[] {
+  return spec.examples.slice(0, MAX_TEST_CASES).map((example, index) => ({
+    title: `Example ${index + 1}`,
+    description: example.expectation,
+    input: {
+      input:
+        spec.class === 'chat'
+          ? { ...example.input, [CHAT_CONVERSATION_KEY]: `test-${generateShortId()}` }
+          : example.input,
+    },
+    example,
+  }))
 }
 
 function toAgentSlug(agentName: string): string {
@@ -292,7 +312,10 @@ export const POST = withRouteHandler(
     }
 
     const workflowId = agent.workflowId
-    const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
+    const spec = readStoredSpec(agentId, agent.spec)
+    const prdContent = spec
+      ? renderAgentPrd(spec)
+      : await loadPrdContent(workspaceId, agent.prdPath ?? null)
     const curlCommand = agent.deployResult?.curlCommand ?? ''
     const selectedOutputs = selectedOutputsFromCurlCommand(curlCommand)
     const inputFormat = await loadStartInputFormat(workflowId)
@@ -301,14 +324,19 @@ export const POST = withRouteHandler(
       selectedOutputs
     )
 
-    const sampleCases = await generateSampleTestCases({
-      agentName: agent.agentName,
-      goals: agent.goals,
-      prdContent,
-      curlCommand,
-      executeBodyExample,
-      fieldList: describeStartFields(inputFormat),
-    })
+    const examples = spec ? exampleCases(spec) : []
+    const generatedCases =
+      examples.length >= MAX_TEST_CASES
+        ? []
+        : await generateSampleTestCases({
+            agentName: agent.agentName,
+            goals: agent.goals,
+            prdContent,
+            curlCommand,
+            executeBodyExample,
+            fieldList: describeStartFields(inputFormat),
+          })
+    const sampleCases = [...examples, ...generatedCases].slice(0, MAX_TEST_CASES)
 
     const keyName = `${agent.agentName} Test Cases Key (${Date.now().toString(36)})`
     const apiKeyResult = await performCreateWorkspaceApiKey({
@@ -346,6 +374,8 @@ export const POST = withRouteHandler(
       outputBody: string
       inputFilePath: string
       outputFilePath: string
+      verdict?: 'pass' | 'fail'
+      reason?: string
     }> = []
 
     for (let i = 0; i < sampleCases.length; i++) {
@@ -408,6 +438,16 @@ export const POST = withRouteHandler(
       )
       const outputFilePath = `${folderSegments.join('/')}/${uploadedOutput.name}`
 
+      const judged =
+        spec && sample.example
+          ? await judgeExampleRun({
+              spec,
+              example: sample.example,
+              statusCode,
+              responseBody: outputBody,
+            })
+          : null
+
       executedCases.push({
         index: tcNum,
         title: sample.title,
@@ -417,6 +457,7 @@ export const POST = withRouteHandler(
         outputBody,
         inputFilePath,
         outputFilePath,
+        ...(judged ?? {}),
       })
     }
 
@@ -440,6 +481,7 @@ export const POST = withRouteHandler(
         tc.description,
         '',
         `- **HTTP Status:** \`${tc.statusCode}\``,
+        ...(tc.verdict ? [`- **Verdict:** ${tc.verdict} — ${tc.reason ?? ''}`] : []),
         `- **Input File:** \`${tc.inputFilePath}\``,
         `- **Output File:** \`${tc.outputFilePath}\``,
         '',
@@ -487,6 +529,7 @@ export const POST = withRouteHandler(
       workflowId,
       workspaceId,
       count: executedCases.length,
+      failedExamples: executedCases.filter((tc) => tc.verdict === 'fail').length,
       docFilePath,
     })
 

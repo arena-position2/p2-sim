@@ -4,6 +4,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { readStoredSpec, saveAgentSpec } from '@/lib/agent-builder/application/spec'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
   buildPrdClarificationSystemPrompt,
@@ -11,6 +12,10 @@ import {
   extractReadyForPrd,
   extractUpdatedPrd,
 } from '@/lib/agent-builder/prd-clarification-prompt'
+import {
+  buildSpecRefinementSystemPrompt,
+  extractUpdatedSpec,
+} from '@/lib/agent-builder/spec-extraction'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   getAgentBuilderChatContract,
@@ -18,6 +23,7 @@ import {
 } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
+import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
 import {
@@ -184,9 +190,11 @@ export const POST = withRouteHandler(
 
     const historyRows = await getMessages(conversationId)
 
+    const currentSpec = readStoredSpec(agentId, agent.spec)
+
     let currentPrdContent: string | null = null
     let prdFileRecord: Awaited<ReturnType<typeof getWorkspaceFileByName>> | null = null
-    if (agent.prdPath) {
+    if (agent.prdPath && !currentSpec) {
       try {
         const segments = agent.prdPath.split('/').filter(Boolean)
         const fileName = segments.pop()
@@ -214,17 +222,24 @@ export const POST = withRouteHandler(
       }
     }
 
-    const isRefiningPrd = Boolean(currentPrdContent)
-    const systemPrompt = currentPrdContent
-      ? buildPrdRefinementSystemPrompt({
+    const isRefiningPrd = Boolean(currentPrdContent) || Boolean(currentSpec)
+    const systemPrompt = currentSpec
+      ? buildSpecRefinementSystemPrompt({
           agentName: agent.agentName,
           goals: agent.goals,
-          currentPrd: currentPrdContent,
+          spec: currentSpec,
         })
-      : buildPrdClarificationSystemPrompt({
-          agentName: agent.agentName,
-          goals: agent.goals,
-        })
+      : currentPrdContent
+        ? buildPrdRefinementSystemPrompt({
+            agentName: agent.agentName,
+            goals: agent.goals,
+            currentPrd: currentPrdContent,
+          })
+        : buildPrdClarificationSystemPrompt({
+            agentName: agent.agentName,
+            goals: agent.goals,
+            specFlow: true,
+          })
 
     const llmMessages: ChatMessage[] = [
       {
@@ -293,7 +308,36 @@ export const POST = withRouteHandler(
           let readyForPrd = isRefiningPrd
           let updatedPrd: { prdPath: string; fileName: string; content: string } | undefined
 
-          if (isRefiningPrd) {
+          if (currentSpec) {
+            const extracted = extractUpdatedSpec(accumulated)
+            cleanText = extracted.cleanText
+            if (extracted.issues) {
+              logger.warn('Refined agent spec failed validation', {
+                agentId,
+                issueCount: extracted.issues.length,
+              })
+              cleanText = `${cleanText}\n\nI could not apply that change because the updated spec was invalid, so nothing was saved. Try rephrasing the change.`
+            } else if (extracted.spec) {
+              try {
+                const saved = await saveAgentSpec({
+                  workspaceId,
+                  agentId,
+                  userId,
+                  spec: extracted.spec,
+                  expectedRevision: agent.specRevision,
+                  source: 'edit',
+                })
+                updatedPrd = {
+                  prdPath: saved.prdPath,
+                  fileName: saved.fileName,
+                  content: saved.prdMarkdown,
+                }
+              } catch (error) {
+                if (!(error instanceof OrchestrationError) || error.code !== 'conflict') throw error
+                cleanText = `${cleanText}\n\nThe spec was edited while I was working on this, so nothing was saved. Ask again to apply the change to the latest spec.`
+              }
+            }
+          } else if (isRefiningPrd) {
             const extracted = extractUpdatedPrd(accumulated)
             cleanText = extracted.cleanText
             if (extracted.updatedPrdContent && prdFileRecord && agent.prdPath) {

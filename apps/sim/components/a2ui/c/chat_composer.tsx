@@ -50,7 +50,7 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
   const streaming = text(props.status) === 'streaming'
   const disabled = bool(props.disabled)
   const model = text(props.model)
-  const showAttach = !on || on('attach').bound || props.attach !== false
+  const showAttach = Boolean(on?.('attach').bound) || props.attach === true
 
   const attachments = bindings?.attachments
     ? normalizeAttachments(boundAttachments)
