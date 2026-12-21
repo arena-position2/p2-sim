@@ -8,10 +8,6 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { enrichExecuteResponseWithBlockOutputs } from '@/lib/agent-builder/execute-response'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
-  selectedOutputsFromCurlCommand,
-  withSelectedOutputs,
-} from '@/lib/agent-builder/response-mapping'
-import {
   buildStartExecuteBody,
   describeStartFields,
   loadStartInputFormat,
@@ -23,6 +19,7 @@ import {
 import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
+import { asRecord } from '@/lib/app-builder/curl'
 import { fromStream } from '@/lib/app-builder/runtime'
 import {
   consumeWorkflowStream,
@@ -45,6 +42,9 @@ import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces
 const logger = createLogger('AgentBuilderTestCasesAPI')
 
 const MAX_PRD_BYTES = 2 * 1024 * 1024
+const MAX_TEST_CASES = 15
+
+export const maxDuration = 900
 
 interface GeneratedSampleCase {
   title: string
@@ -112,7 +112,37 @@ function asExecuteBody(
   return input
 }
 
-async function generateTwoSampleTestCases(params: {
+const PLACEHOLDER_PATTERN = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g
+const ID_KEY_PATTERN = /(^id$|_id$|Id$)/
+
+/** Records every non-empty id-like string in a run's output so later cases can reference it. */
+function collectIds(value: unknown, into: Map<string, string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectIds(item, into)
+    return
+  }
+  if (value === null || typeof value !== 'object') return
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === 'string' && item.trim() && ID_KEY_PATTERN.test(key)) into.set(key, item)
+    else collectIds(item, into)
+  }
+}
+
+/** Replaces `{{key}}` placeholders with ids returned by earlier cases; unknown keys become ''. */
+function fillPlaceholders(value: unknown, ids: Map<string, string>): unknown {
+  if (typeof value === 'string') {
+    return value.replace(PLACEHOLDER_PATTERN, (_match, key: string) => ids.get(key) ?? '')
+  }
+  if (Array.isArray(value)) return value.map((item) => fillPlaceholders(item, ids))
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, fillPlaceholders(item, ids)])
+    )
+  }
+  return value
+}
+
+async function generateRequestCoverageCases(params: {
   agentName: string
   goals: string
   prdContent: string
@@ -139,16 +169,20 @@ async function generateTwoSampleTestCases(params: {
     for await (const chunk of provider.chatCompletionStream({
       model: config.model,
       temperature: 0.3,
-      maxTokens: 1500,
+      maxTokens: 8000,
       messages: [
         {
           role: 'system',
           content: [
             'You are a QA engineer designing API test cases for an Arena workflow agent.',
-            'Given the Start block fields, the Agent PRD, and the workflow cURL, generate EXACTLY 2 distinct, realistic sample test cases.',
-            'Each case "input" is the full JSON request body. It must be an object whose "input" property is an object keyed by the Start field names, with values matching each field type.',
+            'Given the Start block fields, the Agent PRD, and the workflow cURL, generate one test case for EVERY distinct request the workflow accepts:',
+            '- one success case per operation, action, mode or routing branch (for example every allowed value of an "action" field, and each filter combination that takes a different path);',
+            '- then the main failure paths: missing required field, invalid enum value, and not-found for operations that look up a record.',
+            `Generate at most ${MAX_TEST_CASES} cases with no duplicates. Order them so a case that creates a record runs before cases that read, update or delete it, and destructive cases run last.`,
+            'Cases run in order against the live workflow. To use an id returned by an earlier case, write the placeholder {{<output key>}} as the value, for example "todo_id": "{{todo_id}}".',
+            'Each case "input" is the full JSON request body. It must be an object whose "input" property is an object keyed by the Start field names, with values matching each field type. Fill every Start field; use empty values for fields the operation ignores.',
             'When the only Start field is the reserved string named input, "input" is a string instead of an object.',
-            'Respond ONLY with a valid JSON array of 2 objects matching this exact shape:',
+            'Respond ONLY with a valid JSON array matching this exact shape:',
             '[{"title": "string", "description": "string", "input": { "input": { "<start field>": "<value>" } }}]',
             'Do not wrap in markdown fences or add any explanation.',
           ].join('\n'),
@@ -208,9 +242,9 @@ async function generateTwoSampleTestCases(params: {
         }
         return []
       })
-      .slice(0, 2)
+      .slice(0, MAX_TEST_CASES)
 
-    return valid.length === 2 ? valid : fallback
+    return valid.length > 0 ? valid : fallback
   } catch (error) {
     logger.warn('Falling back to default sample test cases', {
       error: getErrorMessage(error),
@@ -296,20 +330,16 @@ export const POST = withRouteHandler(
     const workflowId = agent.workflowId
     const prdContent = await loadPrdContent(workspaceId, agent.prdPath ?? null)
     const curlCommand = agent.deployResult?.curlCommand ?? ''
-    const selectedOutputs = selectedOutputsFromCurlCommand(curlCommand)
     const inputFormat = await loadStartInputFormat(workflowId)
     const executeBodyExample = {
-      ...withSelectedOutputs(
-        buildStartExecuteBody(
-          inputFormat,
-          `Initial test run for ${agent.agentName}: ${agent.goals}`
-        ),
-        selectedOutputs
+      ...buildStartExecuteBody(
+        inputFormat,
+        `Initial test run for ${agent.agentName}: ${agent.goals}`
       ),
       stream: true,
     }
 
-    const sampleCases = await generateTwoSampleTestCases({
+    const sampleCases = await generateRequestCoverageCases({
       agentName: agent.agentName,
       goals: agent.goals,
       prdContent,
@@ -356,11 +386,12 @@ export const POST = withRouteHandler(
       outputFilePath: string
     }> = []
 
+    const returnedIds = new Map<string, string>()
     for (let i = 0; i < sampleCases.length; i++) {
       const sample = sampleCases[i]
       const tcNum = i + 1
       const executeBody = {
-        ...withSelectedOutputs(asExecuteBody(sample.input, executeBodyExample), selectedOutputs),
+        ...asRecord(fillPlaceholders(asExecuteBody(sample.input, executeBodyExample), returnedIds)),
         stream: true,
       }
       const inputJson = JSON.stringify(executeBody, null, 2)
@@ -395,6 +426,7 @@ export const POST = withRouteHandler(
         if (execRes.ok && execRes.body && contentType.includes('text/event-stream')) {
           const finalRun = await consumeWorkflowStream(execRes.body, request.signal)
           const runState = fromStream(finalRun, 'execute')
+          collectIds(runState.output, returnedIds)
           outputBody = JSON.stringify(
             {
               status: runState.status,
@@ -409,7 +441,9 @@ export const POST = withRouteHandler(
         } else {
           const rawText = await execRes.text()
           try {
-            outputBody = JSON.stringify(JSON.parse(rawText), null, 2)
+            const parsedBody: unknown = JSON.parse(rawText)
+            if (execRes.ok) collectIds(parsedBody, returnedIds)
+            outputBody = JSON.stringify(parsedBody, null, 2)
           } catch {
             outputBody = rawText
           }

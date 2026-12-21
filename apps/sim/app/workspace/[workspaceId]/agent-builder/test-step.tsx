@@ -6,9 +6,9 @@ import { Check, Download, Sparkles } from '@sim/emcn/icons'
 
 const TEST_GENERATION_STAGES = [
   'Reading Agent PRD & workflow cURL request...',
-  'Designing 2 diverse sample test cases with Gemini...',
-  'Executing Test Case 1 against the deployed workflow API...',
-  'Executing Test Case 2 & saving input/output JSON files...',
+  'Listing every request the workflow accepts...',
+  'Running each test case against the deployed workflow API...',
+  'Saving input/output JSON files for every case...',
   'Compiling & saving the Markdown test case document...',
 ] as const
 
@@ -90,7 +90,7 @@ export function TestStep({
             <span className='font-normal'>for {agentName || 'your agent'}</span>
           </h1>
           <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-            Generate 2 sample test cases from your PRD and workflow cURL request, run them against
+            Generate a test case for every request the workflow accepts, run them in order against
             the deployed API, and save the test case document and input/output files.
           </p>
         </div>

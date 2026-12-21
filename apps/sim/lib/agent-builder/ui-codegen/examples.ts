@@ -6,10 +6,10 @@ export interface RecordedRun {
   outputBody: string
 }
 
-const MAX_EXAMPLES = 8
+const MAX_EXAMPLES = 15
 const MAX_ARRAY_ITEMS = 2
 const MAX_STRING_CHARS = 240
-const MAX_EXAMPLE_CHARS = 3_000
+const MAX_EXAMPLE_CHARS = 2_000
 
 function parseJson(text: string): unknown {
   try {

@@ -167,6 +167,12 @@ async function loggedInEmail(): Promise<string> {
 
 async function readErrorMessage(res: Response): Promise<string> {
   const text = await res.text().catch(() => '')
+  const parsed = parseLoose(text)
+  const record = asRecord(parsed.ok ? parsed.value : null)
+  for (const key of ['message', 'error']) {
+    const value = record[key]
+    if (typeof value === 'string' && value.trim()) return value
+  }
   return text.trim() || `The request failed with status ${res.status}.`
 }
 

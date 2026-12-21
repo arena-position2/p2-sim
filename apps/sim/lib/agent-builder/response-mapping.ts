@@ -1,4 +1,4 @@
-import { asRecord, parseWorkflowCurls } from '@/lib/app-builder/curl'
+import { asRecord } from '@/lib/app-builder/curl'
 
 const MAX_SELECTED_OUTPUTS = 50
 const ITERATION_SUFFIX = /\s*\(iteration\s+\d+\)\s*$/i
@@ -120,19 +120,6 @@ export function withSelectedOutputs(
 ): Record<string, unknown> {
   if (selectedOutputs.length === 0) return payload
   return { ...payload, selectedOutputs }
-}
-
-/** Reads `selectedOutputs` from a stored Agent Builder execute curl body. */
-export function selectedOutputsFromCurlCommand(curlCommand: string): string[] {
-  const trimmed = curlCommand.trim()
-  if (!trimmed) return []
-  const parsed = parseWorkflowCurls(trimmed)
-  if (!parsed.ok || parsed.endpoints.length === 0) return []
-  const body = asRecord(parsed.endpoints[0]?.body)
-  if (!Array.isArray(body.selectedOutputs)) return []
-  return body.selectedOutputs
-    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-    .slice(0, MAX_SELECTED_OUTPUTS)
 }
 
 export function responseHasBlockOutputs(responseText: string): boolean {
