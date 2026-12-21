@@ -297,7 +297,9 @@ export function createFileExploreTracker(
 }
 
 /**
- * User-facing closer when file explore hard-stops without a write.
+ * User-facing closer when file explore hard-stops without a write. Job turns
+ * show it directly; other turns get a final model reply first and show this
+ * only when that reply never arrives.
  */
 export function buildFileExploreStopMessage(options: {
   pathKey: string
@@ -357,24 +359,15 @@ export function buildFileExploreStopMessage(options: {
     )
   }
 
-  if (options.reason === 'total') {
-    return (
-      `I inspected the file ${options.count} times but did not finish applying the fix. ` +
-      'The file was left unchanged — tell me what to change, or confirm a different approach.'
-    )
-  }
-  const label =
-    options.pathKey.startsWith('artifact:') || options.pathKey.startsWith('__')
-      ? 'the file'
-      : options.pathKey
   return (
-    `I kept reading ${label} (${options.count} looks) without applying an edit. ` +
-    'The file was left unchanged — tell me what to change, or confirm a different approach.'
+    "I read through the material but couldn't put my reply together in time. " +
+    'Nothing was changed and the file was left unchanged — reply "Continue" and I will answer from what I read.'
   )
 }
 
 /**
- * System nudge so the model does not resume paging after an explore hard-stop.
+ * System message after an explore hard-stop. Outside job turns it drives the
+ * final reply round, so it asks for the answer rather than a "left unchanged" note.
  */
 export function buildFileExploreSystemMessage(
   hit: FileExploreStopHit,
@@ -408,11 +401,13 @@ export function buildFileExploreSystemMessage(
     )
   }
   return (
-    `[System] File-explore hard-stop: ${hit.reason === 'path' ? hit.count : hit.totalInspections} ` +
-    `inspection tool(s) without a successful file write` +
+    `[System] File-inspection limit reached: ${hit.reason === 'path' ? hit.count : hit.totalInspections} ` +
+    `inspection tool(s) without a file write` +
     (hit.reason === 'path' ? ` on ${hit.pathKey}` : '') +
-    '. Do not call read, grep, glob, or load_copilot_artifact again this turn. ' +
-    'Stop tool use and briefly tell the user the file was left unchanged.'
+    '. Do not call any tool. Reply to the user now from what you already read in this conversation. ' +
+    'If they asked a question or for a review, answer it fully and name any sections you could not verify. ' +
+    'If they asked for a change, say the file was left unchanged and describe exactly what you would change. ' +
+    'Do not mention inspection limits, loops, or tool names.'
   )
 }
 

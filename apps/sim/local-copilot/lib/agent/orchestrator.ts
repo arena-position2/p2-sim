@@ -29,6 +29,8 @@ import {
   MAX_POPULATE_EDITS_HARD_LOCK,
   MAX_RESEARCH_SEARCH_CONTINUATION_ROUNDS,
   MAX_WORKFLOW_BUILD_CONTINUATION_ROUNDS,
+  STOP_REPLY_ROUND_MAX_ATTEMPTS,
+  STOP_REPLY_ROUND_TIMEOUT_MS,
 } from '@/local-copilot/lib/agent/limits'
 import { runToolWithStatus } from '@/local-copilot/lib/agent/run-tool-with-status'
 import { createSpecialistBudget } from '@/local-copilot/lib/agent/specialists/budget'
@@ -1419,17 +1421,20 @@ export async function* runLocalCopilotAgent(
   const stagnationTracker = createToolStagnationTracker()
   const repeatedArtifactLoadWarner = createRepeatedArtifactLoadWarner()
   const slidesDeckCreatedNotifier = createSlidesDeckCreatedNotifier()
+  const fileExploreJobTurn = createFromDocumentJob || createFromLargeSourceJob || editRangeJob
   const fileExploreTracker = createFileExploreTracker(
     undefined,
     undefined,
-    createFromDocumentJob || createFromLargeSourceJob || editRangeJob ? turnJob : undefined
+    fileExploreJobTurn ? turnJob : undefined
   )
   let stagnationStopMessage: string | null = null
   /**
-   * Explore hard-stops must not wait on another model round — that await is
-   * what left Chat blank when the provider hung after endless HTML paging.
+   * Job-turn explore hard-stops emit their job closer without another model
+   * round. Other explore stops get a time-boxed closing reply instead, so a
+   * review or question still ends with an answer.
    */
   let stagnationSkipModelRound = false
+  let fileExploreStopped = false
 
   const applyToolLoopGuards = (
     toolName: string,
@@ -1444,14 +1449,13 @@ export async function* runLocalCopilotAgent(
   } => {
     const exploreHit = fileExploreTracker.record(toolName, argsJson, success)
     if (exploreHit) {
+      fileExploreStopped = true
       return {
         stop: true,
-        skipModelRound: true,
+        skipModelRound: fileExploreJobTurn,
         systemMessage: buildFileExploreSystemMessage(
           exploreHit,
-          createFromDocumentJob || createFromLargeSourceJob || editRangeJob
-            ? { turnJob }
-            : undefined
+          fileExploreJobTurn ? { turnJob } : undefined
         ),
         userMessage: exploreHit.message,
       }
@@ -3842,7 +3846,10 @@ export async function* runLocalCopilotAgent(
       yield { type: 'status', message: 'Reviewing results…' }
     }
 
-    const microcompactStats = applyMicrocompactInPlace(messages)
+    const microcompactStats = applyMicrocompactInPlace(messages, {
+      tokenBudget: promptBudget.tokenBudget,
+      countTokens: (rows) => estimateChatMessagesTokens(rows, tokenCountModel),
+    })
     if (microcompactStats.clearedCount > 0) {
       logger.info('Arena Copilot microcompact applied', {
         round,
@@ -3869,98 +3876,134 @@ export async function* runLocalCopilotAgent(
   }
 
   if (stagnationStopMessage) {
+    let stopReplyFromModel = false
     if (stagnationSkipModelRound) {
-      // Explore hard-stop: emit the closer immediately so finalize always has
-      // assistant content even if the next provider round would hang.
+      // Job-turn explore hard-stop: emit the job closer immediately so finalize
+      // always has assistant content even if the next provider round would hang.
       const safe = stripIdsFromUserFacingText(stagnationStopMessage)
       const chunk = streamedUserFacingText.trim() ? `\n\n${safe}` : safe
       assistantText = streamedUserFacingText.trim() ? `${streamedUserFacingText}${chunk}` : safe
       streamedUserFacingText = assistantText
       yield { type: 'text_delta', content: chunk }
+    } else {
+      // One more model round with the stop system message. Keep tools attached
+      // — Bedrock requires toolConfig when history already has tool content.
+      // Each attempt is time-boxed; if the model stays silent or fails, surface
+      // the stop message directly.
+      const priorAssistantChars = assistantText.length
+      for (
+        let attempt = 1;
+        attempt <= STOP_REPLY_ROUND_MAX_ATTEMPTS && assistantText.length === priorAssistantChars;
+        attempt += 1
+      ) {
+        if (params.signal?.aborted) break
+        const attemptController = new AbortController()
+        const abortAttempt = () => attemptController.abort()
+        params.signal?.addEventListener('abort', abortAttempt, { once: true })
+        const attemptTimer = setTimeout(abortAttempt, STOP_REPLY_ROUND_TIMEOUT_MS)
+        const stagnationThinkingStatus = new ThinkingLiveStatusAccumulator()
+        try {
+          for await (const event of iterateWithIdleStatus({
+            source: provider.chatCompletionStream({
+              model: config.model,
+              messages,
+              tools,
+              maxTokens: maxOutputTokens,
+              signal: attemptController.signal,
+              ...(turnThinkingLevel ? { thinkingLevel: turnThinkingLevel } : {}),
+            }),
+            abortSignal: attemptController.signal,
+            messages: MODEL_WAIT_STATUS_FALLBACK,
+            idleMs: 2500,
+            intervalMs: 2500,
+          })) {
+            if (event.type === 'status') {
+              if (!stagnationThinkingStatus.isPublishing) yield event
+              continue
+            }
+            const chunk = event.item
+            if (chunk.type === 'thinking_block') continue
+            if (chunk.type === 'gemini_model_parts') continue
+            if (chunk.type === 'thinking' && chunk.content) {
+              const announceThinking = !stagnationThinkingStatus.isPublishing
+              applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
+              yield { type: 'thinking_delta', content: chunk.content }
+              if (announceThinking) {
+                yield { type: 'status', message: 'Thinking…' }
+              }
+              continue
+            }
+            applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
+            if (chunk.type === 'text' && chunk.content) {
+              const cleaned = stripIdsFromUserFacingText(
+                stripLeakedToolMarkers(chunk.content, { trim: false })
+              )
+              if (!cleaned) continue
+              assistantText += cleaned
+              streamedUserFacingText += cleaned
+              yield { type: 'text_delta', content: cleaned }
+            }
+            if (chunk.type === 'done') {
+              if (chunk.finishReason) lastFinishReason = chunk.finishReason
+              if (chunk.usage) {
+                turnCost.addModelUsage({
+                  model: config.model,
+                  inputTokens: chunk.usage.inputTokens,
+                  outputTokens: chunk.usage.outputTokens,
+                  cacheReadTokens: chunk.usage.cacheReadTokens,
+                  provider: config.provider,
+                })
+                turnInputTokens += chunk.usage.inputTokens
+                turnOutputTokens += chunk.usage.outputTokens
+              }
+            }
+          }
+        } catch (error) {
+          if (params.signal?.aborted) throw error
+          if (!attemptController.signal.aborted) {
+            logger.warn('Arena Copilot stop reply attempt failed', {
+              attempt,
+              error: getErrorMessage(error),
+            })
+          }
+        } finally {
+          clearTimeout(attemptTimer)
+          params.signal?.removeEventListener('abort', abortAttempt)
+        }
+        if (assistantText.length === priorAssistantChars && attemptController.signal.aborted) {
+          logger.warn('Arena Copilot stop reply attempt timed out', {
+            attempt,
+            timeoutMs: STOP_REPLY_ROUND_TIMEOUT_MS,
+          })
+        }
+      }
+      stopReplyFromModel = assistantText.length > priorAssistantChars
+      if (!stopReplyFromModel && !params.signal?.aborted) {
+        const safe = stripIdsFromUserFacingText(stagnationStopMessage)
+        assistantText += safe
+        streamedUserFacingText += safe
+        yield { type: 'text_delta', content: safe }
+      }
+    }
+    if (fileExploreStopped) {
       void logCopilotAction({
         userId: params.userId,
         workspaceId: params.workspaceId,
         workflowId: params.workflowId,
         conversationId,
         action: 'file_explore_hard_stop',
-        summary: safe.slice(0, 200),
-        status: 'failure',
+        summary: stripIdsFromUserFacingText(stagnationStopMessage).slice(0, 200),
+        status: stopReplyFromModel ? 'success' : 'failure',
         metadata: {
           chatId: params.chatId,
           runId: params.runId,
           backend: 'local',
+          closingReply: stopReplyFromModel ? 'model' : 'closer',
           inspectionToolCount: turnToolRecords.filter((record) =>
             ['read', 'grep', 'glob', 'load_copilot_artifact'].includes(record.name)
           ).length,
         },
       }).catch(() => undefined)
-    } else {
-      // One more model round with the stagnation system nudge. Keep tools attached
-      // — Bedrock requires toolConfig when history already has tool content.
-      // If the model stays silent, surface the stop message directly.
-      const priorAssistantChars = assistantText.length
-      const stagnationThinkingStatus = new ThinkingLiveStatusAccumulator()
-      for await (const event of iterateWithIdleStatus({
-        source: provider.chatCompletionStream({
-          model: config.model,
-          messages,
-          tools,
-          maxTokens: maxOutputTokens,
-          signal: params.signal,
-          ...(turnThinkingLevel ? { thinkingLevel: turnThinkingLevel } : {}),
-        }),
-        abortSignal: params.signal,
-        messages: MODEL_WAIT_STATUS_FALLBACK,
-        idleMs: 2500,
-        intervalMs: 2500,
-      })) {
-        if (event.type === 'status') {
-          if (!stagnationThinkingStatus.isPublishing) yield event
-          continue
-        }
-        const chunk = event.item
-        if (chunk.type === 'thinking_block') continue
-        if (chunk.type === 'gemini_model_parts') continue
-        if (chunk.type === 'thinking' && chunk.content) {
-          const announceThinking = !stagnationThinkingStatus.isPublishing
-          applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
-          yield { type: 'thinking_delta', content: chunk.content }
-          if (announceThinking) {
-            yield { type: 'status', message: 'Thinking…' }
-          }
-          continue
-        }
-        applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
-        if (chunk.type === 'text' && chunk.content) {
-          const cleaned = stripIdsFromUserFacingText(
-            stripLeakedToolMarkers(chunk.content, { trim: false })
-          )
-          if (!cleaned) continue
-          assistantText += cleaned
-          streamedUserFacingText += cleaned
-          yield { type: 'text_delta', content: cleaned }
-        }
-        if (chunk.type === 'done') {
-          if (chunk.finishReason) lastFinishReason = chunk.finishReason
-          if (chunk.usage) {
-            turnCost.addModelUsage({
-              model: config.model,
-              inputTokens: chunk.usage.inputTokens,
-              outputTokens: chunk.usage.outputTokens,
-              cacheReadTokens: chunk.usage.cacheReadTokens,
-              provider: config.provider,
-            })
-            turnInputTokens += chunk.usage.inputTokens
-            turnOutputTokens += chunk.usage.outputTokens
-          }
-        }
-      }
-      if (assistantText.length === priorAssistantChars) {
-        const safe = stripIdsFromUserFacingText(stagnationStopMessage)
-        assistantText += safe
-        streamedUserFacingText += safe
-        yield { type: 'text_delta', content: safe }
-      }
     }
   }
 

@@ -35,6 +35,24 @@ export const LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS = 8_000
  */
 export const LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS_FUNCTION_EXECUTE = 13_000
 
+/**
+ * Inline budget for the text of a prose `read` (PDF/DOCX/text extracts,
+ * Markdown). Reviewing a contract or report needs whole sections side by
+ * side; paging it through the 8k cap made the model re-read until the
+ * file-explore guard fired.
+ */
+export const LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS = 40_000
+
+/** Room for JSON escaping of newlines and quotes around a document read. */
+const DOCUMENT_READ_SERIALIZED_MAX_CHARS = 52_000
+
+/** Prose has word gaps; SVG path dumps, base64, and minified CSS/JS mostly do not. */
+const PROSE_MIN_WHITESPACE_RATIO = 0.08
+const PROSE_MIN_LETTER_RATIO = 0.5
+/** Markup keeps the small budget: dumping full HTML back stalled Claude's next thinking round. */
+const PROSE_MAX_ANGLE_BRACKET_RATIO = 0.01
+const LETTER_PATTERN = /\p{L}/u
+
 const TOOL_RESULT_TRUNCATION_MARKER =
   '\n…[truncated: tool result exceeded char budget; re-query with a narrower call or load_copilot_artifact if an artifactId is present]'
 
@@ -54,6 +72,69 @@ export function compactStringifyForLlm(
     return `${serialized.slice(0, budget)}${TOOL_RESULT_TRUNCATION_MARKER}`
   } catch {
     return JSON.stringify({ success: false, error: 'tool result omitted' })
+  }
+}
+
+/**
+ * True when text reads like prose rather than markup or encoded noise. HTML,
+ * SVG path dumps, base64, and minified CSS/JS fail the bracket, whitespace, or
+ * letter ratio, so they keep the small inline budget.
+ */
+function looksLikeProseText(text: string): boolean {
+  if (text.length === 0) return false
+  let whitespace = 0
+  let letters = 0
+  let angleBrackets = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code === 32 || code === 10 || code === 9 || code === 13) {
+      whitespace += 1
+    } else if (code === 60 || code === 62) {
+      angleBrackets += 1
+    } else if (LETTER_PATTERN.test(text[i] ?? '')) {
+      letters += 1
+    }
+  }
+  const nonWhitespace = Math.max(1, text.length - whitespace)
+  return (
+    whitespace / text.length >= PROSE_MIN_WHITESPACE_RATIO &&
+    letters / nonWhitespace >= PROSE_MIN_LETTER_RATIO &&
+    angleBrackets / text.length < PROSE_MAX_ANGLE_BRACKET_RATIO
+  )
+}
+
+/**
+ * Keeps a prose `read` inline up to {@link LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS}
+ * instead of offloading it to an artifact. Longer reads are cut at a line
+ * boundary with the line count needed to continue. Returns null for non-prose
+ * reads, failures, and attachments so they keep the default path.
+ */
+function fitDocumentReadForLlm(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  if (record.success === false || record.attachment !== undefined) return null
+  const content = record.content
+  if (typeof content !== 'string' || !looksLikeProseText(content)) return null
+  if (content.length <= LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS) return record
+
+  const lastBreak = content.lastIndexOf('\n', LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS)
+  const cutAt =
+    lastBreak > LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS / 2
+      ? lastBreak
+      : LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS
+  const shown = content.slice(0, cutAt)
+  const linesShown = shown.split('\n').length
+  const totalLines = typeof record.totalLines === 'number' ? record.totalLines : undefined
+  return {
+    ...record,
+    content: shown,
+    truncated: true,
+    linesShown,
+    truncationHint:
+      `Showing the first ${linesShown} lines of this read window` +
+      (totalLines !== undefined ? ` (file has ${totalLines} lines)` : '') +
+      `. To continue, call read with offset increased by ${linesShown}. ` +
+      'Keep using what you already read instead of re-reading it.',
   }
 }
 
@@ -1135,6 +1216,12 @@ export function formatToolResultForLlm(
   formatted = guardEmptyFileToolPayload(toolName, formatted)
 
   const sanitized = sanitizeForLlm(formatted)
+  if (options?.artifactStore && toolName === 'read') {
+    const documentRead = fitDocumentReadForLlm(sanitized)
+    if (documentRead) {
+      return compactStringifyForLlm(documentRead, DOCUMENT_READ_SERIALIZED_MAX_CHARS)
+    }
+  }
   if (options?.artifactStore && toolName !== LOAD_COPILOT_ARTIFACT_TOOL_NAME) {
     const offload = maybeOffloadToolResult(toolName, sanitized, options.artifactStore)
     if (offload.offloaded) {

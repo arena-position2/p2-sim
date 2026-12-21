@@ -109,6 +109,15 @@ export const MAX_FILE_EXPLORE_WITHOUT_MUTATION = 16
 export const MAX_FILE_EXPLORE_TOTAL_WITHOUT_MUTATION = 24
 
 /**
+ * Wall-clock limit for one attempt at the closing reply after a loop hard-stop.
+ * A provider that hangs here used to leave Chat on a blank "Thinking…".
+ */
+export const STOP_REPLY_ROUND_TIMEOUT_MS = 90_000
+
+/** Attempts at the closing reply before the canned closer is shown instead. */
+export const STOP_REPLY_ROUND_MAX_ATTEMPTS = 2
+
+/**
  * When research/factual intent ends with no live web search tool call, force
  * one more round so Claude/Gemini cannot settle on a memory-only answer.
  */

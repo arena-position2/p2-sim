@@ -3,6 +3,19 @@ import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 /** Keep this many most-recent tool rounds verbatim; older tool bodies are fingerprinted. */
 export const LOCAL_COPILOT_MICROCOMPACT_KEEP_RECENT_ROUNDS = 2
 
+/**
+ * With a token budget, older rounds are cleared only once the prompt passes this
+ * share of it. Clearing below that forces the model to re-read sources it still
+ * needs (long-document review paging) and rewrites the cached prompt suffix.
+ */
+const LOCAL_COPILOT_MICROCOMPACT_PRESSURE_RATIO = 0.75
+
+/**
+ * Once clearing starts, keep clearing oldest rounds until the prompt is at or
+ * below this share, so the next few rounds do not clear again.
+ */
+const LOCAL_COPILOT_MICROCOMPACT_TARGET_RATIO = 0.6
+
 const CLEARED_PREFIX = '[Old tool result cleared'
 
 /**
@@ -30,6 +43,13 @@ export interface MicrocompactResult {
 
 export interface MicrocompactOptions {
   keepRecentRounds?: number
+  /**
+   * Prompt token budget. When set (with `countTokens`), older rounds are cleared
+   * only under budget pressure; when omitted, every round older than
+   * `keepRecentRounds` is cleared.
+   */
+  tokenBudget?: number
+  countTokens?: (messages: ChatMessage[]) => number
 }
 
 /**
@@ -48,31 +68,50 @@ export function microcompactMessages(
     return { messages, clearedCount: 0, charsFreed: 0 }
   }
 
-  const clearRounds = rounds.slice(0, Math.max(0, rounds.length - keepRecentRounds))
-  const clearIndexSet = new Set(clearRounds.flat())
-  if (clearIndexSet.size === 0) {
+  const clearableRounds = rounds.slice(0, Math.max(0, rounds.length - keepRecentRounds))
+  if (clearableRounds.length === 0) {
     return { messages, clearedCount: 0, charsFreed: 0 }
   }
 
+  const { tokenBudget, countTokens } = options
+  const underPressure = tokenBudget !== undefined && countTokens !== undefined
+  let remainingTokens = underPressure ? countTokens(messages) : 0
+  if (underPressure && remainingTokens <= tokenBudget * LOCAL_COPILOT_MICROCOMPACT_PRESSURE_RATIO) {
+    return { messages, clearedCount: 0, charsFreed: 0 }
+  }
+  const targetTokens = underPressure ? tokenBudget * LOCAL_COPILOT_MICROCOMPACT_TARGET_RATIO : 0
+
   const toolNameByCallId = buildToolNameByCallId(messages)
+  const next = [...messages]
   let clearedCount = 0
   let charsFreed = 0
 
-  const next = messages.map((message, index) => {
-    if (message.role !== 'tool' || !clearIndexSet.has(index)) return message
+  for (const round of clearableRounds) {
+    if (underPressure && remainingTokens <= targetTokens) break
+    for (const index of round) {
+      const message = next[index]
+      if (message.role !== 'tool') continue
 
-    const content = typeof message.content === 'string' ? message.content : ''
-    if (content.startsWith(CLEARED_PREFIX)) return message
+      const content = typeof message.content === 'string' ? message.content : ''
+      if (content.startsWith(CLEARED_PREFIX)) continue
 
-    const toolName = message.toolCallId ? toolNameByCallId.get(message.toolCallId) : undefined
-    const fingerprint = fingerprintToolResult(toolName, content)
-    if (fingerprint === content) return message
+      const toolName = message.toolCallId ? toolNameByCallId.get(message.toolCallId) : undefined
+      const fingerprint = fingerprintToolResult(toolName, content)
+      if (fingerprint === content) continue
 
-    clearedCount += 1
-    charsFreed += Math.max(0, content.length - fingerprint.length)
-    return { ...message, content: fingerprint }
-  })
+      const cleared = { ...message, content: fingerprint }
+      if (underPressure && countTokens) {
+        remainingTokens -= countTokens([message]) - countTokens([cleared])
+      }
+      next[index] = cleared
+      clearedCount += 1
+      charsFreed += Math.max(0, content.length - fingerprint.length)
+    }
+  }
 
+  if (clearedCount === 0) {
+    return { messages, clearedCount: 0, charsFreed: 0 }
+  }
   return { messages: next, clearedCount, charsFreed }
 }
 
