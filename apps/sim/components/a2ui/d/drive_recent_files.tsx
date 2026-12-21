@@ -22,6 +22,7 @@ const CARD_STEP = 222
 export default function DriveRecentFiles({ props, emit }: AtomProps<'drive_recent_files'>) {
   const raw = rec(props)
   const title = text(props.title, 'Recent Files')
+  const source = text(props.source, 'Drive')
   const count = clamp(Math.round(num(props.count, 10)), 1, 20)
   const accent = color(props.accent)
   const files = itemsOf(raw, 'items', 'files').slice(0, count)
@@ -44,7 +45,7 @@ export default function DriveRecentFiles({ props, emit }: AtomProps<'drive_recen
 
   return (
     <AtomCard
-      eyebrow='Google Drive'
+      eyebrow={source}
       title={
         <span className='inline-flex items-center gap-2'>
           <Clock className='size-4 shrink-0' style={{ color: accent }} />

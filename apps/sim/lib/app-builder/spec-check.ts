@@ -1,4 +1,4 @@
-import { type Spec, validateSpec } from '@json-render/core'
+import { type Spec, type VisibilityCondition, validateSpec } from '@json-render/core'
 import type { ZodType } from 'zod'
 import { INPUT_BINDINGS } from '@/components/a2ui/input-bindings'
 import { auroraCatalog } from './catalog'
@@ -831,6 +831,68 @@ export function fixChrome(spec: Spec): { spec: Spec; fixes: string[] } {
 
 const RUN_VISIBLE = { $state: '/run/status', eq: 'running' } as const
 const RUN_ERROR_VISIBLE = { $state: '/run/status', eq: 'error' } as const
+/** Every stream event the run keeps: each block's status as a step row, and the live answer while it writes. */
+function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes: string[]): void {
+  const hasIndicator = Object.values(elements).some(
+    (element) => element.type === 'loading_dots' || element.type === 'spinner'
+  )
+  if (!hasIndicator) {
+    const key = freshKey(elements, 'run-status')
+    elements[key] = {
+      type: 'loading_dots',
+      props: { label: 'Running…', size: 'sm' },
+      visible: RUN_VISIBLE,
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: a Running indicator while /run/status is running`)
+  }
+  const bound = JSON.stringify(elements)
+  if (!bound.includes('"/run/steps"')) {
+    const key = freshKey(elements, 'run-steps')
+    elements[key] = {
+      type: 'steps',
+      props: { items: { $state: '/run/steps' } },
+      visible: { $state: '/run/steps/0' },
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: a step row per streamed block, bound to /run/steps`)
+  }
+  if (!bound.includes('"/run/live/thinking"')) {
+    const key = freshKey(elements, 'run-thinking')
+    elements[key] = {
+      type: 'expandable_text',
+      props: { summary: 'Reasoning', details: { $state: '/run/live/thinking' } },
+      visible: { $state: '/run/live/thinking' },
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: streamed reasoning from /run/live/thinking`)
+  }
+  if (!bound.includes('"/run/live/content"')) {
+    const key = freshKey(elements, 'run-live')
+    elements[key] = {
+      type: 'text_callout',
+      props: {
+        variant: 'info',
+        description: { $state: '/run/live/content' },
+      },
+      visible: { $state: '/run/live/content' },
+    } as Element
+    prepend.push(key)
+    fixes.push(
+      `Added elements.${key}: the live answer while the run writes, from /run/live/content`
+    )
+  }
+  if (!bound.includes('"/run/streamErrorText"')) {
+    const key = freshKey(elements, 'run-stream-errors')
+    elements[key] = {
+      type: 'inline_feedback_message',
+      props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
+      visible: { $state: '/run/streamErrorText' },
+    } as Element
+    prepend.push(key)
+    fixes.push(`Added elements.${key}: streamed warnings from /run/streamErrorText`)
+  }
+}
 
 function callsEndpoint(spec: Spec): boolean {
   return Object.values(spec.elements ?? {}).some((element) =>
@@ -846,28 +908,17 @@ function freshKey(elements: Spec['elements'], base: string): string {
 }
 
 /**
- * Every app that calls an endpoint shows a skeleton while `/run/status` is "running" and the run error when it
- * fails. The PRD does not have to mention loading; the model is told to emit these, and this fills them in when it does not.
+ * Every app that calls an endpoint shows the run error, a compact Running line, the step rows from `/run/steps`,
+ * the live answer, reasoning, and stream warnings. A panel stays out of the tree until it has something to show,
+ * so an empty row does not open a gap under the header. No generic loading skeleton is inserted.
  */
 export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
   if (!callsEndpoint(spec)) return { spec, fixes: [] }
   const elements: Spec['elements'] = { ...(spec.elements ?? {}) }
-  const root = elements[spec.root]
-  if (!root) return { spec, fixes: [] }
+  if (!elements[spec.root]) return { spec, fixes: [] }
 
   const fixes: string[] = []
   const prepend: string[] = []
-  const hasSkeleton = Object.values(elements).some((element) => element.type === 'loading_skeleton')
-  if (!hasSkeleton) {
-    const key = freshKey(elements, 'run-loading')
-    elements[key] = {
-      type: 'loading_skeleton',
-      props: { lines: 4 },
-      visible: RUN_VISIBLE,
-    } as Element
-    prepend.push(key)
-    fixes.push(`Added elements.${key}: a skeleton while /run/status is running`)
-  }
   const hasError = Object.values(elements).some((element) => {
     if (element.type !== 'inline_feedback_message') return false
     return isRecord(element.props) && element.props.type === 'error'
@@ -882,9 +933,118 @@ export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
     prepend.push(key)
     fixes.push(`Added elements.${key}: the /run/error message while /run/status is error`)
   }
-  if (!prepend.length) return { spec, fixes: [] }
-  elements[spec.root] = { ...root, children: [...prepend, ...childKeys(root)] }
+  ensureRunProgress(elements, prepend, fixes)
+  if (prepend.length) {
+    const composerKey = Object.keys(elements).find((k) => elements[k]?.type === 'chat_composer')
+    const composerParent = composerKey
+      ? Object.keys(elements).find((k) => childKeys(elements[k]).includes(composerKey))
+      : undefined
+    if (composerKey && composerParent && elements[composerParent]) {
+      const parentEl = elements[composerParent]
+      const siblings = childKeys(parentEl)
+      const at = siblings.indexOf(composerKey)
+      elements[composerParent] = {
+        ...parentEl,
+        children: [...siblings.slice(0, at), ...prepend, ...siblings.slice(at)],
+      } as Element
+    } else {
+      const root = elements[spec.root]
+      if (root) {
+        const children = childKeys(root)
+        const afterHeader =
+          children.length > 0 && elements[children[0]]?.type === 'page_header' ? 1 : 0
+        elements[spec.root] = {
+          ...root,
+          children: [...children.slice(0, afterHeader), ...prepend, ...children.slice(afterHeader)],
+        } as Element
+      }
+    }
+  }
+  tightenRunChrome(elements, fixes)
+  if (!fixes.length) return { spec, fixes: [] }
   return { spec: { ...spec, elements }, fixes }
+}
+
+const STEP_TIMELINE_TYPES = new Set(['status_timeline', 'steps', 'stepper'])
+const UNTIL_STEPS: VisibilityCondition = {
+  $and: [
+    { $state: '/run/status', eq: 'running' },
+    { $state: '/run/steps/0', not: true },
+  ],
+}
+
+function visibleWhileRunning(visible: unknown): boolean {
+  const text = JSON.stringify(visible ?? null)
+  return text.includes('"/run/status"') && text.includes('"running"')
+}
+
+function hasRunningStepTimeline(elements: Spec['elements']): boolean {
+  return Object.values(elements).some(
+    (element) =>
+      STEP_TIMELINE_TYPES.has(element.type) &&
+      JSON.stringify(element).includes('"/run/steps"') &&
+      visibleWhileRunning((element as { visible?: unknown }).visible)
+  )
+}
+
+function dropChild(elements: Spec['elements'], key: string): void {
+  for (const [parentKey, parent] of Object.entries(elements)) {
+    const children = childKeys(parent)
+    if (!children.includes(key)) continue
+    elements[parentKey] = {
+      ...parent,
+      children: children.filter((child) => child !== key),
+    } as Element
+  }
+  delete elements[key]
+}
+
+/**
+ * A step timeline already names each block. A skeleton and a Running line for the whole call sit on top of
+ * it and open a gap. Empty live and warning rows do the same when their text has not arrived.
+ */
+function tightenRunChrome(elements: Spec['elements'], fixes: string[]): void {
+  for (const [key, element] of Object.entries(elements)) {
+    const visible = (element as { visible?: unknown }).visible
+    const paths = collect(element.props, '$state')
+    if (
+      element.type === 'text_callout' &&
+      paths.includes('/run/live/content') &&
+      JSON.stringify(visible ?? null) !== JSON.stringify({ $state: '/run/live/content' })
+    ) {
+      elements[key] = { ...element, visible: { $state: '/run/live/content' } } as Element
+      fixes.push(`Hid elements.${key} until /run/live/content has text`)
+    }
+    if (
+      element.type === 'inline_feedback_message' &&
+      paths.includes('/run/streamErrorText') &&
+      JSON.stringify(visible ?? null) !== JSON.stringify({ $state: '/run/streamErrorText' })
+    ) {
+      elements[key] = { ...element, visible: { $state: '/run/streamErrorText' } } as Element
+      fixes.push(`Hid elements.${key} until a stream warning arrives`)
+    }
+  }
+  if (!hasRunningStepTimeline(elements)) return
+  const remove: string[] = []
+  for (const [key, element] of Object.entries(elements)) {
+    const visible = (element as { visible?: unknown }).visible
+    if (element.type === 'loading_skeleton' && visibleWhileRunning(visible)) {
+      remove.push(key)
+      continue
+    }
+    if (
+      (element.type === 'loading_dots' || element.type === 'spinner') &&
+      visibleWhileRunning(visible) &&
+      !JSON.stringify(visible ?? null).includes('"/run/steps/0"')
+    ) {
+      elements[key] = { ...element, visible: UNTIL_STEPS }
+      fixes.push(`Hid elements.${key} once /run/steps has a row`)
+    }
+  }
+  for (const key of remove) {
+    dropChild(elements, key)
+    fixes.push(`Removed elements.${key}: the step timeline already shows progress`)
+  }
 }
 
 /**

@@ -21,7 +21,7 @@ export default function Columns({ props, children }: AtomProps<'columns'>) {
   const itemCols = clamp(parsedCols ?? Math.min(6, Math.max(2, items.length || 2)), 2, 6)
   const layoutName = text(raw.layout).trim().toLowerCase()
   const gridLayout = raw.layout !== undefined || raw.spans !== undefined || (parsedCols ?? 1) > 1
-  const gap = length(props.gap, gridLayout ? '1rem' : '1.25rem')
+  const gap = length(props.gap, gridLayout ? '0.75rem' : '0.5rem')
   const align = ALIGN_CLASS[text(props.align, 'top').toLowerCase()] ?? 'items-start'
   const height = cssLength(raw.height)
 
@@ -56,7 +56,7 @@ export default function Columns({ props, children }: AtomProps<'columns'>) {
   if (!items.length && !children) return null
 
   return (
-    <div className='flex min-w-0 flex-col gap-5'>
+    <div className='flex min-w-0 flex-col gap-2'>
       {items.length ? (
         <div className='@container min-w-0'>
           <div

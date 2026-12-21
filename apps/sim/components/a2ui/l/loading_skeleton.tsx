@@ -59,6 +59,70 @@ export default function LoadingSkeleton({ props }: AtomProps<'loading_skeleton'>
               )
             })}
           </div>
+        ) : shapeKind === 'table' ? (
+          <div className='flex flex-col gap-2.5'>
+            <div className='grid grid-cols-4 gap-3 border-[var(--aurora-line)] border-b pb-2.5'>
+              {Array.from({ length: 4 }, (_, idx) => (
+                <div key={idx} className='h-3 w-3/4 rounded-md' style={SHIMMER_STYLE} />
+              ))}
+            </div>
+            {Array.from({ length: lines }, (_, rowIdx) => (
+              <div key={rowIdx} className='grid grid-cols-4 gap-3 py-1'>
+                <div className='h-3.5 w-5/6 rounded-md' style={SHIMMER_STYLE} />
+                <div className='h-3.5 w-2/3 rounded-md' style={SHIMMER_STYLE} />
+                <div className='h-3.5 w-1/2 rounded-md' style={SHIMMER_STYLE} />
+                <div className='h-3.5 w-3/4 rounded-md' style={SHIMMER_STYLE} />
+              </div>
+            ))}
+          </div>
+        ) : shapeKind === 'stats' ? (
+          <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
+            {Array.from({ length: clamp(lines, 2, 4) }, (_, idx) => (
+              <div
+                key={idx}
+                className='flex flex-col gap-2 rounded-xl border border-[var(--aurora-line)] p-3'
+              >
+                <div className='h-2.5 w-1/2 rounded-md' style={SHIMMER_STYLE} />
+                <div className='h-6 w-2/3 rounded-md' style={SHIMMER_STYLE} />
+              </div>
+            ))}
+          </div>
+        ) : shapeKind === 'cards' ? (
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'>
+            {Array.from({ length: clamp(lines, 2, 6) }, (_, idx) => (
+              <div
+                key={idx}
+                className='flex flex-col gap-2 rounded-xl border border-[var(--aurora-line)] p-3.5'
+              >
+                <div className='h-4 w-3/4 rounded-md' style={SHIMMER_STYLE} />
+                <div className='h-3 w-full rounded-md' style={SHIMMER_STYLE} />
+                <div className='h-3 w-2/3 rounded-md' style={SHIMMER_STYLE} />
+              </div>
+            ))}
+          </div>
+        ) : shapeKind === 'chart' ? (
+          <div className='flex h-40 items-end gap-3 border-[var(--aurora-line)] border-b px-2 pb-2'>
+            {[0.45, 0.8, 0.6, 0.95, 0.7, 0.5]
+              .slice(0, Math.max(3, lines * 2))
+              .map((height, idx) => (
+                <div
+                  key={idx}
+                  className='flex-1 rounded-t-md'
+                  style={{ ...SHIMMER_STYLE, height: `${height * 100}%` }}
+                />
+              ))}
+          </div>
+        ) : shapeKind === 'form' ? (
+          <div className='flex flex-col gap-4'>
+            {Array.from({ length: lines }, (_, idx) => (
+              <div key={idx} className='flex flex-col gap-2'>
+                <div className='h-2.5 w-1/4 rounded-md' style={SHIMMER_STYLE} />
+                <div className='h-9 w-full rounded-lg' style={SHIMMER_STYLE} />
+              </div>
+            ))}
+          </div>
+        ) : shapeKind === 'media' ? (
+          <div className='aspect-video w-full rounded-xl' style={SHIMMER_STYLE} />
         ) : shapeKind === 'list' ? (
           <div className='flex flex-col gap-3'>
             {Array.from({ length: lines }, (_, idx) => (

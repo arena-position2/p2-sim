@@ -358,9 +358,14 @@ function trimRows(rows: unknown[], maxRows: number): unknown[] {
 }
 
 function liftContentObject(output: unknown): unknown {
-  if (!isRecord(output) || typeof output.content !== 'string') return output
-  const parsed = parseLoose(output.content)
-  if (parsed.ok && isRecord(parsed.value)) return parsed.value
+  if (!isRecord(output)) return output
+  if (typeof output.content === 'string') {
+    const parsed = parseLoose(output.content)
+    if (parsed.ok && isRecord(parsed.value)) return parsed.value
+  }
+  const inner = output.output
+  if (isRecord(inner) || Array.isArray(inner)) return inner
+  if (typeof inner === 'string' && inner.trim()) return { description: inner.trim() }
   return output
 }
 
@@ -439,6 +444,8 @@ export type StepFrame = {
   phase: 'start' | 'done' | 'error'
   index: number
   preview?: unknown
+  /** What this block is doing, for a timeline row. Omitted for blocks whose message comes from tool frames. */
+  description?: string
 }
 
 type OpenStep = {
@@ -447,6 +454,45 @@ type OpenStep = {
   name: string
   index: number
   kind: StepFrame['kind']
+  blockType: string
+}
+
+/** Control blocks stay quiet. Their row uses the status word, or the tool frames on an agent. */
+const QUIET_STEP_TYPES = new Set([
+  'agent',
+  'function',
+  'api',
+  'condition',
+  'router',
+  'evaluator',
+  'variables',
+  'wait',
+  'note',
+  'loop',
+  'parallel',
+  'workflow',
+])
+
+function stepFields(step: OpenStep): Omit<OpenStep, 'blockType'> {
+  return {
+    stepId: step.stepId,
+    slug: step.slug,
+    name: step.name,
+    index: step.index,
+    kind: step.kind,
+  }
+}
+
+function executionDetail(
+  blockType: string,
+  phase: 'start' | 'done' | 'error'
+): { description: string } | undefined {
+  if (!blockType || QUIET_STEP_TYPES.has(blockType)) return undefined
+  const name = blockType.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!name) return undefined
+  if (phase === 'start') return { description: `Running ${name}` }
+  if (phase === 'error') return { description: `${name} failed` }
+  return { description: `${name} finished` }
 }
 
 export type StepTracker = {
@@ -500,11 +546,18 @@ export function createStepTracker(options: {
         name: blockName || 'Step',
         index,
         kind: kindFor(blockType),
+        blockType,
       }
       const list = open.get(blockId) ?? []
       list.push(step)
       open.set(blockId, list)
-      options.send({ event: 'step', blockId, phase: 'start', ...step })
+      options.send({
+        event: 'step',
+        blockId,
+        phase: 'start',
+        ...stepFields(step),
+        ...executionDetail(blockType, 'start'),
+      })
     },
     finish: (blockId, output) => {
       const list = open.get(blockId)
@@ -518,7 +571,8 @@ export function createStepTracker(options: {
         event: 'step',
         blockId,
         phase: failed ? 'error' : 'done',
-        ...step,
+        ...stepFields(step),
+        ...executionDetail(step.blockType, failed ? 'error' : 'done'),
         ...(preview !== undefined ? { preview } : {}),
       })
     },

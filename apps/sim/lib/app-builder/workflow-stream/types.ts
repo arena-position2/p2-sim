@@ -37,6 +37,7 @@ export type RunStep = {
   title: string
   status: RunStepStatus
   index: number
+  detail?: string
 }
 
 export type WorkflowRunState = {

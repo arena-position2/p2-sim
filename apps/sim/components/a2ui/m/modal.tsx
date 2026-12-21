@@ -80,7 +80,10 @@ export default function Modal({ props, bindings, emit, children }: AtomProps<'mo
   const explicitClose = text(raw.close_label ?? raw.cancel_label)
   const closeLabel = explicitClose || 'Close'
   const confirmLabel = text(raw.confirm_label)
-  const nestedBlocks = props.children ?? raw.blocks
+  // Element children are the body. The demo payload also stores blocks on
+  // `children`, and merging that payload would paint the sample release notes
+  // under every dialog that already has its own fields.
+  const nestedBlocks = children ? undefined : (props.children ?? raw.blocks)
   const hasNested = hasBlocks(nestedBlocks)
   const showFooter = Boolean(confirmLabel || explicitClose || !children)
 
@@ -182,8 +185,8 @@ export default function Modal({ props, bindings, emit, children }: AtomProps<'mo
   const triggerClass = isIconOnly
     ? 'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--aurora-line)] bg-[var(--aurora-glass2)] text-[var(--aurora-text2)] transition-colors hover:border-[var(--aurora-line2)] hover:text-[var(--aurora-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)]'
     : triggerVariant === 'secondary' || triggerVariant === 'ghost'
-      ? `${AURORA_UI.buttonSecondary} inline-flex cursor-pointer items-center gap-2`
-      : `${AURORA_UI.buttonPrimary} inline-flex cursor-pointer items-center gap-2`
+      ? `${AURORA_UI.buttonSecondary} inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-2`
+      : `${AURORA_UI.buttonPrimary} inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-2`
 
   const header = (
     <div className='flex items-start justify-between gap-3 border-[var(--aurora-line)] border-b px-5 py-3.5'>

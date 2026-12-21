@@ -144,7 +144,7 @@ export function ChildGrid({
 }) {
   const items = Children.toArray(children)
   const layout = text(options.layout, 'equal').trim().toLowerCase()
-  const gap = options.gap ?? '1rem'
+  const gap = options.gap ?? '0.75rem'
   const height = cssLength(options.height)
 
   if (layout === 'row' || layout === 'flex' || layout === 'toolbar') {
@@ -181,11 +181,7 @@ export function ChildGrid({
   if (cols === 1 && !explicitSpans.length) {
     return (
       <div className='flex w-full min-w-0 flex-col' style={{ gap }}>
-        {items.map((child, index) => (
-          <div key={index} className='w-full min-w-0'>
-            {child}
-          </div>
-        ))}
+        {items}
       </div>
     )
   }

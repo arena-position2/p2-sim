@@ -194,6 +194,7 @@ function readStep(value: Record<string, unknown>): {
   phase: 'start' | 'done' | 'error'
   index: number
   preview?: unknown
+  detail?: string
 } | null {
   const phase = value.phase
   if (
@@ -215,7 +216,16 @@ function readStep(value: Record<string, unknown>): {
     phase,
     index: value.index,
     ...(value.preview !== undefined ? { preview: value.preview } : {}),
+    ...frameDetail(value),
   }
+}
+
+function frameDetail(value: Record<string, unknown>): { detail?: string } {
+  for (const key of ['description', 'detail', 'message', 'summary', 'text']) {
+    const raw = value[key]
+    if (typeof raw === 'string' && raw.trim()) return { detail: raw.trim() }
+  }
+  return {}
 }
 
 function settleSteps(
@@ -230,6 +240,9 @@ function settleSteps(
 function applyStep(state: InternalRunState, value: Record<string, unknown>): InternalRunState {
   const frame = readStep(value)
   if (!frame) return state
+  const index = state.steps.findIndex((step) => step.stepId === frame.stepId)
+  const previous = index === -1 ? undefined : state.steps[index]
+  const detail = frame.detail ?? previous?.detail
   const row: RunStep = {
     stepId: frame.stepId,
     blockId: frame.blockId,
@@ -238,8 +251,8 @@ function applyStep(state: InternalRunState, value: Record<string, unknown>): Int
     title: frame.name,
     status: frame.phase === 'start' ? 'active' : frame.phase,
     index: frame.index,
+    ...(detail ? { detail } : {}),
   }
-  const index = state.steps.findIndex((step) => step.stepId === row.stepId)
   const steps = state.steps.slice()
   if (index === -1) steps.push(row)
   else steps[index] = row

@@ -4,12 +4,12 @@ import {
   AtomCard,
   type AtomProps,
   animation,
-  EmptyNote,
   itemsOf,
   MotionStyles,
   pick,
   Rich,
   rec,
+  statusLabel,
   TONE,
   type Tone,
   text,
@@ -34,16 +34,10 @@ export default function StatusTimeline({ props }: AtomProps<'status_timeline'>) 
   const title = text(props.title)
   const events = itemsOf(raw, 'events', 'items')
 
-  if (!events.length) {
-    return (
-      <AtomCard title={title || undefined}>
-        <EmptyNote>No timeline events.</EmptyNote>
-      </AtomCard>
-    )
-  }
+  if (!events.length) return null
 
   return (
-    <AtomCard title={title || undefined}>
+    <AtomCard title={title || undefined} className='p-3 sm:p-3'>
       <MotionStyles />
       <ol data-a2ui-motion className='relative flex flex-col'>
         {events.map((ev, index) => {
@@ -52,7 +46,10 @@ export default function StatusTimeline({ props }: AtomProps<'status_timeline'>) 
           const isLast = index === events.length - 1
           const evTitle = pick(ev, 'title', 'label', 'name')
           const evDate = pick(ev, 'date', 'timestamp', 'time')
-          const evText = pick(ev, 'text', 'description', 'body')
+          const evText = pick(ev, 'detail', 'text', 'description', 'body', 'message', 'summary')
+          const statusText = statusLabel(ev.status)
+          const description = evText || statusText
+          const showStatus = Boolean(statusText) && Boolean(evText) && statusText !== evText
 
           return (
             <li
@@ -81,13 +78,20 @@ export default function StatusTimeline({ props }: AtomProps<'status_timeline'>) 
               </div>
 
               <div
-                className={`min-w-0 flex-1 rounded-xl border px-3.5 py-2.5 ${t.bg} ${t.border} ${
-                  isLast ? '' : 'mb-2.5'
+                className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 ${t.bg} ${t.border} ${
+                  isLast ? '' : 'mb-1.5'
                 }`}
               >
-                {evTitle ? (
-                  <div className='font-semibold text-[14px] text-[var(--aurora-text)]'>
-                    {evTitle}
+                {evTitle || showStatus ? (
+                  <div className='flex items-baseline justify-between gap-3'>
+                    {evTitle ? (
+                      <div className='min-w-0 font-semibold text-[14px] text-[var(--aurora-text)]'>
+                        {evTitle}
+                      </div>
+                    ) : null}
+                    {showStatus ? (
+                      <span className={`ml-auto shrink-0 text-[12px] ${t.text}`}>{statusText}</span>
+                    ) : null}
                   </div>
                 ) : null}
                 {evDate ? (
@@ -97,8 +101,11 @@ export default function StatusTimeline({ props }: AtomProps<'status_timeline'>) 
                     {evDate}
                   </div>
                 ) : null}
-                {evText ? (
-                  <Rich value={evText} className='mt-1 text-[13px] text-[var(--aurora-text2)]' />
+                {description ? (
+                  <Rich
+                    value={description}
+                    className='mt-0.5 text-[13px] text-[var(--aurora-text2)]'
+                  />
                 ) : null}
               </div>
             </li>

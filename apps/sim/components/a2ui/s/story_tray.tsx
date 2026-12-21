@@ -27,7 +27,7 @@ export default function StoryTray({ props, emit }: AtomProps<'story_tray'>) {
                 type='button'
                 aria-label={own ? 'Your story' : `Open story from ${label}`}
                 onClick={() => emit('select')}
-                className='flex w-16 cursor-pointer flex-col items-center gap-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)]'
+                className='flex w-[4.75rem] cursor-pointer flex-col items-center gap-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)]'
               >
                 <span
                   className={`relative flex size-16 items-center justify-center rounded-full p-[2px] ${
@@ -49,7 +49,7 @@ export default function StoryTray({ props, emit }: AtomProps<'story_tray'>) {
                     </span>
                   ) : null}
                 </span>
-                <span className='w-full truncate text-center text-[11px] text-[var(--aurora-text2)]'>
+                <span className='line-clamp-2 w-full text-center text-[11px] text-[var(--aurora-text2)] leading-tight'>
                   {own ? 'Your story' : label}
                 </span>
               </button>

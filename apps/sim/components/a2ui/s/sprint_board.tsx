@@ -52,7 +52,7 @@ export default function SprintBoard({ props, emit }: AtomProps<'sprint_board'>) 
 
   return (
     <AtomCard title={sprintName || undefined}>
-      <div className='flex gap-3 overflow-x-auto pb-1'>
+      <div className='flex min-w-0 max-w-full gap-3 overflow-x-auto pb-1'>
         {columns.map((col, colIndex) => {
           const colName = pick(col, 'name', 'title', 'label') || `Column ${colIndex + 1}`
           const items = records(col.items ?? col.cards).slice(0, 50)

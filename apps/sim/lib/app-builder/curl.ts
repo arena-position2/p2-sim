@@ -386,7 +386,12 @@ export function withInputs(
   endpoint: WorkflowEndpoint,
   inputs: Record<string, unknown>
 ): Record<string, unknown> {
-  return { ...endpoint.body, input: { ...asRecord(endpoint.body.input), ...inputs } }
+  const body: Record<string, unknown> = {
+    ...endpoint.body,
+    input: { ...asRecord(endpoint.body.input), ...inputs },
+  }
+  if (body.stream === true && body.includeToolCalls !== false) body.includeToolCalls = true
+  return body
 }
 
 /** True while a shell quote (single or double) is still open at the end of `text`. Escapes outside single quotes are honored. */

@@ -385,7 +385,7 @@ describe('page layout', () => {
 })
 
 describe('ensureRunFeedback', () => {
-  it('adds a skeleton and an error message for a watch load the spec never mentioned', () => {
+  it('adds an error message for a watch load and leaves the results in place', () => {
     const { spec: fixed, fixes } = fixChrome(
       spec({
         table: {
@@ -400,22 +400,68 @@ describe('ensureRunFeedback', () => {
         },
       })
     )
-    expect(fixes.some((fix) => fix.includes('run-loading'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('run-loading'))).toBe(false)
     expect(fixes.some((fix) => fix.includes('run-error'))).toBe(true)
-    expect(fixed.elements['run-loading']).toMatchObject({
-      type: 'loading_skeleton',
-      props: { lines: 4 },
-      visible: { $state: '/run/status', eq: 'running' },
-    })
+    expect(fixed.elements['run-loading-table']).toBeUndefined()
+    expect(fixed.elements.table).not.toHaveProperty('visible')
     expect(fixed.elements['run-error']).toMatchObject({
       type: 'inline_feedback_message',
       props: { type: 'error', message: { $state: '/run/error' } },
       visible: { $state: '/run/status', eq: 'error' },
     })
-    expect(fixed.elements.page?.children?.slice(0, 2)).toEqual(['run-loading', 'run-error'])
+    expect(fixed.elements.page?.children).toEqual([
+      'run-error',
+      'run-status',
+      'run-steps',
+      'run-thinking',
+      'run-live',
+      'run-stream-errors',
+      'table',
+    ])
   })
 
-  it('does not add a second skeleton when the spec already binds run status', () => {
+  it('shows each streamed step and the live answer for a run the spec never mentioned', () => {
+    const { spec: fixed, fixes } = fixChrome(
+      spec({
+        table: {
+          type: 'data_table_sortable',
+          props: { columns: [{ key: 'title', label: 'Title' }], rows: { $state: '/data/tasks' } },
+          watch: {
+            '/filters/status': {
+              action: 'runEndpoint',
+              params: { endpoint: 'read', target: '/data/tasks' },
+            },
+          },
+        },
+      })
+    )
+    expect(fixes.some((fix) => fix.includes('/run/steps'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('/run/live/thinking'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('/run/live/content'))).toBe(true)
+    expect(fixes.some((fix) => fix.includes('/run/streamErrorText'))).toBe(true)
+    expect(fixed.elements['run-steps']).toMatchObject({
+      type: 'steps',
+      props: { items: { $state: '/run/steps' } },
+      visible: { $state: '/run/steps/0' },
+    })
+    expect(fixed.elements['run-thinking']).toMatchObject({
+      type: 'expandable_text',
+      props: { summary: 'Reasoning', details: { $state: '/run/live/thinking' } },
+      visible: { $state: '/run/live/thinking' },
+    })
+    expect(fixed.elements['run-live']).toMatchObject({
+      type: 'text_callout',
+      props: { description: { $state: '/run/live/content' } },
+      visible: { $state: '/run/live/content' },
+    })
+    expect(fixed.elements['run-stream-errors']).toMatchObject({
+      type: 'inline_feedback_message',
+      props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
+      visible: { $state: '/run/streamErrorText' },
+    })
+  })
+
+  it('does not add a second error row when the spec already has one', () => {
     const { spec: fixed, fixes } = fixChrome(
       spec(
         {
@@ -439,8 +485,70 @@ describe('ensureRunFeedback', () => {
         ['run-loading', 'run-error', 'load']
       )
     )
-    expect(fixes.filter((fix) => fix.startsWith('Added elements.run-'))).toEqual([])
-    expect(fixed.elements.page?.children).toEqual(['run-loading', 'run-error', 'load'])
+    expect(fixes.filter((fix) => /elements\.run-(loading|error)\b/.test(fix))).toEqual([])
+    expect(fixed.elements.page?.children).toEqual([
+      'run-status',
+      'run-steps',
+      'run-thinking',
+      'run-live',
+      'run-stream-errors',
+      'run-loading',
+      'run-error',
+      'load',
+    ])
+  })
+
+  it('drops the running skeleton when a step timeline is already the progress UI', () => {
+    const { spec: fixed } = fixChrome(
+      spec(
+        {
+          progress: {
+            type: 'status_timeline',
+            props: { title: 'Analysis progress', events: { $state: '/run/steps' } },
+            visible: { $state: '/run/status', eq: 'running' },
+          },
+          loading: {
+            type: 'loading_skeleton',
+            props: { lines: 4 },
+            visible: { $state: '/run/status', eq: 'running' },
+          },
+          'run-status': {
+            type: 'loading_dots',
+            props: { label: 'Running…', size: 'sm' },
+            visible: { $state: '/run/status', eq: 'running' },
+          },
+          'run-live': {
+            type: 'text_callout',
+            props: { variant: 'info', description: { $state: '/run/live/content' } },
+            visible: { $state: '/run/status', eq: 'running' },
+          },
+          'run-stream-errors': {
+            type: 'inline_feedback_message',
+            props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
+            visible: { $state: '/run/status', neq: 'idle' },
+          },
+          run: {
+            type: 'ripple_button',
+            props: { label: 'Run' },
+            on: { press: { action: 'runEndpoint', params: { endpoint: 'read' } } },
+          },
+        },
+        undefined,
+        ['run-status', 'run-live', 'run-stream-errors', 'progress', 'loading', 'run']
+      )
+    )
+    expect(fixed.elements.loading).toBeUndefined()
+    expect(fixed.elements.page?.children).not.toContain('loading')
+    expect(fixed.elements['run-status']?.visible).toEqual({
+      $and: [
+        { $state: '/run/status', eq: 'running' },
+        { $state: '/run/steps/0', not: true },
+      ],
+    })
+    expect(fixed.elements['run-live']?.visible).toEqual({ $state: '/run/live/content' })
+    expect(fixed.elements['run-stream-errors']?.visible).toEqual({
+      $state: '/run/streamErrorText',
+    })
   })
 })
 

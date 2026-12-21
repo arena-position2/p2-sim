@@ -11,7 +11,7 @@ export default function CtaButton({ props, emit }: AtomProps<'cta_button'>) {
   const accent = color(props.color ?? props.accent)
 
   const classes =
-    'inline-flex w-full sm:w-auto cursor-pointer items-center justify-center gap-2 rounded-full px-7 py-3 text-[15px] font-semibold text-white transition-all hover:opacity-95 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)] focus-visible:ring-offset-2'
+    'inline-flex h-11 w-fit max-w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent px-7 text-[15px] font-semibold text-white transition-all hover:opacity-95 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aurora-accent)] focus-visible:ring-offset-2'
 
   const style = hasCustomColor
     ? { background: accent, boxShadow: `0 6px 20px color-mix(in srgb, ${accent} 38%, transparent)` }
@@ -28,7 +28,7 @@ export default function CtaButton({ props, emit }: AtomProps<'cta_button'>) {
   )
 
   return (
-    <div className='flex justify-center'>
+    <div className='inline-flex w-fit max-w-full shrink-0'>
       {href && href !== '#' ? (
         <a
           href={href}

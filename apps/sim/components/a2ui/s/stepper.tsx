@@ -57,7 +57,15 @@ export default function Stepper({ props, emit, bindings }: AtomProps<'stepper'>)
           const completed = index < currentIdx
           const active = index === currentIdx
           const label = pick(step, 'label', 'title', 'name') || `Step ${index + 1}`
-          const description = pick(step, 'description', 'body', 'text')
+          const description = pick(
+            step,
+            'description',
+            'detail',
+            'body',
+            'text',
+            'message',
+            'summary'
+          )
           const isLast = index === steps.length - 1
           const statusSr = completed ? 'completed' : active ? 'current' : 'upcoming'
 

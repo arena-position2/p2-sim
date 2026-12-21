@@ -348,6 +348,8 @@ describe('A2UI recipes', () => {
     expect(prompt).toContain('chat_composer')
     expect(prompt).toContain('/ui/messages')
     expect(prompt).toContain('"/data/result/content"')
+    expect(prompt).toContain('Recipe 1, CRUD table')
+    expect(prompt).toContain('Recipe 9, messaging')
     expect(prompt).not.toContain('Chat tabs are Chats, Contacts, Groups')
 
     const tablePrompt = auroraSystemPrompt(

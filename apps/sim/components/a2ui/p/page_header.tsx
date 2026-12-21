@@ -34,20 +34,16 @@ export default function PageHeader({ props }: AtomProps<'page_header'>) {
     )
   }
 
-  const surfaceStyle: CSSProperties = {
-    borderBottom: `3px solid ${accent}`,
-    background:
-      customBg ||
-      (dark
-        ? '#0f172a'
-        : `linear-gradient(135deg, color-mix(in srgb, ${accent} 12%, var(--aurora-card)) 0%, var(--aurora-card) 65%)`),
-  }
+  const filled = Boolean(customBg) || dark
+  const surfaceStyle: CSSProperties | undefined = filled
+    ? { background: customBg || '#0f172a' }
+    : undefined
 
   return (
     <header
-      className={`min-w-0 rounded-2xl border border-[var(--aurora-line)] px-5 py-4 sm:px-6 ${
-        dark ? 'text-slate-50' : 'text-[var(--aurora-text)]'
-      }`}
+      className={`min-w-0 ${
+        filled ? 'rounded-2xl border px-5 py-4 sm:px-6' : 'border-b pb-1'
+      } ${dark ? 'border-slate-50/15 text-slate-50' : 'border-[var(--aurora-line)] text-[var(--aurora-text)]'}`}
       style={surfaceStyle}
     >
       <div className='flex items-start gap-3.5'>

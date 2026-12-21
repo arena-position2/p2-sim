@@ -4,9 +4,9 @@ import type { CSSProperties } from 'react'
 import { type AtomProps, color, MotionStyles, pick, safeUrl, text } from '../shared'
 
 const SIZE_CLASSES: Record<string, string> = {
-  sm: 'px-5 py-2.5 text-[13px]',
-  md: 'px-7 py-3 text-[15px]',
-  lg: 'px-9 py-4 text-[17px]',
+  sm: 'h-9 px-5 text-[13px]',
+  md: 'h-11 px-7 text-[15px]',
+  lg: 'h-12 px-9 text-[17px]',
 }
 
 const GLOW_BUTTON_CSS = `
@@ -56,7 +56,7 @@ export default function GlowButton({ props, emit }: AtomProps<'glow_button'>) {
   }`
 
   return (
-    <div data-a2ui-motion className='my-2 inline-flex max-w-full flex-col items-center'>
+    <div data-a2ui-motion className='inline-flex w-fit max-w-full shrink-0 flex-col items-center'>
       <MotionStyles />
       <style href='a2ui-glow-button' precedence='default'>
         {GLOW_BUTTON_CSS}

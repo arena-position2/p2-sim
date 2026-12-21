@@ -20,13 +20,14 @@ function formatGb(gb: number): string {
 
 export default function DriveStorageUsage({ props }: AtomProps<'drive_storage_usage'>) {
   const label = text(props.label, 'Drive Storage')
+  const source = text(props.source, 'Drive')
   const usedRaw = optNum(props.used_gb)
   const totalRaw = optNum(props.total_gb)
 
   if (usedRaw === undefined && totalRaw === undefined) {
     return (
       <AtomCard
-        eyebrow='Google Drive'
+        eyebrow={source}
         title={
           <span className='inline-flex items-center gap-2'>
             <HardDrive className='size-4 shrink-0 text-[var(--aurora-accent)]' />
@@ -50,7 +51,7 @@ export default function DriveStorageUsage({ props }: AtomProps<'drive_storage_us
 
   return (
     <AtomCard
-      eyebrow='Google Drive'
+      eyebrow={source}
       title={
         <span className='inline-flex items-center gap-2'>
           <HardDrive className='size-4 shrink-0' style={{ color: barColor }} />
