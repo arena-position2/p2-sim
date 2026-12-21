@@ -7,6 +7,8 @@ import { isRecordLike } from '@sim/utils/object'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { agentWorkflowName, ensureAgentFolder } from '@/lib/agent-builder/application/agent-folder'
+import { ensureAgentTable } from '@/lib/agent-builder/application/agent-table'
+import { compileRecordsWorkflowSkeleton } from '@/lib/agent-builder/compile/records-workflow'
 import {
   type CompiledWorkflow,
   compileWorkflowSkeleton,
@@ -308,6 +310,17 @@ export async function buildAgentWorkflowsFromSpec(
   )
   await gatherIntoFolder(params, folderId, Object.values(workflowIds))
 
+  const recordsTable =
+    spec.class === 'records' && spec.records
+      ? await ensureAgentTable({
+          principal: params.principal,
+          workspaceId: params.workspaceId,
+          agentId: params.agentId,
+          agentName: agent.agentName,
+          records: spec.records,
+        })
+      : null
+
   const compiledById = new Map<string, CompiledWorkflow>()
   const blockIds: Record<string, Record<string, string>> = {}
   const reverted: Record<string, string[]> = {}
@@ -336,12 +349,19 @@ export async function buildAgentWorkflowsFromSpec(
     }
 
     params.onStep?.(`Compiling "${name}" from the spec...`)
-    const compiled = compileWorkflowSkeleton({
-      spec,
-      specWorkflowId: entry.id,
-      subWorkflowIds: workflowIds,
-      previousBlockIds: existed ? agent.specBlockIds?.[entry.id] : undefined,
-    })
+    const compiled = recordsTable
+      ? compileRecordsWorkflowSkeleton({
+          spec,
+          specWorkflowId: entry.id,
+          tableId: recordsTable.tableId,
+          previousBlockIds: existed ? agent.specBlockIds?.[entry.id] : undefined,
+        })
+      : compileWorkflowSkeleton({
+          spec,
+          specWorkflowId: entry.id,
+          subWorkflowIds: workflowIds,
+          previousBlockIds: existed ? agent.specBlockIds?.[entry.id] : undefined,
+        })
     const current = existed ? await loadState(workflowId) : null
     await saveState(
       params,
@@ -351,17 +371,20 @@ export async function buildAgentWorkflowsFromSpec(
     compiledById.set(entry.id, compiled)
     blockIds[entry.id] = compiled.blockIds
 
-    try {
-      const fill = await runFillPass(params, agent.agentName, workflowId, name, compiled)
-      summary += fill.summary
-      thinking += fill.thinking
-    } catch (error) {
-      thinking += `\n[fill] ${getErrorMessage(error, 'Tool configuration failed')}\n`
-      logger.warn('Fill pass failed; keeping the compiled workflow', {
-        agentId: params.agentId,
-        workflowId,
-        error: getErrorMessage(error),
-      })
+    const skipFill = recordsTable !== null && entry.stepIds.length === 0
+    if (!skipFill) {
+      try {
+        const fill = await runFillPass(params, agent.agentName, workflowId, name, compiled)
+        summary += fill.summary
+        thinking += fill.thinking
+      } catch (error) {
+        thinking += `\n[fill] ${getErrorMessage(error, 'Tool configuration failed')}\n`
+        logger.warn('Fill pass failed; keeping the compiled workflow', {
+          agentId: params.agentId,
+          workflowId,
+          error: getErrorMessage(error),
+        })
+      }
     }
     const undone = await guardCompiledStructure(params, workflowId, compiled)
     if (undone.length > 0) reverted[name] = undone

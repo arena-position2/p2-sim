@@ -4,6 +4,8 @@ import {
   CHAT_CONVERSATION_KEY,
   CHAT_MESSAGE_KEY,
   type OutputSchemaNode,
+  recordActionWorkflowId,
+  recordOperationWorkflowId,
 } from '@/lib/agent-builder/spec'
 import type { BindingContract } from '@/lib/app-builder/binding-contract'
 import { buildInputContract, type InputContract } from '@/lib/app-builder/input-contract'
@@ -71,6 +73,12 @@ export interface AgentUiSlots {
   composerPlaceholder: string
   newChatLabel: string
   assistantName: string
+  entitySingular?: string
+  entityPlural?: string
+  newLabel?: string
+  deleteConfirm?: string
+  actionLabels?: Record<string, string>
+  formFieldLabels?: Record<string, string>
 }
 
 export interface CompiledAgentUi {
@@ -160,7 +168,10 @@ function exampleText(input: SpecInput): string {
 /** Copy derived from the spec alone, used until a slot fill or an edit replaces it. */
 export function defaultAgentUiSlots(spec: AgentSpec): AgentUiSlots {
   const view = outputView(spec)
-  const columns = view.itemKeys.slice(0, MAX_DEFAULT_COLUMNS)
+  const records = spec.class === 'records' ? spec.records : undefined
+  const columns = records
+    ? records.fields.filter((field) => field.showInList).map((field) => field.key)
+    : view.itemKeys.slice(0, MAX_DEFAULT_COLUMNS)
   return {
     title: spec.name,
     subtitle: spec.goal.slice(0, MAX_TEXT),
@@ -172,25 +183,50 @@ export function defaultAgentUiSlots(spec: AgentSpec): AgentUiSlots {
         { label: input.label, placeholder: exampleText(input) },
       ])
     ),
-    resultTitle: 'Result',
-    emptyTitle: spec.class === 'chat' ? 'No conversation yet' : 'No result yet',
+    resultTitle: records ? records.entity.plural : 'Result',
+    emptyTitle:
+      spec.class === 'chat'
+        ? 'No conversation yet'
+        : records
+          ? `No ${records.entity.plural.toLowerCase()} yet`
+          : 'No result yet',
     emptyText:
       spec.class === 'chat'
         ? 'Start a chat to talk to the agent.'
-        : 'Fill in the inputs and run the agent.',
+        : records
+          ? `Create your first ${records.entity.singular.toLowerCase()} to get started.`
+          : 'Fill in the inputs and run the agent.',
     fieldLabels: Object.fromEntries(
       [...view.metricKeys, ...view.textKeys, ...view.stringListKeys].map((key) => [
         key,
         humanize(key),
       ])
     ),
-    itemLabels: Object.fromEntries(view.itemKeys.map((key) => [key, humanize(key)])),
+    itemLabels: records
+      ? Object.fromEntries(records.fields.map((field) => [field.key, field.label]))
+      : Object.fromEntries(view.itemKeys.map((key) => [key, humanize(key)])),
     columns,
     metrics: view.metricKeys.slice(0, MAX_DEFAULT_METRICS),
     cardTitle: view.itemStringKeys[0] ?? null,
     composerPlaceholder: `Message ${spec.name}…`,
     newChatLabel: 'New chat',
     assistantName: spec.name,
+    ...(records
+      ? {
+          entitySingular: records.entity.singular,
+          entityPlural: records.entity.plural,
+          newLabel: `New ${records.entity.singular}`,
+          deleteConfirm: `Delete this ${records.entity.singular.toLowerCase()}?`,
+          actionLabels: Object.fromEntries(
+            records.actions.map((action) => [action.id, action.label])
+          ),
+          formFieldLabels: Object.fromEntries(
+            records.fields
+              .filter((field) => field.editable)
+              .map((field) => [field.key, field.label])
+          ),
+        }
+      : {}),
   }
 }
 
@@ -726,15 +762,377 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
   })
 }
 
+function recordsTarget(workflowId: string): string {
+  return `/data/${workflowId}`
+}
+
+function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string {
+  const records = spec.records
+  if (!records) return compileRunOnce(tree, spec, slots)
+
+  const listWfId = recordOperationWorkflowId('list')
+  const createWfId = recordOperationWorkflowId('create')
+  const updateWfId = recordOperationWorkflowId('update')
+  const deleteWfId = recordOperationWorkflowId('delete')
+  const hasCreate = records.operations.includes('create')
+  const hasUpdate = records.operations.includes('update')
+  const hasDelete = records.operations.includes('delete')
+  const hasSearch = records.fields.some((field) => field.searchable)
+
+  const listInput: Record<string, unknown> = {
+    ...(hasSearch ? { search: { $state: '/filters/search' } } : {}),
+    ...Object.fromEntries(
+      (records.filters ?? []).map((key) => [key, { $state: `/filters/${key}` }])
+    ),
+  }
+  const runListAction = {
+    action: 'runEndpoint',
+    params: {
+      workflowId: listWfId,
+      target: recordsTarget(listWfId),
+      input: listInput,
+    },
+  }
+
+  const top = [
+    tree.add('header-title', { type: 'heading', props: { text: slots.title, level: 1 } }, [
+      'title',
+    ]),
+    tree.add('header-subtitle', { type: 'text', props: { text: slots.subtitle, muted: true } }, [
+      'subtitle',
+    ]),
+  ]
+
+  const toolbarChildren: string[] = []
+  if (hasSearch) {
+    toolbarChildren.push(
+      tree.add('records-search', {
+        type: 'input',
+        props: {
+          placeholder: `Search ${(slots.entityPlural ?? records.entity.plural).toLowerCase()}…`,
+          value: { $bindState: '/filters/search' },
+        },
+        on: { submit: [runListAction] },
+      })
+    )
+  }
+
+  const fieldByKey = new Map(records.fields.map((field) => [field.key, field]))
+  for (const key of records.filters ?? []) {
+    const field = fieldByKey.get(key)
+    if (!field) continue
+    const options =
+      field.type === 'boolean'
+        ? [
+            { label: 'All', value: '' },
+            { label: 'Yes', value: 'true' },
+            { label: 'No', value: 'false' },
+          ]
+        : [
+            { label: `All ${field.label}`, value: '' },
+            ...(field.options ?? []).map((opt) => ({ label: opt, value: opt })),
+          ]
+    toolbarChildren.push(
+      tree.add(`records-filter-${key}`, {
+        type: 'select',
+        props: {
+          label: field.label,
+          options,
+          value: { $bindState: `/filters/${key}` },
+        },
+        on: { change: [runListAction] },
+      })
+    )
+  }
+
+  toolbarChildren.push(
+    tree.add('records-refresh', {
+      type: 'button',
+      props: { label: 'Refresh', variant: 'outline' },
+      on: { press: [runListAction] },
+    })
+  )
+
+  if (hasCreate) {
+    toolbarChildren.push(
+      tree.add(
+        'records-new',
+        {
+          type: 'button',
+          props: {
+            label: slots.newLabel ?? `New ${records.entity.singular}`,
+            variant: 'primary',
+          },
+          on: {
+            press: [
+              { action: 'setState', params: { statePath: '/ui/formMode', value: 'create' } },
+              { action: 'setState', params: { statePath: '/ui/editingId', value: '' } },
+              { action: 'setState', params: { statePath: '/form', value: {} } },
+              { action: 'setState', params: { statePath: '/ui/formOpen', value: true } },
+            ],
+          },
+        },
+        ['newLabel']
+      )
+    )
+  }
+
+  const toolbar = tree.add('records-toolbar', {
+    type: 'row',
+    props: { gap: '0.5rem', wrap: true },
+    children: toolbarChildren,
+  })
+
+  const visibleColumns = (
+    slots.columns.length > 0
+      ? slots.columns
+      : records.fields.filter((f) => f.showInList).map((f) => f.key)
+  ).filter((key) => fieldByKey.has(key))
+
+  const rowActions: Array<Record<string, unknown>> = []
+  if (hasUpdate) {
+    rowActions.push({
+      id: 'edit',
+      label: 'Edit',
+      on: {
+        press: [
+          { action: 'setState', params: { statePath: '/ui/formMode', value: 'edit' } },
+          {
+            action: 'setState',
+            params: { statePath: '/ui/editingId', value: { $item: 'id' } },
+          },
+          { action: 'setState', params: { statePath: '/form', value: { $item: '.' } } },
+          { action: 'setState', params: { statePath: '/ui/formOpen', value: true } },
+        ],
+      },
+    })
+  }
+  for (const action of records.actions) {
+    const actionWfId = recordActionWorkflowId(action.id)
+    rowActions.push({
+      id: action.id,
+      label: slots.actionLabels?.[action.id] ?? action.label,
+      on: {
+        press: [
+          {
+            action: 'runEndpoint',
+            params: {
+              workflowId: actionWfId,
+              target: recordsTarget(actionWfId),
+              input: { id: { $item: 'id' } },
+            },
+          },
+          runListAction,
+        ],
+      },
+    })
+  }
+  if (hasDelete) {
+    rowActions.push({
+      id: 'delete',
+      label: 'Delete',
+      variant: 'destructive',
+      on: {
+        press: [
+          {
+            action: 'setState',
+            params: { statePath: '/ui/deleteId', value: { $item: 'id' } },
+          },
+        ],
+      },
+    })
+  }
+
+  const list = tree.add(
+    'records-list',
+    {
+      type: spec.ui.result === 'cards' ? 'cards' : 'table',
+      props: {
+        rows: { $state: `${recordsTarget(listWfId)}/rows` },
+        columns: visibleColumns.map((key) => ({
+          key,
+          label: slots.itemLabels[key] ?? fieldByKey.get(key)?.label ?? humanize(key),
+        })),
+        actions: rowActions,
+        emptyTitle: slots.emptyTitle,
+        emptyText: slots.emptyText,
+      },
+    },
+    ['columns', 'emptyTitle', 'emptyText', ...visibleColumns.map((k) => `itemLabels.${k}`)]
+  )
+
+  const pageChildren = [...top, toolbar, list]
+
+  if (hasCreate || hasUpdate) {
+    const editableFields = records.fields.filter((field) => field.editable)
+    const formInputsIds = editableFields.map((field) => {
+      const label = slots.formFieldLabels?.[field.key] ?? field.label
+      const inputType =
+        field.type === 'select'
+          ? 'select'
+          : field.type === 'boolean'
+            ? 'checkbox'
+            : field.type === 'json'
+              ? 'textarea'
+              : field.type === 'number' || field.type === 'currency'
+                ? 'number'
+                : field.type === 'date'
+                  ? 'date'
+                  : 'input'
+      return tree.add(
+        `records-form-${field.key}`,
+        {
+          type: inputType,
+          props: {
+            label,
+            required: field.required,
+            value: { $bindState: `/form/${field.key}` },
+            ...(field.type === 'select'
+              ? { options: (field.options ?? []).map((opt) => ({ label: opt, value: opt })) }
+              : {}),
+          },
+        },
+        [`formFieldLabels.${field.key}`]
+      )
+    })
+
+    const formPayload = Object.fromEntries(
+      editableFields.map((field) => [field.key, { $state: `/form/${field.key}` }])
+    )
+    const formButtons: string[] = []
+    if (hasCreate) {
+      formButtons.push(
+        tree.add('records-form-create', {
+          type: 'button',
+          props: { label: `Create ${records.entity.singular}`, variant: 'primary' },
+          visible: { $state: '/ui/formMode', eq: 'create' },
+          on: {
+            press: [
+              {
+                action: 'runEndpoint',
+                params: {
+                  workflowId: createWfId,
+                  target: recordsTarget(createWfId),
+                  input: formPayload,
+                },
+              },
+              { action: 'setState', params: { statePath: '/ui/formOpen', value: false } },
+              runListAction,
+            ],
+          },
+        })
+      )
+    }
+    if (hasUpdate) {
+      formButtons.push(
+        tree.add('records-form-update', {
+          type: 'button',
+          props: { label: `Save ${records.entity.singular}`, variant: 'primary' },
+          visible: { $state: '/ui/formMode', eq: 'edit' },
+          on: {
+            press: [
+              {
+                action: 'runEndpoint',
+                params: {
+                  workflowId: updateWfId,
+                  target: recordsTarget(updateWfId),
+                  input: { id: { $state: '/ui/editingId' }, ...formPayload },
+                },
+              },
+              { action: 'setState', params: { statePath: '/ui/formOpen', value: false } },
+              runListAction,
+            ],
+          },
+        })
+      )
+    }
+    formButtons.push(
+      tree.add('records-form-cancel', {
+        type: 'button',
+        props: { label: 'Cancel', variant: 'outline' },
+        on: {
+          press: [{ action: 'setState', params: { statePath: '/ui/formOpen', value: false } }],
+        },
+      })
+    )
+
+    pageChildren.push(
+      tree.add('records-form-drawer', {
+        type: 'card',
+        props: { title: slots.entitySingular ?? records.entity.singular },
+        visible: { $state: '/ui/formOpen' },
+        children: [...formInputsIds, ...formButtons],
+      })
+    )
+  }
+
+  if (hasDelete) {
+    const confirmText = tree.add(
+      'records-delete-text',
+      {
+        type: 'text',
+        props: {
+          text: slots.deleteConfirm ?? `Delete this ${records.entity.singular.toLowerCase()}?`,
+        },
+      },
+      ['deleteConfirm']
+    )
+    const confirmBtn = tree.add('records-delete-confirm', {
+      type: 'button',
+      props: { label: 'Delete', variant: 'destructive' },
+      on: {
+        press: [
+          {
+            action: 'runEndpoint',
+            params: {
+              workflowId: deleteWfId,
+              target: recordsTarget(deleteWfId),
+              input: { id: { $state: '/ui/deleteId' } },
+            },
+          },
+          { action: 'setState', params: { statePath: '/ui/deleteId', value: '' } },
+          runListAction,
+        ],
+      },
+    })
+    const cancelBtn = tree.add('records-delete-cancel', {
+      type: 'button',
+      props: { label: 'Cancel', variant: 'outline' },
+      on: {
+        press: [{ action: 'setState', params: { statePath: '/ui/deleteId', value: '' } }],
+      },
+    })
+    pageChildren.push(
+      tree.add('records-delete-banner', {
+        type: 'row',
+        props: { gap: '0.5rem' },
+        visible: { $state: '/ui/deleteId' },
+        children: [confirmText, confirmBtn, cancelBtn],
+      })
+    )
+  }
+
+  return tree.add('page', {
+    type: 'columns',
+    props: { items: [], gap: '1rem' },
+    children: pageChildren,
+  })
+}
+
 /**
  * Builds the agent's screen from its spec: `run-once` is a form, a run button, status, and the
- * result section `spec.ui.result` picks; `chat` is a conversation list and a streaming thread.
+ * result section `spec.ui.result` picks; `chat` is a conversation list and a streaming thread;
+ * `records` is a searchable/filterable list with create/edit drawer, delete confirm, and AI actions.
  * The same spec and slots always produce the same tree.
  */
 export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAgentUi {
   const tree = new TreeBuilder()
   const root =
-    spec.class === 'chat' ? compileChat(tree, spec, slots) : compileRunOnce(tree, spec, slots)
+    spec.class === 'chat'
+      ? compileChat(tree, spec, slots)
+      : spec.class === 'records'
+        ? compileRecords(tree, spec, slots)
+        : compileRunOnce(tree, spec, slots)
   const listKey = outputView(spec).listKey
   const state: Record<string, unknown> =
     spec.class === 'chat'
@@ -742,9 +1140,16 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
           ui: { activeConversation: '', draft: '', conversations: [], messages: [] },
           filters: { search: '' },
         }
-      : spec.ui.result === 'cards' && listKey
-        ? { data: { result: { [listKey]: [] } } }
-        : {}
+      : spec.class === 'records'
+        ? {
+            data: { [recordOperationWorkflowId('list')]: { rows: [] } },
+            filters: { search: '' },
+            ui: { formOpen: false, formMode: 'create', editingId: '', deleteId: '' },
+            form: {},
+          }
+        : spec.ui.result === 'cards' && listKey
+          ? { data: { result: { [listKey]: [] } } }
+          : {}
   return { spec: { root, elements: tree.elements, state }, slotMap: tree.slotMap }
 }
 
