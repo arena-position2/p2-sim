@@ -1,37 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  autoFixSpec,
-  createSpecStreamCompiler,
-  createStateStore,
-  type Spec,
-} from '@json-render/core'
-import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
+import { getErrorMessage } from '@sim/utils/errors'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
-import type {
-  AgentBuilderUiResult,
-  SaveAgentBuilderUiBody,
-} from '@/lib/api/contracts/agent-builder'
-import { auroraComputedFunctions } from '@/lib/app-builder/computed'
-import {
-  asRecord,
-  parseWorkflowCurls,
-  replaceSimEmailInText,
-  splitCurlText,
-  textHasWorkflowApi,
-} from '@/lib/app-builder/curl'
-import { INITIAL_STATE } from '@/lib/app-builder/defaults'
-import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
-import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
-import { dedupeSharedChildren } from '@/lib/app-builder/spec-check'
+import type { AgentBuilderUiResult } from '@/lib/api/contracts/agent-builder'
+import { replaceSimEmailInText, textHasWorkflowApi } from '@/lib/app-builder/curl'
 import { useSession } from '@/lib/auth/client'
-import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
+import {
+  CodeAppFrame,
+  endpointsFromText,
+} from '@/app/workspace/[workspaceId]/agent-builder/code-app-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
-import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
-import { useAgentBuilderUi, useSaveAgentBuilderUi } from '@/hooks/queries/agent-builder'
+import { useAgentBuilderUi, useGenerateAgentBuilderUiCode } from '@/hooks/queries/agent-builder'
 
 interface DeployResultSummary {
   apiKeyName?: string
@@ -54,21 +36,7 @@ interface UiStepProps {
   onAutoGenerateHandled?: () => void
 }
 
-async function readErrorMessage(res: Response): Promise<string> {
-  const body: unknown = await res.json().catch(() => null)
-  const error = asRecord(body).error
-  return typeof error === 'string' ? error : `Request failed with status ${res.status}`
-}
-
-function settleSpec(spec: Spec): Spec {
-  const { spec: fixed } = autoFixSpec(spec, { lossy: false })
-  const { spec: deduped } = dedupeSharedChildren(fixed)
-  return deduped
-}
-
-function isUsableSpec(spec: Spec | null): spec is Spec {
-  return Boolean(spec?.root && spec.elements && Object.keys(spec.elements).length > 0)
-}
+const MAX_PROGRESS_LINES = 200
 
 export function UiStep({
   workspaceId,
@@ -83,10 +51,8 @@ export function UiStep({
   autoGenerate = false,
   onAutoGenerateHandled,
 }: UiStepProps) {
-  const [store] = useState(() => createStateStore(INITIAL_STATE))
-  const [spec, setSpec] = useState<Spec | null>(null)
-  const [theme, setTheme] = useState<ThemeOverride>({})
-  const themeRef = useRef<ThemeOverride>({})
+  const [codeHtml, setCodeHtml] = useState<string | null>(null)
+  const [codeProgress, setCodeProgress] = useState<string[]>([])
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isChatOpen, setIsChatOpen] = useState(true)
@@ -96,37 +62,17 @@ export function UiStep({
   >([])
   const chatBottomRef = useRef<HTMLDivElement>(null)
   const chatInputRef = useRef<HTMLTextAreaElement>(null)
-  const previewContainerRef = useRef<HTMLDivElement>(null)
+  const codeAbortRef = useRef<AbortController | null>(null)
+  const autoTriggeredRef = useRef(false)
+
   const appPath = `/workspace/${workspaceId}/agent-builder/${agentId}/app`
   const uiQuery = useAgentBuilderUi(workspaceId, agentId, Boolean(agentId))
   const resolvedSavedUi = uiQuery.data?.result ?? savedUi
-  const [savedPath, setSavedPath] = useState<string | null>(resolvedSavedUi ? appPath : null)
-  const autoTriggeredRef = useRef(false)
-  const saveUi = useSaveAgentBuilderUi()
+  const savedCodeUi = resolvedSavedUi?.kind === 'code' ? resolvedSavedUi : null
+  const [savedPath, setSavedPath] = useState<string | null>(savedCodeUi ? appPath : null)
+  const generateCode = useGenerateAgentBuilderUiCode()
   const { data: session, isPending: sessionPending } = useSession()
   const actorEmail = session?.user?.email?.trim() ?? ''
-
-  const setState = useMemo<SetState>(
-    () => (updater) => {
-      const previous = store.getSnapshot()
-      const next = updater(previous)
-      const changes: Record<string, unknown> = {}
-      for (const key of Object.keys(next)) {
-        if (next[key] !== previous[key]) changes[`/${key}`] = next[key]
-      }
-      if (Object.keys(changes).length > 0) store.update(changes)
-    },
-    [store]
-  )
-
-  const actionHandlers = useMemo(
-    () =>
-      buildHandlers(
-        () => setState,
-        () => store.getSnapshot()
-      ),
-    [setState, store]
-  )
 
   const combinedPrdText = useMemo(() => {
     const sections: string[] = []
@@ -156,6 +102,9 @@ export function UiStep({
     return replaceSimEmailInText(sections.join('\n\n---\n\n'), actorEmail)
   }, [actorEmail, deployResult, prdContent, testCasesResult])
 
+  const codeEndpoints = useMemo(() => endpointsFromText(combinedPrdText), [combinedPrdText])
+  const hasUi = Boolean(codeHtml)
+
   const openChat = useCallback(() => {
     setIsChatOpen(true)
     setError(null)
@@ -164,6 +113,8 @@ export function UiStep({
     })
   }, [])
 
+  useEffect(() => () => codeAbortRef.current?.abort(), [])
+
   const generateUi = useCallback(
     async (customInstructions?: string) => {
       if (isGenerating || sessionPending) return
@@ -171,213 +122,44 @@ export function UiStep({
         setError('A signed-in email is required to call this workflow.')
         return
       }
-      const existingSpecSnapshot = isUsableSpec(spec) ? spec : null
-      const previousThemeSnapshot: ThemeOverride = { ...themeRef.current }
-      const trimmedInstructions = customInstructions?.trim() ?? ''
-      const isRevision = Boolean(existingSpecSnapshot && trimmedInstructions)
+      const instructions = customInstructions?.trim() ?? ''
+      const prompt = [
+        `Build an interactive web application UI for "${agentName || 'this agent'}".`,
+        agentGoal ? `Goal: ${agentGoal}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
 
-      // Never rebuild an existing UI without the user's change request — otherwise
-      // the builder invents a new layout that ignores what they already have.
-      if (existingSpecSnapshot && !trimmedInstructions) {
-        setError('Describe the changes you want, then send.')
-        openChat()
-        return {
-          ok: false as const,
-          error: 'Describe the changes you want, then send.',
-        }
-      }
-
+      const controller = new AbortController()
+      codeAbortRef.current = controller
       setIsGenerating(true)
       setError(null)
-      // Fresh generate clears the canvas. Edits keep the current preview and use the revision API.
-      if (!isRevision) {
-        setSpec(null)
-        themeRef.current = {}
-        setTheme({})
-      }
-
-      const restorePreviousUi = () => {
-        if (!isRevision || !existingSpecSnapshot) return
-        setSpec(existingSpecSnapshot)
-        themeRef.current = previousThemeSnapshot
-        setTheme(previousThemeSnapshot)
-      }
-
+      setCodeProgress([])
       try {
-        const { curls } = splitCurlText(combinedPrdText)
-        if (curls.trim()) {
-          const parsed = parseWorkflowCurls(curls)
-          if (parsed.ok) {
-            store.update({ '/config': { endpoints: parsed.endpoints } })
-          }
-        } else {
-          store.update({ '/config': { endpoints: [] } })
-        }
-
-        const prompt = isRevision
-          ? [
-              `Interactive web application UI for "${agentName || 'this agent'}".`,
-              agentGoal ? `Goal: ${agentGoal}` : '',
-            ]
-              .filter(Boolean)
-              .join('\n')
-          : [
-              `Build an interactive web application UI for "${agentName || 'this agent'}".`,
-              agentGoal ? `Goal: ${agentGoal}` : '',
-            ]
-              .filter(Boolean)
-              .join('\n')
-
-        const history = chatMessages
-          .filter((msg) => msg.text.trim().length > 0)
-          .slice(-HISTORY_CAP)
-          .map((msg) => ({
-            role: msg.role,
-            content: msg.text,
-          }))
-
-        // boundary-raw-fetch: /api/app-builder returns a streaming plain-text json-render patch stream
-        const response = await fetch('/api/app-builder', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt,
-            prdText: combinedPrdText,
-            ...(isRevision && existingSpecSnapshot
-              ? {
-                  revision: {
-                    message: trimmedInstructions,
-                    history,
-                    theme: themeRef.current,
-                    previousSpec: existingSpecSnapshot,
-                  },
-                }
-              : {}),
-          }),
-        })
-
-        if (!response.ok || !response.body) {
-          throw new Error(await readErrorMessage(response))
-        }
-
-        const compiler = createSpecStreamCompiler<Spec>({ root: '', elements: {} })
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-        let sawPatch = false
-        let reply = ''
-
-        const processHeaders = (text: string) => {
-          buffer += text
-          const lines = buffer.split('\n')
-          buffer = lines.pop() ?? ''
-          for (const line of lines) {
-            const header = readRevisionLine(line)
-            if (header?.kind === 'theme') {
-              themeRef.current = isRevision
-                ? { ...themeRef.current, ...header.theme }
-                : header.theme
-              setTheme(themeRef.current)
-            } else if (header?.kind === 'reply' && header.text) {
-              reply = header.text
-            }
-          }
-        }
-
-        while (true) {
-          const { done, value } = await reader.read()
-          if (value) {
-            const chunk = decoder.decode(value, { stream: !done })
-            processHeaders(chunk)
-            const { result, newPatches } = compiler.push(chunk)
-            if (newPatches.length > 0) {
-              sawPatch = true
-              setSpec({ ...result, elements: result.elements ?? {} })
-            }
-          }
-          if (done) {
-            const tail = decoder.decode()
-            if (tail) {
-              processHeaders(tail)
-              const { result, newPatches } = compiler.push(tail)
-              if (newPatches.length > 0) {
-                sawPatch = true
-                setSpec({ ...result, elements: result.elements ?? {} })
-              }
-            }
-            break
-          }
-        }
-
-        if (buffer.trim()) {
-          const header = readRevisionLine(buffer)
-          if (header?.kind === 'theme') {
-            themeRef.current = isRevision ? { ...themeRef.current, ...header.theme } : header.theme
-            setTheme(themeRef.current)
-          } else if (header?.kind === 'reply' && header.text) {
-            reply = header.text
-          }
-        }
-
-        // No spec patches: color-only success, or a no-op / failed edit — keep current UI.
-        if (isRevision && !sawPatch && existingSpecSnapshot) {
-          const themeChanged =
-            JSON.stringify(themeRef.current) !== JSON.stringify(previousThemeSnapshot)
-          if (!themeChanged && !reply) {
-            restorePreviousUi()
-            return {
-              ok: false as const,
-              error: "I couldn't apply that change.",
-            }
-          }
-          setSpec(existingSpecSnapshot)
-          await saveUi.mutateAsync({
-            agentId,
-            body: {
-              workspaceId,
-              spec: existingSpecSnapshot as SaveAgentBuilderUiBody['spec'],
-              ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
-              prompt: `${prompt}\n\nLatest edit:\n${trimmedInstructions}`,
-            },
-          })
-          setSavedPath(appPath)
-          return {
-            ok: true as const,
-            reply: reply || (themeChanged ? 'Updated the colors.' : 'Updated the UI.'),
-          }
-        }
-
-        const finalSpec = compiler.getResult()
-        if (!isUsableSpec(finalSpec)) {
-          if (isRevision && existingSpecSnapshot) {
-            restorePreviousUi()
-            return {
-              ok: false as const,
-              error: reply || "That change didn't produce a usable UI, so I kept the previous one.",
-            }
-          }
-          throw new Error('No renderable UI was returned by the app builder.')
-        }
-        const settled = settleSpec(finalSpec)
-        setSpec(settled)
-        const saved = await saveUi.mutateAsync({
+        const result = await generateCode.mutateAsync({
           agentId,
           body: {
             workspaceId,
-            // Spec from json-render has no index signature; the save contract uses zod .passthrough().
-            spec: settled as SaveAgentBuilderUiBody['spec'],
-            ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
-            prompt: isRevision ? `${prompt}\n\nLatest edit:\n${trimmedInstructions}` : prompt,
+            prompt,
+            prdText: combinedPrdText,
+            ...(instructions ? { instructions } : {}),
           },
+          onProgress: (text) =>
+            setCodeProgress((prev) => [...prev.slice(-(MAX_PROGRESS_LINES - 1)), text]),
+          signal: controller.signal,
         })
-        if (saved.result) setSavedPath(appPath)
-        return { ok: true as const, reply: reply || undefined }
+        setCodeHtml(result.html)
+        setSavedPath(appPath)
+        return {
+          ok: true as const,
+          reply: instructions ? 'Rebuilt the app with your changes.' : undefined,
+        }
       } catch (err) {
-        restorePreviousUi()
-        const message = err instanceof Error ? err.message : 'Failed to generate UI'
-        setError(message)
+        const message = getErrorMessage(err, 'Failed to build the UI')
+        if (!controller.signal.aborted) setError(message)
         return { ok: false as const, error: message }
       } finally {
+        if (codeAbortRef.current === controller) codeAbortRef.current = null
         setIsGenerating(false)
       }
     },
@@ -387,35 +169,19 @@ export function UiStep({
       agentId,
       agentName,
       appPath,
-      chatMessages,
       combinedPrdText,
+      generateCode,
       isGenerating,
-      openChat,
-      saveUi,
       sessionPending,
-      spec,
-      store,
       workspaceId,
     ]
   )
 
   useEffect(() => {
-    if (spec || isGenerating || !resolvedSavedUi) return
-    const { curls } = splitCurlText(combinedPrdText)
-    if (curls.trim()) {
-      const parsed = parseWorkflowCurls(curls)
-      if (parsed.ok) {
-        store.update({ '/config': { endpoints: parsed.endpoints } })
-      }
-    }
-    setSpec(resolvedSavedUi.spec as Spec)
-    if (resolvedSavedUi.theme) {
-      const savedTheme = resolvedSavedUi.theme as ThemeOverride
-      themeRef.current = savedTheme
-      setTheme(savedTheme)
-    }
+    if (isGenerating || !savedCodeUi) return
+    setCodeHtml((current) => current ?? savedCodeUi.html)
     setSavedPath(appPath)
-  }, [appPath, combinedPrdText, isGenerating, resolvedSavedUi, spec, store])
+  }, [appPath, isGenerating, savedCodeUi])
 
   useEffect(() => {
     if (
@@ -429,13 +195,13 @@ export function UiStep({
     }
     autoTriggeredRef.current = true
     onAutoGenerateHandled?.()
-    if (resolvedSavedUi) return
+    if (savedCodeUi) return
     void generateUi()
   }, [
     autoGenerate,
     generateUi,
     onAutoGenerateHandled,
-    resolvedSavedUi,
+    savedCodeUi,
     sessionPending,
     sourcesLoading,
     uiQuery.isLoading,
@@ -451,7 +217,6 @@ export function UiStep({
     setChatInput('')
     setChatMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: 'user', text: trimmed }])
 
-    // Pass only the latest message; generateUi sends prior turns as revision.history.
     const result = await generateUi(trimmed)
     if (result?.ok) {
       setChatMessages((prev) => [
@@ -488,7 +253,7 @@ export function UiStep({
         </div>
 
         <div className='flex shrink-0 items-center gap-2'>
-          {isUsableSpec(spec) || chatMessages.length > 0 ? (
+          {hasUi || chatMessages.length > 0 ? (
             <Button
               variant='outline'
               size='sm'
@@ -533,7 +298,7 @@ export function UiStep({
           <Button
             variant='primary'
             onClick={() => {
-              if (isUsableSpec(spec) || chatMessages.length > 0) {
+              if (hasUi || chatMessages.length > 0) {
                 openChat()
               } else {
                 void generateUi()
@@ -541,13 +306,13 @@ export function UiStep({
             }}
             className='shrink-0'
           >
-            {isUsableSpec(spec) || chatMessages.length > 0 ? 'Describe changes' : 'Retry'}
+            {hasUi || chatMessages.length > 0 ? 'Describe changes' : 'Retry'}
           </Button>
         </div>
       )}
 
       <div className='flex min-h-0 flex-1 overflow-hidden'>
-        {isChatOpen && (isUsableSpec(spec) || chatMessages.length > 0) && (
+        {isChatOpen && (hasUi || chatMessages.length > 0) && (
           <aside className='flex h-full w-[340px] shrink-0 flex-col border-[var(--border)] border-r bg-[var(--bg)]'>
             <div className='shrink-0 border-[var(--border)] border-b px-4 py-3'>
               <p className='font-medium text-[var(--text-primary)] text-small'>Edit UI</p>
@@ -630,45 +395,53 @@ export function UiStep({
           </aside>
         )}
 
-        <div className='min-h-0 flex-1 overflow-y-auto'>
-          {(sourcesLoading || sessionPending) && !isUsableSpec(spec) ? (
+        <div className='flex min-h-0 flex-1 flex-col'>
+          {(sourcesLoading || sessionPending) && !codeHtml ? (
             <div className='flex h-full min-h-[320px] items-center justify-center gap-3 px-6'>
               <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
               <span className='text-[var(--text-primary)] text-small'>
                 Loading the PRD and workflow API...
               </span>
             </div>
-          ) : isGenerating && !isUsableSpec(spec) ? (
+          ) : isGenerating ? (
             <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
-              <ThinkingStatus variant='ui' isStreaming className='w-full max-w-md bg-[var(--bg)]' />
+              <div className='flex w-full max-w-lg flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-4'>
+                <div className='flex items-center gap-2 text-[var(--text-primary)] text-small'>
+                  <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
+                  Claude Code is building your app. This takes a few minutes.
+                </div>
+                <ul className='flex max-h-[280px] flex-col gap-1 overflow-y-auto text-[var(--text-muted)] text-caption'>
+                  {codeProgress.slice(-12).map((line, index) => (
+                    <li key={`${codeProgress.length}-${index}`} className='truncate'>
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
-          ) : isUsableSpec(spec) ? (
-            <AuroraSpecFrame theme={theme}>
+          ) : codeHtml ? (
+            <>
               {savedPath ? (
-                <div className='mb-4 flex justify-end'>
+                <div className='flex shrink-0 justify-end border-[var(--border)] border-b px-4 py-2'>
                   <a
                     href={savedPath}
-                    className='text-[13px] text-[var(--aurora-accent)] underline-offset-2 hover:underline'
+                    className='text-[var(--text-secondary)] text-small underline-offset-2 hover:underline'
                   >
                     Open app
                   </a>
                 </div>
               ) : null}
-              <div ref={previewContainerRef}>
-                <JSONUIProvider
-                  registry={registry}
-                  store={store}
-                  handlers={actionHandlers}
-                  functions={auroraComputedFunctions}
-                >
-                  <Renderer spec={spec} registry={registry} loading={isGenerating} />
-                </JSONUIProvider>
-              </div>
-            </AuroraSpecFrame>
+              <CodeAppFrame
+                html={codeHtml}
+                endpoints={codeEndpoints}
+                actorEmail={actorEmail}
+                className='min-h-0 flex-1'
+              />
+            </>
           ) : (
             <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
               <p className='text-[var(--text-muted)] text-small'>
-                Click Generate UI to create your interactive agent interface.
+                Click Generate UI to have Claude Code build your agent app.
               </p>
             </div>
           )}

@@ -177,7 +177,7 @@ export function resolveSpecialistModel(
  * `COPILOT_API_KEY` authenticates requests to Sim Cloud Mothership and must not
  * be used for direct provider calls (it is typically `sk-sim-copilot-*`).
  */
-function resolveApiKey(provider: LocalCopilotProviderId): string | undefined {
+export function resolveApiKey(provider: LocalCopilotProviderId): string | undefined {
   if (provider === 'anthropic') {
     try {
       return getRotatingApiKey('anthropic')

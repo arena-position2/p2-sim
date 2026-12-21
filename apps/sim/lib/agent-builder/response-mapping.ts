@@ -60,7 +60,7 @@ export function buildUiResponseMapping(responseText: string): UiResponseMapping 
   if (!sample) return null
 
   const blocks: ResponseMappingBlock[] = []
-  const selectedOutputs: string[] = []
+  const names: string[] = []
   const seen = new Set<string>()
 
   for (const [label, value] of Object.entries(sample.blockOutputs)) {
@@ -68,15 +68,17 @@ export function buildUiResponseMapping(responseText: string): UiResponseMapping 
     if (!name || seen.has(name)) continue
     if (SKIP_BLOCK_NAMES.has(name.toLowerCase())) continue
     seen.add(name)
-    selectedOutputs.push(name)
+    names.push(name)
     blocks.push({ name, keys: topLevelKeys(value) })
-    if (selectedOutputs.length >= MAX_SELECTED_OUTPUTS) break
+    if (names.length >= MAX_SELECTED_OUTPUTS) break
   }
 
+  const outputKeys = topLevelKeys(sample.output).filter((key) => key !== 'blockOutputs')
   return {
-    outputKeys: topLevelKeys(sample.output),
+    outputKeys,
     blocks,
-    selectedOutputs,
+    // A selection empties a streamed run's final output, so only select when there is none to lose.
+    selectedOutputs: outputKeys.length > 0 ? [] : names,
   }
 }
 

@@ -2,14 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requestJson } from '@/lib/api/client/request'
 import {
   type AgentBuilderChatBody,
+  type AgentBuilderUiCodeResult,
   type AgentBuilderUiResult,
   type CreateAgentBuilderBody,
   createAgentBuilderContract,
   createAgentBuilderWorkflowContract,
   deleteAgentBuilderContract,
   deployAndTestAgentBuilderContract,
+  type GenerateAgentBuilderUiCodeBody,
   generateAgentBuilderPrdContract,
   generateAgentBuilderTestCasesContract,
+  generateAgentBuilderUiCodeContract,
   getAgentBuilderChatContract,
   getAgentBuilderContract,
   getAgentBuilderPrdContract,
@@ -341,6 +344,77 @@ export function useSaveAgentBuilderUi() {
     onSuccess: (data, variables) => {
       queryClient.setQueryData(agentBuilderKeys.ui(variables.body.workspaceId, variables.agentId), {
         result: data.result,
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.body.workspaceId, variables.agentId),
+      })
+    },
+  })
+}
+
+interface GenerateUiCodeVariables {
+  agentId: string
+  body: GenerateAgentBuilderUiCodeBody
+  onProgress: (text: string) => void
+  signal?: AbortSignal
+}
+
+async function streamUiCode({
+  agentId,
+  body,
+  onProgress,
+  signal,
+}: GenerateUiCodeVariables): Promise<AgentBuilderUiCodeResult> {
+  // boundary-raw-fetch: the code UI route streams NDJSON progress for several minutes
+  const response = await fetch(
+    generateAgentBuilderUiCodeContract.path.replace('[agentId]', agentId),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    }
+  )
+  if (!response.ok || !response.body) {
+    const errorBody: unknown = await response.json().catch(() => null)
+    const message =
+      errorBody && typeof errorBody === 'object' && 'error' in errorBody
+        ? String(errorBody.error)
+        : `Request failed with status ${response.status}`
+    throw new Error(message)
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    buffer += decoder.decode(value, { stream: !done })
+    const lines = buffer.split('\n')
+    buffer = done ? '' : (lines.pop() ?? '')
+    for (const line of lines) {
+      if (!line.trim()) continue
+      const event = JSON.parse(line) as
+        | { type: 'progress'; text: string }
+        | { type: 'done'; result: AgentBuilderUiCodeResult }
+        | { type: 'error'; message: string }
+      if (event.type === 'progress') onProgress(event.text)
+      else if (event.type === 'done') return event.result
+      else if (event.type === 'error') throw new Error(event.message)
+    }
+    if (done) break
+  }
+  throw new Error('The UI build ended without a result.')
+}
+
+/** Builds the agent UI with Claude Code in a sandbox, streaming progress, and caches the saved result. */
+export function useGenerateAgentBuilderUiCode() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: streamUiCode,
+    onSuccess: (result, variables) => {
+      queryClient.setQueryData(agentBuilderKeys.ui(variables.body.workspaceId, variables.agentId), {
+        result,
       })
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.detail(variables.body.workspaceId, variables.agentId),

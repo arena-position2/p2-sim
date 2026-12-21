@@ -13,6 +13,7 @@ import { openSpecStream, readSpecText } from '@/lib/app-builder/generate'
 import { readRepairRequest } from '@/lib/app-builder/repair'
 import { readRevisionRequest } from '@/lib/app-builder/revise'
 import { getSession } from '@/lib/auth'
+import { getRotatingApiKey } from '@/lib/core/config/api-keys'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 
 function readText(value: unknown): string {
@@ -52,13 +53,21 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   const curlInput = splitCurlText(rawCurls || prdText)
   const repair = readRepairRequest(record.repair)
   const revision = readRevisionRequest(record.revision)
-  const apiKey = process.env.ANTHROPIC_API_KEY ?? ''
+  let apiKey = ''
+  try {
+    apiKey = getRotatingApiKey('anthropic')
+  } catch {
+    apiKey = ''
+  }
   const model = DEFAULT_MODEL
 
   if (!prompt) return NextResponse.json({ error: 'The app prompt is required.' }, { status: 400 })
   if (!apiKey)
     return NextResponse.json(
-      { error: 'ANTHROPIC_API_KEY is not set on the server.' },
+      {
+        error:
+          'No Anthropic API key is configured (set ANTHROPIC_API_KEY or ANTHROPIC_API_KEY_1.._3).',
+      },
       { status: 400 }
     )
 

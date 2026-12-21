@@ -10553,12 +10553,22 @@ export const agentBuilder = pgTable(
         outputFilePath: string
       }>
     }>(),
-    uiResult: jsonb('ui_result').$type<{
-      spec: { root: string; elements: Record<string, unknown>; state?: Record<string, unknown> }
-      theme?: Record<string, string>
-      prompt?: string
-      generatedAt: string
-    }>(),
+    uiResult: jsonb('ui_result').$type<
+      | {
+          kind?: 'spec'
+          spec: { root: string; elements: Record<string, unknown>; state?: Record<string, unknown> }
+          theme?: Record<string, string>
+          prompt?: string
+          generatedAt: string
+        }
+      | {
+          kind: 'code'
+          html: string
+          files: Array<{ path: string; content: string }>
+          prompt?: string
+          generatedAt: string
+        }
+    >(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

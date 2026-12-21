@@ -45,6 +45,49 @@ export function asRecord(value: unknown): Record<string, unknown> {
     : {}
 }
 
+const RESPONSE_ENVELOPE_KEYS = new Set(['data', 'status', 'headers'])
+
+/**
+ * A Response block's output is `{ data, status, headers }`. Streamed runs return that envelope while
+ * sync runs return only `data` as the HTTP body, so callers unwrap it to see the same value either way.
+ */
+export function unwrapResponseEnvelope(value: unknown): unknown {
+  const record = asRecord(value)
+  if (!('data' in record) || typeof record.status !== 'number') return value
+  if (Object.keys(record).some((key) => !RESPONSE_ENVELOPE_KEYS.has(key))) return value
+  return record.data
+}
+
+/**
+ * Drops `selectedOutputs` from an endpoint body. With a selection, a streamed run's final `output`
+ * is empty and a terminal Response block's body never reaches the caller.
+ */
+export function withoutSelectedOutputs(endpoint: WorkflowEndpoint): WorkflowEndpoint {
+  if (!('selectedOutputs' in endpoint.body)) return endpoint
+  const { selectedOutputs: _dropped, ...body } = endpoint.body
+  return { ...endpoint, body }
+}
+
+function blankSample(value: unknown): unknown {
+  if (typeof value === 'string') return ''
+  if (Array.isArray(value)) return []
+  if (value !== null && typeof value === 'object') return {}
+  return value
+}
+
+/**
+ * Replaces the curl's sample `input` values with empty ones of the same type. Deploy curls carry
+ * placeholders such as `"status": "status"`, and an app that sends only some fields would otherwise
+ * run the workflow with those placeholders as real filters and values.
+ */
+export function withBlankSampleInputs(endpoint: WorkflowEndpoint): WorkflowEndpoint {
+  const input = asRecord(endpoint.body.input)
+  const blanked = Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [key, blankSample(value)])
+  )
+  return { ...endpoint, body: { ...endpoint.body, input: blanked } }
+}
+
 function tokenize(input: string): string[] {
   const text = input.replace(/\\\r?\n/g, ' ')
   const tokens: string[] = []

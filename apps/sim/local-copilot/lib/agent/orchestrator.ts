@@ -422,6 +422,8 @@ export interface RunAgentParams {
   billingAttribution?: BillingAttributionSnapshot
   /** Tool names to exclude from this turn's catalog and block from execution. */
   disabledTools?: string[]
+  /** Per-turn override of the configured thinking level (e.g. `low` for long build prompts). */
+  thinkingLevel?: string
 }
 
 export async function* runLocalCopilotAgent(
@@ -826,7 +828,7 @@ export async function* runLocalCopilotAgent(
   const intent = classifyLocalCopilotIntent(continuesPriorAsk ? userTurnText : params.message)
   // Full-catalog turns expose file tools every time; keep configured thinking
   // (do not regex-classify "file turns" to cap thinking).
-  const turnThinkingLevel = config.thinkingLevel
+  const turnThinkingLevel = params.thinkingLevel ?? config.thinkingLevel
   const specialistTools = getParentSpecialistToolDefinitions()
   const hybridTools = resolveHybridParentTools({
     allTools,
@@ -2523,7 +2525,7 @@ export async function* runLocalCopilotAgent(
         budget: specialistBudget,
         parentDepth: 0,
         turnCost,
-        ...(config.thinkingLevel ? { thinkingLevel: config.thinkingLevel } : {}),
+        ...(turnThinkingLevel ? { thinkingLevel: turnThinkingLevel } : {}),
       })
 
       let specialistNext = await specialistRunner.next()

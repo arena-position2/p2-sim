@@ -744,6 +744,8 @@ export const env = createEnv({
     MOTHERSHIP_SANDBOX_CLI_ENDPOINT:        z.string().optional(),                  // Sim API base the sandboxed sim CLI calls back to; defaults to NEXT_PUBLIC_APP_URL (set when the public URL is not reachable from the sandbox network)
     MOTHERSHIP_E2B_DOC_TEMPLATE_ID:         z.string().optional(),                  // Dedicated E2B template with python-pptx/docx/openpyxl/reportlab for document generation; when set (and E2B enabled), docs compile via Python instead of the JS isolated-vm path
     E2B_PI_TEMPLATE_ID:                     z.string().optional(),                  // E2B template ID/alias with the Pi CLI + git baked in (Create PR, its Babysit continuation, and Review Code)
+    E2B_UI_AGENT_TEMPLATE_ID:               z.string().optional(),                  // E2B template name with Claude Code + the agent-builder app starter baked in (build-ui-agent-e2b-template.ts); unset bootstraps on code-interpreter-v1 at run start
+    UI_AGENT_MODEL:                         z.string().optional(),                  // Anthropic model Claude Code uses to build agent-builder Code UIs (defaults to the app builder's model)
     PI_SANDBOX_LIFETIME_MS:                 z.string().optional(),                  // Lower the Pi sandbox lifetime (ms) below the default; E2B caps a sandbox at 1h on Hobby accounts and 24h on Pro
     E2B_DOMAIN:                            z.string().optional(),                  // E2B control-plane domain (defaults to e2b.app, matching the SDK); only the template-delete endpoint the SDK omits reads this
 

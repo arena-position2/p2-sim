@@ -1,4 +1,4 @@
-import { getLocalCopilotConfig } from '@/local-copilot/lib/config'
+import { getLocalCopilotConfig, resolveApiKey } from '@/local-copilot/lib/config'
 import { createLocalCopilotProvider } from '@/local-copilot/lib/providers/registry'
 import type { LocalCopilotProvider } from '@/local-copilot/lib/providers/types'
 import type { LocalCopilotConfig, LocalCopilotProviderId } from '@/local-copilot/lib/types'
@@ -29,6 +29,8 @@ export function getAgentBuilderModelConfig(): LocalCopilotConfig {
     ...base,
     provider,
     model,
+    apiKey: resolveApiKey(provider),
+    baseUrl: provider === base.provider ? base.baseUrl : undefined,
   }
 }
 

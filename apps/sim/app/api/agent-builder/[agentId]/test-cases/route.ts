@@ -23,6 +23,11 @@ import {
 import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
 import { parseRequest } from '@/lib/api/server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
+import { fromStream } from '@/lib/app-builder/runtime'
+import {
+  consumeWorkflowStream,
+  WORKFLOW_STREAM_REQUEST_HEADERS,
+} from '@/lib/app-builder/workflow-stream'
 import { getSession } from '@/lib/auth'
 import { getBaseUrl, getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
@@ -293,10 +298,16 @@ export const POST = withRouteHandler(
     const curlCommand = agent.deployResult?.curlCommand ?? ''
     const selectedOutputs = selectedOutputsFromCurlCommand(curlCommand)
     const inputFormat = await loadStartInputFormat(workflowId)
-    const executeBodyExample = withSelectedOutputs(
-      buildStartExecuteBody(inputFormat, `Initial test run for ${agent.agentName}: ${agent.goals}`),
-      selectedOutputs
-    )
+    const executeBodyExample = {
+      ...withSelectedOutputs(
+        buildStartExecuteBody(
+          inputFormat,
+          `Initial test run for ${agent.agentName}: ${agent.goals}`
+        ),
+        selectedOutputs
+      ),
+      stream: true,
+    }
 
     const sampleCases = await generateTwoSampleTestCases({
       agentName: agent.agentName,
@@ -348,10 +359,10 @@ export const POST = withRouteHandler(
     for (let i = 0; i < sampleCases.length; i++) {
       const sample = sampleCases[i]
       const tcNum = i + 1
-      const executeBody = withSelectedOutputs(
-        asExecuteBody(sample.input, executeBodyExample),
-        selectedOutputs
-      )
+      const executeBody = {
+        ...withSelectedOutputs(asExecuteBody(sample.input, executeBodyExample), selectedOutputs),
+        stream: true,
+      }
       const inputJson = JSON.stringify(executeBody, null, 2)
 
       const uploadedInput = await uploadWorkspaceFile(
@@ -372,19 +383,36 @@ export const POST = withRouteHandler(
         const execRes = await fetch(internalExecuteUrl, {
           method: 'POST',
           headers: {
+            ...WORKFLOW_STREAM_REQUEST_HEADERS,
             'X-API-Key': plainApiKey,
             [WORKFLOW_EXECUTION_ID_HEADER]: executionId,
             ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
-            'Content-Type': 'application/json',
           },
           body: JSON.stringify(executeBody),
         })
         statusCode = execRes.status
-        const rawText = await execRes.text()
-        try {
-          outputBody = JSON.stringify(JSON.parse(rawText), null, 2)
-        } catch {
-          outputBody = rawText
+        const contentType = execRes.headers.get('content-type') ?? ''
+        if (execRes.ok && execRes.body && contentType.includes('text/event-stream')) {
+          const finalRun = await consumeWorkflowStream(execRes.body, request.signal)
+          const runState = fromStream(finalRun, 'execute')
+          outputBody = JSON.stringify(
+            {
+              status: runState.status,
+              output: runState.output,
+              ...(runState.blockOutputs ? { blockOutputs: runState.blockOutputs } : {}),
+              ...(runState.blocks.length > 0 ? { blocks: runState.blocks } : {}),
+              ...(runState.error ? { error: runState.error } : {}),
+            },
+            null,
+            2
+          )
+        } else {
+          const rawText = await execRes.text()
+          try {
+            outputBody = JSON.stringify(JSON.parse(rawText), null, 2)
+          } catch {
+            outputBody = rawText
+          }
         }
         outputBody = await enrichExecuteResponseWithBlockOutputs({
           workspaceId,

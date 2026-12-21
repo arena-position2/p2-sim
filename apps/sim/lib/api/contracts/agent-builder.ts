@@ -32,12 +32,26 @@ const agentBuilderUiSpecSchema = z
   })
   .passthrough()
 
-const agentBuilderUiResultSchema = z.object({
+const agentBuilderUiSpecResultSchema = z.object({
+  kind: z.literal('spec').optional(),
   spec: agentBuilderUiSpecSchema,
   theme: z.record(z.string(), z.string()).optional(),
   prompt: z.string().optional(),
   generatedAt: z.string(),
 })
+
+const agentBuilderUiCodeResultSchema = z.object({
+  kind: z.literal('code'),
+  html: z.string(),
+  files: z.array(z.object({ path: z.string(), content: z.string() })),
+  prompt: z.string().optional(),
+  generatedAt: z.string(),
+})
+
+const agentBuilderUiResultSchema = z.union([
+  agentBuilderUiCodeResultSchema,
+  agentBuilderUiSpecResultSchema,
+])
 
 const agentBuilderRecordSchema = z.object({
   id: z.string(),
@@ -401,8 +415,29 @@ const getAgentBuilderUiResponseSchema = z.object({
   result: agentBuilderUiResultSchema.nullable(),
 })
 
+const generateAgentBuilderUiCodeBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  prompt: z.string().trim().min(1).max(10_000),
+  prdText: z.string().max(400_000),
+  instructions: z.string().trim().max(10_000).optional(),
+})
+
 export type AgentBuilderUiResult = z.infer<typeof agentBuilderUiResultSchema>
+export type AgentBuilderUiCodeResult = z.infer<typeof agentBuilderUiCodeResultSchema>
 export type SaveAgentBuilderUiBody = z.input<typeof saveAgentBuilderUiBodySchema>
+export type GenerateAgentBuilderUiCodeBody = z.input<typeof generateAgentBuilderUiCodeBodySchema>
+
+/**
+ * Streams NDJSON: `{ type: 'progress', text }` lines while Claude Code builds the app in a sandbox, then
+ * `{ type: 'done', result }` (the saved code UI) or `{ type: 'error', message }`.
+ */
+export const generateAgentBuilderUiCodeContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/ui/code',
+  params: agentBuilderIdParamsSchema,
+  body: generateAgentBuilderUiCodeBodySchema,
+  response: { mode: 'stream' },
+})
 
 export const getAgentBuilderUiContract = defineRouteContract({
   method: 'GET',

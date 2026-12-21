@@ -8,6 +8,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import { summarizeWorkspaceTables } from '@/lib/agent-builder/workspace-tables'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
@@ -42,6 +43,8 @@ const BUILD_DISABLED_TOOLS = [
   'run_from_block',
 ] as const
 const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'claude'
+/** The build prompt already carries the PRD; deeper thinking re-plans the graph for minutes instead of editing. */
+const DEFAULT_BUILD_THINKING_LEVEL = 'low'
 
 const STARTER_ONLY_BLOCK_TYPES = new Set([
   'starter',
@@ -286,6 +289,11 @@ export const POST = withRouteHandler(
       })
     }
 
+    const workspaceTablesSummary = await summarizeWorkspaceTables(workspaceId)
+    const workspaceTablesSection = workspaceTablesSummary
+      ? `\n--- Workspace Tables (reuse these; row data and filters use these column names) ---\n${workspaceTablesSummary}`
+      : ''
+
     let currentWorkflowSummary = ''
     if (fix) {
       const existingState = await loadWorkflowFromNormalizedTables(workflowId)
@@ -325,6 +333,7 @@ export const POST = withRouteHandler(
           connectedCredentialsSummary
             ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
             : '',
+          workspaceTablesSection,
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nFix Instructions:',
@@ -350,10 +359,13 @@ export const POST = withRouteHandler(
           connectedCredentialsSummary
             ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
             : '',
+          workspaceTablesSection,
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nInstructions:',
           '- SINGLE-SHOT BUILD: In this turn you must build the COMPLETE runnable workflow from the PRD. Do NOT stop after configuring Start inputs. Leaving only a Start/starter block is a failed build.',
+          '- BE DECISIVE: pick ONE design after get_blocks_metadata and call edit_workflow. Do not re-plan alternatives in your head. Prefer the simplest graph that meets the PRD (fewer blocks; one Function can validate, route-prep, and shape output). Fix gaps from validate_workflow afterwards instead of deliberating up front.',
+          '- Branch merge: several blocks may connect to the same downstream block; only the executed branch runs, and references to blocks on branches that did not run resolve empty. Condition branch handles are `if`, `else-if-0`, `else-if-1`, …, `else`.',
           '- JSON Render API: this workflow is an HTTP execute API for the interactive UI. Connect Start through every PRD step to a terminal Response (or equivalent) whose structured `output` matches PRD Section 3 — named fields and list keys (rows|items|results) the UI can bind. Do not treat Slack/email as the only delivery.',
           '- Prefer flat, stable field names on the execute response; put collections under rows/items/results when returning lists. Keep the execute `input` body UI-friendly from Section 3.',
           '- Inspect the current workflow and use edit_workflow to add ALL required blocks and connect them end-to-end from the Start trigger through every PRD step to that structured Response/output.',
@@ -375,6 +387,8 @@ export const POST = withRouteHandler(
     const catalogId =
       (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
       DEFAULT_COPILOT_CATALOG_ID
+    const buildThinkingLevel =
+      process.env.AGENT_BUILDER_THINKING_LEVEL?.trim() || DEFAULT_BUILD_THINKING_LEVEL
 
     if (wantsStream) {
       let streamClosed = false
@@ -461,6 +475,7 @@ export const POST = withRouteHandler(
               message: buildPrompt,
               userPermission,
               catalogId,
+              thinkingLevel: buildThinkingLevel,
               disabledTools: fix
                 ? ['create_workflow', ...BUILD_DISABLED_TOOLS]
                 : [...BUILD_DISABLED_TOOLS],
@@ -558,6 +573,7 @@ export const POST = withRouteHandler(
                 connectedCredentialsSummary
                   ? `\n--- Connected User Credentials ---\n${connectedCredentialsSummary}`
                   : '',
+                workspaceTablesSection,
                 prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
                 '\nInstructions:',
                 '- JSON Render API: wire Start → … → a terminal Response (or equivalent) with structured `output` matching PRD Section 3 (named fields / rows|items|results). Slack/email alone is not enough.',
@@ -578,6 +594,7 @@ export const POST = withRouteHandler(
                 message: populatePrompt,
                 userPermission,
                 catalogId,
+                thinkingLevel: buildThinkingLevel,
                 disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
               })) {
                 if (event.type === 'thinking_delta' && event.content) {
@@ -720,6 +737,7 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         catalogId,
+        thinkingLevel: buildThinkingLevel,
         disabledTools: fix ? ['create_workflow', 'delete_workflow'] : ['delete_workflow'],
       })) {
         if (event.type === 'text_delta' && event.content) {

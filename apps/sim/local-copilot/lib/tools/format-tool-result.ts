@@ -35,6 +35,19 @@ export const LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS = 8_000
  */
 export const LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS_FUNCTION_EXECUTE = 13_000
 
+/**
+ * Block metadata stays inline: the model needs exact subblock ids to write
+ * `edit_workflow`, and a stub (plus "do not reload") makes it guess field ids
+ * and re-plan for minutes. Five common blocks with `table_v2` run ~22k chars.
+ */
+const LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS_BLOCKS_METADATA = 32_000
+
+function toolResultMaxChars(toolName: string): number {
+  if (toolName === 'function_execute') return LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS_FUNCTION_EXECUTE
+  if (toolName === 'get_blocks_metadata') return LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS_BLOCKS_METADATA
+  return LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS
+}
+
 const TOOL_RESULT_TRUNCATION_MARKER =
   '\n…[truncated: tool result exceeded char budget; re-query with a narrower call or load_copilot_artifact if an artifactId is present]'
 
@@ -1135,17 +1148,19 @@ export function formatToolResultForLlm(
   formatted = guardEmptyFileToolPayload(toolName, formatted)
 
   const sanitized = sanitizeForLlm(formatted)
+  const maxChars = toolResultMaxChars(toolName)
   if (options?.artifactStore && toolName !== LOAD_COPILOT_ARTIFACT_TOOL_NAME) {
-    const offload = maybeOffloadToolResult(toolName, sanitized, options.artifactStore)
+    const offload = maybeOffloadToolResult(
+      toolName,
+      sanitized,
+      options.artifactStore,
+      toolName === 'get_blocks_metadata' ? maxChars : undefined
+    )
     if (offload.offloaded) {
       return compactStringifyForLlm(copyFollowUpFields(sanitized, offload.stub))
     }
   }
 
-  const maxChars =
-    toolName === 'function_execute'
-      ? LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS_FUNCTION_EXECUTE
-      : LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS
   return compactStringifyForLlm(sanitized, maxChars)
 }
 

@@ -10,6 +10,7 @@ import {
 import {
   asRecord,
   headersNeedActorEmail,
+  unwrapResponseEnvelope,
   type WorkflowEndpoint,
   withInputs,
   withLoggedInWorkflowEmail,
@@ -147,7 +148,7 @@ export function fromStream(run: WorkflowRunState, endpoint: string): RunState {
     endpoint,
     blocks: run.blocks.map(projectBlock),
     streamErrors: run.streamErrors,
-    output: outputOf(run.finalData),
+    output: unwrapResponseEnvelope(outputOf(run.finalData)),
     blockOutputs: blockOutputsOf(run.finalData),
     error: run.error,
   }
@@ -228,13 +229,19 @@ export async function runEndpoint(
     const json: unknown = await res.json().catch(() => null)
     const record = asRecord(json)
     const failed = record.success === false || typeof record.error === 'string'
+    const errorText =
+      typeof record.error === 'string' && record.error.trim()
+        ? record.error
+        : typeof record.message === 'string'
+          ? record.message
+          : ''
     return {
       ...RUN_IDLE,
       status: failed ? 'error' : 'done',
       endpoint: endpoint.name,
       output: outputOf(asRecord(json).data ?? json),
       blockOutputs: blockOutputsOf(asRecord(json).data ?? json),
-      error: typeof record.error === 'string' ? record.error : '',
+      error: failed ? errorText || 'The workflow reported a failure.' : '',
     }
   } catch (error) {
     if (signal.aborted || isAbortError(error)) {

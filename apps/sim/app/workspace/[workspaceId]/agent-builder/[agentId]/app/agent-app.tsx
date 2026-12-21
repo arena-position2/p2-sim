@@ -1,20 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { createStateStore, type Spec } from '@json-render/core'
-import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
-import { auroraComputedFunctions } from '@/lib/app-builder/computed'
-import {
-  parseWorkflowCurls,
-  splitCurlText,
-  withLoggedInWorkflowEmail,
-} from '@/lib/app-builder/curl'
-import { INITIAL_STATE } from '@/lib/app-builder/defaults'
-import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
-import type { ThemeOverride } from '@/lib/app-builder/revise'
 import { useSession } from '@/lib/auth/client'
-import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
+import {
+  CodeAppFrame,
+  endpointsFromText,
+} from '@/app/workspace/[workspaceId]/agent-builder/code-app-frame'
 import { useAgentBuilder, useAgentBuilderUi } from '@/hooks/queries/agent-builder'
 
 export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentId: string }) {
@@ -23,47 +14,6 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   const { data: session } = useSession()
   const actorEmail = session?.user?.email?.trim() ?? ''
   const saved = ui.data?.result ?? agent.data?.agent.uiResult ?? null
-  const [store] = useState(() => createStateStore(INITIAL_STATE))
-
-  const setState = useMemo<SetState>(
-    () => (updater) => {
-      const previous = store.getSnapshot()
-      const next = updater(previous)
-      const changes: Record<string, unknown> = {}
-      for (const key of Object.keys(next)) {
-        if (next[key] !== previous[key]) changes[`/${key}`] = next[key]
-      }
-      if (Object.keys(changes).length > 0) store.update(changes)
-    },
-    [store]
-  )
-
-  const actionHandlers = useMemo(
-    () =>
-      buildHandlers(
-        () => setState,
-        () => store.getSnapshot()
-      ),
-    [setState, store]
-  )
-
-  useEffect(() => {
-    const curl = agent.data?.agent.deployResult?.curlCommand
-    if (!curl) return
-    const { curls } = splitCurlText(curl)
-    const parsed = parseWorkflowCurls(curls)
-    if (!parsed.ok) return
-    store.update({
-      '/config': {
-        endpoints: parsed.endpoints.map((endpoint) => ({
-          ...endpoint,
-          headers: actorEmail
-            ? withLoggedInWorkflowEmail(endpoint.url, endpoint.headers, actorEmail)
-            : endpoint.headers,
-        })),
-      },
-    })
-  }, [actorEmail, agent.data?.agent.deployResult?.curlCommand, store])
 
   if (agent.isLoading || ui.isLoading) {
     return (
@@ -73,26 +23,19 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     )
   }
 
-  if (!saved?.spec?.root) {
+  if (saved?.kind !== 'code') {
     return (
       <div className='flex h-full items-center justify-center px-6 text-[var(--text-muted)] text-small'>
-        This agent does not have a saved UI yet.
+        This agent does not have a saved UI yet. Generate one in the UI step.
       </div>
     )
   }
 
-  const theme = (saved.theme ?? {}) as ThemeOverride
-
   return (
-    <AuroraSpecFrame theme={theme} className='h-full'>
-      <JSONUIProvider
-        registry={registry}
-        store={store}
-        handlers={actionHandlers}
-        functions={auroraComputedFunctions}
-      >
-        <Renderer spec={saved.spec as Spec} registry={registry} />
-      </JSONUIProvider>
-    </AuroraSpecFrame>
+    <CodeAppFrame
+      html={saved.html}
+      endpoints={endpointsFromText(agent.data?.agent.deployResult?.curlCommand ?? '')}
+      actorEmail={actorEmail}
+    />
   )
 }
