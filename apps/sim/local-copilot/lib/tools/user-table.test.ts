@@ -6,6 +6,9 @@
  * - unsupported operation → clear Local message (not "Tool not found")
  * - get_schema without tableId → rejected
  * - spaced display titles on create → sanitized before the use case
+ * - a table name passed as tableId → resolved workspace-wide, then scoped to the canonical id
+ * - create on a taken name → fails with the existing table's id
+ * - list → bounded page of ids and names
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,6 +26,7 @@ vi.mock('@/lib/mothership/application/execute-workflow-use-case', () => ({
     error instanceof Error ? error.message : fallback,
 }))
 
+import { TableConflictError } from '@/lib/table/service'
 import type { ToolExecutionContext } from '@/local-copilot/lib/tools/executor'
 import {
   executeUserTable,
@@ -30,6 +34,8 @@ import {
   resolveLocalTableName,
 } from '@/local-copilot/lib/tools/user-table'
 import type { LocalCopilotStructuredContext } from '@/local-copilot/lib/types'
+
+const TABLE_ID = 'tbl_6f1c2d3e4a5b46c7d8e9f0a1b2c3d4e5'
 
 function toolCtx(): ToolExecutionContext {
   const structuredContext: LocalCopilotStructuredContext = {
@@ -61,7 +67,7 @@ describe('executeUserTable', () => {
   })
 
   it('rejects a missing operation', async () => {
-    const result = await executeUserTable({ args: { tableId: 'tbl_1' } }, toolCtx())
+    const result = await executeUserTable({ args: { tableId: TABLE_ID } }, toolCtx())
     expect(result.success).toBe(false)
     expect(result.error).toMatch(/operation/i)
     expect(executeCopilotTableUseCase).not.toHaveBeenCalled()
@@ -69,7 +75,7 @@ describe('executeUserTable', () => {
 
   it('rejects unsupported operations with a Local message', async () => {
     const result = await executeUserTable(
-      { operation: 'add_enrichment', args: { tableId: 'tbl_1' } },
+      { operation: 'add_enrichment', args: { tableId: TABLE_ID } },
       toolCtx()
     )
     expect(result.success).toBe(false)
@@ -80,7 +86,7 @@ describe('executeUserTable', () => {
   it('sanitizes spaced table names on create', async () => {
     executeCopilotTableUseCase.mockResolvedValue({
       table: {
-        id: 'tbl_1',
+        id: TABLE_ID,
         name: 'CASA_Onboarding_Questionnaire',
         description: 'title',
         workspaceId: 'workspace-1',
@@ -119,7 +125,7 @@ describe('executeUserTable', () => {
   it('leaves already-valid table names unchanged', async () => {
     executeCopilotTableUseCase.mockResolvedValue({
       table: {
-        id: 'tbl_2',
+        id: 'tbl_22222222222222222222222222222222',
         name: 'casa_onboarding_questionnaire',
         description: null,
         workspaceId: 'workspace-1',
@@ -153,7 +159,7 @@ describe('executeUserTable', () => {
   it('loads schema through the table use case', async () => {
     executeCopilotTableUseCase.mockResolvedValue({
       table: {
-        id: 'tbl_1',
+        id: TABLE_ID,
         name: 'Scrapes',
         description: null,
         workspaceId: 'workspace-1',
@@ -163,7 +169,7 @@ describe('executeUserTable', () => {
     })
 
     const result = await executeUserTable(
-      { operation: 'get_schema', args: { tableId: 'tbl_1' } },
+      { operation: 'get_schema', args: { tableId: TABLE_ID } },
       toolCtx()
     )
 
@@ -171,7 +177,7 @@ describe('executeUserTable', () => {
     expect(result.result).toMatchObject({
       success: true,
       data: {
-        table: expect.objectContaining({ id: 'tbl_1', name: 'Scrapes' }),
+        table: expect.objectContaining({ id: TABLE_ID, name: 'Scrapes' }),
       },
     })
   })
@@ -179,7 +185,7 @@ describe('executeUserTable', () => {
   it('rewrites table_insert_row onto user_table insert_row with a flat row payload', () => {
     expect(
       prepareUserTableCall('table_insert_row', {
-        tableId: 'tbl_1',
+        tableId: TABLE_ID,
         values: { title: 'Ada' },
       })
     ).toEqual({
@@ -187,7 +193,7 @@ describe('executeUserTable', () => {
       args: expect.objectContaining({
         operation: 'insert_row',
         args: expect.objectContaining({
-          tableId: 'tbl_1',
+          tableId: TABLE_ID,
           data: { title: 'Ada' },
         }),
       }),
@@ -198,7 +204,7 @@ describe('executeUserTable', () => {
     executeCopilotTableUseCase
       .mockResolvedValueOnce({
         table: {
-          id: 'tbl_1',
+          id: TABLE_ID,
           name: 'Scrapes',
           schema: { columns: [{ id: 'col_title', name: 'title', type: 'string' }] },
           workspaceId: 'workspace-1',
@@ -210,7 +216,7 @@ describe('executeUserTable', () => {
     const result = await executeUserTable(
       {
         operation: 'insert_row',
-        args: { tableId: 'tbl_1' },
+        args: { tableId: TABLE_ID },
         data: { col_title: 'Ada' },
       },
       toolCtx()
@@ -221,6 +227,100 @@ describe('executeUserTable', () => {
     expect(insertCall?.[2]).toMatchObject({
       dataKeying: 'names',
       data: { title: 'Ada' },
+    })
+  })
+})
+
+describe('executeUserTable table references', () => {
+  const signalsTable = {
+    id: TABLE_ID,
+    name: 'competitive_signals',
+    description: null,
+    workspaceId: 'workspace-1',
+    schema: { columns: [{ name: 'company', type: 'string' }] },
+  }
+
+  beforeEach(() => {
+    executeCopilotTableUseCase.mockReset()
+  })
+
+  it('resolves a table name without a table-scoped delegation, then scopes to the canonical id', async () => {
+    executeCopilotTableUseCase.mockResolvedValue({ table: signalsTable, folderPath: '/' })
+
+    const result = await executeUserTable(
+      { operation: 'get_schema', args: { tableId: 'competitive_signals' } },
+      toolCtx()
+    )
+
+    expect(result.success).toBe(true)
+    const [lookup, read] = executeCopilotTableUseCase.mock.calls
+    expect(lookup?.[2]).toEqual({ tableId: 'competitive_signals', workspaceId: 'workspace-1' })
+    expect(lookup?.[3]).toBeUndefined()
+    expect(read?.[2]).toEqual({ tableId: TABLE_ID, workspaceId: 'workspace-1' })
+    expect(read?.[3]).toEqual({ tableId: TABLE_ID })
+  })
+
+  it('uses an id-shaped reference directly', async () => {
+    executeCopilotTableUseCase.mockResolvedValue({ table: signalsTable, folderPath: '/' })
+
+    await executeUserTable({ operation: 'get', args: { tableId: TABLE_ID } }, toolCtx())
+
+    expect(executeCopilotTableUseCase).toHaveBeenCalledTimes(1)
+    expect(executeCopilotTableUseCase.mock.calls[0]?.[3]).toEqual({ tableId: TABLE_ID })
+  })
+
+  it('returns the existing table id when create hits a taken name', async () => {
+    executeCopilotTableUseCase
+      .mockRejectedValueOnce(new TableConflictError('competitive_signals'))
+      .mockResolvedValueOnce({ table: signalsTable, folderPath: '/' })
+
+    const result = await executeUserTable(
+      { operation: 'create', args: { name: 'competitive_signals' } },
+      toolCtx()
+    )
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain(TABLE_ID)
+    expect(result.result).toMatchObject({
+      data: { alreadyExists: true, table: expect.objectContaining({ id: TABLE_ID }) },
+    })
+  })
+
+  it('still surfaces other create failures', async () => {
+    executeCopilotTableUseCase.mockRejectedValueOnce(new Error('Table limit reached'))
+
+    const result = await executeUserTable(
+      { operation: 'create', args: { name: 'competitive_signals' } },
+      toolCtx()
+    )
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('Table limit reached')
+    expect(executeCopilotTableUseCase).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists tables with a clamped limit', async () => {
+    executeCopilotTableUseCase.mockResolvedValue({
+      tables: [{ table: signalsTable, folderPath: '/' }],
+      nextKeys: null,
+    })
+
+    const result = await executeUserTable(
+      { operation: 'list', args: { search: 'signals', limit: 5000 } },
+      toolCtx()
+    )
+
+    expect(executeCopilotTableUseCase.mock.calls[0]?.[2]).toMatchObject({
+      workspaceId: 'workspace-1',
+      search: 'signals',
+      limit: 100,
+    })
+    expect(result.result).toMatchObject({
+      success: true,
+      data: {
+        tables: [{ id: TABLE_ID, name: 'competitive_signals', columnCount: 1, folderPath: '/' }],
+        hasMore: false,
+      },
     })
   })
 })

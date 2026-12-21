@@ -1,3 +1,4 @@
+import { isRecordLike } from '@sim/utils/object'
 import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 
 /** Keep this many most-recent tool rounds verbatim; older tool bodies are fingerprinted. */
@@ -189,8 +190,15 @@ function collectStickyFields(root: Record<string, unknown>): string[] {
       if (name) push('name', JSON.stringify(name))
     }
 
+    // user_table create/get nest the table one level deeper, under `data.table`.
+    if (isRecordLike(record.table)) {
+      if (typeof record.table.id === 'string') push('tableId', record.table.id)
+      visit(record.table, depth + 1)
+    }
+
     if (record.data !== undefined) visit(record.data, depth + 1)
     if (Array.isArray(record.knowledgeBases)) visit(record.knowledgeBases, depth + 1)
+    if (Array.isArray(record.tables)) visit(record.tables, depth + 1)
     if (Array.isArray(record.deleted)) visit(record.deleted, depth + 1)
   }
 

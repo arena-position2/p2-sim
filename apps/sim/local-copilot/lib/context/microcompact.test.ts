@@ -37,6 +37,46 @@ describe('fingerprintToolResult sticky ids', () => {
     expect(fingerprint).toContain('knowledgeBaseId=kb-123')
     expect(fingerprint).toContain('id=conn-1')
   })
+
+  it('keeps the table id user_table nests under data.table', () => {
+    const fingerprint = fingerprintToolResult(
+      'user_table',
+      JSON.stringify({
+        success: true,
+        message: 'Created table "competitive_signals"',
+        data: {
+          table: {
+            id: 'tbl_6f1c2d3e4a5b46c7d8e9f0a1b2c3d4e5',
+            name: 'competitive_signals',
+            workspaceId: 'ws-1',
+            columns: [{ name: 'company', type: 'string' }],
+          },
+          folderPath: '/',
+        },
+      })
+    )
+
+    expect(fingerprint).toContain('tableId=tbl_6f1c2d3e4a5b46c7d8e9f0a1b2c3d4e5')
+    expect(fingerprint).toContain('name="competitive_signals"')
+  })
+
+  it('keeps table ids from a user_table list', () => {
+    const fingerprint = fingerprintToolResult(
+      'user_table',
+      JSON.stringify({
+        success: true,
+        data: {
+          tables: [
+            { id: 'tbl_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', name: 'leads' },
+            { id: 'tbl_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', name: 'signals' },
+          ],
+        },
+      })
+    )
+
+    expect(fingerprint).toContain('id=tbl_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+    expect(fingerprint).toContain('id=tbl_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
+  })
 })
 
 describe('microcompactMessages', () => {

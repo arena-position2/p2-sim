@@ -1401,6 +1401,8 @@ function detectMandatoryFollowUpFromRecord(
       hint:
         hint ??
         "Call edit_workflow and set each block's credential input to the already-connected credentialId.",
+      userHint:
+        'Your accounts are already connected, but some workflow blocks still need one selected. Reply continue and I will set them.',
       resolveWith: ['edit_workflow'],
     }
   }

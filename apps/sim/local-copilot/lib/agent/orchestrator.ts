@@ -211,6 +211,7 @@ import {
   buildToolFailureEvidenceLines,
   buildWorkflowBuildChatAppendix,
   buildWorkflowRunChatAppendix,
+  describeWorkflowCreatedProgress,
   generatedImageChatMarkdown,
   isKnowledgeBaseConnectorWrapUpOperation,
   isKnowledgeBaseToolName,
@@ -3587,10 +3588,8 @@ export async function* runLocalCopilotAgent(
       if (toolResult.success && call.name === 'create_workflow') {
         createdWorkflowThisTurn = true
         if (!streamedCreateProgress) {
-          const progress = synthesizeAssistantSummaryFromTools([
-            { name: call.name, success: true, result: toolResult.result },
-          ])
-          if (progress?.trim()) {
+          const progress = describeWorkflowCreatedProgress(toolResult.result)
+          if (progress.trim()) {
             streamedCreateProgress = true
             const safe = stripIdsFromUserFacingText(progress)
             const chunk = assistantText ? `\n\n${safe}` : safe
