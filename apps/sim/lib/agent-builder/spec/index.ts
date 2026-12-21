@@ -1,5 +1,6 @@
 export { staleStepAfterSpecEdit } from '@/lib/agent-builder/spec/diff'
 export {
+  agentTableName,
   deriveRecordsWorkflows,
   RECORDS_ANY_FILTER_VALUE,
   recordActionWorkflowId,

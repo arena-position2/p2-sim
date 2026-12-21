@@ -10,6 +10,22 @@ import type {
 type SpecInput = AgentSpec['inputs'][number]
 type SpecWorkflow = AgentSpec['workflows'][number]
 
+const TABLE_NAME_MAX = 128
+
+/**
+ * Table names only allow letters, digits, and underscores. Agent names are free text, so the
+ * agent's table gets a slug of its name.
+ */
+export function agentTableName(agentName: string): string {
+  const slug = agentName
+    .trim()
+    .replace(/[^A-Za-z0-9_]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/^[^A-Za-z_]+/, '')
+  return (slug || 'agent_records').slice(0, TABLE_NAME_MAX)
+}
+
 /**
  * Filter value meaning "no filter". A select cannot offer an empty value, so the screen's "All"
  * option sends this and the list workflow skips it.
@@ -114,8 +130,7 @@ export function recordListInputs(records: RecordsConfig): SpecInput[] {
   }
   inputs.push(
     { key: 'sort', label: 'Sort', type: 'string', required: false },
-    { key: 'limit', label: 'Limit', type: 'number', required: false },
-    { key: 'cursor', label: 'Cursor', type: 'string', required: false }
+    { key: 'limit', label: 'Limit', type: 'number', required: false }
   )
   return inputs
 }

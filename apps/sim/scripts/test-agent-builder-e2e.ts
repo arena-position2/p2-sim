@@ -6,6 +6,7 @@ import { generateShortId } from '@sim/utils/id'
 import { isRecordLike } from '@sim/utils/object'
 import {
   type AgentSpec,
+  agentTableName,
   deriveRecordsWorkflows,
   RECORDS_ANY_FILTER_VALUE,
   type RecordsConfig,
@@ -42,9 +43,9 @@ assert(
   'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, or unset'
 )
 assert(
-  ['localhost', '127.0.0.1', '::1'].includes(baseUrl.hostname) ||
+  ['localhost', '127.0.0.1', '::1', 'test-v1-agent.thearena.ai'].includes(baseUrl.hostname) ||
     baseUrl.hostname.includes('staging'),
-  'AGENT_BUILDER_E2E_BASE_URL must be a loopback or staging host'
+  'AGENT_BUILDER_E2E_BASE_URL must be a loopback, staging, or the agent test host'
 )
 
 interface Check {
@@ -210,7 +211,7 @@ const RECORDS_CONFIG: RecordsConfig = {
       label: 'Score',
       type: 'number',
       required: false,
-      editable: false,
+      editable: true,
       showInList: true,
       searchable: false,
     },
@@ -232,7 +233,7 @@ const RECORDS_CONFIG: RecordsConfig = {
 const RECORDS_SPEC: AgentSpec = {
   version: 1,
   class: 'records',
-  name: `E2E records ${generateShortId()}`,
+  name: `E2ERecords${Date.now().toString(36)}`,
   goal: 'Track sales leads and score how likely each one is to buy',
   successCriteria: 'Every lead can be created, found, edited, scored, and deleted',
   primaryUser: 'Sales representative',
@@ -311,6 +312,7 @@ async function createAgent(spec: AgentSpec): Promise<BuiltAgent> {
   const created = await request('/api/agent-builder', {
     method: 'POST',
     body: { workspaceId, agentName: spec.name, goals: spec.goal },
+    expected: 201,
   })
   const id = String(record(created.agent).id)
   createdAgentIds.push(id)
@@ -375,7 +377,10 @@ async function buildAndDeploy(agent: BuiltAgent) {
     body: { workspaceId, regenerate: true },
   })
   const status = Number(deployed.executeStatus)
-  assert(status >= 200 && status < 300, `The deployed run returned ${status}`)
+  assert(
+    status >= 200 && status < 300,
+    `The deployed run returned ${status}: ${String(deployed.responseBody ?? '').slice(0, 800)}`
+  )
   assert.deepEqual(deployed.outputIssues ?? [], [], 'The run output matches the spec')
   assert(Array.isArray(deployed.linkedWorkflows))
   const subCount = agent.spec.workflows.filter((entry) => entry.role === 'sub').length
@@ -666,6 +671,19 @@ async function runRecords() {
       ['slots']
     )
     await checkRecordsScreen(records, compiled)
+  })
+  await check('renames the records table with the agent', async () => {
+    const renamed = `${records.name} renamed`
+    await request(agentPath(records.id), {
+      method: 'PATCH',
+      body: { workspaceId, agentName: renamed, goals: records.spec.goal },
+    })
+    const listed = record((await request(`/api/table?workspaceId=${workspaceId}`)).data)
+    assert(Array.isArray(listed.tables))
+    assert(
+      listed.tables.map(record).some((table) => table.name === agentTableName(renamed)),
+      'The agent table follows the agent name'
+    )
   })
 }
 

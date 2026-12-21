@@ -307,8 +307,8 @@ export function compileRecordsWorkflowSkeleton(
               ]),
             }
           : {}),
+        // No cursor: the deploy sample fills every start field, and a made-up cursor is rejected.
         limit: `<${query.ref}.result.limit>`,
-        cursor: `<${start.ref}.cursor>`,
       }),
       TABLE_CANONICAL_MODES
     )

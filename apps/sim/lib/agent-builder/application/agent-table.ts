@@ -4,7 +4,7 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { generateShortId } from '@sim/utils/id'
 import { and, eq, isNull } from 'drizzle-orm'
-import type { RecordField, RecordsConfig } from '@/lib/agent-builder/spec'
+import { agentTableName, type RecordField, type RecordsConfig } from '@/lib/agent-builder/spec'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { addTableColumnUseCase, updateTableColumnUseCase } from '@/lib/table/application/columns'
 import {
@@ -111,7 +111,7 @@ export async function ensureAgentTable(
       principal: params.principal,
       input: {
         workspaceId: params.workspaceId,
-        name: params.agentName,
+        name: agentTableName(params.agentName),
         description: `Records table for ${params.agentName} (${params.records.entity.plural})`,
         schema: { columns: params.records.fields.map(toColumnDefinition) },
       },
@@ -237,7 +237,7 @@ export async function renameAgentTable(params: {
       input: {
         workspaceId: params.workspaceId,
         tableId: agent.specTableId,
-        name: params.nextName,
+        name: agentTableName(params.nextName),
       },
     })
     if (result.failure) {

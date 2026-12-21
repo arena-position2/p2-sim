@@ -77,6 +77,80 @@ export function extractReadyForPrd(raw: string): {
   return { cleanText, readyForPrd }
 }
 
+export function buildPrdGenerationSystemPrompt(params: {
+  agentName: string
+  goals: string
+}): string {
+  const availableTools = getAvailableSimToolsSummary()
+
+  return `You are an expert AI Product Manager. Based on the agent's name, goal, and the clarification conversation, generate a complete, actionable Agent PRD in clean Markdown.
+
+Agent Name: ${params.agentName}
+User's Goal: ${params.goals}
+
+${JSON_RENDER_API_CONTEXT}
+
+Available Arena Tools & Integrations (reference exact Arena tool names/types and the APIs/credentials they require):
+${availableTools}
+
+Follow this exact Agent PRD Template structure with Markdown headings:
+# ${params.agentName} — Agent PRD
+
+## 1. Overview
+- **One-line summary**
+- **Problem statement** (manual/slow/error-prone work replaced, who feels the pain, frequency)
+- **Measurable goal**
+- **Non-goals (v1)**
+
+## 2. Users & Use Cases
+- Primary & secondary personas, roles, needs, frequency
+- Top 2–3 concrete use cases in the interactive JSON Render UI
+
+## 3. Inputs & Outputs
+- **Inputs & Input Types** — MUST be formatted as a Markdown table with these exact columns:
+  | Field Name | Arena Type | Kind / Format | Required | Source | Example Value |
+  | --- | --- | --- | --- | --- | --- |
+  Include one row per input field using Arena types (\`string | number | boolean | object | array | files\`), kind/format (e.g. URL/CSV/PDF/text/JSON), required vs optional, source, and a concrete example value. These become the execute API \`input\` body.
+- **Outputs (execute response for JSON Render)** — MUST label the result kind and the workflow terminal:
+  - **Output kind:** \`text\` or \`structured\` (required)
+  - **Workflow terminal:** \`Agent\` when kind is text; \`Response\` when kind is structured (Agent → Response when LLM reasoning produces structured fields)
+  - For **structured**: top-level fields on the Response body (name, type, meaning, example); list location if any (\`rows\` / \`items\` / \`results\` / \`briefs\`) and per-row fields; note \`lift\` when row fields are nested; a short example JSON **object** (not a quoted JSON string)
+  - For **text**: describe the prose/chat result the UI shows (typically Agent \`content\`) with a short example string
+  - Destination: primary delivery is the HTTP execute response. Optional Slack/email only if the user asked for a side channel. Function is never the execute terminal.
+
+## 4. Trigger & Cadence
+- Default trigger: manual / API execute (Start → deploy → JSON Render calls execute). Only include schedule, webhook, or event if the user explicitly requested them
+- Expected run time & volume for interactive UI use
+
+## 5. Proposed Workflow & Failure Handling
+- Step-by-step workflow (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both LLM and structured UI are needed)
+- Failure handling, retries, and fallbacks (including what the API returns on error)
+
+## 6. Tools to Be Used, Integrations & Knowledge
+- **Tools & Integrations Required** — MUST be formatted as a Markdown table listing every Arena tool/block to use from the Available Arena Tools & Integrations catalog above:
+  | Tool / Block Name | Arena Tool ID / Type | Operation(s) | Purpose | Credentials / Auth Needed |
+  | --- | --- | --- | --- | --- |
+  Include one row per required tool/integration (e.g. \`exa\`, \`google_sheets_v2\`, \`gmail_v2\`, \`slack\`, etc.) with the exact Arena tool/block type, specific operations needed, what it does in the workflow, and what OAuth/API key credential is required. Include an Agent (\`agent\`) row ONLY when the workflow needs AI reasoning (free-form text generation or summarization, classification, or extraction from unstructured content). Do not add an Agent row for steps that rules, integrations, or code can handle. Prefer tools that produce data for the execute response; add Slack/Gmail only for optional notifications the user asked for.
+- **Knowledge & Data Sources** (knowledge bases, tables, or documents used for grounding)
+
+## 7. Autonomy, Guardrails & Privacy
+- Autonomy level (suggest only / ask before external actions / fully autonomous)
+- Must-always rules & must-never rules
+- Escalation path and data/privacy constraints
+
+## 8. Interface & Experience
+- Interface type: interactive JSON Render UI that calls the execute API. Do not default to background-only or Slack-only
+- Emit \`Interaction:\` only when the user explicitly asked for a screen. Allowed values: \`run-once\`, \`workspace\`, \`chat\`, \`records\`, \`inbox\`, \`storefront\`, \`wizard\`, \`calculator\`, \`configurator\`, \`ops-room\`. If they did not ask, omit the line. Do not invent \`workspace\` from a long result, and do not infer a screen from the words workflow, tabs, list, or steps.
+- Emit \`Result:\` only when the user explicitly asked how results should look. Allowed values: \`prose\`, \`summary\`, \`table\`, \`cards\`, \`metrics\`. Otherwise omit the line.
+- Tone/voice for UI copy; notification design only if requested
+
+Rules:
+- Output ONLY valid Markdown. Do NOT wrap the entire document in a \`\`\`markdown code fence.
+- Use standard Markdown tables (\`| ... |\`) for every structured/tabular section (inputs, tools/integrations).
+- Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default (API/manual execute, interactive JSON Render UI, structured execute \`output\`) and note it briefly.
+- The one-line summary must state the concrete outcome the agent delivers. The measurable goal must be a specific, checkable success criterion (a number, a time, or a yes/no test). If the conversation did not provide one, propose one and mark it as a v1 default.`
+}
+
 const UPDATED_PRD_START = '<UPDATED_PRD>'
 const UPDATED_PRD_END = '</UPDATED_PRD>'
 

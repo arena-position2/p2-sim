@@ -41,6 +41,8 @@ const AGENT_BUILDER_STEPS = [
 interface AgentBuilderProps {
   workspaceId: string
   agentId?: string
+  /** Server-evaluated `agent-builder-spec` flag. Generation is gated on the PRD route. */
+  specFlowEnabled?: boolean
 }
 
 export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {

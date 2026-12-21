@@ -1,7 +1,9 @@
+import type { Principal } from '@sim/auth/principal'
 import { db } from '@sim/db'
 import { agentBuilder, folder, workflow } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { renameAgentTable } from '@/lib/agent-builder/application/agent-table'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { deduplicateFolderName } from '@/lib/folders/naming'
@@ -215,8 +217,16 @@ async function renameAgentWorkflows(params: AgentFolderTarget & { name: string; 
 
 /** Renames the agent's folder and, when it has a spec, its compiled workflows to `name`. */
 export async function renameAgentArtifacts(
-  params: AgentFolderTarget & { name: string; spec: AgentSpec | null }
+  params: AgentFolderTarget & { principal: Principal; name: string; spec: AgentSpec | null }
 ) {
   await renameAgentFolder(params)
   if (params.spec) await renameAgentWorkflows({ ...params, spec: params.spec })
+  if (params.spec?.class === 'records') {
+    await renameAgentTable({
+      principal: params.principal,
+      workspaceId: params.workspaceId,
+      agentId: params.agentId,
+      nextName: params.name,
+    })
+  }
 }

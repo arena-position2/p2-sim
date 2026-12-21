@@ -173,6 +173,7 @@ export const PATCH = withRouteHandler(
         workspaceId,
         agentId,
         userId: session.user.id,
+        principal: { kind: 'session', userId: session.user.id, sessionId: session.session.id },
         name: updated.agentName,
         spec,
       })

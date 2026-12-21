@@ -229,6 +229,7 @@ export const updateAgentSpec = defineAuthorizedWorkspaceUseCase({
         workspaceId: context.workspaceId,
         agentId: input.agentId,
         userId,
+        principal,
         name: saved.renamedTo,
         spec: saved.spec,
       })
