@@ -414,7 +414,14 @@ async function buildAndReviseUi(agent: BuiltAgent, message: string, tiers: strin
     body: { workspaceId, message, baseVersion: 1 },
   })
   assert(tiers.includes(String(revised.tier)), `Unexpected revision tier ${revised.tier}`)
-  assert.equal(record(revised.result).version, 2, 'The revision saves version 2')
+  const revisedResult = record(revised.result)
+  assert.equal(revisedResult.version, 2, 'The revision saves version 2')
+  if (message.includes('Add lead')) {
+    assert(
+      JSON.stringify(revisedResult.spec).includes('Add lead'),
+      'The revised screen uses the requested label'
+    )
+  }
   await request(agentPath(agent.id, '/ui/revise'), {
     method: 'POST',
     body: { workspaceId, message, baseVersion: 1 },

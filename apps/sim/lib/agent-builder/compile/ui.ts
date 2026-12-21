@@ -3,12 +3,14 @@ import {
   type AgentSpec,
   CHAT_CONVERSATION_KEY,
   CHAT_MESSAGE_KEY,
+  carriedStageInputs,
   type OutputSchemaNode,
   RECORDS_ANY_FILTER_VALUE,
   type RecordField,
   type RecordOperation,
   recordActionWorkflowId,
   recordOperationWorkflowId,
+  stageWorkflowId,
 } from '@/lib/agent-builder/spec'
 import type { BindingContract } from '@/lib/app-builder/binding-contract'
 import { buildInputContract, type InputContract } from '@/lib/app-builder/input-contract'
@@ -301,6 +303,40 @@ export function readAgentUiSlots(spec: AgentSpec, value: unknown): AgentUiSlots 
     composerPlaceholder: readText(source.composerPlaceholder, defaults.composerPlaceholder),
     newChatLabel: readText(source.newChatLabel, defaults.newChatLabel, 60),
     assistantName: readText(source.assistantName, defaults.assistantName),
+    ...(spec.class === 'records' && spec.records
+      ? {
+          entitySingular: readText(
+            source.entitySingular,
+            defaults.entitySingular ?? spec.records.entity.singular
+          ),
+          entityPlural: readText(
+            source.entityPlural,
+            defaults.entityPlural ?? spec.records.entity.plural
+          ),
+          newLabel: readText(
+            source.newLabel,
+            defaults.newLabel ?? `New ${spec.records.entity.singular}`
+          ),
+          deleteConfirm: readText(
+            source.deleteConfirm,
+            defaults.deleteConfirm ?? `Delete this ${spec.records.entity.singular.toLowerCase()}?`
+          ),
+          actionLabels: readLabels(
+            source.actionLabels,
+            defaults.actionLabels ??
+              Object.fromEntries(spec.records.actions.map((action) => [action.id, action.label]))
+          ),
+          formFieldLabels: readLabels(
+            source.formFieldLabels,
+            defaults.formFieldLabels ??
+              Object.fromEntries(
+                spec.records.fields
+                  .filter((field) => field.editable)
+                  .map((field) => [field.key, field.label])
+              )
+          ),
+        }
+      : {}),
   }
 }
 
@@ -1145,10 +1181,131 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
   })
 }
 
+function stageTarget(stageId: string): string {
+  return `/data/${stageWorkflowId(stageId)}`
+}
+
+/**
+ * A wizard. Each stage shows the previous result, the fields the user fills, and a button that
+ * runs only that stage. Moving to the next stage is a separate action, so the next workflow
+ * does not run until the user continues.
+ */
+function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string {
+  const stages = spec.stages
+  if (!stages) return compileRunOnce(tree, spec, slots)
+
+  tree.add(
+    'header',
+    { type: 'page_header', props: { title: slots.title, subtitle: slots.subtitle } },
+    ['title', 'subtitle']
+  )
+  tree.add('progress', {
+    type: 'stepper',
+    props: {
+      steps: stages.map((stage) => ({ label: stage.title })),
+      active_index: { $state: '/ui/step' },
+    },
+  })
+
+  const sections = stages.map((stage, index) => {
+    const previous = index > 0 ? stages[index - 1] : null
+    const carried = previous ? carriedStageInputs(previous.output) : []
+    const children: string[] = []
+    if (previous) {
+      for (const field of carried) {
+        children.push(
+          tree.add(`stage-${index}-prior-${field.key}`, {
+            type: 'info_card',
+            props: {
+              title: field.label,
+              text: { $state: `${stageTarget(previous.id)}/${field.key}` },
+            },
+          })
+        )
+      }
+    }
+    for (const input of stage.inputs) {
+      children.push(
+        tree.add(
+          `stage-${index}-input-${input.key}`,
+          inputElement(input, slots.inputs[input.key] ?? { label: input.label, placeholder: '' }),
+          slots.inputs[input.key] ? [`inputs.${input.key}`] : []
+        )
+      )
+    }
+    const endpointInput = {
+      ...Object.fromEntries(
+        carried.map((field) => [
+          field.key,
+          { $state: `${stageTarget(previous?.id ?? stage.id)}/${field.key}` },
+        ])
+      ),
+      ...Object.fromEntries(
+        stage.inputs.map((input) => [input.key, { $state: `/form/${input.key}` }])
+      ),
+    }
+    children.push(
+      tree.add(`stage-${index}-run`, {
+        type: 'ripple_button',
+        props: { label: index === stages.length - 1 ? 'Finish' : 'Run this step' },
+        on: {
+          press: runRecordsEndpoint(
+            stageWorkflowId(stage.id),
+            stageTarget(stage.id),
+            endpointInput
+          ),
+        },
+      })
+    )
+    for (const key of Object.keys(stage.output.schema.properties ?? {})) {
+      children.push(
+        tree.add(`stage-${index}-result-${key}`, {
+          type: 'info_card',
+          props: {
+            title: key,
+            text: { $state: `${stageTarget(stage.id)}/${key}` },
+          },
+        })
+      )
+    }
+    if (index > 0) {
+      children.push(
+        tree.add(`stage-${index}-back`, {
+          type: 'ripple_button',
+          props: { label: 'Back', variant: 'secondary' },
+          on: { press: setStateAction('/ui/step', index - 1) },
+        })
+      )
+    }
+    if (index < stages.length - 1) {
+      children.push(
+        tree.add(`stage-${index}-next`, {
+          type: 'ripple_button',
+          props: { label: 'Next', variant: 'secondary' },
+          on: { press: setStateAction('/ui/step', index + 1) },
+        })
+      )
+    }
+    return tree.add(`stage-${index}`, {
+      type: 'columns',
+      props: { items: [] },
+      visible: { $state: '/ui/step', eq: index },
+      children,
+    })
+  })
+
+  return tree.add('page', {
+    type: 'columns',
+    props: { items: [] },
+    children: ['header', 'progress', ...sections],
+  })
+}
+
 /**
  * Builds the agent's screen from its spec: `run-once` is a form, a run button, status, and the
  * result section `spec.ui.result` picks; `chat` is a conversation list and a streaming thread;
- * `records` is a searchable/filterable list with create/edit drawer, delete confirm, and AI actions.
+ * `records` is a searchable/filterable list with create/edit drawer, delete confirm, and AI actions;
+ * `multi-step` is a wizard whose stages run one at a time.
  * The same spec and slots always produce the same tree.
  */
 export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAgentUi {
@@ -1158,7 +1315,9 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
       ? compileChat(tree, spec, slots)
       : spec.class === 'records'
         ? compileRecords(tree, spec, slots)
-        : compileRunOnce(tree, spec, slots)
+        : spec.class === 'multi-step'
+          ? compileMultiStep(tree, spec, slots)
+          : compileRunOnce(tree, spec, slots)
   const listKey = outputView(spec).listKey
   const state: Record<string, unknown> =
     spec.class === 'chat'
@@ -1185,14 +1344,37 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
             },
             form: {},
           }
-        : spec.ui.result === 'cards' && listKey
-          ? { data: { result: { [listKey]: [] } } }
-          : {}
+        : spec.class === 'multi-step'
+          ? { ui: { step: 0 }, form: {}, data: {} }
+          : spec.ui.result === 'cards' && listKey
+            ? { data: { result: { [listKey]: [] } } }
+            : {}
   return { spec: { root, elements: tree.elements, state }, slotMap: tree.slotMap }
 }
 
 /** The paths the compiled screen may bind, built from the output schema rather than a sample. */
 export function bindingContractForSpec(spec: AgentSpec): BindingContract {
+  if (spec.class === 'multi-step' && spec.stages) {
+    const targets = spec.stages.map((stage) => stageTarget(stage.id))
+    const defaultTarget = targets[0] ?? RESULT_TARGET
+    const rest = targets.slice(1)
+    return {
+      version: 1,
+      defaultTarget,
+      unwrappedJsonStrings: false,
+      lists: [],
+      primaryList: null,
+      fields: rest.map((statePath) => ({
+        key: statePath.slice('/data/'.length),
+        statePath,
+        kind: 'object' as const,
+      })),
+      forbiddenSiblingPaths: [],
+      rules: [
+        'Each runEndpoint params.endpoint is a stage workflow id; its params.target is "/data/<that id>".',
+      ],
+    }
+  }
   if (spec.class === 'records' && spec.records) {
     const listTarget = recordsTarget(recordOperationWorkflowId('list'))
     const list = {
@@ -1275,10 +1457,22 @@ export function inputContractForSpec(spec: AgentSpec): InputContract | null {
     spec.class === 'records' && spec.records
       ? [...spec.records.fields.map((field) => field.key), 'id']
       : []
+  const stages = spec.class === 'multi-step' ? spec.stages : undefined
+  const stageKeys = stages
+    ? stages.flatMap((stage, index) => {
+        const previous = stages[index - 1]
+        return [
+          ...stage.inputs.map((input) => input.key),
+          ...(previous ? carriedStageInputs(previous.output).map((input) => input.key) : []),
+        ]
+      })
+    : []
   const keys =
     spec.class === 'chat'
       ? [CHAT_MESSAGE_KEY, ...formInputs(spec).map((input) => input.key), CHAT_CONVERSATION_KEY]
-      : [...spec.inputs.map((input) => input.key), ...recordsKeys]
+      : spec.class === 'multi-step'
+        ? stageKeys
+        : [...spec.inputs.map((input) => input.key), ...recordsKeys]
   return buildInputContract({ inputFields: keys.map((key) => ({ key, type: 'string' })) })
 }
 

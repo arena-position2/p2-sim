@@ -171,6 +171,17 @@ function recordsLines(spec: AgentSpec): string[] {
   ]
 }
 
+function stageLines(spec: AgentSpec): string[] {
+  if (spec.class !== 'multi-step' || !spec.stages) return []
+  return [
+    '## Stages',
+    ...spec.stages.map(
+      (stage, index) => `- **${index + 1}. ${stage.title}** (\`${stage.id}\`): ${stage.purpose}`
+    ),
+    '',
+  ]
+}
+
 /**
  * The human-readable PRD for a spec. Deterministic, so the same spec always renders the same
  * document, and every section the builder reads from a PRD (tool types, Interaction, Result)
@@ -179,16 +190,21 @@ function recordsLines(spec: AgentSpec): string[] {
 export function renderAgentPrd(spec: AgentSpec): string {
   const isChat = spec.class === 'chat'
   const isRecords = spec.class === 'records'
+  const isMultiStep = spec.class === 'multi-step'
   const agentTypeLabel = isChat
     ? 'Chat (ongoing conversation)'
     : isRecords && spec.records
       ? `Records (CRUD tracker for ${spec.records.entity.plural})`
-      : 'Run once (form in, result out)'
+      : isMultiStep
+        ? 'Multi-step (wizard: each stage waits for the user)'
+        : 'Run once (form in, result out)'
   const triggerLine = isChat
     ? '- Trigger: each chat message calls the deployed workflow, which streams the reply.'
     : isRecords
       ? '- Trigger: each CRUD operation and AI action is a deployed workflow called by the UI.'
-      : '- Trigger: manual / API execute (Start, deploy, then the UI calls execute).'
+      : isMultiStep
+        ? '- Trigger: the user runs one stage at a time. The next stage does not run until they continue.'
+        : '- Trigger: manual / API execute (Start, deploy, then the UI calls execute).'
   const lines = [
     `# ${spec.name} — Agent PRD`,
     '',
@@ -204,6 +220,7 @@ export function renderAgentPrd(spec: AgentSpec): string {
     ...spec.examples.map((example, index) => `- **Example ${index + 1}:** ${example.expectation}`),
     '',
     ...recordsLines(spec),
+    ...stageLines(spec),
     '## 3. Inputs & Outputs',
     '- **Inputs & Input Types**',
     '',

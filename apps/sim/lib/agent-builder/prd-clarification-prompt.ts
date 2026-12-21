@@ -17,7 +17,7 @@ const JSON_RENDER_API_CONTEXT = `Product context (JSON Render API-first):
 
 /** Spec flow additions; they take precedence over the shared PRD checklist. */
 const SPEC_FLOW_CLARIFICATION = `Spec flow (these rules take precedence over the checklist above):
-- Your first question settles the agent class, unless the goal already makes it unambiguous: does each run take some inputs and return one result (run-once), is it an ongoing conversation (chat), or is it a tracker/CRM/inventory/list of records the user creates, edits, searches, and deletes (records)?
+- Your first question settles the agent class, unless the goal already makes it unambiguous: does each run take some inputs and return one result (run-once), is it an ongoing conversation (chat), is it a tracker/CRM/inventory/list of records the user creates, edits, searches, and deletes (records), or is it a wizard where the user reviews each stage and continues before the next stage runs (multi-step)?
 - Run-once: pin down the input fields and their types, and the result shape: prose, or named fields and lists the UI shows as a table, cards, or metrics.
 - Chat: pin down the persona and tone, what it grounds answers in (knowledge bases, tables, documents), and the tools it may use. Do not ask for an output schema; a chat agent streams its replies.
 - Records: pin down the entity name (singular/plural), the fields and their types (string, number, boolean, date, select with options, currency, json), which CRUD operations are needed (list, create, read, update, delete), and which per-record actions need AI (e.g. enrich, score, draft reply) and which fields they write back.

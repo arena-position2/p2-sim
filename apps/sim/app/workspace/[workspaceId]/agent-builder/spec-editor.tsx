@@ -76,9 +76,11 @@ function resultOptions(spec: AgentSpec): ChipSelectOption[] {
       ? ['prose']
       : spec.class === 'records'
         ? ['table', 'cards']
-        : spec.output.kind === 'text'
-          ? ['prose', 'summary']
-          : ['summary', 'table', 'cards', 'metrics']
+        : spec.class === 'multi-step'
+          ? ['summary']
+          : spec.output.kind === 'text'
+            ? ['prose', 'summary']
+            : ['summary', 'table', 'cards', 'metrics']
   return allowed.map((value) => ({ label: RESULT_LABELS[value], value }))
 }
 
@@ -695,6 +697,19 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
           </Button>
         </div>
       </section>
+
+      {draft.class === 'multi-step' && draft.stages && (
+        <section className='flex flex-col'>
+          <SectionTitle>Stages</SectionTitle>
+          <div className='flex flex-col gap-2'>
+            {draft.stages.map((stage, index) => (
+              <p key={stage.id} className='text-[var(--text-body)] text-small'>
+                {index + 1}. {stage.title} — {stage.purpose}
+              </p>
+            ))}
+          </div>
+        </section>
+      )}
 
       {draft.class === 'records' && draft.records && (
         <section className='flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-4)] p-4'>

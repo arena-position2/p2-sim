@@ -131,27 +131,41 @@ export async function planUiRevision(params: {
   history: UiChatTurn[]
 }): Promise<UiRevisionPlan> {
   const { spec, slots, theme, message, history } = params
-  const layouts = UI_RESULTS.join(', ')
-  const reply = await askJson(
-    [
-      'You edit the UI of an AI agent app. Pick the narrowest tier that does what the user asked:',
-      '- "theme": colors only. Return "theme" with hex values for slots c1..c12 (c1 and c2 drive the primary gradient).',
-      '- "slots": text, labels, placeholders, and which output fields show as columns or metrics. Return "slots" with ONLY the keys you change, using the current slot shape.',
-      `- "layout": how the result is shown. Return "result" as one of: ${layouts}. Chat agents keep their layout.`,
-      '- "data": the user wants the agent to take a new input or return a new field. Return "dataChange" with the full new "inputs" and/or "output" in the agent spec shape, and "summary" saying what changes.',
-      '- "none": the request is a question or cannot be done in the UI. Explain in "reply".',
-      'Never change inputs, outputs, or what the app sends unless the tier is "data".',
-      'Respond ONLY with JSON: {"tier": "...", "reply": "<one or two sentences to the user>", ...tier fields}',
-    ].join('\n'),
-    [
-      `Agent spec:\n${specSummary(spec)}`,
-      `\nCurrent slots:\n${JSON.stringify(slots, null, 2)}`,
-      `\nCurrent theme:\n${JSON.stringify(theme)}`,
-      history.length > 0 ? `\nEarlier turns:\n${readHistory(history)}` : '',
-      `\nRequest:\n${message.slice(0, MAX_TURN_CHARS)}`,
-    ].join('\n'),
-    3_000
-  )
+  const layouts =
+    spec.class === 'records'
+      ? 'table, cards'
+      : spec.class === 'chat'
+        ? 'prose'
+        : UI_RESULTS.join(', ')
+  let reply: unknown
+  try {
+    reply = await askJson(
+      [
+        'You edit the UI of an AI agent app. Pick the narrowest tier that does what the user asked:',
+        '- "theme": colors only. Return "theme" with hex values for slots c1..c12 (c1 and c2 drive the primary gradient).',
+        '- "slots": text, labels, placeholders, and which output fields show as columns or metrics. A records screen also has newLabel (the create button), deleteConfirm, actionLabels, and formFieldLabels. Return "slots" with ONLY the keys you change, using the current slot shape.',
+        `- "layout": how the result is shown. Return "result" as one of: ${layouts}. Chat agents keep their layout.`,
+        '- "data": the user wants the agent to take a new input or return a new field. Return "dataChange" with the full new "inputs" and/or "output" in the agent spec shape, and "summary" saying what changes.',
+        '- "none": the request is a question or cannot be done in the UI. Explain in "reply".',
+        'Never change inputs, outputs, or what the app sends unless the tier is "data".',
+        'Respond ONLY with JSON: {"tier": "...", "reply": "<one or two sentences to the user>", ...tier fields}',
+      ].join('\n'),
+      [
+        `Agent spec:\n${specSummary(spec)}`,
+        `\nCurrent slots:\n${JSON.stringify(slots, null, 2)}`,
+        `\nCurrent theme:\n${JSON.stringify(theme)}`,
+        history.length > 0 ? `\nEarlier turns:\n${readHistory(history)}` : '',
+        `\nRequest:\n${message.slice(0, MAX_TURN_CHARS)}`,
+      ].join('\n'),
+      3_000
+    )
+  } catch (error) {
+    logger.warn('Could not plan an agent UI revision', {
+      agentName: spec.name,
+      error: getErrorMessage(error),
+    })
+    return { tier: 'none', reply: 'I could not work out that change.' }
+  }
   if (!isRecordLike(reply)) return { tier: 'none', reply: 'I could not work out that change.' }
 
   const text = readReply(reply.reply, 'Done.')
@@ -174,12 +188,21 @@ export async function planUiRevision(params: {
           ...slots.itemLabels,
           ...(isRecordLike(patch.itemLabels) ? patch.itemLabels : {}),
         },
+        actionLabels: {
+          ...slots.actionLabels,
+          ...(isRecordLike(patch.actionLabels) ? patch.actionLabels : {}),
+        },
+        formFieldLabels: {
+          ...slots.formFieldLabels,
+          ...(isRecordLike(patch.formFieldLabels) ? patch.formFieldLabels : {}),
+        },
       }
       return { tier: 'slots', reply: text, slots: readAgentUiSlots(spec, merged) }
     }
     case 'layout': {
       const result = UI_RESULTS.find((value) => value === reply.result)
-      if (!result || spec.class === 'chat') {
+      const recordsLayout = result === 'table' || result === 'cards'
+      if (!result || spec.class === 'chat' || (spec.class === 'records' && !recordsLayout)) {
         return { tier: 'none', reply: 'That layout is not available for this agent.' }
       }
       return { tier: 'layout', reply: text, result }
