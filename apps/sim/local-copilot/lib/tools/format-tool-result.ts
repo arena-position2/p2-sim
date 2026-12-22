@@ -860,7 +860,7 @@ function enrichCodeExecutionResultForLlm(record: Record<string, unknown>): Recor
       formatted.capturedOutput = capturedOutput
     }
     formatted.readOutputFrom = stdout ? 'stdout' : 'result'
-  } else {
+  } else if (record.success !== false) {
     formatted.outputHint =
       'Execution succeeded but both stdout and return value were empty. Use print/console.log or return a value from the script.'
   }

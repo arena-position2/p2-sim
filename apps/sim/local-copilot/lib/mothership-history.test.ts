@@ -116,6 +116,144 @@ describe('assistantMessageToChatHistory', () => {
     }
   )
 
+  function replayFunctionExecute(result: Record<string, unknown>): string {
+    const message: PersistedMessage = {
+      id: 'a-function-execute',
+      role: 'assistant',
+      content: 'The sandbox ran `print(6*7)` and printed `42`.',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      contentBlocks: [
+        {
+          type: MothershipStreamV1EventType.tool,
+          toolCall: {
+            id: 't1',
+            name: 'function_execute',
+            state:
+              result.success === false
+                ? MothershipStreamV1ToolOutcome.error
+                : MothershipStreamV1ToolOutcome.success,
+            params: { code: 'print(6*7)', language: 'python' },
+            result,
+          },
+        },
+      ],
+    }
+    return String(assistantMessageToChatHistory(message)[1].content)
+  }
+
+  it('replays the stored function_execute file receipt as omitted output, not an empty run', () => {
+    const content = replayFunctionExecute({ success: true, output: { files: [] } })
+
+    expect(content).toContain('outputOmittedFromHistory')
+    expect(content).not.toMatch(/outputHint|were empty/i)
+  })
+
+  it('keeps written file paths when a function_execute receipt lists files', () => {
+    const content = replayFunctionExecute({
+      success: true,
+      output: {
+        message: 'Exported 1 file',
+        files: [{ vfsPath: 'files/summary.csv', fileName: 'summary.csv', size: 120 }],
+      },
+    })
+
+    expect(content).toContain('outputOmittedFromHistory')
+    expect(content).toContain('files/summary.csv')
+    expect(content).not.toMatch(/outputHint|were empty/i)
+  })
+
+  it('replays a stored function_execute stdout as captured output', () => {
+    const content = replayFunctionExecute({
+      success: true,
+      output: { stdout: '42\n', result: null, files: [] },
+    })
+
+    expect(content).toContain('"capturedOutput":"42"')
+    expect(content).not.toContain('outputOmittedFromHistory')
+  })
+
+  it('never calls a failed function_execute a successful empty run', () => {
+    const content = replayFunctionExecute({
+      success: false,
+      output: { files: [] },
+      error: "NameError: name 'df' is not defined",
+    })
+
+    expect(content).toContain('NameError')
+    expect(content).not.toMatch(/Execution succeeded|outputOmittedFromHistory/)
+  })
+
+  function replayFileTool(toolName: string, result: Record<string, unknown>): string {
+    const message: PersistedMessage = {
+      id: `a-${toolName}`,
+      role: 'assistant',
+      content: 'Done.',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      contentBlocks: [
+        {
+          type: MothershipStreamV1EventType.tool,
+          toolCall: {
+            id: 't1',
+            name: toolName,
+            state:
+              result.success === false
+                ? MothershipStreamV1ToolOutcome.error
+                : MothershipStreamV1ToolOutcome.success,
+            params: {},
+            result,
+          },
+        },
+      ],
+    }
+    return String(assistantMessageToChatHistory(message)[1].content)
+  }
+
+  it.each([
+    ['files/Deck.pptx', 'Empty file shell "files/Deck.pptx" created.'],
+    ['files/notes.md', 'Empty file shell "files/notes.md" created.'],
+  ])(
+    'does not replay a size-0 create_file receipt for %s as a file still empty now',
+    (vfsPath, note) => {
+      const content = replayFileTool('create_file', {
+        success: true,
+        output: { message: note, id: 'wf_1', name: vfsPath, vfsPath, size: 0 },
+      })
+
+      expect(content).toContain(vfsPath)
+      expect(content).toContain('earlier turn')
+      expect(content).not.toMatch(/expectedEmptyShell|needsFollowUp|followUpHint|file is empty/)
+    }
+  )
+
+  it.each(['workspace_file', 'edit_content', 'create_file_folder'])(
+    'marks a stored %s receipt as from an earlier turn without live follow-up hints',
+    (toolName) => {
+      const content = replayFileTool(toolName, {
+        success: true,
+        output: {
+          message: 'Call edit_content in the next step with the content.',
+          vfsPath: 'files/Deck.pptx',
+        },
+      })
+
+      expect(content).toContain('files/Deck.pptx')
+      expect(content).toContain('earlier turn')
+      expect(content).not.toMatch(/needsFollowUp|followUpHint/)
+    }
+  )
+
+  it('keeps a failed create_file receipt as a failure with its error', () => {
+    const content = replayFileTool('create_file', {
+      success: false,
+      output: { message: 'File already exists' },
+      error: 'File already exists',
+    })
+
+    expect(content).toContain('"success":false')
+    expect(content).toContain('File already exists')
+    expect(content).not.toContain('earlier turn')
+  })
+
   it('omits unsigned prior CoT so the next user message can think fresh', () => {
     const message: PersistedMessage = {
       id: 'a3',

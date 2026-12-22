@@ -68,6 +68,7 @@ import { formatUxPhaseStatus, type LocalUxPhase } from '@/local-copilot/lib/agen
 import { maybeRecordLocalCopilotLlmTrace } from '@/local-copilot/lib/audit/llm-traces'
 import { logCopilotAction } from '@/local-copilot/lib/audit/logger'
 import { sanitizeToolIoForPersistence } from '@/local-copilot/lib/audit/sanitize-persistence'
+import { summarizeToolOutputForAudit } from '@/local-copilot/lib/audit/tool-output-summary'
 import { recordLocalCopilotTurnUsage } from '@/local-copilot/lib/billing/record-turn-usage'
 import { resolveLocalCopilotSpendCap } from '@/local-copilot/lib/billing/resolve-spend-cap'
 import { assertSpendCapAllows } from '@/local-copilot/lib/billing/spend-cap'
@@ -3021,6 +3022,7 @@ export async function* runLocalCopilotAgent(
                 toolCallId: parallelCall.id,
                 toolName: parallelCall.name,
                 parallel: true,
+                outputSummary: summarizeToolOutputForAudit(parallelCall.name, toolResult.result),
                 ...sanitizeToolIoForPersistence({
                   arguments: parallelArgs,
                   result:
@@ -3414,6 +3416,7 @@ export async function* runLocalCopilotAgent(
           backend: 'local',
           toolCallId: call.id,
           toolName: call.name,
+          outputSummary: summarizeToolOutputForAudit(call.name, toolResult.result),
           ...sanitizeToolIoForPersistence({
             arguments: parsedArgs,
             result:
