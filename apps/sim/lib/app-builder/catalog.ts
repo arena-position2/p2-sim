@@ -978,14 +978,36 @@ export const AURORA_ACTION_DEFINITIONS = {
     params: z.object({
       statePath: z.string(),
       id: z.unknown(),
+      rowsPath: z.string().nullable().optional(),
     }),
     description:
-      'Add or remove one id from the string array at statePath. Inside a repeat, {"$item": "id"} is the row id path, e.g. {"statePath": "/selection/ids", "id": {"$item": "id"}} on a card Select button.',
+      'Add or remove one id from the string array at statePath. Inside a repeat, {"$item": "id"} is the row id path, e.g. {"statePath": "/selection/ids", "id": {"$item": "id"}} on a card Select button. When rowsPath is set, also write selected true or false on each row at that path.',
+  },
+  syncSelectedRows: {
+    params: z.object({
+      rowsPath: z.string(),
+      idsPath: z.string(),
+    }),
+    description:
+      'Write selected true or false on each row at rowsPath from the id array at idsPath. Use it after a list reload so card selection stays visible.',
   },
   appendChatUserMessage: {
     params: z.object({}),
     description:
       'Append the current chat draft, plus any attached file names, as a user message on the open conversation.',
+  },
+  appendChatAssistantMessage: {
+    params: z.object({
+      sender: z.string().nullable().optional(),
+      citations: z.boolean().nullable().optional(),
+    }),
+    description:
+      'Append the latest chat reply as an assistant message on the open conversation. When citations is true, a trailing Sources section is left out of the message text.',
+  },
+  dropLastChatAssistant: {
+    params: z.object({}),
+    description:
+      'Remove the last assistant message on the open conversation, so Retry or Regenerate can replace it.',
   },
   renameChat: {
     params: z.object({

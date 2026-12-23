@@ -49,7 +49,7 @@ Rules:
 - For a background agent, "delivery" is {"channel":"email"|"slack","to":...} once the user named the channel and recipient, "none" once they said results stay in the run history, and null otherwise.
 - For a background agent, "failureDelivery" is {"channel":"email"|"slack","to":...} once the user named where a failed run is reported, "none" once they said a failure stays in the run history, and null otherwise.
 - Omit items that do not apply to the class. When agentClass is null, report only agent_class, outcome, external_effects, and examples.
-- When inputs are answered, also return "inputs": each execute field as {"key","label","type","required","format?"}. type is string, number, boolean, object, array, or files. format is "url" for a link, or "verbatim" for pasted text or a link. Use the keys the user agreed. Do not invent sample article text or links.
+- When inputs are answered, also return "inputs": each execute field as {"key","label","type","required","format?","options?"}. type is string, number, boolean, object, array, files, date, select, email, or url. format is "url" for a link, or "verbatim" for pasted text or a link. A select input lists non-empty options. Use the keys the user agreed. Do not invent sample article text or links.
 - Do not return "examples". The user fills real example values on the form.
 
 Reply with one JSON object only, no fences: {"agentClass", "items": [{"id","status","summary?","proposedDefault?"}], "schedule?", "delivery?", "failureDelivery?", "inputs?"}.`

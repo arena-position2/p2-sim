@@ -67,6 +67,7 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
   )
   const [localFiles, setLocalFiles] = useState<AttachmentItem[]>([])
   const [dragging, setDragging] = useState(false)
+  const [attachError, setAttachError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -94,10 +95,19 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
     if (!files || files.length === 0) return
     void (async () => {
       const next: AttachmentItem[] = []
+      const rejected: string[] = []
       for (const file of Array.from(files)) {
-        if (file.size > MAX_FILE_BYTES) continue
+        if (file.size > MAX_FILE_BYTES) {
+          rejected.push(file.name)
+          continue
+        }
         next.push(await readAttachment(file))
       }
+      setAttachError(
+        rejected.length > 0
+          ? `${rejected.join(', ')} ${rejected.length === 1 ? 'is' : 'are'} larger than 10 MB.`
+          : ''
+      )
       if (next.length === 0) return
       if (bindings?.attachments) {
         setBoundAttachments([...normalizeAttachments(boundAttachments), ...next])
@@ -180,6 +190,12 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
           : 'border-[var(--aurora-line)]'
       }`}
     >
+      {attachError ? (
+        <p role='alert' className='px-1 text-[12px] text-[var(--aurora-bad-text)]'>
+          {attachError}
+        </p>
+      ) : null}
+
       {attachments.length > 0 ? (
         <div className='flex flex-wrap gap-2'>
           {attachments.map((item, index) => {

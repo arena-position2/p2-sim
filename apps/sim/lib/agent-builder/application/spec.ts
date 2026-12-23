@@ -2,6 +2,7 @@ import { resolvePrincipalSubjectUserId } from '@sim/auth/principal'
 import { db, runOutsideTransactionContext } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
+import { isRecordLike } from '@sim/utils/object'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { renameAgentArtifacts } from '@/lib/agent-builder/application/agent-folder'
 import { agentBuilderOperations } from '@/lib/agent-builder/application/operations'
@@ -9,6 +10,7 @@ import { writeAgentPrdFile } from '@/lib/agent-builder/prd-file'
 import {
   type AgentSpec,
   agentSpecSchema,
+  deriveMultiStepWorkflows,
   deriveRecordsWorkflows,
   recordListInputs,
   recordListOutput,
@@ -68,22 +70,46 @@ export function agentNotFound(): OrchestrationError {
   return new OrchestrationError('not_found', 'Agent not found')
 }
 
-/** Records workflows, list inputs, and list output come from the records config, not the editor. */
-function normalizeRecordsSpec(spec: AgentSpec): AgentSpec {
-  if (spec.class !== 'records' || !spec.records) return spec
-  return {
-    ...spec,
-    inputs: recordListInputs(spec.records),
-    output: recordListOutput(spec.records),
-    workflows: deriveRecordsWorkflows(spec.records),
+/** Records and wizard workflows come from the records config or stages, not the editor. */
+function normalizeDerivedSpec(spec: AgentSpec): AgentSpec {
+  if (spec.class === 'records' && spec.records) {
+    return {
+      ...spec,
+      inputs: recordListInputs(spec.records),
+      output: recordListOutput(spec.records),
+      workflows: deriveRecordsWorkflows(spec.records),
+    }
   }
+  if (spec.class === 'multi-step' && spec.stages) {
+    return { ...spec, workflows: deriveMultiStepWorkflows(spec.stages) }
+  }
+  return spec
 }
 
 /** A stored spec that no longer parses is reported as missing, so the builder reopens the editor. */
 export function readStoredSpec(agentId: string, stored: unknown): AgentSpec | null {
   if (stored === null || stored === undefined) return null
   const parsed = agentSpecSchema.safeParse(stored)
-  if (parsed.success) return parsed.data
+  if (parsed.success) return normalizeDerivedSpec(parsed.data)
+  if (isRecordLike(stored) && stored.class === 'multi-step' && Array.isArray(stored.stages)) {
+    const retried = agentSpecSchema.safeParse({
+      ...stored,
+      workflows: deriveMultiStepWorkflows(stored.stages as NonNullable<AgentSpec['stages']>),
+    })
+    if (retried.success) return retried.data
+  }
+  if (isRecordLike(stored) && stored.class === 'records' && isRecordLike(stored.records)) {
+    try {
+      const records = stored.records as NonNullable<AgentSpec['records']>
+      const retried = agentSpecSchema.safeParse({
+        ...stored,
+        inputs: recordListInputs(records),
+        output: recordListOutput(records),
+        workflows: deriveRecordsWorkflows(records),
+      })
+      if (retried.success) return retried.data
+    } catch {}
+  }
   logger.warn('Stored agent spec failed validation', {
     agentId,
     issueCount: parsed.error.issues.length,
@@ -138,7 +164,7 @@ export async function saveAgentSpecInTransaction(
     )
   }
 
-  const spec = normalizeRecordsSpec(params.spec)
+  const spec = normalizeDerivedSpec(params.spec)
   const previous = readStoredSpec(params.agentId, row.spec)
   const currentStale = row.staleFromStep ?? null
   let staleFromStep: AgentBuilderStaleStep | null

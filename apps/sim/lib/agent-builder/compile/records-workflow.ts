@@ -4,7 +4,11 @@ import {
   normalizeWorkflowBlockName,
   type WorkflowState,
 } from '@sim/workflow-types/workflow'
-import { type CompiledWorkflow, responseFormat } from '@/lib/agent-builder/compile/workflow'
+import {
+  AUTONOMY_LINES,
+  type CompiledWorkflow,
+  responseFormat,
+} from '@/lib/agent-builder/compile/workflow'
 import {
   type AgentSpec,
   type OutputSchemaNode,
@@ -20,6 +24,7 @@ import {
   recordRowOutputSchema,
 } from '@/lib/agent-builder/spec'
 import { CodeLanguage } from '@/lib/execution/languages'
+import { TABLE_LIMITS } from '@/lib/table/constants'
 import { prepareBlockState } from '@/stores/workflows/prepare-block-state'
 
 type SpecInput = AgentSpec['inputs'][number]
@@ -201,8 +206,11 @@ function listQueryCode(records: RecordsConfig, startRef: string): string {
   if (records.userSort) {
     lines.push(
       `const sort = <${startRef}.sort>`,
+      `const direction = <${startRef}.direction>`,
       `const allowed = ${JSON.stringify(sortable)}`,
-      `const order = allowed.includes(sort) ? [{ field: sort, direction: ${JSON.stringify(records.defaultSort?.direction ?? 'asc')} }] : ${fallbackSort}`
+      `const fallbackDirection = ${JSON.stringify(records.defaultSort?.direction ?? 'asc')}`,
+      'const dir = direction === "desc" || direction === "asc" ? direction : fallbackDirection',
+      `const order = allowed.includes(sort) ? [{ field: sort, direction: dir }] : ${fallbackSort}`
     )
   } else {
     lines.push(`const order = ${fallbackSort}`)
@@ -233,10 +241,11 @@ function fieldAssignment(field: RecordField, variable: string): string {
 
 /** Parses a CSV with quoted commas and coerces each cell to the record field type. */
 function importParseCode(fields: RecordField[], startRef: string): string {
-  const schema = fields.map((field) => ({ key: field.key, type: field.type }))
+  const schema = fields.map((field) => ({ key: field.key, label: field.label, type: field.type }))
   return [
-    `const text = String(<${startRef}.csv> ?? "")`,
+    `const text = String(<${startRef}.csv> ?? "").replace(/^\\uFEFF/, "")`,
     `const fields = ${JSON.stringify(schema)}`,
+    `const maxRows = ${TABLE_LIMITS.MAX_BATCH_INSERT_SIZE}`,
     'const rows = []',
     'let row = []',
     'let cell = ""',
@@ -266,12 +275,13 @@ function importParseCode(fields: RecordField[], startRef: string): string {
     '  row.push(cell)',
     '  if (row.some((value) => value.trim())) rows.push(row)',
     '}',
-    'if (rows.length < 2) return []',
-    'const headers = rows[0].map((header) => header.trim())',
-    'return rows.slice(1).map((cells) => {',
+    'if (rows.length < 2) throw new Error("The CSV needs a header row and at least one data row")',
+    'const headers = rows[0].map((header) => header.trim().toLowerCase())',
+    'const parsed = rows.slice(1).map((cells) => {',
     '  const record = {}',
     '  fields.forEach((field) => {',
-    '    const index = headers.indexOf(field.key)',
+    '    let index = headers.indexOf(field.key.toLowerCase())',
+    '    if (index < 0) index = headers.indexOf(field.label.toLowerCase())',
     '    if (index < 0) return',
     '    const raw = (cells[index] ?? "").trim()',
     '    if (!raw) return',
@@ -292,6 +302,9 @@ function importParseCode(fields: RecordField[], startRef: string): string {
     '  })',
     '  return record',
     '}).filter((record) => Object.keys(record).length > 0)',
+    'if (parsed.length === 0) throw new Error("No CSV columns matched the record fields")',
+    'if (parsed.length > maxRows) throw new Error("Import is limited to " + maxRows + " rows")',
+    'return parsed',
   ].join('\n')
 }
 
@@ -328,7 +341,7 @@ function actionSystemPrompt(spec: AgentSpec, action: RecordAction): string {
     `You are ${spec.name}. ${spec.goal}`,
     `Action: ${action.label}. ${action.purpose}`,
     ...(stepLines.length > 0 ? ['Steps:', ...stepLines] : []),
-    `- Autonomy: ${spec.guardrails.autonomy}`,
+    `- Autonomy: ${AUTONOMY_LINES[spec.guardrails.autonomy]}`,
     ...spec.guardrails.mustAlways.map((rule) => `- Always: ${rule}`),
     ...spec.guardrails.mustNever.map((rule) => `- Never: ${rule}`),
     ...(action.writes.length > 0

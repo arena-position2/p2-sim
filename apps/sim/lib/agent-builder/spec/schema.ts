@@ -438,12 +438,12 @@ function stageLabel(key: string): string {
 }
 
 /** Fields the next stage receives from this stage's structured output. */
-export function carriedStageInputs(output: StageConfig['output']): StageInput[] {
+export function carriedStageInputs(output: StageConfig['output'], required = true): StageInput[] {
   return Object.entries(output.schema.properties ?? {}).map(([key, node]) => ({
     key,
     label: stageLabel(key),
     type: inputTypeFor(node),
-    required: true,
+    required,
     ...(node.description ? { description: node.description } : {}),
   }))
 }
@@ -457,7 +457,7 @@ export function deriveMultiStepWorkflows(stages: StageConfig[]): AgentSpecObject
   let carried: StageInput[] = []
   return stages.map((stage, index) => {
     const inputs = [...carried, ...stage.inputs]
-    carried = carriedStageInputs(stage.output)
+    carried = carriedStageInputs(stage.output, stage.optional !== true)
     if (index === 0) {
       return {
         id: stageWorkflowId(stage.id),
@@ -1032,6 +1032,18 @@ function checkUiFeatures(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
   reject(CHAT_FEATURE_KEYS, 'chat', 'This control')
   reject(WIZARD_FEATURE_KEYS, 'multi-step', 'This control')
   reject(BACKGROUND_FEATURE_KEYS, 'background', 'This control')
+  if (features.citations && spec.class === 'multi-step' && spec.stages) {
+    const last = spec.stages.at(-1)
+    const keys = Object.keys(last?.output.schema.properties ?? {})
+    if (!keys.includes('sources') && !keys.includes('citations')) {
+      addIssue(
+        ctx,
+        ['ui', 'features', 'citations'],
+        'Citations need a sources or citations field on the last stage output'
+      )
+    }
+    return
+  }
   if (features.citations && spec.output.kind === 'structured') {
     const keys = Object.keys(spec.output.schema.properties ?? {})
     if (!keys.includes('sources') && !keys.includes('citations')) {

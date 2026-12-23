@@ -1,6 +1,7 @@
 import type { Actions } from '@json-render/react'
 import { generateId } from '@sim/utils/id'
 import type { auroraCatalog } from './catalog'
+import { auroraComputedFunctions } from './computed'
 import { asRecord, readWorkflowEndpoints, type WorkflowEndpoint } from './curl'
 import { downloadableOf, downloadValue } from './download'
 import { RUN_IDLE, runEndpoint } from './runtime'
@@ -58,6 +59,26 @@ function setAtSegments(node: unknown, segments: string[], value: unknown): unkno
   }
   const record = asRecord(node)
   return { ...record, [head]: setAtSegments(record[head], rest, value) }
+}
+
+function markSelectedRows(
+  state: Record<string, unknown>,
+  rowsPath: string,
+  ids: string[]
+): Record<string, unknown> {
+  const rows = readStatePath(state, rowsPath)
+  if (!Array.isArray(rows)) return state
+  const selected = new Set(ids)
+  let changed = false
+  const next = rows.map((row) => {
+    const record = asRecord(row)
+    const id = record.id
+    const flag = (typeof id === 'string' || typeof id === 'number') && selected.has(String(id))
+    if (record.selected === flag) return row
+    changed = true
+    return { ...record, selected: flag }
+  })
+  return changed ? writeStatePath(state, rowsPath, next) : state
 }
 
 function isWritablePath(path: string): boolean {
@@ -305,11 +326,74 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
     const id = typeof raw === 'string' && raw.startsWith('/') ? readStatePath(state, raw) : raw
     if (!isWritablePath(path) || (typeof id !== 'string' && typeof id !== 'number')) return
     const key = String(id)
+    const rowsPath = typeof params?.rowsPath === 'string' ? params.rowsPath : ''
     setState((prev) => {
       const current = readStatePath(prev, path)
       const ids = Array.isArray(current) ? current.map(String) : []
       const next = ids.includes(key) ? ids.filter((entry) => entry !== key) : [...ids, key]
-      return writeStatePath(prev, path, next)
+      const withIds = writeStatePath(prev, path, next)
+      return rowsPath && isWritablePath(rowsPath)
+        ? markSelectedRows(withIds, rowsPath, next)
+        : withIds
+    })
+  },
+
+  syncSelectedRows: async (params, setState, state) => {
+    const rowsPath = typeof params?.rowsPath === 'string' ? params.rowsPath : ''
+    const idsPath = typeof params?.idsPath === 'string' ? params.idsPath : ''
+    if (!isWritablePath(rowsPath) || !idsPath.startsWith('/')) return
+    const current = readStatePath(state, idsPath)
+    const ids = Array.isArray(current) ? current.map(String) : []
+    setState((prev) => markSelectedRows(prev, rowsPath, ids))
+  },
+
+  dropLastChatAssistant: async (_params, setState, state) => {
+    const active = readStatePath(state, '/ui/activeConversation')
+    if (typeof active !== 'string' || !active) return
+    const messages = readStatePath(state, '/ui/messages')
+    if (!Array.isArray(messages)) return
+    let last = -1
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const row = asRecord(messages[index])
+      if (row.conversationId === active && row.role === 'assistant') {
+        last = index
+        break
+      }
+    }
+    if (last < 0) return
+    setState((prev) =>
+      writeStatePath(
+        prev,
+        '/ui/messages',
+        messages.filter((_, index) => index !== last)
+      )
+    )
+  },
+
+  appendChatAssistantMessage: async (params, setState, state) => {
+    const active = readStatePath(state, '/ui/activeConversation')
+    if (typeof active !== 'string' || !active) return
+    const raw = readStatePath(state, '/data/result/content')
+    const content = typeof raw === 'string' ? raw : ''
+    const text =
+      params?.citations === true
+        ? String(auroraComputedFunctions.replyBody({ value: content }) ?? '')
+        : content
+    if (!text.trim()) return
+    const sender = typeof params?.sender === 'string' && params.sender ? params.sender : 'Assistant'
+    setState((prev) => {
+      const messages = readStatePath(prev, '/ui/messages')
+      const rows = Array.isArray(messages) ? messages : []
+      return writeStatePath(prev, '/ui/messages', [
+        ...rows,
+        {
+          id: generateId(),
+          conversationId: active,
+          role: 'assistant',
+          sender,
+          text,
+        },
+      ])
     })
   },
 

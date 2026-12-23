@@ -548,6 +548,30 @@ function wizardCopyValue(stage: NonNullable<AgentSpec['stages']>[number]): unkno
   }
 }
 
+function emptyStageOutput(
+  stage: NonNullable<AgentSpec['stages']>[number]
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.keys(stage.output.schema.properties ?? {}).map((key) => [key, null])
+  )
+}
+
+function skipStageActions(
+  stage: NonNullable<AgentSpec['stages']>[number],
+  previous: NonNullable<AgentSpec['stages']>[number] | null,
+  nextStep: number
+): unknown[] {
+  const writes = Object.keys(stage.output.schema.properties ?? {}).map((key) =>
+    setStateAction(
+      `${stageTarget(stage.id)}/${key}`,
+      previous?.output.schema.properties?.[key]
+        ? { $state: `${stageTarget(previous.id)}/${key}` }
+        : null
+    )
+  )
+  return [...writes, setStateAction('/ui/step', nextStep)]
+}
+
 function wizardResultExtras(
   tree: TreeBuilder,
   spec: AgentSpec,
@@ -555,9 +579,7 @@ function wizardResultExtras(
   visible: unknown,
   prefix: string
 ): string[] {
-  const cite = featuresOf(spec).citations
-    ? (citationKeyFromSchema(stage.output.schema) ?? citationKey(spec))
-    : null
+  const cite = featuresOf(spec).citations ? citationKeyFromSchema(stage.output.schema) : null
   const download = downloadButton(tree, spec, stageTarget(stage.id), visible, `${prefix}-download`)
   return [
     ...(download ? [download] : []),
@@ -1111,6 +1133,10 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
     props: { label: 'Delete chat', icon: 'trash-2', variant: 'secondary', size: 'sm' },
     on: { press: setStateAction('/ui/deleteOpen', true) },
   })
+  const chatFeatures = featuresOf(spec)
+  const replyText = chatFeatures.citations
+    ? { $computed: 'replyBody', args: { value: { $state: resultPath('content') } } }
+    : { $state: resultPath('content') }
   tree.add(
     'thread-messages',
     {
@@ -1128,19 +1154,13 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
       watch: {
         [resultPath('content')]: [
           {
-            action: 'pushState',
+            action: 'appendChatAssistantMessage',
             params: {
-              statePath: '/ui/messages',
-              value: {
-                id: { $id: 'msg' },
-                conversationId: { $state: '/ui/activeConversation' },
-                role: 'assistant',
-                sender: slots.assistantName,
-                text: { $state: resultPath('content') },
-              },
+              sender: slots.assistantName,
+              citations: chatFeatures.citations === true,
             },
           },
-          chatPreview(slots, { $state: resultPath('content') }, false),
+          chatPreview(slots, replyText, false),
         ],
       },
     },
@@ -1189,24 +1209,26 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
       },
     },
   })
-  const chatFeatures = featuresOf(spec)
   if (chatFeatures.regenerate) {
     tree.add('thread-regenerate', {
       type: 'ripple_button',
       props: { label: 'Regenerate', variant: 'secondary', size: 'sm' },
       visible: DONE,
       on: {
-        press: {
-          action: 'runEndpoint',
-          params: {
-            target: RESULT_TARGET,
-            input: {
-              [CHAT_MESSAGE_KEY]: { $state: '/ui/lastMessage' },
-              [CHAT_CONVERSATION_KEY]: { $state: '/ui/activeConversation' },
-              [CHAT_FILES_KEY]: { $state: '/ui/lastFiles' },
+        press: [
+          { action: 'dropLastChatAssistant', params: {} },
+          {
+            action: 'runEndpoint',
+            params: {
+              target: RESULT_TARGET,
+              input: {
+                [CHAT_MESSAGE_KEY]: { $state: '/ui/lastMessage' },
+                [CHAT_CONVERSATION_KEY]: { $state: '/ui/activeConversation' },
+                [CHAT_FILES_KEY]: { $state: '/ui/lastFiles' },
+              },
             },
           },
-        },
+        ],
       },
     })
   }
@@ -1231,7 +1253,7 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
           ...(chatFeatures.copy ? ['copy'] : []),
           ...(chatFeatures.feedback === 'thumbs' ? ['good', 'bad'] : []),
         ],
-        text: { $state: resultPath('content') },
+        text: replyText,
         selected: { $bindState: '/ui/feedback' },
       },
       visible: DONE,
@@ -1562,10 +1584,22 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     ...Object.fromEntries(
       filterFields.map((field) => [field.key, { $state: `/filters/${field.key}` }])
     ),
-    ...(records.userSort ? { sort: { $state: '/filters/sort' } } : {}),
+    ...(records.userSort
+      ? { sort: { $state: '/filters/sort' }, direction: { $state: '/filters/direction' } }
+      : {}),
     cursor: '',
   }
   const runList = runRecordsEndpoint(listWfId, listTarget, listInput)
+  const listReload =
+    records.bulk && has('delete') && spec.ui.result === 'cards'
+      ? [
+          runList,
+          {
+            action: 'syncSelectedRows',
+            params: { rowsPath: `${listTarget}/rows`, idsPath: '/selection/ids' },
+          },
+        ]
+      : runList
   const loadMore = {
     action: 'runEndpoint',
     params: {
@@ -1578,6 +1612,16 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
       },
     },
   }
+  const loadMoreReload =
+    records.bulk && has('delete') && spec.ui.result === 'cards'
+      ? [
+          loadMore,
+          {
+            action: 'syncSelectedRows',
+            params: { rowsPath: `${listTarget}/rows`, idsPath: '/selection/ids' },
+          },
+        ]
+      : loadMore
   const selected = (key: string) => ({ $state: `${RECORD_SELECTION}/${key}` })
 
   tree.add(
@@ -1591,7 +1635,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     tree.add('refresh', {
       type: 'ripple_button',
       props: { label: 'Refresh', icon: 'refresh-cw', variant: 'secondary' },
-      on: { press: runList },
+      on: { press: listReload },
     }),
     ...(download ? [download] : []),
   ]
@@ -1605,6 +1649,18 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
           name: 'sort',
           options: records.fields.map((field) => ({ value: field.key, label: field.label })),
           value: { $bindState: '/filters/sort' },
+        },
+      }),
+      tree.add('sort-direction', {
+        type: 'form_select',
+        props: {
+          label: 'Direction',
+          name: 'direction',
+          options: [
+            { value: 'asc', label: 'Ascending' },
+            { value: 'desc', label: 'Descending' },
+          ],
+          value: { $bindState: '/filters/direction' },
         },
       })
     )
@@ -1630,7 +1686,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
             runRecordsEndpoint(importWfId, recordsTarget(importWfId), {
               csv: { $state: '/form/csv' },
             }),
-            runList,
+            listReload,
             setStateAction('/form/csv', ''),
           ],
         },
@@ -1715,7 +1771,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
               editableFields.map((field) => [field.key, { $state: `/form/${field.key}` }])
             )
           ),
-          runList,
+          listReload,
           setStateAction('/ui/createOpen', false),
           setStateAction('/form', {}),
         ],
@@ -1818,18 +1874,18 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
             runRecordsEndpoint({ $state: RECORD_ROW_ACTION }, '/data/rowAction', {
               id: selected('id'),
             }),
-            runList,
+            listReload,
           ],
         }
       : {}),
   }
   const watchedPaths = [
     ...(hasSearch ? ['/filters/search'] : []),
-    ...(records.userSort ? ['/filters/sort'] : []),
+    ...(records.userSort ? ['/filters/sort', '/filters/direction'] : []),
     ...filterFields.map((field) => `/filters/${field.key}`),
   ]
   const listWatch = Object.fromEntries(
-    (watchedPaths.length > 0 ? watchedPaths : [RECORDS_RELOAD]).map((path) => [path, runList])
+    (watchedPaths.length > 0 ? watchedPaths : [RECORDS_RELOAD]).map((path) => [path, listReload])
   )
   const columnSlots = [
     'columns',
@@ -1867,7 +1923,11 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
           on: {
             press: {
               action: 'toggleSelectedId',
-              params: { statePath: '/selection/ids', id: { $item: 'id' } },
+              params: {
+                statePath: '/selection/ids',
+                id: { $item: 'id' },
+                rowsPath: `${listTarget}/rows`,
+              },
             },
           },
         })
@@ -1915,7 +1975,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
                 copyRecordSelection(),
                 setStateAction(RECORD_ROW_ACTION, workflowId),
                 runRecordsEndpoint(workflowId, '/data/rowAction', { id: { $item: 'id' } }),
-                runList,
+                listReload,
               ],
             },
           },
@@ -1938,6 +1998,15 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
       )
     }
     const cardChildren = ['records-card-fields']
+    if (records.bulk && has('delete')) {
+      cardChildren.unshift(
+        tree.add('records-card-selected', {
+          type: 'status_pill',
+          props: { label: 'Selected', status: 'accent' },
+          visible: { $item: 'selected' },
+        })
+      )
+    }
     if (cardActionIds.length > 0) {
       cardChildren.push(
         tree.add('records-card-actions', {
@@ -2016,8 +2085,16 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
           runRecordsEndpoint(bulkWfId, recordsTarget(bulkWfId), {
             ids: { $state: '/selection/ids' },
           }),
-          runList,
+          listReload,
           setStateAction('/selection/ids', []),
+          ...(records.bulk && has('delete') && spec.ui.result === 'cards'
+            ? [
+                {
+                  action: 'syncSelectedRows',
+                  params: { rowsPath: `${listTarget}/rows`, idsPath: '/selection/ids' },
+                },
+              ]
+            : []),
         ],
       },
     })
@@ -2028,7 +2105,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     visible: {
       $and: [{ $state: `${listTarget}/nextCursor` }, IDLE],
     },
-    on: { press: loadMore },
+    on: { press: loadMoreReload },
   })
   const bulkDelete = records.bulk && has('delete') ? ['bulk-delete'] : []
   const sectionChildren = [
@@ -2088,7 +2165,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
             id: selected('id'),
             ...Object.fromEntries(editableFields.map((field) => [field.key, selected(field.key)])),
           }),
-          runList,
+          listReload,
           setStateAction('/ui/editOpen', false),
         ],
       },
@@ -2133,7 +2210,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
         on: {
           press: [
             runRecordsEndpoint(deleteWfId, recordsTarget(deleteWfId), { id: selected('id') }),
-            runList,
+            listReload,
             setStateAction('/ui/deleteOpen', false),
           ],
         },
@@ -2274,8 +2351,9 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
           type: 'ripple_button',
           props: { label: 'Skip', variant: 'secondary' },
           on: {
-            press: setStateAction(
-              '/ui/step',
+            press: skipStageActions(
+              stage,
+              previous,
               index < stages.length - 1 ? index + 1 : stages.length
             ),
           },
@@ -2458,6 +2536,7 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
             filters: {
               search: '',
               sort: spec.records?.defaultSort?.field ?? spec.records?.fields[0]?.key ?? '',
+              direction: spec.records?.defaultSort?.direction ?? 'asc',
               ...Object.fromEntries(
                 (spec.records?.filters ?? []).map((key) => {
                   const field = spec.records?.fields.find((entry) => entry.key === key)
@@ -2488,7 +2567,12 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
                 ...(featuresOf(spec).feedback ? { feedback: '', feedbackComment: '' } : {}),
               },
               form: {},
-              data: {},
+              data: Object.fromEntries(
+                (spec.stages ?? []).map((stage) => [
+                  stageWorkflowId(stage.id),
+                  emptyStageOutput(stage),
+                ])
+              ),
             }
           : {
               ...(spec.ui.result === 'cards' && listKey
@@ -2623,6 +2707,7 @@ export function inputContractForSpec(spec: AgentSpec): InputContract | null {
           'id',
           'search',
           'sort',
+          ...(spec.records.userSort ? ['direction'] : []),
           'limit',
           'cursor',
           ...(spec.records.bulk ? ['ids'] : []),

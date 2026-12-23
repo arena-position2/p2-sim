@@ -145,6 +145,9 @@ export function recordListInputs(records: RecordsConfig): SpecInput[] {
   }
   inputs.push(
     { key: 'sort', label: 'Sort', type: 'string', required: false },
+    ...(records.userSort
+      ? [{ key: 'direction', label: 'Direction', type: 'string' as const, required: false }]
+      : []),
     { key: 'limit', label: 'Limit', type: 'number', required: false },
     {
       key: 'cursor',
@@ -302,7 +305,7 @@ export function deriveRecordsWorkflows(records: RecordsConfig): SpecWorkflow[] {
           type: 'string',
           required: true,
           format: 'verbatim',
-          description: `CSV with a header row of ${singular.toLowerCase()} field keys`,
+          description: `CSV with a header row of ${singular.toLowerCase()} field keys or labels`,
         },
       ],
       output: {

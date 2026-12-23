@@ -17,6 +17,7 @@ import {
   type AgentUiFeatures,
   agentSpecSchema,
   DELIVERY_BLOCK_TYPES,
+  deriveMultiStepWorkflows,
   deriveRecordsWorkflows,
   MIN_SCHEDULE_INTERVAL_MINUTES,
   type OutputSchemaNode,
@@ -29,6 +30,7 @@ import {
   recordListOutput,
   SCHEDULE_DAYS,
   type ScheduleConfig,
+  type StageConfig,
 } from '@/lib/agent-builder/spec'
 import { describeSchedule } from '@/lib/agent-builder/spec/background'
 
@@ -693,7 +695,11 @@ function FeaturesSection({
         <div className='flex flex-wrap items-center gap-3'>
           {flag('copy', 'Copy', features?.copy === true)}
           {(draft.class === 'chat' ||
-            (draft.output.kind === 'structured' &&
+            (draft.class === 'multi-step' &&
+              (draft.stages?.at(-1)?.output.schema.properties?.sources !== undefined ||
+                draft.stages?.at(-1)?.output.schema.properties?.citations !== undefined)) ||
+            (draft.class !== 'multi-step' &&
+              draft.output.kind === 'structured' &&
               (draft.output.schema.properties?.sources !== undefined ||
                 draft.output.schema.properties?.citations !== undefined))) &&
             flag('citations', 'Citations', features?.citations === true)}
@@ -1203,11 +1209,41 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
         <section className='flex flex-col'>
           <SectionTitle>Stages</SectionTitle>
           <div className='flex flex-col gap-2'>
-            {draft.stages.map((stage, index) => (
-              <p key={stage.id} className='text-[var(--text-body)] text-small'>
-                {index + 1}. {stage.title} — {stage.purpose}
-              </p>
-            ))}
+            {draft.stages.map((stage, index) => {
+              const optionalId = `stage-optional-${stage.id}`
+              return (
+                <div key={stage.id} className='flex items-center justify-between gap-3'>
+                  <p className='text-[var(--text-body)] text-small'>
+                    {index + 1}. {stage.title} — {stage.purpose}
+                  </p>
+                  <label
+                    htmlFor={optionalId}
+                    className='flex items-center gap-1.5 text-[var(--text-secondary)] text-caption'
+                  >
+                    <Checkbox
+                      id={optionalId}
+                      checked={stage.optional === true}
+                      onCheckedChange={(checked) => {
+                        if (!draft.stages) return
+                        const stages: StageConfig[] = draft.stages.map((item, i) =>
+                          i === index
+                            ? checked === true
+                              ? { ...item, optional: true }
+                              : omit(item, ['optional'])
+                            : item
+                        )
+                        setDraft({
+                          ...draft,
+                          stages,
+                          workflows: deriveMultiStepWorkflows(stages),
+                        })
+                      }}
+                    />
+                    Optional
+                  </label>
+                </div>
+              )
+            })}
           </div>
         </section>
       )}
@@ -1272,6 +1308,92 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
                 </label>
               )
             })}
+          </div>
+          <div className='flex flex-wrap items-end gap-3'>
+            <Field label='Default sort'>
+              <ChipSelect
+                options={[
+                  { label: 'None', value: '' },
+                  ...draft.records.fields.map((field) => ({
+                    label: field.label,
+                    value: field.key,
+                  })),
+                ]}
+                value={draft.records.defaultSort?.field ?? ''}
+                onChange={(value) => {
+                  if (!draft.records) return
+                  setDraft(
+                    updateRecords(draft, {
+                      ...draft.records,
+                      defaultSort: value
+                        ? {
+                            field: value,
+                            direction: draft.records.defaultSort?.direction ?? 'asc',
+                          }
+                        : undefined,
+                    })
+                  )
+                }}
+                className='w-[180px]'
+              />
+            </Field>
+            {draft.records.defaultSort && (
+              <Field label='Direction'>
+                <ChipSelect
+                  options={[
+                    { label: 'Ascending', value: 'asc' },
+                    { label: 'Descending', value: 'desc' },
+                  ]}
+                  value={draft.records.defaultSort.direction}
+                  onChange={(value) => {
+                    if (!draft.records?.defaultSort) return
+                    if (value !== 'asc' && value !== 'desc') return
+                    setDraft(
+                      updateRecords(draft, {
+                        ...draft.records,
+                        defaultSort: { ...draft.records.defaultSort, direction: value },
+                      })
+                    )
+                  }}
+                  className='w-[160px]'
+                />
+              </Field>
+            )}
+          </div>
+          <div className='flex flex-wrap items-center gap-3'>
+            {draft.records.fields
+              .filter((field) => field.type !== 'json')
+              .map((field) => {
+                const filterId = `record-filter-${field.key}`
+                const checked = draft.records?.filters?.includes(field.key) === true
+                return (
+                  <label
+                    key={field.key}
+                    htmlFor={filterId}
+                    className='flex items-center gap-1.5 text-[var(--text-secondary)] text-caption'
+                  >
+                    <Checkbox
+                      id={filterId}
+                      checked={checked}
+                      onCheckedChange={(next) => {
+                        if (!draft.records) return
+                        const current = draft.records.filters ?? []
+                        const filters =
+                          next === true
+                            ? [...current.filter((key) => key !== field.key), field.key]
+                            : current.filter((key) => key !== field.key)
+                        setDraft(
+                          updateRecords(draft, {
+                            ...draft.records,
+                            filters: filters.length > 0 ? filters : undefined,
+                          })
+                        )
+                      }}
+                    />
+                    Filter {field.label}
+                  </label>
+                )
+              })}
           </div>
           <div className='flex flex-wrap items-center gap-3'>
             {RECORD_OPERATIONS.map((operation: RecordOperation) => {

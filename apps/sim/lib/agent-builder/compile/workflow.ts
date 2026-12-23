@@ -216,7 +216,7 @@ function workflowTool(name: string, workflowId: string): StoredTool {
   }
 }
 
-const AUTONOMY_LINES: Record<AgentSpec['guardrails']['autonomy'], string> = {
+export const AUTONOMY_LINES: Record<AgentSpec['guardrails']['autonomy'], string> = {
   suggest:
     'Suggest the action and wait for the user to confirm before you send, write, or change anything outside this chat.',
   'act-low-risk':

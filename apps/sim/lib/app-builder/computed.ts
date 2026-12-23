@@ -373,10 +373,20 @@ function sortRows({ rows, by, dir, path, lift }: Record<string, unknown>): unkno
   })
 }
 
+const SOURCES_MARKER = /(?:^|\n)\*{0,2}Sources:\*{0,2}\s*/i
+
+/** Reply text without a trailing Sources section. */
+function replyBody({ value }: Record<string, unknown>): string {
+  if (typeof value !== 'string') return ''
+  const marker = SOURCES_MARKER.exec(value)
+  if (!marker || marker.index === undefined) return value
+  return value.slice(0, marker.index).trimEnd()
+}
+
 /** Sources listed at the end of a chat reply, or URLs in the reply when that section is absent. */
 function replySources({ value }: Record<string, unknown>): string[] {
   if (typeof value !== 'string' || !value.trim()) return []
-  const marker = /(?:^|\n)\*{0,2}Sources:\*{0,2}\s*/i.exec(value)
+  const marker = SOURCES_MARKER.exec(value)
   if (marker && marker.index !== undefined) {
     return value
       .slice(marker.index + marker[0].length)
@@ -405,6 +415,7 @@ export const auroraComputedFunctions: Record<string, ComputedFunction> = {
   pick: ({ source, path }) => (typeof path === 'string' ? readPath(source, path) : undefined),
   count: ({ value, path, lift }) => rowsOf(value, path, lift).length,
   join,
+  replyBody,
   replySources,
   filterRows,
   findRow,

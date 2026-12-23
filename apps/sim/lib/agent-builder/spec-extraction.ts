@@ -9,6 +9,7 @@ import {
   agentSpecSchema,
   BACKGROUND_INTERACTION,
   DELIVERY_BLOCK_TYPES,
+  deriveMultiStepWorkflows,
   deriveRecordsWorkflows,
   MIN_SCHEDULE_INTERVAL_MINUTES,
   type RecordsConfig,
@@ -43,7 +44,7 @@ const SPEC_RULES = `Rules the JSON must satisfy:
 - inputs[].key, steps[].id, and workflows[].id are identifiers (letters, digits, underscores, starting with a letter) and are unique.
 - tools[].blockType is an exact Arena tool type from the catalog. Every steps[].toolIds entry is one of the listed tools[].blockType values. List each tool once.
 - An input that takes only a web link is type "url", or type "string" with format "url". An email address is type "email". A date is type "date". A fixed set of choices is type "select" with a non-empty options list. An input that takes pasted text, or either pasted text or a link, is type "string" with format "verbatim". An input that takes an uploaded document or image is type "files". Only a string input has a format. Only a select input has options.
-- ui.features is optional. Set a key only when the user asked for that control. Shared keys: copy, export ("csv" or "markdown"), feedback ("thumbs" or "stars"), citations (structured output must then include a sources or citations field; a chat agent ends each reply with a Sources section). Chat-only: attach (false hides the paperclip), suggestedPrompts (1-6 starter lines), welcome, regenerate, editLast, toolTrace. Wizard-only: draft, review. A wizard stage may set optional true so the user can skip it. Background-only: scheduleToggle, editSettings. background.failureDelivery uses the same channel rules as delivery.
+- ui.features is optional. Set a key only when the user asked for that control. Shared keys: copy, export ("csv" or "markdown"), feedback ("thumbs" or "stars"), citations (structured output must then include a sources or citations field; a wizard needs that field on the last stage; a chat agent ends each reply with a Sources section). Chat-only: attach (false hides the paperclip), suggestedPrompts (1-6 starter lines), welcome, regenerate, editLast, toolTrace. Wizard-only: draft, review. A wizard stage may set optional true so the user can skip it. Background-only: scheduleToggle, editSettings. background.failureDelivery uses the same channel rules as delivery.
 - examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input. When the checklist already has the user's real links, pasted text, or files, copy those values. Otherwise set a "url", "verbatim", or "files" input to null so the test run asks the user for it. Never use example.com, a made-up link, or sample article text. Do not set confirmedInputs.
 - workflows: exactly one with role "main", and it has no inputs or output (it uses the agent's). Every step belongs to exactly one workflow. Use one main workflow that owns every step unless a part of the job is reusable or independently testable; then make it a "sub" workflow with its own inputs and a structured output, and give the main step that runs it callsWorkflow set to the sub id. Only main-workflow steps call sub-workflows.`
 
@@ -132,21 +133,30 @@ function dropModelConfirmation(candidate: unknown): unknown {
 function checkCandidate(candidate: unknown, keepConfirmed = false): SpecCheck {
   if (candidate === undefined) return { spec: null, issues: ['The reply was not a JSON object.'] }
   const raw = keepConfirmed ? candidate : dropModelConfirmation(candidate)
-  let withRecordsWorkflows = raw
+  let withDerivedWorkflows = raw
   if (isRecordLike(raw) && raw.class === 'records' && isRecordLike(raw.records)) {
     try {
       const records = raw.records as RecordsConfig
-      withRecordsWorkflows = {
+      withDerivedWorkflows = {
         ...raw,
         inputs: recordListInputs(records),
         output: recordListOutput(records),
         workflows: deriveRecordsWorkflows(records),
       }
     } catch {
-      withRecordsWorkflows = raw
+      withDerivedWorkflows = raw
+    }
+  } else if (isRecordLike(raw) && raw.class === 'multi-step' && Array.isArray(raw.stages)) {
+    try {
+      withDerivedWorkflows = {
+        ...raw,
+        workflows: deriveMultiStepWorkflows(raw.stages as NonNullable<AgentSpec['stages']>),
+      }
+    } catch {
+      withDerivedWorkflows = raw
     }
   }
-  const parsed = agentSpecSchema.safeParse(withRecordsWorkflows)
+  const parsed = agentSpecSchema.safeParse(withDerivedWorkflows)
   if (!parsed.success) {
     return {
       spec: null,

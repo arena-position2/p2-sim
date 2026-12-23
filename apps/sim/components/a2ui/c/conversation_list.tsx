@@ -25,6 +25,7 @@ export default function ConversationList({
   props,
   emit,
   bindings,
+  on,
 }: AtomProps<'conversation_list'>) {
   const raw = props as Rec
   const title = text(props.title)
@@ -36,6 +37,7 @@ export default function ConversationList({
   const propValue =
     props.value !== undefined && props.value !== null ? text(props.value) : undefined
   const [selectedId, setSelectedId] = useAtomValue<string>(propValue, bindings?.value, '')
+  const canDelete = Boolean(on?.('delete').bound)
 
   return (
     <div
@@ -203,17 +205,19 @@ export default function ConversationList({
                       ) : null}
                     </div>
                   </button>
-                  <button
-                    type='button'
-                    aria-label={`Delete ${name}`}
-                    onClick={() => {
-                      setSelectedId(id)
-                      emit('delete')
-                    }}
-                    className='mr-1.5 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--aurora-text3)] hover:bg-[var(--aurora-glass2)] hover:text-[var(--aurora-text)]'
-                  >
-                    <Trash2 aria-hidden className='size-3.5' />
-                  </button>
+                  {canDelete ? (
+                    <button
+                      type='button'
+                      aria-label={`Delete ${name}`}
+                      onClick={() => {
+                        setSelectedId(id)
+                        emit('delete')
+                      }}
+                      className='mr-1.5 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--aurora-text3)] hover:bg-[var(--aurora-glass2)] hover:text-[var(--aurora-text)]'
+                    >
+                      <Trash2 aria-hidden className='size-3.5' />
+                    </button>
+                  ) : null}
                 </div>
               </li>
             )
