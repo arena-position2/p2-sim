@@ -868,11 +868,71 @@ function enrichCodeExecutionResultForLlm(record: Record<string, unknown>): Recor
   return formatted
 }
 
+const SLIDES_VISUAL_ELEMENT_TYPES = ['image', 'sheetsChart', 'video'] as const
+
+/** Images, Sheets charts and videos on a slide (groups flattened), which `slideContents` text omits. */
+function slideVisualElements(elements: unknown): Array<Record<string, string>> {
+  if (!Array.isArray(elements)) return []
+  return elements.flatMap((entry) => {
+    const element = asRecord(entry)
+    const children = asRecord(element.elementGroup).children
+    if (Array.isArray(children)) return slideVisualElements(children)
+    const type = SLIDES_VISUAL_ELEMENT_TYPES.find(
+      (key) => Object.keys(asRecord(element[key])).length
+    )
+    if (!type) return []
+    const objectId = typeof element.objectId === 'string' ? element.objectId : undefined
+    let source: string | undefined
+    const sourceUrl = asRecord(element.image).sourceUrl
+    if (type === 'image' && typeof sourceUrl === 'string') {
+      try {
+        source = new URL(sourceUrl).hostname
+      } catch {}
+    }
+    return [{ type, ...(objectId ? { objectId } : {}), ...(source ? { source } : {}) }]
+  })
+}
+
+/**
+ * `google_slides_read` returns the raw page graph of every slide beside the
+ * `slideContents` text view. The graph pushes later slides past the inline
+ * limit, so keep only the text view plus each slide's visual elements.
+ */
+function compactGoogleSlidesReadOutput(
+  output: Record<string, unknown>
+): Record<string, unknown> | null {
+  if (!Array.isArray(output.slideContents)) {
+    const nested = asRecord(output.output)
+    if (!Array.isArray(nested.slideContents)) return null
+    const compacted = compactGoogleSlidesReadOutput(nested)
+    return compacted ? { ...output, output: compacted } : null
+  }
+  const { slides, slideContents, ...rest } = output
+  const pages = Array.isArray(slides) ? slides.map(asRecord) : []
+  const pagesById = new Map(pages.map((page) => [page.objectId, page]))
+  return {
+    ...rest,
+    slideContents: slideContents.map((entry) => {
+      const slide = asRecord(entry)
+      const page =
+        pagesById.get(slide.objectId) ??
+        (typeof slide.index === 'number' ? pages[slide.index] : undefined)
+      const visualElements = slideVisualElements(page?.pageElements)
+      return visualElements.length > 0 ? { ...slide, visualElements } : slide
+    }),
+  }
+}
+
 function enrichInvokeIntegrationResultForLlm(
   record: Record<string, unknown>
 ): Record<string, unknown> {
   const output = asRecord(record.output)
   const toolId = typeof record.toolId === 'string' ? record.toolId : ''
+
+  if (toolId === 'google_slides_read' && record.success !== false) {
+    const compacted = compactGoogleSlidesReadOutput(output)
+    if (compacted) return { ...record, output: compacted }
+  }
 
   if (toolId.startsWith('daytona_') || 'exitCode' in output) {
     const capturedOutput = (typeof output.result === 'string' && output.result.trim()) || undefined
