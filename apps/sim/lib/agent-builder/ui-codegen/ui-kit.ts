@@ -526,7 +526,10 @@ export interface AppShellProps {
   eyebrow?: ReactNode
   /** Right side of the top bar, e.g. an Avatar or a status Badge. */
   topBar?: ReactNode
-  /** Hides the page heading block; use for chat apps that need the full height. */
+  /**
+   * Hides the page heading and makes the content a full-height flex column (the shell never scrolls),
+   * for chat apps: give the thread \`min-h-0 flex-1 overflow-y-auto\` and the composer \`shrink-0\`.
+   */
   compact?: boolean
   children: ReactNode
   /** Content width; "wide" for dashboards and tables. */
@@ -538,8 +541,8 @@ const WIDTHS = { narrow: 'max-w-3xl', default: 'max-w-5xl', wide: 'max-w-7xl' } 
 /** The page frame every app uses: a translucent top bar, a page heading, and a centered content column. */
 export function AppShell({ title, description, icon, actions, nav, eyebrow, topBar, compact = false, children, width = 'default' }: AppShellProps) {
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-border/60 bg-card/70 backdrop-blur-xl">
+    <div className={compact ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-screen'}>
+      <header className="sticky top-0 z-30 shrink-0 border-b border-border/60 bg-card/70 backdrop-blur-xl">
         <div className={cn('mx-auto flex h-14 items-center justify-between gap-4 px-6', WIDTHS[width])}>
           <div className="flex min-w-0 items-center gap-2.5">
             {icon ? (
@@ -556,7 +559,13 @@ export function AppShell({ title, description, icon, actions, nav, eyebrow, topB
           </div>
         </div>
       </header>
-      <main className={cn('mx-auto px-6 pb-20', compact ? 'pt-6' : 'pt-10', WIDTHS[width])}>
+      <main
+        className={cn(
+          'mx-auto w-full px-6',
+          compact ? 'flex min-h-0 flex-1 flex-col pt-4 pb-4' : 'pt-10 pb-20',
+          WIDTHS[width]
+        )}
+      >
         {compact ? null : (
           <div className="mb-8 flex animate-fade-in flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
@@ -567,8 +576,10 @@ export function AppShell({ title, description, icon, actions, nav, eyebrow, topB
             {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
           </div>
         )}
-        {nav ? <div className="mb-6">{nav}</div> : null}
-        <div className="flex animate-slide-up flex-col gap-6">{children}</div>
+        {nav ? <div className={compact ? 'mb-4 shrink-0' : 'mb-6'}>{nav}</div> : null}
+        <div className={cn('flex animate-slide-up flex-col', compact ? 'min-h-0 flex-1 gap-4' : 'gap-6')}>
+          {children}
+        </div>
       </main>
     </div>
   )

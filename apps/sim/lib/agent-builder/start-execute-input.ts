@@ -9,6 +9,7 @@ import type { InputFormatField } from '@/lib/workflows/types'
 import { coerceValue } from '@/executor/utils/start-block'
 
 const EMAIL_FIELD_NAME = 'email'
+const CONVERSATION_FIELD_NAME = 'conversationId'
 
 /**
  * Reads the Start block `inputFormat` saved on the workflow.
@@ -106,17 +107,30 @@ export function buildStartExecuteBody(
   for (const field of fields) {
     const name = field.name?.trim()
     if (!name) continue
-    values[name] = name === EMAIL_FIELD_NAME && email?.trim() ? email.trim() : fieldValue(field)
+    if (name === EMAIL_FIELD_NAME && email?.trim()) values[name] = email.trim()
+    else if (name === CONVERSATION_FIELD_NAME) values[name] = generateId()
+    else values[name] = fieldValue(field)
   }
   return { input: values }
 }
 
+const IDENTITY_FIELDS = [
+  {
+    name: EMAIL_FIELD_NAME,
+    description: "The signed-in user's email. Rows and history are stored under it.",
+  },
+  {
+    name: CONVERSATION_FIELD_NAME,
+    description: 'The conversation this run belongs to. History is grouped by it.',
+  },
+] as const
+
 /**
- * Adds a string `email` field to the workflow's Start trigger when it has none.
- * Every agent workflow is keyed by the caller's email: the app fills it with the
- * signed-in address, and the workflow stores its rows and history under it.
+ * Adds the string `email` and `conversationId` fields to the workflow's Start trigger when missing.
+ * Every agent workflow is keyed by the caller's email and the conversation the run belongs to: the
+ * app fills both, and the workflow stores its rows and history under them.
  */
-export async function ensureStartEmailField(workflowId: string): Promise<void> {
+export async function ensureStartIdentityFields(workflowId: string): Promise<void> {
   const blocks = await db
     .select({
       id: workflowBlocks.id,
@@ -135,7 +149,9 @@ export async function ensureStartEmailField(workflowId: string): Promise<void> {
   >
   const existingInputFormat = subBlocks.inputFormat
   const rawFields = Array.isArray(existingInputFormat?.value) ? existingInputFormat.value : []
-  if (namedFields(rawFields).some((field) => field.name?.trim() === EMAIL_FIELD_NAME)) return
+  const existingNames = new Set(namedFields(rawFields).map((field) => field.name?.trim()))
+  const missing = IDENTITY_FIELDS.filter((field) => !existingNames.has(field.name))
+  if (missing.length === 0) return
 
   await db
     .update(workflowBlocks)
@@ -147,13 +163,13 @@ export async function ensureStartEmailField(workflowId: string): Promise<void> {
           type: existingInputFormat?.type ?? 'input-format',
           value: [
             ...rawFields,
-            {
+            ...missing.map((field) => ({
               id: generateId(),
-              name: EMAIL_FIELD_NAME,
+              name: field.name,
               type: 'string',
-              description: "The signed-in user's email. Rows and history are stored under it.",
+              description: field.description,
               value: '',
-            },
+            })),
           ],
         },
       },

@@ -1,6 +1,7 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { generateId } from '@sim/utils/id'
+import { sleep } from '@sim/utils/helpers'
+import { generateId, generateShortId } from '@sim/utils/id'
 import { readClaudeResult, summarizeClaudeEvent } from '@/lib/agent-builder/ui-codegen/progress'
 import {
   UI_AGENT_APP_DIR,
@@ -18,6 +19,9 @@ const CLAUDE_MAX_TURNS = 40
 const MAX_BUNDLE_BYTES = 2 * 1024 * 1024
 const MAX_SOURCE_BYTES = 512 * 1024
 const ERROR_TAIL_CHARS = 6_000
+const DETACHED_LOG_DIR = '/tmp/sim-ui-agent'
+const DETACHED_POLL_MS = 3_000
+const DETACHED_MAX_UNREACHABLE_MS = 3 * 60_000
 /** Kept from the current starter on edits so kit and bridge upgrades reach older apps. */
 const STARTER_OWNED_FILES = new Set([
   'src/sim.ts',
@@ -97,6 +101,83 @@ async function runCommand(
   }
 }
 
+/**
+ * Runs a long command detached from the request stream: output goes to files in the sandbox and is
+ * polled with short requests, so a dropped connection mid-run only costs a retry. Fails once the
+ * sandbox stops or stays unreachable for `DETACHED_MAX_UNREACHABLE_MS`.
+ */
+async function runDetached(
+  sandbox: E2BSandbox,
+  command: string,
+  options: {
+    user?: 'root' | 'user'
+    envs?: Record<string, string>
+    onStdout?: (chunk: string) => void
+    signal?: AbortSignal
+  }
+): Promise<CommandOutcome> {
+  const base = `${DETACHED_LOG_DIR}/${generateShortId()}`
+  const files = { stdout: `${base}.out`, stderr: `${base}.err`, exit: `${base}.exit` }
+  await runCommand(sandbox, `mkdir -p ${DETACHED_LOG_DIR} && chmod 777 ${DETACHED_LOG_DIR}`, {
+    timeoutMs: 30_000,
+    user: 'root',
+  })
+  const handle = await sandbox.commands.run(
+    `( ${command} ) > ${files.stdout} 2> ${files.stderr} < /dev/null; echo $? > ${files.exit}`,
+    {
+      background: true,
+      cwd: UI_AGENT_APP_DIR,
+      timeoutMs: 0,
+      ...(options.user ? { user: options.user } : {}),
+      ...(options.envs ? { envs: options.envs } : {}),
+    }
+  )
+  await handle.disconnect().catch(() => {})
+
+  let delivered = 0
+  let unreachableSince: number | null = null
+  const deliver = (stdout: string) => {
+    const end = stdout.lastIndexOf('\n') + 1
+    if (end > delivered) {
+      options.onStdout?.(stdout.slice(delivered, end))
+      delivered = end
+    }
+  }
+
+  for (;;) {
+    options.signal?.throwIfAborted()
+    await sleep(DETACHED_POLL_MS)
+    try {
+      const finished = await sandbox.files.exists(files.exit)
+      const stdout = await sandbox.files.read(files.stdout)
+      deliver(stdout)
+      unreachableSince = null
+      if (!finished) continue
+      if (delivered < stdout.length) options.onStdout?.(`${stdout.slice(delivered)}\n`)
+      const stderr = await sandbox.files.read(files.stderr).catch(() => '')
+      const exitCode = Number.parseInt((await sandbox.files.read(files.exit)).trim(), 10)
+      return { exitCode: Number.isNaN(exitCode) ? 1 : exitCode, stdout, stderr }
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      const now = Date.now()
+      unreachableSince ??= now
+      const running = await sandbox.isRunning({ requestTimeoutMs: 15_000 }).catch(() => true)
+      if (!running) {
+        throw new Error('The UI sandbox stopped before the build finished. Try generating again.')
+      }
+      if (now - unreachableSince > DETACHED_MAX_UNREACHABLE_MS) {
+        throw new Error(
+          `The UI sandbox stayed unreachable for over ${DETACHED_MAX_UNREACHABLE_MS / 60_000} minutes: ${getErrorMessage(error)}`
+        )
+      }
+      logger.warn('UI sandbox poll failed; retrying', {
+        sandboxId: sandbox.sandboxId,
+        error: getErrorMessage(error),
+      })
+    }
+  }
+}
+
 /** Splits streamed stdout into whole lines. */
 function lineSplitter(onLine: (line: string) => void): (chunk: string) => void {
   let buffer = ''
@@ -115,8 +196,8 @@ async function bootstrap(sandbox: E2BSandbox, onProgress: (text: string) => void
     await sandbox.files.write(`${UI_AGENT_APP_DIR}/${file.path}`, file.content)
   }
   const [cli, deps] = await Promise.all([
-    runCommand(sandbox, UI_AGENT_CLI_INSTALL, { timeoutMs: 0, user: 'root' }),
-    runCommand(sandbox, UI_AGENT_STARTER_INSTALL, { timeoutMs: 0 }),
+    runDetached(sandbox, UI_AGENT_CLI_INSTALL, { user: 'root' }),
+    runDetached(sandbox, UI_AGENT_STARTER_INSTALL, {}),
   ])
   if (cli.exitCode !== 0) {
     throw new Error(`Installing Claude Code failed: ${tail(cli.stderr || cli.stdout)}`)
@@ -162,8 +243,8 @@ async function runClaude(
   onProgress: (text: string) => void
 ): Promise<void> {
   let failure: string | null = null
-  const outcome = await runCommand(sandbox, claudeCommand(request.model, prompt, resume), {
-    timeoutMs: 0,
+  const outcome = await runDetached(sandbox, claudeCommand(request.model, prompt, resume), {
+    signal: request.signal,
     envs: {
       ANTHROPIC_API_KEY: request.anthropicApiKey,
       IS_SANDBOX: '1',
@@ -235,6 +316,11 @@ export async function generateUiCode(
         })
       }
       await bootstrap(sandbox, onProgress)
+    } else {
+      for (const file of UI_AGENT_STARTER_FILES) {
+        if (file.path === 'package.json') continue
+        await sandbox.files.write(`${UI_AGENT_APP_DIR}/${file.path}`, file.content)
+      }
     }
     for (const file of request.previousFiles ?? []) {
       if (!/^src\/[\w./-]+$/.test(file.path) || file.path.includes('..')) continue

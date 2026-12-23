@@ -30,6 +30,11 @@ function endpointLines(endpoint: EndpointDescriptor): string[] {
       '- `email` is always the signed-in user: Sim overwrites it on every call. Never render an email input; read it from `getContext()` if you need to display it.'
     )
   }
+  if (endpoint.inputFields.some((field) => field.key === 'conversationId')) {
+    lines.push(
+      '- Always pass `conversationId`: the current conversation id from app state (see "Conversations" below). Never render it as an input.'
+    )
+  }
   if (endpoint.stream) {
     lines.push(
       '- Streams: `data` arrives when the run finishes and holds the response body shown under "What each call returns". Show a loading state until then.'
@@ -42,15 +47,22 @@ function endpointLines(endpoint: EndpointDescriptor): string[] {
 function historyTabLines(endpoints: EndpointDescriptor[]): string[] {
   const history = endpoints.find((endpoint) => isHistoryEndpointName(endpoint.name))
   const lines = [
+    '## Conversations',
+    '',
+    '- The app holds one current conversation id in React state. Create it when the app loads with `Date.now().toString(36) + Math.random().toString(36).slice(2)` (do not use crypto.randomUUID or localStorage; the app runs in a sandboxed frame).',
+    '- A "New conversation" button starts a fresh id. Opening a past conversation from History makes its id the current one, so later runs continue it.',
+    '',
     '## History tab (required)',
     '',
-    'The app has a top-level "History" tab next to its main view.',
+    'The app has a top-level "History" tab next to its main view. Its data comes only from the History API, never from app state, so it is still there after a page refresh.',
   ]
   if (history) {
     lines.push(
-      `- Load persisted runs on mount (so data survives a page refresh), when the History tab opens, when the user clicks Refresh, and after every successful run via \`callEndpoint('${history.name}', { email, limit: 50 })\` where email is \`(await getContext()).email\`.`,
-      '- Its output lists `items`, newest first — one item per run (`workflow`, `action`, `status`, `created_at`, `request`, `response`).',
-      '- Do NOT dump all run payloads or raw data inline in the list. Show a compact list of individual runs (run title/action, workflow, timestamp, and status Badge). Only when the user clicks a specific run, open a detail view (or Dialog/drawer) showing that single run’s request and `response` with FormattedOutput.',
+      `- Load it with \`callEndpoint('${history.name}', { email, limit: 50 })\` (email from \`(await getContext()).email\`) on mount, when the tab opens, on a Refresh button, and after every successful run.`,
+      '- Its output lists `items`, newest first, one item per run: `conversation_id`, `workflow`, `action`, `status`, `created_at`, `request`, `response`.',
+      "- Group the items by `conversation_id`. Show a compact list of conversations: the first run's action as the title, the latest time, the run count, and a status Badge for the latest run. Mark the current conversation.",
+      `- Clicking a conversation loads only its runs with \`callEndpoint('${history.name}', { email, conversationId, limit: 50 })\` and shows them as a compact list (action, workflow, time, status Badge), oldest first.`,
+      "- Do NOT dump request or response payloads in either list. Only when the user clicks one run, show that run's request and `response` with FormattedOutput in a Dialog or detail panel.",
       `- Do not call \`${history.name}\` from any other screen, and never ask the user to type an email.`
     )
   } else {

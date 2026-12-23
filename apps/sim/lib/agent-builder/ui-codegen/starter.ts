@@ -643,9 +643,19 @@ Never use raw hex colors, Tailwind palette colors (blue-500...), or new gradient
 - Run-style agent (inputs in, a result out): two columns on lg, the input Card left (lg:sticky
   lg:top-20, ~380px) and the result right; the result is designed UI (StatCards for key facts, Badges,
   sections), with a history of earlier runs as a List.
-- Conversational agent: AppShell compact; a chat thread (user bubbles right in bg-brand text-brand-fg
-  rounded-2xl, agent replies left as Markdown on bg-card shadow-card), streaming text while loading,
-  suggested prompts as soft Buttons in the empty state, composer pinned at the bottom (Enter to send).
+- Conversational agent: AppShell compact width="narrow" (it fills the viewport and never scrolls; put
+  Tabs in nav). Each tab panel is a flex column filling the rest: the thread is
+  \`min-h-0 flex-1 overflow-y-auto\` and the composer is \`shrink-0\` below it, so the composer stays at
+  the bottom and only the thread scrolls (auto-scroll to the newest message). Never give the thread
+  flex-1 inside a parent without a height; that collapses it to nothing. Empty thread: a centered
+  welcome (icon tile, heading, one sentence) and 3 to 4 suggested prompts as a 2-column grid of
+  interactive Cards (icon, short title, one muted line) that send on click. Messages: user bubbles right
+  (bg-brand text-brand-fg rounded-2xl rounded-br-md, max-w-[80%]), agent replies left with a small
+  brand Avatar and Markdown on bg-card shadow-card rounded-2xl rounded-bl-md, a copy ghost iconOnly
+  Button on hover, and a typing indicator (three pulsing dots) or streaming text while loading. The
+  composer is one rounded-2xl bg-card shadow-card surface: an auto-growing Textarea (1 to 6 rows,
+  Enter sends, Shift+Enter new line) with the send Button inside on the right, and a muted hint
+  below. History and other non-chat panels use \`min-h-0 flex-1 overflow-y-auto\` too.
 - Monitoring or report agent: StatCards, then charts in Cards (recharts, rounded bars, no grid noise,
   token colors), then a List or DataTable.
 - Sign-in-like gates (e.g. an email the workflow needs): prefill from getContext().email and skip the
@@ -663,6 +673,12 @@ Never use raw hex colors, Tailwind palette colors (blue-500...), or new gradient
   icon, a helpful sentence and the primary action; Alert tone="danger" with a Retry action on failure;
   buttons show loading while their request runs; disable double submits.
 - Motion: the kit animates entrances; pass index to ListItem for a stagger. No other animation.
+- Polish: every interactive surface has a hover state (bg-subtle or shadow-elevated) and a 150ms
+  transition; icon tiles (size-9 rounded-xl bg-brand-soft text-brand) lead Card headers and list rows;
+  section headers pair a 15px semibold title with a 13px muted line; use dividers sparingly.
+- No dead space: the first screen must show the agent's value above the fold at 1280x720 and 390x740
+  (heading, the main input or data, and a clear next action). Do not autofocus an input that scrolls
+  the page past its heading.
 - Overlays: use Dialog and useToast; they portal to document.body. Do not build your own fixed-position
   panels inside AppShell (its animated content column would trap them).
 - Keyboard: Enter submits forms, Escape closes dialogs, visible focus rings everywhere.
@@ -685,7 +701,8 @@ Never use raw hex colors, Tailwind palette colors (blue-500...), or new gradient
    layout pattern and craft details above. Write down the 5 weakest details, fix all of them.
    Also confirm: AppShell with heading and actions; kit components only; no raw hex or palette colors;
    one primary Button per view; loading, empty and error states for every call; toasts on success;
-   no JSON or ids shown; no example code left.
+   no JSON or ids shown; no example code left. For a chat app, confirm the thread and empty state are
+   visible (nothing inside a zero-height flex-1 parent) and the composer sits at the bottom.
 3. Run \`npm run check\` again, then stop. Do not start a dev server.
 `
 

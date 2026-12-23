@@ -9,7 +9,7 @@ import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-creden
 import { historyBuildInstructions, historyFixInstruction } from '@/lib/agent-builder/history'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
-  ensureStartEmailField,
+  ensureStartIdentityFields,
   syncStartInputFormatFromPrd,
 } from '@/lib/agent-builder/start-execute-input'
 import { summarizeWorkspaceTables } from '@/lib/agent-builder/workspace-tables'
@@ -663,7 +663,7 @@ export const POST = withRouteHandler(
             }
 
             for (const targetWorkflowId of relatedWorkflowIds) {
-              await ensureStartEmailField(targetWorkflowId)
+              await ensureStartIdentityFields(targetWorkflowId)
             }
 
             await db
@@ -776,7 +776,7 @@ export const POST = withRouteHandler(
       if (prdContent) {
         await syncStartInputFormatFromPrd(workflowId, prdContent)
       }
-      await ensureStartEmailField(workflowId)
+      await ensureStartIdentityFields(workflowId)
     } catch (error) {
       copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
       logger.error('Copilot workflow build step encountered an error', {
