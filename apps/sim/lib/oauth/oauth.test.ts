@@ -625,6 +625,47 @@ describe('OAuth Token Refresh', () => {
     })
   })
 
+  describe('Provider registry resolution', () => {
+    /**
+     * A service id that resolves to the wrong refresh config fails only after its
+     * access token expires, so connect-time testing cannot catch it. Generated from
+     * the registry so a newly added Google service is covered automatically.
+     * `google-ads` has its own OAuth client.
+     */
+    it.each(
+      Object.values(OAUTH_PROVIDERS.google.services)
+        .map((service) => service.providerId)
+        .filter((providerId) => providerId !== 'google-ads')
+    )('refreshes %s with the Google OAuth client', async (providerId) => {
+      const mockFetch = createMockFetch(defaultOAuthResponse)
+
+      const result = await withMockFetch(mockFetch, () =>
+        refreshOAuthToken(providerId, 'test_refresh_token')
+      )
+
+      expect(result.ok).toBe(true)
+      const [calledEndpoint, requestOptions] = mockFetch.mock.calls[0] as [string, { body: string }]
+      expect(calledEndpoint).toBe('https://oauth2.googleapis.com/token')
+      expect(new URLSearchParams(requestOptions.body).get('client_id')).toBe('google_client_id')
+    })
+
+    it('never lists a service primary id as another service additional id', () => {
+      const primaryIds = new Set(
+        Object.values(OAUTH_PROVIDERS).flatMap((config) =>
+          Object.values(config.services).map((service) => service.providerId)
+        )
+      )
+      const collisions = Object.values(OAUTH_PROVIDERS).flatMap((config) =>
+        Object.values(config.services).flatMap((service) =>
+          (service.additionalProviderIds ?? [])
+            .filter((id) => primaryIds.has(id))
+            .map((id) => `${service.providerId} -> ${id}`)
+        )
+      )
+      expect(collisions).toEqual([])
+    })
+  })
+
   describe('Error Handling', () => {
     it('should return the canonical error for partial OAuth configuration', async () => {
       const mockFetch = createMockFetch(defaultOAuthResponse)

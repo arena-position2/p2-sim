@@ -8,11 +8,13 @@ import { describe, expect, it } from 'vitest'
 import { MAX_PRE_POPULATE_DISCOVERY_CALLS } from '@/local-copilot/lib/agent/limits'
 import {
   buildWorkflowBuildChatAppendix,
+  describeWorkflowCreatedProgress,
   synthesizeAssistantSummaryFromTools,
 } from '@/local-copilot/lib/synthesize-assistant-summary'
 import {
   admitPrePopulateDiscovery,
   buildUnresolvedFollowUpClosingMessage,
+  isBridgingAssistantNarration,
   shouldEnsureWorkflowBuildClosingMessage,
   shouldForceIncompleteWorkflowPopulateContinuation,
   shouldRefundPrePopulateDiscoveryRound,
@@ -219,6 +221,18 @@ describe('shouldEnsureWorkflowBuildClosingMessage', () => {
   })
 })
 
+describe('describeWorkflowCreatedProgress', () => {
+  it('does not call a just-created workflow empty, since blocks follow in the same turn', () => {
+    const progress = describeWorkflowCreatedProgress({
+      workflowId: 'wf-1',
+      workflowName: 'Competitive Signal Desk',
+    })
+    expect(progress).toContain('Competitive Signal Desk')
+    expect(progress).not.toMatch(/empty workflow|still need to be added/i)
+    expect(isBridgingAssistantNarration(progress)).toBe(false)
+  })
+})
+
 describe('buildWorkflowBuildChatAppendix', () => {
   it('explains create-without-populate', () => {
     const appendix = buildWorkflowBuildChatAppendix(
@@ -264,6 +278,34 @@ describe('buildWorkflowBuildChatAppendix', () => {
     expect(appendix).toMatch(/last edit did not add the blocks/i)
     expect(appendix).toMatch(/block metadata/i)
     expect(appendix).not.toMatch(/Do NOT create_workflow/i)
+  })
+
+  it('does not say the blocks were missing when the edit applied and only lint remains', () => {
+    const appendix = buildWorkflowBuildChatAppendix(
+      [
+        {
+          name: 'create_workflow',
+          success: true,
+          result: { workflowId: 'wf-1', workflowName: 'Competitive Signal Desk' },
+        },
+        {
+          name: 'edit_workflow',
+          success: true,
+          result: {
+            success: true,
+            workflowLintMessage: 'Blocks missing required fields: Log Signals (Table)',
+          },
+        },
+      ],
+      {
+        createdWorkflowThisTurn: true,
+        successfulPopulateEdits: 0,
+        unresolvedFollowUpHint: 'New workflow created. Call edit_workflow.',
+      }
+    )
+    expect(appendix).not.toMatch(/did not add the blocks/i)
+    expect(appendix).toMatch(/added the blocks/i)
+    expect(appendix).toMatch(/Log Signals \(Table\)/)
   })
 
   it('reports skipped operations from the last edit', () => {

@@ -1197,7 +1197,11 @@ export async function refreshOAuthToken(
       normalized.name === 'PayloadSizeLimitError' || normalized.message.startsWith('OAuth client ')
         ? normalized.message
         : 'Token refresh failed'
-    logger.error('Error refreshing token', { errorType: normalized.name })
+    logger.error('Error refreshing token', {
+      providerId,
+      errorType: normalized.name,
+      error: redactExactSensitiveValues(normalized.message, exactSecrets),
+    })
     return { ok: false, message }
   }
 }

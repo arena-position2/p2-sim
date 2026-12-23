@@ -137,6 +137,58 @@ const OUTPUT_OMITTED_FROM_HISTORY_NOTE =
   'That does not mean it returned nothing: do not say it returned no results, and do not ' +
   'comment on or correct this earlier result unless the user asks about it.'
 
+const CODE_OUTPUT_OMITTED_FROM_HISTORY_NOTE =
+  'This code ran successfully in an earlier turn. Its stdout and return value are not kept in ' +
+  'chat history, so their absence here does not mean the run printed nothing. Your earlier ' +
+  'reply was written from the live output: trust it, and do not correct or apologize for it. ' +
+  'If the user needs exact values again, re-run the code.'
+
+/**
+ * Chat persistence keeps only a file receipt (`files`, `message`, …) for a
+ * successful `function_execute`, which would otherwise replay as a run with
+ * empty stdout and no return value.
+ */
+function functionExecuteReceiptStandIn(
+  output: Record<string, unknown>
+): Record<string, unknown> | null {
+  if ('stdout' in output || 'result' in output) return null
+  const { files, ...receipt } = output
+  return {
+    success: true,
+    outputOmittedFromHistory: true,
+    note: CODE_OUTPUT_OMITTED_FROM_HISTORY_NOTE,
+    ...receipt,
+    ...(Array.isArray(files) && files.length > 0 ? { files } : {}),
+  }
+}
+
+const FILE_RECEIPT_TOOL_NAMES = new Set([
+  'create_file',
+  'create_file_folder',
+  'workspace_file',
+  'edit_content',
+])
+
+const FILE_RECEIPT_FROM_HISTORY_NOTE =
+  'This file receipt is from an earlier turn and records the file as it was at that step. ' +
+  'Later steps may have written to it since (a size of 0 was an empty shell at creation, not ' +
+  'its current size), and any next-step instruction in it was already handled then. Read the ' +
+  'file before stating or acting on its current contents.'
+
+/**
+ * Chat persistence keeps only a flat receipt for successful file tools. Replayed
+ * through the live formatter, a size-0 shell would read as a file that is still
+ * empty and re-arm the create → update → edit_content follow-ups.
+ */
+function fileReceiptStandIn(output: Record<string, unknown>): Record<string, unknown> {
+  return {
+    success: true,
+    outputOmittedFromHistory: true,
+    note: FILE_RECEIPT_FROM_HISTORY_NOTE,
+    ...output,
+  }
+}
+
 function toolResultContent(block: PersistedContentBlock): string {
   const toolCall = block.toolCall
   if (!toolCall) return '{}'
@@ -155,6 +207,21 @@ function toolResultContent(block: PersistedContentBlock): string {
         outputOmittedFromHistory: true,
         note: OUTPUT_OMITTED_FROM_HISTORY_NOTE,
       })
+    }
+    if (
+      record.success === true &&
+      record.output &&
+      typeof record.output === 'object' &&
+      !Array.isArray(record.output)
+    ) {
+      const output = record.output as Record<string, unknown>
+      const standIn =
+        toolCall.name === 'function_execute'
+          ? functionExecuteReceiptStandIn(output)
+          : FILE_RECEIPT_TOOL_NAMES.has(toolCall.name)
+            ? fileReceiptStandIn(output)
+            : null
+      if (standIn) return formatToolResultForLlm(toolCall.name, standIn)
     }
     const payload =
       record.output !== undefined

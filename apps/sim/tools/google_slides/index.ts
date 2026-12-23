@@ -34,6 +34,7 @@ import { replaceImageTool } from '@/tools/google_slides/replace_image'
 import { replaceListsTool } from '@/tools/google_slides/replace_lists'
 import { replaceTextTool } from '@/tools/google_slides/replace_text'
 import { rerouteLineTool } from '@/tools/google_slides/reroute_line'
+import { setSpeakerNotesTool } from '@/tools/google_slides/set_speaker_notes'
 import { ungroupObjectsTool } from '@/tools/google_slides/ungroup_objects'
 import { unmergeTableCellsTool } from '@/tools/google_slides/unmerge_table_cells'
 import { updateImagePropertiesTool } from '@/tools/google_slides/update_image_properties'
@@ -120,3 +121,4 @@ export const googleSlidesUpdateVideoPropertiesTool = updateVideoPropertiesTool
 export const googleSlidesBatchUpdateTool = batchUpdateTool
 export const googleSlidesCopyPresentationTool = copyPresentationTool
 export const googleSlidesExportPresentationTool = exportPresentationTool
+export const googleSlidesSetSpeakerNotesTool = setSpeakerNotesTool

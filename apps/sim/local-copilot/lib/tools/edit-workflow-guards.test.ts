@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockSanitizeForCopilot } = vi.hoisted(() => ({
   mockSanitizeForCopilot: vi.fn((value: unknown) => value),
@@ -29,6 +29,7 @@ vi.mock('@/triggers/constants', () => ({
   TRIGGER_WEBHOOK_URL_FIELD: 'webhookUrl',
 }))
 
+import { getBlock } from '@/blocks/registry'
 import { fingerprintToolCall } from '@/local-copilot/lib/agent/tool-stagnation'
 import {
   canEnterToolRound,
@@ -305,6 +306,148 @@ describe('workspace_file patch-repair resolution', () => {
     expect(resolveMandatoryFollowUps(pending, 'workspace_file', true, { success: true })).toEqual(
       []
     )
+  })
+})
+
+describe('OAuth-only edit lint when providers are already connected', () => {
+  const oauthOnlyEdit = {
+    success: true,
+    workflowLintMessage:
+      'Blocks missing required fields: Post to Slack (Slack Account); Send Gmail (Gmail Account)',
+    workflowLint: {
+      fieldIssues: [
+        { blockType: 'slack', missingRequiredFields: ['Slack Account'] },
+        { blockType: 'gmail', missingRequiredFields: ['Gmail Account'] },
+      ],
+    },
+  }
+  const slackConnection = { providerId: 'slack', credentialId: 'cred-slack' }
+  const gmailConnection = { providerId: 'google-email', credentialId: 'cred-gmail' }
+  const accountSubBlocks: Record<string, { title: string; serviceId: string }> = {
+    slack: { title: 'Slack Account', serviceId: 'slack' },
+    gmail: { title: 'Gmail Account', serviceId: 'gmail' },
+  }
+
+  const defaultGetBlock = vi.mocked(getBlock).getMockImplementation() ?? (() => undefined)
+
+  beforeEach(() => {
+    vi.mocked(getBlock).mockImplementation((type: string) => {
+      const account = accountSubBlocks[type]
+      if (!account) return undefined
+      return {
+        type,
+        name: type,
+        subBlocks: [
+          {
+            id: 'credential',
+            title: account.title,
+            type: 'oauth-input',
+            canonicalParamId: 'oauthCredential',
+            serviceId: account.serviceId,
+          },
+        ],
+      } as ReturnType<typeof getBlock>
+    })
+  })
+
+  afterEach(() => {
+    vi.mocked(getBlock).mockImplementation(defaultGetBlock)
+  })
+
+  it('asks for a credential-binding edit instead of a connect link', () => {
+    const formatted = formatToolResultForLlm('edit_workflow', oauthOnlyEdit, {
+      connectedIntegrations: [slackConnection, gmailConnection],
+    })
+    const parsed = JSON.parse(formatted) as Record<string, unknown>
+    expect(parsed.needsAccountBinding).toBe(true)
+    expect(parsed.needsOAuthConnect).toBeUndefined()
+    expect(parsed.followUpHint).toContain('slack: cred-slack')
+    expect(parsed.followUpHint).toContain('google-email: cred-gmail')
+    expect(parsed.followUpHint).not.toContain('oauth_get_auth_link')
+    expect(detectMandatoryFollowUp('edit_workflow', formatted)?.resolveWith).toEqual([
+      'edit_workflow',
+    ])
+  })
+
+  it('still asks for a connect link when any missing provider is not connected', () => {
+    for (const connectedIntegrations of [undefined, [], [slackConnection]]) {
+      const formatted = formatToolResultForLlm('edit_workflow', oauthOnlyEdit, {
+        connectedIntegrations,
+      })
+      const parsed = JSON.parse(formatted) as Record<string, unknown>
+      expect(parsed.needsOAuthConnect).toBe(true)
+      expect(parsed.needsAccountBinding).toBeUndefined()
+      expect(detectMandatoryFollowUp('edit_workflow', formatted)?.id).toBe('edit_workflow:oauth')
+    }
+  })
+
+  it('keeps the binding follow-up open while the OAuth-only lint remains', () => {
+    const bindFollowUp = detectMandatoryFollowUp(
+      'edit_workflow',
+      formatToolResultForLlm('edit_workflow', oauthOnlyEdit, {
+        connectedIntegrations: [slackConnection, gmailConnection],
+      })
+    )
+    expect(bindFollowUp).not.toBeNull()
+    const pending = bindFollowUp ? [bindFollowUp] : []
+    expect(resolveMandatoryFollowUps(pending, 'edit_workflow', true, oauthOnlyEdit)).toEqual(
+      pending
+    )
+    expect(resolveMandatoryFollowUps(pending, 'edit_workflow', true, { success: true })).toEqual([])
+  })
+})
+
+describe('stale OAuth connect follow-ups', () => {
+  const editOauth: MandatoryFollowUp = {
+    id: 'edit_workflow:oauth',
+    hint: 'Connect OAuth',
+    resolveWith: ['oauth_get_auth_link'],
+  }
+  const runOauth: MandatoryFollowUp = {
+    id: 'oauth:connect:slack',
+    hint: 'Connect slack',
+    resolveWith: ['oauth_get_auth_link'],
+  }
+
+  it('clears the edit OAuth follow-up once an edit leaves no credential lint', () => {
+    expect(
+      resolveMandatoryFollowUps([editOauth], 'edit_workflow', true, { success: true })
+    ).toEqual([])
+  })
+
+  it('keeps the edit OAuth follow-up when the edit still has only credential lint', () => {
+    const stillMissing = {
+      success: true,
+      workflowLintMessage: 'Blocks missing required fields: Post to Slack (Slack Account)',
+      workflowLint: {
+        fieldIssues: [{ blockType: 'slack', missingRequiredFields: ['Slack Account'] }],
+      },
+    }
+    expect(resolveMandatoryFollowUps([editOauth], 'edit_workflow', true, stillMissing)).toEqual([
+      editOauth,
+    ])
+  })
+
+  it('clears OAuth follow-ups after a successful workflow run', () => {
+    expect(
+      resolveMandatoryFollowUps([editOauth, runOauth], 'run_workflow', true, { success: true })
+    ).toEqual([])
+  })
+
+  it('keeps OAuth follow-ups when the workflow run failed', () => {
+    const pending = [editOauth, runOauth]
+    expect(
+      resolveMandatoryFollowUps(pending, 'run_workflow', false, {
+        success: false,
+        error: 'Post to Slack is missing required fields: Slack Account',
+      })
+    ).toEqual(pending)
+    expect(
+      resolveMandatoryFollowUps(pending, 'run_workflow', true, {
+        success: true,
+        output: { error: 'Post to Slack is missing required fields: Slack Account' },
+      })
+    ).toEqual(pending)
   })
 })
 

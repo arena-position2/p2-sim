@@ -17,9 +17,15 @@ const STICK_TO_BOTTOM_THRESHOLD_PX = 24
  * Open / pinned-open / auto-collapse state shared by both chrome panels:
  * streaming forces the panel open, the panel auto-collapses when streaming
  * ends unless the user pinned it open, and manual toggles while idle pin it.
+ * With `openWhileStreaming: false` the panel starts collapsed, stays collapsed
+ * while streaming, and any manual toggle pins.
  */
-function useAutoCollapseOpen(isStreaming: boolean, onOpen?: (streaming: boolean) => void) {
-  const [open, setOpen] = useState(!!isStreaming)
+function useAutoCollapseOpen(
+  isStreaming: boolean,
+  onOpen?: (streaming: boolean) => void,
+  openWhileStreaming = true
+) {
+  const [open, setOpen] = useState(openWhileStreaming && !!isStreaming)
   const [userPinnedOpen, setUserPinnedOpen] = useState(false)
   const wasStreamingRef = useRef(!!isStreaming)
 
@@ -28,20 +34,22 @@ function useAutoCollapseOpen(isStreaming: boolean, onOpen?: (streaming: boolean)
     wasStreamingRef.current = !!isStreaming
 
     if (isStreaming) {
-      setOpen(true)
-      setUserPinnedOpen(false)
+      if (openWhileStreaming) {
+        setOpen(true)
+        setUserPinnedOpen(false)
+      }
       return
     }
 
     if (wasStreaming && !isStreaming && !userPinnedOpen) {
       setOpen(false)
     }
-  }, [isStreaming, userPinnedOpen])
+  }, [isStreaming, userPinnedOpen, openWhileStreaming])
 
   const toggle = () => {
     setOpen((prev) => {
       const next = !prev
-      if (!isStreaming) {
+      if (!isStreaming || !openWhileStreaming) {
         setUserPinnedOpen(next)
       } else {
         setUserPinnedOpen(false)
@@ -59,11 +67,14 @@ function useAutoCollapseOpen(isStreaming: boolean, onOpen?: (streaming: boolean)
 export interface AgentStreamThinkingChromeProps {
   thinking: string
   isStreaming?: boolean
+  /** Keep the panel collapsed while thinking streams; the user can still expand it. */
+  defaultCollapsed?: boolean
 }
 
 export function AgentStreamThinkingChrome({
   thinking,
   isStreaming = false,
+  defaultCollapsed = false,
 }: AgentStreamThinkingChromeProps) {
   const [stickToBottom, setStickToBottom] = useState(true)
   const [overflowing, setOverflowing] = useState(false)
@@ -71,15 +82,19 @@ export function AgentStreamThinkingChrome({
   /** After a manual reopen of completed thoughts, jump to the top once. */
   const reopenFromTopRef = useRef(false)
 
-  const { open, toggle } = useAutoCollapseOpen(isStreaming, (streaming) => {
-    if (streaming) {
-      setStickToBottom(true)
-    } else {
-      // ChatGPT-style: reopen completed thoughts from the top.
-      setStickToBottom(false)
-      reopenFromTopRef.current = true
-    }
-  })
+  const { open, toggle } = useAutoCollapseOpen(
+    isStreaming,
+    (streaming) => {
+      if (streaming) {
+        setStickToBottom(true)
+      } else {
+        // ChatGPT-style: reopen completed thoughts from the top.
+        setStickToBottom(false)
+        reopenFromTopRef.current = true
+      }
+    },
+    !defaultCollapsed
+  )
 
   useEffect(() => {
     if (isStreaming) {

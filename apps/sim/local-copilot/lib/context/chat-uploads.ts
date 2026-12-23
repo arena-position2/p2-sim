@@ -115,7 +115,7 @@ export function formatChatUploadsInventorySystemMessage(
   return [
     CHAT_UPLOADS_INVENTORY_SYSTEM_PREFIX,
     ...lines,
-    'These files are already attached to this chat. Use read("uploads/<filename>") (or tool equivalents) when you need their contents. Large text/HTML uploads are not fully inlined into the prompt — read/grep them, then patch. Never ask the user to re-upload a file that appears here.',
+    'These files are already attached to this chat. Use read("uploads/<filename>") (or tool equivalents) when you need their contents. Large text/HTML uploads are not fully inlined into the prompt — read/grep them, then patch. Never ask the user to re-upload a file that appears here. An earlier upload is not "the uploaded file" of a new request: use one only when this message attaches it, a [System] note names it, or the user explicitly points at it ("the last PDF I uploaded").',
     ...(uploads.some(
       (upload) => isVisionImageUploadName(upload.name) || isImageFileType(upload.type)
     )

@@ -29,6 +29,8 @@ import {
   MAX_POPULATE_EDITS_HARD_LOCK,
   MAX_RESEARCH_SEARCH_CONTINUATION_ROUNDS,
   MAX_WORKFLOW_BUILD_CONTINUATION_ROUNDS,
+  STOP_REPLY_ROUND_MAX_ATTEMPTS,
+  STOP_REPLY_ROUND_TIMEOUT_MS,
 } from '@/local-copilot/lib/agent/limits'
 import { runToolWithStatus } from '@/local-copilot/lib/agent/run-tool-with-status'
 import { createSpecialistBudget } from '@/local-copilot/lib/agent/specialists/budget'
@@ -66,6 +68,7 @@ import { formatUxPhaseStatus, type LocalUxPhase } from '@/local-copilot/lib/agen
 import { maybeRecordLocalCopilotLlmTrace } from '@/local-copilot/lib/audit/llm-traces'
 import { logCopilotAction } from '@/local-copilot/lib/audit/logger'
 import { sanitizeToolIoForPersistence } from '@/local-copilot/lib/audit/sanitize-persistence'
+import { summarizeToolOutputForAudit } from '@/local-copilot/lib/audit/tool-output-summary'
 import { recordLocalCopilotTurnUsage } from '@/local-copilot/lib/billing/record-turn-usage'
 import { resolveLocalCopilotSpendCap } from '@/local-copilot/lib/billing/resolve-spend-cap'
 import { assertSpendCapAllows } from '@/local-copilot/lib/billing/spend-cap'
@@ -92,6 +95,16 @@ import {
   updateActiveDocumentsFromTurn,
 } from '@/local-copilot/lib/context/active-documents'
 import { createArtifactStore, persistArtifacts } from '@/local-copilot/lib/context/artifacts'
+import {
+  type AttachmentGate,
+  buildAttachmentAskFollowUps,
+  buildAttachmentAskMessage,
+  buildAttachmentSourceSystemMessage,
+  isAttachedSourceContext,
+  isSourceFileQuestion,
+  resolveAttachmentChoice,
+  resolveAttachmentGate,
+} from '@/local-copilot/lib/context/attachment-reference'
 import {
   buildLocalCopilotContext,
   contextToPromptJson,
@@ -199,6 +212,7 @@ import {
   buildToolFailureEvidenceLines,
   buildWorkflowBuildChatAppendix,
   buildWorkflowRunChatAppendix,
+  describeWorkflowCreatedProgress,
   generatedImageChatMarkdown,
   isKnowledgeBaseConnectorWrapUpOperation,
   isKnowledgeBaseToolName,
@@ -666,6 +680,7 @@ export async function* runLocalCopilotAgent(
     userTurn,
     chatConfig,
     chatUploadsInventory,
+    chatUploads,
     activeDocuments,
     activeEditTarget,
     currentRequestUploadPaths,
@@ -721,8 +736,59 @@ export async function* runLocalCopilotAgent(
     submittedUserTurnText,
     rawHistory
   )
+  const workspaceFileSources = (structuredContext.workspaceFiles ?? []).map(
+    ({ name, path, type }) => ({ name, path, type })
+  )
+  const attachmentChoice = acceptedStandardDeckAsk
+    ? null
+    : resolveAttachmentChoice({
+        currentText: submittedUserTurnText,
+        history: rawHistory,
+        currentUploadPaths: currentRequestUploadPaths,
+        sources: [...chatUploads, ...workspaceFileSources],
+      })
   const userTurnText =
-    acceptedStandardDeckAsk ?? resolveContinuationIntentText(submittedUserTurnText, rawHistory)
+    acceptedStandardDeckAsk ??
+    (attachmentChoice
+      ? `${attachmentChoice.originalRequest}\n\nSource file: ${attachmentChoice.sourcePath}`
+      : resolveContinuationIntentText(submittedUserTurnText, rawHistory))
+  // Checked on the submitted text only: a credential continuation replays a request whose
+  // file was attached on the original turn.
+  const hasAttachedSource =
+    currentRequestUploadPaths.length > 0 ||
+    settledPrefetch.autoInlinedPriorUploads ||
+    Boolean(params.fileAttachments?.length) ||
+    (params.contexts ?? []).some(isAttachedSourceContext)
+  const attachmentGate: AttachmentGate = attachmentChoice
+    ? { kind: 'proceed' }
+    : resolveAttachmentGate({
+        text: submittedUserTurnText,
+        hasAttachedSource,
+        chatUploads,
+        workspaceFiles: workspaceFileSources,
+      })
+  const attachmentAsk = attachmentGate.kind === 'ask' ? attachmentGate : null
+  const attachmentSourceMessage = attachmentChoice
+    ? buildAttachmentSourceSystemMessage({
+        sourcePath: attachmentChoice.sourcePath,
+        reason: 'chosen',
+      })
+    : attachmentGate.kind === 'use_earlier'
+      ? buildAttachmentSourceSystemMessage({
+          sourcePath: attachmentGate.source.path,
+          reason: 'earlier_upload',
+        })
+      : null
+  // With a file attached or chosen, a "which file?" reply is a stall, not a real question.
+  const sourceFileMissing = !hasAttachedSource && !attachmentSourceMessage
+  let sourceQuestionSettled = false
+  if (attachmentGate.kind !== 'proceed' || attachmentChoice) {
+    logger.info('Arena Copilot attachment gate', {
+      gate: attachmentChoice ? 'resumed_with_choice' : attachmentGate.kind,
+      candidateCount: attachmentAsk?.candidates.length ?? 0,
+      priorUploadCount: chatUploads.length,
+    })
+  }
   const continuesPriorAsk = userTurnText !== submittedUserTurnText
   const requestedTurnJob = resolveTurnJob({
     userMessage: userTurnText,
@@ -743,6 +809,7 @@ export async function* runLocalCopilotAgent(
   const namedDeckTemplate =
     requestedTurnJob === 'create_from_large_source' &&
     !acceptedStandardDeckAsk &&
+    !attachmentAsk &&
     !continuesActiveDeck
       ? matchNamedDeckTemplate(userTurnText)
       : null
@@ -760,6 +827,7 @@ export async function* runLocalCopilotAgent(
     continuesActiveDeck ||
     (activeDeck !== null &&
       !acceptedStandardDeckAsk &&
+      !attachmentAsk &&
       !deckTemplateUnavailable &&
       (requestedTurnJob === 'general' || requestedTurnJob === 'edit_range') &&
       looksLikeExtendActiveDeckIntent(userTurnText))
@@ -769,8 +837,9 @@ export async function* runLocalCopilotAgent(
       requestedTurnJob,
     })
   }
-  // Ask first: no deck work (and no tools) until the user accepts a standard deck.
-  const turnJob = deckTemplateUnavailable || continuesActiveDeck ? 'general' : requestedTurnJob
+  // Ask first: no deck work (and no tools) until the user accepts a standard deck or names the file.
+  const turnJob =
+    attachmentAsk || deckTemplateUnavailable || continuesActiveDeck ? 'general' : requestedTurnJob
   const createFromImageJob = turnJob === 'create_from_image'
   const createFromDocumentJob = turnJob === 'create_from_document'
   const createFromLargeSourceJob = turnJob === 'create_from_large_source'
@@ -880,6 +949,9 @@ export async function* runLocalCopilotAgent(
       ...(sessionMemory ? [formatSessionMemorySystemMessage(sessionMemory)] : []),
       ...(recentFailuresMessage ? [recentFailuresMessage] : []),
       ...(chatUploadsInventory ? [{ role: 'system' as const, content: chatUploadsInventory }] : []),
+      ...(attachmentSourceMessage
+        ? [{ role: 'system' as const, content: attachmentSourceMessage }]
+        : []),
       ...(pinnedConstraints.length > 0
         ? [formatSessionConstraintsSystemMessage(pinnedConstraints)]
         : []),
@@ -1151,7 +1223,7 @@ export async function* runLocalCopilotAgent(
     specialistHintInsertAt += 1
   }
 
-  const parallelDomains = selectParallelSubagentDomains(intent)
+  const parallelDomains = attachmentAsk ? [] : selectParallelSubagentDomains(intent)
   if (parallelDomains.length >= 2) {
     const parallel = runParallelSubagents({
       domains: parallelDomains,
@@ -1214,7 +1286,7 @@ export async function* runLocalCopilotAgent(
       memory: getLocalCopilotMemorySnapshot(),
     })
   } else {
-    const passDomain = specialistPassDomain(intent)
+    const passDomain = attachmentAsk ? null : specialistPassDomain(intent)
     if (passDomain && passDomain !== 'general') {
       const pass = runSpecialistPass({
         domain: passDomain,
@@ -1273,7 +1345,11 @@ export async function* runLocalCopilotAgent(
   let successfulPopulateEdits = 0
   /** Only gate tools after create→populate this turn — not after ordinary prompt edits. */
   let createdWorkflowThisTurn = false
-  let postBuildToolMode: PostBuildToolMode = deckTemplateUnavailable ? 'final_only' : 'all'
+  let postBuildToolMode: PostBuildToolMode = attachmentAsk
+    ? 'done'
+    : deckTemplateUnavailable
+      ? 'final_only'
+      : 'all'
   let endTurnAfterThisRound = false
   /** Failed oauth_get_auth_link calls this turn — capped before Integrations fallback settle. */
   let oauthAuthLinkFailures = 0
@@ -1347,17 +1423,20 @@ export async function* runLocalCopilotAgent(
   const stagnationTracker = createToolStagnationTracker()
   const repeatedArtifactLoadWarner = createRepeatedArtifactLoadWarner()
   const slidesDeckCreatedNotifier = createSlidesDeckCreatedNotifier()
+  const fileExploreJobTurn = createFromDocumentJob || createFromLargeSourceJob || editRangeJob
   const fileExploreTracker = createFileExploreTracker(
     undefined,
     undefined,
-    createFromDocumentJob || createFromLargeSourceJob || editRangeJob ? turnJob : undefined
+    fileExploreJobTurn ? turnJob : undefined
   )
   let stagnationStopMessage: string | null = null
   /**
-   * Explore hard-stops must not wait on another model round — that await is
-   * what left Chat blank when the provider hung after endless HTML paging.
+   * Job-turn explore hard-stops emit their job closer without another model
+   * round. Other explore stops get a time-boxed closing reply instead, so a
+   * review or question still ends with an answer.
    */
   let stagnationSkipModelRound = false
+  let fileExploreStopped = false
 
   const applyToolLoopGuards = (
     toolName: string,
@@ -1372,14 +1451,13 @@ export async function* runLocalCopilotAgent(
   } => {
     const exploreHit = fileExploreTracker.record(toolName, argsJson, success)
     if (exploreHit) {
+      fileExploreStopped = true
       return {
         stop: true,
-        skipModelRound: true,
+        skipModelRound: fileExploreJobTurn,
         systemMessage: buildFileExploreSystemMessage(
           exploreHit,
-          createFromDocumentJob || createFromLargeSourceJob || editRangeJob
-            ? { turnJob }
-            : undefined
+          fileExploreJobTurn ? { turnJob } : undefined
         ),
         userMessage: exploreHit.message,
       }
@@ -1438,6 +1516,12 @@ export async function* runLocalCopilotAgent(
   // (workspace_file → edit_content) so prepare-without-apply cannot stall on
   // the last normal round.
   const maxRoundExclusive = maxToolRounds + MAX_FORCED_FOLLOW_UP_ROUNDS
+  if (attachmentAsk) {
+    const askText = buildAttachmentAskMessage(attachmentAsk)
+    assistantText = askText
+    streamedUserFacingText = askText
+    yield { type: 'text_delta', content: askText }
+  }
   for (let round = 0; round < maxRoundExclusive; round++) {
     if (stagnationStopMessage) break
     if (postBuildToolMode === 'done') break
@@ -1548,6 +1632,9 @@ export async function* runLocalCopilotAgent(
     const textStreamer = createAssistantRoundTextStreamer({
       toolsAvailable: toolsAvailableForStream,
       contentBeforeRound,
+      // Whether a large-source round is a false settle is only known once it ends; a live
+      // prefix would already be on screen as a cut-off sentence.
+      bufferUntilFinalize: createFromLargeSourceJob,
       shouldHoldDisplay: (display: string) => {
         if (
           shouldHoldDuplicateBlockerProse({
@@ -1566,7 +1653,11 @@ export async function* runLocalCopilotAgent(
         ) {
           return true
         }
-        return createFromLargeSourceJob && isLikelyFalseSettleNarration(display)
+        return (
+          createFromLargeSourceJob &&
+          isLikelyFalseSettleNarration(display) &&
+          !(sourceFileMissing && isSourceFileQuestion(display))
+        )
       },
     })
 
@@ -1856,6 +1947,14 @@ export async function* runLocalCopilotAgent(
     }
 
     if (pendingToolCalls.length === 0) {
+      const intentDisplay =
+        stripIdsFromUserFacingText(stripOptionsTagsForDisplay(roundRawText, false)) || roundRawText
+      if (sourceFileMissing && isSourceFileQuestion(intentDisplay)) {
+        sourceQuestionSettled = true
+        postBuildToolMode = 'done'
+        logger.info('Arena Copilot settled on source-file question', { round })
+        break
+      }
       const shouldForceOauthFollowUp =
         postBuildToolMode === 'oauth_only' && pendingFollowUpsAreOauthOnly(pendingFollowUps)
       const canForceFollowUp = canForceMandatoryFollowUp({
@@ -1892,8 +1991,6 @@ export async function* runLocalCopilotAgent(
         continue
       }
 
-      const intentDisplay =
-        stripIdsFromUserFacingText(stripOptionsTagsForDisplay(roundRawText, false)) || roundRawText
       const canForceIntentContinuation =
         postBuildToolMode === 'all' &&
         forcedIntentContinuations < MAX_INTENT_CONTINUATION_ROUNDS &&
@@ -2648,6 +2745,7 @@ export async function* runLocalCopilotAgent(
         const formattedToolResult = formatToolResultForLlm(call.name, outcome.output, {
           artifactStore: toolCtx.artifactStore,
           workspaceId: params.workspaceId,
+          connectedIntegrations: toolCtx.structuredContext.connectedIntegrations,
           ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         })
         const outcomeFollowUps =
@@ -2924,6 +3022,7 @@ export async function* runLocalCopilotAgent(
                 toolCallId: parallelCall.id,
                 toolName: parallelCall.name,
                 parallel: true,
+                outputSummary: summarizeToolOutputForAudit(parallelCall.name, toolResult.result),
                 ...sanitizeToolIoForPersistence({
                   arguments: parallelArgs,
                   result:
@@ -2948,6 +3047,7 @@ export async function* runLocalCopilotAgent(
               {
                 artifactStore: toolCtx.artifactStore,
                 workspaceId: params.workspaceId,
+                connectedIntegrations: toolCtx.structuredContext.connectedIntegrations,
                 ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
               }
             )
@@ -3316,6 +3416,7 @@ export async function* runLocalCopilotAgent(
           backend: 'local',
           toolCallId: call.id,
           toolName: call.name,
+          outputSummary: summarizeToolOutputForAudit(call.name, toolResult.result),
           ...sanitizeToolIoForPersistence({
             arguments: parsedArgs,
             result:
@@ -3360,6 +3461,7 @@ export async function* runLocalCopilotAgent(
         {
           artifactStore: toolCtx.artifactStore,
           workspaceId: params.workspaceId,
+          connectedIntegrations: toolCtx.structuredContext.connectedIntegrations,
           ...(allowDeckWorkflow ? { templateDeckJob: true } : {}),
         }
       )
@@ -3489,10 +3591,8 @@ export async function* runLocalCopilotAgent(
       if (toolResult.success && call.name === 'create_workflow') {
         createdWorkflowThisTurn = true
         if (!streamedCreateProgress) {
-          const progress = synthesizeAssistantSummaryFromTools([
-            { name: call.name, success: true, result: toolResult.result },
-          ])
-          if (progress?.trim()) {
+          const progress = describeWorkflowCreatedProgress(toolResult.result)
+          if (progress.trim()) {
             streamedCreateProgress = true
             const safe = stripIdsFromUserFacingText(progress)
             const chunk = assistantText ? `\n\n${safe}` : safe
@@ -3751,7 +3851,10 @@ export async function* runLocalCopilotAgent(
       yield { type: 'status', message: 'Reviewing results…' }
     }
 
-    const microcompactStats = applyMicrocompactInPlace(messages)
+    const microcompactStats = applyMicrocompactInPlace(messages, {
+      tokenBudget: promptBudget.tokenBudget,
+      countTokens: (rows) => estimateChatMessagesTokens(rows, tokenCountModel),
+    })
     if (microcompactStats.clearedCount > 0) {
       logger.info('Arena Copilot microcompact applied', {
         round,
@@ -3778,98 +3881,134 @@ export async function* runLocalCopilotAgent(
   }
 
   if (stagnationStopMessage) {
+    let stopReplyFromModel = false
     if (stagnationSkipModelRound) {
-      // Explore hard-stop: emit the closer immediately so finalize always has
-      // assistant content even if the next provider round would hang.
+      // Job-turn explore hard-stop: emit the job closer immediately so finalize
+      // always has assistant content even if the next provider round would hang.
       const safe = stripIdsFromUserFacingText(stagnationStopMessage)
       const chunk = streamedUserFacingText.trim() ? `\n\n${safe}` : safe
       assistantText = streamedUserFacingText.trim() ? `${streamedUserFacingText}${chunk}` : safe
       streamedUserFacingText = assistantText
       yield { type: 'text_delta', content: chunk }
+    } else {
+      // One more model round with the stop system message. Keep tools attached
+      // — Bedrock requires toolConfig when history already has tool content.
+      // Each attempt is time-boxed; if the model stays silent or fails, surface
+      // the stop message directly.
+      const priorAssistantChars = assistantText.length
+      for (
+        let attempt = 1;
+        attempt <= STOP_REPLY_ROUND_MAX_ATTEMPTS && assistantText.length === priorAssistantChars;
+        attempt += 1
+      ) {
+        if (params.signal?.aborted) break
+        const attemptController = new AbortController()
+        const abortAttempt = () => attemptController.abort()
+        params.signal?.addEventListener('abort', abortAttempt, { once: true })
+        const attemptTimer = setTimeout(abortAttempt, STOP_REPLY_ROUND_TIMEOUT_MS)
+        const stagnationThinkingStatus = new ThinkingLiveStatusAccumulator()
+        try {
+          for await (const event of iterateWithIdleStatus({
+            source: provider.chatCompletionStream({
+              model: config.model,
+              messages,
+              tools,
+              maxTokens: maxOutputTokens,
+              signal: attemptController.signal,
+              ...(turnThinkingLevel ? { thinkingLevel: turnThinkingLevel } : {}),
+            }),
+            abortSignal: attemptController.signal,
+            messages: MODEL_WAIT_STATUS_FALLBACK,
+            idleMs: 2500,
+            intervalMs: 2500,
+          })) {
+            if (event.type === 'status') {
+              if (!stagnationThinkingStatus.isPublishing) yield event
+              continue
+            }
+            const chunk = event.item
+            if (chunk.type === 'thinking_block') continue
+            if (chunk.type === 'gemini_model_parts') continue
+            if (chunk.type === 'thinking' && chunk.content) {
+              const announceThinking = !stagnationThinkingStatus.isPublishing
+              applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
+              yield { type: 'thinking_delta', content: chunk.content }
+              if (announceThinking) {
+                yield { type: 'status', message: 'Thinking…' }
+              }
+              continue
+            }
+            applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
+            if (chunk.type === 'text' && chunk.content) {
+              const cleaned = stripIdsFromUserFacingText(
+                stripLeakedToolMarkers(chunk.content, { trim: false })
+              )
+              if (!cleaned) continue
+              assistantText += cleaned
+              streamedUserFacingText += cleaned
+              yield { type: 'text_delta', content: cleaned }
+            }
+            if (chunk.type === 'done') {
+              if (chunk.finishReason) lastFinishReason = chunk.finishReason
+              if (chunk.usage) {
+                turnCost.addModelUsage({
+                  model: config.model,
+                  inputTokens: chunk.usage.inputTokens,
+                  outputTokens: chunk.usage.outputTokens,
+                  cacheReadTokens: chunk.usage.cacheReadTokens,
+                  provider: config.provider,
+                })
+                turnInputTokens += chunk.usage.inputTokens
+                turnOutputTokens += chunk.usage.outputTokens
+              }
+            }
+          }
+        } catch (error) {
+          if (params.signal?.aborted) throw error
+          if (!attemptController.signal.aborted) {
+            logger.warn('Arena Copilot stop reply attempt failed', {
+              attempt,
+              error: getErrorMessage(error),
+            })
+          }
+        } finally {
+          clearTimeout(attemptTimer)
+          params.signal?.removeEventListener('abort', abortAttempt)
+        }
+        if (assistantText.length === priorAssistantChars && attemptController.signal.aborted) {
+          logger.warn('Arena Copilot stop reply attempt timed out', {
+            attempt,
+            timeoutMs: STOP_REPLY_ROUND_TIMEOUT_MS,
+          })
+        }
+      }
+      stopReplyFromModel = assistantText.length > priorAssistantChars
+      if (!stopReplyFromModel && !params.signal?.aborted) {
+        const safe = stripIdsFromUserFacingText(stagnationStopMessage)
+        assistantText += safe
+        streamedUserFacingText += safe
+        yield { type: 'text_delta', content: safe }
+      }
+    }
+    if (fileExploreStopped) {
       void logCopilotAction({
         userId: params.userId,
         workspaceId: params.workspaceId,
         workflowId: params.workflowId,
         conversationId,
         action: 'file_explore_hard_stop',
-        summary: safe.slice(0, 200),
-        status: 'failure',
+        summary: stripIdsFromUserFacingText(stagnationStopMessage).slice(0, 200),
+        status: stopReplyFromModel ? 'success' : 'failure',
         metadata: {
           chatId: params.chatId,
           runId: params.runId,
           backend: 'local',
+          closingReply: stopReplyFromModel ? 'model' : 'closer',
           inspectionToolCount: turnToolRecords.filter((record) =>
             ['read', 'grep', 'glob', 'load_copilot_artifact'].includes(record.name)
           ).length,
         },
       }).catch(() => undefined)
-    } else {
-      // One more model round with the stagnation system nudge. Keep tools attached
-      // — Bedrock requires toolConfig when history already has tool content.
-      // If the model stays silent, surface the stop message directly.
-      const priorAssistantChars = assistantText.length
-      const stagnationThinkingStatus = new ThinkingLiveStatusAccumulator()
-      for await (const event of iterateWithIdleStatus({
-        source: provider.chatCompletionStream({
-          model: config.model,
-          messages,
-          tools,
-          maxTokens: maxOutputTokens,
-          signal: params.signal,
-          ...(turnThinkingLevel ? { thinkingLevel: turnThinkingLevel } : {}),
-        }),
-        abortSignal: params.signal,
-        messages: MODEL_WAIT_STATUS_FALLBACK,
-        idleMs: 2500,
-        intervalMs: 2500,
-      })) {
-        if (event.type === 'status') {
-          if (!stagnationThinkingStatus.isPublishing) yield event
-          continue
-        }
-        const chunk = event.item
-        if (chunk.type === 'thinking_block') continue
-        if (chunk.type === 'gemini_model_parts') continue
-        if (chunk.type === 'thinking' && chunk.content) {
-          const announceThinking = !stagnationThinkingStatus.isPublishing
-          applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
-          yield { type: 'thinking_delta', content: chunk.content }
-          if (announceThinking) {
-            yield { type: 'status', message: 'Thinking…' }
-          }
-          continue
-        }
-        applyModelChunkToThinkingStatus(stagnationThinkingStatus, chunk)
-        if (chunk.type === 'text' && chunk.content) {
-          const cleaned = stripIdsFromUserFacingText(
-            stripLeakedToolMarkers(chunk.content, { trim: false })
-          )
-          if (!cleaned) continue
-          assistantText += cleaned
-          streamedUserFacingText += cleaned
-          yield { type: 'text_delta', content: cleaned }
-        }
-        if (chunk.type === 'done') {
-          if (chunk.finishReason) lastFinishReason = chunk.finishReason
-          if (chunk.usage) {
-            turnCost.addModelUsage({
-              model: config.model,
-              inputTokens: chunk.usage.inputTokens,
-              outputTokens: chunk.usage.outputTokens,
-              cacheReadTokens: chunk.usage.cacheReadTokens,
-              provider: config.provider,
-            })
-            turnInputTokens += chunk.usage.inputTokens
-            turnOutputTokens += chunk.usage.outputTokens
-          }
-        }
-      }
-      if (assistantText.length === priorAssistantChars) {
-        const safe = stripIdsFromUserFacingText(stagnationStopMessage)
-        assistantText += safe
-        streamedUserFacingText += safe
-        yield { type: 'text_delta', content: safe }
-      }
     }
   }
 
@@ -4002,12 +4141,14 @@ export async function* runLocalCopilotAgent(
     const visible = stripIdsFromUserFacingText(
       stripOptionsTagsForDisplay(streamedUserFacingText, false)
     ).trim()
-    const replacement = resolveFalseSettleFinishReplacement({
-      isCreateFromLargeSourceJob: createFromLargeSourceJob,
-      records: turnToolRecords,
-      visibleText: visible,
-      allowDeckWorkflow,
-    })
+    const replacement = sourceQuestionSettled
+      ? null
+      : resolveFalseSettleFinishReplacement({
+          isCreateFromLargeSourceJob: createFromLargeSourceJob,
+          records: turnToolRecords,
+          visibleText: visible,
+          allowDeckWorkflow,
+        })
     if (replacement) {
       const safe = stripIdsFromUserFacingText(replacement)
       if (safe && safe !== visible) {
@@ -4032,11 +4173,17 @@ export async function* runLocalCopilotAgent(
       allowDeckWorkflow,
     })
   ) {
-    const closer = buildIncompleteLargeSourceCloserMessage({ records: turnToolRecords })
-    const safe = closer ? stripIdsFromUserFacingText(closer) : ''
     const visible = stripIdsFromUserFacingText(
       stripOptionsTagsForDisplay(streamedUserFacingText, false)
     ).trim()
+    const closer = buildIncompleteLargeSourceCloserMessage({
+      records: turnToolRecords,
+      omitLink:
+        /docs\.google\.com\/presentation\//i.test(visible) &&
+        !isBridgingAssistantNarration(visible) &&
+        !/couldn'?t finish/i.test(visible),
+    })
+    const safe = closer ? stripIdsFromUserFacingText(closer) : ''
     if (safe && safe !== visible) {
       const shouldReplace =
         !visible ||
@@ -4150,13 +4297,17 @@ export async function* runLocalCopilotAgent(
   }
 
   // Emit at most one follow-up block for the whole turn (never after each tool round).
-  const followUpItems = deckTemplateUnavailable
-    ? [...DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS]
-    : recommendations.length > 0
-      ? recommendations
-      : modelFollowUpTitles.length > 0
-        ? modelFollowUpTitles
-        : []
+  const followUpItems = attachmentAsk
+    ? buildAttachmentAskFollowUps(attachmentAsk)
+    : deckTemplateUnavailable
+      ? [...DECK_TEMPLATE_UNAVAILABLE_FOLLOW_UPS]
+      : recommendations.length > 0
+        ? recommendations
+        : modelFollowUpTitles.length > 0
+          ? modelFollowUpTitles
+          : /Reply "Continue"/.test(streamedUserFacingText)
+            ? ['Continue']
+            : []
   if (followUpItems.length > 0 && !hasOptionsTag(assistantText)) {
     const optionsTag = formatOptionsTag(followUpItems)
     assistantText += optionsTag

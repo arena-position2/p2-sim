@@ -13,6 +13,12 @@ import { stripUntrustedSecurityControls } from '@/local-copilot/lib/security/tru
 /** Any UUID-shaped token (not only RFC version/variant nibbles). */
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
 
+/** An `ID` label only goes with the UUID it introduces; the English word "ID" stays. */
+const ID_LABELED_UUID_PATTERN = new RegExp(
+  `\\(\\s*IDs?\\s*[:=]?\\s*${UUID_PATTERN.source}\\s*\\)|\\bIDs?\\s*[:=]?\\s*${UUID_PATTERN.source}`,
+  'gi'
+)
+
 /** Anthropic / OpenAI / Responses API tool-call ids. */
 const PROVIDER_TOOL_CALL_ID_PATTERN = /\b(?:toolu_|call_|fc_)[A-Za-z0-9_-]{6,}\b/g
 
@@ -109,9 +115,10 @@ export function stripIdsFromUserFacingText(text: string): string {
       ''
     )
     .replace(PROVIDER_TOOL_CALL_ID_PATTERN, '')
+    .replace(ID_LABELED_UUID_PATTERN, '')
     .replace(UUID_PATTERN, '')
     .replace(/\(\s*IDs?\s*:?\s*\)/gi, '')
-    .replace(/\bIDs?\s*:?\s*(?=[.,;)\]]|$)/gi, '')
+    .replace(/\bIDs?\s*:\s*(?=[.,;)\]]|$)/gi, '')
     .replace(/\[\s*\]/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/ ?\n{3,}/g, '\n\n')
@@ -736,6 +743,13 @@ export interface AssistantRoundTextStreamerOptions {
    * Return true to keep `display` in the LLM transcript only.
    */
   shouldHoldDisplay?: (display: string) => boolean
+  /**
+   * While tools are available, never stream this round live; `finalize()` releases the
+   * text only when the round ends without a tool call and `shouldHoldDisplay` allows it.
+   * Needed when a hold decision depends on text that has not arrived yet, so a streamed
+   * prefix can never leave a cut-off sentence behind.
+   */
+  bufferUntilFinalize?: boolean
 }
 
 export interface AssistantRoundTextStreamer {
@@ -773,20 +787,28 @@ export function createAssistantRoundTextStreamer(
       stripOptionsTagsForDisplay(stripUntrustedSecurityControls(raw, isStreaming), isStreaming)
     )
 
+  /** Keeps this round's first text from gluing onto prose streamed by an earlier round. */
+  const roundSeparator = (firstText: string): string => {
+    const before = options.contentBeforeRound
+    if (!before || /\s$/.test(before) || /^\s/.test(firstText)) return ''
+    return '\n\n'
+  }
+
   const deltaFrom = (display: string): string | null => {
     if (!display) return null
     if (display === emittedDisplay) return null
     if (display.startsWith(emittedDisplay)) {
       const delta = display.slice(emittedDisplay.length)
       if (!delta) return null
+      const isFirstEmission = !emittedDisplay
       emittedDisplay = display
-      return delta
+      return isFirstEmission ? `${roundSeparator(delta)}${delta}` : delta
     }
     // Display rewrite shortened/replaced an earlier prefix (rare); emit the new tail only
     // when the previous emission is empty, otherwise skip to avoid duplicated prose.
     if (!emittedDisplay) {
       emittedDisplay = display
-      return display
+      return `${roundSeparator(display)}${display}`
     }
     emittedDisplay = display
     return null
@@ -803,6 +825,7 @@ export function createAssistantRoundTextStreamer(
       if (!cleaned) return null
       roundRawText += cleaned
       if (sawToolCall) return null
+      if (options.toolsAvailable && options.bufferUntilFinalize) return null
 
       const display = toDisplay(roundRawText, true)
       if (!display) return null

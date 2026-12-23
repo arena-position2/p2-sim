@@ -25,10 +25,13 @@ import {
 import {
   createTableUseCase,
   deleteTableUseCase,
+  listTablesUseCase,
   readTableUseCase,
   updateTableUseCase,
 } from '@/lib/table/application/tables'
 import { columnTypeForLeaf, deriveOutputColumnName } from '@/lib/table/column-naming'
+import { isTableIdShaped } from '@/lib/table/ids'
+import { TableConflictError } from '@/lib/table/service'
 import type {
   ColumnDefinition,
   RowData,
@@ -169,11 +172,28 @@ async function loadTableColumns(
   return loaded.table.schema.columns
 }
 
-function requireTableId(args: Record<string, unknown>): string | UserTableFailure {
-  const tableId = stringArg(args, 'tableId')
-  if (!tableId) return fail('args.tableId is required')
-  return tableId
+/**
+ * Canonical id for `args.tableId`, which the model often fills with the table's name. A name is
+ * resolved by a workspace-scoped read first: scoping the delegation to the name itself never
+ * matches the canonical id the table policy compares, and fails as a revoked delegation.
+ */
+async function requireTableId(
+  args: Record<string, unknown>,
+  toolContext: ReturnType<typeof toCopilotServerToolContext>,
+  workspaceId: string
+): Promise<string | UserTableFailure> {
+  const reference = stringArg(args, 'tableId')
+  if (!reference) return fail('args.tableId is required')
+  if (isTableIdShaped(reference)) return reference
+  const loaded = await executeCopilotTableUseCase(toolContext, readTableUseCase, {
+    tableId: reference,
+    workspaceId,
+  })
+  return loaded.table.id
 }
+
+const LIST_TABLES_DEFAULT_LIMIT = 50
+const LIST_TABLES_MAX_LIMIT = 100
 
 function unsupportedUserTableOperationMessage(operation: string): string {
   return `user_table operation "${operation}" is not available in Arena Local Copilot yet. Supported: ${LOCAL_USER_TABLE_OPERATIONS.join(', ')}.`
@@ -335,25 +355,63 @@ async function dispatchUserTableOperation(
         if ('success' in parsed) return parsed
         schema = parsed
       }
-      const result = await executeCopilotTableUseCase(toolContext, createTableUseCase, {
+      try {
+        const result = await executeCopilotTableUseCase(toolContext, createTableUseCase, {
+          workspaceId,
+          name: resolvedName.name,
+          ...(typeof args.description === 'string' ? { description: args.description } : {}),
+          schema,
+          ...(typeof args.folderPath === 'string' ? { folderPath: args.folderPath } : {}),
+        })
+        return ok(`Created table "${result.table.name}"`, {
+          table: projectTable(result.table),
+          folderPath: result.folderPath,
+          ...(resolvedName.sanitized
+            ? { requestedName: resolvedName.requestedName, sanitizedName: resolvedName.name }
+            : {}),
+        })
+      } catch (error) {
+        if (!(error instanceof TableConflictError)) throw error
+        const existing = await executeCopilotTableUseCase(toolContext, readTableUseCase, {
+          tableId: resolvedName.name,
+          workspaceId,
+        })
+        return fail(
+          `A table named "${existing.table.name}" already exists (tableId ${existing.table.id}). Reuse that tableId instead of creating the table again.`,
+          { table: projectTable(existing.table), alreadyExists: true }
+        )
+      }
+    }
+
+    case 'list': {
+      const requested = typeof args.limit === 'number' ? Math.floor(args.limit) : undefined
+      const limit = Math.min(
+        Math.max(requested ?? LIST_TABLES_DEFAULT_LIMIT, 1),
+        LIST_TABLES_MAX_LIMIT
+      )
+      const search = stringArg(args, 'search') ?? stringArg(args, 'name')
+      const result = await executeCopilotTableUseCase(toolContext, listTablesUseCase, {
         workspaceId,
-        name: resolvedName.name,
-        ...(typeof args.description === 'string' ? { description: args.description } : {}),
-        schema,
-        ...(typeof args.folderPath === 'string' ? { folderPath: args.folderPath } : {}),
+        ...(search ? { search } : {}),
+        sortBy: 'name',
+        sortOrder: 'asc',
+        limit,
       })
-      return ok(`Created table "${result.table.name}"`, {
-        table: projectTable(result.table),
-        folderPath: result.folderPath,
-        ...(resolvedName.sanitized
-          ? { requestedName: resolvedName.requestedName, sanitizedName: resolvedName.name }
-          : {}),
+      return ok(`Found ${result.tables.length} table(s)`, {
+        tables: result.tables.map(({ table, folderPath }) => ({
+          id: table.id,
+          name: table.name,
+          description: table.description ?? null,
+          columnCount: table.schema.columns.length,
+          folderPath,
+        })),
+        hasMore: result.nextKeys !== null,
       })
     }
 
     case 'get':
     case 'get_schema': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const result = await executeCopilotTableUseCase(
         toolContext,
@@ -373,7 +431,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'rename': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const rawName = stringArg(args, 'name')
       if (!rawName) return fail('args.name is required for rename')
@@ -395,7 +453,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'delete': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const result = await executeCopilotTableUseCase(
         toolContext,
@@ -407,7 +465,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'add_column': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const column = isRecordLike(args.column) ? args.column : null
       const name = column ? stringArg(column, 'name') : stringArg(args, 'columnName')
@@ -445,7 +503,7 @@ async function dispatchUserTableOperation(
 
     case 'rename_column':
     case 'update_column': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const columnName = stringArg(args, 'columnName')
       if (!columnName) return fail('args.columnName is required')
@@ -473,7 +531,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'delete_column': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const columnNames = toArray(args.columnNames)
         .filter((entry): entry is string => typeof entry === 'string')
@@ -496,7 +554,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'insert_row': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       if (!isRecordLike(args.data)) return fail('args.data is required for insert_row')
       const columns = await loadTableColumns(toolContext, tableId, workspaceId)
@@ -519,7 +577,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'batch_insert_rows': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const rows = toArray(args.rows).filter(isRecordLike) as RowData[]
       if (rows.length === 0) return fail('args.rows must be a non-empty array')
@@ -542,7 +600,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'get_row': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const rowId = stringArg(args, 'rowId')
       if (!rowId) return fail('args.rowId is required')
@@ -556,7 +614,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'query_rows': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const sort = sortSpecFromQueryOrder(args.order)
       const result = await executeCopilotTableUseCase(
@@ -584,7 +642,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'update_row': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const rowId = stringArg(args, 'rowId')
       if (!rowId) return fail('args.rowId is required')
@@ -609,7 +667,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'delete_row': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const rowId = stringArg(args, 'rowId')
       if (!rowId) return fail('args.rowId is required')
@@ -646,7 +704,7 @@ async function dispatchUserTableOperation(
     }
 
     case 'add_workflow_group': {
-      const tableId = requireTableId(args)
+      const tableId = await requireTableId(args, toolContext, workspaceId)
       if (typeof tableId !== 'string') return tableId
       const workflowId = stringArg(args, 'workflowId')
       if (!workflowId) return fail('args.workflowId is required for add_workflow_group')

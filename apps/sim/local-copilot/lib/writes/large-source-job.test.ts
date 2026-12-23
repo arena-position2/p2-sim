@@ -11,6 +11,7 @@ import {
   buildTemplateCleanExtractContractHint,
   buildTemplateDiySlidesBlockedMessage,
   collectSlidesBatchPopulatedPageIds,
+  collectSlidesPopulatedKeys,
   countGoogleSlidesShellSlides,
   countGoogleSlidesWriteCalls,
   detectTemplateDeckMandatoryFollowUp,
@@ -996,6 +997,81 @@ describe('decks populated through google_slides_batch_update', () => {
   it('treats content on an existing deck (no shells this turn) as done', () => {
     expect(estimateRemainingSlidesToPopulate([slidesBatch(['s5'])])).toBe(0)
     expect(estimateRemainingSlidesToPopulate([slidesBatch([], [])])).toBeNull()
+  })
+
+  it('keys the slides a create, write, or batch put content on', () => {
+    expect(collectSlidesPopulatedKeys('google_slides_create', { content: 'Title\nSub' })).toEqual([
+      'index:0',
+    ])
+    expect(collectSlidesPopulatedKeys('google_slides_create', { title: 'Only a title' })).toEqual(
+      []
+    )
+    expect(collectSlidesPopulatedKeys('google_slides_write', { slideIndex: 4 })).toEqual([
+      'index:4',
+    ])
+    expect(collectSlidesPopulatedKeys('google_slides_write', {})).toEqual([])
+    expect(
+      collectSlidesPopulatedKeys('google_slides_batch_update', {
+        requests: [{ createShape: { elementProperties: { pageObjectId: 's1' } } }],
+      })
+    ).toEqual(['page:s1'])
+  })
+
+  it('does not report a phantom slide when the title slide was filled by the create call', () => {
+    const created = {
+      name: 'invoke_integration_tool',
+      success: true,
+      result: {
+        toolId: 'google_slides_create',
+        output: { presentationId: 'pres_abc', url },
+        populatedSlideIds: ['index:0'],
+      },
+    }
+    const addShells = slidesBatch(
+      [],
+      [{ createSlide: { objectId: 's2' } }, { createSlide: { objectId: 's3' } }]
+    )
+    const write = (index: number) => ({
+      name: 'invoke_integration_tool',
+      success: true,
+      result: {
+        toolId: 'google_slides_write',
+        output: { presentationId: 'pres_abc', url },
+        populatedSlideIds: [`index:${index}`],
+      },
+    })
+
+    expect(estimateRemainingSlidesToPopulate([created, addShells, write(1), write(2)])).toBe(0)
+    expect(estimateRemainingSlidesToPopulate([created, addShells, write(1), write(1)])).toBe(1)
+  })
+
+  it('words the closer by slides filled, and leaves the link out when the reply has it', () => {
+    const records = [shells, slidesBatch(['s1'])]
+    const withLink = buildIncompleteLargeSourceCloserMessage({ records })
+    expect(withLink).toContain('I filled 1 slide so far')
+    expect(withLink).toContain(url)
+
+    const withoutLink = buildIncompleteLargeSourceCloserMessage({ records, omitLink: true })
+    expect(withoutLink).toContain('About 2 slides still need content')
+    expect(withoutLink).not.toContain(url)
+  })
+
+  it('hands back the deck link on a stop when no shells were created this turn', () => {
+    const message = resolveLargeSourceStopOrCloserMessage({
+      isCreateFromLargeSourceJob: false,
+      records: [slidesBatch(['s5'])],
+      fallbackMessage: 'generic failure',
+    })
+    expect(message).toContain(url)
+    expect(message).toContain('Reply "Continue"')
+
+    expect(
+      resolveLargeSourceStopOrCloserMessage({
+        isCreateFromLargeSourceJob: false,
+        records: [],
+        fallbackMessage: 'generic failure',
+      })
+    ).toBe('generic failure')
   })
 
   it('stops forcing after a forced round that produced no tool call', () => {

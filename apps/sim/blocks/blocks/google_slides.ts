@@ -2797,6 +2797,7 @@ Return ONLY the text content - no explanations, no markdown formatting markers, 
       'google_slides_batch_update',
       'google_slides_copy_presentation',
       'google_slides_export_presentation',
+      'google_slides_set_speaker_notes',
     ],
     config: {
       tool: (params) => {

@@ -169,6 +169,41 @@ function isCreateWorkflowPopulateHint(hint: string): boolean {
   return /New workflow created/i.test(hint)
 }
 
+/**
+ * True when edit_workflow applied every operation and only workflow lint (for
+ * example a missing required field) is left — the blocks are in the graph.
+ */
+function editAppliedWithOnlyLintRemaining(record: ToolTurnRecord): boolean {
+  if (record.success !== true) return false
+  const payload = asRecord(record.result)
+  if (payload.success === false || payload.partialApply === true || payload.editPrecondition) {
+    return false
+  }
+  const hasItems = (value: unknown) => Array.isArray(value) && value.length > 0
+  return !hasItems(payload.skippedItems) && !hasItems(payload.inputValidationErrors)
+}
+
+function createdWorkflowName(result: unknown): string | null {
+  const payload = asRecord(result)
+  return (
+    (typeof payload.workflowName === 'string' && payload.workflowName.trim()) ||
+    (typeof payload.name === 'string' && payload.name.trim()) ||
+    null
+  )
+}
+
+/**
+ * Line streamed right after create_workflow succeeds. Blocks are usually added
+ * later in the same turn, so it must not call the workflow empty: the end-of-turn
+ * closer reports a create that was never populated.
+ */
+export function describeWorkflowCreatedProgress(result: unknown): string {
+  const name = createdWorkflowName(result)
+  return name
+    ? `Created "${name}". Adding the blocks next.`
+    : 'Created a new workflow. Adding the blocks next.'
+}
+
 function firstRecordDetail(value: unknown, keys: string[]): string | null {
   if (!Array.isArray(value)) return null
   for (const item of value) {
@@ -235,6 +270,11 @@ export function buildWorkflowBuildChatAppendix(
   const lastEdit = [...records].reverse().find((record) => record.name === 'edit_workflow')
   if (lastEdit && isCreateWorkflowPopulateHint(hint)) {
     const detail = describeEditWorkflowFailure(lastEdit)
+    if (editAppliedWithOnlyLintRemaining(lastEdit)) {
+      return detail
+        ? `I added the blocks to the workflow, but it still needs attention before it can run. ${detail}`
+        : 'I added the blocks to the workflow, but it still needs another edit before it can run. Continue so I can finish it.'
+    }
     return detail
       ? `I created the workflow, but the last edit did not add the blocks. ${detail}`
       : 'I created the workflow, but the edits did not add the requested blocks. Continue so I can apply them.'
@@ -816,11 +856,7 @@ export function synthesizeAssistantSummaryFromTools(records: ToolTurnRecord[]): 
     }
 
     if (record.name === 'create_workflow') {
-      const payload = asRecord(record.result)
-      const name =
-        (typeof payload.workflowName === 'string' && payload.workflowName.trim()) ||
-        (typeof payload.name === 'string' && payload.name.trim()) ||
-        null
+      const name = createdWorkflowName(record.result)
       const populated = records.some((item) => item.name === 'edit_workflow' && item.success)
       if (!populated) {
         parts.push(

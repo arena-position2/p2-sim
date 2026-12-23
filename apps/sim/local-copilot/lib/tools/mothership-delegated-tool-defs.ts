@@ -334,7 +334,7 @@ export function patchUserTableToolParameters(
         ...operationProp,
         type: 'string',
         description:
-          'Local Copilot table operation. Use create_from_file / import_file with args.filePath under files/… for CSV/TSV loads.',
+          'Local Copilot table operation. Use create_from_file / import_file with args.filePath under files/… for CSV/TSV loads. Use list (optional args.search) to find an existing table and its tbl_… id.',
         enum: [...LOCAL_USER_TABLE_OPERATIONS],
       },
       args: {

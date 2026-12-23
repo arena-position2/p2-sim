@@ -3,6 +3,7 @@
  * `SUPPORTED_OPERATIONS` in `user-table.ts` and the Local tool schema patch.
  */
 export const LOCAL_USER_TABLE_OPERATIONS = [
+  'list',
   'create',
   'create_from_file',
   'import_file',

@@ -2,6 +2,7 @@ import { truncate } from '@sim/utils/string'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { REDACTED_MARKER } from '@/lib/core/security/redaction'
 import { documentLayoutFollowUpHint } from '@/lib/mothership/chat/document-format-guidance'
+import { getProviderIdFromServiceId } from '@/lib/oauth/utils'
 import { sanitizeForCopilot } from '@/lib/workflows/sanitization/json-sanitizer'
 import { getBlock } from '@/blocks/registry'
 import { MAX_POPULATE_EDITS } from '@/local-copilot/lib/agent/limits'
@@ -19,6 +20,7 @@ import {
   oauthConnectFollowUpId,
   toolResultErrorText,
 } from '@/local-copilot/lib/tools/oauth-credential-follow-up'
+import type { LocalCopilotConnectedIntegration } from '@/local-copilot/lib/types'
 import {
   buildTemplateDiySlidesBlockedMessage,
   TEMPLATE_RUN_WORKFLOW_FOLLOW_UP_ID,
@@ -34,6 +36,24 @@ export const LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS = 8_000
  * inside the JSON envelope without a second hard cut.
  */
 export const LOCAL_COPILOT_TOOL_RESULT_MAX_CHARS_FUNCTION_EXECUTE = 13_000
+
+/**
+ * Inline budget for the text of a prose `read` (PDF/DOCX/text extracts,
+ * Markdown). Reviewing a contract or report needs whole sections side by
+ * side; paging it through the 8k cap made the model re-read until the
+ * file-explore guard fired.
+ */
+export const LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS = 40_000
+
+/** Room for JSON escaping of newlines and quotes around a document read. */
+const DOCUMENT_READ_SERIALIZED_MAX_CHARS = 52_000
+
+/** Prose has word gaps; SVG path dumps, base64, and minified CSS/JS mostly do not. */
+const PROSE_MIN_WHITESPACE_RATIO = 0.08
+const PROSE_MIN_LETTER_RATIO = 0.5
+/** Markup keeps the small budget: dumping full HTML back stalled Claude's next thinking round. */
+const PROSE_MAX_ANGLE_BRACKET_RATIO = 0.01
+const LETTER_PATTERN = /\p{L}/u
 
 const TOOL_RESULT_TRUNCATION_MARKER =
   '\n…[truncated: tool result exceeded char budget; re-query with a narrower call or load_copilot_artifact if an artifactId is present]'
@@ -54,6 +74,69 @@ export function compactStringifyForLlm(
     return `${serialized.slice(0, budget)}${TOOL_RESULT_TRUNCATION_MARKER}`
   } catch {
     return JSON.stringify({ success: false, error: 'tool result omitted' })
+  }
+}
+
+/**
+ * True when text reads like prose rather than markup or encoded noise. HTML,
+ * SVG path dumps, base64, and minified CSS/JS fail the bracket, whitespace, or
+ * letter ratio, so they keep the small inline budget.
+ */
+function looksLikeProseText(text: string): boolean {
+  if (text.length === 0) return false
+  let whitespace = 0
+  let letters = 0
+  let angleBrackets = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code === 32 || code === 10 || code === 9 || code === 13) {
+      whitespace += 1
+    } else if (code === 60 || code === 62) {
+      angleBrackets += 1
+    } else if (LETTER_PATTERN.test(text[i] ?? '')) {
+      letters += 1
+    }
+  }
+  const nonWhitespace = Math.max(1, text.length - whitespace)
+  return (
+    whitespace / text.length >= PROSE_MIN_WHITESPACE_RATIO &&
+    letters / nonWhitespace >= PROSE_MIN_LETTER_RATIO &&
+    angleBrackets / text.length < PROSE_MAX_ANGLE_BRACKET_RATIO
+  )
+}
+
+/**
+ * Keeps a prose `read` inline up to {@link LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS}
+ * instead of offloading it to an artifact. Longer reads are cut at a line
+ * boundary with the line count needed to continue. Returns null for non-prose
+ * reads, failures, and attachments so they keep the default path.
+ */
+function fitDocumentReadForLlm(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  if (record.success === false || record.attachment !== undefined) return null
+  const content = record.content
+  if (typeof content !== 'string' || !looksLikeProseText(content)) return null
+  if (content.length <= LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS) return record
+
+  const lastBreak = content.lastIndexOf('\n', LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS)
+  const cutAt =
+    lastBreak > LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS / 2
+      ? lastBreak
+      : LOCAL_COPILOT_DOCUMENT_READ_MAX_CHARS
+  const shown = content.slice(0, cutAt)
+  const linesShown = shown.split('\n').length
+  const totalLines = typeof record.totalLines === 'number' ? record.totalLines : undefined
+  return {
+    ...record,
+    content: shown,
+    truncated: true,
+    linesShown,
+    truncationHint:
+      `Showing the first ${linesShown} lines of this read window` +
+      (totalLines !== undefined ? ` (file has ${totalLines} lines)` : '') +
+      `. To continue, call read with offset increased by ${linesShown}. ` +
+      'Keep using what you already read instead of re-reading it.',
   }
 }
 
@@ -376,6 +459,7 @@ const FOLLOW_UP_FIELD_KEYS = [
   'needsFollowUpPatchRepair',
   'needsFollowUpRun',
   'needsOAuthConnect',
+  'needsAccountBinding',
   'oauthProviderName',
   'oauthLinkFailed',
   'doNotRetryOAuthLink',
@@ -541,6 +625,66 @@ export function isOAuthOnlyEditResult(output: unknown): boolean {
       message.replace(/\b(gmail account|google account|slack account)\b/gi, '')
     )
   )
+}
+
+const ACCOUNT_BINDING_FOLLOW_UP_ID = 'edit_workflow:bind-account'
+
+type ConnectedIntegrationRef = Pick<
+  LocalCopilotConnectedIntegration,
+  'providerId' | 'credentialId' | 'isOwn'
+>
+
+/**
+ * OAuth provider ids behind the missing credential fields of an OAuth-only edit
+ * lint. Empty when any field cannot be mapped, so callers fall back to asking
+ * the user to connect.
+ */
+function missingOAuthProviderIds(output: unknown): string[] {
+  const lint = asRecord(asRecord(output).workflowLint)
+  const fieldIssues = Array.isArray(lint.fieldIssues) ? lint.fieldIssues : []
+  const providers = new Set<string>()
+  for (const issue of fieldIssues) {
+    const row = asRecord(issue)
+    const missing = Array.isArray(row.missingRequiredFields)
+      ? row.missingRequiredFields.filter((value): value is string => typeof value === 'string')
+      : []
+    if (missing.length === 0) continue
+    const blockType = typeof row.blockType === 'string' ? row.blockType : undefined
+    const subBlocks = blockType ? (getBlock(blockType)?.subBlocks ?? []) : []
+    for (const field of missing) {
+      const label = field.trim().toLowerCase()
+      const serviceId = subBlocks.find(
+        (subBlock) =>
+          subBlock.type === 'oauth-input' &&
+          ((subBlock.title ?? '').trim().toLowerCase() === label ||
+            subBlock.id.trim().toLowerCase() === label)
+      )?.serviceId
+      if (!serviceId) return []
+      providers.add(getProviderIdFromServiceId(serviceId))
+    }
+  }
+  return [...providers]
+}
+
+/**
+ * Credential ids to bind when every provider missing from an OAuth-only edit
+ * lint is already connected; null when at least one still needs a connection.
+ */
+function connectedCredentialsForMissingProviders(
+  output: unknown,
+  connected: readonly ConnectedIntegrationRef[] | undefined
+): Array<{ providerId: string; credentialId: string }> | null {
+  if (!connected?.length) return null
+  const providers = missingOAuthProviderIds(output)
+  if (providers.length === 0) return null
+  const bindings: Array<{ providerId: string; credentialId: string }> = []
+  for (const providerId of providers) {
+    const matches = connected.filter((item) => item.providerId === providerId)
+    const match = matches.find((item) => item.isOwn) ?? matches[0]
+    if (!match) return null
+    bindings.push({ providerId, credentialId: match.credentialId })
+  }
+  return bindings
 }
 
 /**
@@ -716,7 +860,7 @@ function enrichCodeExecutionResultForLlm(record: Record<string, unknown>): Recor
       formatted.capturedOutput = capturedOutput
     }
     formatted.readOutputFrom = stdout ? 'stdout' : 'result'
-  } else {
+  } else if (record.success !== false) {
     formatted.outputHint =
       'Execution succeeded but both stdout and return value were empty. Use print/console.log or return a value from the script.'
   }
@@ -883,8 +1027,15 @@ export function formatToolResultForLlm(
     workspaceId?: string
     /** Named-template Doc→Slides: force run_workflow after options / blocked DIY. */
     templateDeckJob?: boolean
+    /** Workspace OAuth connections, so credential-only lint can ask for a binding edit. */
+    connectedIntegrations?: readonly ConnectedIntegrationRef[]
   }
 ): string {
+  // A history stand-in has no output to inspect; tool-specific enrichers would read it as empty.
+  if (asRecord(result).outputOmittedFromHistory === true) {
+    return compactStringifyForLlm(sanitizeForLlm(result))
+  }
+
   let formatted: unknown = result
 
   if (toolName === 'function_execute') {
@@ -1046,9 +1197,24 @@ export function formatToolResultForLlm(
               ? 'Pass workflowId (or create_workflow first), then edit_workflow.'
               : 'Retry edit_workflow with a trusted tool call.'
     } else if (isOAuthOnlyEditResult(record)) {
-      next.needsOAuthConnect = true
-      next.followUpHint =
-        'Workflow structure is complete. The only remaining lint is a missing OAuth credential — call oauth_get_auth_link once for each missing provider in this response, then STOP. Do not re-edit; edits cannot clear credential lint.'
+      const bindings = connectedCredentialsForMissingProviders(
+        record,
+        options?.connectedIntegrations
+      )
+      if (bindings) {
+        const bindingList = bindings
+          .map((binding) => `${binding.providerId}: ${binding.credentialId}`)
+          .join(', ')
+        next.needsAccountBinding = true
+        next.followUpHint =
+          'Workflow structure is complete. The only remaining lint is an unselected account on blocks whose provider is already connected in this workspace. ' +
+          `Call edit_workflow once more and set each such block's credential input to the connected credentialId (${bindingList}). ` +
+          'Do not ask the user to connect or reconnect these providers — they are already connected.'
+      } else {
+        next.needsOAuthConnect = true
+        next.followUpHint =
+          'Workflow structure is complete. The only remaining lint is a missing OAuth credential — call oauth_get_auth_link once for each missing provider in this response, then STOP. Do not re-edit; edits cannot clear credential lint.'
+      }
     }
 
     if (
@@ -1135,6 +1301,12 @@ export function formatToolResultForLlm(
   formatted = guardEmptyFileToolPayload(toolName, formatted)
 
   const sanitized = sanitizeForLlm(formatted)
+  if (options?.artifactStore && toolName === 'read') {
+    const documentRead = fitDocumentReadForLlm(sanitized)
+    if (documentRead) {
+      return compactStringifyForLlm(documentRead, DOCUMENT_READ_SERIALIZED_MAX_CHARS)
+    }
+  }
   if (options?.artifactStore && toolName !== LOAD_COPILOT_ARTIFACT_TOOL_NAME) {
     const offload = maybeOffloadToolResult(toolName, sanitized, options.artifactStore)
     if (offload.offloaded) {
@@ -1225,6 +1397,18 @@ function detectMandatoryFollowUpFromRecord(
       hint: hint ?? PATCH_REPAIR_FOLLOW_UP_HINT,
       userHint: PATCH_REPAIR_USER_HINT,
       resolveWith: ['read', 'grep'],
+    }
+  }
+
+  if (parsed.needsAccountBinding === true) {
+    return {
+      id: ACCOUNT_BINDING_FOLLOW_UP_ID,
+      hint:
+        hint ??
+        "Call edit_workflow and set each block's credential input to the already-connected credentialId.",
+      userHint:
+        'Your accounts are already connected, but some workflow blocks still need one selected. Reply continue and I will set them.',
+      resolveWith: ['edit_workflow'],
     }
   }
 
@@ -1466,6 +1650,11 @@ export function resolveMandatoryFollowUps(
         item.id !== 'edit_workflow:reread' &&
         item.id !== 'edit_workflow:workflow-id'
     )
+    if (!isOAuthOnlyEditResult(result)) {
+      next = next.filter(
+        (item) => item.id !== ACCOUNT_BINDING_FOLLOW_UP_ID && item.id !== 'edit_workflow:oauth'
+      )
+    }
   }
 
   if (toolName === 'get_blocks_metadata') {
@@ -1486,6 +1675,14 @@ export function resolveMandatoryFollowUps(
 
   if (toolName === 'run_workflow') {
     next = next.filter((item) => item.id !== 'create_workflow:run')
+    const run = asRecord(result)
+    const runFailed =
+      run.success === false || Boolean(run.error) || Boolean(asRecord(run.output).error)
+    if (!runFailed) {
+      next = next.filter(
+        (item) => item.id !== ACCOUNT_BINDING_FOLLOW_UP_ID && !isOAuthConnectFollowUp(item)
+      )
+    }
   }
 
   if (toolName === 'query_logs') {

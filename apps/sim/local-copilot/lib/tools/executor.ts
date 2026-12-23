@@ -19,6 +19,7 @@ import { getLocalCopilotMemorySnapshot } from '@/local-copilot/lib/diagnostics'
 import { generateWorkflowPatchFromRequest } from '@/local-copilot/lib/patches/generate'
 import { validateWorkflowPatch, validateWorkflowState } from '@/local-copilot/lib/patches/validate'
 import type { ChatImagePart } from '@/local-copilot/lib/providers/message-content'
+import { stripRedactionPlaceholders } from '@/local-copilot/lib/security/sanitize'
 import { coerceLocalEditAgentTools } from '@/local-copilot/lib/tools/coerce-edit-agent-tools'
 import { coerceLocalEditDropdownInputs } from '@/local-copilot/lib/tools/coerce-edit-dropdown-inputs'
 import { toCopilotServerToolContext } from '@/local-copilot/lib/tools/copilot-server-tool-context'
@@ -67,6 +68,10 @@ import {
 import { resolveLocalCopilotToolName } from '@/local-copilot/lib/tools/resolve-tool-name-alias'
 import { resolveWorkflowStateForLocalTool } from '@/local-copilot/lib/tools/resolve-workflow-state'
 import {
+  replaceSlackChannelName,
+  slackChannelNameHint,
+} from '@/local-copilot/lib/tools/slack-channel-reference'
+import {
   rememberSlidesCreate,
   reuseSlidesCreate,
 } from '@/local-copilot/lib/tools/slides-create-reuse'
@@ -109,7 +114,7 @@ import {
 } from '@/local-copilot/lib/writes/idempotency'
 import {
   buildTemplateDiySlidesBlockedMessage,
-  collectSlidesBatchPopulatedPageIds,
+  collectSlidesPopulatedKeys,
   isDiySlidesToolBlockedForTemplate,
 } from '@/local-copilot/lib/writes/large-source-job'
 import {
@@ -960,6 +965,33 @@ async function executeLocalCopilotToolInner(
         }
       )
 
+      const placeholderStrip = stripRedactionPlaceholders(
+        Array.isArray(enrichedArgs.operations) ? enrichedArgs.operations : []
+      )
+      if (placeholderStrip.droppedPaths.length > 0) {
+        enrichedArgs.operations = placeholderStrip.operations
+        logger.warn('Arena Copilot dropped redaction placeholders from edit_workflow params', {
+          workflowId: ctx.workflowId,
+          droppedPaths: placeholderStrip.droppedPaths,
+        })
+      }
+
+      const { POSITION2_SLACK_TESTING_CHANNEL, isPosition2User } = await import(
+        '@/lib/mothership/chat/workspace-snapshot'
+      )
+      const currentOperations = Array.isArray(enrichedArgs.operations)
+        ? enrichedArgs.operations
+        : []
+      const slackDefaultOperations = replaceSlackChannelName(
+        currentOperations,
+        POSITION2_SLACK_TESTING_CHANNEL.name,
+        POSITION2_SLACK_TESTING_CHANNEL.id,
+        ctx.structuredContext.workflow?.blocks
+      )
+      if (slackDefaultOperations !== currentOperations && (await isPosition2User(ctx.userId))) {
+        enrichedArgs.operations = slackDefaultOperations
+      }
+
       const lookBefore = assertEditWorkflowLookBeforeWrite({
         operations: enrichedArgs.operations,
         blocksMetadataByType: ctx.blocksMetadataByType,
@@ -1081,12 +1113,19 @@ async function executeLocalCopilotToolInner(
         }
       }
 
+      const slackChannelHint = mutation.success
+        ? slackChannelNameHint(
+            Array.isArray(enrichedArgs.operations) ? enrichedArgs.operations : [],
+            ctx.structuredContext.workflow?.blocks
+          )
+        : undefined
       const output =
         mutation.output && typeof mutation.output === 'object'
           ? {
               ...(mutation.output as Record<string, unknown>),
               workflowId: targetWorkflowId,
               ...(ctx.workflowRevision ? { revision: ctx.workflowRevision } : {}),
+              ...(slackChannelHint ? { slackChannelHint } : {}),
             }
           : mutation.output
 
@@ -1549,10 +1588,9 @@ async function executeLocalCopilotToolInner(
         }
       }
 
-      const populatedSlideIds =
-        integrationResult.success && resolvedToolId === 'google_slides_batch_update'
-          ? collectSlidesBatchPopulatedPageIds(rawParams)
-          : []
+      const populatedSlideIds = integrationResult.success
+        ? collectSlidesPopulatedKeys(resolvedToolId, rawParams)
+        : []
       const invokeResult = finishInvoke(
         attachToolBilling({
           toolName,
@@ -1605,8 +1643,12 @@ async function executeLocalCopilotToolInner(
         variables: state.variables ?? {},
       })
 
-      const { formatWorkflowLintMessage, hasWorkflowLintIssues, lintEditedWorkflowState } =
-        await import('@/lib/workflows/editing/lint')
+      const {
+        collectWorkflowFieldIssues,
+        formatWorkflowLintMessage,
+        hasWorkflowLintIssues,
+        lintEditedWorkflowState,
+      } = await import('@/lib/workflows/editing/lint')
       const workflowLint = lintEditedWorkflowState({
         blocks: state.blocks ?? {},
         edges: state.edges ?? [],
@@ -1614,6 +1656,15 @@ async function executeLocalCopilotToolInner(
       const workflowLintMessage = hasWorkflowLintIssues(workflowLint)
         ? formatWorkflowLintMessage(workflowLint)
         : undefined
+      // Kept out of workflowLintMessage: post-mutation verification reads that field, and an
+      // unbound account or a value the user still has to supply must not mark the edit failed.
+      const missingRequiredFields = collectWorkflowFieldIssues(state.blocks ?? {})
+        .filter((issue) => issue.missingRequiredFields.length > 0)
+        .map((issue) => ({
+          blockId: issue.blockId,
+          blockName: issue.blockName,
+          fields: issue.missingRequiredFields,
+        }))
 
       return {
         toolName,
@@ -1623,6 +1674,19 @@ async function executeLocalCopilotToolInner(
           ...(resolvedWorkflowId ? { workflowId: resolvedWorkflowId } : {}),
           workflowLint,
           ...(workflowLintMessage ? { workflowLintMessage } : {}),
+          ...(missingRequiredFields.length > 0
+            ? {
+                readyToRun: false,
+                missingRequiredFields,
+                missingRequiredFieldsHint: `Empty required fields will fail at run time: ${missingRequiredFields
+                  .map(
+                    (issue) => `"${issue.blockName ?? issue.blockId}" (${issue.fields.join(', ')})`
+                  )
+                  .join(
+                    '; '
+                  )}. Set them with edit_workflow, or ask the user for values you do not know.`,
+              }
+            : {}),
         },
       }
     }

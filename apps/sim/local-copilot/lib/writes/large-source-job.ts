@@ -813,13 +813,44 @@ function readPopulatedSlideIds(result: unknown): string[] {
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
 }
 
-function countBatchPopulatedSlides(records: ReadonlyArray<LargeSourceToolRecord>): number {
-  const ids = new Set<string>()
+/**
+ * Keys of the slides one Slides tool call put content on, recorded on its result as
+ * `populatedSlideIds`: `page:<id>` per batch-updated page, `index:<n>` for a `google_slides_write`
+ * slide, and `index:0` for a `google_slides_create` that carried title content.
+ */
+export function collectSlidesPopulatedKeys(toolId: string, params: unknown): string[] {
+  const record = asRecord(params)
+  if (toolId === 'google_slides_batch_update') {
+    return collectSlidesBatchPopulatedPageIds(params).map((id) => `page:${id}`)
+  }
+  if (toolId === 'google_slides_create') {
+    return typeof record.content === 'string' && record.content.trim() ? ['index:0'] : []
+  }
+  if (toolId === 'google_slides_write') {
+    const index = record.slideIndex
+    return typeof index === 'number' && Number.isInteger(index) && index >= 0
+      ? [`index:${index}`]
+      : []
+  }
+  return []
+}
+
+/**
+ * Distinct slides given content this turn. A repeated write to one slide counts once; a write
+ * with no recorded slide index (older results) counts as one slide.
+ */
+export function countPopulatedSlides(records: ReadonlyArray<LargeSourceToolRecord>): number {
+  const keys = new Set<string>()
+  let unkeyedWrites = 0
   for (const record of records) {
     if (!record.success || record.name !== 'invoke_integration_tool') continue
-    for (const id of readPopulatedSlideIds(record.result)) ids.add(id)
+    const ids = readPopulatedSlideIds(record.result)
+    for (const id of ids) keys.add(id)
+    if (ids.length === 0 && integrationToolIdFromResult(record.result) === 'google_slides_write') {
+      unkeyedWrites += 1
+    }
   }
-  return ids.size
+  return keys.size + unkeyedWrites
 }
 
 /** Successful google_slides_write calls this turn. */
@@ -840,13 +871,12 @@ export function estimateRemainingSlidesToPopulate(
 ): number | null {
   if (!extractGoogleSlidesPresentationRef(records)) return null
   const shells = countGoogleSlidesShellSlides(records)
-  const writes = countGoogleSlidesWriteCalls(records)
-  const populated = countBatchPopulatedSlides(records)
+  const populated = countPopulatedSlides(records)
   if (shells <= 0) {
     // Presentation known (e.g. write/read only) but no shell ops — treat as unfinished if no writes.
-    return writes > 0 || populated > 0 ? 0 : null
+    return populated > 0 ? 0 : null
   }
-  return Math.max(0, shells - writes - populated)
+  return Math.max(0, shells - populated)
 }
 
 const PRESENTATION_URL_PATTERN = /docs\.google\.com\/presentation\/d\//i
@@ -891,21 +921,26 @@ export function buildIncompleteLargeSourceCloserMessage(options: {
   records: ReadonlyArray<LargeSourceToolRecord>
   /** False when the deck was created outside a large-source job (no outline file to resume from). */
   hasOutline?: boolean
+  /** True when the reply already shows the deck link, so the closer must not repeat it. */
+  omitLink?: boolean
 }): string | null {
   const presentation = extractGoogleSlidesPresentationRef(options.records)
   if (!presentation?.url) return null
   const remaining = estimateRemainingSlidesToPopulate(options.records)
   if (remaining === null || remaining <= 0) return null
 
-  const writes = countGoogleSlidesWriteCalls(options.records)
+  const populated = countPopulatedSlides(options.records)
   const titleBit = presentation.title ? ` (“${presentation.title}”)` : ''
   const progressBit =
-    writes > 0
-      ? `I filled ${writes} slide${writes === 1 ? '' : 's'} so far`
+    populated > 0
+      ? `I filled ${populated} slide${populated === 1 ? '' : 's'} so far`
       : 'Slide shells are ready but content is not finished yet'
+  const opening = options.omitLink
+    ? `${progressBit}.\n\n`
+    : `${progressBit}${titleBit}. Open the deck here:\n${presentation.url}\n\n`
 
   return (
-    `${progressBit}${titleBit}. Open the deck here:\n${presentation.url}\n\n` +
+    opening +
     `About ${remaining} slide${remaining === 1 ? '' : 's'} still need content. ` +
     (options.hasOutline === false
       ? 'Reply "Continue" and I will keep filling the slides.'
@@ -928,7 +963,24 @@ export function resolveLargeSourceStopOrCloserMessage(options: {
     hasOutline: options.isCreateFromLargeSourceJob,
   })
   if (closer) return closer
-  return options.fallbackMessage
+  return buildStoppedDeckMessage(options.records) ?? options.fallbackMessage
+}
+
+/**
+ * Stop message for a turn that changed an existing deck but cannot say how many slides remain
+ * (no shells were created this turn): the link plus a Continue prompt, never a bare failure line.
+ */
+function buildStoppedDeckMessage(records: ReadonlyArray<LargeSourceToolRecord>): string | null {
+  const presentation = extractGoogleSlidesPresentationRef(records)
+  if (!presentation?.url) return null
+  const populated = countPopulatedSlides(records)
+  if (populated <= 0) return null
+  const titleBit = presentation.title ? ` (“${presentation.title}”)` : ''
+  return (
+    `I updated ${populated} slide${populated === 1 ? '' : 's'} in the deck${titleBit} but stopped before finishing. ` +
+    `Open the deck here:\n${presentation.url}\n\n` +
+    'Reply "Continue" and I will pick up from where the deck stands.'
+  )
 }
 
 /**
