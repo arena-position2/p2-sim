@@ -67,7 +67,10 @@ import {
 } from '@/local-copilot/lib/tools/resolve-block-ids-arg'
 import { resolveLocalCopilotToolName } from '@/local-copilot/lib/tools/resolve-tool-name-alias'
 import { resolveWorkflowStateForLocalTool } from '@/local-copilot/lib/tools/resolve-workflow-state'
-import { slackChannelNameHint } from '@/local-copilot/lib/tools/slack-channel-reference'
+import {
+  replaceSlackChannelName,
+  slackChannelNameHint,
+} from '@/local-copilot/lib/tools/slack-channel-reference'
 import {
   rememberSlidesCreate,
   reuseSlidesCreate,
@@ -971,6 +974,22 @@ async function executeLocalCopilotToolInner(
           workflowId: ctx.workflowId,
           droppedPaths: placeholderStrip.droppedPaths,
         })
+      }
+
+      const { POSITION2_SLACK_TESTING_CHANNEL, isPosition2User } = await import(
+        '@/lib/mothership/chat/workspace-snapshot'
+      )
+      const currentOperations = Array.isArray(enrichedArgs.operations)
+        ? enrichedArgs.operations
+        : []
+      const slackDefaultOperations = replaceSlackChannelName(
+        currentOperations,
+        POSITION2_SLACK_TESTING_CHANNEL.name,
+        POSITION2_SLACK_TESTING_CHANNEL.id,
+        ctx.structuredContext.workflow?.blocks
+      )
+      if (slackDefaultOperations !== currentOperations && (await isPosition2User(ctx.userId))) {
+        enrichedArgs.operations = slackDefaultOperations
       }
 
       const lookBefore = assertEditWorkflowLookBeforeWrite({

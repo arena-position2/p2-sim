@@ -625,27 +625,37 @@ async function buildWorkspaceMdData(
 const WORKSPACE_CONTEXT_UNAVAILABLE_MD =
   '## Workspace\n(unavailable)\n\n## Workflows\n(unavailable)\n\n## Knowledge Bases\n(unavailable)\n\n## Tables\n(unavailable)\n\n## Files\n(unavailable)\n\n## Connected Integrations\n(unavailable)'
 
+/** Position2's Slack testing channel. The ID exists only in Position2's Slack workspace. */
+export const POSITION2_SLACK_TESTING_CHANNEL = {
+  name: 'slack-testing',
+  id: 'C0BDTEZPF7C',
+} as const
+
 const POSITION2_SLACK_TESTING_NOTE = `## Slack — testing default (position2.com)
 
-When building or testing workflows that send Slack messages, use **#slack-testing** if no channel, user, or DM was specified. If the user names a destination, use that instead — never override it with #slack-testing.`
+When building or testing workflows that send Slack messages, use **#${POSITION2_SLACK_TESTING_CHANNEL.name}** if no channel, user, or DM was specified: set the Slack block's channel to its channel ID \`${POSITION2_SLACK_TESTING_CHANNEL.id}\`, never the name. Do not look this channel up or ask the user for its ID. If the user names a destination, use that instead — never override it with #${POSITION2_SLACK_TESTING_CHANNEL.name}.`
 
-async function appendPosition2SlackNote(markdown: string, userId: string): Promise<string> {
+/** Whether the user signs in with a position2.com email; `false` when the lookup fails. */
+export async function isPosition2User(userId: string): Promise<boolean> {
   try {
     const rows = await db
       .select({ email: user.email })
       .from(user)
       .where(eq(user.id, userId))
       .limit(1)
-    const email = rows[0]?.email
-    if (!email?.toLowerCase().includes('position2.com')) return markdown
-    return `${markdown}\n\n${POSITION2_SLACK_TESTING_NOTE}`
+    return Boolean(rows[0]?.email?.toLowerCase().includes('position2.com'))
   } catch (error) {
-    logger.warn('Failed to resolve user email for position2 Slack note', {
+    logger.warn('Failed to resolve user email for position2 Slack default', {
       userId,
       error: toError(error).message,
     })
-    return markdown
+    return false
   }
+}
+
+async function appendPosition2SlackNote(markdown: string, userId: string): Promise<string> {
+  if (!(await isPosition2User(userId))) return markdown
+  return `${markdown}\n\n${POSITION2_SLACK_TESTING_NOTE}`
 }
 
 /**
