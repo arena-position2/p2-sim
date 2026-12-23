@@ -1,3 +1,4 @@
+import { isHistoryEndpointName } from '@/lib/agent-builder/history'
 import type { EndpointDescriptor } from '@/lib/app-builder/curl'
 
 export interface UiTaskInput {
@@ -24,9 +25,37 @@ function endpointLines(endpoint: EndpointDescriptor): string[] {
     `- Input fields: ${fields}`,
     '- Fields you leave out are sent empty (`""`, `[]`, `{}`). Pass every field the action needs, and leave filters empty to mean "no filter".',
   ]
+  if (endpoint.inputFields.some((field) => field.key === 'email')) {
+    lines.push(
+      '- `email` is always the signed-in user: Sim overwrites it on every call. Never render an email input; read it from `getContext()` if you need to display it.'
+    )
+  }
   if (endpoint.stream) {
     lines.push(
       '- Streams: `data` arrives when the run finishes and holds the response body shown under "What each call returns". Show a loading state until then.'
+    )
+  }
+  return lines
+}
+
+/** Every generated app has a History tab; it reads the agent's History API when one is deployed. */
+function historyTabLines(endpoints: EndpointDescriptor[]): string[] {
+  const history = endpoints.find((endpoint) => isHistoryEndpointName(endpoint.name))
+  const lines = [
+    '## History tab (required)',
+    '',
+    'The app has a top-level "History" tab next to its main view.',
+  ]
+  if (history) {
+    lines.push(
+      `- Load it with \`callEndpoint('${history.name}', { email, limit: 50 })\`, where email is \`(await getContext()).email\`. Reload when the tab opens and after every successful create or edit.`,
+      '- Its output lists `items`, newest first. Each item has `workflow`, `action`, `status`, `created_at`, `request` and `response`.',
+      '- Show one row per item: time, workflow, action and a status Badge. Expanding a row shows the request and the whole `response` with FormattedOutput.',
+      `- Do not call \`${history.name}\` from any other screen, and never ask the user to type an email.`
+    )
+  } else {
+    lines.push(
+      '- No History API is deployed. List the calls made in this session instead: endpoint, time, status, and the whole `output` with FormattedOutput.'
     )
   }
   return lines
@@ -61,6 +90,7 @@ export function buildUiTask(input: UiTaskInput): string {
     )
     for (const endpoint of input.endpoints) sections.push('', ...endpointLines(endpoint))
   }
+  sections.push('', ...historyTabLines(input.endpoints))
   if (input.responseExamples?.trim()) {
     sections.push(
       '',

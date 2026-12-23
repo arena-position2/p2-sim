@@ -5,21 +5,22 @@ import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
 import { getErrorMessage } from '@sim/utils/errors'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
+import {
+  type AgentDeploySummary,
+  agentWorkflowApis,
+  endpointsFromText,
+  workflowApisCurlText,
+} from '@/lib/agent-builder/workflow-apis'
 import type { AgentBuilderUiResult } from '@/lib/api/contracts/agent-builder'
 import { replaceSimEmailInText, textHasWorkflowApi } from '@/lib/app-builder/curl'
 import { useSession } from '@/lib/auth/client'
-import {
-  CodeAppFrame,
-  endpointsFromText,
-} from '@/app/workspace/[workspaceId]/agent-builder/code-app-frame'
+import { CodeAppFrame } from '@/app/workspace/[workspaceId]/agent-builder/code-app-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { useAgentBuilderUi, useGenerateAgentBuilderUiCode } from '@/hooks/queries/agent-builder'
 
-interface DeployResultSummary {
+interface DeployResultSummary extends AgentDeploySummary {
   apiKeyName?: string
-  curlCommand: string
   executeStatus: number
-  responseBody?: string
 }
 
 interface UiStepProps {
@@ -79,18 +80,19 @@ export function UiStep({
     if (prdContent?.trim()) {
       sections.push(`# Agent PRD\n\n${prdContent.trim()}`)
     }
-    if (deployResult?.curlCommand.trim()) {
-      const lines = ['# Workflow API', '', '```bash', deployResult.curlCommand.trim(), '```']
-      if (deployResult.responseBody?.trim()) {
-        const mapping = formatResponseMappingMarkdown(deployResult.responseBody)
-        if (mapping) {
-          lines.push('', mapping)
-        }
+    const apis = agentWorkflowApis(agentName, deployResult)
+    if (apis.length > 0) {
+      const lines = ['# Workflow APIs', '', workflowApisCurlText(apis)]
+      for (const api of apis) {
+        if (!api.responseBody.trim()) continue
+        lines.push('', `## ${api.name}`)
+        const mapping = formatResponseMappingMarkdown(api.responseBody)
+        if (mapping) lines.push('', mapping)
         lines.push(
           '',
-          `Sample Response (HTTP ${deployResult.executeStatus}):`,
+          `Sample Response (HTTP ${api.executeStatus ?? 'unknown'}):`,
           '```json',
-          deployResult.responseBody.trim(),
+          api.responseBody.trim(),
           '```'
         )
       }
@@ -100,7 +102,7 @@ export function UiStep({
       sections.push(`# Test Cases\n\n${testCasesResult.docContent.trim()}`)
     }
     return replaceSimEmailInText(sections.join('\n\n---\n\n'), actorEmail)
-  }, [actorEmail, deployResult, prdContent, testCasesResult])
+  }, [actorEmail, agentName, deployResult, prdContent, testCasesResult])
 
   const codeEndpoints = useMemo(() => endpointsFromText(combinedPrdText), [combinedPrdText])
   const hasUi = Boolean(codeHtml)

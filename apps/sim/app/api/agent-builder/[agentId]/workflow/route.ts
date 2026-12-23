@@ -6,8 +6,12 @@ import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
+import { historyBuildInstructions, historyFixInstruction } from '@/lib/agent-builder/history'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
-import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import {
+  ensureStartEmailField,
+  syncStartInputFormatFromPrd,
+} from '@/lib/agent-builder/start-execute-input'
 import { summarizeWorkspaceTables } from '@/lib/agent-builder/workspace-tables'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
@@ -344,6 +348,7 @@ export const POST = withRouteHandler(
           '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
           "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
           '- Do NOT add an Agent (AI/LLM) block to the workflow unless the PRD requires AI reasoning. If the workflow already has an Agent block the PRD does not need, replace it with the deterministic blocks the PRD names.',
+          historyFixInstruction(agent.agentName),
           `- You MUST call edit_workflow to apply your fixes directly to workflowId ${workflowId}. Do NOT only explain the fix in text.`,
           '- After editing, call validate_workflow once. Fix at most 2 validation issues with edit_workflow, then STOP.',
           '- Do NOT call run_workflow, get_workflow_run_options, or keep re-testing. The user tests later. When the graph is fixed and validated, stop calling tools.',
@@ -370,7 +375,7 @@ export const POST = withRouteHandler(
           '- Prefer flat, stable field names on the execute response; put collections under rows/items/results when returning lists. Keep the execute `input` body UI-friendly from Section 3.',
           '- Inspect the current workflow and use edit_workflow to add ALL required blocks and connect them end-to-end from the Start trigger through every PRD step to that structured Response/output.',
           '- Prefer one (or a few sequential) edit_workflow call(s) that add every block, wire connections, and set credentials/params together.',
-          '- Build the primary workflow on the current workflowId. If the PRD genuinely requires multiple workflows (such as sub-workflows or separate triggered flows), you may create additional workflows with create_workflow and link them from the main workflow (using the `workflow` block) so they are all saved and wired end-to-end.',
+          ...historyBuildInstructions(agent.agentName),
           '- MANDATORY: You MUST include EVERY single tool and integration listed in Section 6 (Tools & Integrations) of the PRD. Do NOT skip or omit any listed tool. Call get_blocks_metadata for all required Arena tool/block types from Section 6 before calling edit_workflow, and wire every one of them into the workflow.',
           '- Add an Agent (AI/LLM) block ONLY when the PRD requires AI reasoning: generating or summarizing free-form text, classification, extraction from unstructured content, or decisions that rules cannot express. If the PRD does not need AI, do NOT add an Agent block; build the workflow with the integration, function, condition, router, and other deterministic blocks the PRD names.',
           '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
@@ -657,6 +662,10 @@ export const POST = withRouteHandler(
               return
             }
 
+            for (const targetWorkflowId of relatedWorkflowIds) {
+              await ensureStartEmailField(targetWorkflowId)
+            }
+
             await db
               .update(agentBuilder)
               .set({
@@ -767,6 +776,7 @@ export const POST = withRouteHandler(
       if (prdContent) {
         await syncStartInputFormatFromPrd(workflowId, prdContent)
       }
+      await ensureStartEmailField(workflowId)
     } catch (error) {
       copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
       logger.error('Copilot workflow build step encountered an error', {

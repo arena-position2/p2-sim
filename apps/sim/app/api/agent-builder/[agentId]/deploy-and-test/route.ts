@@ -18,6 +18,7 @@ import {
 } from '@/lib/agent-builder/response-mapping'
 import {
   buildStartExecuteBody,
+  ensureStartEmailField,
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
 import {
@@ -243,6 +244,7 @@ async function deployAndTestWorkflow(
   // Sanitize any invalid Start trigger inputFormat types (e.g. "json" -> "object")
   // and ensure connected user OAuth credentials are wired onto blocks before deploying.
   await sanitizeWorkflowInputFormats(workflowId)
+  await ensureStartEmailField(workflowId)
   await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
 
   // Deploy the workflow via the official Deploy API endpoint
@@ -325,7 +327,11 @@ async function deployAndTestWorkflow(
   const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
   const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
   const inputFormat = await loadStartInputFormat(workflowId)
-  let payload = buildStartExecuteBody(inputFormat, `Initial test run for ${agentName}: ${goals}`)
+  let payload = buildStartExecuteBody(
+    inputFormat,
+    `Initial test run for ${agentName}: ${goals}`,
+    userEmail
+  )
 
   let executeStatus = 200
   let responseBody = ''

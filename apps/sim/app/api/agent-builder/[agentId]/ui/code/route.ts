@@ -5,6 +5,7 @@ import { responseExamplesMarkdown } from '@/lib/agent-builder/ui-codegen/example
 import { generateUiCode } from '@/lib/agent-builder/ui-codegen/run'
 import { findAgentUi, saveAgentCodeUi } from '@/lib/agent-builder/ui-codegen/store'
 import { buildUiTask } from '@/lib/agent-builder/ui-codegen/task'
+import { endpointsFromText } from '@/lib/agent-builder/workflow-apis'
 import { generateAgentBuilderUiCodeContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import {
@@ -14,7 +15,6 @@ import {
   replaceSimEmailInText,
   splitCurlText,
   textHasWorkflowApi,
-  withoutSelectedOutputs,
 } from '@/lib/app-builder/curl'
 import { DEFAULT_MODEL } from '@/lib/app-builder/defaults'
 import { getSession } from '@/lib/auth'
@@ -90,8 +90,8 @@ export const POST = withRouteHandler(
       prdText: redactSecrets(prdText),
       instructions: instructions ? redactSecrets(instructions) : undefined,
       hasExistingApp: Boolean(previousFiles?.length),
-      endpoints: endpointsResult.endpoints.map((endpoint) =>
-        describeEndpoint(withoutSelectedOutputs(endpoint), actorEmail)
+      endpoints: endpointsFromText(prdText).map((endpoint) =>
+        describeEndpoint(endpoint, actorEmail)
       ),
       responseExamples: redactSecrets(
         responseExamplesMarkdown(agent.testCasesResult?.testCases ?? [])

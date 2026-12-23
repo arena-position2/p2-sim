@@ -334,7 +334,8 @@ export const POST = withRouteHandler(
     const executeBodyExample = {
       ...buildStartExecuteBody(
         inputFormat,
-        `Initial test run for ${agent.agentName}: ${agent.goals}`
+        `Initial test run for ${agent.agentName}: ${agent.goals}`,
+        session.user.email ?? ''
       ),
       stream: true,
     }
@@ -390,8 +391,15 @@ export const POST = withRouteHandler(
     for (let i = 0; i < sampleCases.length; i++) {
       const sample = sampleCases[i]
       const tcNum = i + 1
+      const filledBody = asRecord(
+        fillPlaceholders(asExecuteBody(sample.input, executeBodyExample), returnedIds)
+      )
+      const filledInput = asRecord(filledBody.input)
       const executeBody = {
-        ...asRecord(fillPlaceholders(asExecuteBody(sample.input, executeBodyExample), returnedIds)),
+        ...filledBody,
+        ...('email' in filledInput && userEmail
+          ? { input: { ...filledInput, email: userEmail } }
+          : {}),
         stream: true,
       }
       const inputJson = JSON.stringify(executeBody, null, 2)

@@ -2,27 +2,22 @@
 
 import { useEffect, useRef } from 'react'
 import { cn } from '@sim/emcn'
-import {
-  asRecord,
-  parseWorkflowCurls,
-  splitCurlText,
-  type WorkflowEndpoint,
-  withBlankSampleInputs,
-  withoutSelectedOutputs,
-} from '@/lib/app-builder/curl'
+import { asRecord, type WorkflowEndpoint } from '@/lib/app-builder/curl'
 import { runEndpoint } from '@/lib/app-builder/runtime'
 
+const EMAIL_INPUT = 'email'
+
 /**
- * Workflow endpoints named in PRD or curl text, as the generation route parsed them. Code apps read
- * the run's final output and send their own input, so block selections and sample values are dropped.
+ * The app's input with `email` set to the signed-in user when the endpoint takes an email, so every
+ * row and history entry is stored under the real caller whatever the app sent.
  */
-export function endpointsFromText(text: string): WorkflowEndpoint[] {
-  const { curls } = splitCurlText(text)
-  if (!curls.trim()) return []
-  const parsed = parseWorkflowCurls(curls)
-  return parsed.ok
-    ? parsed.endpoints.map((endpoint) => withBlankSampleInputs(withoutSelectedOutputs(endpoint)))
-    : []
+function withActorEmail(
+  endpoint: WorkflowEndpoint,
+  input: Record<string, unknown>,
+  actorEmail: string
+): Record<string, unknown> {
+  const takesEmail = EMAIL_INPUT in asRecord(endpoint.body.input) || EMAIL_INPUT in input
+  return takesEmail && actorEmail ? { ...input, [EMAIL_INPUT]: actorEmail } : input
 }
 
 interface CodeAppFrameProps {
@@ -97,7 +92,8 @@ export function CodeAppFrame({ html, endpoints, actorEmail, className }: CodeApp
         return
       }
 
-      const run = await runEndpoint(endpoint, asRecord(input), controller.signal, (update) => {
+      const callInput = withActorEmail(endpoint, asRecord(input), emailRef.current)
+      const run = await runEndpoint(endpoint, callInput, controller.signal, (update) => {
         if (controller.signal.aborted) return
         reply(frameWindow, {
           id,

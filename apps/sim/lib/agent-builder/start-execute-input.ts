@@ -1,11 +1,14 @@
 import { db } from '@sim/db'
 import { workflowBlocks } from '@sim/db/schema'
+import { generateId } from '@sim/utils/id'
 import { eq } from 'drizzle-orm'
 import { normalizeInputFormatValue } from '@/lib/workflows/input-format'
 import { canonicalInputFormatFieldType } from '@/lib/workflows/input-format-schema'
 import { isInputDefinitionTrigger } from '@/lib/workflows/triggers/input-definition-triggers'
 import type { InputFormatField } from '@/lib/workflows/types'
 import { coerceValue } from '@/executor/utils/start-block'
+
+const EMAIL_FIELD_NAME = 'email'
 
 /**
  * Reads the Start block `inputFormat` saved on the workflow.
@@ -80,11 +83,14 @@ function fieldValue(field: InputFormatField): unknown {
  *
  * Named Start fields become one object under `input`. A workflow whose only
  * field is the reserved string `input` keeps a single goal sentence, which is
- * what that field reads when `input` is a string.
+ * what that field reads when `input` is a string. `email` is the caller's
+ * address, written into the `email` field so per-user rows are stored under a
+ * real user rather than a placeholder.
  */
 export function buildStartExecuteBody(
   inputFormatValue: unknown,
-  goalSentence: string
+  goalSentence: string,
+  email?: string
 ): Record<string, unknown> {
   const fields = namedFields(inputFormatValue)
   if (fields.length === 0) {
@@ -100,9 +106,59 @@ export function buildStartExecuteBody(
   for (const field of fields) {
     const name = field.name?.trim()
     if (!name) continue
-    values[name] = fieldValue(field)
+    values[name] = name === EMAIL_FIELD_NAME && email?.trim() ? email.trim() : fieldValue(field)
   }
   return { input: values }
+}
+
+/**
+ * Adds a string `email` field to the workflow's Start trigger when it has none.
+ * Every agent workflow is keyed by the caller's email: the app fills it with the
+ * signed-in address, and the workflow stores its rows and history under it.
+ */
+export async function ensureStartEmailField(workflowId: string): Promise<void> {
+  const blocks = await db
+    .select({
+      id: workflowBlocks.id,
+      type: workflowBlocks.type,
+      subBlocks: workflowBlocks.subBlocks,
+    })
+    .from(workflowBlocks)
+    .where(eq(workflowBlocks.workflowId, workflowId))
+
+  const startBlock = blocks.find((block) => isInputDefinitionTrigger(block.type))
+  if (!startBlock) return
+
+  const subBlocks = (startBlock.subBlocks ?? {}) as Record<
+    string,
+    { id?: string; type?: string; value?: unknown } | undefined
+  >
+  const existingInputFormat = subBlocks.inputFormat
+  const rawFields = Array.isArray(existingInputFormat?.value) ? existingInputFormat.value : []
+  if (namedFields(rawFields).some((field) => field.name?.trim() === EMAIL_FIELD_NAME)) return
+
+  await db
+    .update(workflowBlocks)
+    .set({
+      subBlocks: {
+        ...subBlocks,
+        inputFormat: {
+          id: existingInputFormat?.id ?? 'inputFormat',
+          type: existingInputFormat?.type ?? 'input-format',
+          value: [
+            ...rawFields,
+            {
+              id: generateId(),
+              name: EMAIL_FIELD_NAME,
+              type: 'string',
+              description: "The signed-in user's email. Rows and history are stored under it.",
+              value: '',
+            },
+          ],
+        },
+      },
+    })
+    .where(eq(workflowBlocks.id, startBlock.id))
 }
 
 /** Field list the test-case model should fill, one field per line. */
