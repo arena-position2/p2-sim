@@ -458,6 +458,9 @@ function checkClassShape(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
     if (spec.ui.interaction !== 'chat') {
       addIssue(ctx, ['ui', 'interaction'], 'A chat agent uses the chat screen')
     }
+    if (spec.ui.result !== 'prose') {
+      addIssue(ctx, ['ui', 'result'], 'A chat agent shows replies as prose')
+    }
     return
   }
   if (spec.class === 'background') {

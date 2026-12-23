@@ -12,7 +12,14 @@ import {
   readBackgroundScreenIssues,
   uiContractForSpec,
 } from '@/lib/agent-builder/compile/ui'
-import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
+import {
+  type AgentSpec,
+  agentSpecSchema,
+  deriveMultiStepWorkflows,
+  deriveRecordsWorkflows,
+  recordListInputs,
+  recordListOutput,
+} from '@/lib/agent-builder/spec'
 import { readBindingContractIssues } from '@/lib/app-builder/binding-contract'
 import { readInputContractIssues } from '@/lib/app-builder/input-contract'
 import { readSpecIssues } from '@/lib/app-builder/spec-check'
@@ -108,6 +115,119 @@ const backgroundSpec = makeSpec({
   examples: [{ input: { queue: 'support' }, expectation: 'Summarises the queue' }],
 })
 
+const recordsConfig = {
+  entity: { singular: 'Lead', plural: 'Leads' },
+  fields: [
+    {
+      key: 'name',
+      label: 'Name',
+      type: 'string' as const,
+      required: true,
+      editable: true,
+      showInList: true,
+      searchable: true,
+    },
+    {
+      key: 'stage',
+      label: 'Stage',
+      type: 'select' as const,
+      options: ['New', 'Won'],
+      required: false,
+      editable: true,
+      showInList: true,
+      searchable: false,
+    },
+  ],
+  operations: ['list', 'create', 'update', 'delete'] as const,
+  actions: [],
+  filters: ['stage'],
+}
+
+function recordsSpec(result: 'table' | 'cards'): AgentSpec {
+  return agentSpecSchema.parse({
+    version: 1,
+    class: 'records',
+    name: 'Leads',
+    goal: 'Track leads.',
+    successCriteria: 'Every lead can be created, found, edited, and deleted.',
+    primaryUser: 'Sales',
+    nonGoals: [],
+    inputs: recordListInputs(recordsConfig),
+    output: recordListOutput(recordsConfig),
+    steps: [],
+    tools: [],
+    records: recordsConfig,
+    guardrails: { mustAlways: [], mustNever: [], autonomy: 'suggest' },
+    ui: { interaction: 'records', result },
+    examples: [
+      { input: {}, expectation: 'Lists leads' },
+      { input: { search: 'Acme' }, expectation: 'Finds Acme' },
+    ],
+    workflows: deriveRecordsWorkflows(recordsConfig),
+  })
+}
+
+const recordsTableSpec = recordsSpec('table')
+const recordsCardsSpec = recordsSpec('cards')
+
+const wizardStages = [
+  {
+    id: 'outline',
+    title: 'Outline',
+    purpose: 'Outline the post',
+    inputs: [{ key: 'topic', label: 'Topic', type: 'string' as const, required: true }],
+    output: {
+      kind: 'structured' as const,
+      schema: {
+        type: 'object' as const,
+        required: ['outline'],
+        properties: { outline: { type: 'string' as const } },
+      },
+    },
+    stepIds: ['outline_post'],
+  },
+  {
+    id: 'draft',
+    title: 'Draft',
+    purpose: 'Write the post',
+    inputs: [{ key: 'tone', label: 'Tone', type: 'string' as const, required: true }],
+    output: {
+      kind: 'structured' as const,
+      schema: {
+        type: 'object' as const,
+        required: ['draft'],
+        properties: { draft: { type: 'string' as const } },
+      },
+    },
+    stepIds: ['draft_post'],
+  },
+]
+
+const wizardSpec = agentSpecSchema.parse({
+  version: 1,
+  class: 'multi-step',
+  name: 'Post wizard',
+  goal: 'Outline a post, then write it.',
+  successCriteria: 'The draft follows the outline.',
+  primaryUser: 'Writer',
+  nonGoals: [],
+  inputs: wizardStages[0].inputs,
+  output: wizardStages[0].output,
+  steps: [
+    { id: 'outline_post', purpose: 'Outline the post', toolIds: [] },
+    { id: 'draft_post', purpose: 'Write the post', toolIds: [] },
+  ],
+  tools: [],
+  stages: wizardStages,
+  guardrails: { mustAlways: [], mustNever: [], autonomy: 'suggest' },
+  ui: { interaction: 'wizard', result: 'summary' },
+  examples: [
+    { input: { topic: 'Weekly reports' }, expectation: 'Outlines the post' },
+    { input: { topic: 'Hiring' }, expectation: 'Outlines the post' },
+  ],
+  workflows: deriveMultiStepWorkflows(wizardStages),
+})
+
 describe('compileAgentUi', () => {
   it.each([
     ['a structured table', tableSpec],
@@ -115,6 +235,9 @@ describe('compileAgentUi', () => {
     ['a text answer', proseSpec],
     ['a chat thread', chatSpec],
     ['a scheduled agent', backgroundSpec],
+    ['a records table', recordsTableSpec],
+    ['records cards', recordsCardsSpec],
+    ['a wizard', wizardSpec],
   ])('renders %s as written and binds only paths the agent returns', (_label, spec) => {
     const { spec: tree } = compileAgentUi(spec, defaultAgentUiSlots(spec))
 
@@ -128,6 +251,28 @@ describe('compileAgentUi', () => {
   it('compiles the same spec and slots to the same tree', () => {
     const slots = defaultAgentUiSlots(tableSpec)
     expect(compileAgentUi(tableSpec, slots)).toEqual(compileAgentUi(tableSpec, slots))
+  })
+
+  it('waits on a chat reply with dots and streams the live text', () => {
+    const { spec: tree } = compileAgentUi(chatSpec, defaultAgentUiSlots(chatSpec))
+    const types = Object.values(tree.elements).map((element) => element.type)
+    const bound = JSON.stringify(tree.elements)
+
+    expect(types).toContain('loading_dots')
+    expect(types).not.toContain('loading_skeleton')
+    expect(bound).toContain('/run/live/content')
+    expect(bound).not.toContain('/run/steps')
+  })
+
+  it('shows records as cards when the spec asks for cards', () => {
+    const { spec: tree } = compileAgentUi(recordsCardsSpec, defaultAgentUiSlots(recordsCardsSpec))
+    const types = Object.values(tree.elements).map((element) => element.type)
+
+    expect(types).not.toContain('data_table_sortable')
+    expect(tree.elements.records?.repeat).toEqual({
+      statePath: '/data/records_list/rows',
+      key: 'id',
+    })
   })
 })
 

@@ -105,8 +105,13 @@ export function checkUiRevision(params: {
   if (tier !== 'data') {
     const beforeWrites = writeSignature(before)
     const afterWrites = writeSignature(after)
-    const added = afterWrites.filter((write) => !beforeWrites.includes(write))
-    const removed = beforeWrites.filter((write) => !afterWrites.includes(write))
+    // A table/cards switch changes how a row is selected; the endpoint calls must stay.
+    const comparable = (writes: string[]) =>
+      tier === 'layout' ? writes.filter((write) => write.startsWith('runEndpoint ')) : writes
+    const beforeComparable = comparable(beforeWrites)
+    const afterComparable = comparable(afterWrites)
+    const added = afterComparable.filter((write) => !beforeComparable.includes(write))
+    const removed = beforeComparable.filter((write) => !afterComparable.includes(write))
     for (const write of added) issues.push(`The revision adds a write: ${write}.`)
     for (const write of removed) issues.push(`The revision removes a write: ${write}.`)
   }

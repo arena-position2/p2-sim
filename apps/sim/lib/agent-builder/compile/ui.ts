@@ -32,6 +32,12 @@ const NOT_STARTED = {
 }
 const NO_CONVERSATION = { $state: '/ui/activeConversation', not: true }
 const HAS_CONVERSATION = { $state: '/ui/activeConversation' }
+const CHAT_WAITING = {
+  $and: [RUNNING, { $state: '/run/live/content', not: true }],
+}
+const CHAT_LIVE_REPLY = {
+  $and: [RUNNING, { $state: '/run/live/content' }],
+}
 
 const MAX_TEXT = 300
 const MAX_DEFAULT_COLUMNS = 6
@@ -215,7 +221,15 @@ export function defaultAgentUiSlots(spec: AgentSpec): AgentUiSlots {
       : Object.fromEntries(view.itemKeys.map((key) => [key, humanize(key)])),
     columns,
     metrics: view.metricKeys.slice(0, MAX_DEFAULT_METRICS),
-    cardTitle: view.itemStringKeys[0] ?? null,
+    cardTitle: records
+      ? (records.fields.find(
+          (field) =>
+            field.showInList &&
+            (field.type === 'string' || field.type === 'select' || field.type === 'date')
+        )?.key ??
+        records.fields.find((field) => field.showInList)?.key ??
+        null)
+      : (view.itemStringKeys[0] ?? null),
     composerPlaceholder: `Message ${spec.name}…`,
     newChatLabel: 'New chat',
     assistantName: spec.name,
@@ -300,7 +314,10 @@ export function readAgentUiSlots(spec: AgentSpec, value: unknown): AgentUiSlots 
     columns: columns.length > 0 ? columns : defaults.columns,
     metrics: readKeyList(source.metrics, view.metricKeys, defaults.metrics),
     cardTitle:
-      typeof source.cardTitle === 'string' && view.itemStringKeys.includes(source.cardTitle)
+      typeof source.cardTitle === 'string' &&
+      (spec.class === 'records' && spec.records
+        ? spec.records.fields.some((field) => field.showInList && field.key === source.cardTitle)
+        : view.itemStringKeys.includes(source.cardTitle))
         ? source.cardTitle
         : defaults.cardTitle,
     composerPlaceholder: readText(source.composerPlaceholder, defaults.composerPlaceholder),
@@ -852,12 +869,21 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
     },
     ['assistantName']
   )
+  tree.add('thread-thinking', {
+    type: 'expandable_text',
+    props: { summary: 'Thinking', details: { $state: '/run/live/thinking' } },
+    visible: { $state: '/run/live/thinking' },
+  })
   tree.add('thread-live', {
     type: 'text_block',
     props: { text: { $state: '/run/live/content' } },
-    visible: RUNNING,
+    visible: CHAT_LIVE_REPLY,
   })
-  tree.add('thread-loading', { type: 'loading_skeleton', props: { lines: 2 }, visible: RUNNING })
+  tree.add('thread-loading', {
+    type: 'loading_dots',
+    props: { size: 'sm' },
+    visible: CHAT_WAITING,
+  })
   tree.add('thread-error', {
     type: 'inline_feedback_message',
     props: { type: 'error', message: { $state: '/run/error' } },
@@ -906,16 +932,32 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
     children: [
       'thread-header',
       'thread-messages',
+      'thread-thinking',
       'thread-live',
       'thread-loading',
       'thread-error',
       'thread-composer',
     ],
   })
+  tree.add('chat-sidebar', {
+    type: 'columns',
+    props: { items: [], gap: '0.75rem' },
+    children: ['chat-bar', 'history'],
+  })
+  tree.add('thread-pane', {
+    type: 'columns',
+    props: { items: [], gap: '0.75rem' },
+    children: ['empty', 'thread'],
+  })
+  tree.add('chats', {
+    type: 'columns',
+    props: { items: [], layout: 'sidebar-left', gap: '1.25rem' },
+    children: ['chat-sidebar', 'thread-pane'],
+  })
   return tree.add('page', {
     type: 'columns',
     props: { items: [], gap: '1rem' },
-    children: [...top, 'chat-bar', 'history', 'empty', 'thread'],
+    children: [...top, 'chats'],
   })
 }
 
@@ -939,6 +981,10 @@ function runRecordsEndpoint(workflowId: unknown, target: string, input?: Record<
 
 function setStateAction(statePath: string, value: unknown) {
   return { action: 'setState', params: { statePath, value } }
+}
+
+function copyRecordSelection() {
+  return { action: 'copyState', params: { from: { $item: '' }, to: RECORD_SELECTION } }
 }
 
 function recordFieldInput(
@@ -1179,40 +1225,157 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     ...(hasSearch ? ['/filters/search'] : []),
     ...filterFields.map((field) => `/filters/${field.key}`),
   ]
-  const table = tree.add(
-    'records',
-    {
-      type: 'data_table_sortable',
-      props: {
-        columns: visibleColumns.map((key) => {
-          const type = recordColumnType(fieldByKey.get(key))
-          return {
-            key,
-            label: slots.itemLabels[key] ?? fieldByKey.get(key)?.label ?? humanize(key),
-            ...(type ? { type } : {}),
-          }
-        }),
-        rows: { $state: `${listTarget}/rows` },
-        selection: { $bindState: RECORD_SELECTION },
-        action: { $bindState: RECORD_ROW_ACTION },
-        row_actions: rowActions,
-        empty_text: slots.emptyText,
-      },
-      on: tableEvents,
-      // The app runs each watch once on open, so the first page loads without a press.
-      watch: Object.fromEntries(
-        (watchedPaths.length > 0 ? watchedPaths : [RECORDS_RELOAD]).map((path) => [path, runList])
-      ),
-    },
-    [
-      'columns',
-      'emptyText',
-      ...visibleColumns.map((key) => `itemLabels.${key}`),
-      ...records.actions.map((action) => `actionLabels.${action.id}`),
-    ]
+  const listWatch = Object.fromEntries(
+    (watchedPaths.length > 0 ? watchedPaths : [RECORDS_RELOAD]).map((path) => [path, runList])
   )
+  const columnSlots = [
+    'columns',
+    'emptyText',
+    ...visibleColumns.map((key) => `itemLabels.${key}`),
+    ...records.actions.map((action) => `actionLabels.${action.id}`),
+  ]
 
-  const sectionChildren = [toolbar, failed, loading, table]
+  let list: string
+  if (spec.ui.result === 'cards') {
+    const cardTitle =
+      slots.cardTitle && visibleColumns.includes(slots.cardTitle)
+        ? slots.cardTitle
+        : (visibleColumns[0] ?? null)
+    const bodyKeys = visibleColumns.filter((key) => key !== cardTitle)
+    tree.add(
+      'records-card-fields',
+      {
+        type: 'key_value',
+        props: {
+          items: bodyKeys.map((key) => ({
+            key: slots.itemLabels[key] ?? fieldByKey.get(key)?.label ?? humanize(key),
+            description: { $item: key },
+          })),
+        },
+      },
+      columnSlots
+    )
+    const cardActionIds: string[] = []
+    if (has('update')) {
+      cardActionIds.push(
+        tree.add('records-card-edit', {
+          type: 'ripple_button',
+          props: { label: 'Edit', icon: 'pencil', variant: 'secondary', size: 'sm' },
+          on: { press: [copyRecordSelection(), setStateAction('/ui/editOpen', true)] },
+        })
+      )
+    }
+    for (const action of records.actions) {
+      const workflowId = recordActionWorkflowId(action.id)
+      cardActionIds.push(
+        tree.add(
+          `records-card-${action.id}`,
+          {
+            type: 'ripple_button',
+            props: {
+              label: slots.actionLabels?.[action.id] ?? action.label,
+              icon: 'sparkles',
+              variant: 'secondary',
+              size: 'sm',
+            },
+            on: {
+              press: [
+                copyRecordSelection(),
+                setStateAction(RECORD_ROW_ACTION, workflowId),
+                runRecordsEndpoint(workflowId, '/data/rowAction', { id: { $item: 'id' } }),
+                runList,
+              ],
+            },
+          },
+          [`actionLabels.${action.id}`]
+        )
+      )
+    }
+    if (has('delete')) {
+      cardActionIds.push(
+        tree.add('records-card-delete', {
+          type: 'ripple_button',
+          props: {
+            label: 'Delete',
+            icon: 'trash-2',
+            variant: 'secondary',
+            size: 'sm',
+          },
+          on: { press: [copyRecordSelection(), setStateAction('/ui/deleteOpen', true)] },
+        })
+      )
+    }
+    const cardChildren = ['records-card-fields']
+    if (cardActionIds.length > 0) {
+      cardChildren.push(
+        tree.add('records-card-actions', {
+          type: 'columns',
+          props: { items: [], layout: 'row', align: 'center', gap: '0.5rem' },
+          children: cardActionIds,
+        })
+      )
+    }
+    tree.add(
+      'records-card',
+      {
+        type: 'glass_card',
+        props: cardTitle ? { title: { $item: cardTitle } } : {},
+        children: cardChildren,
+      },
+      ['cardTitle']
+    )
+    tree.add(
+      'records-empty',
+      {
+        type: 'empty_state',
+        props: { title: slots.emptyTitle, description: slots.emptyText },
+        visible: { $state: `${listTarget}/rows/0`, not: true },
+      },
+      ['emptyTitle', 'emptyText']
+    )
+    list = tree.add(
+      'records',
+      {
+        type: 'columns',
+        props: { items: [], cols: 3, gap: '1.25rem' },
+        repeat: { statePath: `${listTarget}/rows`, key: 'id' },
+        children: ['records-card'],
+        watch: listWatch,
+      },
+      columnSlots
+    )
+  } else {
+    list = tree.add(
+      'records',
+      {
+        type: 'data_table_sortable',
+        props: {
+          columns: visibleColumns.map((key) => {
+            const type = recordColumnType(fieldByKey.get(key))
+            return {
+              key,
+              label: slots.itemLabels[key] ?? fieldByKey.get(key)?.label ?? humanize(key),
+              ...(type ? { type } : {}),
+            }
+          }),
+          rows: { $state: `${listTarget}/rows` },
+          selection: { $bindState: RECORD_SELECTION },
+          action: { $bindState: RECORD_ROW_ACTION },
+          row_actions: rowActions,
+          empty_text: slots.emptyText,
+        },
+        on: tableEvents,
+        // The app runs each watch once on open, so the first page loads without a press.
+        watch: listWatch,
+      },
+      columnSlots
+    )
+  }
+
+  const sectionChildren =
+    spec.ui.result === 'cards'
+      ? [toolbar, failed, loading, 'records-empty', list]
+      : [toolbar, failed, loading, list]
 
   if (has('update')) {
     const updateWfId = recordOperationWorkflowId('update')
@@ -1324,6 +1487,12 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
       active_index: { $state: '/ui/step' },
     },
   })
+  tree.add('loading', { type: 'loading_skeleton', props: { lines: 3 }, visible: RUNNING })
+  tree.add('failed', {
+    type: 'inline_feedback_message',
+    props: { type: 'error', message: { $state: '/run/error' } },
+    visible: FAILED,
+  })
 
   const sections = stages.map((stage, index) => {
     const previous = index > 0 ? stages[index - 1] : null
@@ -1375,7 +1544,12 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
         },
       })
     )
-    for (const key of Object.keys(stage.output.schema.properties ?? {})) {
+    const resultKeys = Object.keys(stage.output.schema.properties ?? {})
+    const readyKey = stage.output.schema.required?.[0] ?? resultKeys[0]
+    const stageReady = readyKey
+      ? { $state: `${stageTarget(stage.id)}/${readyKey}` }
+      : { $state: '/run/status', eq: 'done' }
+    for (const key of resultKeys) {
       children.push(
         tree.add(`stage-${index}-result-${key}`, {
           type: 'info_card',
@@ -1383,6 +1557,7 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
             title: key,
             text: { $state: `${stageTarget(stage.id)}/${key}` },
           },
+          visible: { $state: `${stageTarget(stage.id)}/${key}` },
         })
       )
     }
@@ -1400,6 +1575,7 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
         tree.add(`stage-${index}-next`, {
           type: 'ripple_button',
           props: { label: 'Next', variant: 'secondary' },
+          visible: stageReady,
           on: { press: setStateAction('/ui/step', index + 1) },
         })
       )
@@ -1415,14 +1591,14 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
   return tree.add('page', {
     type: 'columns',
     props: { items: [] },
-    children: ['header', 'progress', ...sections],
+    children: ['header', 'progress', 'loading', 'failed', ...sections],
   })
 }
 
 /**
  * Builds the agent's screen from its spec: `run-once` is a form, a run button, status, and the
  * result section `spec.ui.result` picks; `chat` is a conversation list and a streaming thread;
- * `records` is a searchable/filterable list with create/edit drawer, delete confirm, and AI actions;
+ * `records` is a searchable/filterable table or card list with create/edit drawer, delete confirm, and AI actions;
  * `multi-step` is a wizard whose stages run one at a time; `background` is an operations screen
  * with the schedule, the next run, recent runs, and a Run now button that uses the fixed settings.
  * The same spec and slots always produce the same tree.
