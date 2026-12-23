@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { REQUIREMENT_IDS, requirementsChecklistSchema } from '@/lib/agent-builder/requirements'
+import {
+  REQUIREMENT_IDS,
+  requirementExampleSchema,
+  requirementsChecklistSchema,
+} from '@/lib/agent-builder/requirements'
 import { agentSpecSchema } from '@/lib/agent-builder/spec'
 import { AGENT_BUILDER_STALE_STEPS } from '@/lib/agent-builder/stale-step'
 import { workspaceIdSchema } from '@/lib/api/contracts/primitives'
@@ -188,6 +192,24 @@ export const postAgentBuilderChatContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: agentBuilderChatBodySchema,
   response: { mode: 'json', schema: postAgentBuilderChatResponseSchema },
+})
+
+const saveAgentBuilderRequirementExamplesBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  examples: z.array(requirementExampleSchema).min(2).max(3),
+})
+
+const saveAgentBuilderRequirementExamplesResponseSchema = z.object({
+  requirements: requirementsChecklistSchema,
+  readyForPrd: z.boolean(),
+})
+
+export const saveAgentBuilderRequirementExamplesContract = defineRouteContract({
+  method: 'PUT',
+  path: '/api/agent-builder/[agentId]/requirements',
+  params: agentBuilderIdParamsSchema,
+  body: saveAgentBuilderRequirementExamplesBodySchema,
+  response: { mode: 'json', schema: saveAgentBuilderRequirementExamplesResponseSchema },
 })
 
 const generateAgentBuilderPrdBodySchema = z.object({

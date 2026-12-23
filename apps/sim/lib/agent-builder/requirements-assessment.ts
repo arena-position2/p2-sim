@@ -14,7 +14,7 @@ import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 
 const logger = createLogger('AgentRequirements')
 
-const assessmentSchema = requirementsChecklistSchema.omit({ messageCount: true })
+const assessmentSchema = requirementsChecklistSchema.omit({ messageCount: true, examples: true })
 
 const ITEM_GUIDE = REQUIREMENT_IDS.map((id) => `- ${id}: ${REQUIREMENT_LABELS[id]}`).join('\n')
 
@@ -48,8 +48,10 @@ Rules:
 - For a background agent, "schedule" is the agreed schedule as one of: {"kind":"minutes","every":N} with N from ${MIN_SCHEDULE_INTERVAL_MINUTES} to 59, {"kind":"hourly","minute":M}, {"kind":"daily","time":"HH:MM","timezone":IANA}, {"kind":"weekly","day":"MON".."SUN","time","timezone"}, {"kind":"monthly","day":1-31,"time","timezone"}, or {"kind":"custom","cron","timezone"}. Leave it null until both cadence and timezone (when the kind has one) are answered.
 - For a background agent, "delivery" is {"channel":"email"|"slack","to":...} once the user named the channel and recipient, "none" once they said results stay in the run history, and null otherwise.
 - Omit items that do not apply to the class. When agentClass is null, report only agent_class, outcome, external_effects, and examples.
+- When inputs are answered, also return "inputs": each execute field as {"key","label","type","required","format?"}. type is string, number, boolean, object, array, or files. format is "url" for a link, or "verbatim" for pasted text or a link. Use the keys the user agreed. Do not invent sample article text or links.
+- Do not return "examples". The user fills real example values on the form.
 
-Reply with one JSON object only, no fences: {"agentClass", "items": [{"id","status","summary?","proposedDefault?"}], "schedule?", "delivery?"}.`
+Reply with one JSON object only, no fences: {"agentClass", "items": [{"id","status","summary?","proposedDefault?"}], "schedule?", "delivery?", "inputs?"}.`
 }
 
 async function complete(messages: ChatMessage[]): Promise<string> {

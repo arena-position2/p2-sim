@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { RequirementExample } from '@/lib/agent-builder/requirements'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { requestJson } from '@/lib/api/client/request'
 import {
@@ -27,6 +28,7 @@ import {
   restoreAgentBuilderUiVersionContract,
   reviseAgentBuilderUiContract,
   type SaveAgentBuilderUiBody,
+  saveAgentBuilderRequirementExamplesContract,
   saveAgentBuilderUiContract,
   setAgentBuilderScheduleContract,
   type UpdateAgentBuilderBody,
@@ -185,6 +187,36 @@ export function useSendAgentBuilderChat() {
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.detail(variables.body.workspaceId, variables.agentId),
       })
+    },
+  })
+}
+
+/** Saves the real example values collected on Clarify & plan. */
+export function useSaveAgentBuilderRequirementExamples() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      examples,
+    }: {
+      agentId: string
+      workspaceId: string
+      examples: RequirementExample[]
+    }) =>
+      requestJson(saveAgentBuilderRequirementExamplesContract, {
+        params: { agentId },
+        body: { workspaceId, examples },
+      }),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(
+        agentBuilderKeys.chat(variables.workspaceId, variables.agentId),
+        (current) =>
+          current
+            ? { ...current, requirements: data.requirements, readyForPrd: data.readyForPrd }
+            : current
+      )
     },
   })
 }

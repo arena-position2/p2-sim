@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import { AGENT_CLASSES, DELIVERY_BLOCK_TYPES, scheduleSchema } from '@/lib/agent-builder/spec'
+import {
+  exampleRealValueIssues,
+  type RealValueSpec,
+  realValueInputs,
+} from '@/lib/agent-builder/test-inputs'
 
 /**
  * The decisions that change what gets built, in the order the clarify chat asks about them.
@@ -67,6 +72,29 @@ const requirementItemSchema = z.object({
   proposedDefault: z.string().trim().max(500).optional(),
 })
 
+const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/
+
+/** One execute input settled in Clarify, used to collect real test values before the PRD. */
+const requirementInputSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(IDENTIFIER, 'Use letters, digits, and underscores, starting with a letter'),
+  label: z.string().trim().min(1).max(500),
+  type: z.enum(['string', 'number', 'boolean', 'object', 'array', 'files']),
+  required: z.boolean(),
+  description: z.string().trim().max(500).optional(),
+  format: z.enum(['url', 'verbatim']).optional(),
+})
+
+/** One example the user filled in Clarify, including the real link, text, or file a test needs. */
+export const requirementExampleSchema = z.object({
+  input: z.record(z.string(), z.unknown()),
+  expectation: z.string().trim().min(1).max(4_000),
+})
+
 export const requirementsChecklistSchema = z.object({
   agentClass: z.enum(AGENT_CLASSES).nullable(),
   items: z.array(requirementItemSchema).max(REQUIREMENT_IDS.length),
@@ -83,17 +111,58 @@ export const requirementsChecklistSchema = z.object({
     ])
     .nullable()
     .optional(),
+  /** Structured inputs from the conversation, once they are settled. */
+  inputs: z.array(requirementInputSchema).max(50).optional(),
+  /** Example runs the user filled in Clarify. Absent until they save the form. */
+  examples: z.array(requirementExampleSchema).min(2).max(3).optional(),
   /** How many conversation messages the checklist was assessed from. */
   messageCount: z.number().int().min(0),
 })
 
 export type RequirementsChecklist = z.infer<typeof requirementsChecklistSchema>
+export type RequirementInput = z.infer<typeof requirementInputSchema>
+export type RequirementExample = z.infer<typeof requirementExampleSchema>
 type AgentClass = (typeof AGENT_CLASSES)[number]
 
 /** The stored checklist, or null when none was assessed or it no longer matches the schema. */
 export function readRequirements(value: unknown): RequirementsChecklist | null {
   const parsed = requirementsChecklistSchema.safeParse(value)
   return parsed.success ? parsed.data : null
+}
+
+/** Spec-shaped inputs the test-value checks can read before a spec exists. */
+export function realValueSpecFromChecklist(
+  checklist: RequirementsChecklist,
+  goals: string
+): RealValueSpec | null {
+  if (!checklist.inputs || checklist.inputs.length === 0) return null
+  return {
+    class: checklist.agentClass ?? 'run-once',
+    goal: goals,
+    successCriteria: '',
+    inputs: checklist.inputs,
+  }
+}
+
+/** True when a test cannot invent one of the settled inputs, so Clarify must collect real values. */
+export function checklistNeedsHumanExamples(
+  checklist: RequirementsChecklist,
+  goals: string
+): boolean {
+  const spec = realValueSpecFromChecklist(checklist, goals)
+  return Boolean(spec && realValueInputs(spec).length > 0)
+}
+
+/** True when every saved example has the real values Test would otherwise ask for. */
+export function checklistExamplesComplete(
+  checklist: RequirementsChecklist,
+  goals: string
+): boolean {
+  const spec = realValueSpecFromChecklist(checklist, goals)
+  if (!spec || !checklistNeedsHumanExamples(checklist, goals)) return true
+  const examples = checklist.examples ?? []
+  if (examples.length < 2) return false
+  return examples.every((example) => exampleRealValueIssues(spec, example.input).length === 0)
 }
 
 const CLASS_ITEMS: Record<AgentClass, RequirementId[]> = {
@@ -130,7 +199,7 @@ export interface RequirementGap {
  */
 export function requirementGaps(
   checklist: RequirementsChecklist,
-  options: { acceptDefaults: boolean }
+  options: { acceptDefaults: boolean; goals?: string }
 ): RequirementGap[] {
   const byId = new Map(checklist.items.map((item) => [item.id, item]))
   const gaps: RequirementGap[] = []
@@ -140,12 +209,17 @@ export function requirementGaps(
     const structuredMissing =
       checklist.agentClass === 'background' &&
       ((id === 'cadence' && !checklist.schedule) || (id === 'delivery' && !checklist.delivery))
-    if (item?.status === 'answered' && !structuredMissing) continue
+    const examplesIncomplete =
+      id === 'examples' &&
+      checklistNeedsHumanExamples(checklist, options.goals ?? '') &&
+      !checklistExamplesComplete(checklist, options.goals ?? '')
+    if (item?.status === 'answered' && !structuredMissing && !examplesIncomplete) continue
     if (
       item?.status === 'defaulted' &&
       defaultable &&
       options.acceptDefaults &&
-      !structuredMissing
+      !structuredMissing &&
+      !examplesIncomplete
     ) {
       continue
     }
@@ -161,7 +235,43 @@ export function requirementGaps(
 }
 
 /** True when the only gaps left are defaults the user can accept in one step. */
-export function onlyDefaultsRemain(checklist: RequirementsChecklist): boolean {
-  const strict = requirementGaps(checklist, { acceptDefaults: false })
-  return strict.length > 0 && requirementGaps(checklist, { acceptDefaults: true }).length === 0
+export function onlyDefaultsRemain(checklist: RequirementsChecklist, goals = ''): boolean {
+  const strict = requirementGaps(checklist, { acceptDefaults: false, goals })
+  return (
+    strict.length > 0 && requirementGaps(checklist, { acceptDefaults: true, goals }).length === 0
+  )
+}
+
+/**
+ * Keeps the inputs and examples the user already saved when a later chat turn reassesses the
+ * conversation. A model reply must not wipe a real link, pasted text, or file.
+ */
+export function mergeAssessedRequirements(
+  stored: RequirementsChecklist | null,
+  assessed: RequirementsChecklist,
+  goals: string
+): RequirementsChecklist {
+  const inputs = assessed.inputs && assessed.inputs.length > 0 ? assessed.inputs : stored?.inputs
+  const examples = stored?.examples
+  const merged: RequirementsChecklist = {
+    ...assessed,
+    ...(inputs ? { inputs } : {}),
+    ...(examples ? { examples } : {}),
+  }
+  if (!checklistNeedsHumanExamples(merged, goals)) return merged
+  const complete = checklistExamplesComplete(merged, goals)
+  return {
+    ...merged,
+    items: merged.items.map((item) =>
+      item.id === 'examples'
+        ? complete
+          ? {
+              id: 'examples',
+              status: 'answered',
+              summary: `${merged.examples?.length ?? 0} examples`,
+            }
+          : { id: 'examples', status: 'missing' }
+        : item
+    ),
+  }
 }

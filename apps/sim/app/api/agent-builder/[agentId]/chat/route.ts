@@ -14,6 +14,7 @@ import {
   extractUpdatedPrd,
 } from '@/lib/agent-builder/prd-clarification-prompt'
 import {
+  mergeAssessedRequirements,
   REQUIREMENT_LABELS,
   type RequirementsChecklist,
   readRequirements,
@@ -104,6 +105,9 @@ export const GET = withRouteHandler(
     }
 
     const requirements = readRequirements(agent.requirements)
+    const readyFromChecklist = requirements
+      ? requirementGaps(requirements, { acceptDefaults: false, goals: agent.goals }).length === 0
+      : null
 
     if (!agent.conversationId) {
       return NextResponse.json({
@@ -123,7 +127,7 @@ export const GET = withRouteHandler(
       conversationId: agent.conversationId,
       currentStage: agent.currentStage ?? 'STAGE_1_COMPLETED',
       messages,
-      readyForPrd: Boolean(lastAssistant?.readyForPrd),
+      readyForPrd: readyFromChecklist ?? Boolean(lastAssistant?.readyForPrd),
       requirements,
     })
   }
@@ -241,7 +245,7 @@ export const POST = withRouteHandler(
       !isRefiningPrd && (await isFeatureEnabled('agent-builder-spec', { workspaceId, userId }))
     const storedRequirements = readRequirements(agent.requirements)
     const openItems = storedRequirements
-      ? requirementGaps(storedRequirements, { acceptDefaults: false })
+      ? requirementGaps(storedRequirements, { acceptDefaults: false, goals: agent.goals })
       : requiredRequirementIds(null).map((id) => ({ id, label: REQUIREMENT_LABELS[id] }))
     const systemPrompt = currentSpec
       ? buildSpecRefinementSystemPrompt({
@@ -391,13 +395,27 @@ export const POST = withRouteHandler(
           } else if (specFlow) {
             cleanText = extractReadyForPrd(accumulated).cleanText
             try {
-              requirements = await assessRequirements({
-                agentName: agent.agentName,
-                goals: agent.goals,
-                conversation: [...llmMessages.slice(1), { role: 'assistant', content: cleanText }],
-              })
+              const [latest] = await db
+                .select({ requirements: agentBuilder.requirements })
+                .from(agentBuilder)
+                .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+                .limit(1)
+              requirements = mergeAssessedRequirements(
+                readRequirements(latest?.requirements) ?? storedRequirements,
+                await assessRequirements({
+                  agentName: agent.agentName,
+                  goals: agent.goals,
+                  conversation: [
+                    ...llmMessages.slice(1),
+                    { role: 'assistant', content: cleanText },
+                  ],
+                }),
+                agent.goals
+              )
               await storeRequirements({ workspaceId, agentId }, requirements)
-              readyForPrd = requirementGaps(requirements, { acceptDefaults: false }).length === 0
+              readyForPrd =
+                requirementGaps(requirements, { acceptDefaults: false, goals: agent.goals })
+                  .length === 0
             } catch (error) {
               logger.warn('Could not assess agent requirements after a clarify turn', {
                 agentId,

@@ -5,11 +5,15 @@ import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, Check, ChevronRight, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  checklistExamplesComplete,
+  checklistNeedsHumanExamples,
   onlyDefaultsRemain,
   type RequirementsChecklist,
+  realValueSpecFromChecklist,
   requirementGaps,
 } from '@/lib/agent-builder/requirements'
 import type { AgentBuilderStaleStep } from '@/lib/agent-builder/stale-step'
+import { ClarifyExamplesForm } from '@/app/workspace/[workspaceId]/agent-builder/clarify-examples-form'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useAgentBuilderChat } from '@/hooks/queries/agent-builder'
 
@@ -388,8 +392,20 @@ export function ClarifyChat({
   }
 
   const requirements = chatQuery.data?.requirements ?? null
-  const openItems = requirements ? requirementGaps(requirements, { acceptDefaults: false }) : []
-  const defaultsOnly = requirements ? onlyDefaultsRemain(requirements) : false
+  const openItems = requirements
+    ? requirementGaps(requirements, { acceptDefaults: false, goals: agentGoal })
+    : []
+  const defaultsOnly = requirements ? onlyDefaultsRemain(requirements, agentGoal) : false
+  const exampleSpec = requirements ? realValueSpecFromChecklist(requirements, agentGoal) : null
+  const showExamplesForm = Boolean(
+    requirements &&
+      exampleSpec &&
+      !hasPrd &&
+      checklistNeedsHumanExamples(requirements, agentGoal) &&
+      requirements.inputs &&
+      requirements.inputs.length > 0
+  )
+  const examplesSaved = requirements ? checklistExamplesComplete(requirements, agentGoal) : false
 
   const toolsAction = { label: 'Continue to Tools', onClick: onContinueToTools }
   const nextAction: { label: string; onClick: () => void; disabled?: boolean } | null = !hasPrd
@@ -537,6 +553,18 @@ export function ClarifyChat({
         <div className='flex w-full flex-col gap-3'>
           {streamError && <p className='text-[var(--text-error)] text-caption'>{streamError}</p>}
 
+          {showExamplesForm && exampleSpec && requirements?.inputs ? (
+            <ClarifyExamplesForm
+              key={`${agentId}-${requirements.inputs.map((input) => input.key).join(',')}-${requirements.examples?.length ?? 0}-${examplesSaved ? 'saved' : 'open'}`}
+              workspaceId={workspaceId}
+              agentId={agentId}
+              spec={exampleSpec}
+              inputs={requirements.inputs}
+              savedExamples={requirements.examples}
+              disabled={isStreaming || isGeneratingPrd}
+            />
+          ) : null}
+
           {readyForPrd && !hasPrd ? (
             <div className='flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
               <div className='flex items-center gap-3'>
@@ -583,7 +611,9 @@ export function ClarifyChat({
                   <p className='text-[var(--text-muted)] text-caption'>
                     {defaultsOnly
                       ? 'Each of these has a default you can accept, or answer it in the chat.'
-                      : 'Answer these in the chat. Items with a default can be skipped once the rest are settled.'}
+                      : showExamplesForm && !examplesSaved
+                        ? 'Fill the example runs below with a real link, pasted text, or file. Other items can still be answered in the chat.'
+                        : 'Answer these in the chat. Items with a default can be skipped once the rest are settled.'}
                   </p>
                 </div>
                 {defaultsOnly ? (

@@ -227,7 +227,7 @@ export const POST = withRouteHandler(
           { status: 500 }
         )
       }
-      const missing = requirementGaps(requirements, { acceptDefaults })
+      const missing = requirementGaps(requirements, { acceptDefaults, goals: agent.goals })
       if (missing.length > 0) {
         return NextResponse.json(
           { error: 'Some decisions are still open. Answer them in the chat first.', missing },

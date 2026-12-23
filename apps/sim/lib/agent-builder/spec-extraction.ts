@@ -12,6 +12,11 @@ import {
   MIN_SCHEDULE_INTERVAL_MINUTES,
   SCHEDULE_DAYS,
 } from '@/lib/agent-builder/spec'
+import {
+  confirmedRealValueKeys,
+  normalizeExampleInput,
+  sourcePairKeys,
+} from '@/lib/agent-builder/test-inputs'
 import { getBlock } from '@/blocks/registry'
 import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 
@@ -34,7 +39,7 @@ const SPEC_RULES = `Rules the JSON must satisfy:
 - inputs[].key, steps[].id, and workflows[].id are identifiers (letters, digits, underscores, starting with a letter) and are unique.
 - tools[].blockType is an exact Arena tool type from the catalog. Every steps[].toolIds entry is one of the listed tools[].blockType values. List each tool once.
 - An input that takes only a web link is type "string" with format "url". An input that takes pasted text, or either pasted text or a link, is type "string" with format "verbatim". An input that takes an uploaded document or image is type "files". Only a string input has a format.
-- examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input. Set a "url", "verbatim", or "files" input to null so the test run asks the user for it. Never use example.com, a made-up link, or sample article text. Do not set confirmedInputs.
+- examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input. When the checklist already has the user's real links, pasted text, or files, copy those values. Otherwise set a "url", "verbatim", or "files" input to null so the test run asks the user for it. Never use example.com, a made-up link, or sample article text. Do not set confirmedInputs.
 - workflows: exactly one with role "main", and it has no inputs or output (it uses the agent's). Every step belongs to exactly one workflow. Use one main workflow that owns every step unless a part of the job is reusable or independently testable; then make it a "sub" workflow with its own inputs and a structured output, and give the main step that runs it callsWorkflow set to the sub id. Only main-workflow steps call sub-workflows.`
 
 function specJsonSchema(): string {
@@ -160,7 +165,9 @@ function checkAgainstRequirements(
       ],
     }
   }
-  if (spec.class !== 'background' || !spec.background) return check
+  if (spec.class !== 'background' || !spec.background) {
+    return applyConfirmedExamples(check, requirements)
+  }
 
   const { delivery, schedule } = requirements
   const background = { ...spec.background, ...(schedule ? { schedule } : {}) }
@@ -174,7 +181,39 @@ function checkAgainstRequirements(
       tools = [...tools, { blockType, purpose: `Sends each result by ${delivery.channel}` }]
     }
   }
-  return checkCandidate({ ...spec, tools, background })
+  return applyConfirmedExamples(checkCandidate({ ...spec, tools, background }), requirements)
+}
+
+/**
+ * Copies the real example values saved in Clarify onto the spec and marks those keys confirmed,
+ * so Test can run without asking again. Model-written confirmedInputs were already dropped.
+ */
+function applyConfirmedExamples(
+  check: SpecCheck,
+  requirements: RequirementsChecklist | undefined
+): SpecCheck {
+  if (!check.spec || !requirements?.examples?.length) return check
+  const spec = check.spec
+  const examples = requirements.examples.map((confirmed, index) => {
+    const model = spec.examples[index]
+    const merged = normalizeExampleInput(spec, { ...(model?.input ?? {}), ...confirmed.input })
+    for (const key of sourcePairKeys(spec)) {
+      if (
+        !(key in confirmed.input) ||
+        confirmed.input[key] === null ||
+        confirmed.input[key] === ''
+      ) {
+        merged[key] = null
+      }
+    }
+    const confirmedInputs = confirmedRealValueKeys(spec, merged)
+    return {
+      input: merged,
+      expectation: confirmed.expectation,
+      ...(confirmedInputs.length > 0 ? { confirmedInputs } : {}),
+    }
+  })
+  return checkCandidate({ ...spec, examples })
 }
 
 function requirementsBlock(requirements: RequirementsChecklist): string {
@@ -196,6 +235,9 @@ function requirementsBlock(requirements: RequirementsChecklist): string {
       : requirements.delivery
         ? `Use exactly this delivery: ${JSON.stringify(requirements.delivery)}`
         : '',
+    requirements.examples?.length
+      ? `Use exactly these examples, including the real input values: ${JSON.stringify(requirements.examples)}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n\n')

@@ -25,6 +25,7 @@ import {
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
 import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
+import { deployInputFromExample } from '@/lib/agent-builder/test-inputs'
 import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
@@ -114,6 +115,7 @@ interface DeployWorkflowParams {
   responseFileSlug: string
   /** Start inputs to run with instead of generated placeholders, such as a spec example. */
   input?: Record<string, unknown>
+  spec?: AgentSpec | null
   /** Deploy without a test run, for workflows whose run would write to a live records table. */
   skipExecute?: boolean
 }
@@ -377,15 +379,23 @@ async function deployAndTestWorkflow(
     inputFormat,
     `Initial test run for ${agentName}: ${goals}`
   )
-  let payload: Record<string, unknown> = params.input
-    ? {
-        ...placeholderBody,
-        input: {
-          ...(isRecordLike(placeholderBody.input) ? placeholderBody.input : {}),
-          ...params.input,
-        },
-      }
-    : placeholderBody
+  const placeholderInput = isRecordLike(placeholderBody.input) ? placeholderBody.input : {}
+  let payload: Record<string, unknown> = placeholderBody
+  if (params.spec && isRecordLike(placeholderBody.input)) {
+    const example = params.input ?? {}
+    payload = {
+      ...placeholderBody,
+      input: deployInputFromExample(params.spec, placeholderInput, example),
+    }
+  } else if (params.input) {
+    payload = {
+      ...placeholderBody,
+      input: {
+        ...placeholderInput,
+        ...params.input,
+      },
+    }
+  }
   const [blockRows, edgeRows] = await Promise.all([
     db
       .select({
@@ -807,6 +817,7 @@ export const POST = withRouteHandler(
           label: agent.agentName,
           responseFileSlug: agentSlug,
           input: spec?.examples[0]?.input,
+          spec,
         })
       } catch (error) {
         const message = getErrorMessage(error, 'Failed to deploy workflow')

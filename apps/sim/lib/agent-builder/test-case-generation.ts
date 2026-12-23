@@ -9,7 +9,7 @@ import {
   CHAT_MESSAGE_KEY,
   renderAgentPrd,
 } from '@/lib/agent-builder/spec'
-import { realValueKind } from '@/lib/agent-builder/test-inputs'
+import { realValueKind, reuseConfirmedSources } from '@/lib/agent-builder/test-inputs'
 
 const logger = createLogger('AgentBuilderTestCaseGeneration')
 
@@ -227,7 +227,12 @@ function readExample(spec: AgentSpec, candidate: unknown): AgentSpecExample | nu
     }
     input[field.key] = null
   }
-  return { input, expectation: candidate.expectation.trim().slice(0, 4000) }
+  const reused = reuseConfirmedSources(spec, input, spec.examples)
+  return {
+    input: reused.input,
+    expectation: candidate.expectation.trim().slice(0, 4000),
+    ...(reused.confirmedInputs ? { confirmedInputs: reused.confirmedInputs } : {}),
+  }
 }
 
 /**

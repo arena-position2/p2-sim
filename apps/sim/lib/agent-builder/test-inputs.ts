@@ -324,3 +324,121 @@ export function exampleLinks(
   }
   return links
 }
+
+/** Human-needed source keys that form a text-or-link pair, such as article_url and article_text. */
+export function sourcePairKeys(spec: RealValueSpec): string[] {
+  const human = realValueInputs(spec)
+  const named = sourceFieldKeys(
+    human.map((field) => field.key),
+    `${spec.goal} ${spec.successCriteria}`
+  )
+  const pair = named.filter((key) => human.some((field) => field.key === key))
+  const hasLink = pair.some((key) => words(key).some((token) => LINK_WORDS.has(token)))
+  const hasText = pair.some((key) => !words(key).some((token) => LINK_WORDS.has(token)))
+  return hasLink && hasText ? pair : []
+}
+
+/**
+ * Why one example cannot run yet: a missing real link, pasted text, or file, a placeholder
+ * link, or both sides of a text-or-link pair.
+ */
+export function exampleRealValueIssues(
+  spec: RealValueSpec,
+  input: Record<string, unknown>
+): string[] {
+  const issues: string[] = []
+  const pair = sourcePairKeys(spec)
+  const pairError = pair.length > 0 ? sourceEntryError(input, pair) : null
+  if (pairError) issues.push(pairError.message)
+  for (const key of missingRealValues(spec, input)) {
+    if (pair.includes(key)) continue
+    issues.push(`${key} needs a real value from you`)
+  }
+  return issues
+}
+
+/**
+ * Leaves the unused side of a text-or-link pair empty, so a saved example never sends both.
+ */
+export function normalizeExampleInput(
+  spec: RealValueSpec,
+  input: Record<string, unknown>
+): Record<string, unknown> {
+  const next = { ...input }
+  const pair = sourcePairKeys(spec)
+  if (pair.length === 0) return next
+  const filled = pair.filter((key) => {
+    const value = next[key]
+    return typeof value === 'string' && value.trim().length > 0
+  })
+  if (filled.length !== 1) return next
+  for (const key of pair) {
+    if (!filled.includes(key)) next[key] = null
+  }
+  return next
+}
+
+/**
+ * Start-field values for a deploy sample: the example's real inputs, with unused exclusive
+ * fields and empty human-needed fields left out so placeholders such as "article text" are
+ * never sent beside a real link.
+ */
+export function deployInputFromExample(
+  spec: RealValueSpec,
+  placeholder: Record<string, unknown>,
+  example: Record<string, unknown>
+): Record<string, unknown> {
+  const merged = { ...placeholder, ...example }
+  for (const field of realValueInputs(spec)) {
+    const value = example[field.key]
+    if (value === null || value === undefined || value === '') delete merged[field.key]
+  }
+  for (const key of sourcePairKeys(spec)) {
+    const value = example[key]
+    if (value === null || value === undefined || value === '') delete merged[key]
+  }
+  return merged
+}
+
+/** Keys the user filled with a real link, pasted text, or file. */
+export function confirmedRealValueKeys(
+  spec: RealValueSpec,
+  input: Record<string, unknown>
+): string[] {
+  return realValueInputs(spec).flatMap((field) => {
+    const value = input[field.key]
+    if (field.kind === 'files') return readTestFileReferences(value) ? [field.key] : []
+    if (typeof value !== 'string' || value.trim().length === 0) return []
+    if (field.kind === 'url' || looksLikeLink(value)) {
+      return isUsableTestLink(value) ? [field.key] : []
+    }
+    return [field.key]
+  })
+}
+
+/**
+ * Copies a confirmed source from an earlier example onto a generated case, so Test does not
+ * stop for a value the user already gave.
+ */
+export function reuseConfirmedSources(
+  spec: RealValueSpec,
+  input: Record<string, unknown>,
+  donors: Array<{ input: Record<string, unknown>; confirmedInputs?: string[] }>
+): { input: Record<string, unknown>; confirmedInputs?: string[] } {
+  if (exampleRealValueIssues(spec, input).length === 0) {
+    const confirmed = confirmedRealValueKeys(spec, input)
+    return confirmed.length > 0 ? { input, confirmedInputs: confirmed } : { input }
+  }
+  const donor = donors.find(
+    (example) =>
+      exampleRealValueIssues(spec, inputForTestRun(spec, example)).length === 0 &&
+      missingRealValues(spec, inputForTestRun(spec, example)).length === 0
+  )
+  if (!donor) return { input }
+  const next = { ...input }
+  for (const field of realValueInputs(spec)) {
+    if (donor.input[field.key] !== undefined) next[field.key] = donor.input[field.key]
+  }
+  const confirmed = confirmedRealValueKeys(spec, next)
+  return confirmed.length > 0 ? { input: next, confirmedInputs: confirmed } : { input: next }
+}

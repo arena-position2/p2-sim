@@ -11,11 +11,13 @@ import {
 import { type AgentSpec, CHAT_CONVERSATION_KEY } from '@/lib/agent-builder/spec'
 import {
   exampleLinks,
+  exampleRealValueIssues,
   inputForTestRun,
   MAX_TEST_FILE_BYTES,
   missingRealValues,
   readTestFileReferences,
   realValueInputs,
+  sourcePairKeys,
 } from '@/lib/agent-builder/test-inputs'
 import { checkTestLink } from '@/lib/agent-builder/test-link-check.server'
 import { performCreateWorkspaceApiKey } from '@/lib/api-key/orchestration'
@@ -308,8 +310,19 @@ export async function runSpecExample(
   const { linksChecked, ...rest } = label
   const caseLabel = { ...rest, exampleIndex }
   const input = inputForTestRun(spec, example)
-  const missing = missingRealValues(spec, input)
-  if (missing.length > 0) return heldCase(caseLabel, input, missing)
+  const issues = exampleRealValueIssues(spec, input)
+  if (issues.length > 0) {
+    const missing = missingRealValues(spec, input).filter(
+      (key) => !sourcePairKeys(spec).includes(key)
+    )
+    const pair = sourcePairKeys(spec)
+    return heldCase(
+      caseLabel,
+      input,
+      missing.length > 0 ? missing : pair.length > 0 ? pair : missingRealValues(spec, input),
+      issues[0]
+    )
+  }
 
   const linkIssues = linksChecked ? [] : await checkExampleLinks(spec, input)
   if (linkIssues.length > 0) {
@@ -325,10 +338,11 @@ export async function runSpecExample(
   if (!resolved.ok) return heldCase(caseLabel, input, [resolved.field], resolved.message)
 
   const optionalKeys = new Set(spec.inputs.filter((i) => !i.required).map((i) => i.key))
+  const pairKeys = new Set(sourcePairKeys(spec))
   const values: Record<string, unknown> = {}
   const display: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input)) {
-    if (optionalKeys.has(key) && isEmptyValue(value)) continue
+    if ((optionalKeys.has(key) || pairKeys.has(key)) && isEmptyValue(value)) continue
     values[key] = resolved.files.get(key) ?? value
     display[key] = value
   }

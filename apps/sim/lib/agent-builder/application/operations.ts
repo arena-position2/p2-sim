@@ -89,4 +89,12 @@ export const agentBuilderOperations = {
     capability: 'none',
     principalKinds: ['session'],
   }),
+  // permission-group-exempt: saving Clarify example values writes only the draft checklist
+  saveRequirementExamples: defineWorkspaceOperation({
+    id: 'agent_builder.requirements.examples.save',
+    minimumRole: 'write',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
 } as const

@@ -3,7 +3,10 @@
  * model is scripted. Covers: an agent with open decisions gets a 409 listing them and the
  * assessment is stored; accepting defaults still gets a 409 while a recipient is missing; a
  * complete checklist produces a spec whose schedule, timezone, and delivery are the checklist's,
- * whatever the model wrote; a spec of the wrong class fails generation and saves nothing.
+ * whatever the model wrote; a spec of the wrong class fails generation and saves nothing. A
+ * run-once agent whose inputs need a real link or pasted text stays blocked until every example
+ * has exactly one of those values, a pair with both values is refused, and a successful generate
+ * copies the saved values into the spec with confirmedInputs.
  */
 import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -48,6 +51,7 @@ vi.mock('@/lib/agent-builder/model-config', () => ({
 
 import type { RequirementsChecklist } from '@/lib/agent-builder/requirements'
 import { POST as generatePrd } from '@/app/api/agent-builder/[agentId]/prd/route'
+import { PUT as saveExamples } from '@/app/api/agent-builder/[agentId]/requirements/route'
 
 const writerId = generateId()
 const workspaceId = generateId()
@@ -115,12 +119,15 @@ function modelSpec(agentClass: 'background' | 'run-once' = 'background') {
   )
 }
 
-async function insertAgent(requirements: RequirementsChecklist | null) {
+async function insertAgent(
+  requirements: RequirementsChecklist | null,
+  goals = 'Summarise overnight support tickets every morning'
+) {
   const agentId = generateId()
   await db.insert(agentBuilder).values({
     id: agentId,
     agentName: `Digest ${agentId.slice(0, 6)}`,
-    goals: 'Summarise overnight support tickets every morning',
+    goals,
     userId: writerId,
     createdBy: writerId,
     workspaceId,
@@ -138,6 +145,89 @@ function generate(agentId: string, body: Record<string, unknown> = {}) {
     }),
     { params: Promise.resolve({ agentId }) }
   )
+}
+
+function putExamples(agentId: string, examples: RequirementsChecklist['examples']) {
+  return saveExamples(
+    new NextRequest(`http://localhost:3000/api/agent-builder/${agentId}/requirements`, {
+      method: 'PUT',
+      body: JSON.stringify({ workspaceId, examples }),
+      headers: { 'content-type': 'application/json' },
+    }),
+    { params: Promise.resolve({ agentId }) }
+  )
+}
+
+const ARTICLE_GOAL = 'Enhance an article the user pastes as text or a link, and return AEO gaps'
+
+const RUN_ONCE: RequirementsChecklist = {
+  agentClass: 'run-once',
+  items: [
+    answered('agent_class'),
+    answered('outcome'),
+    answered('inputs'),
+    answered('output'),
+    answered('external_effects'),
+    answered('examples'),
+  ],
+  inputs: [
+    {
+      key: 'article_url',
+      label: 'Article link',
+      type: 'string',
+      required: true,
+      format: 'url',
+    },
+    {
+      key: 'article_text',
+      label: 'Article text',
+      type: 'string',
+      required: true,
+      format: 'verbatim',
+    },
+  ],
+  messageCount: 0,
+}
+
+function runOnceSpec() {
+  return JSON.stringify({
+    version: 1,
+    class: 'run-once',
+    name: 'AEO enhancer',
+    goal: ARTICLE_GOAL,
+    successCriteria: 'Lists the gaps',
+    primaryUser: 'Editor',
+    nonGoals: [],
+    inputs: [
+      { key: 'article_url', label: 'Article link', type: 'string', required: true, format: 'url' },
+      {
+        key: 'article_text',
+        label: 'Article text',
+        type: 'string',
+        required: true,
+        format: 'verbatim',
+      },
+    ],
+    output: {
+      kind: 'structured',
+      schema: {
+        type: 'object',
+        properties: { gaps: { type: 'array', items: { type: 'string' } } },
+        required: ['gaps'],
+      },
+    },
+    steps: [{ id: 'enhance', purpose: 'Find AEO gaps', toolIds: [] }],
+    tools: [],
+    guardrails: { mustAlways: [], mustNever: [], autonomy: 'suggest' },
+    examples: [
+      { input: { article_url: null, article_text: null }, expectation: 'Lists gaps' },
+      { input: { article_url: null, article_text: null }, expectation: 'Lists gaps' },
+    ],
+    ui: { interaction: 'run-once', result: 'summary' },
+    workflows: [
+      { id: 'main', role: 'main', name: 'Enhance', purpose: 'Find gaps', stepIds: ['enhance'] },
+    ],
+  })
 }
 
 async function readAgent(id: string) {
@@ -253,6 +343,68 @@ describe('PRD requirements gate', () => {
         delivery: { channel: 'email', to: 'lead@acme.io' },
       },
       tools: [expect.objectContaining({ blockType: 'gmail_v2' })],
+    })
+  }, 30_000)
+
+  it('refuses a PRD until every example has a real link or pasted text', async () => {
+    const agentId = await insertAgent(RUN_ONCE, ARTICLE_GOAL)
+
+    const refused = await generate(agentId)
+    expect(refused.status).toBe(409)
+    expect((await refused.json()).missing).toEqual([expect.objectContaining({ id: 'examples' })])
+    expect((await readAgent(agentId)).spec).toBeNull()
+  })
+
+  it('rejects an example that fills both the article link and the article text', async () => {
+    const agentId = await insertAgent(RUN_ONCE, ARTICLE_GOAL)
+    const both = {
+      input: {
+        article_url: 'https://www.reuters.com/world/story',
+        article_text: 'The pasted article',
+      },
+      expectation: 'Lists the gaps',
+    }
+
+    const response = await putExamples(agentId, [both, both])
+    expect(response.status).toBe(400)
+    expect((await readAgent(agentId)).requirements).toMatchObject({ examples: undefined })
+  })
+
+  it('copies saved example values into the spec so Test does not ask again', async () => {
+    const agentId = await insertAgent(RUN_ONCE, ARTICLE_GOAL)
+    const saved = await putExamples(agentId, [
+      {
+        input: { article_url: 'https://www.reuters.com/world/story-one', article_text: null },
+        expectation: 'Lists gaps for the first article',
+      },
+      {
+        input: { article_url: null, article_text: 'The second article the user pasted.' },
+        expectation: 'Lists gaps for the pasted article',
+      },
+    ])
+    expect(saved.status).toBe(200)
+
+    modelReplies.push(runOnceSpec())
+    const generated = await generate(agentId)
+    expect(generated.status).toBe(200)
+    const { spec } = await readAgent(agentId)
+    expect(spec).toMatchObject({
+      examples: [
+        {
+          input: {
+            article_url: 'https://www.reuters.com/world/story-one',
+            article_text: null,
+          },
+          confirmedInputs: ['article_url'],
+        },
+        {
+          input: {
+            article_url: null,
+            article_text: 'The second article the user pasted.',
+          },
+          confirmedInputs: ['article_text'],
+        },
+      ],
     })
   }, 30_000)
 
