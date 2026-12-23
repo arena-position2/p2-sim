@@ -13,6 +13,8 @@ import {
   type RecordField,
   type RecordsConfig,
   recordActionWorkflowId,
+  recordDeleteManyWorkflowId,
+  recordImportWorkflowId,
   recordListInputs,
   recordOperationWorkflowId,
   recordRowOutputSchema,
@@ -112,7 +114,15 @@ function inputFormat(inputs: SpecInput[]) {
   return inputs.map((input) => ({
     id: generateId(),
     name: input.key,
-    type: input.type === 'files' ? 'file[]' : input.type,
+    type:
+      input.type === 'files'
+        ? 'file[]'
+        : input.type === 'number' ||
+            input.type === 'boolean' ||
+            input.type === 'object' ||
+            input.type === 'array'
+          ? input.type
+          : 'string',
     value: '',
     collapsed: false,
     ...(input.description ? { description: input.description } : {}),
@@ -159,17 +169,45 @@ function listQueryCode(records: RecordsConfig, startRef: string): string {
     if (!field) continue
     const variable = `filter${index}`
     lines.push(`const ${variable} = <${startRef}.${key}>`)
-    lines.push(
-      field.type === 'boolean'
-        ? `if (present(${variable})) clauses.push({ field: ${JSON.stringify(key)}, op: "eq", value: ${variable} === true || ${variable} === "true" })`
-        : `if (present(${variable})) clauses.push({ field: ${JSON.stringify(key)}, op: "eq", value: ${variable} })`
-    )
+    if (field.type === 'boolean') {
+      lines.push(
+        `if (present(${variable})) clauses.push({ field: ${JSON.stringify(key)}, op: "eq", value: ${variable} === true || ${variable} === "true" })`
+      )
+    } else if (field.type === 'number' || field.type === 'currency') {
+      lines.push(
+        `if (present(${variable}) && Number.isFinite(Number(${variable}))) clauses.push({ field: ${JSON.stringify(key)}, op: "eq", value: Number(${variable}) })`
+      )
+    } else if (field.type === 'string') {
+      lines.push(
+        `if (present(${variable})) clauses.push({ field: ${JSON.stringify(key)}, op: "ilike", value: "*" + String(${variable}) + "*" })`
+      )
+    } else {
+      lines.push(
+        `if (present(${variable})) clauses.push({ field: ${JSON.stringify(key)}, op: "eq", value: ${variable} })`
+      )
+    }
   }
+  const sortable = records.fields.map((field) => field.key)
+  const fallbackSort = records.defaultSort
+    ? JSON.stringify([
+        { field: records.defaultSort.field, direction: records.defaultSort.direction },
+      ])
+    : '[]'
   lines.push(
     `const limit = Number(<${startRef}.limit>) || ${DEFAULT_PAGE_SIZE}`,
-    'const filter = clauses.length === 0 ? null : clauses.length === 1 ? clauses[0] : { all: clauses }',
-    'return { filter, limit }'
+    `const cursor = <${startRef}.cursor>`,
+    'const filter = clauses.length === 0 ? null : clauses.length === 1 ? clauses[0] : { all: clauses }'
   )
+  if (records.userSort) {
+    lines.push(
+      `const sort = <${startRef}.sort>`,
+      `const allowed = ${JSON.stringify(sortable)}`,
+      `const order = allowed.includes(sort) ? [{ field: sort, direction: ${JSON.stringify(records.defaultSort?.direction ?? 'asc')} }] : ${fallbackSort}`
+    )
+  } else {
+    lines.push(`const order = ${fallbackSort}`)
+  }
+  lines.push('return { filter, limit, cursor, order }')
   return lines.join('\n')
 }
 
@@ -191,6 +229,70 @@ function fieldAssignment(field: RecordField, variable: string): string {
       // An omitted start field arrives as "", so a blank string is not a write.
       return `if (${filled}) data[${key}] = ${variable}`
   }
+}
+
+/** Parses a CSV with quoted commas and coerces each cell to the record field type. */
+function importParseCode(fields: RecordField[], startRef: string): string {
+  const schema = fields.map((field) => ({ key: field.key, type: field.type }))
+  return [
+    `const text = String(<${startRef}.csv> ?? "")`,
+    `const fields = ${JSON.stringify(schema)}`,
+    'const rows = []',
+    'let row = []',
+    'let cell = ""',
+    'let quoted = false',
+    'for (let i = 0; i < text.length; i++) {',
+    '  const ch = text[i]',
+    '  if (quoted) {',
+    "    if (ch === '\"') {",
+    "      if (text[i + 1] === '\"') { cell += '\"'; i++ }",
+    '      else quoted = false',
+    '    } else cell += ch',
+    '    continue',
+    '  }',
+    "  if (ch === '\"') { quoted = true; continue }",
+    '  if (ch === ",") { row.push(cell); cell = ""; continue }',
+    '  if (ch === "\\n" || ch === "\\r") {',
+    '    if (ch === "\\r" && text[i + 1] === "\\n") i++',
+    '    row.push(cell)',
+    '    cell = ""',
+    '    if (row.some((value) => value.trim())) rows.push(row)',
+    '    row = []',
+    '    continue',
+    '  }',
+    '  cell += ch',
+    '}',
+    'if (cell || row.length > 0) {',
+    '  row.push(cell)',
+    '  if (row.some((value) => value.trim())) rows.push(row)',
+    '}',
+    'if (rows.length < 2) return []',
+    'const headers = rows[0].map((header) => header.trim())',
+    'return rows.slice(1).map((cells) => {',
+    '  const record = {}',
+    '  fields.forEach((field) => {',
+    '    const index = headers.indexOf(field.key)',
+    '    if (index < 0) return',
+    '    const raw = (cells[index] ?? "").trim()',
+    '    if (!raw) return',
+    '    if (field.type === "number" || field.type === "currency") {',
+    '      const value = Number(raw)',
+    '      if (Number.isFinite(value)) record[field.key] = value',
+    '      return',
+    '    }',
+    '    if (field.type === "boolean") {',
+    '      record[field.key] = raw === "true" || raw === "TRUE" || raw === "1"',
+    '      return',
+    '    }',
+    '    if (field.type === "json") {',
+    '      try { record[field.key] = JSON.parse(raw) } catch { record[field.key] = raw }',
+    '      return',
+    '    }',
+    '    record[field.key] = raw',
+    '  })',
+    '  return record',
+    '}).filter((record) => Object.keys(record).length > 0)',
+  ].join('\n')
 }
 
 /** Function body that keeps only the fields the caller sent, so an update never blanks the rest. */
@@ -226,6 +328,7 @@ function actionSystemPrompt(spec: AgentSpec, action: RecordAction): string {
     `You are ${spec.name}. ${spec.goal}`,
     `Action: ${action.label}. ${action.purpose}`,
     ...(stepLines.length > 0 ? ['Steps:', ...stepLines] : []),
+    `- Autonomy: ${spec.guardrails.autonomy}`,
     ...spec.guardrails.mustAlways.map((rule) => `- Always: ${rule}`),
     ...spec.guardrails.mustNever.map((rule) => `- Never: ${rule}`),
     ...(action.writes.length > 0
@@ -300,14 +403,8 @@ export function compileRecordsWorkflowSkeleton(
       tableValues(tableId, {
         operation: 'query_rows',
         filter: `<${query.ref}.result.filter>`,
-        ...(records.defaultSort
-          ? {
-              order: JSON.stringify([
-                { field: records.defaultSort.field, direction: records.defaultSort.direction },
-              ]),
-            }
-          : {}),
-        // No cursor: the deploy sample fills every start field, and a made-up cursor is rejected.
+        order: `<${query.ref}.result.order>`,
+        cursor: `<${query.ref}.result.cursor>`,
         limit: `<${query.ref}.result.limit>`,
       }),
       TABLE_CANONICAL_MODES
@@ -375,6 +472,60 @@ export function compileRecordsWorkflowSkeleton(
     addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
       dataMode: 'json',
       data: JSON.stringify({ deleted: true, id: `<${start.ref}.id>` }, null, 2),
+      status: '200',
+    })
+  } else if (specWorkflowId === recordDeleteManyWorkflowId()) {
+    const query = addBlock(
+      builder,
+      BUILD_KEY,
+      'function',
+      'Build Delete Filter',
+      functionValues(
+        [
+          `const ids = Array.isArray(<${start.ref}.ids>) ? <${start.ref}.ids> : []`,
+          'if (ids.length === 0) throw new Error("Select at least one record")',
+          'return { field: "id", op: "in", value: ids.map(String) }',
+        ].join('\n')
+      )
+    )
+    const table = addBlock(
+      builder,
+      TABLE_KEY,
+      'table_v2',
+      'Delete Records',
+      tableValues(tableId, {
+        operation: 'delete_rows_by_filter',
+        filter: `<${query.ref}.result>`,
+      }),
+      TABLE_CANONICAL_MODES
+    )
+    addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
+      dataMode: 'json',
+      data: JSON.stringify({ deleted: true, count: `<${table.ref}.deletedCount>` }, null, 2),
+      status: '200',
+    })
+  } else if (specWorkflowId === recordImportWorkflowId()) {
+    const parse = addBlock(
+      builder,
+      BUILD_KEY,
+      'function',
+      'Parse CSV',
+      functionValues(importParseCode(editableFields, start.ref))
+    )
+    const table = addBlock(
+      builder,
+      TABLE_KEY,
+      'table_v2',
+      'Insert Records',
+      tableValues(tableId, {
+        operation: 'batch_insert_rows',
+        rows: `<${parse.ref}.result>`,
+      }),
+      TABLE_CANONICAL_MODES
+    )
+    addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
+      dataMode: 'json',
+      data: JSON.stringify({ imported: `<${table.ref}.insertedCount>` }, null, 2),
       status: '200',
     })
   } else {

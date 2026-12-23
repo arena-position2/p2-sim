@@ -42,6 +42,8 @@ interface AgentSchedule {
   description: string
   /** Who each result is sent to, when it is sent anywhere. */
   delivery: string | null
+  /** Who a failed run is reported to, when it is reported anywhere. */
+  failureDelivery: string | null
   enabled: boolean
 }
 
@@ -73,7 +75,7 @@ function ScheduleBar({
   const setSchedule = useSetAgentBuilderSchedule()
   const next = !schedule.enabled
   const status = schedule.enabled
-    ? `On. ${schedule.description}${schedule.delivery ? `, sending each result to ${schedule.delivery}` : ''}.`
+    ? `On. ${schedule.description}${schedule.delivery ? `, sending each result to ${schedule.delivery}` : ''}${schedule.failureDelivery ? `, reporting a failure to ${schedule.failureDelivery}` : ''}.`
     : `Off. Once on, it runs: ${schedule.description}. Test runs never send results.`
 
   return (

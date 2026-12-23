@@ -1,4 +1,5 @@
 import type { Actions } from '@json-render/react'
+import { generateId } from '@sim/utils/id'
 import type { auroraCatalog } from './catalog'
 import { asRecord, readWorkflowEndpoints, type WorkflowEndpoint } from './curl'
 import { downloadableOf, downloadValue } from './download'
@@ -124,7 +125,8 @@ async function runIntoTarget(
   endpoint: WorkflowEndpoint,
   inputs: Record<string, unknown>,
   target: string,
-  setState: StateUpdater
+  setState: StateUpdater,
+  append?: string | null
 ): Promise<void> {
   if (!isWritablePath(target)) {
     setState((prev) => ({
@@ -156,7 +158,18 @@ async function runIntoTarget(
   targetRuns.delete(target)
 
   if (result.status === 'done') {
-    setState((prev) => writeStatePath(prev, target, result.output))
+    setState((prev) => {
+      if (append) {
+        const previous = asRecord(readStatePath(prev, target))
+        const next = asRecord(result.output)
+        const previousRows = previous[append]
+        const nextRows = next[append]
+        if (Array.isArray(previousRows) && Array.isArray(nextRows)) {
+          return writeStatePath(prev, target, { ...next, [append]: [...previousRows, ...nextRows] })
+        }
+      }
+      return writeStatePath(prev, target, result.output)
+    })
     endTargetedRun(setState, endpoint.name, 'done')
     return
   }
@@ -178,7 +191,7 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
 
     const inputs = { ...formInputs(state.form), ...asRecord(params?.input) }
     if (params?.target) {
-      await runIntoTarget(endpoint, inputs, params.target, setState)
+      await runIntoTarget(endpoint, inputs, params.target, setState, params.append)
       return
     }
 
@@ -200,16 +213,18 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
   },
 
   stopRun: async (_params, setState) => {
-    const controller = activeRun
-    if (!controller) return
+    const current = activeRun
     activeRun = null
-    controller.abort()
+    current?.abort()
+    for (const controller of targetRuns.values()) controller.abort()
+    if (!current && targetRuns.size === 0) return
     setState((prev) => ({ ...prev, run: { ...asRecord(prev.run), status: 'cancelled' } }))
   },
 
   resetRun: async (_params, setState) => {
     activeRun?.abort()
     activeRun = null
+    for (const controller of targetRuns.values()) controller.abort()
     setState((prev) => ({ ...prev, run: RUN_IDLE }))
   },
 
@@ -276,8 +291,125 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
 
   exportCsv: async (params, _setState, state) => {
     const source = params?.source ?? ''
-    const downloadable = downloadableOf(readStatePath(state, source))
+    const format =
+      params?.format === 'csv' || params?.format === 'markdown' ? params.format : undefined
+    const downloadable = downloadableOf(readStatePath(state, source), format)
     if (!downloadable) return
     downloadValue(source.split('/').filter(Boolean).pop() ?? 'export', downloadable)
+  },
+
+  toggleSelectedId: async (params, setState, state) => {
+    const path = params?.statePath ?? ''
+    const raw = params?.id
+    // json-render resolves `{ $item: "id" }` in action params to a state path, not the field value.
+    const id = typeof raw === 'string' && raw.startsWith('/') ? readStatePath(state, raw) : raw
+    if (!isWritablePath(path) || (typeof id !== 'string' && typeof id !== 'number')) return
+    const key = String(id)
+    setState((prev) => {
+      const current = readStatePath(prev, path)
+      const ids = Array.isArray(current) ? current.map(String) : []
+      const next = ids.includes(key) ? ids.filter((entry) => entry !== key) : [...ids, key]
+      return writeStatePath(prev, path, next)
+    })
+  },
+
+  appendChatUserMessage: async (_params, setState, state) => {
+    const active = readStatePath(state, '/ui/activeConversation')
+    if (typeof active !== 'string' || !active) return
+    const draft = readStatePath(state, '/ui/draft')
+    const text = typeof draft === 'string' ? draft.trim() : ''
+    const files = readStatePath(state, '/form/files')
+    const names = Array.isArray(files)
+      ? files.flatMap((file) => {
+          const name = asRecord(file).name
+          return typeof name === 'string' && name ? [name] : []
+        })
+      : []
+    const body = [text, names.length > 0 ? names.join(', ') : ''].filter(Boolean).join('\n')
+    if (!body) return
+    setState((prev) => {
+      const messages = readStatePath(prev, '/ui/messages')
+      const rows = Array.isArray(messages) ? messages : []
+      const withMessage = writeStatePath(prev, '/ui/messages', [
+        ...rows,
+        {
+          id: generateId(),
+          conversationId: active,
+          role: 'user',
+          sender: 'You',
+          text: body,
+        },
+      ])
+      return text ? withMessage : writeStatePath(withMessage, '/ui/draft', body)
+    })
+  },
+
+  renameChat: async (params, setState, state) => {
+    const active = readStatePath(state, '/ui/activeConversation')
+    const draft = params?.name ?? readStatePath(state, '/ui/renameDraft')
+    const name = typeof draft === 'string' ? draft.trim().slice(0, 40) : ''
+    if (typeof active !== 'string' || !active || !name) return
+    const rows = readStatePath(state, '/ui/conversations')
+    if (!Array.isArray(rows)) return
+    setState((prev) => {
+      const renamed = writeStatePath(
+        prev,
+        '/ui/conversations',
+        rows.map((row) => {
+          const record = asRecord(row)
+          return record.id === active ? { ...record, name } : row
+        })
+      )
+      return writeStatePath(writeStatePath(renamed, '/ui/renameOpen', false), '/ui/renameDraft', '')
+    })
+  },
+
+  toggleChatPin: async (_params, setState, state) => {
+    const active = readStatePath(state, '/ui/activeConversation')
+    if (typeof active !== 'string' || !active) return
+    const rows = readStatePath(state, '/ui/conversations')
+    if (!Array.isArray(rows)) return
+    const next = rows.map((row) => {
+      const record = asRecord(row)
+      return record.id === active ? { ...record, pinned: record.pinned !== true } : row
+    })
+    next.sort(
+      (left, right) =>
+        Number(asRecord(right).pinned === true) - Number(asRecord(left).pinned === true)
+    )
+    setState((prev) => writeStatePath(prev, '/ui/conversations', next))
+  },
+
+  updateChatPreview: async (params, setState, state) => {
+    const active = readStatePath(state, '/ui/activeConversation')
+    if (typeof active !== 'string' || !active) return
+    const rows = readStatePath(state, '/ui/conversations')
+    if (!Array.isArray(rows)) return
+    const lastMessage =
+      typeof params?.lastMessage === 'string'
+        ? params.lastMessage.trim()
+        : String(params?.lastMessage ?? '').trim()
+    const placeholder =
+      typeof params?.newChatLabel === 'string' && params.newChatLabel
+        ? params.newChatLabel
+        : 'New chat'
+    setState((prev) =>
+      writeStatePath(
+        prev,
+        '/ui/conversations',
+        rows.map((row) => {
+          const record = asRecord(row)
+          if (record.id !== active) return row
+          const name = typeof record.name === 'string' ? record.name : ''
+          const rename =
+            params?.rename === true && (!name || name === placeholder) && lastMessage.length > 0
+          return {
+            ...record,
+            name: rename ? lastMessage.slice(0, 40) : name,
+            last_message: lastMessage.slice(0, 80),
+          }
+        })
+      )
+    )
   },
 }

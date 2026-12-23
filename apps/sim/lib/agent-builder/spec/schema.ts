@@ -28,6 +28,34 @@ export const RECORD_FIELD_TYPES = [
   'json',
 ] as const
 
+/** Input types the spec may declare. Date, select, email, and url compile to Start strings. */
+export const AGENT_INPUT_TYPES = [
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+  'files',
+  'date',
+  'select',
+  'email',
+  'url',
+] as const
+
+export const UI_FEATURE_EXPORTS = ['csv', 'markdown'] as const
+export const UI_FEATURE_FEEDBACK = ['thumbs', 'stars'] as const
+
+const CHAT_FEATURE_KEYS = [
+  'attach',
+  'suggestedPrompts',
+  'welcome',
+  'regenerate',
+  'editLast',
+  'toolTrace',
+] as const
+const WIZARD_FEATURE_KEYS = ['draft', 'review'] as const
+const BACKGROUND_FEATURE_KEYS = ['scheduleToggle', 'editSettings'] as const
+
 export const RECORD_OPERATIONS = ['list', 'create', 'read', 'update', 'delete'] as const
 
 export const RESERVED_RECORD_FIELD_KEYS = new Set(['id', 'createdAt', 'updatedAt'])
@@ -36,6 +64,8 @@ export const RESERVED_RECORD_FIELD_KEYS = new Set(['id', 'createdAt', 'updatedAt
 export const CHAT_MESSAGE_KEY = 'message'
 /** Set by the app per thread so the Agent's conversation memory stays per conversation. */
 export const CHAT_CONVERSATION_KEY = 'conversationId'
+/** Composer attachments. The Agent block reads Start files from this key. */
+export const CHAT_FILES_KEY = 'files'
 
 const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 const MAX_SCHEMA_DEPTH = 6
@@ -81,7 +111,7 @@ const outputSchemaNodeSchema: z.ZodType<OutputSchemaNode> = z.object({
 const inputSchema = z.object({
   key: identifierSchema,
   label: shortText,
-  type: z.enum(['string', 'number', 'boolean', 'object', 'array', 'files']),
+  type: z.enum(AGENT_INPUT_TYPES),
   required: z.boolean(),
   description: z.string().trim().max(500).optional(),
   example: z.unknown().optional(),
@@ -90,6 +120,8 @@ const inputSchema = z.object({
    * Test runs ask for either and never invent one.
    */
   format: z.enum(['url', 'verbatim']).optional(),
+  /** Required when type is `select`. */
+  options: z.array(shortText).min(1).max(50).optional(),
 })
 
 const outputSchema = z.discriminatedUnion('kind', [
@@ -151,6 +183,8 @@ const stageSchema = z.object({
   inputs: z.array(inputSchema).max(20),
   output: stageOutputSchema,
   stepIds: z.array(identifierSchema).min(1).max(20),
+  /** The user may skip this stage without running it. */
+  optional: z.boolean().optional(),
 })
 
 const recordsConfigSchema = z.object({
@@ -168,6 +202,12 @@ const recordsConfigSchema = z.object({
     })
     .optional(),
   filters: z.array(identifierSchema).max(20).optional(),
+  /** The list screen lets the user pick the sort field. */
+  userSort: z.boolean().optional(),
+  /** The table lets the user select rows and delete them together. Needs the delete operation. */
+  bulk: z.boolean().optional(),
+  /** The list screen accepts a CSV of new rows. Needs the create operation. */
+  import: z.boolean().optional(),
 })
 
 function isTimezone(value: string): boolean {
@@ -228,6 +268,13 @@ const backgroundSchema = z.object({
       to: shortText,
     })
     .optional(),
+  /** Where a failed run is reported. Same shape as delivery. */
+  failureDelivery: z
+    .object({
+      channel: z.enum(['email', 'slack']),
+      to: shortText,
+    })
+    .optional(),
 })
 
 const workflowSchema = z.object({
@@ -267,6 +314,28 @@ const agentSpecObjectSchema = z.object({
     result: z.enum(UI_RESULTS),
     /** `async` queues a run-once run and polls it, for runs too long to wait on. */
     run: z.enum(['sync', 'async']).optional(),
+    /**
+     * Optional screen controls. The compiler emits a control only when its key is set.
+     * Chat, wizard, and background keys are rejected on every other class.
+     */
+    features: z
+      .object({
+        copy: z.boolean().optional(),
+        export: z.enum(UI_FEATURE_EXPORTS).optional(),
+        feedback: z.enum(UI_FEATURE_FEEDBACK).optional(),
+        citations: z.boolean().optional(),
+        attach: z.boolean().optional(),
+        suggestedPrompts: z.array(shortText).min(1).max(6).optional(),
+        welcome: shortText.optional(),
+        regenerate: z.boolean().optional(),
+        editLast: z.boolean().optional(),
+        toolTrace: z.boolean().optional(),
+        draft: z.boolean().optional(),
+        review: z.boolean().optional(),
+        scheduleToggle: z.boolean().optional(),
+        editSettings: z.boolean().optional(),
+      })
+      .optional(),
   }),
   examples: z
     .array(
@@ -533,6 +602,20 @@ function checkRecords(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
       'Operations and AI actions combined cannot exceed 10 workflows'
     )
   }
+  if (spec.records.bulk && !operations.includes('delete')) {
+    addIssue(ctx, ['records', 'bulk'], 'Bulk delete needs the delete operation')
+  }
+  if (spec.records.import && !operations.includes('create')) {
+    addIssue(ctx, ['records', 'import'], 'CSV import needs the create operation')
+  }
+  const extraWorkflows = (spec.records.bulk ? 1 : 0) + (spec.records.import ? 1 : 0)
+  if (operations.length + actions.length + extraWorkflows > 10) {
+    addIssue(
+      ctx,
+      ['records', 'actions'],
+      'Operations, AI actions, bulk delete, and import combined cannot exceed 10 workflows'
+    )
+  }
 
   const fieldByKey = new Map(fields.map((field) => [field.key, field]))
   for (const [index, field] of fields.entries()) {
@@ -572,12 +655,8 @@ function checkRecords(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
       const field = fieldByKey.get(key)
       if (!field) {
         addIssue(ctx, ['records', 'filters', index], `Filter field "${key}" is not defined`)
-      } else if (field.type !== 'select' && field.type !== 'boolean') {
-        addIssue(
-          ctx,
-          ['records', 'filters', index],
-          `Filter field "${key}" must be a select or boolean field`
-        )
+      } else if (field.type === 'json') {
+        addIssue(ctx, ['records', 'filters', index], `Filter field "${key}" cannot be a json field`)
       }
     }
   }
@@ -726,14 +805,57 @@ function checkReferences(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
     if (input.format && input.type !== 'string') {
       addIssue(ctx, ['inputs', index, 'format'], 'Only a string input can be a link or pasted text')
     }
+    if (input.type === 'select') {
+      if (!input.options || input.options.length === 0) {
+        addIssue(ctx, ['inputs', index, 'options'], 'A select input must list at least one option')
+      } else {
+        checkDuplicates(ctx, input.options, ['inputs', index, 'options'], 'option')
+      }
+    } else if (input.options) {
+      addIssue(ctx, ['inputs', index, 'options'], 'Only select inputs declare options')
+    }
+  }
+  if (spec.class === 'multi-step' && spec.stages) {
+    for (const [stageIndex, stage] of spec.stages.entries()) {
+      for (const [index, input] of stage.inputs.entries()) {
+        if (input.format && input.type !== 'string') {
+          addIssue(
+            ctx,
+            ['stages', stageIndex, 'inputs', index, 'format'],
+            'Only a string input can be a link or pasted text'
+          )
+        }
+        if (input.type === 'select') {
+          if (!input.options || input.options.length === 0) {
+            addIssue(
+              ctx,
+              ['stages', stageIndex, 'inputs', index, 'options'],
+              'A select input must list at least one option'
+            )
+          }
+        } else if (input.options) {
+          addIssue(
+            ctx,
+            ['stages', stageIndex, 'inputs', index, 'options'],
+            'Only select inputs declare options'
+          )
+        }
+      }
+    }
   }
 
   const inputKeys = new Set(spec.inputs.map((input) => input.key))
   if (spec.class === 'chat') {
     inputKeys.add(CHAT_MESSAGE_KEY)
-    const index = spec.inputs.findIndex((input) => input.key === CHAT_CONVERSATION_KEY)
-    if (index >= 0) {
-      addIssue(ctx, ['inputs', index, 'key'], `"${CHAT_CONVERSATION_KEY}" is set by the app`)
+    const reserved = spec.inputs.findIndex(
+      (input) => input.key === CHAT_CONVERSATION_KEY || input.key === CHAT_FILES_KEY
+    )
+    if (reserved >= 0) {
+      addIssue(
+        ctx,
+        ['inputs', reserved, 'key'],
+        `"${spec.inputs[reserved]?.key}" is set by the app`
+      )
     }
   }
   const requiredKeys = spec.inputs.filter((input) => input.required).map((input) => input.key)
@@ -861,20 +983,64 @@ function checkBackground(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
     }
   }
 
+  checkDeliveryTarget(ctx, spec, delivery, ['background', 'delivery'])
+  checkDeliveryTarget(ctx, spec, spec.background.failureDelivery, ['background', 'failureDelivery'])
+}
+
+function checkDeliveryTarget(
+  ctx: z.RefinementCtx,
+  spec: AgentSpecObject,
+  delivery: { channel: 'email' | 'slack'; to: string } | undefined,
+  path: ['background', 'delivery'] | ['background', 'failureDelivery']
+): void {
   if (!delivery) return
   const blockType = DELIVERY_BLOCK_TYPES[delivery.channel]
   if (!spec.tools.some((tool) => tool.blockType === blockType)) {
     addIssue(
       ctx,
-      ['background', 'delivery', 'channel'],
+      [...path, 'channel'],
       `Sending by ${delivery.channel} needs the "${blockType}" tool`
     )
   }
   if (delivery.channel === 'email' && !EMAIL_ADDRESS.test(delivery.to)) {
-    addIssue(ctx, ['background', 'delivery', 'to'], 'Use an email address')
+    addIssue(ctx, [...path, 'to'], 'Use an email address')
   }
   if (delivery.channel === 'slack' && !SLACK_CHANNEL_ID.test(delivery.to)) {
-    addIssue(ctx, ['background', 'delivery', 'to'], 'Use a Slack channel ID such as C0123456789')
+    addIssue(ctx, [...path, 'to'], 'Use a Slack channel ID such as C0123456789')
+  }
+}
+
+function featureEnabled(features: AgentSpecObject['ui']['features'], key: string): boolean {
+  if (!features) return false
+  const value = features[key as keyof typeof features]
+  if (Array.isArray(value)) return value.length > 0
+  if (typeof value === 'string') return value.length > 0
+  return value === true
+}
+
+function checkUiFeatures(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
+  const features = spec.ui.features
+  if (!features) return
+  const reject = (keys: readonly string[], allowed: AgentSpecObject['class'], label: string) => {
+    if (spec.class === allowed) return
+    for (const key of keys) {
+      if (featureEnabled(features, key)) {
+        addIssue(ctx, ['ui', 'features', key], `${label} is only for a ${allowed} agent`)
+      }
+    }
+  }
+  reject(CHAT_FEATURE_KEYS, 'chat', 'This control')
+  reject(WIZARD_FEATURE_KEYS, 'multi-step', 'This control')
+  reject(BACKGROUND_FEATURE_KEYS, 'background', 'This control')
+  if (features.citations && spec.output.kind === 'structured') {
+    const keys = Object.keys(spec.output.schema.properties ?? {})
+    if (!keys.includes('sources') && !keys.includes('citations')) {
+      addIssue(
+        ctx,
+        ['ui', 'features', 'citations'],
+        'Citations need a sources or citations field on the output'
+      )
+    }
   }
 }
 
@@ -885,12 +1051,15 @@ export const agentSpecSchema = agentSpecObjectSchema.superRefine((spec, ctx) => 
   checkRecords(ctx, spec)
   checkStages(ctx, spec)
   checkBackground(ctx, spec)
+  checkUiFeatures(ctx, spec)
   checkReferences(ctx, spec)
   checkWorkflows(ctx, spec)
 })
 
 export type AgentSpec = z.infer<typeof agentSpecSchema>
 export type AgentSpecInput = AgentSpec['inputs'][number]
+export type AgentUiFeatures = NonNullable<AgentSpec['ui']['features']>
+export type AgentInputType = (typeof AGENT_INPUT_TYPES)[number]
 export type AgentSpecExample = AgentSpec['examples'][number]
 export type RecordsConfig = z.infer<typeof recordsConfigSchema>
 export type RecordField = z.infer<typeof recordFieldSchema>

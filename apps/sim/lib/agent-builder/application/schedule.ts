@@ -45,6 +45,8 @@ export interface AgentScheduleStatus {
   schedule: string
   /** Where each result is sent, in plain language; null when results stay in the run history. */
   delivery: string | null
+  /** Where a failed run is reported, in plain language; null when it stays in the run history. */
+  failureDelivery: string | null
   nextRunAt: string | null
   runs: Array<{
     executionId: string
@@ -93,6 +95,7 @@ export const readAgentSchedule = defineAuthorizedWorkspaceUseCase({
       enabled: row.scheduleEnabled,
       schedule: describeSchedule(spec.background.schedule),
       delivery: describeDelivery(spec.background.delivery),
+      failureDelivery: describeDelivery(spec.background.failureDelivery),
     }
     if (!workflowId) return { ...base, nextRunAt: null, runs: [] }
 

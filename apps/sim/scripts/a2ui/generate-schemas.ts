@@ -992,7 +992,7 @@ const LOCAL_ATOMS: Record<string, LocalAtom> = {
   },
   conversation_list: {
     description:
-      "Selectable conversation list for the Chats tab. items: [{id, name, last_message, time, group, unread, status (online|away|busy|offline), kind (direct|group|channel), avatar, pinned, muted}]. Bind value with {$bindState: '/ui/activeConversation'}. Set compact: true or hide_avatar: true for AI chat history. The open thread stacks under this list. Emits select.",
+      "Selectable conversation list for the Chats tab. items: [{id, name, last_message, time, group, unread, status (online|away|busy|offline), kind (direct|group|channel), avatar, pinned, muted}]. Bind value with {$bindState: '/ui/activeConversation'}. Set compact: true or hide_avatar: true for AI chat history. The open thread stacks under this list. Emits select and delete.",
     compact: 'Selectable conversation list for the Chats tab.',
     routing:
       'Use on the Chats tab for chat history, DMs, groups, and channels. Never use entity_list for conversations, and do not put this list in a sidebar.',

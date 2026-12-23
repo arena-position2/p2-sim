@@ -42,6 +42,16 @@ export function recordActionWorkflowId(actionId: string): string {
   return `action_${actionId}`
 }
 
+/** Workflow id for deleting several selected rows. */
+export function recordDeleteManyWorkflowId(): string {
+  return 'records_delete_many'
+}
+
+/** Workflow id for importing rows from CSV. */
+export function recordImportWorkflowId(): string {
+  return 'records_import'
+}
+
 function fieldToInputType(type: RecordFieldType): SpecInput['type'] {
   switch (type) {
     case 'number':
@@ -51,6 +61,10 @@ function fieldToInputType(type: RecordFieldType): SpecInput['type'] {
       return 'boolean'
     case 'json':
       return 'object'
+    case 'date':
+      return 'date'
+    case 'select':
+      return 'select'
     default:
       return 'string'
   }
@@ -126,11 +140,19 @@ export function recordListInputs(records: RecordsConfig): SpecInput[] {
       label: field.label,
       type: fieldToInputType(field.type),
       required: false,
+      ...(field.type === 'select' && field.options ? { options: field.options } : {}),
     })
   }
   inputs.push(
     { key: 'sort', label: 'Sort', type: 'string', required: false },
-    { key: 'limit', label: 'Limit', type: 'number', required: false }
+    { key: 'limit', label: 'Limit', type: 'number', required: false },
+    {
+      key: 'cursor',
+      label: 'Cursor',
+      type: 'string',
+      required: false,
+      description: 'Cursor for the next page of results',
+    }
   )
   return inputs
 }
@@ -143,6 +165,7 @@ function editableFieldInputs(fields: RecordField[], enforceRequired: boolean): S
       label: field.label,
       type: fieldToInputType(field.type),
       required: enforceRequired ? field.required : false,
+      ...(field.type === 'select' && field.options ? { options: field.options } : {}),
     }))
 }
 
@@ -240,6 +263,58 @@ export function deriveRecordsWorkflows(records: RecordsConfig): SpecWorkflow[] {
       stepIds: action.stepIds,
       inputs: [{ key: 'id', label: 'ID', type: 'string', required: true }],
       output: singleRowOutput(records.fields),
+    })
+  }
+
+  if (records.bulk) {
+    workflows.push({
+      id: recordDeleteManyWorkflowId(),
+      role: 'sub',
+      name: `Delete ${plural}`,
+      purpose: `Delete the selected ${plural.toLowerCase()}`,
+      stepIds: [],
+      inputs: [{ key: 'ids', label: 'IDs', type: 'array', required: true }],
+      output: {
+        kind: 'structured',
+        schema: {
+          type: 'object',
+          properties: {
+            deleted: { type: 'boolean' },
+            count: { type: 'number' },
+          },
+          required: ['deleted', 'count'],
+        },
+      },
+    })
+  }
+
+  if (records.import) {
+    workflows.push({
+      id: recordImportWorkflowId(),
+      role: 'sub',
+      name: `Import ${plural}`,
+      purpose: `Insert ${plural.toLowerCase()} from CSV`,
+      stepIds: [],
+      inputs: [
+        {
+          key: 'csv',
+          label: 'CSV',
+          type: 'string',
+          required: true,
+          format: 'verbatim',
+          description: `CSV with a header row of ${singular.toLowerCase()} field keys`,
+        },
+      ],
+      output: {
+        kind: 'structured',
+        schema: {
+          type: 'object',
+          properties: {
+            imported: { type: 'number' },
+          },
+          required: ['imported'],
+        },
+      },
     })
   }
 

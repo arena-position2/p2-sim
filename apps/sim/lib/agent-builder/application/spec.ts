@@ -9,6 +9,9 @@ import { writeAgentPrdFile } from '@/lib/agent-builder/prd-file'
 import {
   type AgentSpec,
   agentSpecSchema,
+  deriveRecordsWorkflows,
+  recordListInputs,
+  recordListOutput,
   renderAgentPrd,
   staleStepAfterSpecEdit,
 } from '@/lib/agent-builder/spec'
@@ -63,6 +66,17 @@ export type AgentBuilderTransaction = Parameters<Parameters<typeof db.transactio
 
 export function agentNotFound(): OrchestrationError {
   return new OrchestrationError('not_found', 'Agent not found')
+}
+
+/** Records workflows, list inputs, and list output come from the records config, not the editor. */
+function normalizeRecordsSpec(spec: AgentSpec): AgentSpec {
+  if (spec.class !== 'records' || !spec.records) return spec
+  return {
+    ...spec,
+    inputs: recordListInputs(spec.records),
+    output: recordListOutput(spec.records),
+    workflows: deriveRecordsWorkflows(spec.records),
+  }
 }
 
 /** A stored spec that no longer parses is reported as missing, so the builder reopens the editor. */
@@ -124,6 +138,7 @@ export async function saveAgentSpecInTransaction(
     )
   }
 
+  const spec = normalizeRecordsSpec(params.spec)
   const previous = readStoredSpec(params.agentId, row.spec)
   const currentStale = row.staleFromStep ?? null
   let staleFromStep: AgentBuilderStaleStep | null
@@ -133,14 +148,14 @@ export async function saveAgentSpecInTransaction(
     staleFromStep = currentStale
   } else {
     staleFromStep = row.hasBuiltArtifact
-      ? staleStepAfterSpecEdit(previous, params.spec, currentStale)
+      ? staleStepAfterSpecEdit(previous, spec, currentStale)
       : currentStale
   }
   const toolsChanged =
     params.source === 'generate' ||
-    JSON.stringify(previous?.tools ?? null) !== JSON.stringify(params.spec.tools)
+    JSON.stringify(previous?.tools ?? null) !== JSON.stringify(spec.tools)
 
-  const prdMarkdown = renderAgentPrd(params.spec)
+  const prdMarkdown = renderAgentPrd(spec)
   // File writes use the global pool; the spec row stays locked in this transaction.
   const file = await runOutsideTransactionContext(() =>
     writeAgentPrdFile({
@@ -155,15 +170,15 @@ export async function saveAgentSpecInTransaction(
   const renamedTo =
     params.source === 'edit' &&
     previous !== null &&
-    previous.name.trim() !== params.spec.name.trim() &&
-    params.spec.name.trim() !== row.agentName.trim()
-      ? params.spec.name.trim()
+    previous.name.trim() !== spec.name.trim() &&
+    spec.name.trim() !== row.agentName.trim()
+      ? spec.name.trim()
       : null
 
   await tx
     .update(agentBuilder)
     .set({
-      spec: params.spec,
+      spec,
       specRevision: revision,
       staleFromStep,
       prdPath: file.prdPath,
@@ -179,7 +194,7 @@ export async function saveAgentSpecInTransaction(
     revision,
     staleFromStep,
   })
-  return { spec: params.spec, revision, prdMarkdown, staleFromStep, renamedTo, ...file }
+  return { spec, revision, prdMarkdown, staleFromStep, renamedTo, ...file }
 }
 
 /** Reads the agent's spec, its revision, and the PRD rendered from it. */

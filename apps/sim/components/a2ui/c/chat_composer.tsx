@@ -8,6 +8,27 @@ interface AttachmentItem {
   name: string
   size?: number
   type?: string
+  mime?: string
+  data?: string
+}
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+
+function readAttachment(file: File): Promise<AttachmentItem> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      resolve({
+        name: file.name,
+        size: file.size,
+        type: 'file',
+        mime: file.type || 'application/octet-stream',
+        data: typeof reader.result === 'string' ? reader.result : '',
+      })
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the file'))
+    reader.readAsDataURL(file)
+  })
 }
 
 function normalizeAttachments(raw: unknown): AttachmentItem[] {
@@ -20,6 +41,8 @@ function normalizeAttachments(raw: unknown): AttachmentItem[] {
           name,
           size: typeof item.size === 'number' ? item.size : undefined,
           type: typeof item.type === 'string' ? item.type : undefined,
+          mime: typeof item.mime === 'string' ? item.mime : undefined,
+          data: typeof item.data === 'string' ? item.data : undefined,
         }
       }
       const name = text(item)
@@ -47,7 +70,7 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const streaming = text(props.status) === 'streaming'
+  const streaming = text(props.status) === 'streaming' || text(props.status) === 'running'
   const disabled = bool(props.disabled)
   const model = text(props.model)
   const showAttach = Boolean(on?.('attach').bound) || props.attach === true
@@ -69,17 +92,20 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
 
   const addFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return
-    const next: AttachmentItem[] = Array.from(files).map((file) => ({
-      name: file.name,
-      size: file.size,
-      type: file.type,
-    }))
-    if (bindings?.attachments) {
-      setBoundAttachments([...normalizeAttachments(boundAttachments), ...next])
-    } else {
-      setLocalFiles((prev) => [...prev, ...next])
-    }
-    emit('attach')
+    void (async () => {
+      const next: AttachmentItem[] = []
+      for (const file of Array.from(files)) {
+        if (file.size > MAX_FILE_BYTES) continue
+        next.push(await readAttachment(file))
+      }
+      if (next.length === 0) return
+      if (bindings?.attachments) {
+        setBoundAttachments([...normalizeAttachments(boundAttachments), ...next])
+      } else {
+        setLocalFiles((prev) => [...prev, ...next])
+      }
+      emit('attach')
+    })()
   }
 
   const removeAttachment = (index: number) => {

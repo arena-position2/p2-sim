@@ -20,7 +20,7 @@ const JSON_RENDER_API_CONTEXT = `Product context (JSON Render API-first):
 const SPEC_FLOW_CLARIFICATION = `Spec flow (these rules take precedence over the checklist above):
 - Your first question settles the agent class, unless the goal already makes it unambiguous: does each run take some inputs and return one result (run-once), is it an ongoing conversation (chat), is it a tracker/CRM/inventory/list of records the user creates, edits, searches, and deletes (records), is it a wizard where the user reviews each stage and continues before the next stage runs (multi-step), or does it run by itself on a schedule, such as every morning (background)?
 - Run-once: pin down the input fields and their types, and the result shape: prose, or named fields and lists the UI shows as a table, cards, or metrics. Ask whether one run can take more than about a minute (for example, researching many companies); if so, it runs as a background job the user can leave and come back to.
-- Background: pin down how often it runs (every N minutes, at least ${MIN_SCHEDULE_INTERVAL_MINUTES}; hourly; daily or weekly at a time; monthly; or a cron), the timezone, the fixed settings every run uses (such as which inbox, table, or topic), the result shape, and whether each result is also sent by email or Slack and to whom. A scheduled run cannot take file uploads.
+- Background: pin down how often it runs (every N minutes, at least ${MIN_SCHEDULE_INTERVAL_MINUTES}; hourly; daily or weekly at a time; monthly; or a cron), the timezone, the fixed settings every run uses (such as which inbox, table, or topic), the result shape, whether each result is also sent by email or Slack and to whom, and whether a failed run is reported and to whom. A scheduled run cannot take file uploads.
 - Chat: pin down the persona and tone, what it grounds answers in (knowledge bases, tables, documents), and the tools it may use. Do not ask for an output schema; a chat agent streams its replies.
 - Records: pin down the entity name (singular/plural), the fields and their types (string, number, boolean, date, select with options, currency, json), which CRUD operations are needed (list, create, read, update, delete), and which per-record actions need AI (e.g. enrich, score, draft reply) and which fields they write back.
 - Do not ask which screen to use; the class decides it.
@@ -38,7 +38,7 @@ const SPEC_GOAL_CLARITY = `Goal clarity comes first. If the User's Goal is vague
 
 const LEGACY_CADENCE = `4. Trigger & cadence: default to manual / API execute. Only ask about schedule / webhook / event if the user brings them up. Cover expected run time & volume for the UI.`
 
-const SPEC_CADENCE = `4. Trigger & cadence: the agent class decides it. A background agent always needs its schedule, timezone, and delivery settled; every other class runs on demand from its UI.`
+const SPEC_CADENCE = `4. Trigger & cadence: the agent class decides it. A background agent always needs its schedule, timezone, delivery, and failure delivery settled; every other class runs on demand from its UI.`
 
 function openItemsBlock(openItems: { label: string; proposedDefault?: string }[]): string {
   if (openItems.length === 0) {

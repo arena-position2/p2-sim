@@ -143,6 +143,7 @@ function goalSelectsVerbatim(spec: RealValueSpec, input: AgentSpecInput): boolea
  */
 export function realValueKind(input: AgentSpecInput, spec?: RealValueSpec): RealValueKind | null {
   if (input.type === 'files') return 'files'
+  if (input.type === 'url') return 'url'
   if (input.type !== 'string') return null
   const described = ownText(input)
   if (

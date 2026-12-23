@@ -1,3 +1,4 @@
+import { backoffWithJitter } from '@sim/utils/retry'
 import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { parseLoose } from '@/lib/app-builder/stream-json'
 import {
@@ -346,6 +347,85 @@ async function readErrorMessage(res: Response): Promise<string> {
   return text.trim() || `The request failed with status ${res.status}.`
 }
 
+function workflowIdFromExecuteUrl(url: string): string | null {
+  const match = /\/api\/workflows\/([^/?#]+)\/execute/.exec(url)
+  return match?.[1] ?? null
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    if (signal.aborted) {
+      onAbort()
+      return
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+async function waitForAsyncExecution(
+  endpoint: WorkflowEndpoint,
+  queued: unknown,
+  signal: AbortSignal,
+  onUpdate?: (run: RunState) => void
+): Promise<RunState> {
+  const record = asRecord(queued)
+  const executionId = typeof record.executionId === 'string' ? record.executionId : ''
+  const workflowId = workflowIdFromExecuteUrl(endpoint.url)
+  if (!executionId || !workflowId) {
+    return {
+      ...RUN_IDLE,
+      status: 'error',
+      endpoint: endpoint.name,
+      error: 'The run was queued without an execution id.',
+    }
+  }
+
+  onUpdate?.({ ...RUN_IDLE, status: 'running', endpoint: endpoint.name })
+  for (let attempt = 1; attempt <= 120; attempt++) {
+    if (signal.aborted) {
+      return { ...RUN_IDLE, status: 'cancelled', endpoint: endpoint.name }
+    }
+    // boundary-raw-fetch: poll a queued workflow run until it finishes or fails
+    const res = await fetch(
+      `/api/workflows/${workflowId}/executions/${executionId}?includeOutput=true`,
+      { signal }
+    )
+    if (res.ok) {
+      const body = asRecord(await res.json().catch(() => null))
+      const status = typeof body.status === 'string' ? body.status : ''
+      if (status === 'completed') {
+        return {
+          ...RUN_IDLE,
+          status: 'done',
+          endpoint: endpoint.name,
+          output: outputOf(body.finalOutput ?? body),
+          blockOutputs: body.blockOutputs ?? null,
+        }
+      }
+      if (status === 'failed' || status === 'cancelled') {
+        return {
+          ...RUN_IDLE,
+          status: status === 'cancelled' ? 'cancelled' : 'error',
+          endpoint: endpoint.name,
+          error: typeof body.error === 'string' ? body.error : 'The run failed.',
+        }
+      }
+    }
+    await sleep(backoffWithJitter(attempt, null, { baseMs: 500, maxMs: 4_000 }), signal)
+  }
+  return {
+    ...RUN_IDLE,
+    status: 'error',
+    endpoint: endpoint.name,
+    error: 'The run is still going. Open it again in a moment.',
+  }
+}
+
 /**
  * Calls one pasted endpoint from the browser, as written, with the form values overlaid onto its `input`.
  * Streamed responses report progress through `onUpdate`. Sync JSON responses resolve in one step.
@@ -388,6 +468,11 @@ export async function runEndpoint(
         endpoint: endpoint.name,
         error: await readErrorMessage(res),
       }
+    }
+
+    if (res.status === 202) {
+      const queued: unknown = await res.json().catch(() => null)
+      return waitForAsyncExecution(endpoint, queued, signal, onUpdate)
     }
 
     if ((res.headers.get('content-type') ?? '').includes('text/event-stream')) {

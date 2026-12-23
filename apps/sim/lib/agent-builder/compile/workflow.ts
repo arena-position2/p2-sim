@@ -7,11 +7,13 @@ import {
 import {
   type AgentSpec,
   CHAT_CONVERSATION_KEY,
+  CHAT_FILES_KEY,
   CHAT_MESSAGE_KEY,
   DELIVERY_BLOCK_TYPES,
   type OutputSchemaNode,
   type ScheduleConfig,
 } from '@/lib/agent-builder/spec'
+import { CodeLanguage } from '@/lib/execution/languages'
 import type { StoredTool } from '@/lib/workflows/tool-input/types'
 import { getBlock } from '@/blocks'
 import { prepareBlockState } from '@/stores/workflows/prepare-block-state'
@@ -29,8 +31,11 @@ const RESPONSE_KEY = 'response'
 const ASSISTANT_KEY = 'assistant'
 const SCHEDULE_KEY = 'schedule'
 const DELIVERY_KEY = 'delivery'
+const FAILURE_DELIVERY_KEY = 'failureDelivery'
+const FAIL_RUN_KEY = 'failRun'
 const COLUMN_WIDTH = 320
 const ROW_HEIGHT = 200
+const ERROR_SKIP_TYPES = new Set(['start_trigger', 'schedule', 'response'])
 
 export interface CompileWorkflowInput {
   spec: AgentSpec
@@ -65,6 +70,8 @@ interface GraphBuilder {
   order: string[]
   /** Other triggers. Each joins the chain at its first block after Start. */
   entries: string[]
+  /** Blocks whose error port reports a failed live run. */
+  errorSourceIds: string[]
   blockIds: Record<string, string>
   ownedValues: Record<string, Record<string, unknown>>
   usedNames: Set<string>
@@ -102,7 +109,7 @@ function addBlock(
   type: string,
   requestedName: string,
   values: Record<string, unknown>,
-  placement: 'chain' | 'entry' = 'chain'
+  placement: 'chain' | 'entry' | 'side' = 'chain'
 ): PlacedBlock {
   const id = builder.previousBlockIds[key] ?? generateId()
   const name = uniqueName(builder, requestedName)
@@ -113,7 +120,9 @@ function addBlock(
     position:
       placement === 'chain'
         ? { x: builder.order.length * COLUMN_WIDTH, y: 0 }
-        : { x: 0, y: (builder.entries.length + 1) * ROW_HEIGHT },
+        : placement === 'entry'
+          ? { x: 0, y: (builder.entries.length + 1) * ROW_HEIGHT }
+          : { x: Math.max(builder.order.length - 1, 0) * COLUMN_WIDTH, y: ROW_HEIGHT },
   })
   for (const [subBlockId, value] of Object.entries(values)) {
     const existing = block.subBlocks[subBlockId]
@@ -125,22 +134,37 @@ function addBlock(
   }
   builder.blocks[id] = block
   if (placement === 'chain') builder.order.push(id)
-  else builder.entries.push(id)
+  else if (placement === 'entry') builder.entries.push(id)
   builder.blockIds[key] = id
   builder.ownedValues[id] = structuredClone(values)
   return { id, ref: normalizeWorkflowBlockName(name) }
 }
 
 function inputFormatType(type: SpecInput['type']): string {
-  return type === 'files' ? 'file[]' : type
+  if (type === 'files') return 'file[]'
+  if (type === 'number' || type === 'boolean' || type === 'object' || type === 'array') return type
+  return 'string'
 }
 
-function inputFormat(inputs: SpecInput[]) {
+function startFieldValue(input: SpecInput, setting: unknown): unknown {
+  if (setting === undefined || setting === null) return ''
+  if (
+    input.type === 'boolean' ||
+    input.type === 'number' ||
+    input.type === 'object' ||
+    input.type === 'array'
+  ) {
+    return setting
+  }
+  return typeof setting === 'string' ? setting : JSON.stringify(setting)
+}
+
+function inputFormat(inputs: SpecInput[], defaults?: Record<string, unknown>) {
   return inputs.map((input) => ({
     id: generateId(),
     name: input.key,
     type: inputFormatType(input.type),
-    value: '',
+    value: startFieldValue(input, defaults?.[input.key]),
     collapsed: false,
     ...(input.description ? { description: input.description } : {}),
   }))
@@ -192,8 +216,17 @@ function workflowTool(name: string, workflowId: string): StoredTool {
   }
 }
 
+const AUTONOMY_LINES: Record<AgentSpec['guardrails']['autonomy'], string> = {
+  suggest:
+    'Suggest the action and wait for the user to confirm before you send, write, or change anything outside this chat.',
+  'act-low-risk':
+    'You may take low-risk actions. Ask before you send a message, spend money, or change a record the user did not name.',
+  autonomous: 'You may act without asking, within the rules below.',
+}
+
 function guardrailLines(spec: AgentSpec): string[] {
   return [
+    `- Autonomy: ${AUTONOMY_LINES[spec.guardrails.autonomy]}`,
     ...spec.guardrails.mustAlways.map((rule) => `- Always: ${rule}`),
     ...spec.guardrails.mustNever.map((rule) => `- Never: ${rule}`),
   ]
@@ -230,7 +263,9 @@ interface PlacedOutput {
 
 /**
  * How a step reads each agent input: a Start field for a run the caller starts, or the fixed
- * setting for a background agent, whose scheduled runs start at the Schedule block with no input.
+ * setting for a background agent whose screen cannot edit those settings. When the screen can
+ * edit them, Start carries the settings as defaults so a scheduled run still has values and
+ * Run now can override them.
  */
 interface InputSource {
   value: (input: SpecInput) => string
@@ -316,13 +351,14 @@ function deliveryText(output: SpecOutput, resultRef: string): string {
 function deliveryValues(
   spec: AgentSpec,
   delivery: NonNullable<NonNullable<AgentSpec['background']>['delivery']>,
-  text: string
+  text: string,
+  subject = spec.name
 ): Record<string, unknown> {
   if (delivery.channel === 'email') {
     return {
       operation: 'send_gmail',
       to: delivery.to,
-      subject: spec.name,
+      subject,
       body: text,
     }
   }
@@ -332,7 +368,7 @@ function deliveryValues(
     destinationType: 'channel',
     channel: delivery.to,
     messageFormat: 'text',
-    text: `*${spec.name}*\n${text}`,
+    text: `*${subject}*\n${text}`,
   }
 }
 
@@ -420,13 +456,29 @@ function compileRunOnce(
   const background =
     spec.class === 'background' && workflow.role === 'main' ? spec.background : undefined
   const live = background && input.liveSchedule ? background : undefined
+  const editSettings = Boolean(background && spec.ui.features?.editSettings)
   const start = addBlock(builder, START_KEY, 'start_trigger', 'Start', {
-    inputFormat: inputFormat(background ? [] : inputs),
+    inputFormat: inputFormat(
+      background && !editSettings ? [] : inputs,
+      editSettings ? background?.settings : undefined
+    ),
   })
   if (live) {
     addBlock(builder, SCHEDULE_KEY, 'schedule', 'Schedule', scheduleValues(live.schedule), 'entry')
   }
-  const source = background ? settingInputs(background.settings) : startInputs(start.ref)
+  const source =
+    background && !editSettings ? settingInputs(background.settings) : startInputs(start.ref)
+  const fileInputs = inputs.filter((entry) => entry.type === 'files')
+  let filesRef: string | undefined
+  if (!background && fileInputs.length === 1) {
+    filesRef = `<${start.ref}.${fileInputs[0]?.key}>`
+  } else if (!background && fileInputs.length > 1) {
+    const collect = addBlock(builder, 'files', 'function', 'Collect files', {
+      language: CodeLanguage.JavaScript,
+      code: `return [${fileInputs.map((entry) => `(<${start.ref}.${entry.key}> ?? [])`).join(', ')}].flat()`,
+    })
+    filesRef = `<${collect.ref}.result>`
+  }
 
   const steps = workflow.stepIds.flatMap((stepId) => {
     const step = spec.steps.find((entry) => entry.id === stepId)
@@ -470,6 +522,7 @@ function compileRunOnce(
     if (formatsOutput && output.kind === 'structured') {
       values.responseFormat = responseFormat(step.id, output.schema)
     }
+    if (filesRef) values.files = filesRef
     const block = addBlock(builder, `step:${step.id}`, 'agent', humanize(step.id), values)
     previous.push({ label: humanize(step.id), reference: `<${block.ref}.content>` })
     lastAgent = { block, step }
@@ -494,6 +547,7 @@ function compileRunOnce(
       })
     }
     addDelivery(builder, spec, live, output, formatter.ref)
+    addFailureDelivery(builder, spec, live)
     const response = addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
       dataMode: 'json',
       data: responseData(formatter.ref, output.schema),
@@ -519,6 +573,7 @@ function compileRunOnce(
   // A background run ends on a Response so delivery can run before it and the run history
   // reads one shape. Its body is `{ content }`, which the text output check accepts.
   addDelivery(builder, spec, live, output, answer.ref)
+  addFailureDelivery(builder, spec, live)
   const response = addBlock(builder, RESPONSE_KEY, 'response', 'Response', {
     dataMode: 'json',
     data: JSON.stringify({ content: `<${answer.ref}.content>` }, null, 2),
@@ -546,6 +601,49 @@ function addDelivery(
   )
 }
 
+function addFailureDelivery(
+  builder: GraphBuilder,
+  spec: AgentSpec,
+  background: AgentSpec['background']
+): void {
+  const failure = background?.failureDelivery
+  if (!failure) return
+  const sources = builder.order.flatMap((id) => {
+    const block = builder.blocks[id]
+    if (!block || ERROR_SKIP_TYPES.has(block.type)) return []
+    return [{ id, name: block.name, ref: normalizeWorkflowBlockName(block.name) }]
+  })
+  if (sources.length === 0) return
+  for (const source of sources) {
+    const block = builder.blocks[source.id]
+    if (block) block.errorEnabled = true
+    builder.errorSourceIds.push(source.id)
+  }
+  const text = [
+    `${spec.name} failed.`,
+    ...sources.map((source) => `${source.name}: <${source.ref}.error>`),
+  ].join('\n')
+  addBlock(
+    builder,
+    FAILURE_DELIVERY_KEY,
+    DELIVERY_BLOCK_TYPES[failure.channel],
+    failure.channel === 'email' ? 'Email failure' : 'Post failure to Slack',
+    deliveryValues(spec, failure, text, `${spec.name} failed`),
+    'side'
+  )
+  addBlock(
+    builder,
+    FAIL_RUN_KEY,
+    'function',
+    'Fail run',
+    {
+      language: CodeLanguage.JavaScript,
+      code: `throw new Error(${JSON.stringify(text)})`,
+    },
+    'side'
+  )
+}
+
 function compileChat(builder: GraphBuilder, input: CompileWorkflowInput): string {
   const { spec } = input
   const chatInputs: SpecInput[] = [
@@ -554,6 +652,7 @@ function compileChat(builder: GraphBuilder, input: CompileWorkflowInput): string
       : [{ key: CHAT_MESSAGE_KEY, label: 'Message', type: 'string' as const, required: true }]),
     ...spec.inputs,
     { key: CHAT_CONVERSATION_KEY, label: 'Conversation', type: 'string', required: false },
+    { key: CHAT_FILES_KEY, label: 'Files', type: 'files', required: false },
   ]
   const start = addBlock(builder, START_KEY, 'start_trigger', 'Start', {
     inputFormat: inputFormat(chatInputs),
@@ -569,6 +668,11 @@ function compileChat(builder: GraphBuilder, input: CompileWorkflowInput): string
         content: systemPrompt(spec, 'Hold the conversation with the user.', [
           ...(behaviour.length > 0 ? ['What you do:', ...behaviour] : []),
           ...subTools.map((tool) => `Call the "${tool.title}" tool when its job is needed.`),
+          ...(spec.ui.features?.citations
+            ? [
+                'When you used sources, end the reply with a line Sources: and then one source per line.',
+              ]
+            : []),
         ]),
       },
       { role: 'user', content: `<${start.ref}.${CHAT_MESSAGE_KEY}>` },
@@ -582,6 +686,7 @@ function compileChat(builder: GraphBuilder, input: CompileWorkflowInput): string
     ],
     memoryType: 'conversation',
     conversationId: `<${start.ref}.${CHAT_CONVERSATION_KEY}>`,
+    files: `<${start.ref}.${CHAT_FILES_KEY}>`,
   })
   return assistant.id
 }
@@ -597,7 +702,8 @@ function compileChat(builder: GraphBuilder, input: CompileWorkflowInput): string
  *
  * A background agent's main workflow is the run-once chain plus a Schedule block that joins it
  * after Start. Its steps read the fixed settings instead of Start fields, an optional email or
- * Slack step sends the result, and it always ends on a Response block.
+ * Slack step sends the result, a failed live run can send the same way from each step's error
+ * port, and it always ends on a Response block.
  */
 export function compileWorkflowSkeleton(input: CompileWorkflowInput): CompiledWorkflow {
   const workflow = input.spec.workflows.find((entry) => entry.id === input.specWorkflowId)
@@ -607,6 +713,7 @@ export function compileWorkflowSkeleton(input: CompileWorkflowInput): CompiledWo
     blocks: {},
     order: [],
     entries: [],
+    errorSourceIds: [],
     blockIds: {},
     ownedValues: {},
     usedNames: new Set(),
@@ -632,6 +739,30 @@ export function compileWorkflowSkeleton(input: CompileWorkflowInput): CompiledWo
     targetHandle: 'target',
     type: 'default',
   }))
+  const failureId = builder.blockIds[FAILURE_DELIVERY_KEY]
+  const failRunId = builder.blockIds[FAIL_RUN_KEY]
+  if (failureId) {
+    for (const source of builder.errorSourceIds) {
+      edges.push({
+        id: generateId(),
+        source,
+        target: failureId,
+        sourceHandle: 'error',
+        targetHandle: 'target',
+        type: 'default',
+      })
+    }
+    if (failRunId) {
+      edges.push({
+        id: generateId(),
+        source: failureId,
+        target: failRunId,
+        sourceHandle: 'source',
+        targetHandle: 'target',
+        type: 'default',
+      })
+    }
+  }
 
   return {
     state: { blocks: builder.blocks, edges, loops: {}, parallels: {}, variables: {} },
@@ -701,6 +832,7 @@ export function restoreCompiledStructure(
     }
     const next = structuredClone(currentBlock)
     next.name = compiledBlock.name
+    next.errorEnabled = compiledBlock.errorEnabled
     for (const [subBlockId, value] of Object.entries(compiled.ownedValues[id] ?? {})) {
       const before = next.subBlocks[subBlockId]?.value
       let restored: unknown = structuredClone(value)

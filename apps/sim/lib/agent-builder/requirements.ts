@@ -20,6 +20,7 @@ export const REQUIREMENT_IDS = [
   'timezone',
   'settings',
   'delivery',
+  'failure_delivery',
   'records_entity',
   'records_fields',
   'records_operations',
@@ -41,6 +42,7 @@ export const REQUIREMENT_LABELS: Record<RequirementId, string> = {
   timezone: 'The timezone it runs in',
   settings: 'The fixed settings every run uses',
   delivery: 'Where each result is sent, and to whom',
+  failure_delivery: 'Where a failed run is reported, and to whom',
   records_entity: 'What each record is',
   records_fields: 'The fields of a record and their types',
   records_operations: 'Which of list, create, read, update, and delete it needs',
@@ -61,6 +63,7 @@ const NEVER_DEFAULTED = new Set<RequirementId>([
   'cadence',
   'timezone',
   'delivery',
+  'failure_delivery',
   'external_effects',
 ])
 
@@ -84,10 +87,22 @@ const requirementInputSchema = z.object({
     .max(64)
     .regex(IDENTIFIER, 'Use letters, digits, and underscores, starting with a letter'),
   label: z.string().trim().min(1).max(500),
-  type: z.enum(['string', 'number', 'boolean', 'object', 'array', 'files']),
+  type: z.enum([
+    'string',
+    'number',
+    'boolean',
+    'object',
+    'array',
+    'files',
+    'date',
+    'select',
+    'email',
+    'url',
+  ]),
   required: z.boolean(),
   description: z.string().trim().max(500).optional(),
   format: z.enum(['url', 'verbatim']).optional(),
+  options: z.array(z.string().trim().min(1).max(500)).min(1).max(50).optional(),
 })
 
 /** One example the user filled in Clarify, including the real link, text, or file a test needs. */
@@ -103,6 +118,17 @@ export const requirementsChecklistSchema = z.object({
   schedule: scheduleSchema.nullable().optional(),
   /** Where a background agent sends each result; `none` when the user declined delivery. */
   delivery: z
+    .union([
+      z.literal('none'),
+      z.object({
+        channel: z.enum(Object.keys(DELIVERY_BLOCK_TYPES) as ['email', 'slack']),
+        to: z.string().trim().min(1).max(200),
+      }),
+    ])
+    .nullable()
+    .optional(),
+  /** Where a failed background run is reported; `none` when the user declined failure delivery. */
+  failureDelivery: z
     .union([
       z.literal('none'),
       z.object({
@@ -169,7 +195,7 @@ export function checklistExamplesComplete(
 const CLASS_ITEMS: Record<AgentClass, RequirementId[]> = {
   'run-once': ['inputs', 'output'],
   'multi-step': ['inputs', 'output'],
-  background: ['cadence', 'timezone', 'settings', 'output', 'delivery'],
+  background: ['cadence', 'timezone', 'settings', 'output', 'delivery', 'failure_delivery'],
   records: ['records_entity', 'records_fields', 'records_operations', 'records_actions'],
   chat: ['chat_grounding', 'chat_tools'],
 }
@@ -196,7 +222,7 @@ export interface RequirementGap {
 /**
  * The required items that still block the PRD. A `defaulted` item passes only when the user
  * accepted defaults and the item may be defaulted; a background agent also needs a structured
- * schedule and delivery decision, whatever the item statuses say.
+ * schedule, delivery, and failure-delivery decision, whatever the item statuses say.
  */
 export function requirementGaps(
   checklist: RequirementsChecklist,
@@ -209,7 +235,9 @@ export function requirementGaps(
     const defaultable = !NEVER_DEFAULTED.has(id)
     const structuredMissing =
       checklist.agentClass === 'background' &&
-      ((id === 'cadence' && !checklist.schedule) || (id === 'delivery' && !checklist.delivery))
+      ((id === 'cadence' && !checklist.schedule) ||
+        (id === 'delivery' && !checklist.delivery) ||
+        (id === 'failure_delivery' && !checklist.failureDelivery))
     const inputsUnstructured =
       (checklist.agentClass === 'run-once' || checklist.agentClass === 'multi-step') &&
       id === 'inputs' &&
@@ -286,10 +314,12 @@ export function mergeAssessedRequirements(
   const inputs = assessed.inputs && assessed.inputs.length > 0 ? assessed.inputs : stored?.inputs
   const examples =
     stored?.examples && sameInputKeys(stored.inputs, inputs) ? stored.examples : undefined
+  const failureDelivery = assessed.failureDelivery ?? stored?.failureDelivery
   const merged: RequirementsChecklist = {
     ...assessed,
     ...(inputs ? { inputs } : {}),
     ...(examples ? { examples } : {}),
+    ...(failureDelivery ? { failureDelivery } : {}),
   }
   if (!checklistNeedsHumanExamples(merged, goals)) return merged
   const complete = checklistExamplesComplete(merged, goals)

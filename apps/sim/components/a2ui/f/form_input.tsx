@@ -6,6 +6,48 @@ import { AURORA_UI } from '@/app/app-builder/aurora-ui'
 import { type AtomProps, bool, list, text, useAtomValue } from '../shared'
 
 const VALID_TYPES = new Set(['text', 'email', 'password', 'number', 'url'])
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+
+interface UploadedFile {
+  type: 'file'
+  name: string
+  mime: string
+  data: string
+}
+
+function readFile(file: File): Promise<UploadedFile> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      resolve({
+        type: 'file',
+        name: file.name,
+        mime: file.type || 'application/octet-stream',
+        data: typeof reader.result === 'string' ? reader.result : '',
+      })
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the file'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function uploadedFiles(value: unknown): UploadedFile[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') return []
+    const record = item as Record<string, unknown>
+    const name = typeof record.name === 'string' ? record.name : ''
+    if (!name) return []
+    return [
+      {
+        type: 'file' as const,
+        name,
+        mime: typeof record.mime === 'string' ? record.mime : 'application/octet-stream',
+        data: typeof record.data === 'string' ? record.data : '',
+      },
+    ]
+  })
+}
 
 export default function FormInput({ props, emit, bindings }: AtomProps<'form_input'>) {
   const uid = useId()
@@ -23,9 +65,86 @@ export default function FormInput({ props, emit, bindings }: AtomProps<'form_inp
     props.value !== undefined && props.value !== null ? text(props.value) : undefined
   const initial = text(props.default_value)
   const [value, setValue] = useAtomValue<string>(propValue, bindings?.value, initial)
+  const [files, setFiles] = useAtomValue<unknown[]>(
+    Array.isArray(props.value) ? props.value : undefined,
+    bindings?.value,
+    []
+  )
+  const [fileError, setFileError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
   const effectiveType = inputType === 'password' && showPassword ? 'text' : inputType
+
+  if (rawType === 'file') {
+    const current = uploadedFiles(files)
+    return (
+      <div className='flex min-w-0 flex-col gap-1.5'>
+        {label ? (
+          <label
+            htmlFor={uid}
+            className='font-medium text-[13px] text-[var(--aurora-text2)] leading-5'
+          >
+            {label}
+            {required ? <span className='ml-0.5 text-[var(--aurora-bad-text)]'>*</span> : null}
+          </label>
+        ) : null}
+        <input
+          id={uid}
+          type='file'
+          name={name}
+          multiple
+          aria-label={label || placeholder || name}
+          required={required && current.length === 0}
+          onChange={(event) => {
+            const picked = Array.from(event.target.files ?? [])
+            event.target.value = ''
+            void (async () => {
+              const next: UploadedFile[] = []
+              for (const file of picked) {
+                if (file.size > MAX_FILE_BYTES) {
+                  setFileError(`"${file.name}" is larger than 10 MB.`)
+                  return
+                }
+                next.push(await readFile(file))
+              }
+              setFileError('')
+              setFiles([...current, ...next])
+              emit('change')
+            })()
+          }}
+          className='block w-full min-w-0 text-[13px] text-[var(--aurora-text)] file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--aurora-glass2)] file:px-3 file:py-1.5 file:text-[13px] file:text-[var(--aurora-text)]'
+        />
+        {current.length > 0 ? (
+          <ul className='flex flex-col gap-1'>
+            {current.map((file, index) => (
+              <li
+                key={`${file.name}-${index}`}
+                className='flex items-center justify-between gap-2 text-[12px] text-[var(--aurora-text2)]'
+              >
+                <span className='truncate'>{file.name}</span>
+                <button
+                  type='button'
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => {
+                    setFiles(current.filter((_, itemIndex) => itemIndex !== index))
+                    emit('change')
+                  }}
+                  className='shrink-0 text-[var(--aurora-text3)] hover:text-[var(--aurora-text)]'
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {fileError || error ? (
+          <p role='alert' className='text-[12px] text-[var(--aurora-bad-text)]'>
+            {fileError || error}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
 
   if (rawType === 'search') {
     return (

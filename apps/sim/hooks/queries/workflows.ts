@@ -19,12 +19,14 @@ import {
   deleteWorkflowContract,
   duplicateWorkflowContract,
   type GetWorkflowResponseData,
+  getWorkflowExecutionContract,
   type ImportWorkflowAsSuperuserBody,
   type ImportWorkflowAsSuperuserResponse,
   importWorkflowAsSuperuserContract,
   reorderWorkflowsContract,
   restoreWorkflowContract,
   updateWorkflowContract,
+  type WorkflowExecutionStatusResponse,
 } from '@/lib/api/contracts/workflows'
 import { deploymentKeys } from '@/hooks/queries/deployments'
 import { fetchDeploymentVersionState } from '@/hooks/queries/utils/fetch-deployment-version-state'
@@ -54,6 +56,7 @@ export { type WorkflowQueryScope, workflowKeys } from '@/hooks/queries/utils/wor
 
 export const WORKFLOW_STATE_STALE_TIME = 30 * 1000
 export const WORKFLOW_DEPLOYMENT_VERSION_STATE_STALE_TIME = 5 * 60 * 1000
+export const WORKFLOW_EXECUTION_STALE_TIME = 15 * 1000
 
 /**
  * Projects the in-state slice of the workflow envelope into the canvas-facing
@@ -693,6 +696,33 @@ export function useImportWorkflow() {
     onSettled: (_data, _error, variables) => {
       return invalidateWorkflowLists(queryClient, variables.targetWorkspaceId)
     },
+  })
+}
+
+async function fetchWorkflowExecution(
+  workflowId: string,
+  executionId: string,
+  signal?: AbortSignal
+): Promise<WorkflowExecutionStatusResponse> {
+  return requestJson(getWorkflowExecutionContract, {
+    params: { id: workflowId, executionId },
+    query: { includeOutput: 'true' },
+    signal,
+  })
+}
+
+/** One workflow run, including its output, for opening a past result. */
+export function useWorkflowExecution(
+  workflowId: string | undefined,
+  executionId: string | undefined,
+  enabled: boolean
+) {
+  return useQuery({
+    queryKey: workflowKeys.execution(workflowId, executionId),
+    queryFn: ({ signal }) =>
+      fetchWorkflowExecution(workflowId as string, executionId as string, signal),
+    enabled: Boolean(workflowId && executionId && enabled),
+    staleTime: WORKFLOW_EXECUTION_STALE_TIME,
   })
 }
 

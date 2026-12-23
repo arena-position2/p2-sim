@@ -451,6 +451,7 @@ const getAgentBuilderScheduleResponseSchema = z.object({
   enabled: z.boolean(),
   schedule: z.string(),
   delivery: z.string().nullable(),
+  failureDelivery: z.string().nullable(),
   nextRunAt: z.string().nullable(),
   runs: z.array(
     z.object({

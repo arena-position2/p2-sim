@@ -373,6 +373,20 @@ function sortRows({ rows, by, dir, path, lift }: Record<string, unknown>): unkno
   })
 }
 
+/** Sources listed at the end of a chat reply, or URLs in the reply when that section is absent. */
+function replySources({ value }: Record<string, unknown>): string[] {
+  if (typeof value !== 'string' || !value.trim()) return []
+  const marker = /(?:^|\n)\*{0,2}Sources:\*{0,2}\s*/i.exec(value)
+  if (marker && marker.index !== undefined) {
+    return value
+      .slice(marker.index + marker[0].length)
+      .split('\n')
+      .map((line) => line.replace(/^[-*]\s*/, '').trim())
+      .filter(Boolean)
+  }
+  return value.match(/https?:\/\/[^\s)]+/g) ?? []
+}
+
 /** Joins a string[] (or scalar) for text_block display. */
 function join({ value, separator }: Record<string, unknown>): string {
   const sep = typeof separator === 'string' ? separator : ', '
@@ -391,6 +405,7 @@ export const auroraComputedFunctions: Record<string, ComputedFunction> = {
   pick: ({ source, path }) => (typeof path === 'string' ? readPath(source, path) : undefined),
   count: ({ value, path, lift }) => rowsOf(value, path, lift).length,
   join,
+  replySources,
   filterRows,
   findRow,
   sumRows,

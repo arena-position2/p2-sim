@@ -71,6 +71,7 @@ const COMPLETE: RequirementsChecklist = {
     answered('cadence'),
     answered('timezone'),
     answered('delivery'),
+    answered('failure_delivery'),
     answered('external_effects'),
     { id: 'settings', status: 'defaulted', proposedDefault: 'Queue: support' },
     { id: 'output', status: 'defaulted', proposedDefault: 'A short summary' },
@@ -78,6 +79,7 @@ const COMPLETE: RequirementsChecklist = {
   ],
   schedule: SCHEDULE,
   delivery: { channel: 'email', to: 'lead@acme.io' },
+  failureDelivery: 'none',
   messageCount: 0,
 }
 
@@ -290,6 +292,7 @@ describe('PRD requirements gate', () => {
         items: [answered('agent_class'), { id: 'outcome', status: 'missing' }],
         schedule: null,
         delivery: null,
+        failureDelivery: null,
       })
     )
 
@@ -297,7 +300,14 @@ describe('PRD requirements gate', () => {
     expect(response.status).toBe(409)
     const body = await response.json()
     expect(body.missing.map((item: { id: string }) => item.id)).toEqual(
-      expect.arrayContaining(['outcome', 'cadence', 'timezone', 'delivery', 'external_effects'])
+      expect.arrayContaining([
+        'outcome',
+        'cadence',
+        'timezone',
+        'delivery',
+        'failure_delivery',
+        'external_effects',
+      ])
     )
     expect(body.missing.map((item: { id: string }) => item.id)).not.toContain('agent_class')
     const stored = await readAgent(agentId)

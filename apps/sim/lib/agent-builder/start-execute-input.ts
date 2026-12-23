@@ -64,6 +64,8 @@ function sampleValue(field: InputFormatField): unknown {
     case 'file[]':
       return []
     default:
+      // A made-up cursor is rejected by table pagination; the first page sends none.
+      if ((field.name ?? '').trim() === 'cursor') return ''
       return sampleString(field.name ?? '', field.description)
   }
 }

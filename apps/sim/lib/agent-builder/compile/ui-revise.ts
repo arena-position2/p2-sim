@@ -107,11 +107,16 @@ function readHistory(history: UiChatTurn[]): string {
     .join('\n')
 }
 
-/** Builds the spec a data change proposes. Only `inputs` and `output` may change. */
+/** Builds the spec a data change proposes. Only `inputs`, `output`, and `ui.features` may change. */
 function readDataChange(spec: AgentSpec, value: unknown): AgentSpec | null {
   if (!isRecordLike(value)) return null
+  const nextUi =
+    isRecordLike(value.ui) && value.ui.features !== undefined
+      ? { ...spec.ui, features: value.ui.features }
+      : spec.ui
   const parsed = agentSpecSchema.safeParse({
     ...spec,
+    ui: nextUi,
     ...(value.inputs !== undefined ? { inputs: value.inputs } : {}),
     ...(value.output !== undefined ? { output: value.output } : {}),
   })
@@ -145,7 +150,7 @@ export async function planUiRevision(params: {
         '- "theme": colors only. Return "theme" with hex values for slots c1..c12 (c1 and c2 drive the primary gradient).',
         '- "slots": text, labels, placeholders, and which output fields show as columns or metrics. A records screen also has newLabel (the create button), deleteConfirm, actionLabels, and formFieldLabels. Return "slots" with ONLY the keys you change, using the current slot shape.',
         `- "layout": how the result is shown. Return "result" as one of: ${layouts}. Chat agents keep their layout.`,
-        '- "data": the user wants the agent to take a new input or return a new field. Return "dataChange" with the full new "inputs" and/or "output" in the agent spec shape, and "summary" saying what changes.',
+        '- "data": the user wants the agent to take a new input, return a new field, or add a screen control such as copy, feedback, or export. Return "dataChange" with the full new "inputs" and/or "output" and/or "ui": { "features": ... } in the agent spec shape, and "summary" saying what changes.',
         '- "none": the request is a question or cannot be done in the UI. Explain in "reply".',
         'Never change inputs, outputs, or what the app sends unless the tier is "data".',
         'Respond ONLY with JSON: {"tier": "...", "reply": "<one or two sentences to the user>", ...tier fields}',

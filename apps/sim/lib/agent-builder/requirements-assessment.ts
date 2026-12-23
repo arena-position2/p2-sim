@@ -38,7 +38,7 @@ ${CLASS_GUIDE}
 
 For each item that applies, report one status:
 - "answered": the user stated it, or confirmed a value the assistant proposed. Put what they said in "summary".
-- "defaulted": the user did not settle it, but a safe v1 value exists. Put that value in "proposedDefault". Never use "defaulted" for agent_class, outcome, cadence, timezone, delivery, or external_effects.
+- "defaulted": the user did not settle it, but a safe v1 value exists. Put that value in "proposedDefault". Never use "defaulted" for agent_class, outcome, cadence, timezone, delivery, failure_delivery, or external_effects.
 - "missing": not settled and no safe default.
 
 Rules:
@@ -47,11 +47,12 @@ Rules:
 - external_effects covers anything the agent writes, posts, or sends outside the run's own result. If it does nothing like that, it is answered with summary "None".
 - For a background agent, "schedule" is the agreed schedule as one of: {"kind":"minutes","every":N} with N from ${MIN_SCHEDULE_INTERVAL_MINUTES} to 59, {"kind":"hourly","minute":M}, {"kind":"daily","time":"HH:MM","timezone":IANA}, {"kind":"weekly","day":"MON".."SUN","time","timezone"}, {"kind":"monthly","day":1-31,"time","timezone"}, or {"kind":"custom","cron","timezone"}. Leave it null until both cadence and timezone (when the kind has one) are answered.
 - For a background agent, "delivery" is {"channel":"email"|"slack","to":...} once the user named the channel and recipient, "none" once they said results stay in the run history, and null otherwise.
+- For a background agent, "failureDelivery" is {"channel":"email"|"slack","to":...} once the user named where a failed run is reported, "none" once they said a failure stays in the run history, and null otherwise.
 - Omit items that do not apply to the class. When agentClass is null, report only agent_class, outcome, external_effects, and examples.
 - When inputs are answered, also return "inputs": each execute field as {"key","label","type","required","format?"}. type is string, number, boolean, object, array, or files. format is "url" for a link, or "verbatim" for pasted text or a link. Use the keys the user agreed. Do not invent sample article text or links.
 - Do not return "examples". The user fills real example values on the form.
 
-Reply with one JSON object only, no fences: {"agentClass", "items": [{"id","status","summary?","proposedDefault?"}], "schedule?", "delivery?", "inputs?"}.`
+Reply with one JSON object only, no fences: {"agentClass", "items": [{"id","status","summary?","proposedDefault?"}], "schedule?", "delivery?", "failureDelivery?", "inputs?"}.`
 }
 
 async function complete(messages: ChatMessage[]): Promise<string> {

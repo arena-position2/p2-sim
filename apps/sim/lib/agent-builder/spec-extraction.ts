@@ -9,7 +9,11 @@ import {
   agentSpecSchema,
   BACKGROUND_INTERACTION,
   DELIVERY_BLOCK_TYPES,
+  deriveRecordsWorkflows,
   MIN_SCHEDULE_INTERVAL_MINUTES,
+  type RecordsConfig,
+  recordListInputs,
+  recordListOutput,
   SCHEDULE_DAYS,
 } from '@/lib/agent-builder/spec'
 import {
@@ -31,14 +35,15 @@ const SPEC_RULES = `Rules the JSON must satisfy:
 - version is 1.
 - class "run-once": the user fills a form and gets one result. output.kind is "text" or "structured", ui.interaction is "run-once". A text output uses ui.result "prose" or "summary". A structured output never uses "prose". Set ui.run to "async" only when one run can take more than about a minute; the screen then queues the run and shows its status. Omit ui.run otherwise. No other class sets ui.run.
 - class "background": runs by itself on a schedule. Requires "background" with schedule, settings, and optional delivery. schedule.kind is "minutes" (every: ${MIN_SCHEDULE_INTERVAL_MINUTES} to 59), "hourly" (minute 0-59), "daily" (time "HH:MM", timezone), "weekly" (day ${SCHEDULE_DAYS.join('|')}, time, timezone), "monthly" (day 1-31, time, timezone), or "custom" (cron, timezone) whose runs are at least ${MIN_SCHEDULE_INTERVAL_MINUTES} minutes apart. timezone is an IANA name such as "Asia/Kolkata". settings maps input keys to the value every scheduled run uses, with a value for every required input. No input is type "files". delivery is {channel: "email" | "slack", to} only when the user asked to receive each result; channel "email" needs a "${DELIVERY_BLOCK_TYPES.email}" tool and an email address in "to", and "slack" needs a "${DELIVERY_BLOCK_TYPES.slack}" tool and a Slack channel ID such as "C0123456789" in "to" (never a #name). output.kind is "text" or "structured" with the same ui.result rules as run-once, and ui.interaction is "${BACKGROUND_INTERACTION}".
-- class "chat": an ongoing conversation. output.kind is "stream", ui.interaction is "chat", ui.result is "prose". The user's turn is the input "message"; list any other inputs only for fixed context. Never add an input named "conversationId": the app sets it. Each example input is {"message": "<one user turn>"}.
-- class "records": a CRUD tracker/CRM/inventory backed by a workspace table. Requires a "records" object with entity ({singular, plural}), fields (unique keys, never "id"/"createdAt"/"updatedAt"; type in string|number|boolean|date|select|currency|json; select fields list non-empty options), operations (must include "list", subset of list|create|read|update|delete), actions (up to 5 per-record AI actions with stepIds and editable writes), optional defaultSort, and optional filters (select/boolean fields only). output.kind is "structured" with listPath "rows", ui.interaction is "records", ui.result is "table" or "cards". workflows has "records_list" as role "main" (stepIds: []) and one role "sub" workflow per other enabled operation ("records_create", "records_read", "records_update", "records_delete") and per AI action ("action_<id>"). Operations + actions combined cannot exceed 10.
+- class "chat": an ongoing conversation. output.kind is "stream", ui.interaction is "chat", ui.result is "prose". The user's turn is the input "message"; list any other inputs only for fixed context. Never add an input named "conversationId" or "files": the app sets them. Each example input is {"message": "<one user turn>"}.
+- class "records": a CRUD tracker/CRM/inventory backed by a workspace table. Requires a "records" object with entity ({singular, plural}), fields (unique keys, never "id"/"createdAt"/"updatedAt"; type in string|number|boolean|date|select|currency|json; select fields list non-empty options), operations (must include "list", subset of list|create|read|update|delete), actions (up to 5 per-record AI actions with stepIds and editable writes), optional defaultSort, optional filters (any field except json), optional userSort, optional bulk (needs delete), and optional import (needs create). output.kind is "structured" with listPath "rows", ui.interaction is "records", ui.result is "table" or "cards". workflows are derived from records: "records_list" as role "main", one sub-workflow per other operation and AI action, plus "records_delete_many" when bulk is true and "records_import" when import is true. Operations + actions + bulk + import cannot exceed 10.
 - class "multi-step": a wizard of 2 to 6 stages. The user reviews each stage result and chooses to continue before the next stage runs. Requires "stages": each has id (identifier, at most 40 characters), title, purpose, inputs (fields the user fills on that stage; keys unique across every stage), output (kind "structured", schema type "object"), and stepIds (one or more steps). ui.interaction is "wizard" and ui.result is "summary". inputs and output on the agent are exactly the first stage's inputs and output. workflows has one entry per stage, id "stage_<stage id>", in the same order. The first is role "main" and omits inputs and output. Each later workflow is role "sub"; its inputs are every top-level property of the previous stage output (required, labeled from the key) followed by that stage's own inputs, and its output is that stage's output. A stage input key must not repeat a field the previous stage already returns. Do not put every step on the main workflow.
 - A structured output schema is an object (type "object" with properties), nested at most 6 levels, and every name in "required" is a defined property.
 - ui.result "table" or "cards" needs output.listPath: the name of an array property of the output whose items are the rows or cards. "lift" is optional and names an object property of each item that holds the row fields.
 - inputs[].key, steps[].id, and workflows[].id are identifiers (letters, digits, underscores, starting with a letter) and are unique.
 - tools[].blockType is an exact Arena tool type from the catalog. Every steps[].toolIds entry is one of the listed tools[].blockType values. List each tool once.
-- An input that takes only a web link is type "string" with format "url". An input that takes pasted text, or either pasted text or a link, is type "string" with format "verbatim". An input that takes an uploaded document or image is type "files". Only a string input has a format.
+- An input that takes only a web link is type "url", or type "string" with format "url". An email address is type "email". A date is type "date". A fixed set of choices is type "select" with a non-empty options list. An input that takes pasted text, or either pasted text or a link, is type "string" with format "verbatim". An input that takes an uploaded document or image is type "files". Only a string input has a format. Only a select input has options.
+- ui.features is optional. Set a key only when the user asked for that control. Shared keys: copy, export ("csv" or "markdown"), feedback ("thumbs" or "stars"), citations (structured output must then include a sources or citations field; a chat agent ends each reply with a Sources section). Chat-only: attach (false hides the paperclip), suggestedPrompts (1-6 starter lines), welcome, regenerate, editLast, toolTrace. Wizard-only: draft, review. A wizard stage may set optional true so the user can skip it. Background-only: scheduleToggle, editSettings. background.failureDelivery uses the same channel rules as delivery.
 - examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input. When the checklist already has the user's real links, pasted text, or files, copy those values. Otherwise set a "url", "verbatim", or "files" input to null so the test run asks the user for it. Never use example.com, a made-up link, or sample article text. Do not set confirmedInputs.
 - workflows: exactly one with role "main", and it has no inputs or output (it uses the agent's). Every step belongs to exactly one workflow. Use one main workflow that owns every step unless a part of the job is reusable or independently testable; then make it a "sub" workflow with its own inputs and a structured output, and give the main step that runs it callsWorkflow set to the sub id. Only main-workflow steps call sub-workflows.`
 
@@ -126,9 +131,22 @@ function dropModelConfirmation(candidate: unknown): unknown {
 /** Validates model output as an AgentSpec whose tools are all registered blocks. */
 function checkCandidate(candidate: unknown, keepConfirmed = false): SpecCheck {
   if (candidate === undefined) return { spec: null, issues: ['The reply was not a JSON object.'] }
-  const parsed = agentSpecSchema.safeParse(
-    keepConfirmed ? candidate : dropModelConfirmation(candidate)
-  )
+  const raw = keepConfirmed ? candidate : dropModelConfirmation(candidate)
+  let withRecordsWorkflows = raw
+  if (isRecordLike(raw) && raw.class === 'records' && isRecordLike(raw.records)) {
+    try {
+      const records = raw.records as RecordsConfig
+      withRecordsWorkflows = {
+        ...raw,
+        inputs: recordListInputs(records),
+        output: recordListOutput(records),
+        workflows: deriveRecordsWorkflows(records),
+      }
+    } catch {
+      withRecordsWorkflows = raw
+    }
+  }
+  const parsed = agentSpecSchema.safeParse(withRecordsWorkflows)
   if (!parsed.success) {
     return {
       spec: null,
@@ -171,7 +189,7 @@ function checkAgainstRequirements(
     return applyConfirmedExamples(check, requirements)
   }
 
-  const { delivery, schedule } = requirements
+  const { delivery, failureDelivery, schedule } = requirements
   const background = { ...spec.background, ...(schedule ? { schedule } : {}) }
   let tools = spec.tools
   if (delivery === 'none') {
@@ -181,6 +199,18 @@ function checkAgainstRequirements(
     const blockType = DELIVERY_BLOCK_TYPES[delivery.channel]
     if (!tools.some((tool) => tool.blockType === blockType)) {
       tools = [...tools, { blockType, purpose: `Sends each result by ${delivery.channel}` }]
+    }
+  }
+  if (failureDelivery === 'none') {
+    background.failureDelivery = undefined
+  } else if (failureDelivery) {
+    background.failureDelivery = failureDelivery
+    const blockType = DELIVERY_BLOCK_TYPES[failureDelivery.channel]
+    if (!tools.some((tool) => tool.blockType === blockType)) {
+      tools = [
+        ...tools,
+        { blockType, purpose: `Reports a failed run by ${failureDelivery.channel}` },
+      ]
     }
   }
   return applyConfirmedExamples(checkCandidate({ ...spec, tools, background }), requirements)
@@ -272,6 +302,11 @@ function requirementsBlock(requirements: RequirementsChecklist): string {
       ? 'Omit background.delivery: results stay in the run history.'
       : requirements.delivery
         ? `Use exactly this delivery: ${JSON.stringify(requirements.delivery)}`
+        : '',
+    requirements.failureDelivery === 'none'
+      ? 'Omit background.failureDelivery: a failed run stays in the run history.'
+      : requirements.failureDelivery
+        ? `Use exactly this failure delivery: ${JSON.stringify(requirements.failureDelivery)}`
         : '',
     requirements.examples?.length
       ? `Use exactly these examples, including the real input values: ${JSON.stringify(requirements.examples)}`

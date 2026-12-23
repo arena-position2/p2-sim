@@ -2,6 +2,7 @@ import { isRecordLike, toRecord } from '@sim/utils/object'
 import {
   type AgentSpec,
   CHAT_CONVERSATION_KEY,
+  CHAT_FILES_KEY,
   CHAT_MESSAGE_KEY,
   carriedStageInputs,
   type OutputSchemaNode,
@@ -9,6 +10,8 @@ import {
   type RecordField,
   type RecordOperation,
   recordActionWorkflowId,
+  recordDeleteManyWorkflowId,
+  recordImportWorkflowId,
   recordOperationWorkflowId,
   stageWorkflowId,
 } from '@/lib/agent-builder/spec'
@@ -24,10 +27,14 @@ const RESULT_TARGET = '/data/result'
 const RUNNING = { $state: '/run/status', eq: 'running' }
 const FAILED = { $state: '/run/status', eq: 'error' }
 const DONE = { $state: '/run/status', eq: 'done' }
+const CANCELLED = { $state: '/run/status', eq: 'cancelled' }
+const IDLE = { $state: '/run/status', neq: 'running' }
 const NOT_STARTED = {
   $and: [
     { $state: '/run/status', neq: 'running' },
     { $state: '/run/status', neq: 'done' },
+    { $state: '/run/status', neq: 'error' },
+    { $state: '/run/status', neq: 'cancelled' },
   ],
 }
 const NO_CONVERSATION = { $state: '/ui/activeConversation', not: true }
@@ -381,7 +388,7 @@ function resultPath(key: string): string {
 
 function inputElement(input: SpecInput, slot: { label: string; placeholder: string }): UiElement {
   const value = { $bindState: `/form/${input.key}` }
-  const base = { label: slot.label, name: input.key, value }
+  const base = { label: slot.label, name: input.key, value, required: input.required }
   switch (input.type) {
     case 'boolean':
       return { type: 'toggle_switch', props: base }
@@ -399,11 +406,179 @@ function inputElement(input: SpecInput, slot: { label: string; placeholder: stri
     case 'files':
       return {
         type: 'form_input',
-        props: { ...base, type: 'url', placeholder: slot.placeholder || 'https://… (file URL)' },
+        props: { ...base, type: 'file', placeholder: slot.placeholder || 'Choose files' },
+      }
+    case 'date':
+      return { type: 'form_date_picker', props: base }
+    case 'select':
+      return {
+        type: 'form_select',
+        props: {
+          ...base,
+          options: (input.options ?? []).map((option) => ({ value: option, label: option })),
+          placeholder: slot.placeholder,
+        },
+      }
+    case 'email':
+      return {
+        type: 'form_input',
+        props: { ...base, type: 'email', placeholder: slot.placeholder },
+      }
+    case 'url':
+      return {
+        type: 'form_input',
+        props: { ...base, type: 'url', placeholder: slot.placeholder },
       }
     default:
-      return { type: 'form_input', props: { ...base, placeholder: slot.placeholder } }
+      return {
+        type: 'form_input',
+        props: {
+          ...base,
+          ...(input.format === 'url' ? { type: 'url' } : {}),
+          placeholder: slot.placeholder,
+        },
+      }
   }
+}
+
+function featuresOf(spec: AgentSpec) {
+  return spec.ui.features ?? {}
+}
+
+function citationKeyFromSchema(schema: OutputSchemaNode | undefined): string | null {
+  const keys = Object.keys(schema?.properties ?? {})
+  if (keys.includes('sources')) return 'sources'
+  if (keys.includes('citations')) return 'citations'
+  return null
+}
+
+function citationKey(spec: AgentSpec): string | null {
+  if (spec.output.kind !== 'structured') return null
+  return citationKeyFromSchema(spec.output.schema)
+}
+
+function downloadButton(
+  tree: TreeBuilder,
+  spec: AgentSpec,
+  source: string,
+  visible?: unknown,
+  id = 'download'
+): string | null {
+  const format = featuresOf(spec).export
+  if (!format) return null
+  return tree.add(id, {
+    type: 'ripple_button',
+    props: { label: 'Download', icon: 'download', variant: 'secondary' },
+    ...(visible !== undefined ? { visible } : {}),
+    on: { press: { action: 'exportCsv', params: { source, format } } },
+  })
+}
+
+function exportSource(spec: AgentSpec): string {
+  if (featuresOf(spec).export === 'csv' && spec.output.kind === 'structured') {
+    const listKey = outputView(spec).listKey
+    if (listKey) return resultPath(listKey)
+  }
+  return RESULT_TARGET
+}
+
+function addResultFeatures(
+  tree: TreeBuilder,
+  spec: AgentSpec,
+  copyValue: unknown | null,
+  visible: unknown = DONE,
+  prefix = 'result',
+  citePath: string | null = featuresOf(spec).citations && citationKey(spec)
+    ? resultPath(citationKey(spec) ?? '')
+    : null
+): string[] {
+  const features = featuresOf(spec)
+  const ids: string[] = []
+  if (features.copy && copyValue) {
+    ids.push(
+      tree.add(`${prefix}-copy`, {
+        type: 'copy_to_clipboard',
+        props: { text: 'Copy', value: copyValue },
+        visible,
+      })
+    )
+  }
+  if (features.feedback) {
+    ids.push(
+      tree.add(`${prefix}-feedback`, {
+        type: 'feedback_prompt',
+        props: {
+          question: 'Was this helpful?',
+          style: features.feedback,
+          value: { $bindState: '/ui/feedback' },
+          comment: { $bindState: '/ui/feedbackComment' },
+        },
+        visible,
+      })
+    )
+  }
+  if (citePath) {
+    ids.push(
+      tree.add(`${prefix}-citations`, {
+        type: 'text_block',
+        props: {
+          text: {
+            $computed: 'join',
+            args: { value: { $state: citePath }, separator: ' · ' },
+          },
+        },
+        visible,
+      })
+    )
+  }
+  return ids
+}
+
+function wizardCopyValue(stage: NonNullable<AgentSpec['stages']>[number]): unknown | null {
+  const keys = Object.entries(stage.output.schema.properties ?? {})
+    .filter(([, node]) => node.type === 'string')
+    .map(([key]) => key)
+  if (keys.length === 0) return { $state: stageTarget(stage.id) }
+  return {
+    $computed: 'join',
+    args: {
+      value: keys.map((key) => ({ $state: `${stageTarget(stage.id)}/${key}` })),
+      separator: '\n',
+    },
+  }
+}
+
+function wizardResultExtras(
+  tree: TreeBuilder,
+  spec: AgentSpec,
+  stage: NonNullable<AgentSpec['stages']>[number],
+  visible: unknown,
+  prefix: string
+): string[] {
+  const cite = featuresOf(spec).citations
+    ? (citationKeyFromSchema(stage.output.schema) ?? citationKey(spec))
+    : null
+  const download = downloadButton(tree, spec, stageTarget(stage.id), visible, `${prefix}-download`)
+  return [
+    ...(download ? [download] : []),
+    ...addResultFeatures(
+      tree,
+      spec,
+      wizardCopyValue(stage),
+      visible,
+      prefix,
+      cite ? `${stageTarget(stage.id)}/${cite}` : null
+    ),
+  ]
+}
+
+function addStopButton(tree: TreeBuilder, id = 'stop'): string {
+  return tree.add(id, {
+    type: 'ripple_button',
+    props: { label: 'Stop', variant: 'secondary' },
+    visible: RUNNING,
+    on: { press: { action: 'stopRun', params: {} } },
+  })
 }
 
 function addInputs(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string[] {
@@ -551,6 +726,7 @@ function compileRunOnce(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     {
       type: 'ripple_button',
       props: { label: slots.runLabel, full_width: true },
+      visible: IDLE,
       on: { press: { action: 'runEndpoint', params: { target: RESULT_TARGET } } },
     },
     ['runLabel']
@@ -574,11 +750,18 @@ function compileRunOnce(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
 /** Loading, error, and empty states, then the result section `spec.ui.result` picks. */
 function addRunResult(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string[] {
   tree.add('loading', { type: 'loading_skeleton', props: { lines: 4 }, visible: RUNNING })
+  addStopButton(tree)
   tree.add('failed', {
     type: 'inline_feedback_message',
     props: { type: 'error', message: { $state: '/run/error' } },
     visible: FAILED,
   })
+  tree.add('cancelled', {
+    type: 'inline_feedback_message',
+    props: { type: 'info', message: 'Stopped.' },
+    visible: CANCELLED,
+  })
+  const download = downloadButton(tree, spec, exportSource(spec), DONE)
   tree.add(
     'empty',
     {
@@ -623,7 +806,31 @@ function addRunResult(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): 
     visible: DONE,
     children: sections,
   })
-  return ['loading', 'failed', 'empty', 'result']
+  const extras = addResultFeatures(
+    tree,
+    spec,
+    spec.output.kind === 'structured'
+      ? outputView(spec).textKeys.length > 0
+        ? {
+            $computed: 'join',
+            args: {
+              value: outputView(spec).textKeys.map((key) => ({ $state: resultPath(key) })),
+              separator: '\n',
+            },
+          }
+        : null
+      : { $state: resultPath('content') }
+  )
+  return [
+    'loading',
+    'stop',
+    'failed',
+    'cancelled',
+    'empty',
+    ...(download ? [download] : []),
+    'result',
+    ...extras,
+  ]
 }
 
 /** Where the agent app writes a background agent's schedule status and recent runs. */
@@ -643,27 +850,50 @@ function compileBackground(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlo
         { key: 'Status', description: { $state: `${OPS_STATE_PATH}/status` } },
         { key: 'Next run', description: { $state: `${OPS_STATE_PATH}/nextRun` } },
         { key: 'Sends to', description: { $state: `${OPS_STATE_PATH}/delivery` } },
+        { key: 'On failure', description: { $state: `${OPS_STATE_PATH}/failureDelivery` } },
       ],
     },
   })
+  const backgroundFeatures = featuresOf(spec)
+  const settingInputs = backgroundFeatures.editSettings ? addInputs(tree, spec, slots) : []
+  const runInput = backgroundFeatures.editSettings
+    ? Object.fromEntries(spec.inputs.map((input) => [input.key, { $state: `/form/${input.key}` }]))
+    : (spec.background?.settings ?? {})
   const run = tree.add(
     'run',
     {
       type: 'ripple_button',
       props: { label: slots.runLabel, full_width: true },
+      visible: IDLE,
       on: {
         press: {
           action: 'runEndpoint',
-          params: { target: RESULT_TARGET, input: spec.background?.settings ?? {} },
+          params: { target: RESULT_TARGET, input: runInput },
         },
       },
     },
     ['runLabel']
   )
+  const scheduleChildren = ['schedule-fields', ...settingInputs]
+  if (backgroundFeatures.scheduleToggle) {
+    scheduleChildren.push(
+      tree.add('schedule-toggle', {
+        type: 'ripple_button',
+        props: { label: 'Turn schedule on or off', variant: 'secondary' },
+        on: {
+          press: {
+            action: 'setState',
+            params: { statePath: '/ui/scheduleFlip', value: true },
+          },
+        },
+      })
+    )
+  }
+  scheduleChildren.push(run)
   tree.add('schedule', {
     type: 'glass_card',
     props: { title: 'Schedule' },
-    children: ['schedule-fields', run],
+    children: scheduleChildren,
   })
   tree.add('runs', {
     type: 'data_table_sortable',
@@ -675,6 +905,7 @@ function compileBackground(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlo
         { key: 'duration', label: 'Duration' },
       ],
       rows: { $state: `${OPS_STATE_PATH}/runs` },
+      selection: { $bindState: '/ui/selectedRun' },
       empty_text: 'No runs yet.',
     },
   })
@@ -706,8 +937,8 @@ function bindsState(value: unknown, path: string): boolean {
 }
 
 /**
- * A background screen must keep the recent runs and a run button that sends every fixed
- * setting, since a scheduled agent has no form to fill them in.
+ * A background screen must keep the recent runs and a run button that sends every setting,
+ * either as the fixed values or as the editable form fields.
  */
 export function readBackgroundScreenIssues(spec: AgentSpec, ui: CompiledAgentUi): string[] {
   if (spec.class !== 'background' || !spec.background) return []
@@ -732,11 +963,12 @@ function backgroundOpsState(spec: AgentSpec): Record<string, unknown> {
     status: 'Off',
     nextRun: 'Not scheduled',
     delivery: describeDelivery(background?.delivery) ?? 'Run history only',
+    failureDelivery: describeDelivery(background?.failureDelivery) ?? 'Run history only',
     runs: [],
   }
 }
 
-function startConversation(slots: AgentUiSlots): unknown[] {
+function startConversation(slots: AgentUiSlots, welcome?: string): unknown[] {
   return [
     { action: 'setState', params: { statePath: '/ui/activeConversation', value: { $id: 'chat' } } },
     {
@@ -752,7 +984,33 @@ function startConversation(slots: AgentUiSlots): unknown[] {
         },
       },
     },
+    ...(welcome
+      ? [
+          {
+            action: 'pushState',
+            params: {
+              statePath: '/ui/messages',
+              value: {
+                id: { $id: 'msg' },
+                conversationId: { $state: '/ui/activeConversation' },
+                role: 'assistant',
+                sender: slots.assistantName,
+                text: welcome,
+              },
+            },
+          },
+        ]
+      : []),
+    { action: 'setState', params: { statePath: `/form/${CHAT_FILES_KEY}`, value: [] } },
+    { action: 'setState', params: { statePath: '/ui/draft', value: '' } },
   ]
+}
+
+function chatPreview(slots: AgentUiSlots, lastMessage: unknown, rename: boolean) {
+  return {
+    action: 'updateChatPreview',
+    params: { lastMessage, newChatLabel: slots.newChatLabel, rename },
+  }
 }
 
 function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string {
@@ -780,7 +1038,7 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
     {
       type: 'ripple_button',
       props: { label: slots.newChatLabel, icon: 'plus', variant: 'secondary' },
-      on: { press: startConversation(slots) },
+      on: { press: startConversation(slots, featuresOf(spec).welcome) },
     },
     ['newChatLabel']
   )
@@ -814,6 +1072,7 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
         },
       },
     },
+    on: { delete: setStateAction('/ui/deleteOpen', true) },
   })
   tree.add(
     'empty',
@@ -825,7 +1084,7 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
         action_label: slots.newChatLabel,
       },
       visible: NO_CONVERSATION,
-      on: { press: startConversation(slots) },
+      on: { press: startConversation(slots, featuresOf(spec).welcome) },
     },
     ['emptyTitle', 'emptyText', 'newChatLabel']
   )
@@ -837,6 +1096,21 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
     },
     ['assistantName']
   )
+  tree.add('thread-rename', {
+    type: 'ripple_button',
+    props: { label: 'Rename', icon: 'pencil', variant: 'secondary', size: 'sm' },
+    on: { press: setStateAction('/ui/renameOpen', true) },
+  })
+  tree.add('thread-pin', {
+    type: 'ripple_button',
+    props: { label: 'Pin', icon: 'pin', variant: 'secondary', size: 'sm' },
+    on: { press: { action: 'toggleChatPin', params: {} } },
+  })
+  tree.add('thread-delete', {
+    type: 'ripple_button',
+    props: { label: 'Delete chat', icon: 'trash-2', variant: 'secondary', size: 'sm' },
+    on: { press: setStateAction('/ui/deleteOpen', true) },
+  })
   tree.add(
     'thread-messages',
     {
@@ -852,19 +1126,22 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
         },
       },
       watch: {
-        [resultPath('content')]: {
-          action: 'pushState',
-          params: {
-            statePath: '/ui/messages',
-            value: {
-              id: { $id: 'msg' },
-              conversationId: { $state: '/ui/activeConversation' },
-              role: 'assistant',
-              sender: slots.assistantName,
-              text: { $state: resultPath('content') },
+        [resultPath('content')]: [
+          {
+            action: 'pushState',
+            params: {
+              statePath: '/ui/messages',
+              value: {
+                id: { $id: 'msg' },
+                conversationId: { $state: '/ui/activeConversation' },
+                role: 'assistant',
+                sender: slots.assistantName,
+                text: { $state: resultPath('content') },
+              },
             },
           },
-        },
+          chatPreview(slots, { $state: resultPath('content') }, false),
+        ],
       },
     },
     ['assistantName']
@@ -889,38 +1166,190 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
     props: { type: 'error', message: { $state: '/run/error' } },
     visible: FAILED,
   })
-  tree.add(
-    'thread-composer',
-    {
-      type: 'chat_composer',
-      props: { placeholder: slots.composerPlaceholder, value: { $bindState: '/ui/draft' } },
+  tree.add('thread-cancelled', {
+    type: 'inline_feedback_message',
+    props: { type: 'info', message: 'Stopped.' },
+    visible: CANCELLED,
+  })
+  tree.add('thread-retry', {
+    type: 'ripple_button',
+    props: { label: 'Retry', variant: 'secondary', size: 'sm' },
+    visible: FAILED,
+    on: {
+      press: {
+        action: 'runEndpoint',
+        params: {
+          target: RESULT_TARGET,
+          input: {
+            [CHAT_MESSAGE_KEY]: { $state: '/ui/lastMessage' },
+            [CHAT_CONVERSATION_KEY]: { $state: '/ui/activeConversation' },
+            [CHAT_FILES_KEY]: { $state: '/ui/lastFiles' },
+          },
+        },
+      },
+    },
+  })
+  const chatFeatures = featuresOf(spec)
+  if (chatFeatures.regenerate) {
+    tree.add('thread-regenerate', {
+      type: 'ripple_button',
+      props: { label: 'Regenerate', variant: 'secondary', size: 'sm' },
+      visible: DONE,
       on: {
-        send: [
-          {
-            action: 'pushState',
-            params: {
-              statePath: '/ui/messages',
-              value: {
-                id: { $id: 'msg' },
-                conversationId: { $state: '/ui/activeConversation' },
-                role: 'user',
-                sender: 'You',
-                text: { $state: '/ui/draft' },
-              },
+        press: {
+          action: 'runEndpoint',
+          params: {
+            target: RESULT_TARGET,
+            input: {
+              [CHAT_MESSAGE_KEY]: { $state: '/ui/lastMessage' },
+              [CHAT_CONVERSATION_KEY]: { $state: '/ui/activeConversation' },
+              [CHAT_FILES_KEY]: { $state: '/ui/lastFiles' },
             },
           },
+        },
+      },
+    })
+  }
+  if (chatFeatures.editLast) {
+    tree.add('thread-edit-last', {
+      type: 'ripple_button',
+      props: { label: 'Edit last', variant: 'secondary', size: 'sm' },
+      visible: { $state: '/ui/lastMessage' },
+      on: {
+        press: {
+          action: 'setState',
+          params: { statePath: '/ui/draft', value: { $state: '/ui/lastMessage' } },
+        },
+      },
+    })
+  }
+  if (chatFeatures.copy || chatFeatures.feedback) {
+    tree.add('thread-actions', {
+      type: 'message_actions',
+      props: {
+        actions: [
+          ...(chatFeatures.copy ? ['copy'] : []),
+          ...(chatFeatures.feedback === 'thumbs' ? ['good', 'bad'] : []),
+        ],
+        text: { $state: resultPath('content') },
+        selected: { $bindState: '/ui/feedback' },
+      },
+      visible: DONE,
+    })
+  }
+  if (chatFeatures.feedback === 'stars') {
+    tree.add('thread-feedback', {
+      type: 'feedback_prompt',
+      props: {
+        question: 'Was this helpful?',
+        style: 'stars',
+        value: { $bindState: '/ui/feedback' },
+      },
+      visible: DONE,
+    })
+  }
+  if (chatFeatures.toolTrace) {
+    tree.add('thread-tools', {
+      type: 'expandable_text',
+      props: { summary: 'Tools', details: { $state: '/run/live/thinking' } },
+      visible: { $state: '/run/live/thinking' },
+    })
+  }
+  if (chatFeatures.citations) {
+    tree.add('thread-citations', {
+      type: 'text_block',
+      props: {
+        text: {
+          $computed: 'join',
+          args: {
+            value: {
+              $computed: 'replySources',
+              args: { value: { $state: resultPath('content') } },
+            },
+            separator: ' · ',
+          },
+        },
+      },
+      visible: DONE,
+    })
+  }
+  downloadButton(
+    tree,
+    spec,
+    chatFeatures.export === 'csv' ? RESULT_TARGET : resultPath('content'),
+    DONE,
+    'thread-download'
+  )
+  const promptIds = (chatFeatures.suggestedPrompts ?? []).map((prompt, index) =>
+    tree.add(`thread-prompt-${index}`, {
+      type: 'ripple_button',
+      props: { label: prompt, variant: 'secondary', size: 'sm' },
+      on: {
+        press: [
+          { action: 'setState', params: { statePath: '/ui/draft', value: prompt } },
+          { action: 'appendChatUserMessage', params: {} },
+          { action: 'setState', params: { statePath: '/ui/lastMessage', value: prompt } },
           {
             action: 'runEndpoint',
             params: {
               target: RESULT_TARGET,
               input: {
-                [CHAT_MESSAGE_KEY]: { $state: '/ui/draft' },
+                [CHAT_MESSAGE_KEY]: prompt,
                 [CHAT_CONVERSATION_KEY]: { $state: '/ui/activeConversation' },
+                [CHAT_FILES_KEY]: { $state: `/form/${CHAT_FILES_KEY}` },
               },
             },
           },
           { action: 'setState', params: { statePath: '/ui/draft', value: '' } },
         ],
+      },
+    })
+  )
+  if (promptIds.length > 0) {
+    tree.add('thread-prompts', {
+      type: 'columns',
+      props: { items: [], layout: 'row', gap: '0.5rem' },
+      children: promptIds,
+    })
+  }
+  tree.add(
+    'thread-composer',
+    {
+      type: 'chat_composer',
+      props: {
+        placeholder: slots.composerPlaceholder,
+        value: { $bindState: '/ui/draft' },
+        attach: featuresOf(spec).attach !== false,
+        attachments: { $bindState: `/form/${CHAT_FILES_KEY}` },
+        status: { $state: '/run/status' },
+      },
+      on: {
+        send: [
+          { action: 'appendChatUserMessage', params: {} },
+          {
+            action: 'setState',
+            params: { statePath: '/ui/lastMessage', value: { $state: '/ui/draft' } },
+          },
+          {
+            action: 'setState',
+            params: { statePath: '/ui/lastFiles', value: { $state: `/form/${CHAT_FILES_KEY}` } },
+          },
+          chatPreview(slots, { $state: '/ui/lastMessage' }, true),
+          {
+            action: 'runEndpoint',
+            params: {
+              target: RESULT_TARGET,
+              input: {
+                [CHAT_MESSAGE_KEY]: { $state: '/ui/lastMessage' },
+                [CHAT_CONVERSATION_KEY]: { $state: '/ui/activeConversation' },
+                [CHAT_FILES_KEY]: { $state: '/ui/lastFiles' },
+              },
+            },
+          },
+          { action: 'setState', params: { statePath: '/ui/draft', value: '' } },
+          { action: 'setState', params: { statePath: `/form/${CHAT_FILES_KEY}`, value: [] } },
+        ],
+        stop: { action: 'stopRun', params: {} },
       },
     },
     ['composerPlaceholder']
@@ -931,13 +1360,84 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
     visible: HAS_CONVERSATION,
     children: [
       'thread-header',
+      'thread-rename',
+      'thread-pin',
+      'thread-delete',
       'thread-messages',
       'thread-thinking',
       'thread-live',
       'thread-loading',
       'thread-error',
+      'thread-cancelled',
+      'thread-retry',
+      ...(featuresOf(spec).regenerate ? ['thread-regenerate'] : []),
+      ...(featuresOf(spec).editLast ? ['thread-edit-last'] : []),
+      ...(featuresOf(spec).copy || featuresOf(spec).feedback === 'thumbs'
+        ? ['thread-actions']
+        : []),
+      ...(featuresOf(spec).feedback === 'stars' ? ['thread-feedback'] : []),
+      ...(featuresOf(spec).toolTrace ? ['thread-tools'] : []),
+      ...(featuresOf(spec).citations ? ['thread-citations'] : []),
+      ...((featuresOf(spec).suggestedPrompts ?? []).length > 0 ? ['thread-prompts'] : []),
+      ...(featuresOf(spec).export ? ['thread-download'] : []),
       'thread-composer',
     ],
+  })
+  tree.add('delete-chat-message', {
+    type: 'text_block',
+    props: { text: 'This removes the chat and its messages from this browser.' },
+  })
+  tree.add('delete-chat', {
+    type: 'modal',
+    props: {
+      title: 'Delete this chat?',
+      trigger: false,
+      open: { $bindState: '/ui/deleteOpen' },
+      confirm_label: 'Delete',
+      close_label: 'Cancel',
+    },
+    children: ['delete-chat-message'],
+    on: {
+      press: [
+        {
+          action: 'removeRow',
+          params: {
+            statePath: '/ui/messages',
+            id: { $state: '/ui/activeConversation' },
+            key: 'conversationId',
+          },
+        },
+        {
+          action: 'removeRow',
+          params: {
+            statePath: '/ui/conversations',
+            id: { $state: '/ui/activeConversation' },
+          },
+        },
+        { action: 'setState', params: { statePath: '/ui/activeConversation', value: '' } },
+        { action: 'setState', params: { statePath: '/ui/deleteOpen', value: false } },
+      ],
+    },
+  })
+  tree.add('rename-chat-input', {
+    type: 'form_input',
+    props: {
+      label: 'Name',
+      name: 'rename',
+      value: { $bindState: '/ui/renameDraft' },
+    },
+  })
+  tree.add('rename-chat', {
+    type: 'modal',
+    props: {
+      title: 'Rename this chat',
+      trigger: false,
+      open: { $bindState: '/ui/renameOpen' },
+      confirm_label: 'Save',
+      close_label: 'Cancel',
+    },
+    children: ['rename-chat-input'],
+    on: { press: { action: 'renameChat', params: { name: { $state: '/ui/renameDraft' } } } },
   })
   tree.add('chat-sidebar', {
     type: 'columns',
@@ -947,7 +1447,7 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
   tree.add('thread-pane', {
     type: 'columns',
     props: { items: [], gap: '0.75rem' },
-    children: ['empty', 'thread'],
+    children: ['empty', 'thread', 'delete-chat', 'rename-chat'],
   })
   tree.add('chats', {
     type: 'columns',
@@ -999,7 +1499,14 @@ function recordFieldInput(
   const required = { required: field.required }
   const element: UiElement =
     field.type === 'select'
-      ? { type: 'form_select', props: { ...base, ...required, options: field.options ?? [] } }
+      ? {
+          type: 'form_select',
+          props: {
+            ...base,
+            ...required,
+            options: (field.options ?? []).map((option) => ({ value: option, label: option })),
+          },
+        }
       : field.type === 'boolean'
         ? { type: 'toggle_switch', props: base }
         : field.type === 'json'
@@ -1055,8 +1562,22 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     ...Object.fromEntries(
       filterFields.map((field) => [field.key, { $state: `/filters/${field.key}` }])
     ),
+    ...(records.userSort ? { sort: { $state: '/filters/sort' } } : {}),
+    cursor: '',
   }
   const runList = runRecordsEndpoint(listWfId, listTarget, listInput)
+  const loadMore = {
+    action: 'runEndpoint',
+    params: {
+      endpoint: listWfId,
+      target: listTarget,
+      append: 'rows',
+      input: {
+        ...listInput,
+        cursor: { $state: `${listTarget}/nextCursor` },
+      },
+    },
+  }
   const selected = (key: string) => ({ $state: `${RECORD_SELECTION}/${key}` })
 
   tree.add(
@@ -1065,36 +1586,101 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     ['title', 'subtitle']
   )
 
+  const download = downloadButton(tree, spec, `${listTarget}/rows`)
   const toolbarRight = [
     tree.add('refresh', {
       type: 'ripple_button',
       props: { label: 'Refresh', icon: 'refresh-cw', variant: 'secondary' },
       on: { press: runList },
     }),
+    ...(download ? [download] : []),
   ]
 
-  if (filterFields.length > 0) {
-    const filterInputs = filterFields.map((field) =>
-      tree.add(`filter-${field.key}`, {
+  if (records.userSort) {
+    toolbarRight.unshift(
+      tree.add('sort', {
         type: 'form_select',
         props: {
-          label: field.label,
-          name: field.key,
-          options:
-            field.type === 'boolean'
-              ? [
-                  { value: RECORDS_ANY_FILTER_VALUE, label: 'All' },
-                  { value: 'true', label: 'Yes' },
-                  { value: 'false', label: 'No' },
-                ]
-              : [
-                  { value: RECORDS_ANY_FILTER_VALUE, label: 'All' },
-                  ...(field.options ?? []).map((option) => ({ value: option, label: option })),
-                ],
-          value: { $bindState: `/filters/${field.key}` },
+          label: 'Sort',
+          name: 'sort',
+          options: records.fields.map((field) => ({ value: field.key, label: field.label })),
+          value: { $bindState: '/filters/sort' },
         },
       })
     )
+  }
+
+  if (records.import) {
+    const importWfId = recordImportWorkflowId()
+    toolbarRight.push(
+      tree.add('import-csv', {
+        type: 'form_textarea',
+        props: {
+          label: 'Import CSV',
+          name: 'csv',
+          rows: 3,
+          value: { $bindState: '/form/csv' },
+        },
+      }),
+      tree.add('import', {
+        type: 'ripple_button',
+        props: { label: 'Import', variant: 'secondary' },
+        on: {
+          press: [
+            runRecordsEndpoint(importWfId, recordsTarget(importWfId), {
+              csv: { $state: '/form/csv' },
+            }),
+            runList,
+            setStateAction('/form/csv', ''),
+          ],
+        },
+      })
+    )
+  }
+
+  if (filterFields.length > 0) {
+    const filterInputs = filterFields.map((field) => {
+      if (field.type === 'select' || field.type === 'boolean') {
+        return tree.add(`filter-${field.key}`, {
+          type: 'form_select',
+          props: {
+            label: field.label,
+            name: field.key,
+            options:
+              field.type === 'boolean'
+                ? [
+                    { value: RECORDS_ANY_FILTER_VALUE, label: 'All' },
+                    { value: 'true', label: 'Yes' },
+                    { value: 'false', label: 'No' },
+                  ]
+                : [
+                    { value: RECORDS_ANY_FILTER_VALUE, label: 'All' },
+                    ...(field.options ?? []).map((option) => ({ value: option, label: option })),
+                  ],
+            value: { $bindState: `/filters/${field.key}` },
+          },
+        })
+      }
+      if (field.type === 'date') {
+        return tree.add(`filter-${field.key}`, {
+          type: 'form_date_picker',
+          props: {
+            label: field.label,
+            name: field.key,
+            value: { $bindState: `/filters/${field.key}` },
+          },
+        })
+      }
+      return tree.add(`filter-${field.key}`, {
+        type: 'form_input',
+        props: {
+          label: field.label,
+          name: field.key,
+          ...(field.type === 'number' || field.type === 'currency' ? { type: 'number' } : {}),
+          value: { $bindState: `/filters/${field.key}` },
+        },
+      })
+    })
     toolbarRight.push(
       tree.add('filter', {
         type: 'modal',
@@ -1186,6 +1772,12 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     props: { type: 'error', message: { $state: '/run/error' } },
     visible: FAILED,
   })
+  tree.add('cancelled', {
+    type: 'inline_feedback_message',
+    props: { type: 'info', message: 'Stopped.' },
+    visible: CANCELLED,
+  })
+  addStopButton(tree)
   const loading = tree.add('loading', {
     type: 'loading_skeleton',
     props: { lines: 3 },
@@ -1199,6 +1791,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
   ).filter((key) => fieldByKey.has(key))
 
   const rowActions: Array<Record<string, unknown>> = [
+    ...(has('read') ? [{ id: 'view', label: 'View', icon: 'eye' }] : []),
     ...(has('update') ? [{ id: 'edit', label: 'Edit', icon: 'pencil' }] : []),
     ...records.actions.map((action) => ({
       id: recordActionWorkflowId(action.id),
@@ -1207,7 +1800,16 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     })),
     ...(has('delete') ? [{ id: 'delete', label: 'Delete', icon: 'trash-2', tone: 'danger' }] : []),
   ]
+  const readWfId = recordOperationWorkflowId('read')
   const tableEvents: Record<string, unknown> = {
+    ...(has('read')
+      ? {
+          view: [
+            runRecordsEndpoint(readWfId, recordsTarget(readWfId), { id: selected('id') }),
+            setStateAction('/ui/readOpen', true),
+          ],
+        }
+      : {}),
     ...(has('update') ? { edit: setStateAction('/ui/editOpen', true) } : {}),
     ...(has('delete') ? { delete: setStateAction('/ui/deleteOpen', true) } : {}),
     ...(records.actions.length > 0
@@ -1223,6 +1825,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
   }
   const watchedPaths = [
     ...(hasSearch ? ['/filters/search'] : []),
+    ...(records.userSort ? ['/filters/sort'] : []),
     ...filterFields.map((field) => `/filters/${field.key}`),
   ]
   const listWatch = Object.fromEntries(
@@ -1256,6 +1859,35 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
       columnSlots
     )
     const cardActionIds: string[] = []
+    if (records.bulk && has('delete')) {
+      cardActionIds.push(
+        tree.add('records-card-select', {
+          type: 'ripple_button',
+          props: { label: 'Select', variant: 'secondary', size: 'sm' },
+          on: {
+            press: {
+              action: 'toggleSelectedId',
+              params: { statePath: '/selection/ids', id: { $item: 'id' } },
+            },
+          },
+        })
+      )
+    }
+    if (has('read')) {
+      cardActionIds.push(
+        tree.add('records-card-view', {
+          type: 'ripple_button',
+          props: { label: 'View', icon: 'eye', variant: 'secondary', size: 'sm' },
+          on: {
+            press: [
+              copyRecordSelection(),
+              runRecordsEndpoint(readWfId, recordsTarget(readWfId), { id: { $item: 'id' } }),
+              setStateAction('/ui/readOpen', true),
+            ],
+          },
+        })
+      )
+    }
     if (has('update')) {
       cardActionIds.push(
         tree.add('records-card-edit', {
@@ -1363,6 +1995,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
           action: { $bindState: RECORD_ROW_ACTION },
           row_actions: rowActions,
           empty_text: slots.emptyText,
+          ...(records.bulk ? { selectable: true, selected: { $bindState: '/selection/ids' } } : {}),
         },
         on: tableEvents,
         // The app runs each watch once on open, so the first page loads without a press.
@@ -1372,10 +2005,67 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     )
   }
 
-  const sectionChildren =
-    spec.ui.result === 'cards'
-      ? [toolbar, failed, loading, 'records-empty', list]
-      : [toolbar, failed, loading, list]
+  if (records.bulk && has('delete')) {
+    const bulkWfId = recordDeleteManyWorkflowId()
+    tree.add('bulk-delete', {
+      type: 'ripple_button',
+      props: { label: 'Delete selected', variant: 'danger' },
+      visible: { $state: '/selection/ids/0' },
+      on: {
+        press: [
+          runRecordsEndpoint(bulkWfId, recordsTarget(bulkWfId), {
+            ids: { $state: '/selection/ids' },
+          }),
+          runList,
+          setStateAction('/selection/ids', []),
+        ],
+      },
+    })
+  }
+  tree.add('load-more', {
+    type: 'ripple_button',
+    props: { label: 'Load more', variant: 'secondary' },
+    visible: {
+      $and: [{ $state: `${listTarget}/nextCursor` }, IDLE],
+    },
+    on: { press: loadMore },
+  })
+  const bulkDelete = records.bulk && has('delete') ? ['bulk-delete'] : []
+  const sectionChildren = [
+    toolbar,
+    failed,
+    'cancelled',
+    loading,
+    'stop',
+    ...(spec.ui.result === 'cards' ? ['records-empty'] : []),
+    ...bulkDelete,
+    list,
+    'load-more',
+  ]
+
+  if (has('read')) {
+    const readFields = records.fields.map((field) =>
+      tree.add(`read-${field.key}`, {
+        type: 'info_card',
+        props: {
+          title: fieldLabel(field),
+          text: { $state: `${recordsTarget(readWfId)}/row/${field.key}` },
+        },
+      })
+    )
+    sectionChildren.push(
+      tree.add('read-drawer', {
+        type: 'modal',
+        props: {
+          title: singular,
+          presentation: 'drawer',
+          trigger: false,
+          open: { $bindState: '/ui/readOpen' },
+        },
+        children: readFields,
+      })
+    )
+  }
 
   if (has('update')) {
     const updateWfId = recordOperationWorkflowId('update')
@@ -1444,6 +2134,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
           press: [
             runRecordsEndpoint(deleteWfId, recordsTarget(deleteWfId), { id: selected('id') }),
             runList,
+            setStateAction('/ui/deleteOpen', false),
           ],
         },
       })
@@ -1488,10 +2179,16 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
     },
   })
   tree.add('loading', { type: 'loading_skeleton', props: { lines: 3 }, visible: RUNNING })
+  addStopButton(tree)
   tree.add('failed', {
     type: 'inline_feedback_message',
     props: { type: 'error', message: { $state: '/run/error' } },
     visible: FAILED,
+  })
+  tree.add('cancelled', {
+    type: 'inline_feedback_message',
+    props: { type: 'info', message: 'Stopped.' },
+    visible: CANCELLED,
   })
 
   const sections = stages.map((stage, index) => {
@@ -1535,6 +2232,7 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
       tree.add(`stage-${index}-run`, {
         type: 'ripple_button',
         props: { label: index === stages.length - 1 ? 'Finish' : 'Run this step' },
+        visible: IDLE,
         on: {
           press: runRecordsEndpoint(
             stageWorkflowId(stage.id),
@@ -1554,7 +2252,7 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
         tree.add(`stage-${index}-result-${key}`, {
           type: 'info_card',
           props: {
-            title: key,
+            title: stage.output.schema.properties?.[key]?.description || humanize(key),
             text: { $state: `${stageTarget(stage.id)}/${key}` },
           },
           visible: { $state: `${stageTarget(stage.id)}/${key}` },
@@ -1570,15 +2268,56 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
         })
       )
     }
+    if (stage.optional) {
+      children.push(
+        tree.add(`stage-${index}-skip`, {
+          type: 'ripple_button',
+          props: { label: 'Skip', variant: 'secondary' },
+          on: {
+            press: setStateAction(
+              '/ui/step',
+              index < stages.length - 1 ? index + 1 : stages.length
+            ),
+          },
+        })
+      )
+    }
     if (index < stages.length - 1) {
       children.push(
         tree.add(`stage-${index}-next`, {
           type: 'ripple_button',
           props: { label: 'Next', variant: 'secondary' },
-          visible: stageReady,
+          visible: stage.optional ? IDLE : stageReady,
           on: { press: setStateAction('/ui/step', index + 1) },
         })
       )
+    } else {
+      if (featuresOf(spec).review) {
+        children.push(
+          tree.add('wizard-review-open', {
+            type: 'ripple_button',
+            props: { label: 'Review', variant: 'secondary' },
+            visible: stageReady,
+            on: { press: setStateAction('/ui/step', stages.length) },
+          })
+        )
+      }
+      children.push(
+        tree.add('wizard-restart', {
+          type: 'ripple_button',
+          props: { label: 'Start over', variant: 'secondary' },
+          visible: stageReady,
+          on: {
+            press: [
+              setStateAction('/ui/step', 0),
+              setStateAction('/form', {}),
+              setStateAction('/data', {}),
+              { action: 'resetRun', params: {} },
+            ],
+          },
+        })
+      )
+      children.push(...wizardResultExtras(tree, spec, stage, stageReady, 'wizard'))
     }
     return tree.add(`stage-${index}`, {
       type: 'columns',
@@ -1588,10 +2327,87 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
     })
   })
 
+  const lastOptional = stages.at(-1)?.optional === true
+  const lastOptionalStage = lastOptional ? stages.at(-1) : undefined
+  const reviewIds: string[] = []
+  if (featuresOf(spec).review) {
+    for (const [index, stage] of stages.entries()) {
+      for (const key of Object.keys(stage.output.schema.properties ?? {})) {
+        reviewIds.push(
+          tree.add(`review-${index}-${key}`, {
+            type: 'info_card',
+            props: {
+              title: `${stage.title}: ${stage.output.schema.properties?.[key]?.description || humanize(key)}`,
+              text: { $state: `${stageTarget(stage.id)}/${key}` },
+            },
+          })
+        )
+      }
+    }
+    reviewIds.push(
+      tree.add('review-back', {
+        type: 'ripple_button',
+        props: { label: 'Back', variant: 'secondary' },
+        on: { press: setStateAction('/ui/step', stages.length - 1) },
+      })
+    )
+    const lastStage = stages.at(-1)
+    if (lastStage) {
+      reviewIds.push(
+        ...wizardResultExtras(
+          tree,
+          spec,
+          lastStage,
+          { $state: '/ui/step', eq: stages.length },
+          'review'
+        )
+      )
+    }
+    sections.push(
+      tree.add('stage-review', {
+        type: 'columns',
+        props: { items: [] },
+        visible: { $state: '/ui/step', eq: stages.length },
+        children: reviewIds,
+      })
+    )
+  } else if (lastOptional) {
+    sections.push(
+      tree.add('stage-done', {
+        type: 'columns',
+        props: { items: [] },
+        visible: { $state: '/ui/step', eq: stages.length },
+        children: [
+          tree.add('wizard-done-restart', {
+            type: 'ripple_button',
+            props: { label: 'Start over', variant: 'secondary' },
+            on: {
+              press: [
+                setStateAction('/ui/step', 0),
+                setStateAction('/form', {}),
+                setStateAction('/data', {}),
+                { action: 'resetRun', params: {} },
+              ],
+            },
+          }),
+          ...(lastOptionalStage
+            ? wizardResultExtras(
+                tree,
+                spec,
+                lastOptionalStage,
+                { $state: '/ui/step', eq: stages.length },
+                'done'
+              )
+            : []),
+        ],
+      })
+    )
+  }
+
   return tree.add('page', {
     type: 'columns',
     props: { items: [] },
-    children: ['header', 'progress', 'loading', 'failed', ...sections],
+    children: ['header', 'progress', 'loading', 'stop', 'failed', 'cancelled', ...sections],
   })
 }
 
@@ -1600,7 +2416,8 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
  * result section `spec.ui.result` picks; `chat` is a conversation list and a streaming thread;
  * `records` is a searchable/filterable table or card list with create/edit drawer, delete confirm, and AI actions;
  * `multi-step` is a wizard whose stages run one at a time; `background` is an operations screen
- * with the schedule, the next run, recent runs, and a Run now button that uses the fixed settings.
+ * with the schedule, the next run, recent runs, and a Run now button that uses the fixed settings
+ * unless the screen lets the user edit them.
  * The same spec and slots always produce the same tree.
  */
 export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAgentUi {
@@ -1619,22 +2436,45 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
   const state: Record<string, unknown> =
     spec.class === 'chat'
       ? {
-          ui: { activeConversation: '', draft: '', conversations: [], messages: [] },
+          ui: {
+            activeConversation: '',
+            draft: '',
+            conversations: [],
+            messages: [],
+            deleteOpen: false,
+            renameOpen: false,
+            renameDraft: '',
+            lastMessage: '',
+            lastFiles: [],
+            feedback: '',
+            feedbackComment: '',
+          },
           filters: { search: '' },
+          form: { [CHAT_FILES_KEY]: [] },
         }
       : spec.class === 'records'
         ? {
-            data: { [recordOperationWorkflowId('list')]: { rows: [] } },
+            data: { [recordOperationWorkflowId('list')]: { rows: [], nextCursor: '' } },
             filters: {
               search: '',
+              sort: spec.records?.defaultSort?.field ?? spec.records?.fields[0]?.key ?? '',
               ...Object.fromEntries(
-                (spec.records?.filters ?? []).map((key) => [key, RECORDS_ANY_FILTER_VALUE])
+                (spec.records?.filters ?? []).map((key) => {
+                  const field = spec.records?.fields.find((entry) => entry.key === key)
+                  return [
+                    key,
+                    field?.type === 'select' || field?.type === 'boolean'
+                      ? RECORDS_ANY_FILTER_VALUE
+                      : '',
+                  ]
+                })
               ),
             },
-            selection: { record: null },
+            selection: { record: null, ids: [] },
             ui: {
               createOpen: false,
               editOpen: false,
+              readOpen: false,
               deleteOpen: false,
               rowAction: '',
               reload: 0,
@@ -1642,12 +2482,33 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
             form: {},
           }
         : spec.class === 'multi-step'
-          ? { ui: { step: 0 }, form: {}, data: {} }
+          ? {
+              ui: {
+                step: 0,
+                ...(featuresOf(spec).feedback ? { feedback: '', feedbackComment: '' } : {}),
+              },
+              form: {},
+              data: {},
+            }
           : {
               ...(spec.ui.result === 'cards' && listKey
                 ? { data: { result: { [listKey]: [] } } }
                 : {}),
-              ...(spec.class === 'background' ? { ops: backgroundOpsState(spec) } : {}),
+              ...(spec.class === 'background'
+                ? {
+                    ops: backgroundOpsState(spec),
+                    ui: {
+                      selectedRun: null,
+                      scheduleFlip: false,
+                      ...(featuresOf(spec).feedback ? { feedback: '', feedbackComment: '' } : {}),
+                    },
+                    ...(featuresOf(spec).editSettings
+                      ? { form: { ...(spec.background?.settings ?? {}) } }
+                      : {}),
+                  }
+                : featuresOf(spec).feedback
+                  ? { ui: { feedback: '', feedbackComment: '' } }
+                  : {}),
             }
   return { spec: { root, elements: tree.elements, state }, slotMap: tree.slotMap }
 }
@@ -1689,6 +2550,8 @@ export function bindingContractForSpec(spec: AgentSpec): BindingContract {
       ),
       ...spec.records.actions.map((action) => recordsTarget(recordActionWorkflowId(action.id))),
       '/data/rowAction',
+      ...(spec.records.bulk ? [recordsTarget(recordDeleteManyWorkflowId())] : []),
+      ...(spec.records.import ? [recordsTarget(recordImportWorkflowId())] : []),
     ]
     return {
       version: 1,
@@ -1755,7 +2618,16 @@ export function bindingContractForSpec(spec: AgentSpec): BindingContract {
 export function inputContractForSpec(spec: AgentSpec): InputContract | null {
   const recordsKeys =
     spec.class === 'records' && spec.records
-      ? [...spec.records.fields.map((field) => field.key), 'id']
+      ? [
+          ...spec.records.fields.map((field) => field.key),
+          'id',
+          'search',
+          'sort',
+          'limit',
+          'cursor',
+          ...(spec.records.bulk ? ['ids'] : []),
+          ...(spec.records.import ? ['csv'] : []),
+        ]
       : []
   const stages = spec.class === 'multi-step' ? spec.stages : undefined
   const stageKeys = stages
@@ -1769,7 +2641,12 @@ export function inputContractForSpec(spec: AgentSpec): InputContract | null {
     : []
   const keys =
     spec.class === 'chat'
-      ? [CHAT_MESSAGE_KEY, ...formInputs(spec).map((input) => input.key), CHAT_CONVERSATION_KEY]
+      ? [
+          CHAT_MESSAGE_KEY,
+          ...formInputs(spec).map((input) => input.key),
+          CHAT_CONVERSATION_KEY,
+          CHAT_FILES_KEY,
+        ]
       : spec.class === 'multi-step'
         ? stageKeys
         : [...spec.inputs.map((input) => input.key), ...recordsKeys]

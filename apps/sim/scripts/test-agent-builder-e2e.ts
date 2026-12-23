@@ -779,7 +779,14 @@ async function workflowBlockTypes(workflowId: string): Promise<string[]> {
   return Object.values(blocks).map((block) => String(record(block).type))
 }
 
-const NEVER_DEFAULTED_IDS = ['agent_class', 'outcome', 'cadence', 'timezone', 'delivery']
+const NEVER_DEFAULTED_IDS = [
+  'agent_class',
+  'outcome',
+  'cadence',
+  'timezone',
+  'delivery',
+  'failure_delivery',
+]
 const DIGEST_RECIPIENT = `e2e-digest-${generateShortId().toLowerCase()}@example.com`
 
 /**
@@ -828,6 +835,7 @@ async function runJourney() {
         'It runs every day at 08:00 in the Asia/Kolkata timezone.',
         'Every run uses the fixed setting queue = "support".',
         `Email each digest to ${DIGEST_RECIPIENT}.`,
+        'If a run fails, keep the error in the run history and do not send it.',
         'It writes or sends nothing else outside Arena.',
         'Use sensible defaults for anything else, including the examples.',
       ].join(' ')

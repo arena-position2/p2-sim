@@ -922,6 +922,7 @@ export const AURORA_ACTION_DEFINITIONS = {
       endpoint: z.string().nullable().optional(),
       input: z.record(z.string(), z.unknown()).nullable().optional(),
       target: z.string().nullable().optional(),
+      append: z.string().nullable().optional(),
     }),
     description:
       'Run one of the pasted endpoints by name. Its input is the /form values, overridden by params.input (per-call values, e.g. {"id": {"$item": "id"}} inside a repeat row). Every call sets /run/status to "running" while it is in flight, then "done" or "error". Without target, the result is /run/output and a new call aborts the previous one. With target (a state path such as "/data/tasks"), the output is written there on success and /run/status still updates so a loading_skeleton can show. Failures set /run/error.',
@@ -966,9 +967,45 @@ export const AURORA_ACTION_DEFINITIONS = {
       'Show the loading skeleton, then mark the run done without changing /data. Use it for Refresh on a list that already lives in state, so the page reloads and creates, edits, and deletes stay.',
   },
   exportCsv: {
-    params: z.object({ source: z.string() }),
+    params: z.object({
+      source: z.string(),
+      format: z.enum(['csv', 'markdown']).nullable().optional(),
+    }),
     description:
-      'Download the value at a state path as CSV (array of objects) or markdown (text), e.g. "/data/<name>" or "/run/output/<blockId>/<key>". Named after the last path segment. Attach it to a button\'s on.press with params {"source": "<state path>"}. The rows must live at that state path, not be hardcoded in a table.',
+      'Download the value at a state path as CSV (array of objects) or markdown (text), e.g. "/data/<name>" or "/run/output/<blockId>/<key>". Named after the last path segment. Attach it to a button\'s on.press with params {"source": "<state path>", "format": "csv" | "markdown"}. The rows must live at that state path, not be hardcoded in a table.',
+  },
+  toggleSelectedId: {
+    params: z.object({
+      statePath: z.string(),
+      id: z.unknown(),
+    }),
+    description:
+      'Add or remove one id from the string array at statePath. Inside a repeat, {"$item": "id"} is the row id path, e.g. {"statePath": "/selection/ids", "id": {"$item": "id"}} on a card Select button.',
+  },
+  appendChatUserMessage: {
+    params: z.object({}),
+    description:
+      'Append the current chat draft, plus any attached file names, as a user message on the open conversation.',
+  },
+  renameChat: {
+    params: z.object({
+      name: z.unknown().optional(),
+    }),
+    description:
+      'Rename the open chat from params.name or /ui/renameDraft and close the rename dialog.',
+  },
+  toggleChatPin: {
+    params: z.object({}),
+    description: 'Pin or unpin the open chat and keep pinned chats at the top of the list.',
+  },
+  updateChatPreview: {
+    params: z.object({
+      lastMessage: z.unknown(),
+      newChatLabel: z.string().nullable().optional(),
+      rename: z.boolean().nullable().optional(),
+    }),
+    description:
+      'Update the open chat in /ui/conversations: write last_message, and when rename is true replace the placeholder name with the first user message.',
   },
 }
 

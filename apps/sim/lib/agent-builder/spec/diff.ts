@@ -69,6 +69,11 @@ function recordsWorkflowShape(records: AgentSpec['records']) {
     })),
     operations: records.operations,
     actions: records.actions,
+    bulk: records.bulk === true,
+    import: records.import === true,
+    userSort: records.userSort === true,
+    filters: records.filters ?? [],
+    defaultSort: records.defaultSort ?? null,
   }
 }
 

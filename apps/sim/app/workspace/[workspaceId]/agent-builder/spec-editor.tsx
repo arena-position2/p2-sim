@@ -14,6 +14,7 @@ import { Check, Plus, Trash, X } from '@sim/emcn/icons'
 import { omit } from '@sim/utils/object'
 import {
   type AgentSpec,
+  type AgentUiFeatures,
   agentSpecSchema,
   DELIVERY_BLOCK_TYPES,
   deriveRecordsWorkflows,
@@ -47,6 +48,10 @@ const INPUT_TYPE_OPTIONS: ChipSelectOption[] = [
   'object',
   'array',
   'files',
+  'date',
+  'select',
+  'email',
+  'url',
 ].map((type) => ({ label: type, value: type }))
 
 const FIELD_TYPE_OPTIONS: ChipSelectOption[] = [
@@ -248,7 +253,16 @@ function exampleText(value: unknown): string {
 
 /** Reads an example value as its input's type; text that does not parse stays text. */
 function parseExampleValue(type: SpecInput['type'], text: string): unknown {
-  if (type === 'string' || type === 'files') return text
+  if (
+    type === 'string' ||
+    type === 'files' ||
+    type === 'date' ||
+    type === 'select' ||
+    type === 'email' ||
+    type === 'url'
+  ) {
+    return text
+  }
   if (type === 'number') {
     const parsed = Number(text)
     return Number.isFinite(parsed) ? parsed : text
@@ -411,13 +425,17 @@ interface BackgroundSectionProps {
 
 /** Schedule, fixed settings, and delivery; a delivery channel also adds the tool it sends with. */
 function BackgroundSection({ draft, background, onChange }: BackgroundSectionProps) {
-  const { schedule, settings, delivery } = background
+  const { schedule, settings, delivery, failureDelivery } = background
   const setBackground = (patch: Partial<typeof background>) =>
     onChange({ ...draft, background: { ...background, ...patch } })
   const setSchedule = (next: ScheduleConfig) => setBackground({ schedule: next })
-  const setDeliveryChannel = (channel: string) => {
+  const setDeliveryChannel = (
+    field: 'delivery' | 'failureDelivery',
+    channel: string,
+    current: typeof delivery
+  ) => {
     if (channel !== 'email' && channel !== 'slack') {
-      onChange({ ...draft, background: omit(background, ['delivery']) })
+      onChange({ ...draft, background: omit(background, [field]) })
       return
     }
     const blockType = DELIVERY_BLOCK_TYPES[channel]
@@ -425,8 +443,17 @@ function BackgroundSection({ draft, background, onChange }: BackgroundSectionPro
       ...draft,
       tools: draft.tools.some((tool) => tool.blockType === blockType)
         ? draft.tools
-        : [...draft.tools, { blockType, purpose: `Sends each result by ${channel}` }],
-      background: { ...background, delivery: { channel, to: delivery?.to ?? '' } },
+        : [
+            ...draft.tools,
+            {
+              blockType,
+              purpose:
+                field === 'delivery'
+                  ? `Sends each result by ${channel}`
+                  : `Reports a failed run by ${channel}`,
+            },
+          ],
+      background: { ...background, [field]: { channel, to: current?.to ?? '' } },
     })
   }
 
@@ -551,7 +578,7 @@ function BackgroundSection({ draft, background, onChange }: BackgroundSectionPro
             <ChipSelect
               options={DELIVERY_OPTIONS}
               value={delivery?.channel ?? ''}
-              onChange={setDeliveryChannel}
+              onChange={(channel) => setDeliveryChannel('delivery', channel, delivery)}
               className='w-[170px]'
             />
           </Field>
@@ -568,6 +595,205 @@ function BackgroundSection({ draft, background, onChange }: BackgroundSectionPro
             </Field>
           )}
         </div>
+        <div className='flex flex-wrap items-end gap-3'>
+          <Field label='Report a failed run by'>
+            <ChipSelect
+              options={DELIVERY_OPTIONS}
+              value={failureDelivery?.channel ?? ''}
+              onChange={(channel) =>
+                setDeliveryChannel('failureDelivery', channel, failureDelivery)
+              }
+              className='w-[170px]'
+            />
+          </Field>
+          {failureDelivery && (
+            <Field
+              label={
+                failureDelivery.channel === 'email'
+                  ? 'Failure email address'
+                  : 'Failure Slack channel ID'
+              }
+            >
+              <ChipInput
+                value={failureDelivery.to}
+                placeholder={
+                  failureDelivery.channel === 'email' ? 'lead@example.com' : 'C0123456789'
+                }
+                onChange={(event) =>
+                  setBackground({
+                    failureDelivery: { ...failureDelivery, to: event.target.value },
+                  })
+                }
+                className='w-[260px]'
+              />
+            </Field>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FeaturesSection({
+  draft,
+  onChange,
+}: {
+  draft: AgentSpec
+  onChange: (next: AgentSpec) => void
+}) {
+  const features = draft.ui.features
+  const setFeatures = (next: AgentUiFeatures) =>
+    onChange({
+      ...draft,
+      ui: { ...draft.ui, features: Object.keys(next).length > 0 ? next : undefined },
+    })
+  const setFlag = (key: keyof AgentUiFeatures, checked: boolean) => {
+    const current = features ?? {}
+    if (key === 'attach') {
+      setFeatures(checked ? omit(current, ['attach']) : { ...current, attach: false })
+      return
+    }
+    if (
+      key !== 'copy' &&
+      key !== 'citations' &&
+      key !== 'regenerate' &&
+      key !== 'editLast' &&
+      key !== 'toolTrace' &&
+      key !== 'draft' &&
+      key !== 'review' &&
+      key !== 'scheduleToggle' &&
+      key !== 'editSettings'
+    ) {
+      return
+    }
+    setFeatures(checked ? { ...current, [key]: true } : omit(current, [key]))
+  }
+  const flag = (key: keyof AgentUiFeatures, label: string, checked: boolean) => {
+    const id = `feature-${String(key)}`
+    return (
+      <label
+        key={String(key)}
+        htmlFor={id}
+        className='flex items-center gap-1.5 text-[var(--text-secondary)] text-caption'
+      >
+        <Checkbox
+          id={id}
+          checked={checked}
+          onCheckedChange={(value) => setFlag(key, value === true)}
+        />
+        {label}
+      </label>
+    )
+  }
+
+  return (
+    <section className='flex flex-col'>
+      <SectionTitle>Screen controls</SectionTitle>
+      <div className='flex flex-col gap-4'>
+        <div className='flex flex-wrap items-center gap-3'>
+          {flag('copy', 'Copy', features?.copy === true)}
+          {(draft.class === 'chat' ||
+            (draft.output.kind === 'structured' &&
+              (draft.output.schema.properties?.sources !== undefined ||
+                draft.output.schema.properties?.citations !== undefined))) &&
+            flag('citations', 'Citations', features?.citations === true)}
+          {draft.class === 'chat' && (
+            <>
+              {flag('attach', 'Attachments', features?.attach !== false)}
+              {flag('regenerate', 'Regenerate', features?.regenerate === true)}
+              {flag('editLast', 'Edit last', features?.editLast === true)}
+              {flag('toolTrace', 'Tool trace', features?.toolTrace === true)}
+            </>
+          )}
+          {draft.class === 'multi-step' && (
+            <>
+              {flag('draft', 'Draft', features?.draft === true)}
+              {flag('review', 'Review', features?.review === true)}
+            </>
+          )}
+          {draft.class === 'background' && (
+            <>
+              {flag('scheduleToggle', 'Schedule toggle', features?.scheduleToggle === true)}
+              {flag('editSettings', 'Edit settings', features?.editSettings === true)}
+            </>
+          )}
+        </div>
+        <div className='flex flex-wrap items-end gap-3'>
+          <Field label='Export'>
+            <ChipSelect
+              options={[
+                { label: 'None', value: '' },
+                { label: 'CSV', value: 'csv' },
+                { label: 'Markdown', value: 'markdown' },
+              ]}
+              value={features?.export ?? ''}
+              onChange={(value) => {
+                const current = features ?? {}
+                setFeatures(
+                  value === 'csv' || value === 'markdown'
+                    ? { ...current, export: value }
+                    : omit(current, ['export'])
+                )
+              }}
+              className='w-[160px]'
+            />
+          </Field>
+          <Field label='Feedback'>
+            <ChipSelect
+              options={[
+                { label: 'None', value: '' },
+                { label: 'Thumbs', value: 'thumbs' },
+                { label: 'Stars', value: 'stars' },
+              ]}
+              value={features?.feedback ?? ''}
+              onChange={(value) => {
+                const current = features ?? {}
+                setFeatures(
+                  value === 'thumbs' || value === 'stars'
+                    ? { ...current, feedback: value }
+                    : omit(current, ['feedback'])
+                )
+              }}
+              className='w-[160px]'
+            />
+          </Field>
+        </div>
+        {draft.class === 'chat' && (
+          <>
+            <Field label='Welcome'>
+              <ChipInput
+                value={features?.welcome ?? ''}
+                onChange={(event) => {
+                  const current = features ?? {}
+                  setFeatures(
+                    event.target.value
+                      ? { ...current, welcome: event.target.value }
+                      : omit(current, ['welcome'])
+                  )
+                }}
+              />
+            </Field>
+            <Field label='Suggested prompts'>
+              <ChipInput
+                value={(features?.suggestedPrompts ?? []).join(', ')}
+                placeholder='Comma-separated prompts'
+                onChange={(event) => {
+                  const suggestedPrompts = event.target.value
+                    .split(',')
+                    .map((part) => part.trim())
+                    .filter(Boolean)
+                    .slice(0, 6)
+                  const current = features ?? {}
+                  setFeatures(
+                    suggestedPrompts.length > 0
+                      ? { ...current, suggestedPrompts }
+                      : omit(current, ['suggestedPrompts'])
+                  )
+                }}
+              />
+            </Field>
+          </>
+        )}
       </div>
     </section>
   )
@@ -636,61 +862,87 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
         <SectionTitle>Inputs</SectionTitle>
         <div className='flex flex-col gap-2'>
           {draft.inputs.map((input, index) => (
-            <div key={index} className='flex items-center gap-2'>
-              <ChipInput
-                aria-label='Input key'
-                value={input.key}
-                onChange={(event) => setDraft(renameInput(draft, index, event.target.value))}
-                className='w-[140px]'
-                inputClassName='font-mono'
-              />
-              <ChipInput
-                aria-label='Input label'
-                value={input.label}
-                onChange={(event) =>
-                  setDraft(updateInput(draft, index, { label: event.target.value }))
-                }
-                className='min-w-0 flex-1'
-              />
-              <ChipSelect
-                options={INPUT_TYPE_OPTIONS}
-                value={
-                  input.format === 'url'
-                    ? LINK_INPUT_TYPE
-                    : input.format === 'verbatim'
-                      ? SOURCE_INPUT_TYPE
-                      : input.type
-                }
-                onChange={(value) =>
-                  setDraft(
-                    updateInput(
-                      draft,
-                      index,
-                      value === LINK_INPUT_TYPE
-                        ? { type: 'string', format: 'url' }
-                        : value === SOURCE_INPUT_TYPE
-                          ? { type: 'string', format: 'verbatim' }
-                          : { type: value as SpecInput['type'], format: undefined }
+            <div key={index} className='flex flex-col gap-2'>
+              <div className='flex items-center gap-2'>
+                <ChipInput
+                  aria-label='Input key'
+                  value={input.key}
+                  onChange={(event) => setDraft(renameInput(draft, index, event.target.value))}
+                  className='w-[140px]'
+                  inputClassName='font-mono'
+                />
+                <ChipInput
+                  aria-label='Input label'
+                  value={input.label}
+                  onChange={(event) =>
+                    setDraft(updateInput(draft, index, { label: event.target.value }))
+                  }
+                  className='min-w-0 flex-1'
+                />
+                <ChipSelect
+                  options={INPUT_TYPE_OPTIONS}
+                  value={
+                    input.format === 'url'
+                      ? LINK_INPUT_TYPE
+                      : input.format === 'verbatim'
+                        ? SOURCE_INPUT_TYPE
+                        : input.type
+                  }
+                  onChange={(value) =>
+                    setDraft(
+                      updateInput(
+                        draft,
+                        index,
+                        value === LINK_INPUT_TYPE
+                          ? { type: 'string', format: 'url', options: undefined }
+                          : value === SOURCE_INPUT_TYPE
+                            ? { type: 'string', format: 'verbatim', options: undefined }
+                            : value === 'select'
+                              ? {
+                                  type: 'select',
+                                  format: undefined,
+                                  options: input.options ?? ['Option 1'],
+                                }
+                              : {
+                                  type: value as SpecInput['type'],
+                                  format: undefined,
+                                  options: undefined,
+                                }
+                      )
                     )
-                  )
-                }
-                className='w-[110px]'
-              />
-              <Checkbox
-                aria-label='Required'
-                checked={input.required}
-                onCheckedChange={(checked) =>
-                  setDraft(updateInput(draft, index, { required: checked === true }))
-                }
-              />
-              <Button
-                variant='ghost'
-                size='icon'
-                aria-label={`Remove ${input.key}`}
-                onClick={() => setDraft(removeInput(draft, index))}
-              >
-                <Trash className='size-[14px]' />
-              </Button>
+                  }
+                  className='w-[120px]'
+                />
+                <Checkbox
+                  aria-label='Required'
+                  checked={input.required}
+                  onCheckedChange={(checked) =>
+                    setDraft(updateInput(draft, index, { required: checked === true }))
+                  }
+                />
+                <Button
+                  variant='ghost'
+                  size='icon'
+                  aria-label={`Remove ${input.key}`}
+                  onClick={() => setDraft(removeInput(draft, index))}
+                >
+                  <Trash className='size-[14px]' />
+                </Button>
+              </div>
+              {input.type === 'select' ? (
+                <ChipInput
+                  aria-label={`${input.key} options`}
+                  placeholder='Comma-separated options'
+                  value={(input.options ?? []).join(', ')}
+                  onChange={(event) => {
+                    const options = event.target.value
+                      .split(',')
+                      .map((part) => part.trim())
+                      .filter(Boolean)
+                    setDraft(updateInput(draft, index, { options }))
+                  }}
+                />
+              ) : null}
             </div>
           ))}
           <Button
@@ -781,6 +1033,8 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
           )}
         </div>
       </section>
+
+      <FeaturesSection draft={draft} onChange={setDraft} />
 
       <section className='flex flex-col'>
         <SectionTitle>Tools</SectionTitle>
@@ -990,6 +1244,34 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
                 )
               }}
             />
+          </div>
+          <div className='flex flex-wrap items-center gap-3'>
+            {(
+              [
+                ['userSort', 'Sort'],
+                ['bulk', 'Bulk delete'],
+                ['import', 'CSV import'],
+              ] as const
+            ).map(([flag, label]) => {
+              const flagId = `record-${flag}`
+              return (
+                <label
+                  key={flag}
+                  htmlFor={flagId}
+                  className='flex items-center gap-1.5 text-[var(--text-secondary)] text-caption'
+                >
+                  <Checkbox
+                    id={flagId}
+                    checked={draft.records?.[flag] === true}
+                    onCheckedChange={(checked) => {
+                      if (!draft.records) return
+                      setDraft(updateRecords(draft, { ...draft.records, [flag]: checked === true }))
+                    }}
+                  />
+                  {label}
+                </label>
+              )
+            })}
           </div>
           <div className='flex flex-wrap items-center gap-3'>
             {RECORD_OPERATIONS.map((operation: RecordOperation) => {

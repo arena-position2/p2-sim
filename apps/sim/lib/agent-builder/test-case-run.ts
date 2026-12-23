@@ -9,7 +9,7 @@ import {
   selectedOutputsFromCurlCommand,
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
-import { type AgentSpec, CHAT_CONVERSATION_KEY } from '@/lib/agent-builder/spec'
+import { type AgentSpec, CHAT_CONVERSATION_KEY, CHAT_FILES_KEY } from '@/lib/agent-builder/spec'
 import {
   exampleLinks,
   exampleRealValueIssues,
@@ -351,6 +351,8 @@ export async function runSpecExample(
     const conversationId = `test-${generateShortId()}`
     values[CHAT_CONVERSATION_KEY] = conversationId
     display[CHAT_CONVERSATION_KEY] = conversationId
+    values[CHAT_FILES_KEY] = []
+    display[CHAT_FILES_KEY] = []
   }
 
   return executeTestCase(run, caseLabel, {

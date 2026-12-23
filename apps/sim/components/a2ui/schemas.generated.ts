@@ -1195,9 +1195,9 @@ export const A2UI_CATALOG = {
         hide_avatar: bool(),
       })
       .passthrough(),
-    events: ['select'],
+    events: ['delete', 'select'],
     description:
-      'Selectable conversation list for the Chats tab. items: [{id, name, last_message, time, group, unread, status (online|away|busy|offline), kind (direct|group|channel), avatar, pinned, muted}]. Bind value with {$bindState: \'/ui/activeConversation\'}. Set compact: true or hide_avatar: true for AI chat history. The open thread stacks under this list. Emits select. Bind value: {"$bindState": "/…"}.',
+      'Selectable conversation list for the Chats tab. items: [{id, name, last_message, time, group, unread, status (online|away|busy|offline), kind (direct|group|channel), avatar, pinned, muted}]. Bind value with {$bindState: \'/ui/activeConversation\'}. Set compact: true or hide_avatar: true for AI chat history. The open thread stacks under this list. Emits select and delete. Bind value: {"$bindState": "/…"}.',
   },
   conversation_snippet: {
     props: z

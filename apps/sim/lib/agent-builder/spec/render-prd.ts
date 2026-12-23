@@ -185,7 +185,7 @@ function stageLines(spec: AgentSpec): string[] {
 
 function backgroundLines(spec: AgentSpec): string[] {
   if (spec.class !== 'background' || !spec.background) return []
-  const { schedule, settings, delivery } = spec.background
+  const { schedule, settings, delivery, failureDelivery } = spec.background
   const labelByKey = new Map(spec.inputs.map((input) => [input.key, input.label]))
   return [
     '## Schedule & Settings',
@@ -200,6 +200,11 @@ function backgroundLines(spec: AgentSpec): string[] {
     `- **Delivery:** ${
       delivery
         ? `${delivery.channel === 'email' ? 'Email' : 'Slack'} to ${delivery.to}`
+        : 'Run history only'
+    }`,
+    `- **On failure:** ${
+      failureDelivery
+        ? `${failureDelivery.channel === 'email' ? 'Email' : 'Slack'} to ${failureDelivery.to}`
         : 'Run history only'
     }`,
     '',
@@ -269,7 +274,11 @@ export function renderAgentPrd(spec: AgentSpec): string {
     '',
     '## 5. Proposed Workflow & Failure Handling',
     ...workflowLines(spec),
-    '- On failure the execute API returns the error and the UI shows it. Nothing is retried silently.',
+    background?.failureDelivery
+      ? `- On failure the live run sends ${
+          background.failureDelivery.channel === 'email' ? 'an email' : 'a Slack message'
+        } to ${background.failureDelivery.to}. Nothing is retried silently.`
+      : '- On failure the execute API returns the error and the UI shows it. Nothing is retried silently.',
     '',
     '## 6. Tools to Be Used, Integrations & Knowledge',
     '- **Tools & Integrations Required**',
@@ -296,6 +305,14 @@ export function renderAgentPrd(spec: AgentSpec): string {
     '- Interface type: interactive JSON Render UI that calls the execute API.',
     `- Interaction: ${spec.ui.interaction}`,
     `- Result: ${spec.ui.result}`,
+    ...(spec.ui.features
+      ? [
+          `- Features: ${Object.entries(spec.ui.features)
+            .filter(([, value]) => value !== undefined && value !== false)
+            .map(([key, value]) => (value === true ? key : `${key}=${JSON.stringify(value)}`))
+            .join(', ')}`,
+        ]
+      : []),
     '',
   ]
   return lines.join('\n')

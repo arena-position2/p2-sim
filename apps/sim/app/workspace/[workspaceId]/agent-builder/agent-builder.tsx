@@ -785,6 +785,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   ? {
                       description: describeSchedule(specQuery.data.spec.background.schedule),
                       delivery: specQuery.data.spec.background.delivery?.to ?? null,
+                      failureDelivery: specQuery.data.spec.background.failureDelivery?.to ?? null,
                       enabled: existingAgent.data?.agent.scheduleEnabled === true,
                     }
                   : null

@@ -315,21 +315,39 @@ describe('agent build lifecycle', () => {
       background: {
         ...DIGEST.background,
         delivery: { channel: 'email', to: 'lead@example.com' },
+        failureDelivery: { channel: 'email', to: 'oncall@example.com' },
       },
     })
-    const types = (live: boolean) =>
-      Object.values(
-        compileWorkflowSkeleton({
-          spec,
-          specWorkflowId: 'main',
-          subWorkflowIds: {},
-          liveSchedule: live,
-        }).state.blocks
-      ).map((block) => block.type)
+    const compiled = (live: boolean) =>
+      compileWorkflowSkeleton({
+        spec,
+        specWorkflowId: 'main',
+        subWorkflowIds: {},
+        liveSchedule: live,
+      }).state
+    const types = (live: boolean) => Object.values(compiled(live).blocks).map((block) => block.type)
 
     expect(types(false)).not.toContain('schedule')
     expect(types(false)).not.toContain('gmail_v2')
+    expect(compiled(false).edges.some((edge) => edge.sourceHandle === 'error')).toBe(false)
     expect(types(true)).toEqual(expect.arrayContaining(['schedule', 'gmail_v2']))
+    expect(types(true).filter((type) => type === 'gmail_v2')).toHaveLength(2)
+    const live = compiled(true)
+    const failure = Object.values(live.blocks).find((block) => block.name === 'Email failure')
+    expect(failure).toBeDefined()
+    expect(
+      live.edges.some((edge) => edge.sourceHandle === 'error' && edge.target === failure?.id)
+    ).toBe(true)
+    const failRun = Object.values(live.blocks).find((block) => block.name === 'Fail run')
+    expect(failRun).toBeDefined()
+    expect(
+      live.edges.some(
+        (edge) =>
+          edge.source === failure?.id &&
+          edge.target === failRun?.id &&
+          edge.sourceHandle === 'source'
+      )
+    ).toBe(true)
   })
 
   it('turns the schedule on and off, and refuses runs, deploys, and rebuilds while it is on', async () => {

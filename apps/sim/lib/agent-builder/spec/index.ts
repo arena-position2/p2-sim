@@ -4,6 +4,8 @@ export {
   deriveRecordsWorkflows,
   RECORDS_ANY_FILTER_VALUE,
   recordActionWorkflowId,
+  recordDeleteManyWorkflowId,
+  recordImportWorkflowId,
   recordListInputs,
   recordListOutput,
   recordOperationWorkflowId,
@@ -12,12 +14,16 @@ export {
 export { renderAgentPrd } from '@/lib/agent-builder/spec/render-prd'
 export {
   AGENT_CLASSES,
+  AGENT_INPUT_TYPES,
+  type AgentInputType,
   type AgentSpec,
   type AgentSpecExample,
   type AgentSpecInput,
+  type AgentUiFeatures,
   agentSpecSchema,
   BACKGROUND_INTERACTION,
   CHAT_CONVERSATION_KEY,
+  CHAT_FILES_KEY,
   CHAT_MESSAGE_KEY,
   carriedStageInputs,
   DELIVERY_BLOCK_TYPES,
@@ -38,4 +44,6 @@ export {
   type StageConfig,
   scheduleSchema,
   stageWorkflowId,
+  UI_FEATURE_EXPORTS,
+  UI_FEATURE_FEEDBACK,
 } from '@/lib/agent-builder/spec/schema'
