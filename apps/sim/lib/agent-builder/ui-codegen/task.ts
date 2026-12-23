@@ -48,14 +48,14 @@ function historyTabLines(endpoints: EndpointDescriptor[]): string[] {
   ]
   if (history) {
     lines.push(
-      `- Load it with \`callEndpoint('${history.name}', { email, limit: 50 })\`, where email is \`(await getContext()).email\`. Reload when the tab opens and after every successful create or edit.`,
-      '- Its output lists `items`, newest first. Each item has `workflow`, `action`, `status`, `created_at`, `request` and `response`.',
-      '- Show one row per item: time, workflow, action and a status Badge. Expanding a row shows the request and the whole `response` with FormattedOutput.',
+      `- Load persisted runs on mount (so data survives a page refresh), when the History tab opens, when the user clicks Refresh, and after every successful run via \`callEndpoint('${history.name}', { email, limit: 50 })\` where email is \`(await getContext()).email\`.`,
+      '- Its output lists `items`, newest first — one item per run (`workflow`, `action`, `status`, `created_at`, `request`, `response`).',
+      '- Do NOT dump all run payloads or raw data inline in the list. Show a compact list of individual runs (run title/action, workflow, timestamp, and status Badge). Only when the user clicks a specific run, open a detail view (or Dialog/drawer) showing that single run’s request and `response` with FormattedOutput.',
       `- Do not call \`${history.name}\` from any other screen, and never ask the user to type an email.`
     )
   } else {
     lines.push(
-      '- No History API is deployed. List the calls made in this session instead: endpoint, time, status, and the whole `output` with FormattedOutput.'
+      '- No History API is deployed. Keep a compact list of individual runs from this session (endpoint, time, status Badge) and show a run’s full `output` with FormattedOutput only when the user clicks that run.'
     )
   }
   return lines
