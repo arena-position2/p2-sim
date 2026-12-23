@@ -15,7 +15,7 @@ import {
 import type { AgentBuilderStaleStep } from '@/lib/agent-builder/stale-step'
 import { ClarifyExamplesForm } from '@/app/workspace/[workspaceId]/agent-builder/clarify-examples-form'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
-import { useAgentBuilderChat } from '@/hooks/queries/agent-builder'
+import { useAgentBuilderChat, useAgentBuilderTestCases } from '@/hooks/queries/agent-builder'
 
 interface ClarifyChatProps {
   workspaceId: string
@@ -199,9 +199,11 @@ export function ClarifyChat({
   const hadConversationRef = useRef(false)
 
   const chatQuery = useAgentBuilderChat(workspaceId, agentId)
+  const testCasesQuery = useAgentBuilderTestCases(workspaceId, agentId)
 
   useEffect(() => {
-    if (chatQuery.data && hydratedAgentRef.current !== agentId && !isStreaming) {
+    if (!chatQuery.data || isStreaming) return
+    if (hydratedAgentRef.current !== agentId) {
       hydratedAgentRef.current = agentId
       hadConversationRef.current = Boolean(chatQuery.data.conversationId)
       setLocalMessages(
@@ -214,8 +216,8 @@ export function ClarifyChat({
           readyForPrd: m.readyForPrd,
         }))
       )
-      setReadyForPrd(chatQuery.data.readyForPrd)
     }
+    setReadyForPrd(chatQuery.data.readyForPrd)
   }, [agentId, chatQuery.data, isStreaming])
 
   const sendStreamingMessage = useCallback(
@@ -561,6 +563,7 @@ export function ClarifyChat({
               spec={exampleSpec}
               inputs={requirements.inputs}
               savedExamples={requirements.examples}
+              inputFolderId={testCasesQuery.data?.result?.inputFolderId ?? null}
               disabled={isStreaming || isGeneratingPrd}
             />
           ) : null}

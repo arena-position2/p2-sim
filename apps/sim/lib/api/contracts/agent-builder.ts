@@ -70,6 +70,7 @@ const agentBuilderRecordSchema = z.object({
       executeStatus: z.number(),
       responseFilePath: z.string(),
       responseFileName: z.string(),
+      error: z.string().nullable().optional(),
     })
     .nullable()
     .optional(),

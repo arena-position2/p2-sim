@@ -1,3 +1,4 @@
+import { compareStrings } from '@sim/utils/string'
 import type { AgentSpec } from '@/lib/agent-builder/spec/schema'
 import {
   AGENT_BUILDER_STALE_STEPS,
@@ -29,8 +30,21 @@ const FIELD_STALE_STEP: Record<keyof AgentSpec, AgentBuilderStaleStep | null> = 
   ui: 'ui',
 }
 
+function stableValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableValue)
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    const next: Record<string, unknown> = {}
+    for (const key of Object.keys(record).sort(compareStrings)) {
+      next[key] = stableValue(record[key])
+    }
+    return next
+  }
+  return value
+}
+
 function sameValue(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
+  return JSON.stringify(stableValue(a)) === JSON.stringify(stableValue(b))
 }
 
 function earlierStep(

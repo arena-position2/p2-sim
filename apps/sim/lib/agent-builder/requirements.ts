@@ -1,3 +1,4 @@
+import { compareStrings } from '@sim/utils/string'
 import { z } from 'zod'
 import { AGENT_CLASSES, DELIVERY_BLOCK_TYPES, scheduleSchema } from '@/lib/agent-builder/spec'
 import {
@@ -209,16 +210,28 @@ export function requirementGaps(
     const structuredMissing =
       checklist.agentClass === 'background' &&
       ((id === 'cadence' && !checklist.schedule) || (id === 'delivery' && !checklist.delivery))
+    const inputsUnstructured =
+      (checklist.agentClass === 'run-once' || checklist.agentClass === 'multi-step') &&
+      id === 'inputs' &&
+      (!checklist.inputs || checklist.inputs.length === 0)
     const examplesIncomplete =
       id === 'examples' &&
       checklistNeedsHumanExamples(checklist, options.goals ?? '') &&
       !checklistExamplesComplete(checklist, options.goals ?? '')
-    if (item?.status === 'answered' && !structuredMissing && !examplesIncomplete) continue
+    if (
+      item?.status === 'answered' &&
+      !structuredMissing &&
+      !inputsUnstructured &&
+      !examplesIncomplete
+    ) {
+      continue
+    }
     if (
       item?.status === 'defaulted' &&
       defaultable &&
       options.acceptDefaults &&
       !structuredMissing &&
+      !inputsUnstructured &&
       !examplesIncomplete
     ) {
       continue
@@ -242,9 +255,28 @@ export function onlyDefaultsRemain(checklist: RequirementsChecklist, goals = '')
   )
 }
 
+function sameInputKeys(
+  left: RequirementsChecklist['inputs'],
+  right: RequirementsChecklist['inputs']
+): boolean {
+  if (!left || !right || left.length !== right.length) return false
+  const leftKeys = left.map((input) => input.key).sort(compareStrings)
+  const rightKeys = right.map((input) => input.key).sort(compareStrings)
+  return leftKeys.every((key, index) => key === rightKeys[index])
+}
+
+/** True when a run-once or multi-step checklist marked inputs answered without listing them. */
+export function checklistMissingStructuredInputs(checklist: RequirementsChecklist): boolean {
+  return (
+    (checklist.agentClass === 'run-once' || checklist.agentClass === 'multi-step') &&
+    (!checklist.inputs || checklist.inputs.length === 0)
+  )
+}
+
 /**
  * Keeps the inputs and examples the user already saved when a later chat turn reassesses the
- * conversation. A model reply must not wipe a real link, pasted text, or file.
+ * conversation. A model reply must not wipe a real link, pasted text, or file. Examples stay
+ * only when the reassessed input keys still match.
  */
 export function mergeAssessedRequirements(
   stored: RequirementsChecklist | null,
@@ -252,7 +284,8 @@ export function mergeAssessedRequirements(
   goals: string
 ): RequirementsChecklist {
   const inputs = assessed.inputs && assessed.inputs.length > 0 ? assessed.inputs : stored?.inputs
-  const examples = stored?.examples
+  const examples =
+    stored?.examples && sameInputKeys(stored.inputs, inputs) ? stored.examples : undefined
   const merged: RequirementsChecklist = {
     ...assessed,
     ...(inputs ? { inputs } : {}),

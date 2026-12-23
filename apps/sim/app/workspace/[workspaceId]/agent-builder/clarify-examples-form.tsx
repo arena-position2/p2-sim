@@ -25,6 +25,8 @@ interface ClarifyExamplesFormProps {
   spec: RealValueSpec
   inputs: RequirementInput[]
   savedExamples?: RequirementExample[]
+  /** Folder in workspace Files for files the user gives test cases, when Test already created it. */
+  inputFolderId?: string | null
   disabled?: boolean
 }
 
@@ -99,7 +101,10 @@ function readDraft(
       continue
     }
     if (field.type === 'boolean') {
-      input[field.key] = text === 'true' || text === 'yes'
+      const lowered = text.toLowerCase()
+      if (lowered === 'true' || lowered === 'yes') input[field.key] = true
+      else if (lowered === 'false' || lowered === 'no') input[field.key] = false
+      else return { error: `${field.label} must be yes or no` }
       continue
     }
     if (field.type === 'object' || field.type === 'array') {
@@ -126,6 +131,7 @@ export function ClarifyExamplesForm({
   spec,
   inputs,
   savedExamples,
+  inputFolderId = null,
   disabled = false,
 }: ClarifyExamplesFormProps) {
   const saveExamples = useSaveAgentBuilderRequirementExamples()
@@ -163,6 +169,7 @@ export function ClarifyExamplesForm({
         const result = await uploadFile.mutateAsync({
           workspaceId,
           file,
+          folderId: inputFolderId,
           skipToast: true,
         })
         uploaded.push({

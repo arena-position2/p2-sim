@@ -12,10 +12,13 @@ import {
 import { getErrorMessage } from '@sim/utils/errors'
 import type { AgentSpec, AgentSpecInput } from '@/lib/agent-builder/spec'
 import {
+  exampleRealValueIssues,
   MAX_TEST_FILE_BYTES,
   MAX_TEST_FILES,
+  normalizeExampleInput,
   readTestFileReferences,
   realValueKind,
+  sourcePairKeys,
   type TestFileReference,
 } from '@/lib/agent-builder/test-inputs'
 import { useUpdateAgentBuilderTestCase } from '@/hooks/queries/agent-builder'
@@ -71,6 +74,7 @@ function readValues(
 ): { values: Record<string, unknown> } | { errors: FieldErrors } {
   const values: Record<string, unknown> = {}
   const errors: FieldErrors = {}
+  const pair = new Set(sourcePairKeys(spec))
   for (const input of inputs) {
     if (input.type === 'files') {
       const chosen = files[input.key] ?? []
@@ -81,7 +85,7 @@ function readValues(
     }
     const text = (texts[input.key] ?? '').trim()
     if (!text) {
-      if (input.required) {
+      if (input.required && !pair.has(input.key)) {
         errors[input.key] =
           realValueKind(input, spec) === 'url'
             ? 'Paste a link to run this case'
@@ -89,7 +93,7 @@ function readValues(
               ? 'Paste the text or a link to run this case'
               : 'Required'
       } else {
-        values[input.key] = null
+        values[input.key] = input.required || pair.has(input.key) ? null : ''
       }
       continue
     }
@@ -119,7 +123,14 @@ function readValues(
       values[input.key] = text
     }
   }
-  return Object.keys(errors).length > 0 ? { errors } : { values }
+  if (Object.keys(errors).length > 0) return { errors }
+  const normalized = normalizeExampleInput(spec, values)
+  const issues = exampleRealValueIssues(spec, normalized)
+  if (issues.length > 0) {
+    const field = sourcePairKeys(spec)[0] ?? Object.keys(normalized)[0] ?? 'input'
+    return { errors: { [field]: issues[0] ?? 'Example inputs are incomplete' } }
+  }
+  return { values: normalized }
 }
 
 /** Edits one test example. Saving re-runs only that case; a link that does not answer is shown on its field. */
@@ -328,7 +339,7 @@ export function TestCaseEditModal({
                 key={input.key}
                 type='textarea'
                 title={input.label}
-                required={input.required}
+                required={input.required && !sourcePairKeys(spec).includes(input.key)}
                 rows={5}
                 placeholder='Paste the text or a link'
                 value={texts[input.key] ?? ''}
@@ -347,7 +358,7 @@ export function TestCaseEditModal({
               key={input.key}
               type='input'
               title={input.label}
-              required={input.required}
+              required={input.required && !sourcePairKeys(spec).includes(input.key)}
               inputType={kind === 'url' ? 'url' : 'text'}
               inputMode={input.type === 'number' ? 'decimal' : undefined}
               placeholder={kind === 'url' ? 'https://' : undefined}

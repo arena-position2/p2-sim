@@ -6,6 +6,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { renameAgentArtifacts } from '@/lib/agent-builder/application/agent-folder'
 import { readStoredSpec, saveAgentSpecInTransaction } from '@/lib/agent-builder/application/spec'
 import { effectiveBuildStatus } from '@/lib/agent-builder/build-status'
+import { readRequirements } from '@/lib/agent-builder/requirements'
 import { agentSpecSchema, SPEC_LONG_TEXT_MAX_LENGTH } from '@/lib/agent-builder/spec'
 import {
   deleteAgentBuilderContract,
@@ -143,6 +144,7 @@ export const PATCH = withRouteHandler(
         goals: agentBuilder.goals,
         prdPath: agentBuilder.prdPath,
         spec: agentBuilder.spec,
+        requirements: agentBuilder.requirements,
       })
       .from(agentBuilder)
       .where(scope)
@@ -154,9 +156,17 @@ export const PATCH = withRouteHandler(
     const nameChanged = existing.agentName.trim() !== agentName.trim()
     const goalChanged = existing.goals.trim() !== goals.trim()
     const spec = readStoredSpec(agentId, existing.spec)
+    if (goalChanged && spec && goals.trim().length > SPEC_LONG_TEXT_MAX_LENGTH) {
+      return NextResponse.json(
+        {
+          error: `The goal must be ${SPEC_LONG_TEXT_MAX_LENGTH.toLocaleString('en-US')} characters or fewer.`,
+        },
+        { status: 400 }
+      )
+    }
+
     const specPatch = {
       ...(nameChanged && spec?.name !== agentName.trim() ? { name: agentName.trim() } : {}),
-      ...(goalChanged && spec?.goal !== goals.trim() ? { goal: goals.trim() } : {}),
     }
     const nextSpec =
       spec && Object.keys(specPatch).length > 0
@@ -165,24 +175,28 @@ export const PATCH = withRouteHandler(
     if (nextSpec && !nextSpec.success) {
       const issue = nextSpec.error.issues[0]
       return NextResponse.json(
-        {
-          error:
-            issue?.path[0] === 'goal'
-              ? `The goal must be ${SPEC_LONG_TEXT_MAX_LENGTH.toLocaleString('en-US')} characters or fewer.`
-              : (issue?.message ?? 'The agent spec is invalid.'),
-        },
+        { error: issue?.message ?? 'The agent spec is invalid.' },
         { status: 400 }
       )
     }
 
+    const storedRequirements = readRequirements(existing.requirements)
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx
         .update(agentBuilder)
         .set({
           agentName,
           goals,
-          ...(goalChanged ? { requirements: null } : {}),
-          ...(!spec && goalChanged && existing.prdPath ? { staleFromStep: 'prd' as const } : {}),
+          ...(goalChanged && !spec ? { requirements: null } : {}),
+          ...(goalChanged && spec && storedRequirements
+            ? {
+                requirements: {
+                  ...storedRequirements,
+                  messageCount: storedRequirements.messageCount + 1,
+                },
+              }
+            : {}),
+          ...(goalChanged && (spec || existing.prdPath) ? { staleFromStep: 'prd' as const } : {}),
         })
         .where(scope)
         .returning()
@@ -195,6 +209,10 @@ export const PATCH = withRouteHandler(
         expectedRevision: null,
         source: 'edit',
       })
+      if (goalChanged) {
+        await tx.update(agentBuilder).set({ staleFromStep: 'prd' }).where(scope)
+        return { ...row, staleFromStep: 'prd' as const }
+      }
       return { ...row, staleFromStep: saved.staleFromStep }
     })
 

@@ -1,5 +1,5 @@
 import { resolvePrincipalSubjectUserId } from '@sim/auth/principal'
-import { db } from '@sim/db'
+import { db, runOutsideTransactionContext } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, isNull, sql } from 'drizzle-orm'
@@ -141,13 +141,16 @@ export async function saveAgentSpecInTransaction(
     JSON.stringify(previous?.tools ?? null) !== JSON.stringify(params.spec.tools)
 
   const prdMarkdown = renderAgentPrd(params.spec)
-  const file = await writeAgentPrdFile({
-    workspaceId: params.workspaceId,
-    userId: params.userId,
-    agentName: row.agentName,
-    prdPath: row.prdPath,
-    markdown: prdMarkdown,
-  })
+  // File writes use the global pool; the spec row stays locked in this transaction.
+  const file = await runOutsideTransactionContext(() =>
+    writeAgentPrdFile({
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      agentName: row.agentName,
+      prdPath: row.prdPath,
+      markdown: prdMarkdown,
+    })
+  )
   const revision = row.specRevision + 1
   const renamedTo =
     params.source === 'edit' &&

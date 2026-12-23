@@ -11,6 +11,11 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { readStoredSpec } from '@/lib/agent-builder/application/spec'
 import { effectiveBuildStatus, runBlockedReason } from '@/lib/agent-builder/build-status'
 import { checkRunOutput } from '@/lib/agent-builder/compile/output-check'
+import {
+  DEPLOYED_NOT_RUN_STATUS,
+  deploySampleError,
+  isSuccessfulDeploy,
+} from '@/lib/agent-builder/deploy-success'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
@@ -116,12 +121,11 @@ interface DeployWorkflowParams {
   /** Start inputs to run with instead of generated placeholders, such as a spec example. */
   input?: Record<string, unknown>
   spec?: AgentSpec | null
+  /** Output the sample run must match; defaults to the spec's main output. */
+  output?: AgentSpec['output'] | null
   /** Deploy without a test run, for workflows whose run would write to a live records table. */
   skipExecute?: boolean
 }
-
-/** Stored for a workflow that was deployed but deliberately not executed. */
-const DEPLOYED_NOT_RUN_STATUS = 204
 
 function normalizeWorkflowInputType(rawType: unknown): string {
   if (typeof rawType !== 'string') return 'string'
@@ -190,10 +194,6 @@ function toAgentSlug(agentName: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
   return slug || 'agent'
-}
-
-function isSuccessStatus(status: number | null | undefined): status is number {
-  return typeof status === 'number' && status >= 200 && status < 300
 }
 
 function toPrimaryFields(result: StoredDeployResult): StoredDeployFields {
@@ -545,6 +545,13 @@ async function deployAndTestWorkflow(
     }
   )
 
+  const error = deploySampleError({
+    executeStatus,
+    responseBody,
+    skipExecute: params.skipExecute,
+    output: params.output ?? params.spec?.output ?? null,
+  })
+
   return {
     stored: {
       apiKeyId: apiKeyResult.key.id,
@@ -554,6 +561,7 @@ async function deployAndTestWorkflow(
       executeStatus,
       responseFilePath: `${folderSegments.join('/')}/${uploaded.name}`,
       responseFileName: uploaded.name,
+      error,
     },
     responseBody,
   }
@@ -644,13 +652,6 @@ export const POST = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    if (!agent.workflowId) {
-      return NextResponse.json(
-        { error: 'Workflow has not been created for this agent yet' },
-        { status: 400 }
-      )
-    }
-
     const blocked = runBlockedReason({
       buildStatus: effectiveBuildStatus({
         buildStatus: agent.buildStatus ?? null,
@@ -663,6 +664,13 @@ export const POST = withRouteHandler(
       return NextResponse.json(
         { error: blocked.message },
         { status: statusForOrchestrationError(blocked.code) }
+      )
+    }
+
+    if (!agent.workflowId) {
+      return NextResponse.json(
+        { error: 'Workflow has not been created for this agent yet' },
+        { status: 400 }
       )
     }
 
@@ -720,7 +728,7 @@ export const POST = withRouteHandler(
     let anyFreshRun = false
     const agentScope = and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId))
     const savedPrimary =
-      !regenerate && agent.deployResult && isSuccessStatus(agent.deployResult.executeStatus)
+      !regenerate && agent.deployResult && isSuccessfulDeploy(agent.deployResult)
         ? agent.deployResult
         : null
     // Each outcome is saved as it lands, so a request that dies partway, or a main workflow that
@@ -746,7 +754,7 @@ export const POST = withRouteHandler(
     const linkedOutcomes: LinkedWorkflowOutcome[] = []
     for (const target of linkedTargets) {
       const saved = savedLinked.find(
-        (entry) => entry.workflowId === target.id && isSuccessStatus(entry.executeStatus)
+        (entry) => entry.workflowId === target.id && isSuccessfulDeploy(entry)
       )
       if (saved) {
         linkedOutcomes.push({
@@ -764,6 +772,11 @@ export const POST = withRouteHandler(
           label: target.name,
           responseFileSlug: `${agentSlug}-${toAgentSlug(target.name)}-${target.id.slice(-6)}`,
           skipExecute: spec?.class === 'records' || spec?.class === 'multi-step',
+          output:
+            spec?.workflows.find((entry) => agent.specWorkflowIds?.[entry.id] === target.id)
+              ?.output ??
+            spec?.output ??
+            null,
         })
         linkedOutcomes.push({
           stored: {

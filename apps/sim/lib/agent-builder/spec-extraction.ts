@@ -124,9 +124,11 @@ function dropModelConfirmation(candidate: unknown): unknown {
 }
 
 /** Validates model output as an AgentSpec whose tools are all registered blocks. */
-function checkCandidate(candidate: unknown): SpecCheck {
+function checkCandidate(candidate: unknown, keepConfirmed = false): SpecCheck {
   if (candidate === undefined) return { spec: null, issues: ['The reply was not a JSON object.'] }
-  const parsed = agentSpecSchema.safeParse(dropModelConfirmation(candidate))
+  const parsed = agentSpecSchema.safeParse(
+    keepConfirmed ? candidate : dropModelConfirmation(candidate)
+  )
   if (!parsed.success) {
     return {
       spec: null,
@@ -194,9 +196,23 @@ function applyConfirmedExamples(
 ): SpecCheck {
   if (!check.spec || !requirements?.examples?.length) return check
   const spec = check.spec
+  const specKeys = new Set(spec.inputs.map((input) => input.key))
+  for (const confirmed of requirements.examples) {
+    for (const key of Object.keys(confirmed.input)) {
+      if (!specKeys.has(key)) {
+        return {
+          spec: null,
+          issues: [`examples: checklist input "${key}" is not in the spec`],
+        }
+      }
+    }
+  }
   const examples = requirements.examples.map((confirmed, index) => {
     const model = spec.examples[index]
     const merged = normalizeExampleInput(spec, { ...(model?.input ?? {}), ...confirmed.input })
+    for (const key of Object.keys(merged)) {
+      if (!specKeys.has(key)) delete merged[key]
+    }
     for (const key of sourcePairKeys(spec)) {
       if (
         !(key in confirmed.input) ||
@@ -213,7 +229,29 @@ function applyConfirmedExamples(
       ...(confirmedInputs.length > 0 ? { confirmedInputs } : {}),
     }
   })
-  return checkCandidate({ ...spec, examples })
+  return checkCandidate({ ...spec, examples }, true)
+}
+
+/**
+ * Restores confirmed real values from the previously stored spec after a chat refinement.
+ * Clarify examples are not copied again, so later Test edits stay in place.
+ */
+export function restoreConfirmedExamples(spec: AgentSpec, previous: AgentSpec): AgentSpec {
+  const examples = spec.examples.map((example, index) => {
+    const prior = previous.examples[index]
+    if (!prior?.confirmedInputs?.length) return example
+    const input = { ...example.input }
+    for (const key of prior.confirmedInputs) {
+      if (key in prior.input) input[key] = prior.input[key]
+    }
+    const confirmedInputs = prior.confirmedInputs.filter((key) => key in input)
+    return {
+      ...example,
+      input,
+      ...(confirmedInputs.length > 0 ? { confirmedInputs } : {}),
+    }
+  })
+  return { ...spec, examples }
 }
 
 function requirementsBlock(requirements: RequirementsChecklist): string {

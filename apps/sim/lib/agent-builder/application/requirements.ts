@@ -5,6 +5,7 @@ import { agentBuilderOperations } from '@/lib/agent-builder/application/operatio
 import { agentNotFound } from '@/lib/agent-builder/application/spec'
 import {
   checklistExamplesComplete,
+  checklistMissingStructuredInputs,
   checklistNeedsHumanExamples,
   mergeAssessedRequirements,
   type RequirementExample,
@@ -14,7 +15,11 @@ import {
   requirementGaps,
 } from '@/lib/agent-builder/requirements'
 import { assessRequirements } from '@/lib/agent-builder/requirements-assessment'
-import { exampleRealValueIssues, normalizeExampleInput } from '@/lib/agent-builder/test-inputs'
+import {
+  exampleRealValueIssues,
+  normalizeExampleInput,
+  sourcePairKeys,
+} from '@/lib/agent-builder/test-inputs'
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { resolveActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
@@ -53,7 +58,13 @@ export async function currentRequirements(params: {
   conversation: ChatMessage[]
 }): Promise<RequirementsChecklist> {
   const stored = readRequirements(params.stored)
-  if (stored && stored.messageCount === params.conversation.length) return stored
+  if (
+    stored &&
+    stored.messageCount === params.conversation.length &&
+    !checklistMissingStructuredInputs(stored)
+  ) {
+    return stored
+  }
   const assessed = mergeAssessedRequirements(stored, await assessRequirements(params), params.goals)
   await storeRequirements(params, assessed)
   return assessed
@@ -116,13 +127,37 @@ export const saveRequirementExamples = defineAuthorizedWorkspaceUseCase({
       ...example,
       input: normalizeExampleInput(spec, example.input),
     }))
-    const issues = examples.flatMap((example, index) =>
-      exampleRealValueIssues(spec, example.input).map((issue) => `Example ${index + 1}: ${issue}`)
-    )
+    const pair = new Set(sourcePairKeys(spec))
+    const issues = examples.flatMap((example, index) => {
+      const missingRequired = (stored.inputs ?? []).flatMap((field) => {
+        if (!field.required || pair.has(field.key)) return []
+        const value = example.input[field.key]
+        const empty =
+          value === null ||
+          value === undefined ||
+          value === '' ||
+          (Array.isArray(value) && value.length === 0)
+        return empty ? [`${field.label} is required`] : []
+      })
+      return [...missingRequired, ...exampleRealValueIssues(spec, example.input)].map(
+        (issue) => `Example ${index + 1}: ${issue}`
+      )
+    })
     if (issues.length > 0) {
       throw new OrchestrationError('validation', issues[0] ?? 'Example inputs are incomplete')
     }
-    const next: RequirementsChecklist = { ...stored, examples }
+    const answeredExamples = {
+      id: 'examples' as const,
+      status: 'answered' as const,
+      summary: `${examples.length} examples`,
+    }
+    const next: RequirementsChecklist = {
+      ...stored,
+      examples,
+      items: stored.items.some((item) => item.id === 'examples')
+        ? stored.items.map((item) => (item.id === 'examples' ? answeredExamples : item))
+        : [...stored.items, answeredExamples],
+    }
     if (!checklistExamplesComplete(next, row.goals)) {
       throw new OrchestrationError(
         'validation',

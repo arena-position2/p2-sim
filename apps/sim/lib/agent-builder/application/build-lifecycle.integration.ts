@@ -7,7 +7,8 @@
  * while it is on; a build that fails after creating its workflow is recorded as failed and its
  * retry reuses that workflow; a second build while one holds the lease is refused, and a lease
  * that ran out reads as failed; a main workflow that fails to deploy keeps the linked deploys it
- * made, and the retry reuses them.
+ * made, and the retry reuses them. An HTTP 200 sample whose body is an inner INVALID_INPUT is
+ * stored as a failed deploy; a records linked workflow that skips the run with 204 stays success.
  */
 import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -19,6 +20,7 @@ import {
   apiKey,
   permissions,
   user,
+  userStats,
   workflow,
   workflowSchedule,
   workspace,
@@ -65,7 +67,13 @@ vi.mock('@/lib/agent-builder/workflow-verify-pass', () => ({
 
 import { beginAgentBuild } from '@/lib/agent-builder/application/build-state'
 import { compileWorkflowSkeleton } from '@/lib/agent-builder/compile/workflow'
-import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
+import {
+  type AgentSpec,
+  agentSpecSchema,
+  deriveRecordsWorkflows,
+  recordListInputs,
+  recordListOutput,
+} from '@/lib/agent-builder/spec'
 import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-lifecycle'
 import {
   loadWorkflowFromNormalizedTables,
@@ -85,6 +93,7 @@ const realFetch = globalThis.fetch
 /** Workflow ids whose scripted deploy reports a failed attempt. */
 const failingDeploys = new Set<string>()
 const executedWorkflowIds: string[] = []
+let executeReply: { status: number; body: unknown } | null = null
 
 const DIGEST: AgentSpec = agentSpecSchema.parse({
   version: 1,
@@ -110,7 +119,7 @@ const DIGEST: AgentSpec = agentSpecSchema.parse({
     settings: { queue: 'support' },
   },
   guardrails: { mustAlways: [], mustNever: [], autonomy: 'suggest' },
-  ui: { interaction: 'ops-room', result: 'prose' },
+  ui: { interaction: 'ops-room', result: 'summary' },
   examples: [],
   workflows: [
     { id: 'main', role: 'main', name: 'Digest', purpose: 'Summarise', stepIds: ['summarise'] },
@@ -230,6 +239,7 @@ describe('agent build lifecycle', () => {
       createdAt: now,
       updatedAt: now,
     })
+    await db.insert(userStats).values({ id: generateId(), userId: writerId })
     await insertWorkspaceFixture(db, [
       {
         id: workspaceId,
@@ -252,6 +262,7 @@ describe('agent build lifecycle', () => {
     await db.delete(apiKey).where(eq(apiKey.workspaceId, workspaceId))
     await db.delete(permissions).where(eq(permissions.entityId, workspaceId))
     await deleteWorkspaceFixture(db, inArray(workspace.id, [workspaceId]))
+    await db.delete(userStats).where(eq(userStats.userId, writerId))
     await db.delete(user).where(eq(user.id, writerId))
     resetUploadsSetupMock()
     await rm(storageRoot, { recursive: true, force: true })
@@ -262,6 +273,7 @@ describe('agent build lifecycle', () => {
     verifyFailures.length = 0
     failingDeploys.clear()
     executedWorkflowIds.length = 0
+    executeReply = null
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : input.toString()
       const match = url.match(/\/api\/workflows\/([^/]+)\/(deploy|execute)$/)
@@ -274,6 +286,12 @@ describe('agent build lifecycle', () => {
         })
       if (action === 'execute') {
         executedWorkflowIds.push(workflowId)
+        if (executeReply) {
+          return new Response(JSON.stringify(executeReply.body), {
+            status: executeReply.status,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
         return json({ success: true, output: { summary: 'Three tickets overnight.' } })
       }
       if ((init?.method ?? 'GET') === 'POST') return json({ version: 1 })
@@ -448,5 +466,147 @@ describe('agent build lifecycle', () => {
       error: null,
       linkedWorkflows: [expect.objectContaining({ workflowId: linkedId, executeStatus: 200 })],
     })
+  }, 60_000)
+
+  it('stores an inner INVALID_INPUT sample as a failed deploy', async () => {
+    const { background: _background, ...digest } = DIGEST
+    const spec = agentSpecSchema.parse({
+      ...digest,
+      class: 'run-once',
+      name: 'Article enhancer',
+      goal: 'Enhance an article the user pastes as text or a link',
+      ui: { interaction: 'run-once', result: 'summary' },
+      inputs: [
+        {
+          key: 'article_url',
+          label: 'Article link',
+          type: 'string',
+          required: true,
+          format: 'url',
+        },
+        {
+          key: 'article_text',
+          label: 'Article text',
+          type: 'string',
+          required: true,
+          format: 'verbatim',
+        },
+      ],
+      examples: [
+        {
+          input: { article_url: 'https://www.reuters.com/world/story', article_text: null },
+          expectation: 'Lists the gaps',
+          confirmedInputs: ['article_url'],
+        },
+      ],
+    })
+    const { agentId } = await builtDigestAgent(spec)
+    await db.update(agentBuilder).set({ deployResult: null }).where(eq(agentBuilder.id, agentId))
+    executeReply = {
+      status: 200,
+      body: {
+        success: false,
+        error: 'INVALID_INPUT',
+        message: 'Provide only one of article_url or article_text, not both.',
+      },
+    }
+
+    const response = await post(deployAndTest, 'deploy-and-test', agentId)
+    expect(response.status).toBe(200)
+    const saved = (await readAgent(agentId)).deployResult
+    expect(saved?.executeStatus).toBe(200)
+    expect(saved?.error).toBeTruthy()
+    const detail = await getAgent(
+      new NextRequest(
+        `http://localhost:3000/api/agent-builder/${agentId}?workspaceId=${workspaceId}`
+      ),
+      { params: Promise.resolve({ agentId }) }
+    )
+    expect((await detail.json()).agent.deployResult).toMatchObject({
+      executeStatus: 200,
+      error: saved?.error,
+    })
+    expect((await post(runTests, 'test-cases', agentId)).status).toBe(400)
+  }, 60_000)
+
+  it('treats a records deploy that skips the sample run as success', async () => {
+    const records = {
+      entity: { singular: 'Lead', plural: 'Leads' },
+      fields: [
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'string' as const,
+          required: true,
+          editable: true,
+          showInList: true,
+          searchable: true,
+        },
+      ],
+      operations: ['list', 'create'] as Array<'list' | 'create'>,
+      actions: [],
+    }
+    const spec = agentSpecSchema.parse({
+      version: 1,
+      class: 'records',
+      name: 'Lead tracker',
+      goal: 'Track sales leads',
+      successCriteria: 'Every lead can be created and listed',
+      primaryUser: 'Sales representative',
+      nonGoals: [],
+      inputs: recordListInputs(records),
+      output: recordListOutput(records),
+      steps: [],
+      tools: [],
+      guardrails: { mustAlways: [], mustNever: [], autonomy: 'act-low-risk' },
+      ui: { interaction: 'records', result: 'table' },
+      examples: [],
+      workflows: deriveRecordsWorkflows(records),
+      records,
+    })
+    const agentId = generateId()
+    const listId = await createWorkflow('List leads')
+    const createId = await createWorkflow('Create lead')
+    for (const [workflowId, specWorkflowId] of [
+      [listId, 'records_list'],
+      [createId, 'records_create'],
+    ] as const) {
+      const compiled = compileWorkflowSkeleton({
+        spec,
+        specWorkflowId,
+        subWorkflowIds: { records_create: createId },
+      })
+      const saved = await saveWorkflowToNormalizedTables(workflowId, compiled.state, {
+        workspaceId,
+        subjectUserId: writerId,
+      })
+      if (!saved.success) throw new Error(saved.error ?? 'save failed')
+    }
+    await db.insert(agentBuilder).values({
+      id: agentId,
+      agentName: `Leads ${agentId.slice(0, 6)}`,
+      goals: spec.goal,
+      userId: writerId,
+      createdBy: writerId,
+      workspaceId,
+      workflowId: listId,
+      workflowIds: [listId, createId],
+      spec,
+      specRevision: 1,
+      compiledSpecRevision: 1,
+      specWorkflowIds: { records_list: listId, records_create: createId },
+      specBlockIds: {},
+      buildStatus: 'succeeded',
+    })
+    executeReply = { status: 200, body: { success: true, output: { rows: [] } } }
+
+    const response = await post(deployAndTest, 'deploy-and-test', agentId)
+    expect(response.status).toBe(200)
+    const saved = (await readAgent(agentId)).deployResult
+    expect(saved?.error ?? null).toBeNull()
+    expect(saved?.linkedWorkflows).toEqual([
+      expect.objectContaining({ workflowId: createId, executeStatus: 204, error: null }),
+    ])
+    expect(executedWorkflowIds).toEqual([listId])
   }, 60_000)
 })

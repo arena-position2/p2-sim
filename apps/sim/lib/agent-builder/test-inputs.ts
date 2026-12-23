@@ -430,9 +430,7 @@ export function reuseConfirmedSources(
     return confirmed.length > 0 ? { input, confirmedInputs: confirmed } : { input }
   }
   const donor = donors.find(
-    (example) =>
-      exampleRealValueIssues(spec, inputForTestRun(spec, example)).length === 0 &&
-      missingRealValues(spec, inputForTestRun(spec, example)).length === 0
+    (example) => exampleRealValueIssues(spec, inputForTestRun(spec, example)).length === 0
   )
   if (!donor) return { input }
   const next = { ...input }

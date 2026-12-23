@@ -1,3 +1,4 @@
+import { runOutsideTransactionContext } from '@sim/db'
 import type { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
@@ -415,13 +416,16 @@ export async function writeTestCasesResult(
   ]
 
   const docContent = docSections.join('\n')
-  const uploadedDoc = await uploadWorkspaceFile(
-    target.workspaceId,
-    target.userId,
-    Buffer.from(docContent, 'utf-8'),
-    `${toAgentSlug(target.agentName)}-test-cases.md`,
-    'text/markdown',
-    { folderId: run.folderId, notifyWorkspaceChange: true }
+  // File writes use the global pool; callers may hold the agent row lock.
+  const uploadedDoc = await runOutsideTransactionContext(() =>
+    uploadWorkspaceFile(
+      target.workspaceId,
+      target.userId,
+      Buffer.from(docContent, 'utf-8'),
+      `${toAgentSlug(target.agentName)}-test-cases.md`,
+      'text/markdown',
+      { folderId: run.folderId, notifyWorkspaceChange: true }
+    )
   )
   logger.info('Wrote agent test cases', {
     workflowId: target.workflowId,

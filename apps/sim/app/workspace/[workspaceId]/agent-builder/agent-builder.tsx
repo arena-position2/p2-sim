@@ -7,6 +7,7 @@ import { isRecordLike } from '@sim/utils/object'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { runBlockedReason } from '@/lib/agent-builder/build-status'
+import { isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { describeSchedule } from '@/lib/agent-builder/spec/background'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
@@ -106,7 +107,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const deployResultQuery = useAgentBuilderDeployResult(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && (currentStep === 4 || currentStep === 6))
+    Boolean(activeAgentId && (currentStep === 4 || currentStep === 5 || currentStep === 6))
   )
   const testCasesQuery = useAgentBuilderTestCases(
     workspaceId,
@@ -938,8 +939,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   const activeDeploy = deployAndTest.data ?? deployResultQuery.data?.result ?? null
                   const deployFailure =
                     deployAndTest.error?.message ??
-                    (activeDeploy && activeDeploy.executeStatus >= 400
-                      ? `HTTP ${activeDeploy.executeStatus}: ${activeDeploy.responseBody}`
+                    (activeDeploy && !isSuccessfulDeploy(activeDeploy)
+                      ? (activeDeploy.error ??
+                        `HTTP ${activeDeploy.executeStatus}: ${activeDeploy.responseBody}`)
                       : undefined)
                   const parts = [
                     fixInstructions ? `User Fix Instructions:\n${fixInstructions}` : '',
@@ -960,6 +962,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 agentId={activeAgentId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
+                deploySucceeded={isSuccessfulDeploy(
+                  deployAndTest.data ??
+                    deployResultQuery.data?.result ??
+                    existingAgent.data?.agent.deployResult ??
+                    null
+                )}
                 spec={specQuery.data?.spec ?? null}
                 specRevision={specQuery.data?.revision ?? null}
                 isLoadingExisting={testCasesQuery.isLoading}

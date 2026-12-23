@@ -6,8 +6,11 @@
  * without marking the tests stale; filling a link re-runs only that case; a link that does not
  * answer, or points at a refused address, saves and runs nothing; a stored file reaches the
  * execute body inline; files from another workspace or over the limit are refused; a stale
- * revision, a read-only member, and an unknown input key are refused; a full run clears a stale
- * test step, and a run while an earlier step is stale is refused before a key is created.
+ * revision, a read-only member, and an unknown input key are refused; a full run whose cases
+ * still need input leaves the test step stale, a finished run clears it, a pair example runs
+ * without asking again, generated extra cases reuse the confirmed pair, a run without a
+ * successful deploy is refused, and a run while an earlier step is stale is refused before a
+ * key is created.
  */
 import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -16,7 +19,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { db } from '@sim/db'
-import { agentBuilder, apiKey, permissions, user, workspace } from '@sim/db/schema'
+import { agentBuilder, apiKey, permissions, user, userStats, workspace } from '@sim/db/schema'
 import { deleteWorkspaceFixture, insertWorkspaceFixture } from '@sim/db/testing/workspace-fixtures'
 import { authMock, authMockFns } from '@sim/testing/mocks/auth.mock'
 import { posthogServerMock } from '@sim/testing/mocks/posthog-server.mock'
@@ -49,6 +52,69 @@ vi.mock('@/lib/agent-builder/model-config', () => ({
     },
   }),
 }))
+vi.mock('@/lib/agent-builder/test-link-check.server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/agent-builder/test-link-check.server')>()
+  return {
+    ...actual,
+    async checkTestLink(url: string, signal?: AbortSignal) {
+      let parsed: URL
+      try {
+        parsed = new URL(url)
+      } catch {
+        return actual.checkTestLink(url, signal)
+      }
+      if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+        return actual.checkTestLink(url, signal)
+      }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 8_000)
+      try {
+        const head = await fetch(url, {
+          method: 'HEAD',
+          redirect: 'manual',
+          signal: controller.signal,
+        })
+        const response =
+          head.status === 405 || head.status === 501
+            ? await fetch(url, {
+                method: 'GET',
+                headers: { Range: 'bytes=0-0' },
+                redirect: 'manual',
+                signal: controller.signal,
+              })
+            : head
+        if (response.status === 401 || response.status === 403) {
+          return {
+            ok: false as const,
+            reason: 'http' as const,
+            status: response.status,
+            message: 'This page needs a login, so the agent cannot read it.',
+          }
+        }
+        if (response.status >= 400) {
+          return {
+            ok: false as const,
+            reason: 'http' as const,
+            status: response.status,
+            message: `This page returned ${response.status}.`,
+          }
+        }
+        return { ok: true as const, status: response.status }
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return {
+            ok: false as const,
+            reason: 'timeout' as const,
+            message: 'This page did not answer within 8 seconds.',
+          }
+        }
+        throw error
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+  }
+})
 
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { uploadWorkspaceFile } from '@/lib/uploads/contexts/workspace/file-manager'
@@ -134,6 +200,15 @@ async function insertAgent(overrides: Partial<typeof agentBuilder.$inferInsert> 
     workflowId: `wf-${id}`,
     spec: SPEC,
     specRevision: 1,
+    deployResult: {
+      apiKeyId: 'key',
+      apiKeyName: 'Key',
+      deploymentVersion: 1,
+      curlCommand: 'curl',
+      executeStatus: 200,
+      responseFilePath: '',
+      responseFileName: '',
+    },
     ...overrides,
   })
   return id
@@ -195,6 +270,9 @@ describe('agent test case routes', () => {
         updatedAt: now,
       }))
     )
+    await db
+      .insert(userStats)
+      .values(fixtureUserIds.map((id) => ({ id: generateId(), userId: id })))
     await insertWorkspaceFixture(db, [
       { id: workspaceId, name: 'Agent tests', ownerId: writerId, billedAccountUserId: writerId },
       { id: otherWorkspaceId, name: 'Other', ownerId: writerId, billedAccountUserId: writerId },
@@ -222,6 +300,7 @@ describe('agent test case routes', () => {
     await db.delete(apiKey).where(inArray(apiKey.workspaceId, [workspaceId, otherWorkspaceId]))
     await db.delete(permissions).where(eq(permissions.entityId, workspaceId))
     await deleteWorkspaceFixture(db, inArray(workspace.id, [workspaceId, otherWorkspaceId]))
+    await db.delete(userStats).where(inArray(userStats.userId, fixtureUserIds))
     await db.delete(user).where(inArray(user.id, fixtureUserIds))
     resetUploadsSetupMock()
     await rm(storageRoot, { recursive: true, force: true })
@@ -280,7 +359,7 @@ describe('agent test case routes', () => {
 
     const row = await readAgent(agentId)
     expect(row.specRevision).toBe(2)
-    expect(row.staleFromStep).toBeNull()
+    expect(row.staleFromStep).toBe('test')
     expect((row.spec as AgentSpec).examples[1]).toEqual({
       input: { articleUrl: null, tone: 'formal', attachments: null },
       expectation: 'A formal summary',
@@ -512,11 +591,11 @@ describe('agent test case routes', () => {
   })
 
   it.each([
-    ['no UI', null, null],
-    ['a UI built before the run', { spec: { root: 'x', elements: {} }, generatedAt: 'then' }, 'ui'],
+    ['no UI', null],
+    ['a UI built before the run', { spec: { root: 'x', elements: {} }, generatedAt: 'then' }],
   ] as const)(
-    'clears the stale test step after a full run with %s',
-    async (_label, ui, expected) => {
+    'leaves the stale test step after a full run whose cases still need input, with %s',
+    async (_label, ui) => {
       const agentId = await insertAgent({ staleFromStep: 'test', uiResult: ui })
       signIn(writerId)
       modelReplies.push('{"cases": []}')
@@ -524,10 +603,160 @@ describe('agent test case routes', () => {
       expect((await runAll(agentId)).status).toBe(200)
 
       const row = await readAgent(agentId)
-      expect(row.staleFromStep).toBe(expected)
+      expect(row.staleFromStep).toBe('test')
       expect(row.uiResult).toBeNull()
     }
   )
+
+  it('clears the stale test step after a full run whose cases finished', async () => {
+    const agentId = await insertAgent({
+      staleFromStep: 'test',
+      spec: {
+        ...SPEC,
+        examples: [
+          {
+            input: { articleUrl: `${linkBase}/article`, tone: 'plain' },
+            expectation: 'A plain summary of the article',
+            confirmedInputs: ['articleUrl'],
+          },
+        ],
+      },
+    })
+    signIn(writerId)
+    modelReplies.push('{"cases": []}', PASS)
+
+    expect((await runAll(agentId)).status).toBe(200)
+
+    const row = await readAgent(agentId)
+    expect(row.staleFromStep).toBeNull()
+    expect(row.testCasesResult?.testCases.every((tc) => tc.status === 'ran')).toBe(true)
+  })
+
+  it('refuses a run without a successful deploy', async () => {
+    const agentId = await insertAgent({ deployResult: null, staleFromStep: null })
+    signIn(writerId)
+
+    expect((await runAll(agentId)).status).toBe(400)
+    expect(executeBodies).toEqual([])
+    expect((await readAgent(agentId)).testCasesResult).toBeNull()
+  })
+
+  it('runs a confirmed pair example and reuses it on generated cases', async () => {
+    const pairSpec: AgentSpec = {
+      ...SPEC,
+      goal: 'Enhance an article the user pastes as text or a link',
+      inputs: [
+        {
+          key: 'article_url',
+          label: 'Article link',
+          type: 'string',
+          required: true,
+          format: 'url',
+        },
+        {
+          key: 'article_text',
+          label: 'Article text',
+          type: 'string',
+          required: true,
+          format: 'verbatim',
+        },
+      ],
+      examples: [
+        {
+          input: { article_url: `${linkBase}/article`, article_text: null },
+          expectation: 'A summary of the linked article',
+          confirmedInputs: ['article_url'],
+        },
+        {
+          input: { article_url: null, article_text: 'The pasted article the user confirmed.' },
+          expectation: 'A summary of the pasted article',
+          confirmedInputs: ['article_text'],
+        },
+      ],
+    }
+    const agentId = await insertAgent({ spec: pairSpec, staleFromStep: null })
+    signIn(writerId)
+    modelReplies.push(
+      JSON.stringify({
+        cases: [
+          {
+            input: { article_url: null, article_text: null },
+            expectation: 'A summary of another article',
+          },
+        ],
+      }),
+      PASS,
+      PASS,
+      PASS
+    )
+
+    const response = await runAll(agentId)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.testCases.map((tc: { status: string }) => tc.status)).toEqual(['ran', 'ran', 'ran'])
+    expect(executeBodies).toHaveLength(3)
+    expect(executeBodies[0].input).toMatchObject({ article_url: `${linkBase}/article` })
+    expect(executeBodies[0].input).not.toHaveProperty('article_text')
+    const generated = (await readAgent(agentId)).spec as AgentSpec
+    expect(generated.examples[2]?.confirmedInputs?.length).toBeGreaterThan(0)
+    expect(
+      generated.examples[2]?.input.article_url || generated.examples[2]?.input.article_text
+    ).toBeTruthy()
+  })
+
+  it('refuses a pair edit that fills both sides or neither', async () => {
+    const pairSpec: AgentSpec = {
+      ...SPEC,
+      goal: 'Enhance an article the user pastes as text or a link',
+      inputs: [
+        {
+          key: 'article_url',
+          label: 'Article link',
+          type: 'string',
+          required: true,
+          format: 'url',
+        },
+        {
+          key: 'article_text',
+          label: 'Article text',
+          type: 'string',
+          required: true,
+          format: 'verbatim',
+        },
+      ],
+      examples: [
+        {
+          input: { article_url: `${linkBase}/article`, article_text: null },
+          expectation: 'A summary of the linked article',
+          confirmedInputs: ['article_url'],
+        },
+      ],
+    }
+    const agentId = await insertAgent({ spec: pairSpec, staleFromStep: null })
+    signIn(writerId)
+    const before = await readAgent(agentId)
+
+    expect(
+      (
+        await editCase(agentId, {
+          input: {
+            article_url: `${linkBase}/article`,
+            article_text: 'The pasted article',
+          },
+          expectedRevision: before.specRevision,
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await editCase(agentId, {
+          input: { article_url: null, article_text: null },
+          expectedRevision: before.specRevision,
+        })
+      ).status
+    ).toBe(400)
+    expect((await readAgent(agentId)).specRevision).toBe(before.specRevision)
+  })
 
   it.each(['prd', 'tools', 'workflow'] as const)(
     'refuses a run while the %s step is stale and creates no key',

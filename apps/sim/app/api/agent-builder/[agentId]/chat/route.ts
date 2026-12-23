@@ -4,7 +4,10 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { storeRequirements } from '@/lib/agent-builder/application/requirements'
+import {
+  currentRequirements,
+  storeRequirements,
+} from '@/lib/agent-builder/application/requirements'
 import { readStoredSpec, saveAgentSpec } from '@/lib/agent-builder/application/spec'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
@@ -25,6 +28,7 @@ import { assessRequirements } from '@/lib/agent-builder/requirements-assessment'
 import {
   buildSpecRefinementSystemPrompt,
   extractUpdatedSpec,
+  restoreConfirmedExamples,
 } from '@/lib/agent-builder/spec-extraction'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
@@ -104,7 +108,33 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    const requirements = readRequirements(agent.requirements)
+    const specFlow = await isFeatureEnabled('agent-builder-spec', {
+      workspaceId,
+      userId: session.user.id,
+    })
+    const rows = agent.conversationId ? await getMessages(agent.conversationId) : []
+    const messages = serializeMessages(rows)
+    let requirements = readRequirements(agent.requirements)
+    if (specFlow && requirements) {
+      try {
+        requirements = await currentRequirements({
+          workspaceId,
+          agentId,
+          agentName: agent.agentName,
+          goals: agent.goals,
+          stored: agent.requirements,
+          conversation: messages.map((message) => ({
+            role: message.role,
+            content: message.text,
+          })),
+        })
+      } catch (error) {
+        logger.warn('Could not reassess agent requirements on clarify read', {
+          agentId,
+          error: getErrorMessage(error),
+        })
+      }
+    }
     const readyFromChecklist = requirements
       ? requirementGaps(requirements, { acceptDefaults: false, goals: agent.goals }).length === 0
       : null
@@ -114,13 +144,11 @@ export const GET = withRouteHandler(
         conversationId: null,
         currentStage: agent.currentStage ?? 'STAGE_1_COMPLETED',
         messages: [],
-        readyForPrd: false,
+        readyForPrd: readyFromChecklist ?? false,
         requirements,
       })
     }
 
-    const rows = await getMessages(agent.conversationId)
-    const messages = serializeMessages(rows)
     const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
 
     return NextResponse.json({
@@ -349,7 +377,7 @@ export const POST = withRouteHandler(
                   workspaceId,
                   agentId,
                   userId,
-                  spec: extracted.spec,
+                  spec: restoreConfirmedExamples(extracted.spec, currentSpec),
                   expectedRevision: agent.specRevision,
                   source: 'edit',
                 })

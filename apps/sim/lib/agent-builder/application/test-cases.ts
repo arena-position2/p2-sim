@@ -11,6 +11,7 @@ import {
   saveAgentSpecInTransaction,
 } from '@/lib/agent-builder/application/spec'
 import { SCHEDULE_ON_MESSAGE } from '@/lib/agent-builder/build-status'
+import { isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
 import { withSelectedOutputs } from '@/lib/agent-builder/response-mapping'
 import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
@@ -37,12 +38,14 @@ import {
   writeTestCasesResult,
 } from '@/lib/agent-builder/test-case-run'
 import {
+  confirmedRealValueKeys,
+  exampleRealValueIssues,
   MAX_TEST_FILE_BYTES,
+  normalizeExampleInput,
   readTestFileReferences,
   realValueInputs,
   sourceEntryError,
   sourceFieldKeys,
-  verbatimInputKeys,
 } from '@/lib/agent-builder/test-inputs'
 import { checkTestLink } from '@/lib/agent-builder/test-link-check.server'
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
@@ -124,13 +127,37 @@ function isBeforeTests(step: AgentBuilderStaleStep | null): boolean {
 /**
  * The cursor after a full run, read under the row lock so an edit made while the cases ran
  * keeps the earlier step it marked. A UI built before this run no longer matches its results.
+ * Cases that still need a real value keep the test step open.
  */
 function staleStepAfterTestRun(
   current: AgentBuilderStaleStep | null,
-  hadUi: boolean
+  hadUi: boolean,
+  waiting: boolean
 ): AgentBuilderStaleStep | null {
   if (isBeforeTests(current)) return current
+  if (waiting) return 'test'
   return hadUi || current === 'ui' ? 'ui' : null
+}
+
+/** A single-case re-run leaves a later UI in place, and keeps Test open while any case still waits. */
+function staleStepAfterCaseEdit(
+  current: AgentBuilderStaleStep | null,
+  waiting: boolean
+): AgentBuilderStaleStep | null {
+  if (isBeforeTests(current)) return current
+  if (waiting) return 'test'
+  return current === 'test' ? null : current
+}
+
+function requireSuccessfulDeploy(
+  deployResult: { error?: string | null; executeStatus?: number | null } | null
+) {
+  if (!isSuccessfulDeploy(deployResult)) {
+    throw new OrchestrationError(
+      'validation',
+      'Create and deploy a workflow before generating test cases.'
+    )
+  }
 }
 
 async function runTarget(
@@ -208,6 +235,7 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
     if (isBeforeTests(row.staleFromStep ?? null)) {
       throw new OrchestrationError('validation', 'Update the workflow before running tests.')
     }
+    requireSuccessfulDeploy(row.deployResult ?? null)
     const run = await openTestRun(await runTarget(row, context.workspaceId, userId))
 
     let spec = readStoredSpec(input.agentId, row.spec)
@@ -308,7 +336,11 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
         .update(agentBuilder)
         .set({
           testCasesResult: result,
-          staleFromStep: staleStepAfterTestRun(locked.staleFromStep ?? null, hadUi),
+          staleFromStep: staleStepAfterTestRun(
+            locked.staleFromStep ?? null,
+            hadUi,
+            testCases.some((tc) => tc.status === 'needs-input')
+          ),
           ...(hadUi ? { uiResult: null } : {}),
         })
         .where(agentScope(target))
@@ -373,6 +405,7 @@ async function runLegacyTestCase(params: {
   row: Awaited<ReturnType<typeof readAgentRow>>
 }): Promise<UpdateAgentTestCaseResult> {
   const { input, row, userId, workspaceId } = params
+  requireSuccessfulDeploy(row.deployResult ?? null)
   const existing = row.testCasesResult?.testCases ?? []
   const current = existing.find((testCase) => testCase.exampleIndex === input.exampleIndex)
   if (!current) throw new OrchestrationError('not_found', 'Test case not found')
@@ -421,7 +454,10 @@ async function runLegacyTestCase(params: {
   const target = { workspaceId, agentId: input.agentId }
   const result = await db.transaction(async (tx) => {
     const [locked] = await tx
-      .select({ testCasesResult: agentBuilder.testCasesResult })
+      .select({
+        testCasesResult: agentBuilder.testCasesResult,
+        staleFromStep: agentBuilder.staleFromStep,
+      })
       .from(agentBuilder)
       .where(agentScope(target))
       .for('update')
@@ -432,7 +468,16 @@ async function runLegacyTestCase(params: {
     const testCases =
       at >= 0 ? cases.map((testCase, index) => (index === at ? ran : testCase)) : [...cases, ran]
     const next = await writeTestCasesResult(run, testCases)
-    await tx.update(agentBuilder).set({ testCasesResult: next }).where(agentScope(target))
+    await tx
+      .update(agentBuilder)
+      .set({
+        testCasesResult: next,
+        staleFromStep: staleStepAfterCaseEdit(
+          locked.staleFromStep ?? null,
+          testCases.some((tc) => tc.status === 'needs-input')
+        ),
+      })
+      .where(agentScope(target))
     return next
   })
   return { result, revision: row.specRevision, linkIssues: [] }
@@ -476,12 +521,18 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
     if (input.exampleIndex >= spec.examples.length) {
       throw new OrchestrationError('not_found', 'Test case not found')
     }
+    requireSuccessfulDeploy(row.deployResult ?? null)
 
-    const confirmedInputs = verbatimInputKeys(spec)
+    const normalized = normalizeExampleInput(spec, input.input)
+    const pairIssues = exampleRealValueIssues(spec, normalized)
+    if (pairIssues.length > 0) {
+      throw new OrchestrationError('validation', pairIssues[0] ?? 'Example inputs are incomplete')
+    }
+    const confirmedInputs = confirmedRealValueKeys(spec, normalized)
     const examples = spec.examples.map((example, index) =>
       index === input.exampleIndex
         ? {
-            input: input.input,
+            input: normalized,
             expectation: input.expectation,
             ...(confirmedInputs.length > 0 ? { confirmedInputs } : {}),
           }
@@ -525,7 +576,10 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
 
     const result = await db.transaction(async (tx) => {
       const [locked] = await tx
-        .select({ testCasesResult: agentBuilder.testCasesResult })
+        .select({
+          testCasesResult: agentBuilder.testCasesResult,
+          staleFromStep: agentBuilder.staleFromStep,
+        })
         .from(agentBuilder)
         .where(agentScope(target))
         .for('update')
@@ -536,7 +590,16 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
       const testCases =
         at >= 0 ? current.map((tc, index) => (index === at ? ran : tc)) : [...current, ran]
       const next = await writeTestCasesResult(run, testCases)
-      await tx.update(agentBuilder).set({ testCasesResult: next }).where(agentScope(target))
+      await tx
+        .update(agentBuilder)
+        .set({
+          testCasesResult: next,
+          staleFromStep: staleStepAfterCaseEdit(
+            locked.staleFromStep ?? null,
+            testCases.some((tc) => tc.status === 'needs-input')
+          ),
+        })
+        .where(agentScope(target))
       return next
     })
 

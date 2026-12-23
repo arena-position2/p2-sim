@@ -26,6 +26,8 @@ interface TestStepProps {
   agentId: string
   agentName: string
   workflowId: string | null
+  /** True after a successful deploy sample; Generate Test Cases stays blocked until then. */
+  deploySucceeded: boolean
   /** The saved spec; null for an agent built before the spec existed, whose cases are read-only. */
   spec: AgentSpec | null
   specRevision: number | null
@@ -179,6 +181,7 @@ export function TestStep({
   agentId,
   agentName,
   workflowId,
+  deploySucceeded,
   spec,
   specRevision,
   isLoadingExisting = false,
@@ -265,7 +268,9 @@ export function TestStep({
 
         <Button
           variant='primary'
-          disabled={!workflowId || blockedByEarlierStep || isGeneratingTestCases}
+          disabled={
+            !workflowId || !deploySucceeded || blockedByEarlierStep || isGeneratingTestCases
+          }
           onClick={onGenerateTestCases}
           className='shrink-0 gap-1.5'
         >
@@ -516,10 +521,10 @@ export function TestStep({
 
           <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
             <p className='text-[var(--text-muted)] text-caption'>
-              {uiBlocked && staleFromStep === 'test'
-                ? 'The workflow changed since this run. Run all again before you generate the UI.'
-                : waiting > 0
-                  ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} real text, a link, or a file. You can generate the UI now or add them first.`
+              {waiting > 0
+                ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} real text, a link, or a file.`
+                : uiBlocked && staleFromStep === 'test'
+                  ? 'The workflow changed since this run. Run all again before you generate the UI.'
                   : 'Test cases and I/O files are saved. Ready to generate the UI for your agent.'}
             </p>
             <Button
@@ -533,7 +538,7 @@ export function TestStep({
             </Button>
           </div>
         </div>
-      ) : !workflowId ? (
+      ) : !workflowId || !deploySucceeded ? (
         <div className='flex flex-col items-center justify-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 px-6 py-16 text-center'>
           <p className='font-medium text-[var(--text-primary)] text-small'>
             Create and deploy a workflow before generating test cases.

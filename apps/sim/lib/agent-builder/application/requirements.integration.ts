@@ -13,7 +13,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { db } from '@sim/db'
-import { agentBuilder, permissions, user, workspace } from '@sim/db/schema'
+import { agentBuilder, permissions, user, userStats, workspace } from '@sim/db/schema'
 import { deleteWorkspaceFixture, insertWorkspaceFixture } from '@sim/db/testing/workspace-fixtures'
 import { authMock, authMockFns } from '@sim/testing/mocks/auth.mock'
 import { featureFlagsMock, featureFlagsMockFns } from '@sim/testing/mocks/feature-flags.mock'
@@ -113,7 +113,7 @@ function modelSpec(agentClass: 'background' | 'run-once' = 'background') {
           ...base,
           class: 'background',
           background: { schedule: { kind: 'hourly', minute: 0 }, settings: { queue: 'support' } },
-          ui: { interaction: 'ops-room', result: 'prose' },
+          ui: { interaction: 'ops-room', result: 'summary' },
         }
       : { ...base, class: 'run-once', ui: { interaction: 'run-once', result: 'summary' } }
   )
@@ -168,7 +168,7 @@ const RUN_ONCE: RequirementsChecklist = {
     answered('inputs'),
     answered('output'),
     answered('external_effects'),
-    answered('examples'),
+    { id: 'examples', status: 'missing' },
   ],
   inputs: [
     {
@@ -248,6 +248,7 @@ describe('PRD requirements gate', () => {
       createdAt: now,
       updatedAt: now,
     })
+    await db.insert(userStats).values({ id: generateId(), userId: writerId })
     await insertWorkspaceFixture(db, [
       { id: workspaceId, name: 'Requirements', ownerId: writerId, billedAccountUserId: writerId },
     ])
@@ -264,6 +265,7 @@ describe('PRD requirements gate', () => {
     await db.delete(agentBuilder).where(eq(agentBuilder.workspaceId, workspaceId))
     await db.delete(permissions).where(eq(permissions.entityId, workspaceId))
     await deleteWorkspaceFixture(db, inArray(workspace.id, [workspaceId]))
+    await db.delete(userStats).where(eq(userStats.userId, writerId))
     await db.delete(user).where(eq(user.id, writerId))
     resetUploadsSetupMock()
     await rm(storageRoot, { recursive: true, force: true })
@@ -367,7 +369,31 @@ describe('PRD requirements gate', () => {
 
     const response = await putExamples(agentId, [both, both])
     expect(response.status).toBe(400)
-    expect((await readAgent(agentId)).requirements).toMatchObject({ examples: undefined })
+    expect((await readAgent(agentId)).requirements?.examples).toBeUndefined()
+  })
+
+  it('refuses a PRD when inputs are answered without a structured list', async () => {
+    const agentId = await insertAgent(
+      {
+        ...RUN_ONCE,
+        inputs: undefined,
+      },
+      ARTICLE_GOAL
+    )
+    modelReplies.push(
+      JSON.stringify({
+        agentClass: 'run-once',
+        items: RUN_ONCE.items,
+        inputs: [],
+      })
+    )
+
+    const response = await generate(agentId)
+    expect(response.status).toBe(409)
+    expect((await response.json()).missing).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'inputs' })])
+    )
+    expect((await readAgent(agentId)).spec).toBeNull()
   })
 
   it('copies saved example values into the spec so Test does not ask again', async () => {
@@ -383,6 +409,12 @@ describe('PRD requirements gate', () => {
       },
     ])
     expect(saved.status).toBe(200)
+    expect((await saved.json()).readyForPrd).toBe(true)
+    expect((await readAgent(agentId)).requirements).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: 'examples', status: 'answered' }),
+      ]),
+    })
 
     modelReplies.push(runOnceSpec())
     const generated = await generate(agentId)

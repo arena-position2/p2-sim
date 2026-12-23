@@ -5,16 +5,25 @@
  * built step it invalidates, and the PRD rendered from a spec is the one the UI step reads. The
  * PRD file in workspace Files (local object storage) always holds the latest saved spec, and a
  * save whose file write fails stores no spec. Renaming the spec renames the agent, its folder,
- * and its workflows; an edit that leaves the name alone renames nothing. A Purpose goal edit is
- * written into the spec (a goal the spec cannot hold is refused), and Tools deriving its list
- * leaves an earlier stale PRD step in place.
+ * and its workflows; an edit that leaves the name alone renames nothing. A Purpose goal edit
+ * returns the agent to Clarify (a goal the spec cannot hold is refused) and keeps stored
+ * examples when the input keys still match, and Tools deriving its list leaves an earlier
+ * stale PRD step in place.
  */
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { db } from '@sim/db'
-import { agentBuilder, folder, permissions, user, workflow, workspace } from '@sim/db/schema'
+import {
+  agentBuilder,
+  folder,
+  permissions,
+  user,
+  userStats,
+  workflow,
+  workspace,
+} from '@sim/db/schema'
 import { deleteWorkspaceFixture, insertWorkspaceFixture } from '@sim/db/testing/workspace-fixtures'
 import { authMock, authMockFns } from '@sim/testing/mocks/auth.mock'
 import { posthogServerMock } from '@sim/testing/mocks/posthog-server.mock'
@@ -173,6 +182,8 @@ async function readAgent(id: string) {
       spec: agentBuilder.spec,
       specRevision: agentBuilder.specRevision,
       staleFromStep: agentBuilder.staleFromStep,
+      requirements: agentBuilder.requirements,
+      goals: agentBuilder.goals,
     })
     .from(agentBuilder)
     .where(eq(agentBuilder.id, id))
@@ -208,6 +219,9 @@ describe('agent spec route', () => {
         updatedAt: now,
       }))
     )
+    await db
+      .insert(userStats)
+      .values(fixtureUserIds.map((id) => ({ id: generateId(), userId: id })))
     await insertWorkspaceFixture(db, [
       { id: workspaceId, name: 'Agent spec', ownerId: writerId, billedAccountUserId: writerId },
       { id: otherWorkspaceId, name: 'Other', ownerId: writerId, billedAccountUserId: writerId },
@@ -247,6 +261,7 @@ describe('agent spec route', () => {
       .delete(permissions)
       .where(inArray(permissions.entityId, [workspaceId, otherWorkspaceId]))
     await deleteWorkspaceFixture(db, inArray(workspace.id, [workspaceId, otherWorkspaceId]))
+    await db.delete(userStats).where(inArray(userStats.userId, fixtureUserIds))
     await db.delete(user).where(inArray(user.id, fixtureUserIds))
     resetUploadsSetupMock()
     await rm(storageRoot, { recursive: true, force: true })
@@ -520,8 +535,25 @@ describe('agent spec route', () => {
     })
   })
 
-  it('writes a Purpose goal edit into the spec and marks the workflow, not the PRD', async () => {
-    const agentId = await insertAgent({ workflowId: generateId() })
+  it('returns a Purpose goal edit to Clarify and keeps stored examples when inputs still match', async () => {
+    const requirements = {
+      agentClass: 'run-once' as const,
+      items: [
+        { id: 'agent_class' as const, status: 'answered' as const, summary: 'Settled' },
+        { id: 'outcome' as const, status: 'answered' as const, summary: 'Settled' },
+        { id: 'inputs' as const, status: 'answered' as const, summary: 'Settled' },
+        { id: 'output' as const, status: 'answered' as const, summary: 'Settled' },
+        { id: 'external_effects' as const, status: 'answered' as const, summary: 'Settled' },
+        { id: 'examples' as const, status: 'answered' as const, summary: '2 examples' },
+      ],
+      inputs: [{ key: 'topic', label: 'Topic', type: 'string' as const, required: true }],
+      examples: [
+        { input: { topic: 'crm' }, expectation: 'CRM keywords' },
+        { input: { topic: 'seo' }, expectation: 'SEO keywords' },
+      ],
+      messageCount: 2,
+    }
+    const agentId = await insertAgent({ workflowId: generateId(), requirements })
     signIn(writerId)
     expect((await putSpec(agentId, RUN_ONCE_SPEC, 0)).status).toBe(200)
     const goal = 'Return ranked long-tail keyword ideas for a seed topic'
@@ -529,11 +561,16 @@ describe('agent spec route', () => {
     const response = await patchPurpose(agentId, 'Spec fixture', goal)
 
     expect(response.status).toBe(200)
-    expect((await response.json()).agent.staleFromStep).toBe('workflow')
+    expect((await response.json()).agent.staleFromStep).toBe('prd')
     const row = await readAgent(agentId)
-    expect(row).toMatchObject({ specRevision: 2, staleFromStep: 'workflow' })
-    expect((row.spec as AgentSpec).goal).toBe(goal)
-    expect(await readPrdFile(agentId)).toBe(renderAgentPrd({ ...RUN_ONCE_SPEC, goal }))
+    expect(row).toMatchObject({ specRevision: 1, staleFromStep: 'prd', goals: goal })
+    expect((row.spec as AgentSpec).goal).toBe(RUN_ONCE_SPEC.goal)
+    expect(row.requirements).toMatchObject({
+      inputs: requirements.inputs,
+      examples: requirements.examples,
+      messageCount: 3,
+    })
+    expect(await readPrdFile(agentId)).toBe(renderAgentPrd(RUN_ONCE_SPEC))
   })
 
   it('refuses a Purpose goal longer than the spec holds and stores nothing', async () => {

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Sparkles,
 } from '@sim/emcn/icons'
+import { isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
@@ -284,7 +285,7 @@ export function AgentStep({
               : isDeploying
                 ? 'Creating API key, deploying your workflow, and running a live test.'
                 : workflowId
-                  ? deployResult && deployResult.executeStatus < 400
+                  ? isSuccessfulDeploy(deployResult)
                     ? 'Your agent is deployed. Check the response below, then continue to Test.'
                     : 'Your workflow is ready. Deploy it and check the response before you continue to Test.'
                   : 'Generate your workflow to continue.'}
@@ -386,7 +387,7 @@ export function AgentStep({
                 >
                   Fix Workflow
                 </Button>
-                {(!deployResult || deployResult.executeStatus >= 400) && (
+                {(!deployResult || !isSuccessfulDeploy(deployResult)) && (
                   <Button
                     variant='primary'
                     disabled={isDeploying || Boolean(deployBlockedReason)}
@@ -406,7 +407,7 @@ export function AgentStep({
                     )}
                   </Button>
                 )}
-                {deployResult && deployResult.executeStatus < 400 && (
+                {deployResult && isSuccessfulDeploy(deployResult) && (
                   <Button
                     variant='outline'
                     disabled={isDeploying || Boolean(deployBlockedReason)}
@@ -546,7 +547,7 @@ export function AgentStep({
                     Generating API key and deploying...
                   </p>
                   <p className='text-[var(--text-muted)] text-caption'>
-                    This can take a minute. You&apos;ll move to Test when it finishes.
+                    This can take a minute. You&apos;ll stay on Agent when it finishes.
                   </p>
                 </div>
               </div>
@@ -618,7 +619,7 @@ export function AgentStep({
             </div>
           ) : null}
 
-          {deployResult && !deployResult.error && (
+          {deployResult && isSuccessfulDeploy(deployResult) && (
             <div className='flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-5'>
               <div className='flex items-center justify-between gap-3'>
                 <div className='flex items-center gap-2'>
