@@ -18,7 +18,7 @@ FROM oven/bun:1.4.4-slim AS base
 # Provides `nodejs` at the same version numbers. build-base and deps inherit
 # this stage, so isolated-vm's node-gyp build targets the same Node (and ABI)
 # the runner executes it with.
-ARG NODE_VERSION=24.22.1
+ARG NODE_VERSION=24.24.0
 #
 # Only what the running container needs belongs here. ffmpeg backs the media
 # subprocess adapter; python3 is the node-gyp interpreter and is kept because
@@ -231,6 +231,16 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
          -O /tmp/chrome-dl/chromedriver-${CHROME_VERSION}.zip \
     && unzip -q /tmp/chrome-dl/chromedriver-${CHROME_VERSION}.zip -d /opt \
     && ln -s /opt/chromedriver-linux64/chromedriver /usr/bin/chromedriver
+
+# NodeSource's nodejs package ships npm, whose bundled tree is what image
+# scanners flag (undici, brace-expansion, glob, minimatch, ip-address,
+# postcss-selector-parser). The runner starts with Bun and only needs the
+# `node` binary for the isolated-vm and Oracle workers. Keep npm in `base`
+# so the isolated-vm rebuild can still run node-gyp.
+RUN rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/corepack \
+    /usr/bin/npm /usr/bin/npx /usr/bin/corepack \
+    && ! command -v npm \
+    && ! command -v npx
 
 # Environment variables for Chrome
 ENV CHROMEDRIVER_PATH=/usr/bin/chromedriver \
