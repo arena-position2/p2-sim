@@ -12,10 +12,7 @@ import {
 const logger = createLogger('AgentUiCodegen')
 
 const BASE_TEMPLATE = 'code-interpreter-v1'
-const SANDBOX_LIFETIME_MS = 15 * 60_000
-const CLAUDE_TIMEOUT_MS = 12 * 60_000
-const REPAIR_TIMEOUT_MS = 5 * 60_000
-const INSTALL_TIMEOUT_MS = 5 * 60_000
+const SANDBOX_LIFETIME_MS = 55 * 60_000
 const CHECK_TIMEOUT_MS = 3 * 60_000
 const CLAUDE_MAX_TURNS = 40
 const MAX_BUNDLE_BYTES = 2 * 1024 * 1024
@@ -118,8 +115,8 @@ async function bootstrap(sandbox: E2BSandbox, onProgress: (text: string) => void
     await sandbox.files.write(`${UI_AGENT_APP_DIR}/${file.path}`, file.content)
   }
   const [cli, deps] = await Promise.all([
-    runCommand(sandbox, UI_AGENT_CLI_INSTALL, { timeoutMs: INSTALL_TIMEOUT_MS, user: 'root' }),
-    runCommand(sandbox, UI_AGENT_STARTER_INSTALL, { timeoutMs: INSTALL_TIMEOUT_MS }),
+    runCommand(sandbox, UI_AGENT_CLI_INSTALL, { timeoutMs: 0, user: 'root' }),
+    runCommand(sandbox, UI_AGENT_STARTER_INSTALL, { timeoutMs: 0 }),
   ])
   if (cli.exitCode !== 0) {
     throw new Error(`Installing Claude Code failed: ${tail(cli.stderr || cli.stdout)}`)
@@ -166,7 +163,7 @@ async function runClaude(
 ): Promise<void> {
   let failure: string | null = null
   const outcome = await runCommand(sandbox, claudeCommand(request.model, prompt, resume), {
-    timeoutMs: resume ? REPAIR_TIMEOUT_MS : CLAUDE_TIMEOUT_MS,
+    timeoutMs: 0,
     envs: {
       ANTHROPIC_API_KEY: request.anthropicApiKey,
       IS_SANDBOX: '1',
