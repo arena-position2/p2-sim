@@ -174,6 +174,10 @@ function coerceFillValues(
     }
     const typed = value.trim()
     if (field.type === 'number') {
+      if (!typed) {
+        next[name] = value
+        continue
+      }
       const parsed = Number(typed)
       next[name] = Number.isFinite(parsed) ? parsed : value
       continue
@@ -446,8 +450,14 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
+    const startFields = agent.workflowId
+      ? listStartFields(await loadStartInputFormat(agent.workflowId))
+      : []
+
     return NextResponse.json({
-      result: agent.testCasesResult ?? null,
+      result: agent.testCasesResult
+        ? { ...agent.testCasesResult, startFields }
+        : null,
     })
   }
 )
@@ -765,6 +775,6 @@ export const POST = withRouteHandler(
       docFilePath,
     })
 
-    return NextResponse.json(testCasesPayload)
+    return NextResponse.json({ ...testCasesPayload, startFields })
   }
 )

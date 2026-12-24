@@ -413,11 +413,19 @@ const agentBuilderTestCaseItemSchema = z.object({
   lockedInputs: z.array(z.string()).optional(),
 })
 
+const agentBuilderStartFieldSchema = z.object({
+  name: z.string(),
+  type: z.enum(['string', 'number', 'boolean', 'object', 'array', 'file[]']),
+  description: z.string(),
+  required: z.boolean().optional(),
+})
+
 const generateAgentBuilderTestCasesResponseSchema = z.object({
   docFilePath: z.string(),
   docFileName: z.string(),
   docContent: z.string(),
   testCases: z.array(agentBuilderTestCaseItemSchema),
+  startFields: z.array(agentBuilderStartFieldSchema).optional(),
 })
 
 const getAgentBuilderTestCasesResponseSchema = z.object({

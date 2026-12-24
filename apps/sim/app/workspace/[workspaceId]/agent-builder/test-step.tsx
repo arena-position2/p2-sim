@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Button, ChipInput, Loader } from '@sim/emcn'
+import { Button, ChipInput, ChipTextarea, Loader, Switch } from '@sim/emcn'
 import { Check, Download, Sparkles } from '@sim/emcn/icons'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import {
@@ -36,6 +36,14 @@ export interface AgentBuilderTestCasesResult {
     missingInputs?: Array<string | { name: string; kind: 'url' | 'files' }>
     lockedInputs?: string[]
   }>
+  startFields?: AgentBuilderStartField[]
+}
+
+export interface AgentBuilderStartField {
+  name: string
+  type: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'file[]'
+  description: string
+  required?: boolean
 }
 
 function readMissingInput(item: string | { name: string; kind: 'url' | 'files' }): {
@@ -71,9 +79,13 @@ function draftValue(value: unknown): string {
 
 function caseFieldNames(
   tc: AgentBuilderTestCasesResult['testCases'][number],
-  added: string[] = []
+  added: string[] = [],
+  startFields: AgentBuilderStartField[] = []
 ): string[] {
   const names = Object.keys(readCaseInputFields(parsePayload(tc.inputPayload)))
+  for (const field of startFields) {
+    if (!names.includes(field.name)) names.push(field.name)
+  }
   for (const item of tc.missingInputs ?? []) {
     const name = readMissingInput(item).name
     if (!names.includes(name)) names.push(name)
@@ -84,14 +96,29 @@ function caseFieldNames(
   return names
 }
 
+function startField(
+  startFields: AgentBuilderStartField[],
+  name: string
+): AgentBuilderStartField | undefined {
+  return startFields.find((field) => field.name === name)
+}
+
 function fieldKind(
   tc: AgentBuilderTestCasesResult['testCases'][number],
-  name: string
+  name: string,
+  startFields: AgentBuilderStartField[] = []
 ): 'url' | 'files' | null {
+  const field = startField(startFields, name)
+  if (field?.type === 'file[]') return 'files'
   const missing = (tc.missingInputs ?? [])
     .map(readMissingInput)
-    .find((field) => field.name === name)
+    .find((entry) => entry.name === name)
   if (missing?.kind) return missing.kind
+  if (field) {
+    const named = `${field.name} ${field.description}`
+    if (/\b(url|urls|link|links|href|website)\b/i.test(named)) return 'url'
+    return null
+  }
   if (/\b(file|files|attachment|document)\b/i.test(name)) return 'files'
   if (/\b(url|urls|link|links|href|website)\b/i.test(name)) return 'url'
   return null
@@ -102,9 +129,10 @@ function seedDrafts(
   addedFields: Record<number, string[]> = {}
 ): Record<string, string> {
   const drafts: Record<string, string> = {}
+  const startFields = result.startFields ?? []
   for (const tc of result.testCases) {
     const fields = readCaseInputFields(parsePayload(tc.inputPayload))
-    for (const name of caseFieldNames(tc, addedFields[tc.index])) {
+    for (const name of caseFieldNames(tc, addedFields[tc.index], startFields)) {
       drafts[`${tc.index}:${name}`] = draftValue(fields[name])
     }
   }
@@ -137,10 +165,13 @@ function currentFileLabel(value: string): string {
   try {
     const parsed: unknown = JSON.parse(value)
     if (Array.isArray(parsed)) {
-      const first = parsed[0]
-      if (first && typeof first === 'object' && 'name' in first && typeof first.name === 'string') {
-        return first.name
-      }
+      return parsed
+        .flatMap((item) =>
+          item && typeof item === 'object' && 'name' in item && typeof item.name === 'string'
+            ? [item.name]
+            : []
+        )
+        .join(', ')
     }
     if (
       parsed &&
@@ -154,6 +185,23 @@ function currentFileLabel(value: string): string {
     return value
   }
   return value
+}
+
+async function uploadTestFiles(workspaceId: string, files: File[]) {
+  const uploaded = []
+  for (const file of files) {
+    const next = await uploadWorkspaceFileSession({ workspaceId, file })
+    uploaded.push({
+      id: next.id,
+      name: next.name,
+      size: next.size,
+      type: next.type,
+      url: `/api/files/serve/${encodeURIComponent(next.key)}?context=workspace`,
+      key: next.key,
+      context: 'workspace',
+    })
+  }
+  return uploaded
 }
 
 interface TestStepProps {
@@ -366,19 +414,20 @@ function TestCasesResultPanel({
   onDownload: (content: string, fileName: string, mimeType: string) => void
 }) {
   const [drafts, setDrafts] = useState(() => seedDrafts(testCasesResult))
-  const [pickedFiles, setPickedFiles] = useState<Record<string, File>>({})
+  const [pickedFiles, setPickedFiles] = useState<Record<string, File[]>>({})
   const [editingIndexes, setEditingIndexes] = useState<number[]>([])
   const [addedFields, setAddedFields] = useState<Record<number, string[]>>({})
   const [newFieldNames, setNewFieldNames] = useState<Record<number, string>>({})
   const [fillError, setFillError] = useState<string | null>(null)
   const waitingCases = testCasesResult.testCases.filter((tc) => tc.status === 'needs-input')
+  const startFields = testCasesResult.startFields ?? []
   const seededDrafts = seedDrafts(testCasesResult, addedFields)
   const dirtyCases = testCasesResult.testCases.filter((tc) =>
-    caseFieldNames(tc, addedFields[tc.index]).some((name) => {
+    caseFieldNames(tc, addedFields[tc.index], startFields).some((name) => {
       const draftKey = `${tc.index}:${name}`
       return (
         (drafts[draftKey] ?? '') !== (seededDrafts[draftKey] ?? '') ||
-        Boolean(pickedFiles[draftKey])
+        Boolean(pickedFiles[draftKey]?.length)
       )
     })
   )
@@ -391,27 +440,17 @@ function TestCasesResultPanel({
     const required = new Set((tc.missingInputs ?? []).map((item) => readMissingInput(item).name))
     const showInputs = caseShowsInputs(tc, editingIndexes.includes(tc.index))
     if (!showInputs) return values
-    for (const name of caseFieldNames(tc, addedFields[tc.index])) {
-      const kind = fieldKind(tc, name)
+    for (const name of caseFieldNames(tc, addedFields[tc.index], startFields)) {
+      const kind = fieldKind(tc, name, startFields)
+      const type = startField(startFields, name)?.type ?? 'string'
       const draftKey = `${tc.index}:${name}`
       const typed = drafts[draftKey]?.trim() ?? ''
-      const file = pickedFiles[draftKey] ?? null
-      if (file) {
-        const uploaded = await uploadWorkspaceFileSession({ workspaceId, file })
-        values[name] = [
-          {
-            id: uploaded.id,
-            name: uploaded.name,
-            size: uploaded.size,
-            type: uploaded.type,
-            url: `/api/files/serve/${encodeURIComponent(uploaded.key)}?context=workspace`,
-            key: uploaded.key,
-            context: 'workspace',
-          },
-        ]
+      const files = pickedFiles[draftKey] ?? []
+      if (files.length > 0) {
+        values[name] = await uploadTestFiles(workspaceId, files)
         continue
       }
-      if (required.has(name) && !typed) {
+      if (required.has(name) && !typed && type !== 'boolean') {
         setFillError(`Enter ${name} for test case ${tc.index}.`)
         return null
       }
@@ -419,8 +458,22 @@ function TestCasesResultPanel({
         setFillError(`Enter a real http or https link for ${name} on test case ${tc.index}.`)
         return null
       }
+      if ((type === 'object' || type === 'array' || type === 'file[]') && typed) {
+        try {
+          JSON.parse(typed)
+        } catch {
+          setFillError(`Enter valid JSON for ${name} on test case ${tc.index}.`)
+          return null
+        }
+      }
       if (typed !== (seededDrafts[draftKey] ?? '') || required.has(name)) {
-        values[name] = typed
+        if (type === 'boolean') values[name] = typed === 'true'
+        else if (type === 'number' && typed) {
+          const parsed = Number(typed)
+          values[name] = Number.isFinite(parsed) ? parsed : typed
+        } else if ((type === 'object' || type === 'array' || type === 'file[]') && typed) {
+          values[name] = JSON.parse(typed) as unknown
+        } else values[name] = typed
       }
     }
     return values
@@ -510,8 +563,9 @@ function TestCasesResultPanel({
 
             {caseShowsInputs(tc, editingIndexes.includes(tc.index)) ? (
               <div className='flex flex-col gap-2'>
-                {caseFieldNames(tc, addedFields[tc.index]).map((name) => {
-                  const kind = fieldKind(tc, name)
+                {caseFieldNames(tc, addedFields[tc.index], startFields).map((name) => {
+                  const kind = fieldKind(tc, name, startFields)
+                  const type = startField(startFields, name)?.type ?? 'string'
                   const draftKey = `${tc.index}:${name}`
                   return (
                     <div
@@ -528,23 +582,49 @@ function TestCasesResultPanel({
                           ) : null}
                           <input
                             type='file'
+                            multiple
                             disabled={busy}
                             className='text-[var(--text-primary)] text-caption'
                             onChange={(event) => {
-                              const file = event.target.files?.[0]
+                              const files = Array.from(event.target.files ?? [])
                               setPickedFiles((current) => {
-                                if (!file) {
+                                if (files.length === 0) {
                                   const next = { ...current }
                                   delete next[draftKey]
                                   return next
                                 }
-                                return { ...current, [draftKey]: file }
+                                return { ...current, [draftKey]: files }
                               })
                             }}
                           />
                         </>
+                      ) : type === 'boolean' ? (
+                        <Switch
+                          checked={(drafts[draftKey] ?? '') === 'true'}
+                          disabled={busy}
+                          onCheckedChange={(checked) =>
+                            setDrafts((current) => ({
+                              ...current,
+                              [draftKey]: checked ? 'true' : 'false',
+                            }))
+                          }
+                        />
+                      ) : type === 'object' || type === 'array' ? (
+                        <ChipTextarea
+                          rows={4}
+                          value={drafts[draftKey] ?? ''}
+                          disabled={busy}
+                          placeholder={type === 'array' ? '[]' : '{}'}
+                          onChange={(event) =>
+                            setDrafts((current) => ({
+                              ...current,
+                              [draftKey]: event.target.value,
+                            }))
+                          }
+                        />
                       ) : (
                         <ChipInput
+                          type={type === 'number' ? 'number' : 'text'}
                           value={drafts[draftKey] ?? ''}
                           disabled={busy}
                           onChange={(event) =>
