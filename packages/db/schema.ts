@@ -10553,6 +10553,7 @@ export const agentBuilder = pgTable(
         outputFilePath: string
         status?: 'ran' | 'needs-input'
         missingInputs?: Array<string | { name: string; kind: 'url' | 'files' }>
+        lockedInputs?: string[]
       }>
     }>(),
     /**

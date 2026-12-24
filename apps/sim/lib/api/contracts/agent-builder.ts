@@ -410,6 +410,7 @@ const agentBuilderTestCaseItemSchema = z.object({
       ])
     )
     .optional(),
+  lockedInputs: z.array(z.string()).optional(),
 })
 
 const generateAgentBuilderTestCasesResponseSchema = z.object({

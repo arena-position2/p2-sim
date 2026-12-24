@@ -25,6 +25,7 @@ import {
   type LiveRecordIds,
   type MissingUserInput,
   mergeLiveRecordIds,
+  mergeLockedInputs,
   missingInputNames,
   missingUserInputs,
   orderTestCases,
@@ -137,6 +138,7 @@ type StoredTestCase = {
   outputFilePath: string
   status?: 'ran' | 'needs-input'
   missingInputs?: Array<string | MissingUserInput>
+  lockedInputs?: string[]
 }
 
 function parsePayload(text: string): Record<string, unknown> {
@@ -157,6 +159,42 @@ function liveIdsFromCases(cases: StoredTestCase[]): LiveRecordIds {
     live = mergeLiveRecordIds(live, harvestRecordIds(sample.outputBody, sample.statusCode))
   }
   return live
+}
+
+function coerceFillValues(
+  values: Record<string, unknown>,
+  fields: Array<{ name: string; type: string }>
+): Record<string, unknown> {
+  const next: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(values)) {
+    const field = fields.find((entry) => entry.name === name)
+    if (!field || typeof value !== 'string') {
+      next[name] = value
+      continue
+    }
+    const typed = value.trim()
+    if (field.type === 'number') {
+      const parsed = Number(typed)
+      next[name] = Number.isFinite(parsed) ? parsed : value
+      continue
+    }
+    if (field.type === 'boolean') {
+      if (typed === 'true') next[name] = true
+      else if (typed === 'false') next[name] = false
+      else next[name] = value
+      continue
+    }
+    if (field.type === 'object' || field.type === 'array' || field.type === 'file[]') {
+      try {
+        next[name] = JSON.parse(typed) as unknown
+      } catch {
+        next[name] = value
+      }
+      continue
+    }
+    next[name] = value
+  }
+  return next
 }
 
 function rememberDeleteIds(cases: StoredTestCase[], usedDeleteIds: Set<string>): void {
@@ -523,7 +561,8 @@ export const POST = withRouteHandler(
       title: string,
       description: string,
       executeBody: Record<string, unknown>,
-      held: MissingUserInput[]
+      held: MissingUserInput[],
+      lockedInputs?: string[]
     ): Promise<StoredTestCase> => {
       const inputJson = JSON.stringify(executeBody, null, 2)
       const uploadedInput = await uploadWorkspaceFile(
@@ -547,6 +586,7 @@ export const POST = withRouteHandler(
           outputFilePath: '',
           status: 'needs-input',
           missingInputs: held,
+          ...(lockedInputs && lockedInputs.length > 0 ? { lockedInputs } : {}),
         }
       }
       const ran = await executeWorkflowCase({
@@ -574,6 +614,7 @@ export const POST = withRouteHandler(
         inputFilePath,
         outputFilePath: `${folderSegments.join('/')}/${uploadedOutput.name}`,
         status: 'ran',
+        ...(lockedInputs && lockedInputs.length > 0 ? { lockedInputs } : {}),
       }
     }
 
@@ -586,37 +627,37 @@ export const POST = withRouteHandler(
             { status: 404 }
           )
         }
-        if (current.status !== 'needs-input') {
-          return NextResponse.json(
-            { error: `Test case ${fill.index} is not waiting for input.` },
-            { status: 400 }
-          )
-        }
-        for (const [name, value] of Object.entries(fill.values)) {
+        const fillValues = coerceFillValues(fill.values, startFields)
+        for (const [name, value] of Object.entries(fillValues)) {
           const field = startFields.find((entry) => entry.name === name)
           if (!field || userValueKind(field) !== 'url' || typeof value !== 'string') continue
+          if (!value.trim()) continue
           const checked = await checkTestLink(value)
           if (!checked.ok) {
             return NextResponse.json({ error: checked.message }, { status: 400 })
           }
         }
-        const merged = applyUserInputs(parsePayload(current.inputPayload), fill.values)
+        const lockedInputs = mergeLockedInputs(current.lockedInputs, Object.keys(fillValues))
+        const merged = applyUserInputs(parsePayload(current.inputPayload), fillValues)
+        const invalid = isInvalidTestCase(current.title, current.description)
         const bound = bindLiveRecordIds(merged, liveIds, {
-          invalid: isInvalidTestCase(current.title, current.description),
+          invalid,
           usedIds: usedDeleteIds,
+          lockedKeys: lockedInputs,
         })
         const executeBody = {
           ...withSelectedOutputs(asExecuteBody(bound, executeBodyExample), selectedOutputs),
           stream: false,
           includeSteps: false,
         }
-        const held = missingUserInputs(executeBody, startFields)
+        const held = invalid ? [] : missingUserInputs(executeBody, startFields)
         const next = await persistCase(
           current.index,
           current.title,
           current.description,
           executeBody,
-          held
+          held,
+          lockedInputs
         )
         const at = executedCases.findIndex((sample) => sample.index === fill.index)
         if (at >= 0) executedCases[at] = next
@@ -633,10 +674,11 @@ export const POST = withRouteHandler(
         if (current.status === 'needs-input') continue
         const invalid = isInvalidTestCase(current.title, current.description)
         const parsed = parsePayload(current.inputPayload)
-        if (!caseNeedsReboundId(parsed, liveIds, invalid)) continue
+        if (!caseNeedsReboundId(parsed, liveIds, invalid, current.lockedInputs)) continue
         const bound = bindLiveRecordIds(parsed, liveIds, {
           invalid,
           usedIds: usedDeleteIds,
+          lockedKeys: current.lockedInputs,
         })
         const executeBody = {
           ...withSelectedOutputs(asExecuteBody(bound, executeBodyExample), selectedOutputs),
@@ -649,7 +691,8 @@ export const POST = withRouteHandler(
           current.title,
           current.description,
           executeBody,
-          held
+          held,
+          current.lockedInputs
         )
         const at = executedCases.findIndex((sample) => sample.index === current.index)
         if (at >= 0) executedCases[at] = next

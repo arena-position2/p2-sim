@@ -130,6 +130,17 @@ describe('bindLiveRecordIds', () => {
     })
   })
 
+  it('keeps a user-edited id even when a live create id exists', () => {
+    const bound = bindLiveRecordIds(
+      { input: { action: 'update', id: 'row_user_picked' } },
+      harvestRecordIds(CREATE_OUTPUT, 200),
+      { lockedKeys: ['id'] }
+    )
+    expect(bound).toEqual({
+      input: { action: 'update', id: 'row_user_picked' },
+    })
+  })
+
   it('keeps a fake id on an invalid case', () => {
     const bound = bindLiveRecordIds(
       { input: { action: 'delete', id: 'a3f1c2d4-5b6e-4f7a-8c9d-0e1f2a3b4c5d' } },

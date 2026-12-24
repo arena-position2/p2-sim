@@ -92,6 +92,27 @@ export function isInvalidTestCase(title: string, description: string): boolean {
   return INVALID_CASE.test(`${title} ${description}`)
 }
 
+function outputReportsFailure(outputBody: string): boolean {
+  const parsed = parseJson(outputBody)
+  if (!isRecord(parsed)) return false
+  if (parsed.success === false) return true
+  return isRecord(parsed.output) && parsed.output.success === false
+}
+
+/** True when a happy-path case failed and the user should correct its inputs. */
+export function caseFailedUnexpectedly(sample: {
+  title: string
+  description: string
+  status?: 'ran' | 'needs-input'
+  statusCode: number
+  outputBody: string
+}): boolean {
+  if (sample.status === 'needs-input') return false
+  if (isInvalidTestCase(sample.title, sample.description)) return false
+  if (sample.statusCode < 200 || sample.statusCode >= 300) return true
+  return outputReportsFailure(sample.outputBody)
+}
+
 function actionRank(action: string, invalid: boolean): number {
   if (invalid) return 90
   if (CREATE_ACTIONS.has(action)) return 10
@@ -196,15 +217,18 @@ function currentIdIsPreferred(current: string, live: LiveRecordIds): boolean {
 export function bindLiveRecordIds(
   input: Record<string, unknown>,
   live: LiveRecordIds,
-  options?: { invalid?: boolean; usedIds?: Set<string> }
+  options?: { invalid?: boolean; usedIds?: Set<string>; lockedKeys?: Iterable<string> }
 ): Record<string, unknown> {
   if (options?.invalid || allLiveRecordIds(live).length === 0) return input
   const action = readCaseAction(input)
   if (!needsLiveRow(action) && action) return input
+  const locked = new Set(
+    [...(options?.lockedKeys ?? [])].map((key) => key.trim().toLowerCase()).filter(Boolean)
+  )
   const fields = { ...fieldBag(input) }
   let changed = false
   for (const [key, value] of Object.entries(fields)) {
-    if (!isRowIdKey(key)) continue
+    if (!isRowIdKey(key) || locked.has(key.trim().toLowerCase())) continue
     const current = readId(value)
     if (currentIdIsPreferred(current, live)) continue
     if (!needsLiveRow(action) && !current) continue
@@ -228,10 +252,11 @@ export function readCaseRecordIds(input: Record<string, unknown>): string[] {
 export function caseNeedsReboundId(
   input: Record<string, unknown>,
   live: LiveRecordIds,
-  invalid: boolean
+  invalid: boolean,
+  lockedKeys?: Iterable<string>
 ): boolean {
   if (invalid || !needsLiveRow(readCaseAction(input))) return false
-  const bound = bindLiveRecordIds(input, live, { invalid })
+  const bound = bindLiveRecordIds(input, live, { invalid, lockedKeys })
   return JSON.stringify(bound) !== JSON.stringify(input)
 }
 
@@ -304,4 +329,24 @@ export function applyUserInputs(
   const fields = { ...fieldBag(input) }
   for (const [key, value] of Object.entries(values)) fields[key] = value
   return writeFieldBag(input, fields)
+}
+
+const EXECUTE_ENVELOPE_KEYS = new Set(['stream', 'includeSteps', 'selectedOutputs'])
+
+/** Start-field values from a stored execute body, without the request envelope. */
+export function readCaseInputFields(input: Record<string, unknown>): Record<string, unknown> {
+  const fields = { ...fieldBag(input) }
+  if (isRecord(input.input)) return fields
+  for (const key of EXECUTE_ENVELOPE_KEYS) delete fields[key]
+  return fields
+}
+
+/** Union of keys the user typed, so a later bind cannot overwrite them. */
+export function mergeLockedInputs(current: string[] | undefined, next: Iterable<string>): string[] {
+  const locked = [...(current ?? [])]
+  for (const key of next) {
+    const name = key.trim()
+    if (name && !locked.includes(name)) locked.push(name)
+  }
+  return locked
 }
