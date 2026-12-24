@@ -12,8 +12,27 @@ import {
 import {
   buildStartExecuteBody,
   describeStartFields,
+  listStartFields,
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
+import {
+  applyUserInputs,
+  bindLiveRecordIds,
+  caseNeedsReboundId,
+  emptyLiveRecordIds,
+  harvestRecordIds,
+  isInvalidTestCase,
+  type LiveRecordIds,
+  type MissingUserInput,
+  mergeLiveRecordIds,
+  missingInputNames,
+  missingUserInputs,
+  orderTestCases,
+  readCaseAction,
+  readCaseRecordIds,
+  userValueKind,
+} from '@/lib/agent-builder/test-cases'
+import { checkTestLink } from '@/lib/agent-builder/test-link.server'
 import {
   generateAgentBuilderTestCasesContract,
   getAgentBuilderTestCasesContract,
@@ -107,6 +126,146 @@ function asExecuteBody(
   return input
 }
 
+type StoredTestCase = {
+  index: number
+  title: string
+  description: string
+  inputPayload: string
+  statusCode: number
+  outputBody: string
+  inputFilePath: string
+  outputFilePath: string
+  status?: 'ran' | 'needs-input'
+  missingInputs?: Array<string | MissingUserInput>
+}
+
+function parsePayload(text: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function liveIdsFromCases(cases: StoredTestCase[]): LiveRecordIds {
+  let live = emptyLiveRecordIds()
+  for (const sample of cases) {
+    if (sample.status === 'needs-input') continue
+    live = mergeLiveRecordIds(live, harvestRecordIds(sample.outputBody, sample.statusCode))
+  }
+  return live
+}
+
+function rememberDeleteIds(cases: StoredTestCase[], usedDeleteIds: Set<string>): void {
+  for (const sample of cases) {
+    if (sample.status === 'needs-input') continue
+    const input = parsePayload(sample.inputPayload)
+    if (readCaseAction(input) !== 'delete') continue
+    for (const id of readCaseRecordIds(input)) usedDeleteIds.add(id)
+  }
+}
+
+async function executeWorkflowCase(params: {
+  internalExecuteUrl: string
+  apiKey: string
+  userEmail: string
+  executeBody: Record<string, unknown>
+}): Promise<{ statusCode: number; outputBody: string }> {
+  try {
+    // boundary-raw-fetch: invoke deployed workflow execute endpoint for test case execution
+    const execRes = await fetch(params.internalExecuteUrl, {
+      method: 'POST',
+      headers: {
+        'X-API-Key': params.apiKey,
+        ...(params.userEmail ? { 'X-Sim-Email': params.userEmail } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params.executeBody),
+    })
+    const rawText = await execRes.text()
+    try {
+      return {
+        statusCode: execRes.status,
+        outputBody: JSON.stringify(JSON.parse(rawText), null, 2),
+      }
+    } catch {
+      return { statusCode: execRes.status, outputBody: rawText }
+    }
+  } catch (error) {
+    return {
+      statusCode: 500,
+      outputBody: JSON.stringify(
+        { error: getErrorMessage(error, 'Failed to execute workflow') },
+        null,
+        2
+      ),
+    }
+  }
+}
+
+function testCaseDocSections(params: {
+  agentName: string
+  workflowId: string
+  executeUrl: string
+  curlCommand: string
+  cases: StoredTestCase[]
+}): string[] {
+  return [
+    `# Test Cases — ${params.agentName}`,
+    '',
+    `**Workflow ID:** \`${params.workflowId}\``,
+    `**Endpoint:** \`POST ${params.executeUrl}\``,
+    `**Generated At:** ${new Date().toISOString()}`,
+    '',
+    '## Base cURL Request',
+    '',
+    '```bash',
+    params.curlCommand ||
+      `curl -X POST "${params.executeUrl}" -H "X-API-Key: <API_KEY>" -H "Content-Type: application/json" -d '{"input": "..."}'`,
+    '```',
+    '',
+    ...params.cases.flatMap((tc) =>
+      tc.status === 'needs-input'
+        ? [
+            `## Test Case ${tc.index}: ${tc.title}`,
+            '',
+            tc.description,
+            '',
+            `- **Status:** Waiting for ${missingInputNames(tc.missingInputs).join(', ')}`,
+            '',
+            '### Input',
+            '```json',
+            tc.inputPayload,
+            '```',
+            '',
+          ]
+        : [
+            `## Test Case ${tc.index}: ${tc.title}`,
+            '',
+            tc.description,
+            '',
+            `- **HTTP Status:** \`${tc.statusCode}\``,
+            `- **Input File:** \`${tc.inputFilePath}\``,
+            `- **Output File:** \`${tc.outputFilePath}\``,
+            '',
+            '### Input',
+            '```json',
+            tc.inputPayload,
+            '```',
+            '',
+            `### API response (HTTP ${tc.statusCode})`,
+            '```json',
+            tc.outputBody,
+            '```',
+            '',
+          ]
+    ),
+  ]
+}
+
 async function generateSampleTestCases(params: {
   agentName: string
   goals: string
@@ -146,6 +305,8 @@ async function generateSampleTestCases(params: {
             `Return between ${MIN_TEST_CASES} and ${MAX_TEST_CASES} cases.`,
             'Each case "input" is the full JSON request body. It must be an object whose "input" property is an object keyed by the Start field names, with values matching each field type.',
             'When the only Start field is the reserved string named input, "input" is a string instead of an object.',
+            'For update, delete, or read, leave record id fields empty. Do not invent a UUID or row id. The runner fills those from an earlier create or list response.',
+            'For a link or file field, use null. Do not invent a URL or a file. The user will provide the real value.',
             'Respond ONLY with a valid JSON array of objects matching this exact shape:',
             '[{"title": "string", "description": "string", "input": { "input": { "<start field>": "<value>" } }}]',
             'Do not wrap in markdown fences or add any explanation.',
@@ -266,7 +427,7 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId } = parsed.data.body
+    const { workspaceId, fills } = parsed.data.body
     const userId = session.user.id
 
     const access = await checkWorkspaceAccess(workspaceId, userId)
@@ -301,14 +462,27 @@ export const POST = withRouteHandler(
       selectedOutputs
     )
 
-    const sampleCases = await generateSampleTestCases({
-      agentName: agent.agentName,
-      goals: agent.goals,
-      prdContent,
-      curlCommand,
-      executeBodyExample,
-      fieldList: describeStartFields(inputFormat),
-    })
+    const startFields = listStartFields(inputFormat)
+    const filling = Array.isArray(fills) && fills.length > 0
+    if (filling && !agent.testCasesResult) {
+      return NextResponse.json(
+        { error: 'Generate test cases before filling inputs.' },
+        { status: 400 }
+      )
+    }
+
+    const sampleCases = filling
+      ? []
+      : orderTestCases(
+          await generateSampleTestCases({
+            agentName: agent.agentName,
+            goals: agent.goals,
+            prdContent,
+            curlCommand,
+            executeBodyExample,
+            fieldList: describeStartFields(inputFormat),
+          })
+        )
 
     const keyName = `${agent.agentName} Test Cases Key (${Date.now().toString(36)})`
     const apiKeyResult = await performCreateWorkspaceApiKey({
@@ -337,27 +511,21 @@ export const POST = withRouteHandler(
       pathSegments: folderSegments,
     })
 
-    const executedCases: Array<{
-      index: number
-      title: string
-      description: string
-      inputPayload: string
-      statusCode: number
-      outputBody: string
-      inputFilePath: string
-      outputFilePath: string
-    }> = []
+    const executedCases: StoredTestCase[] = filling
+      ? [...(agent.testCasesResult?.testCases ?? [])]
+      : []
+    let liveIds = liveIdsFromCases(executedCases)
+    const usedDeleteIds = new Set<string>()
+    if (filling) rememberDeleteIds(executedCases, usedDeleteIds)
 
-    for (let i = 0; i < sampleCases.length; i++) {
-      const sample = sampleCases[i]
-      const tcNum = i + 1
-      const executeBody = {
-        ...withSelectedOutputs(asExecuteBody(sample.input, executeBodyExample), selectedOutputs),
-        stream: false,
-        includeSteps: false,
-      }
+    const persistCase = async (
+      tcNum: number,
+      title: string,
+      description: string,
+      executeBody: Record<string, unknown>,
+      held: MissingUserInput[]
+    ): Promise<StoredTestCase> => {
       const inputJson = JSON.stringify(executeBody, null, 2)
-
       const uploadedInput = await uploadWorkspaceFile(
         workspaceId,
         userId,
@@ -367,94 +535,158 @@ export const POST = withRouteHandler(
         { folderId, notifyWorkspaceChange: true }
       )
       const inputFilePath = `${folderSegments.join('/')}/${uploadedInput.name}`
-
-      let statusCode = 200
-      let outputBody = ''
-      try {
-        // boundary-raw-fetch: invoke deployed workflow execute endpoint for test case execution
-        const execRes = await fetch(internalExecuteUrl, {
-          method: 'POST',
-          headers: {
-            'X-API-Key': plainApiKey,
-            ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(executeBody),
-        })
-        statusCode = execRes.status
-        // Persist and show exactly what the execute API returned (pretty-print JSON only).
-        const rawText = await execRes.text()
-        try {
-          outputBody = JSON.stringify(JSON.parse(rawText), null, 2)
-        } catch {
-          outputBody = rawText
+      if (held.length > 0) {
+        return {
+          index: tcNum,
+          title,
+          description,
+          inputPayload: inputJson,
+          statusCode: 0,
+          outputBody: '',
+          inputFilePath,
+          outputFilePath: '',
+          status: 'needs-input',
+          missingInputs: held,
         }
-      } catch (error) {
-        statusCode = 500
-        outputBody = JSON.stringify(
-          { error: getErrorMessage(error, 'Failed to execute workflow') },
-          null,
-          2
-        )
       }
-
+      const ran = await executeWorkflowCase({
+        internalExecuteUrl,
+        apiKey: plainApiKey,
+        userEmail,
+        executeBody,
+      })
       const uploadedOutput = await uploadWorkspaceFile(
         workspaceId,
         userId,
-        Buffer.from(outputBody, 'utf-8'),
+        Buffer.from(ran.outputBody, 'utf-8'),
         `test-case-${tcNum}-output.json`,
         'application/json',
         { folderId, notifyWorkspaceChange: true }
       )
-      const outputFilePath = `${folderSegments.join('/')}/${uploadedOutput.name}`
-
-      executedCases.push({
+      liveIds = mergeLiveRecordIds(liveIds, harvestRecordIds(ran.outputBody, ran.statusCode))
+      return {
         index: tcNum,
-        title: sample.title,
-        description: sample.description,
+        title,
+        description,
         inputPayload: inputJson,
-        statusCode,
-        outputBody,
+        statusCode: ran.statusCode,
+        outputBody: ran.outputBody,
         inputFilePath,
-        outputFilePath,
-      })
+        outputFilePath: `${folderSegments.join('/')}/${uploadedOutput.name}`,
+        status: 'ran',
+      }
     }
 
-    const docSections = [
-      `# Test Cases — ${agent.agentName}`,
-      '',
-      `**Workflow ID:** \`${workflowId}\``,
-      `**Endpoint:** \`POST ${executeUrl}\``,
-      `**Generated At:** ${new Date().toISOString()}`,
-      '',
-      '## Base cURL Request',
-      '',
-      '```bash',
-      curlCommand ||
-        `curl -X POST "${executeUrl}" -H "X-API-Key: <API_KEY>" -H "Content-Type: application/json" -d '{"input": "..."}'`,
-      '```',
-      '',
-      ...executedCases.flatMap((tc) => [
-        `## Test Case ${tc.index}: ${tc.title}`,
-        '',
-        tc.description,
-        '',
-        `- **HTTP Status:** \`${tc.statusCode}\``,
-        `- **Input File:** \`${tc.inputFilePath}\``,
-        `- **Output File:** \`${tc.outputFilePath}\``,
-        '',
-        '### Input',
-        '```json',
-        tc.inputPayload,
-        '```',
-        '',
-        `### API response (HTTP ${tc.statusCode})`,
-        '```json',
-        tc.outputBody,
-        '```',
-        '',
-      ]),
-    ]
+    if (filling) {
+      for (const fill of fills ?? []) {
+        const current = executedCases.find((sample) => sample.index === fill.index)
+        if (!current) {
+          return NextResponse.json(
+            { error: `Test case ${fill.index} was not found.` },
+            { status: 404 }
+          )
+        }
+        if (current.status !== 'needs-input') {
+          return NextResponse.json(
+            { error: `Test case ${fill.index} is not waiting for input.` },
+            { status: 400 }
+          )
+        }
+        for (const [name, value] of Object.entries(fill.values)) {
+          const field = startFields.find((entry) => entry.name === name)
+          if (!field || userValueKind(field) !== 'url' || typeof value !== 'string') continue
+          const checked = await checkTestLink(value)
+          if (!checked.ok) {
+            return NextResponse.json({ error: checked.message }, { status: 400 })
+          }
+        }
+        const merged = applyUserInputs(parsePayload(current.inputPayload), fill.values)
+        const bound = bindLiveRecordIds(merged, liveIds, {
+          invalid: isInvalidTestCase(current.title, current.description),
+          usedIds: usedDeleteIds,
+        })
+        const executeBody = {
+          ...withSelectedOutputs(asExecuteBody(bound, executeBodyExample), selectedOutputs),
+          stream: false,
+          includeSteps: false,
+        }
+        const held = missingUserInputs(executeBody, startFields)
+        const next = await persistCase(
+          current.index,
+          current.title,
+          current.description,
+          executeBody,
+          held
+        )
+        const at = executedCases.findIndex((sample) => sample.index === fill.index)
+        if (at >= 0) executedCases[at] = next
+        if (next.status !== 'needs-input' && readCaseAction(bound) === 'delete') {
+          for (const id of readCaseRecordIds(bound)) usedDeleteIds.add(id)
+        }
+      }
+
+      liveIds = liveIdsFromCases(executedCases)
+      usedDeleteIds.clear()
+      rememberDeleteIds(executedCases, usedDeleteIds)
+      const laterCases = [...executedCases].sort((left, right) => left.index - right.index)
+      for (const current of laterCases) {
+        if (current.status === 'needs-input') continue
+        const invalid = isInvalidTestCase(current.title, current.description)
+        const parsed = parsePayload(current.inputPayload)
+        if (!caseNeedsReboundId(parsed, liveIds, invalid)) continue
+        const bound = bindLiveRecordIds(parsed, liveIds, {
+          invalid,
+          usedIds: usedDeleteIds,
+        })
+        const executeBody = {
+          ...withSelectedOutputs(asExecuteBody(bound, executeBodyExample), selectedOutputs),
+          stream: false,
+          includeSteps: false,
+        }
+        const held = invalid ? [] : missingUserInputs(executeBody, startFields)
+        const next = await persistCase(
+          current.index,
+          current.title,
+          current.description,
+          executeBody,
+          held
+        )
+        const at = executedCases.findIndex((sample) => sample.index === current.index)
+        if (at >= 0) executedCases[at] = next
+        if (next.status !== 'needs-input' && readCaseAction(bound) === 'delete') {
+          for (const id of readCaseRecordIds(bound)) usedDeleteIds.add(id)
+        }
+      }
+    } else {
+      for (let i = 0; i < sampleCases.length; i++) {
+        const sample = sampleCases[i]
+        const tcNum = i + 1
+        const invalid = isInvalidTestCase(sample.title, sample.description)
+        const bound = bindLiveRecordIds(asExecuteBody(sample.input, executeBodyExample), liveIds, {
+          invalid,
+          usedIds: usedDeleteIds,
+        })
+        const executeBody = {
+          ...withSelectedOutputs(bound, selectedOutputs),
+          stream: false,
+          includeSteps: false,
+        }
+        const held = invalid ? [] : missingUserInputs(executeBody, startFields)
+        const next = await persistCase(tcNum, sample.title, sample.description, executeBody, held)
+        executedCases.push(next)
+        if (next.status !== 'needs-input' && readCaseAction(bound) === 'delete') {
+          for (const id of readCaseRecordIds(bound)) usedDeleteIds.add(id)
+        }
+      }
+    }
+
+    const docSections = testCaseDocSections({
+      agentName: agent.agentName,
+      workflowId,
+      executeUrl,
+      curlCommand,
+      cases: executedCases,
+    })
 
     const docContent = docSections.join('\n')
     const uploadedDoc = await uploadWorkspaceFile(

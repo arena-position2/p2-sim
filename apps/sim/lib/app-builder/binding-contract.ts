@@ -193,10 +193,7 @@ function contractFromRoot(
   }
 
   // Text-only Agent: allow binding content. Keep content when any sample also returned other fields.
-  if (
-    typeof normalized.content === 'string' &&
-    !fields.some((field) => field.key === 'content')
-  ) {
+  if (typeof normalized.content === 'string' && !fields.some((field) => field.key === 'content')) {
     fields.push({ key: 'content', statePath: `${defaultTarget}/content`, kind: 'scalar' })
   }
 

@@ -1,0 +1,307 @@
+import { isLoopbackHostname, isPrivateIpHost } from '@sim/security/ssrf'
+
+type StartField = {
+  name: string
+  type: string
+  description: string
+  required?: boolean
+}
+
+type TestCaseDraft = {
+  title: string
+  description: string
+  input: Record<string, unknown>
+}
+
+export type LiveRecordIds = {
+  created: string[]
+  listed: string[]
+}
+
+type UserValueKind = 'url' | 'files'
+
+export type MissingUserInput = {
+  name: string
+  kind: UserValueKind
+}
+
+const OPERATION_KEYS = ['action', 'operation', 'op', 'intent'] as const
+const CREATE_ACTIONS = new Set(['create', 'insert', 'add', 'new'])
+const LIST_ACTIONS = new Set(['list', 'search', 'filter', 'query'])
+const READ_ACTIONS = new Set(['read', 'get', 'fetch', 'show'])
+const UPDATE_ACTIONS = new Set(['update', 'patch', 'edit', 'put'])
+const DELETE_ACTIONS = new Set(['delete', 'remove', 'destroy'])
+const ROW_ID_KEYS = new Set(['id', 'rowid', 'recordid', 'row_id', 'record_id'])
+const LINK_WORDS = new Set(['url', 'urls', 'link', 'links', 'href', 'website'])
+const PLACEHOLDER_HOSTS = new Set([
+  'example.com',
+  'example.org',
+  'example.net',
+  'example',
+  'invalid',
+  'localhost',
+  'test',
+])
+const INVALID_CASE = /\b(invalid|should fail|negative)\b/i
+const RECORD_OBJECTS = ['item', 'row'] as const
+const RECORD_LISTS = ['items', 'rows', 'results', 'briefs'] as const
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function words(text: string): string[] {
+  return text
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+}
+
+function fieldBag(input: Record<string, unknown>): Record<string, unknown> {
+  return isRecord(input.input) ? input.input : input
+}
+
+function writeFieldBag(
+  input: Record<string, unknown>,
+  nextFields: Record<string, unknown>
+): Record<string, unknown> {
+  if (isRecord(input.input)) return { ...input, input: nextFields }
+  return nextFields
+}
+
+function readId(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function pushId(ids: string[], value: unknown): void {
+  const id = isRecord(value) ? readId(value.id) : ''
+  if (id && !ids.includes(id)) ids.push(id)
+}
+
+export function readCaseAction(input: Record<string, unknown>): string {
+  const fields = fieldBag(input)
+  for (const key of OPERATION_KEYS) {
+    const value = fields[key]
+    if (typeof value === 'string' && value.trim()) return value.trim().toLowerCase()
+  }
+  return ''
+}
+
+export function isInvalidTestCase(title: string, description: string): boolean {
+  return INVALID_CASE.test(`${title} ${description}`)
+}
+
+function actionRank(action: string, invalid: boolean): number {
+  if (invalid) return 90
+  if (CREATE_ACTIONS.has(action)) return 10
+  if (LIST_ACTIONS.has(action)) return 20
+  if (!action) return 30
+  if (READ_ACTIONS.has(action)) return 40
+  if (UPDATE_ACTIONS.has(action)) return 50
+  if (DELETE_ACTIONS.has(action)) return 60
+  return 30
+}
+
+function needsLiveRow(action: string): boolean {
+  return READ_ACTIONS.has(action) || UPDATE_ACTIONS.has(action) || DELETE_ACTIONS.has(action)
+}
+
+function isRowIdKey(key: string): boolean {
+  return ROW_ID_KEYS.has(key.trim().toLowerCase())
+}
+
+export function orderTestCases<T extends TestCaseDraft>(cases: T[]): T[] {
+  return cases
+    .map((sample, index) => ({ sample, index }))
+    .sort((left, right) => {
+      const leftInvalid = isInvalidTestCase(left.sample.title, left.sample.description)
+      const rightInvalid = isInvalidTestCase(right.sample.title, right.sample.description)
+      const rank =
+        actionRank(readCaseAction(left.sample.input), leftInvalid) -
+        actionRank(readCaseAction(right.sample.input), rightInvalid)
+      return rank !== 0 ? rank : left.index - right.index
+    })
+    .map((entry) => entry.sample)
+}
+
+function parseJson(text: string): unknown | null {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  try {
+    return JSON.parse(trimmed) as unknown
+  } catch {
+    return null
+  }
+}
+
+export function emptyLiveRecordIds(): LiveRecordIds {
+  return { created: [], listed: [] }
+}
+
+export function harvestRecordIds(outputBody: string, statusCode: number): LiveRecordIds {
+  if (statusCode < 200 || statusCode >= 300) return emptyLiveRecordIds()
+  const parsed = parseJson(outputBody)
+  if (parsed === null) return emptyLiveRecordIds()
+  const unwrapped = isRecord(parsed) && parsed.output !== undefined ? parsed.output : parsed
+  const root = typeof unwrapped === 'string' ? parseJson(unwrapped) : unwrapped
+  if (!isRecord(root) || root.success === false) return emptyLiveRecordIds()
+  const created: string[] = []
+  const listed: string[] = []
+  const topId = readId(root.id)
+  if (topId) created.push(topId)
+  for (const key of RECORD_OBJECTS) pushId(created, root[key])
+  for (const key of RECORD_LISTS) {
+    const list = root[key]
+    if (!Array.isArray(list)) continue
+    for (const item of list) pushId(listed, item)
+  }
+  return { created, listed }
+}
+
+export function mergeLiveRecordIds(current: LiveRecordIds, next: LiveRecordIds): LiveRecordIds {
+  const created = [...current.created]
+  const listed = [...current.listed]
+  for (const id of next.created) {
+    if (!created.includes(id)) created.push(id)
+  }
+  for (const id of next.listed) {
+    if (!listed.includes(id)) listed.push(id)
+  }
+  return { created, listed }
+}
+
+function allLiveRecordIds(live: LiveRecordIds): string[] {
+  return [...new Set([...live.listed, ...live.created])]
+}
+
+function pickLiveId(live: LiveRecordIds, preferUnused: boolean, usedIds: Set<string>): string {
+  const pool = live.created.length > 0 ? live.created : live.listed
+  if (pool.length === 0) return ''
+  if (preferUnused) {
+    for (let index = pool.length - 1; index >= 0; index--) {
+      const id = pool[index]
+      if (id && !usedIds.has(id)) return id
+    }
+  }
+  return pool[pool.length - 1] ?? ''
+}
+
+function currentIdIsPreferred(current: string, live: LiveRecordIds): boolean {
+  if (!current) return false
+  if (live.created.length > 0) return live.created.includes(current)
+  return live.listed.includes(current)
+}
+
+export function bindLiveRecordIds(
+  input: Record<string, unknown>,
+  live: LiveRecordIds,
+  options?: { invalid?: boolean; usedIds?: Set<string> }
+): Record<string, unknown> {
+  if (options?.invalid || allLiveRecordIds(live).length === 0) return input
+  const action = readCaseAction(input)
+  if (!needsLiveRow(action) && action) return input
+  const fields = { ...fieldBag(input) }
+  let changed = false
+  for (const [key, value] of Object.entries(fields)) {
+    if (!isRowIdKey(key)) continue
+    const current = readId(value)
+    if (currentIdIsPreferred(current, live)) continue
+    if (!needsLiveRow(action) && !current) continue
+    const next = pickLiveId(live, DELETE_ACTIONS.has(action), options?.usedIds ?? new Set())
+    if (!next || next === current) continue
+    fields[key] = next
+    changed = true
+  }
+  return changed ? writeFieldBag(input, fields) : input
+}
+
+export function readCaseRecordIds(input: Record<string, unknown>): string[] {
+  const fields = fieldBag(input)
+  return Object.entries(fields).flatMap(([key, value]) => {
+    if (!isRowIdKey(key)) return []
+    const id = readId(value)
+    return id ? [id] : []
+  })
+}
+
+export function caseNeedsReboundId(
+  input: Record<string, unknown>,
+  live: LiveRecordIds,
+  invalid: boolean
+): boolean {
+  if (invalid || !needsLiveRow(readCaseAction(input))) return false
+  const bound = bindLiveRecordIds(input, live, { invalid })
+  return JSON.stringify(bound) !== JSON.stringify(input)
+}
+
+export function isUsableTestLink(value: unknown): boolean {
+  if (typeof value !== 'string') return false
+  let parsed: URL
+  try {
+    parsed = new URL(value.trim())
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+  const host = parsed.hostname.toLowerCase()
+  if (isLoopbackHostname(host) || isPrivateIpHost(host)) return false
+  if (PLACEHOLDER_HOSTS.has(host)) return false
+  for (const placeholder of PLACEHOLDER_HOSTS) {
+    if (host.endsWith(`.${placeholder}`)) return false
+  }
+  return true
+}
+
+function hasFileValue(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some(
+      (item) => isRecord(item) && (typeof item.key === 'string' || typeof item.url === 'string')
+    )
+  }
+  return isRecord(value) && (typeof value.key === 'string' || typeof value.url === 'string')
+}
+
+function isBlank(value: unknown): boolean {
+  if (value === undefined || value === null) return true
+  if (typeof value === 'string') return value.trim().length === 0
+  if (Array.isArray(value)) return value.length === 0
+  return false
+}
+
+export function userValueKind(field: StartField): UserValueKind | null {
+  if (field.type === 'file[]' || field.type === 'files' || field.type === 'file') return 'files'
+  const named = [...words(field.name), ...words(field.description)]
+  return named.some((word) => LINK_WORDS.has(word)) ? 'url' : null
+}
+
+export function missingUserInputs(
+  input: Record<string, unknown>,
+  fields: StartField[]
+): MissingUserInput[] {
+  const values = fieldBag(input)
+  return fields.flatMap((field) => {
+    const kind = userValueKind(field)
+    if (!kind) return []
+    const present = field.name in values
+    const value = values[field.name]
+    if (kind === 'files' && hasFileValue(value)) return []
+    if (kind === 'url' && isUsableTestLink(value)) return []
+    if (field.required === false && (!present || isBlank(value))) return []
+    return [{ name: field.name, kind }]
+  })
+}
+
+export function missingInputNames(missing: Array<string | MissingUserInput> | undefined): string[] {
+  if (!missing) return []
+  return missing.map((item) => (typeof item === 'string' ? item : item.name))
+}
+
+export function applyUserInputs(
+  input: Record<string, unknown>,
+  values: Record<string, unknown>
+): Record<string, unknown> {
+  const fields = { ...fieldBag(input) }
+  for (const [key, value] of Object.entries(values)) fields[key] = value
+  return writeFieldBag(input, fields)
+}

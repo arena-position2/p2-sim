@@ -105,6 +105,26 @@ export function buildStartExecuteBody(
   return { input: values }
 }
 
+/** Named Start fields the test-case runner uses to spot links, files, and record ids. */
+export function listStartFields(
+  inputFormatValue: unknown
+): Array<{ name: string; type: string; description: string; required?: boolean }> {
+  return namedFields(inputFormatValue).flatMap((field) => {
+    const name = field.name?.trim()
+    if (!name) return []
+    const required =
+      'required' in field && typeof field.required === 'boolean' ? field.required : undefined
+    return [
+      {
+        name,
+        type: canonicalInputFormatFieldType(field.type) ?? 'string',
+        description: field.description?.trim() ?? '',
+        ...(required === undefined ? {} : { required }),
+      },
+    ]
+  })
+}
+
 /** Field list the test-case model should fill, one field per line. */
 export function describeStartFields(inputFormatValue: unknown): string {
   const fields = namedFields(inputFormatValue)

@@ -481,6 +481,13 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     generateTestCases.mutate({ agentId: activeAgentId, workspaceId })
   }
 
+  const handleFillTestCases = (
+    fills: Array<{ index: number; values: Record<string, unknown> }>
+  ) => {
+    if (!activeAgentId || generateTestCases.isPending) return
+    generateTestCases.mutate({ agentId: activeAgentId, workspaceId, fills })
+  }
+
   const handleOpenWorkflow = (targetWorkflowId: string) => {
     if (!toolsAllowLaterSteps) return
     router.push(`/workspace/${workspaceId}/w/${targetWorkflowId}`)
@@ -842,15 +849,22 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               />
             ) : currentStep === 5 && activeAgentId ? (
               <TestStep
+                workspaceId={workspaceId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
                 isLoadingExisting={testCasesQuery.isLoading}
-                isGeneratingTestCases={generateTestCases.isPending}
+                isGeneratingTestCases={
+                  generateTestCases.isPending && !generateTestCases.variables?.fills
+                }
+                isFillingTestCases={Boolean(
+                  generateTestCases.isPending && generateTestCases.variables?.fills
+                )}
                 testCasesError={generateTestCases.error?.message ?? null}
                 testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}
+                onFillTestCases={handleFillTestCases}
                 onGenerateUi={() => {
                   if (!toolsAllowLaterSteps) {
                     if (toolsKnownDisconnected) setCurrentStep(3)

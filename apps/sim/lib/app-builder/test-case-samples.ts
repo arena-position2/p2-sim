@@ -1,7 +1,7 @@
 import {
+  type BindingContract,
   buildBindingContract,
   buildBindingContractFromSamples,
-  type BindingContract,
 } from '@/lib/app-builder/binding-contract'
 import { asRecord } from '@/lib/app-builder/curl'
 import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'

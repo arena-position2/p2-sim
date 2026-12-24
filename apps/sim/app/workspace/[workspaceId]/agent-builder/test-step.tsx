@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Button, Loader } from '@sim/emcn'
+import { Button, ChipInput, Loader } from '@sim/emcn'
 import { Check, Download, Sparkles } from '@sim/emcn/icons'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
+import { isUsableTestLink } from '@/lib/agent-builder/test-cases'
+import { uploadWorkspaceFileSession } from '@/lib/uploads/client/session-upload'
 
 const TEST_GENERATION_STAGES = [
   'Reading Agent PRD & workflow cURL request...',
@@ -26,36 +28,61 @@ export interface AgentBuilderTestCasesResult {
     outputBody: string
     inputFilePath: string
     outputFilePath: string
+    status?: 'ran' | 'needs-input'
+    missingInputs?: Array<string | { name: string; kind: 'url' | 'files' }>
   }>
 }
 
+function readMissingInput(item: string | { name: string; kind: 'url' | 'files' }): {
+  name: string
+  kind: 'url' | 'files' | null
+} {
+  if (typeof item === 'string') {
+    return {
+      name: item,
+      kind: /\b(file|files|attachment|document)\b/i.test(item) ? 'files' : null,
+    }
+  }
+  return item
+}
+
 interface TestStepProps {
+  workspaceId: string
   agentName: string
   workflowId: string | null
   isLoadingExisting?: boolean
   isGeneratingTestCases: boolean
+  isFillingTestCases?: boolean
   testCasesError: string | null
   testCasesResult: AgentBuilderTestCasesResult | null
   staleFromStep?: AgentBuilderStaleStep | null
   onResolveStale?: () => void
   onGenerateTestCases: () => void
+  onFillTestCases?: (fills: Array<{ index: number; values: Record<string, unknown> }>) => void
   onGenerateUi: () => void
 }
 
 export function TestStep({
+  workspaceId,
   agentName,
   workflowId,
   isLoadingExisting = false,
   isGeneratingTestCases,
+  isFillingTestCases = false,
   testCasesError,
   testCasesResult,
   staleFromStep = null,
   onResolveStale,
   onGenerateTestCases,
+  onFillTestCases,
   onGenerateUi,
 }: TestStepProps) {
   const [stageIndex, setStageIndex] = useState(0)
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [fillError, setFillError] = useState<string | null>(null)
   const autoStartedForWorkflowRef = useRef<string | null>(null)
+  const waitingCases = testCasesResult?.testCases.filter((tc) => tc.status === 'needs-input') ?? []
+  const busy = isGeneratingTestCases || isFillingTestCases
 
   useEffect(() => {
     if (!isGeneratingTestCases) {
@@ -96,6 +123,56 @@ export function TestStep({
     URL.revokeObjectURL(url)
   }
 
+  const fillWaitingCases = async () => {
+    if (!onFillTestCases || waitingCases.length === 0) return
+    setFillError(null)
+    const fills: Array<{ index: number; values: Record<string, unknown> }> = []
+    try {
+      for (const tc of waitingCases) {
+        const values: Record<string, unknown> = {}
+        for (const item of tc.missingInputs ?? []) {
+          const field = readMissingInput(item)
+          const draftKey = `${tc.index}:${field.name}`
+          const typed = drafts[draftKey]?.trim() ?? ''
+          const fileInput = document.getElementById(`test-case-${tc.index}-${field.name}`)
+          const file = fileInput instanceof HTMLInputElement ? (fileInput.files?.[0] ?? null) : null
+          if (file) {
+            const uploaded = await uploadWorkspaceFileSession({ workspaceId, file })
+            values[field.name] = [
+              {
+                id: uploaded.id,
+                name: uploaded.name,
+                size: uploaded.size,
+                type: uploaded.type,
+                url: `/api/files/serve/${encodeURIComponent(uploaded.key)}?context=workspace`,
+                key: uploaded.key,
+                context: 'workspace',
+              },
+            ]
+            continue
+          }
+          if (!typed) {
+            setFillError(`Enter ${field.name} for test case ${tc.index}.`)
+            return
+          }
+          const expectsLink =
+            field.kind === 'url' || /\b(url|urls|link|links|href|website)\b/i.test(field.name)
+          if (expectsLink && !isUsableTestLink(typed)) {
+            setFillError(
+              `Enter a real http or https link for ${field.name} on test case ${tc.index}.`
+            )
+            return
+          }
+          values[field.name] = typed
+        }
+        fills.push({ index: tc.index, values })
+      }
+      onFillTestCases(fills)
+    } catch (error) {
+      setFillError(error instanceof Error ? error.message : 'Could not save the test inputs.')
+    }
+  }
+
   return (
     <div className='flex flex-col gap-6'>
       {blockedByEarlierStep && staleFromStep ? (
@@ -122,7 +199,7 @@ export function TestStep({
 
         <Button
           variant='primary'
-          disabled={!workflowId || isGeneratingTestCases}
+          disabled={!workflowId || busy}
           onClick={onGenerateTestCases}
           className='shrink-0 gap-1.5'
         >
@@ -230,9 +307,42 @@ export function TestStep({
                     <span className='text-[var(--text-muted)] text-caption'>{tc.description}</span>
                   </div>
                   <span className='shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-medium text-[var(--text-secondary)] text-caption'>
-                    HTTP {tc.statusCode}
+                    {tc.status === 'needs-input' ? 'Needs input' : `HTTP ${tc.statusCode}`}
                   </span>
                 </div>
+
+                {tc.status === 'needs-input' ? (
+                  <div className='flex flex-col gap-2'>
+                    {(tc.missingInputs ?? []).map((item) => {
+                      const field = readMissingInput(item)
+                      return (
+                        <div
+                          key={field.name}
+                          className='flex flex-col gap-1 font-medium text-[var(--text-primary)] text-caption'
+                        >
+                          <span>{field.name}</span>
+                          {field.kind === 'files' ? (
+                            <input
+                              id={`test-case-${tc.index}-${field.name}`}
+                              type='file'
+                              className='text-[var(--text-primary)] text-caption'
+                            />
+                          ) : (
+                            <ChipInput
+                              value={drafts[`${tc.index}:${field.name}`] ?? ''}
+                              onChange={(event) =>
+                                setDrafts((current) => ({
+                                  ...current,
+                                  [`${tc.index}:${field.name}`]: event.target.value,
+                                }))
+                              }
+                            />
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : null}
 
                 <div className='flex flex-col gap-1'>
                   <span className='text-[var(--text-muted)] text-caption'>
@@ -243,29 +353,46 @@ export function TestStep({
                   </pre>
                 </div>
 
-                <div className='flex flex-col gap-1'>
-                  <span className='font-medium text-[var(--text-secondary)] text-caption'>
-                    API response (HTTP {tc.statusCode})
-                  </span>
-                  <span className='text-[var(--text-muted)] text-caption'>
-                    Saved: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
-                  </span>
-                  <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                    {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
-                  </pre>
-                </div>
+                {tc.status === 'needs-input' ? null : (
+                  <div className='flex flex-col gap-1'>
+                    <span className='font-medium text-[var(--text-secondary)] text-caption'>
+                      API response (HTTP {tc.statusCode})
+                    </span>
+                    <span className='text-[var(--text-muted)] text-caption'>
+                      Saved: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
+                    </span>
+                    <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
+                      {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
+                    </pre>
+                  </div>
+                )}
               </div>
             ))}
           </div>
 
+          {fillError ? <p className='text-[var(--text-error)] text-small'>{fillError}</p> : null}
+
           <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
             <p className='text-[var(--text-muted)] text-caption'>
-              Test cases and I/O files are saved. Ready to generate the UI for your agent.
+              {waitingCases.length > 0
+                ? 'Fill the missing test inputs, then run those cases.'
+                : 'Test cases and I/O files are saved. Ready to generate the UI for your agent.'}
             </p>
-            <Button variant='primary' onClick={onGenerateUi} className='shrink-0 gap-1.5'>
-              <Sparkles className='size-[14px]' />
-              Generate UI
-            </Button>
+            {waitingCases.length > 0 ? (
+              <Button
+                variant='primary'
+                disabled={busy}
+                onClick={() => void fillWaitingCases()}
+                className='shrink-0'
+              >
+                {isFillingTestCases ? 'Running Test Cases...' : 'Run Test Cases'}
+              </Button>
+            ) : (
+              <Button variant='primary' onClick={onGenerateUi} className='shrink-0 gap-1.5'>
+                <Sparkles className='size-[14px]' />
+                Generate UI
+              </Button>
+            )}
           </div>
         </div>
       ) : !workflowId ? (

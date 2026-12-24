@@ -28,8 +28,7 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   const saved = ui.data?.result ?? agent.data?.agent.uiResult ?? null
   const [store] = useState(() => createStateStore(INITIAL_STATE))
   const spec = useMemo(
-    () =>
-      saved?.spec?.root ? normalizeAuroraSpec(saved.spec as Spec) : null,
+    () => (saved?.spec?.root ? normalizeAuroraSpec(saved.spec as Spec) : null),
     [saved?.spec]
   )
 

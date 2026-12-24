@@ -461,7 +461,12 @@ describe('ensureRunFeedback', () => {
       )
     )
     expect(fixes.filter((fix) => /elements\.run-(loading|error)\b/.test(fix))).toEqual([])
-    expect(fixed.elements.page?.children).toEqual(['run-status', 'run-loading', 'run-error', 'load'])
+    expect(fixed.elements.page?.children).toEqual([
+      'run-status',
+      'run-loading',
+      'run-error',
+      'load',
+    ])
     expect(fixed.elements['run-steps']).toBeUndefined()
   })
 

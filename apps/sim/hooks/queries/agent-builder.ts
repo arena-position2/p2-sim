@@ -8,6 +8,7 @@ import {
   createAgentBuilderWorkflowContract,
   deleteAgentBuilderContract,
   deployAndTestAgentBuilderContract,
+  type GenerateAgentBuilderTestCasesBody,
   generateAgentBuilderPrdContract,
   generateAgentBuilderTestCasesContract,
   getAgentBuilderChatContract,
@@ -302,10 +303,18 @@ export function useGenerateAgentBuilderTestCases() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      fills,
+    }: {
+      agentId: string
+      workspaceId: string
+      fills?: GenerateAgentBuilderTestCasesBody['fills']
+    }) =>
       requestJson(generateAgentBuilderTestCasesContract, {
         params: { agentId },
-        body: { workspaceId },
+        body: { workspaceId, ...(fills ? { fills } : {}) },
       }),
     onSuccess: (data, variables) => {
       queryClient.setQueryData(

@@ -378,6 +378,15 @@ export const deployAndTestAgentBuilderContract = defineRouteContract({
 
 const generateAgentBuilderTestCasesBodySchema = z.object({
   workspaceId: workspaceIdSchema,
+  fills: z
+    .array(
+      z.object({
+        index: z.number().int().positive(),
+        values: z.record(z.string(), z.unknown()),
+      })
+    )
+    .max(6)
+    .optional(),
 })
 
 const agentBuilderTestCaseItemSchema = z.object({
@@ -389,6 +398,18 @@ const agentBuilderTestCaseItemSchema = z.object({
   outputBody: z.string(),
   inputFilePath: z.string(),
   outputFilePath: z.string(),
+  status: z.enum(['ran', 'needs-input']).optional(),
+  missingInputs: z
+    .array(
+      z.union([
+        z.string(),
+        z.object({
+          name: z.string(),
+          kind: z.enum(['url', 'files']),
+        }),
+      ])
+    )
+    .optional(),
 })
 
 const generateAgentBuilderTestCasesResponseSchema = z.object({
@@ -409,6 +430,10 @@ export const getAgentBuilderTestCasesContract = defineRouteContract({
   query: listAgentBuildersQuerySchema,
   response: { mode: 'json', schema: getAgentBuilderTestCasesResponseSchema },
 })
+
+export type GenerateAgentBuilderTestCasesBody = z.input<
+  typeof generateAgentBuilderTestCasesBodySchema
+>
 
 export const generateAgentBuilderTestCasesContract = defineRouteContract({
   method: 'POST',
