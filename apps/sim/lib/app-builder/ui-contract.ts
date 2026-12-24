@@ -2,16 +2,20 @@ import type { BindingContract } from '@/lib/app-builder/binding-contract'
 
 export const UI_INTERACTIONS = [
   'run-once',
-  'workspace',
   'chat',
   'records',
+  'wizard',
+  'ops-room',
+  'custom',
+] as const
+
+const LEGACY_CUSTOM_INTERACTIONS = new Set([
+  'workspace',
   'inbox',
   'storefront',
-  'wizard',
   'calculator',
   'configurator',
-  'ops-room',
-] as const
+])
 
 export const UI_RESULTS = ['prose', 'summary', 'table', 'cards', 'metrics'] as const
 
@@ -26,7 +30,7 @@ export type UiOverride = {
 
 export type UiContract = {
   interaction: UiInteraction
-  recipeId: string
+  recipeId: string | null
   result: UiResult
   shell: UiShell
   resultPath: string
@@ -35,18 +39,24 @@ export type UiContract = {
   sectionText: string
 }
 
-const RECIPE_IDS: Record<UiInteraction, string> = {
+const RECIPE_IDS: Record<UiInteraction, string | null> = {
   'run-once': 'report-brief',
-  workspace: 'multi-page-agent',
   chat: 'master-detail-document',
   records: 'crud-table',
-  inbox: 'master-detail-inbox',
-  storefront: 'shop-storefront',
   wizard: 'budget-wizard',
-  calculator: 'order-calculator',
-  configurator: 'plan-builder',
   'ops-room': 'incident-room',
+  custom: null,
 }
+
+const CUSTOM_LAYOUT =
+  /\b(storefront|ecommerce|e-commerce|shopping cart|wishlist|calculator|configurator|whatsapp|messaging app|team inbox|multi-page|kanban|checkout)\b/i
+
+const RECORDS_LAYOUT =
+  /\b(crud|tracker|inventory|crm|to-?do list|task list|ticket queue|expense log|record table)\b/i
+
+const WIZARD_LAYOUT = /\b(wizard|multi-step|multistep)\b/i
+
+const OPS_LAYOUT = /\b(incident|ops room|operations room|monitoring dashboard|status dashboard)\b/i
 
 const CARD_LIST_KEYS = new Set(['brief', 'briefs', 'article', 'articles'])
 
@@ -69,6 +79,41 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isInteraction(value: unknown): value is UiInteraction {
   return typeof value === 'string' && (UI_INTERACTIONS as readonly string[]).includes(value)
+}
+
+function readInteraction(value: unknown): UiInteraction | undefined {
+  if (isInteraction(value)) return value
+  if (typeof value === 'string' && LEGACY_CUSTOM_INTERACTIONS.has(value)) return 'custom'
+  return undefined
+}
+
+function wantsCustomLayout(prdText: string): boolean {
+  return CUSTOM_LAYOUT.test(prdText)
+}
+
+function testCaseSection(prdText: string): string {
+  const match = /# Test Cases[\s\S]*/i.exec(prdText)
+  return match?.[0] ?? ''
+}
+
+function wantsRecordsFromUseCases(prdText: string): boolean {
+  const section = testCaseSection(prdText)
+  if (!section) return false
+  const writes = ['create', 'add', 'update', 'edit', 'delete', 'remove'].filter((word) =>
+    new RegExp(`\\b${word}\\b`, 'i').test(section)
+  )
+  const reads = ['list', 'search', 'fetch'].filter((word) =>
+    new RegExp(`\\b${word}\\b`, 'i').test(section)
+  )
+  return writes.length > 0 && (reads.length > 0 || writes.length >= 2)
+}
+
+function inferredLayout(prdText: string): UiInteraction | null {
+  if (wantsCustomLayout(prdText)) return 'custom'
+  if (RECORDS_LAYOUT.test(prdText) || wantsRecordsFromUseCases(prdText)) return 'records'
+  if (WIZARD_LAYOUT.test(prdText)) return 'wizard'
+  if (OPS_LAYOUT.test(prdText)) return 'ops-room'
+  return null
 }
 
 function isResult(value: unknown): value is UiResult {
@@ -100,6 +145,8 @@ function prefersCards(key: string): boolean {
 }
 
 function defaultInteraction(binding: BindingContract | null, prdText: string): UiInteraction {
+  const layout = inferredLayout(prdText)
+  if (layout) return layout
   if (binding) return isContentOnly(binding) ? 'chat' : 'run-once'
   return explicitTextTerminal(prdText) ? 'chat' : 'run-once'
 }
@@ -134,7 +181,7 @@ function resultPathFor(
 }
 
 function shellFor(interaction: UiInteraction): UiShell {
-  return interaction === 'workspace' ? 'pages' : 'stacked'
+  return interaction === 'custom' ? 'pages' : 'stacked'
 }
 
 type SectionChoice = { interaction?: UiInteraction; result?: UiResult }
@@ -143,15 +190,17 @@ function sectionChoice(prdText: string): SectionChoice {
   const section = sectionEightText(prdText)
   const interactionValue = interactionLine(section)
   const resultValue = resultLine(section)
+  const interaction = readInteraction(interactionValue)
   return {
-    ...(isInteraction(interactionValue) ? { interaction: interactionValue } : {}),
+    ...(interaction ? { interaction } : {}),
     ...(isResult(resultValue) ? { result: resultValue } : {}),
   }
 }
 
 /**
- * Screen for one generate call. The sample picks chat or run-once. Section 8 and `uiOverride`
- * replace that only when they name an allowed value. Words such as workflow, tabs, and steps do not.
+ * Screen for one generate call. The sample picks chat or run-once. A records, wizard, ops-room,
+ * or custom layout named in the PRD replaces that. Section 8 and `uiOverride` replace both when
+ * they name an allowed value. Words such as workflow, tabs, list, and steps do not.
  */
 export function buildUiContract(params: {
   prdText?: string
@@ -190,7 +239,7 @@ export function resolveRequestUiContract(params: {
 /** Reads `{ interaction, result }` from a generate request. Unknown values are dropped. */
 export function readUiOverride(value: unknown): UiOverride | null {
   if (!isRecord(value)) return null
-  const interaction = isInteraction(value.interaction) ? value.interaction : undefined
+  const interaction = readInteraction(value.interaction)
   const result = isResult(value.result) ? value.result : undefined
   if (!interaction && !result) return null
   return {
@@ -202,20 +251,18 @@ export function readUiOverride(value: unknown): UiOverride | null {
 /** System-prompt rules for the one selected screen. */
 export function uiContractPromptRules(contract: UiContract): string[] {
   const rules = [
-    `Selected screen: ${contract.interaction} using recipe ${contract.recipeId}. Copy that recipe only. Do not mix in another recipe because the PRD mentions workflow, tabs, lists, or steps.`,
+    contract.recipeId
+      ? `Selected screen: ${contract.interaction} using recipe ${contract.recipeId}. Copy that recipe only. Do not mix in another recipe because the PRD mentions workflow, tabs, lists, or steps.`
+      : 'Selected screen: custom. No product recipe matches. Build any layout the catalog atoms can express.',
     `Result presentation: ${contract.result}. Bind the primary result at ${contract.resultPath}.`,
   ]
-  if (contract.shell === 'stacked') {
+  if (contract.interaction === 'custom') {
+    rules.push(
+      'Shell is pages when the request needs more than one view. Otherwise keep one tab. Do not force a form-and-result, chat, records, wizard, or ops-room recipe.'
+    )
+  } else if (contract.shell === 'stacked') {
     rules.push(
       "Shell is stacked. Keep the selected recipe's own tabs. Do not add further tabs or pages."
-    )
-  } else if (contract.referencePage) {
-    rules.push(
-      'Shell is pages. Include a Submit page, a Results page, and one reference page. Do not add other pages.'
-    )
-  } else {
-    rules.push(
-      'Shell is pages. Include a Submit page and a Results page only. Do not add a reference page.'
     )
   }
   if (
@@ -241,9 +288,18 @@ export function uiContractPromptRules(contract: UiContract): string[] {
   }
   if (contract.interaction === 'chat') {
     rules.push('The thread must include a chat_sequence element.')
+    rules.push(
+      'Bind chat_sequence live to /run/live/content and thinking to /run/live/thinking. Bind chat_composer status to /run/status, attach: true, attachments to /ui/attachments, on.stop to stopRun, and New chat to startChat.'
+    )
   }
-  if (contract.interaction === 'workspace') {
-    rules.push('The tab group must include a Submit page and a Results page.')
+  if (
+    contract.interaction === 'records' ||
+    contract.interaction === 'wizard' ||
+    contract.interaction === 'ops-room'
+  ) {
+    rules.push(
+      'Recipe endpoint names such as list, create, update, delete, submit, summary, and notify are samples. Use only the endpoints in the endpoint list. When that list has one execute curl, every runEndpoint names that curl. Keep create, edit, delete, or notify only when a listed endpoint actually performs that operation.'
+    )
   }
   return rules
 }
@@ -253,7 +309,9 @@ export function formatUiContractInstruction(contract: UiContract): string {
   return [
     '# UI contract (REQUIRED)',
     '',
-    'This screen was chosen from the execute sample. Copy it.',
+    contract.recipeId
+      ? 'This screen was chosen from the execute sample. Copy it.'
+      : 'This screen has no product recipe. Build the layout from catalog atoms.',
     ...uiContractPromptRules(contract).map((rule) => `- ${rule}`),
   ].join('\n')
 }
@@ -270,21 +328,6 @@ function hasEditOrDelete(element: unknown): boolean {
     if (!isRecord(action)) return false
     return action.id === 'edit' || action.id === 'delete'
   })
-}
-
-function tabText(spec: Record<string, unknown>): string {
-  const elements = isRecord(spec.elements) ? spec.elements : {}
-  const chunks: string[] = []
-  for (const element of Object.values(elements)) {
-    const options = elementProps(element).options
-    if (!Array.isArray(options)) continue
-    for (const option of options) {
-      if (!isRecord(option)) continue
-      if (typeof option.value === 'string') chunks.push(option.value)
-      if (typeof option.label === 'string') chunks.push(option.label)
-    }
-  }
-  return chunks.join(' ').toLowerCase()
 }
 
 function hasElementType(spec: Record<string, unknown>, type: string): boolean {
@@ -314,14 +357,6 @@ export function readUiScreenIssues(spec: unknown, contract: UiContract | null): 
           `elements.${key} has edit or delete row actions. Remove them. This screen does not edit or delete records.`
         )
       }
-    }
-  }
-  if (contract.interaction === 'workspace') {
-    const tabs = tabText(spec)
-    if (!/\bsubmit\b/.test(tabs) || !/\bresults?\b/.test(tabs)) {
-      issues.push(
-        'Workspace screen must include a Submit page and a Results page in the tab group.'
-      )
     }
   }
   return issues

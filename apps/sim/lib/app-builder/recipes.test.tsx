@@ -156,7 +156,10 @@ function renderRecipe(text: string, overrides: Record<string, unknown> = {}): st
 }
 
 const indexed = A2UI_RECIPES.map((text, index) => [index + 1, text] as const)
-const [crudTable, , orderCalculator, budgetWizard, , reportBrief] = A2UI_RECIPES
+const recipeById = (id: string) => A2UI_RECIPE_META.find((entry) => entry.id === id)?.recipe ?? ''
+const crudTable = recipeById('crud-table')
+const budgetWizard = recipeById('budget-wizard')
+const reportBrief = recipeById('report-brief')
 
 describe('A2UI recipes', () => {
   it.each(indexed)('recipe %i renders as written', (_index, text) => {
@@ -179,10 +182,6 @@ describe('A2UI recipes', () => {
     const html = renderRecipe(crudTable)
     expect(html).toContain('Review PR')
     expect(html).toContain('CI flaky')
-  })
-
-  it('formats a picked run output as money', () => {
-    expect(renderRecipe(orderCalculator)).toContain('£1,188.00')
   })
 
   it('shows only the wizard step /ui/step names', () => {
@@ -251,90 +250,24 @@ describe('A2UI recipes', () => {
     expect(html).not.toContain('Archived')
   })
 
-  it('renders the composable master-detail filtered inbox and filters by kind', () => {
-    const inboxRecipe =
-      A2UI_RECIPE_META.find((entry) => entry.id === 'master-detail-inbox')?.recipe ?? ''
-    expect(inboxRecipe).toBeTruthy()
-    const baseData = {
-      conversations: [
-        {
-          id: 'conv-1',
-          name: 'Sarah Wilson',
-          subtitle: 'Online · Active now',
-          last_message: 'Are you free for a quick call today?',
-          time: '2m',
-          unread: 2,
-          status: 'online',
-          kind: 'direct',
-        },
-        {
-          id: 'conv-2',
-          name: 'Product Team',
-          subtitle: '5 members',
-          last_message: 'Roadmap is ready for Q3 review.',
-          time: '15m',
-          unread: 0,
-          status: 'online',
-          kind: 'group',
-        },
-      ],
-      messages: [
-        {
-          id: 'm-1',
-          conversationId: 'conv-1',
-          role: 'other',
-          sender: 'Sarah Wilson',
-          text: 'Hey! Are you free for a quick call today?',
-          time: '10:02 AM',
-        },
-        {
-          id: 'm-2',
-          conversationId: 'conv-1',
-          role: 'user',
-          sender: 'Alex Morgan',
-          text: 'Sure, anytime after 3 PM works for me.',
-          time: '10:05 AM',
-          status: 'read',
-        },
-      ],
-    }
-
-    const allHtml = renderRecipe(inboxRecipe, {
-      ui: { activeConversation: 'conv-1', draft: '' },
-      filters: { search: '', kind: '' },
-      data: baseData,
-    })
-    expect(allHtml).toContain('Sarah Wilson')
-    expect(allHtml).toContain('Product Team')
-    expect(allHtml).toContain('Sure, anytime after 3 PM works for me.')
-    expect(allHtml).toContain('Type a message')
-    expect(allHtml).toContain('border-b')
-
-    const groupsOnly = renderRecipe(inboxRecipe, {
-      ui: { activeConversation: 'conv-2', draft: '' },
-      filters: { search: '', kind: 'group' },
-      data: baseData,
-    })
-    expect(groupsOnly).toContain('Product Team')
-    expect(groupsOnly).not.toContain('Are you free for a quick call today?')
-  })
-
-  it('routes AI assistant prompts to master-detail-document and messaging prompts to master-detail-inbox', () => {
+  it('routes AI assistant prompts to master-detail-document and unmatched layouts to atoms', () => {
     const aiIds = selectRecipeMeta('build a chatgpt like ai assistant chat app').map((r) => r.id)
     expect(aiIds[0]).toBe('master-detail-document')
-    expect(aiIds).not.toContain('master-detail-inbox')
 
     const aiSidebarIds = selectRecipeMeta(
       'build a chat app like chatgpt with a sidebar of past conversations'
     ).map((r) => r.id)
     expect(aiSidebarIds[0]).toBe('master-detail-document')
-    expect(aiSidebarIds).not.toContain('master-detail-inbox')
 
     const msgIds = selectRecipeMeta(
       'build a whatsapp style messaging app with contacts and groups'
     ).map((r) => r.id)
-    expect(msgIds[0]).toBe('master-detail-inbox')
     expect(msgIds).not.toContain('master-detail-document')
+
+    const shopIds = selectRecipeMeta('build an ecommerce storefront with a cart and checkout').map(
+      (r) => r.id
+    )
+    expect(shopIds).toEqual([])
 
     const crmIds = selectRecipeMeta('build a crm leads table with search and status filters').map(
       (r) => r.id
@@ -348,9 +281,15 @@ describe('A2UI recipes', () => {
     expect(prompt).toContain('chat_composer')
     expect(prompt).toContain('/ui/messages')
     expect(prompt).toContain('"/data/result/content"')
-    expect(prompt).toContain('Recipe 1, CRUD table')
-    expect(prompt).toContain('Recipe 9, messaging')
+    expect(prompt).not.toContain('Recipe 1, CRUD table')
     expect(prompt).not.toContain('Chat tabs are Chats, Contacts, Groups')
+
+    const shopPrompt = auroraSystemPrompt(
+      [],
+      'build an ecommerce storefront with a cart and checkout'
+    )
+    expect(shopPrompt).toContain('No product recipe matches this request')
+    expect(shopPrompt).not.toContain('Recipe 1, CRUD table')
 
     const tablePrompt = auroraSystemPrompt(
       [],

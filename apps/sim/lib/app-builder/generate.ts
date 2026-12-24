@@ -37,13 +37,16 @@ function dropLoneSurrogates(value: string): string {
 }
 
 const STOREFRONT_RULE =
-  'Storefronts: for shops, carts, catalogs, checkout, coupons, and wishlists, follow the ecommerce recipe, but keep the tabbed shell. The header is store_header with value bound to /ui/page, and each section (home, products, product, cart, checkout) is one tab. The hero is store_hero (one surface: promo column and a 2x2 stat grid stretched to the same height). Never build a hero from a glass_card wrapped around another card plus metric_row. Category rows are category_tile. Product grids are product_card inside columns with cols 3 or 4. On a tab, stack the content: filters above the grid, the gallery above the buy box, the cart summary under the lines. Coupons are coupon_card. The footer is site_footer. With no endpoints, put sample products, coupons, cart lines, and orders inline in props.'
+  'Storefronts: for shops, carts, catalogs, checkout, coupons, and wishlists, compose the layout from catalog atoms and keep the tabbed shell. The header is store_header with value bound to /ui/page, and each section (home, products, product, cart, checkout) is one tab. The hero is store_hero (one surface: promo column and a 2x2 stat grid stretched to the same height). Never build a hero from a glass_card wrapped around another card plus metric_row. Category rows are category_tile. Product grids are product_card inside columns with cols 3 or 4. On a tab, stack the content: filters above the grid, the gallery above the buy box, the cart summary under the lines. Coupons are coupon_card. The footer is site_footer. With no endpoints, put sample products, coupons, cart lines, and orders inline in props.'
 
 const ASSISTANT_THREAD_RULE =
-  'Assistant thread: copy the selected recipe. Place the conversation_list in a left sidebar pane and the open thread (chat_header, chat_sequence style "document", any optional form inputs in a cols: 2 grid rather than layout "row", then chat_composer) in the right pane using columns with layout "sidebar-left" (no fixed height). Do not wrap the thread or any turn in glass_card, and do not replace it with expandable_text, form_textarea, a Send button, or a callout. Conversations and messages are UI state at /ui/conversations and /ui/messages, not /data paths, because /data is the execute sample. chat_sequence messages are filterRows of /ui/messages where conversationId equals /ui/activeConversation. chat_composer on.send pushes the user turn into /ui/messages, runs the endpoint with target set to the binding-contract target and input mapping {"$state":"/ui/draft"} onto each declared endpoint field, then clears /ui/draft. A watch on "<target>/<prose field>" pushes the assistant turn only after that field changes. The prose field is the contract scalar (for an agent, "content"). Do not bind model, tokens, toolCalls, providerTiming, or cost. When an endpoint exists, do not seed fake replies.'
+  'Assistant thread: copy the selected recipe. Place the conversation_list in a left sidebar pane and the open thread (chat_header, chat_sequence style "document", any optional form inputs in a cols: 2 grid rather than layout "row", then chat_composer) in the right pane using columns with layout "sidebar-left" (no fixed height). Do not wrap the thread or any turn in glass_card, and do not replace it with expandable_text, form_textarea, a Send button, or a callout. Conversations and messages are UI state at /ui/conversations and /ui/messages, not /data paths, because /data is the execute sample. chat_sequence messages are filterRows of /ui/messages where conversationId equals /ui/activeConversation. Bind chat_sequence live to {"$state":"/run/live/content"} and thinking to {"$state":"/run/live/thinking"} so the open turn streams in the thread. chat_composer bind value to /ui/draft, attachments to /ui/attachments, status to /run/status, attach: true, on.stop stopRun. on.send pushes the user turn into /ui/messages, runs the endpoint with target set to the binding-contract target and input mapping {"$state":"/ui/draft"} onto each declared endpoint field, then clears /ui/draft and /ui/attachments. New chat is startChat. Delete chat is deleteChat. A watch on "<target>/<prose field>" pushes the assistant turn only after that field changes. The prose field is the contract scalar (for an agent, "content"). Do not bind model, tokens, toolCalls, providerTiming, or cost. When an endpoint exists, do not seed fake replies.'
 
 const INBOX_THREAD_RULE =
-  'Messaging thread: copy the selected recipe. The open thread is conversation_list, then chat_header, then chat_sequence style "bubbles", then chat_composer. Do not wrap the thread or any turn in glass_card, and do not replace it with expandable_text, form_textarea, a Send button, or a callout.'
+  'Messaging thread: compose the layout from catalog atoms. The open thread is conversation_list, then chat_header, then chat_sequence style "bubbles", then chat_composer. Do not wrap the thread or any turn in glass_card, and do not replace it with expandable_text, form_textarea, a Send button, or a callout.'
+
+const ATOMS_ONLY_RULE =
+  'No product recipe matches this request. Build any layout the catalog atoms can express. Do not copy a run-once, chat, records, wizard, or ops-room recipe unless the request is that screen. Inside a tab, place the atoms the request needs.'
 
 const CUSTOM_RULES = [
   'Output only JSONL patch lines. No prose and no code fences.',
@@ -52,7 +55,7 @@ const CUSTOM_RULES = [
   'Overlays (modals, drawers, popovers): use modal with children for filters and short create/edit forms only. Set presentation: "popover" for a floating filter/options popup anchored under its trigger, "drawer" for a right slide-over of filters or a short create/edit form, or "modal" (default) for a centered confirm dialog. Do not put a brief, article, product, or result detail in a drawer or modal — that content is its own tab_group page. Set trigger_icon to a Lucide name (e.g. "sliders-horizontal" for Filters, "plus" for New Task, "pencil" for Edit, "trash-2" for Delete) and trigger_variant: "icon" (icon-only), "secondary", or "primary". Optionally bind open: {"$bindState": "/ui/<name>"} so a submit button inside the modal can close it with setState {"statePath": "/ui/<name>", "value": false}.',
   'Workspace UX: for CRUD apps (todos, tasks, tickets, expenses, inventory), keep the live data view (table or list) visible right on the page. Directly above the table, one toolbar row (layout: "row", justify: "between", align: "center") holds a form_input type "search" on the left (placeholder only, no label, so it stays visible and grows) and, on the right, the Filter popover then the primary action (Add, New). Search is never inside the Filter popover. Do not leave Filter on its own row, under the stats, or on the title row while Add sits somewhere else. Edit and Delete belong on each table row (row_actions), never as toolbar buttons that ask for a record id. Do NOT turn Create / Update / Delete into top-level tabs, and do NOT dump a full-width multi-field filter form permanently above the table when a Filter popover is cleaner.',
   'Hierarchy for a product app, top to bottom: one page_header for the app name (the bordered card, used once), then the tab_group, then inside a tab a context row (layout "row", justify "between", align "center") whose left side is page_header variant "pane" and whose right side is the page actions, then a heading for each section. The pane is a one-line label for the current item, with no icon and no card. A second bordered page_header repeats the app name. gradient_hero is a marketing banner for a landing page, never the app name.',
-  'Every app uses the tabbed shell, including a list, a chat, a shop, a calculator, and a dashboard. The root columns lists only ["header", "pages"]. pages is a tab_group whose value is {"$bindState": "/ui/page"}, whose options are the sections in order, and whose children are one container per section in that same order. One section is still a tab_group with that one tab (the single-tab bar is hidden automatically). The tab_group shows only the active child, so pages must NOT also set visible on /ui/page. NEVER put page navigation inside a sidebar or give the page a fixed height. Inside a tab, copy the selected recipe. A button can jump to a tab with setState {"statePath": "/ui/page", "value": "<tab>"} and a secondary page can include a Back button (icon: "arrow-left", variant: "secondary").',
+  'Every app uses the tabbed shell, including a list, a chat, a shop, a calculator, and a dashboard. The root columns lists only ["header", "pages"]. pages is a tab_group whose value is {"$bindState": "/ui/page"}, whose options are the sections in order, and whose children are one container per section in that same order. One section is still a tab_group with that one tab (the single-tab bar is hidden automatically). The tab_group shows only the active child, so pages must NOT also set visible on /ui/page. NEVER put page navigation inside a sidebar or give the page a fixed height. Inside a tab, copy the selected recipe when one is supplied. Otherwise place catalog atoms. A button can jump to a tab with setState {"statePath": "/ui/page", "value": "<tab>"} and a secondary page can include a Back button (icon: "arrow-left", variant: "secondary").',
   'Sections: a recipe atom stays as the recipe wrote it. Do not wrap it in a second titled card. When the recipe does not already supply the section, group its fields inside glass_card (a titled card), color_section (blocks: [], a tinted band) or collapsible_panel (title). Only atoms whose catalog entry has slots take children; every other atom is self-contained and gets its data from props.',
   'Icons: NEVER use emojis, HTML entities (&#128187;), or ASCII/Unicode symbols (no ✅, 📋, ➕, ✏️, 🗑️, 🔍, →, ←) anywhere — not in icon props, not in button labels, not in headings or tab labels. Always pass kebab-case Lucide icon names in the icon prop (e.g. "check-square", "clipboard-list", "plus", "pencil", "trash-2", "search", "filter", "refresh-cw", "list", "sliders-horizontal", "send", "arrow-right", "arrow-left").',
   'No raw HTML: NEVER write raw HTML tags (<p>, <b>, <br/>, <small>, <div>, <img>, style=...) in any prop. Use plain Markdown (**bold**, newlines, - bullets) for formatted text, and dedicated image/gallery atoms (photo_grid, carousel, image_card) for images.',
@@ -64,7 +67,7 @@ const CUSTOM_RULES = [
   'Buttons: exactly one primary ripple_button per view, the action that moves the work forward (Add, Save, Submit). variant "secondary" for Refresh, Filter, Export, Cancel and Sample. variant "tertiary" for Back, Clear, Reset and Close. variant "danger" for Delete. A Filter popover uses trigger_variant "secondary". Do NOT leave every button primary, and do NOT pass hex colors as accent. In a header row that pairs a labeled field (View Month) with a button (Add Expense), set layout "row", align "end", so the button lines up with the field rather than its label. Keep buttons compact (omit full_width) in toolbars; use full_width only inside a narrow card or modal.',
   "Interactive atoms (form_input, form_select, form_textarea, form_date_picker, form_slider, toggle_switch, ripple_button, data_table_sortable) must be their own elements in the children tree, never entries inside another atom's blocks or items prop: nested blocks render display-only and their events go nowhere.",
   'The app already provides state at /form (inputs), /config (endpoints), and /run (status, error, output of the last run). Do not redefine them. You may also use /ui/<name>, /filters/<name>, /selection/<name> for UI state, and /data/<name> for endpoint results written with target.',
-  'Bind an input atom with {"$bindState": "/form/<key>"} on its value prop, for example {"type": "form_input", "props": {"label": "Title", "name": "title", "value": {"$bindState": "/form/title"}}}. Pick form_select for fixed options, toggle_switch for booleans, form_slider for bounded numbers, form_date_picker for dates (YYYY-MM-DD), form_textarea for long text, and form_input otherwise (type "number" or "email" where it fits).',
+  'Bind an input atom with {"$bindState": "/form/<key>"} on its value prop, for example {"type": "form_input", "props": {"label": "Title", "name": "title", "value": {"$bindState": "/form/title"}}}. Pick form_select for fixed options, toggle_switch for booleans, form_slider for bounded numbers, form_date_picker for dates (YYYY-MM-DD), form_textarea for long text, form_input type "file" for uploads, and form_input otherwise (type "number" or "email" where it fits). A file field stores uploaded workspace files, not a URL string.',
   'Call an endpoint from a ripple_button whose on.press is the runEndpoint action. Always pass params {"endpoint": "<endpoint name>"} when the app has more than one endpoint.',
   'Multi-endpoint apps: target (a state path such as "/data/tasks") writes that endpoint\'s output there on success. Every runEndpoint, with or without target, sets /run/status to "running" while the call is in flight and to "done" or "error" when it settles. Failures also set /run/error. input is merged over the /form values, and each value may be an expression such as {"$state": "/form/id"} or {"$item": "id"}. json-render has no page-load event, and watch does not run on the first paint. The preview runs each watch runEndpoint that has a target once when the app is shown, then again when that path changes. The read that fills a list MUST be that watch runEndpoint. A Refresh button repeats the same action. A watch whose action is setState only copies state and does not call the API. Example: watch: {"/filters/status": {"action": "runEndpoint", "params": {"endpoint": "read", "target": "/data/tasks"}}}.',
   'Sequences: on.press may be an array of actions that run in order, for example [runEndpoint to save, runEndpoint with target to reload the list]. Use it for create-then-refresh and delete-then-refresh flows.',
@@ -76,7 +79,7 @@ const CUSTOM_RULES = [
   'Wizards: track the step at /ui/step, show each step\'s color_section with visible {"$state": "/ui/step", "eq": <n>} (use neq for the first step, since /ui/step starts empty), show progress with stepper {steps, active_index: {"$state": "/ui/step"}}, and move with ripple_button on.press setState {"statePath": "/ui/step", "value": <n>}.',
   'Formatting: write money, counts, and dates with $computed and the format helpers, not raw numbers. {"$computed": "formatCurrency", "args": {"value": <number>, "currency": "USD"}}, {"$computed": "formatNumber", "args": {"value": <number>, "decimals": 0}}, {"$computed": "formatDate", "args": {"value": <ISO date>, "style": "medium"}} (style: short, medium, long, or full), {"$computed": "pluralize", "args": {"count": <number>, "one": "task", "other": "tasks"}}, and string lists with {"$computed": "join", "args": {"value": {"$state": "/selection/<name>/secondary_keywords"}, "separator": " · "}}. Their args can read $state, $item, or a nested pick.',
   'Media atoms render only https URLs. Use an https URL from the PRD & APIs or a bound state path that returns one.',
-  'Build only what the app prompt and the PRD & APIs text ask for. Use only the endpoints listed in the endpoint list and only the fields they declare. Do not invent endpoints, fields, or outputs. Follow the PRD & APIs for which response fields to show. The loading_skeleton and error inline_feedback_message bound to /run/status are required on every app that calls an endpoint, even when the PRD never mentions loading, except a streamed run whose progress is the /run/steps timeline: that timeline replaces the skeleton.',
+  'Build only what the app prompt and the PRD & APIs text ask for. Use only the endpoints listed in the endpoint list and only the fields they declare. Do not invent endpoints, fields, or outputs. Recipe names such as list, create, update, delete, submit, summary, and notify are samples: rewrite every runEndpoint to a listed endpoint. When the list has one execute curl, every call uses that curl. Follow the PRD & APIs for which response fields to show. The loading_skeleton and error inline_feedback_message bound to /run/status are required on every app that calls an endpoint, even when the PRD never mentions loading, except a streamed run whose progress is the /run/steps timeline: that timeline replaces the skeleton.',
   'Atom events: buttons, links and chips emit press; inputs, toggles and selectors emit change; forms emit submit; picking an item (a quiz or poll answer, a node, hotspot, gallery photo, map marker or menu entry) emits select; opening a modal from its trigger emits open, its confirm button emits press and dismissing it emits close; a table row action emits its id (edit, delete, view, open, duplicate, archive, otherwise action). Each catalog entry lists its events; use only those names. Wire them with on, e.g. on.press runEndpoint or on.select setState.',
 ]
 
@@ -186,9 +189,7 @@ function scoreRecipe(meta: RecipeMeta, promptText: string): number {
 
 /** Picks the top recipes by shape and intent metadata so the model gets the right structural skeleton without keyword collisions. */
 export function selectRecipeMeta(promptText?: string): RecipeMeta[] {
-  const entryLog = A2UI_RECIPE_META[0]
-  const multiPage = A2UI_RECIPE_META[A2UI_RECIPE_META.length - 1]
-  if (!promptText) return [entryLog, multiPage]
+  if (!promptText) return []
 
   const scored = A2UI_RECIPE_META.map((meta, index) => ({
     meta,
@@ -198,7 +199,7 @@ export function selectRecipeMeta(promptText?: string): RecipeMeta[] {
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)
 
-  if (!scored.length) return [entryLog, multiPage]
+  if (!scored.length) return []
 
   const topScore = scored[0].score
   const picked: RecipeMeta[] = []
@@ -225,24 +226,31 @@ function atomsInSpec(spec: unknown): string[] {
 }
 
 /**
- * The system prompt for one spec call: every A2UI atom, the wiring rules, every recipe,
- * and a few worked examples for the atoms this request matched.
+ * The system prompt for one spec call: every A2UI atom, the wiring rules, the matching
+ * product recipe when there is one, and a few worked examples for the atoms this request matched.
  */
 export function auroraSystemPrompt(
   atoms: readonly A2uiAtomName[] = [],
   promptText?: string,
   extraRules: readonly string[] = [],
-  recipeId?: string
+  recipeId?: string | null
 ): string {
   const forced = recipeId ? A2UI_RECIPE_META.filter((meta) => meta.id === recipeId) : []
-  const selectedMeta = forced.length > 0 ? forced : selectRecipeMeta(promptText)
-  const recipes = A2UI_RECIPE_META.map((meta) => meta.recipe)
+  const selectedMeta =
+    recipeId === null ? [] : forced.length > 0 ? forced : selectRecipeMeta(promptText)
+  const recipes = selectedMeta.map((meta) => meta.recipe)
+  const requestText = promptText ?? ''
   const contextualRules = [
-    ...(selectedMeta.some((meta) => meta.id === 'shop-storefront') ? [STOREFRONT_RULE] : []),
+    ...(/\b(shop|storefront|ecommerce|e-commerce|cart|checkout|wishlist)\b/i.test(requestText)
+      ? [STOREFRONT_RULE]
+      : []),
     ...(selectedMeta.some((meta) => meta.id === 'master-detail-document')
       ? [ASSISTANT_THREAD_RULE]
       : []),
-    ...(selectedMeta.some((meta) => meta.id === 'master-detail-inbox') ? [INBOX_THREAD_RULE] : []),
+    ...(/\b(whatsapp|slack|discord|inbox|messaging)\b/i.test(requestText)
+      ? [INBOX_THREAD_RULE]
+      : []),
+    ...(recipes.length === 0 ? [ATOMS_ONLY_RULE] : []),
   ]
   const layoutRules =
     forced.length > 0
@@ -291,12 +299,13 @@ export type SpecStreamOptions = {
   prompt: string
   endpoints: EndpointDescriptor[]
   state: StateModel
-  /** Deterministic bind paths from the live execute sample — injected before free-form PRD. */
+  /** Deterministic bind paths from the picked test cases — injected before free-form PRD. */
   bindingContractInstruction?: string
   /** Present when the caller confirmed a screen or section 8 named one. */
   uiContract?: UiContract | null
   uiContractInstruction?: string
   inputContractInstruction?: string
+  testCaseInstruction?: string
   repair?: RepairRequest
   revision?: RevisionRequest
 }
@@ -320,7 +329,7 @@ function streamBindingSection(endpoints: EndpointDescriptor[]): string {
   const lines = [
     'Streamed workflow runs (stream is true on the curl):',
     "The browser sends X-Sim-Stream-Protocol: agent-events-v1. Bind the last block as the app result at /data/result using the Binding contract paths. While the run is still open, the same object is written to that target as soon as its JSON parses, and it is also at /run/live/value. The last block's raw text is /run/live/content. Its reasoning is /run/live/thinking. Thinking is never a table column and never mixed into the answer.",
-    'Chat: bind the message bubble to /run/live/content for the whole run so the first word is not delayed for final. Optional reasoning binds to /run/live/thinking. If the workflow also has a structured result, cards under the message bind /data/result.',
+    'Chat: bind chat_sequence live to /run/live/content for the whole run so the first word is not delayed for final. Bind thinking to /run/live/thinking on the same chat_sequence. If the workflow also has a structured result, cards under the message bind /data/result.',
     'Do not bind /run/output/<block id> and do not treat a selectedOutputs map as the result.',
   ]
   const withSteps = streamed.filter(
@@ -390,7 +399,7 @@ export async function openSpecStream(
       ...(uiContract ? uiContractPromptRules(uiContract) : []),
       ...(revising ? [REVISION_OUTPUT_RULE] : []),
     ],
-    uiContract?.recipeId
+    uiContract ? uiContract.recipeId : undefined
   )
   const sections: string[] = []
   if (options.bindingContractInstruction?.trim()) {
@@ -401,6 +410,9 @@ export async function openSpecStream(
   }
   if (options.inputContractInstruction?.trim()) {
     sections.push(options.inputContractInstruction.trim())
+  }
+  if (options.testCaseInstruction?.trim()) {
+    sections.push(options.testCaseInstruction.trim())
   }
   sections.push(options.prompt, endpointSection(options.endpoints))
   if (options.revision) sections.push(revisionSection(options.revision, Boolean(options.repair)))

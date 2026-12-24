@@ -13,6 +13,7 @@ const CHAT_ATOM_PACK = [
   'chat_composer',
   'conversation_list',
   'typing_indicator',
+  'status_timeline',
   'text_callout',
   'callout',
 ] as const

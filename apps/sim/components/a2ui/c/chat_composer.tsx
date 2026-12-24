@@ -2,12 +2,16 @@
 
 import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { ArrowUp, Paperclip, Square, X } from 'lucide-react'
+import { uploadAppBuilderFiles } from '@/lib/app-builder/upload'
 import { type AtomProps, bool, isRec, list, text, useAtomValue } from '../shared'
 
 interface AttachmentItem {
+  id?: string
   name: string
   size?: number
   type?: string
+  url?: string
+  key?: string
 }
 
 function normalizeAttachments(raw: unknown): AttachmentItem[] {
@@ -17,9 +21,12 @@ function normalizeAttachments(raw: unknown): AttachmentItem[] {
         const name = text(item.name)
         if (!name) return null
         return {
+          id: typeof item.id === 'string' ? item.id : undefined,
           name,
           size: typeof item.size === 'number' ? item.size : undefined,
           type: typeof item.type === 'string' ? item.type : undefined,
+          url: typeof item.url === 'string' ? item.url : undefined,
+          key: typeof item.key === 'string' ? item.key : undefined,
         }
       }
       const name = text(item)
@@ -47,7 +54,8 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const streaming = text(props.status) === 'streaming'
+  const status = text(props.status)
+  const streaming = status === 'streaming' || status === 'running'
   const disabled = bool(props.disabled)
   const model = text(props.model)
   const showAttach = Boolean(on?.('attach').bound) || props.attach === true
@@ -69,17 +77,15 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
 
   const addFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return
-    const next: AttachmentItem[] = Array.from(files).map((file) => ({
-      name: file.name,
-      size: file.size,
-      type: file.type,
-    }))
-    if (bindings?.attachments) {
-      setBoundAttachments([...normalizeAttachments(boundAttachments), ...next])
-    } else {
-      setLocalFiles((prev) => [...prev, ...next])
-    }
-    emit('attach')
+    void uploadAppBuilderFiles(Array.from(files)).then((uploaded) => {
+      if (uploaded.length === 0) return
+      if (bindings?.attachments) {
+        setBoundAttachments([...normalizeAttachments(boundAttachments), ...uploaded])
+      } else {
+        setLocalFiles((prev) => [...prev, ...uploaded])
+      }
+      emit('attach')
+    })
   }
 
   const removeAttachment = (index: number) => {

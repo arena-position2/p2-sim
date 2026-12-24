@@ -354,9 +354,10 @@ export async function runEndpoint(
   endpoint: WorkflowEndpoint,
   inputs: Record<string, unknown>,
   signal: AbortSignal,
-  onUpdate?: (run: RunState) => void
+  onUpdate?: (run: RunState) => void,
+  files: unknown[] = []
 ): Promise<RunState> {
-  const body = withInputs(endpoint, inputs)
+  const body = withInputs(endpoint, inputs, files)
   const streamed = body.stream === true
   let headers: Record<string, string> = streamed
     ? { ...WORKFLOW_STREAM_REQUEST_HEADERS, ...endpoint.headers }

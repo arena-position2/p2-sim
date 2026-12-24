@@ -47,7 +47,7 @@ describe('buildUiContract', () => {
     expect(contract.recipeId).toBe('report-brief')
     expect(contract.recipeId).not.toBe('crud-table')
     expect(contract.recipeId).not.toBe('budget-wizard')
-    expect(contract.recipeId).not.toBe('multi-page-agent')
+    expect(contract.recipeId).not.toBe('incident-room')
     expect(contract.result).toBe('summary')
     expect(contract.includeTable).toBe(true)
     expect(contract.resultPath).toBe('/data/result/briefs')
@@ -56,15 +56,14 @@ describe('buildUiContract', () => {
   it('lets an explicit section 8 interaction override the sample, and uiOverride override both', () => {
     const bindingContract = buildBindingContract(briefsSample)
     const fromSection = buildUiContract({
-      prdText: '## 8. Interface & Experience\nInteraction: workspace\n',
+      prdText: '## 8. Interface & Experience\nInteraction: wizard\n',
       bindingContract,
     })
-    expect(fromSection.interaction).toBe('workspace')
-    expect(fromSection.shell).toBe('pages')
-    expect(fromSection.recipeId).toBe('multi-page-agent')
+    expect(fromSection.interaction).toBe('wizard')
+    expect(fromSection.recipeId).toBe('budget-wizard')
 
     const fromOverride = buildUiContract({
-      prdText: '## 8. Interface & Experience\nInteraction: workspace\n',
+      prdText: '## 8. Interface & Experience\nInteraction: wizard\n',
       bindingContract,
       uiOverride: { interaction: 'chat' },
     })
@@ -82,11 +81,11 @@ describe('buildUiContract', () => {
     ).toBeNull()
     expect(
       resolveRequestUiContract({
-        prdText: '## 8. Interface\nInteraction: workspace\n',
+        prdText: '## 8. Interface\nInteraction: wizard\n',
         bindingContract: buildBindingContract(briefsSample),
         uiOverride: null,
       })?.interaction
-    ).toBe('workspace')
+    ).toBe('wizard')
   })
 })
 
@@ -128,41 +127,6 @@ describe('readUiScreenIssues', () => {
     expect(issues.some((issue) => issue.includes('chat_sequence'))).toBe(true)
     expect(
       readUiScreenIssues({ elements: { thread: { type: 'chat_sequence', props: {} } } }, chat)
-    ).toEqual([])
-  })
-
-  it('rejects a workspace that is missing Submit or Results', () => {
-    const workspace = buildUiContract({
-      prdText: '## 8. Interface\nInteraction: workspace\n',
-      bindingContract: buildBindingContract(briefsSample),
-    })
-    expect(
-      readUiScreenIssues(
-        {
-          elements: {
-            pages: { type: 'tab_group', props: { options: [{ value: 'home', label: 'Home' }] } },
-          },
-        },
-        workspace
-      ).some((issue) => issue.includes('Submit'))
-    ).toBe(true)
-    expect(
-      readUiScreenIssues(
-        {
-          elements: {
-            pages: {
-              type: 'tab_group',
-              props: {
-                options: [
-                  { value: 'submit', label: 'Submit' },
-                  { value: 'results', label: 'Results' },
-                ],
-              },
-            },
-          },
-        },
-        workspace
-      )
     ).toEqual([])
   })
 })

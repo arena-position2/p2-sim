@@ -104,6 +104,10 @@ function formatMeta(msg: Rec): string {
 
 export default function ChatSequence({ props }: AtomProps<'chat_sequence'>) {
   const messages = itemsOf(props, 'messages')
+  const live = text((props as Rec).live)
+  const thinking = text((props as Rec).thinking)
+  const running = text((props as Rec).status) === 'running'
+  const showLive = running && (live.length > 0 || thinking.length > 0)
   const mode = text((props as Rec).style, 'bubbles')
     .trim()
     .toLowerCase()
@@ -113,9 +117,9 @@ export default function ChatSequence({ props }: AtomProps<'chat_sequence'>) {
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length])
+  }, [messages.length, live, thinking])
 
-  if (!messages.length) {
+  if (!messages.length && !showLive) {
     if (isDocument) {
       return (
         <p className='mx-auto w-full max-w-3xl px-1 py-8 text-center text-[13.5px] text-[var(--aurora-text3)]'>
@@ -363,6 +367,24 @@ export default function ChatSequence({ props }: AtomProps<'chat_sequence'>) {
               </div>
             )
           })}
+          {showLive ? (
+            <div className={isDocument ? 'flex flex-col gap-1.5' : 'mt-1.5 flex flex-col gap-1.5'}>
+              {thinking ? (
+                <p className='text-[12.5px] text-[var(--aurora-text3)] leading-relaxed'>
+                  {thinking}
+                </p>
+              ) : null}
+              {live ? (
+                isDocument ? (
+                  <Rich value={live} className='text-[14px] text-[var(--aurora-text)] leading-7' />
+                ) : (
+                  <div className='max-w-[76%] rounded-2xl rounded-bl-[4px] border border-[var(--aurora-line)] bg-[var(--aurora-card)] px-3 py-2'>
+                    <Rich value={live} className='text-[13.5px] leading-snug' />
+                  </div>
+                )
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

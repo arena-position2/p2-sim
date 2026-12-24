@@ -16,7 +16,8 @@ import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
 } from '@/lib/api/contracts/agent-builder'
-import { buildBindingContract, readBindingContractIssues } from '@/lib/app-builder/binding-contract'
+import { readBindingContractIssues } from '@/lib/app-builder/binding-contract'
+import { restoreChatHistory, writeChatHistory } from '@/lib/app-builder/chat-history'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   asRecord,
@@ -29,11 +30,16 @@ import {
 import { INITIAL_STATE, seedStateFromSpec } from '@/lib/app-builder/defaults'
 import { buildInputContract, readInputContractIssues } from '@/lib/app-builder/input-contract'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
-import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
 import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
 import { dedupeSharedChildren, fixChrome } from '@/lib/app-builder/spec-check'
+import {
+  bindingContractFromTestCases,
+  collectUiTestCases,
+  inputFieldsFromTestCases,
+  mergeInputFields,
+} from '@/lib/app-builder/test-case-samples'
 import {
   buildUiContract,
   readUiScreenIssues,
@@ -42,6 +48,7 @@ import {
   type UiInteraction,
   type UiResult,
 } from '@/lib/app-builder/ui-contract'
+import { setAppBuilderWorkspaceId } from '@/lib/app-builder/upload'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
@@ -88,15 +95,11 @@ function isUsableSpec(spec: Spec | null): spec is Spec {
 
 const INTERACTION_LABELS: Record<UiInteraction, string> = {
   'run-once': 'Form and result',
-  workspace: 'Submit and results',
   chat: 'Chat thread',
   records: 'Record table',
-  inbox: 'Inbox thread',
-  storefront: 'Storefront',
   wizard: 'Wizard',
-  calculator: 'Calculator',
-  configurator: 'Configurator',
   'ops-room': 'Operations room',
+  custom: 'Custom layout',
 }
 
 const RESULT_LABELS: Record<UiResult, string> = {
@@ -184,6 +187,13 @@ type AppBuilderPayload = {
   prompt: string
   prdText: string
   responseSample?: string
+  testCases?: Array<{
+    title: string
+    description: string
+    inputPayload: string
+    statusCode: number
+    outputBody: string
+  }>
   uiOverride?: { interaction: UiInteraction; result: UiResult }
   repair?: RepairRequest
   revision?: {
@@ -272,48 +282,11 @@ async function streamAppBuilder(
   return { spec: compiler.getResult(), sawPatch, reply }
 }
 
-function countJsonFields(value: unknown): number {
-  if (Array.isArray(value)) {
-    return value.reduce<number>((total, item) => total + countJsonFields(item), 0)
-  }
-  if (value !== null && typeof value === 'object') {
-    return Object.values(value).reduce<number>(
-      (total, item) => total + 1 + countJsonFields(item),
-      0
-    )
-  }
-  return 0
-}
-
-/**
- * Successful execute body whose bindable output has the most fields.
- * Counts the same root `buildBindingContract` uses (`output`, then normalized),
- * so logs and trace metadata on the envelope cannot outrank a richer payload.
- */
-function richestSuccessfulTestOutput(
-  result: AgentBuilderTestCasesResult | null
-): string | undefined {
-  if (!result) return undefined
-  let best: { body: string; fields: number } | null = null
-  for (const testCase of result.testCases) {
-    if (testCase.statusCode < 200 || testCase.statusCode >= 300) continue
-    const body = testCase.outputBody.trim()
-    if (!body) continue
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(body)
-    } catch {
-      continue
-    }
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) continue
-    const record = parsed as Record<string, unknown>
-    if (record.success === false) continue
-    const root = record.output !== undefined ? record.output : parsed
-    const fields = countJsonFields(normalizeUiOutput(root))
-    if (fields === 0) continue
-    if (!best || fields > best.fields) best = { body, fields }
-  }
-  return best?.body
+function uiCasesFromResult(
+  result: AgentBuilderTestCasesResult | null,
+  prdText: string
+) {
+  return collectUiTestCases({ testCases: result?.testCases, prdText })
 }
 
 export function UiStep({
@@ -407,11 +380,10 @@ export function UiStep({
   }, [actorEmail, deployResult, prdContent, testCasesResult])
 
   const screenContract = useMemo(() => {
-    const responseSample =
-      richestSuccessfulTestOutput(testCasesResult) ||
-      deployResult?.responseBody?.trim() ||
-      undefined
-    const binding = responseSample ? buildBindingContract(responseSample) : null
+    const { contract: binding } = bindingContractFromTestCases(
+      uiCasesFromResult(testCasesResult, combinedPrdText),
+      deployResult?.responseBody?.trim() || undefined
+    )
     return buildUiContract({
       prdText: combinedPrdText,
       bindingContract: binding,
@@ -491,6 +463,12 @@ export function UiStep({
         } else {
           store.update({ '/config': { endpoints: [] } })
         }
+        const testCases = uiCasesFromResult(testCasesResult, combinedPrdText)
+        const { contract: bindingContract, selection } = bindingContractFromTestCases(
+          testCases,
+          deployResult?.responseBody?.trim() || undefined
+        )
+        inputFields = mergeInputFields(inputFields, inputFieldsFromTestCases(selection.selected))
         const inputContract = buildInputContract({ prdText: combinedPrdText, inputFields })
 
         const prompt = isRevision
@@ -516,10 +494,7 @@ export function UiStep({
           }))
 
         const responseSample =
-          richestSuccessfulTestOutput(testCasesResult) ||
-          deployResult?.responseBody?.trim() ||
-          undefined
-        const bindingContract = responseSample ? buildBindingContract(responseSample) : null
+          selection.samples[0] || deployResult?.responseBody?.trim() || undefined
 
         const basePayload: AppBuilderPayload = {
           prompt,
@@ -529,6 +504,7 @@ export function UiStep({
             result: screenContract.result,
           },
           ...(responseSample ? { responseSample } : {}),
+          ...(testCases.length > 0 ? { testCases } : {}),
         }
 
         const applyTheme = (next: ThemeOverride) => {
@@ -651,6 +627,7 @@ export function UiStep({
         setSpec(settled)
         const settledState = (settled as Spec & { state?: Record<string, unknown> }).state
         if (settledState) seedStateFromSpec(store, settledState, { overwrite: !isRevision })
+        restoreChatHistory(store, agentId)
         const saved = await saveUi.mutateAsync({
           agentId,
           body: {
@@ -707,13 +684,14 @@ export function UiStep({
     setSpec(loaded)
     const loadedState = (loaded as Spec & { state?: Record<string, unknown> }).state
     if (loadedState) seedStateFromSpec(store, loadedState, { overwrite: true })
+    restoreChatHistory(store, agentId)
     if (resolvedSavedUi.theme) {
       const savedTheme = resolvedSavedUi.theme as ThemeOverride
       themeRef.current = savedTheme
       setTheme(savedTheme)
     }
     setSavedPath(appPath)
-  }, [appPath, combinedPrdText, isGenerating, resolvedSavedUi, spec, store])
+  }, [agentId, appPath, combinedPrdText, isGenerating, resolvedSavedUi, spec, store])
 
   useEffect(() => {
     if (
@@ -728,6 +706,16 @@ export function UiStep({
     autoTriggeredRef.current = true
     onAutoGenerateHandled?.()
   }, [autoGenerate, onAutoGenerateHandled, sessionPending, sourcesLoading, uiQuery.isLoading])
+
+  useEffect(() => {
+    setAppBuilderWorkspaceId(workspaceId)
+  }, [workspaceId])
+
+  useEffect(() => {
+    return store.subscribe(() => {
+      writeChatHistory(agentId, store.getSnapshot())
+    })
+  }, [agentId, store])
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })

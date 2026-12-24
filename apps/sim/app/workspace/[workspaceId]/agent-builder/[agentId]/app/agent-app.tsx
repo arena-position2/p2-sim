@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createStateStore, type Spec } from '@json-render/core'
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
+import { restoreChatHistory, writeChatHistory } from '@/lib/app-builder/chat-history'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   parseWorkflowCurls,
@@ -15,6 +16,7 @@ import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
 import { fixChrome } from '@/lib/app-builder/spec-check'
+import { setAppBuilderWorkspaceId } from '@/lib/app-builder/upload'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import { useAgentBuilder, useAgentBuilderUi } from '@/hooks/queries/agent-builder'
@@ -32,9 +34,20 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   )
 
   useEffect(() => {
+    setAppBuilderWorkspaceId(workspaceId)
+  }, [workspaceId])
+
+  useEffect(() => {
     const state = (spec as (Spec & { state?: Record<string, unknown> }) | null)?.state
     if (state) seedStateFromSpec(store, state, { overwrite: true })
-  }, [spec, store])
+    restoreChatHistory(store, agentId)
+  }, [agentId, spec, store])
+
+  useEffect(() => {
+    return store.subscribe(() => {
+      writeChatHistory(agentId, store.getSnapshot())
+    })
+  }, [agentId, store])
 
   const setState = useMemo<SetState>(
     () => (updater) => {

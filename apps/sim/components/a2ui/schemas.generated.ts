@@ -847,7 +847,7 @@ export const A2UI_CATALOG = {
   chat_sequence: {
     props: z.object({ messages: any(), style: str() }).passthrough(),
     description:
-      'Scrollable message stream for messaging threads, AI assistants, or comment logs. Pass messages: [{id, role ("user"|"assistant"|"other"|"system"), kind ("text"|"tool_call"), sender, text, time, day, status, reactions, reply_to, tool, meta}]. Set style: "document" for full-width markdown AI answers (user right-aligned, assistant unboxed full-width prose + collapsible tool calls) or style: "bubbles" (default) for messa…',
+      'Scrollable message stream for messaging threads, AI assistants, or comment logs. Pass messages: [{id, role ("user"|"assistant"|"other"|"system"), kind ("text"|"tool_call"), sender, text, time, day, status, reactions, reply_to, tool, meta}]. Bind live to /run/live/content and thinking to /run/live/thinking so the open turn streams in the thread while status is running. Set style: "document" for full-width markdown AI answers (user right-aligned, assistant unboxed full-width prose + collapsible tool calls) or style: "bubbles" (default) for messa…',
   },
   checklist_interactive: {
     props: z.object({ items: any() }).passthrough(),
@@ -2027,7 +2027,7 @@ export const A2UI_CATALOG = {
       .passthrough(),
     events: ['change'],
     description:
-      'Standalone labelled text input field — text, email, password, number, or url. Use inside a form atom or as a standalone search/filter control. Fields: label: string. Visible label above the input.; name: string. Field identifier.; type: string (optional). One of: text, email, password, number, url. Default: text.; placeholder: string (optional).; rules: array of strings (optional). … Bind value: {"$bindState": "/…"}.',
+      'Standalone labelled text input field — text, email, password, number, url, or file. Use inside a form atom or as a standalone search/filter control. Type file uploads into the workspace and stores the UserFile objects on the bound value. Fields: label: string. Visible label above the input.; name: string. Field identifier.; type: string (optional). One of: text, email, password, number, url, file. Default: text.; placeholder: string (optional).; rules: array of strings (optional). … Bind value: {"$bindState": "/…"}.',
   },
   form_radio_group: {
     props: z

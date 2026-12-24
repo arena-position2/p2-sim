@@ -84,7 +84,7 @@ function hadJsonStringFields(value: unknown): boolean {
 
 function itemKeysOf(rows: unknown[]): string[] {
   const keys = new Set<string>()
-  for (const row of rows.slice(0, 5)) {
+  for (const row of rows) {
     if (!isPlainObject(row)) continue
     for (const key of Object.keys(row)) keys.add(key)
   }
@@ -133,20 +133,26 @@ function parseBindRoot(
   }
 }
 
-/**
- * Deterministic preprocess: live execute sample → exact paths the JSON Render LLM may bind.
- * Object-row arrays are ranked for cards; string arrays stay as fields only.
- */
-export function buildBindingContract(
-  responseSample: string,
-  options?: { defaultTarget?: string }
-): BindingContract | null {
-  const parsed = parseBindRoot(responseSample)
-  if (!parsed) return null
+function mergeRoots(left: unknown, right: unknown): unknown {
+  if (left === undefined || left === null || left === '') return right
+  if (right === undefined || right === null || right === '') return left
+  if (Array.isArray(left) && Array.isArray(right)) return [...left, ...right]
+  if (isPlainObject(left) && isPlainObject(right)) {
+    const merged: Record<string, unknown> = { ...left }
+    for (const [key, value] of Object.entries(right)) {
+      merged[key] = key in merged ? mergeRoots(merged[key], value) : value
+    }
+    return merged
+  }
+  if (Array.isArray(right) || isPlainObject(right)) return right
+  return left
+}
 
-  const { root: normalized, unwrappedJsonStrings } = parsed
-  const defaultTarget = options?.defaultTarget?.trim() || DEFAULT_TARGET
-
+function contractFromRoot(
+  normalized: unknown,
+  unwrappedJsonStrings: boolean,
+  defaultTarget: string
+): BindingContract {
   if (!isPlainObject(normalized)) {
     return {
       version: 1,
@@ -186,10 +192,9 @@ export function buildBindingContract(
     fields.push({ key, statePath, kind: fieldKind(value) })
   }
 
-  // Text-only Agent: allow binding content
+  // Text-only Agent: allow binding content. Keep content when any sample also returned other fields.
   if (
     typeof normalized.content === 'string' &&
-    objectLists.length === 0 &&
     !fields.some((field) => field.key === 'content')
   ) {
     fields.push({ key: 'content', statePath: `${defaultTarget}/content`, kind: 'scalar' })
@@ -200,15 +205,19 @@ export function buildBindingContract(
     return diff !== 0 ? diff : compareStrings(a.key, b.key)
   })
   const primaryList = lists[0] ?? null
+  const contentOnly =
+    typeof normalized.content === 'string' &&
+    lists.length === 0 &&
+    fields.every((field) => field.key === 'content')
 
   const rules = [
     `runEndpoint params.target MUST be "${defaultTarget}" (stores the full normalized output object).`,
     'Bind ONLY statePath values listed in this contract. Never invent sibling paths under /data/.',
     primaryList
       ? `PRIMARY card/table list: repeat.statePath MUST be "${primaryList.statePath}" (or filterRows path "${primaryList.key}" on {"$state": "${defaultTarget}"}).`
-      : typeof normalized.content === 'string'
+      : contentOnly
         ? `Text terminal: the prose is pick path "content" from {"$state": "${defaultTarget}"}. Put that string in the text the selected recipe already shows. Do not render this object as cards.`
-        : 'No object-row array on the sample — do not invent a card list path.',
+        : 'No object-row array on the samples — do not invent a card list path.',
     ...lists
       .slice(1)
       .map(
@@ -218,11 +227,12 @@ export function buildBindingContract(
     'Do not use string[] / scalar arrays as card repeat — bind them as chips, callouts, or key_takeaways.',
     'Detail modal: resolve the selected row with findRow from the primary list statePath — do not only store an id.',
     'Never bind model, tokens, toolCalls, status, or headers as card lists.',
+    'A field or list that appears in a picked test case is bindable. Do not bind keys that appear only in a skipped case.',
   ]
 
   if (unwrappedJsonStrings) {
     rules.push(
-      'Sample had JSON inside a string (e.g. Agent content). Runtime unwraps and lifts keys — bind the lifted paths below, not the raw string.'
+      'A sample had JSON inside a string (e.g. Agent content). Runtime unwraps and lifts keys — bind the lifted paths below, not the raw string.'
     )
   }
 
@@ -238,12 +248,49 @@ export function buildBindingContract(
   }
 }
 
+/**
+ * Deterministic preprocess: live execute sample → exact paths the JSON Render LLM may bind.
+ * Object-row arrays are ranked for cards; string arrays stay as fields only.
+ */
+export function buildBindingContract(
+  responseSample: string,
+  options?: { defaultTarget?: string }
+): BindingContract | null {
+  const parsed = parseBindRoot(responseSample)
+  if (!parsed) return null
+  return contractFromRoot(
+    parsed.root,
+    parsed.unwrappedJsonStrings,
+    options?.defaultTarget?.trim() || DEFAULT_TARGET
+  )
+}
+
+/**
+ * One contract for the picked test-case responses. Keys, list rows, and item fields come from
+ * those cases only, so a weaker duplicate or a failed case does not change the bind paths.
+ */
+export function buildBindingContractFromSamples(
+  responseSamples: string[],
+  options?: { defaultTarget?: string }
+): BindingContract | null {
+  const parsed = responseSamples
+    .map((sample) => parseBindRoot(sample))
+    .filter((item): item is { root: unknown; unwrappedJsonStrings: boolean } => item !== null)
+  if (parsed.length === 0) return null
+  const root = parsed.reduce<unknown>((current, item) => mergeRoots(current, item.root), undefined)
+  return contractFromRoot(
+    root,
+    parsed.some((item) => item.unwrappedJsonStrings),
+    options?.defaultTarget?.trim() || DEFAULT_TARGET
+  )
+}
+
 /** Exact instruction block injected into the JSON Render generate prompt before the free-form PRD. */
 export function formatBindingContractInstruction(contract: BindingContract): string {
   const lines = [
-    '# Binding contract (REQUIRED — preprocess from live execute sample)',
+    '# Binding contract (REQUIRED — preprocess from the picked test-case responses)',
     '',
-    'This contract was built deterministically from the workflow response. Copy these paths exactly.',
+    'This contract was built from the test cases chosen for the UI. Copy these paths exactly.',
     'Do not invent /data/<name> siblings of the run target. Layout and copy are yours; paths are not.',
     '',
     ...contract.rules.map((rule) => `- ${rule}`),

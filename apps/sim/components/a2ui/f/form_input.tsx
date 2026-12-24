@@ -2,10 +2,19 @@
 
 import { useId, useState } from 'react'
 import { Eye, EyeOff, Search } from 'lucide-react'
+import { uploadAppBuilderFiles } from '@/lib/app-builder/upload'
 import { AURORA_UI } from '@/app/app-builder/aurora-ui'
 import { type AtomProps, bool, list, text, useAtomValue } from '../shared'
 
 const VALID_TYPES = new Set(['text', 'email', 'password', 'number', 'url'])
+
+function fileNames(value: unknown): string[] {
+  return list(value)
+    .map((item) =>
+      item && typeof item === 'object' && 'name' in item ? text(item.name) : text(item)
+    )
+    .filter((name) => name.length > 0)
+}
 
 export default function FormInput({ props, emit, bindings }: AtomProps<'form_input'>) {
   const uid = useId()
@@ -19,11 +28,12 @@ export default function FormInput({ props, emit, bindings }: AtomProps<'form_inp
   const rules = list(props.rules).map((r) => text(r).trim().toLowerCase())
   const required = bool(props.required, false) || rules.includes('required')
 
-  const propValue =
-    props.value !== undefined && props.value !== null ? text(props.value) : undefined
-  const initial = text(props.default_value)
-  const [value, setValue] = useAtomValue<string>(propValue, bindings?.value, initial)
+  const propValue = props.value !== undefined && props.value !== null ? props.value : undefined
+  const initial = rawType === 'file' ? [] : text(props.default_value)
+  const [rawValue, setRawValue] = useAtomValue<unknown>(propValue, bindings?.value, initial)
   const [showPassword, setShowPassword] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const value = typeof rawValue === 'string' ? rawValue : ''
 
   const effectiveType = inputType === 'password' && showPassword ? 'text' : inputType
 
@@ -38,14 +48,66 @@ export default function FormInput({ props, emit, bindings }: AtomProps<'form_inp
             name={name}
             aria-label={label || placeholder || 'Search'}
             placeholder={placeholder || 'Search'}
-            value={value ?? ''}
+            value={value}
             onChange={(e) => {
-              setValue(e.target.value)
+              setRawValue(e.target.value)
               emit('change')
             }}
             className={AURORA_UI.searchInput}
           />
         </div>
+      </div>
+    )
+  }
+
+  if (rawType === 'file') {
+    const names = fileNames(rawValue)
+    return (
+      <div className='flex min-w-0 flex-col gap-1.5'>
+        {label ? (
+          <label
+            htmlFor={uid}
+            className='font-medium text-[13px] text-[var(--aurora-text2)] leading-5'
+          >
+            {label}
+            {required ? <span className='ml-0.5 text-[var(--aurora-bad-text)]'>*</span> : null}
+          </label>
+        ) : null}
+        <input
+          id={uid}
+          type='file'
+          name={name}
+          multiple
+          aria-label={label || placeholder || name}
+          aria-invalid={error || uploadError ? true : undefined}
+          required={required && names.length === 0}
+          onChange={(event) => {
+            const files = event.target.files ? Array.from(event.target.files) : []
+            event.target.value = ''
+            if (files.length === 0) return
+            void uploadAppBuilderFiles(files).then((uploaded) => {
+              if (uploaded.length === 0) {
+                setUploadError('The file could not be uploaded.')
+                return
+              }
+              setUploadError('')
+              setRawValue(uploaded)
+              emit('change')
+            })
+          }}
+          className='block w-full min-w-0 text-[13px] text-[var(--aurora-text)] file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--aurora-glass2)] file:px-3 file:py-1.5 file:text-[13px] file:text-[var(--aurora-text)]'
+        />
+        {names.length > 0 ? (
+          <p className='text-[12px] text-[var(--aurora-text2)]'>{names.join(', ')}</p>
+        ) : null}
+        {hint && !error && !uploadError ? (
+          <p className='text-[12px] text-[var(--aurora-text3)]'>{hint}</p>
+        ) : null}
+        {error || uploadError ? (
+          <p role='alert' className='text-[12px] text-[var(--aurora-bad-text)]'>
+            {error || uploadError}
+          </p>
+        ) : null}
       </div>
     )
   }
@@ -70,9 +132,9 @@ export default function FormInput({ props, emit, bindings }: AtomProps<'form_inp
           aria-invalid={error ? true : undefined}
           placeholder={placeholder || undefined}
           required={required}
-          value={value ?? ''}
+          value={value}
           onChange={(e) => {
-            setValue(e.target.value)
+            setRawValue(e.target.value)
             emit('change')
           }}
           className={`h-10 w-full min-w-0 rounded-xl border bg-[var(--aurora-inset)] px-3 text-[13px] text-[var(--aurora-text)] outline-none transition-colors placeholder:text-[var(--aurora-text3)] focus:ring-2 ${

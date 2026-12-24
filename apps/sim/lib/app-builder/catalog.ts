@@ -970,6 +970,16 @@ export const AURORA_ACTION_DEFINITIONS = {
     description:
       'Download the value at a state path as CSV (array of objects) or markdown (text), e.g. "/data/<name>" or "/run/output/<blockId>/<key>". Named after the last path segment. Attach it to a button\'s on.press with params {"source": "<state path>"}. The rows must live at that state path, not be hardcoded in a table.',
   },
+  startChat: {
+    params: z.object({}),
+    description:
+      'Open a new assistant thread: append a conversation under /ui/conversations and set /ui/activeConversation to its id. Use it for New chat.',
+  },
+  deleteChat: {
+    params: z.object({}),
+    description:
+      'Delete the open assistant thread at /ui/activeConversation, drop its /ui/messages, and open the next remaining thread. When none remain, start a new empty thread.',
+  },
 }
 
 /**

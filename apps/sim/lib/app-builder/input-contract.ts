@@ -160,7 +160,7 @@ export function buildInputContract(params: {
 }
 
 function controlWord(control: InputControl): string {
-  if (control === 'file') return 'form_input for a URL or id (no upload control)'
+  if (control === 'file') return 'form_input type file (uploads to the workspace)'
   if (control === 'toggle') return 'toggle_switch'
   if (control === 'date') return 'form_date_picker'
   if (control === 'textarea') return 'form_textarea'

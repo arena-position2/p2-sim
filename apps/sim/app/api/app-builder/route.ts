@@ -1,7 +1,6 @@
 import type { StateModel } from '@json-render/core'
 import { type NextRequest, NextResponse } from 'next/server'
 import {
-  buildBindingContract,
   formatBindingContractInstruction,
   resolveResponseSample,
 } from '@/lib/app-builder/binding-contract'
@@ -21,6 +20,13 @@ import {
 } from '@/lib/app-builder/input-contract'
 import { readRepairRequest } from '@/lib/app-builder/repair'
 import { readRevisionRequest } from '@/lib/app-builder/revise'
+import {
+  bindingContractFromTestCases,
+  collectUiTestCases,
+  formatTestCaseInstruction,
+  inputFieldsFromTestCases,
+  mergeInputFields,
+} from '@/lib/app-builder/test-case-samples'
 import {
   formatUiContractInstruction,
   readUiOverride,
@@ -97,10 +103,15 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     responseSample: responseSampleSource,
     prdText,
   })
-  const bindingContract = responseSample ? buildBindingContract(responseSample) : null
+  const testCases = collectUiTestCases({ testCases: record.testCases, prdText })
+  const { contract: bindingContract, selection } = bindingContractFromTestCases(
+    testCases,
+    responseSample ?? undefined
+  )
   const bindingContractInstruction = bindingContract
     ? formatBindingContractInstruction(bindingContract)
     : undefined
+  const testCaseInstruction = formatTestCaseInstruction(selection)
   const uiOverride = readUiOverride(record.uiOverride)
   const uiContract = resolveRequestUiContract({
     prdText,
@@ -109,7 +120,10 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   })
   const inputContract = buildInputContract({
     prdText,
-    inputFields: endpoints.flatMap((endpoint) => endpoint.inputFields),
+    inputFields: mergeInputFields(
+      endpoints.flatMap((endpoint) => endpoint.inputFields),
+      inputFieldsFromTestCases(selection.selected)
+    ),
   })
 
   let upstream: ReadableStream<Uint8Array>
@@ -126,6 +140,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       inputContractInstruction: inputContract
         ? formatInputContractInstruction(inputContract)
         : undefined,
+      testCaseInstruction: testCaseInstruction || undefined,
       repair: repair ?? undefined,
       revision: revision ?? undefined,
     })

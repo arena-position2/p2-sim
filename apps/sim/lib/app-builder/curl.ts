@@ -384,12 +384,14 @@ export function readEndpointDescriptors(value: unknown): EndpointDescriptor[] {
 /** Form values become the endpoint's `input`. Other body fields (such as `stream`) stay as pasted. */
 export function withInputs(
   endpoint: WorkflowEndpoint,
-  inputs: Record<string, unknown>
+  inputs: Record<string, unknown>,
+  files: unknown[] = []
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     ...endpoint.body,
     input: { ...asRecord(endpoint.body.input), ...inputs },
   }
+  if (files.length > 0) body.files = files
   if (body.stream === true && body.includeToolCalls !== false) body.includeToolCalls = true
   return body
 }

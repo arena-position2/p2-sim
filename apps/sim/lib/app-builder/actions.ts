@@ -1,4 +1,7 @@
 import type { Actions } from '@json-render/react'
+import { generateShortId } from '@sim/utils/id'
+import { isUserFileWithMetadata } from '@/lib/core/utils/user-file'
+import type { UserFile } from '@/executor/types'
 import type { auroraCatalog } from './catalog'
 import { asRecord, readWorkflowEndpoints, type WorkflowEndpoint } from './curl'
 import { downloadableOf, downloadValue } from './download'
@@ -17,6 +20,30 @@ function formInputs(form: unknown): Record<string, unknown> {
   const values = { ...asRecord(form) }
   for (const key of OPERATION_KEYS) delete values[key]
   return values
+}
+
+function userFilesOf(value: unknown): UserFile[] {
+  if (Array.isArray(value)) return value.filter(isUserFileWithMetadata)
+  return isUserFileWithMetadata(value) ? [value] : []
+}
+
+/** Uploaded files from form fields and chat attachments, once per id. */
+function collectRunFiles(
+  inputs: Record<string, unknown>,
+  state: Record<string, unknown>
+): UserFile[] {
+  const files: UserFile[] = []
+  const seen = new Set<string>()
+  const add = (value: unknown) => {
+    for (const file of userFilesOf(value)) {
+      if (seen.has(file.id)) continue
+      seen.add(file.id)
+      files.push(file)
+    }
+  }
+  for (const value of Object.values(inputs)) add(value)
+  add(asRecord(state.ui).attachments)
+  return files
 }
 
 /** Reads a `/`-separated state path such as `/run/output/<blockId>`. */
@@ -124,7 +151,8 @@ async function runIntoTarget(
   endpoint: WorkflowEndpoint,
   inputs: Record<string, unknown>,
   target: string,
-  setState: StateUpdater
+  setState: StateUpdater,
+  files: UserFile[]
 ): Promise<void> {
   if (!isWritablePath(target)) {
     setState((prev) => ({
@@ -138,17 +166,23 @@ async function runIntoTarget(
   const controller = new AbortController()
   targetRuns.set(target, controller)
   beginTargetedRun(setState, endpoint.name)
-  const result = await runEndpoint(endpoint, inputs, controller.signal, (run) => {
-    if (targetRuns.get(target) !== controller) return
-    setState((prev) => {
-      const withRun = { ...prev, run }
-      const live = run.live.value
-      if (run.status === 'running' && live !== null && typeof live === 'object') {
-        return writeStatePath(withRun, target, live)
-      }
-      return withRun
-    })
-  })
+  const result = await runEndpoint(
+    endpoint,
+    inputs,
+    controller.signal,
+    (run) => {
+      if (targetRuns.get(target) !== controller) return
+      setState((prev) => {
+        const withRun = { ...prev, run }
+        const live = run.live.value
+        if (run.status === 'running' && live !== null && typeof live === 'object') {
+          return writeStatePath(withRun, target, live)
+        }
+        return withRun
+      })
+    },
+    files
+  )
   if (targetRuns.get(target) !== controller) {
     targetedInflight = Math.max(0, targetedInflight - 1)
     return
@@ -177,8 +211,9 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
     }
 
     const inputs = { ...formInputs(state.form), ...asRecord(params?.input) }
+    const files = collectRunFiles(inputs, state)
     if (params?.target) {
-      await runIntoTarget(endpoint, inputs, params.target, setState)
+      await runIntoTarget(endpoint, inputs, params.target, setState, files)
       return
     }
 
@@ -190,9 +225,15 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
       run: { ...RUN_IDLE, status: 'running', endpoint: endpoint.name },
     }))
 
-    const result = await runEndpoint(endpoint, inputs, controller.signal, (run) => {
-      if (activeRun === controller) setState((prev) => ({ ...prev, run }))
-    })
+    const result = await runEndpoint(
+      endpoint,
+      inputs,
+      controller.signal,
+      (run) => {
+        if (activeRun === controller) setState((prev) => ({ ...prev, run }))
+      },
+      files
+    )
     // A newer run, a stop, or a reset has taken over /run; its own updates own it now.
     if (activeRun !== controller) return
     activeRun = null
@@ -200,16 +241,21 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
   },
 
   stopRun: async (_params, setState) => {
+    if (!activeRun && targetRuns.size === 0) return
     const controller = activeRun
-    if (!controller) return
     activeRun = null
-    controller.abort()
+    controller?.abort()
+    for (const targeted of targetRuns.values()) targeted.abort()
     setState((prev) => ({ ...prev, run: { ...asRecord(prev.run), status: 'cancelled' } }))
   },
 
   resetRun: async (_params, setState) => {
     activeRun?.abort()
     activeRun = null
+    for (const targeted of targetRuns.values()) targeted.abort()
+    targetRuns.clear()
+    targetedInflight = 0
+    targetedError = ''
     setState((prev) => ({ ...prev, run: RUN_IDLE }))
   },
 
@@ -279,5 +325,70 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
     const downloadable = downloadableOf(readStatePath(state, source))
     if (!downloadable) return
     downloadValue(source.split('/').filter(Boolean).pop() ?? 'export', downloadable)
+  },
+
+  startChat: async (_params, setState) => {
+    const id = generateShortId()
+    setState((prev) => {
+      const ui = asRecord(prev.ui)
+      const conversations = Array.isArray(ui.conversations) ? ui.conversations : []
+      return {
+        ...prev,
+        ui: {
+          ...ui,
+          activeConversation: id,
+          conversations: [
+            ...conversations,
+            {
+              id,
+              name: 'New conversation',
+              subtitle: 'Today',
+              last_message: 'Start a new prompt…',
+              group: 'Today',
+            },
+          ],
+        },
+      }
+    })
+  },
+
+  deleteChat: async (_params, setState, state) => {
+    const ui = asRecord(state.ui)
+    const active = typeof ui.activeConversation === 'string' ? ui.activeConversation : ''
+    if (!active) return
+    setState((prev) => {
+      const current = asRecord(prev.ui)
+      const conversations = (
+        Array.isArray(current.conversations) ? current.conversations : []
+      ).filter((row) => asRecord(row).id !== active)
+      const messages = (Array.isArray(current.messages) ? current.messages : []).filter(
+        (row) => asRecord(row).conversationId !== active
+      )
+      const nextId =
+        conversations.length > 0 && typeof asRecord(conversations[0]).id === 'string'
+          ? String(asRecord(conversations[0]).id)
+          : generateShortId()
+      const nextConversations =
+        conversations.length > 0
+          ? conversations
+          : [
+              {
+                id: nextId,
+                name: 'New conversation',
+                subtitle: 'Today',
+                last_message: 'Start a new prompt…',
+                group: 'Today',
+              },
+            ]
+      return {
+        ...prev,
+        ui: {
+          ...current,
+          conversations: nextConversations,
+          messages,
+          activeConversation: nextId,
+        },
+      }
+    })
   },
 }

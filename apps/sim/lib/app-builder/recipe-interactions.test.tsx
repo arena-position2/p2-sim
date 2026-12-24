@@ -340,23 +340,6 @@ describe('assistant chat recipe', () => {
   })
 })
 
-describe('storefront recipe', () => {
-  it('narrows the product grid when a filter changes', async () => {
-    const { store } = await mountRecipe('shop-storefront')
-    act(() => store.set('/ui/page', 'products'))
-    expect(await screen.findByText('Noise-Cancelling Headphones')).toBeInTheDocument()
-    expect(screen.getByText('Running Shoes')).toBeInTheDocument()
-
-    act(() => store.set('/filters/category', 'sports'))
-    await waitFor(() => expect(screen.queryByText('Noise-Cancelling Headphones')).toBeNull())
-    expect(screen.getByText('Running Shoes')).toBeInTheDocument()
-
-    act(() => store.set('/filters/price', 1000))
-    await waitFor(() => expect(screen.queryByText('Running Shoes')).toBeNull())
-    expect(screen.getByText('Studio Yoga Mat')).toBeInTheDocument()
-  })
-})
-
 const MAX_BUTTONS = 30
 
 /** Re-picking the choice already shown is a correct no-op. */
@@ -364,7 +347,8 @@ function isCurrentChoice(button: HTMLElement): boolean {
   return (
     button.getAttribute('aria-selected') === 'true' ||
     (button.getAttribute('aria-current') ?? 'false') !== 'false' ||
-    button.getAttribute('aria-pressed') === 'true'
+    button.getAttribute('aria-pressed') === 'true' ||
+    button.getAttribute('aria-label') === 'Attach file'
   )
 }
 
