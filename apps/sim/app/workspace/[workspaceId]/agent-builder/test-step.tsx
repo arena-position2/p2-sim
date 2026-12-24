@@ -1,32 +1,37 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Button, cn, Loader } from '@sim/emcn'
-import { Check, Download, Pencil, Sparkles } from '@sim/emcn/icons'
-import type { AgentSpec } from '@/lib/agent-builder/spec'
+import { Button, Loader } from '@sim/emcn'
+import { Check, Download, Sparkles } from '@sim/emcn/icons'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
-import type {
-  AgentBuilderTestCase,
-  AgentBuilderTestCasesResult,
-} from '@/lib/api/contracts/agent-builder'
-import { TestCaseEditModal } from '@/app/workspace/[workspaceId]/agent-builder/test-case-edit-modal'
 
 const TEST_GENERATION_STAGES = [
-  'Reading the agent spec and workflow cURL request...',
-  'Writing test examples, leaving links and files for you...',
-  'Checking links and running each example against the deployed API...',
+  'Reading Agent PRD & workflow cURL request...',
+  'Designing one test case per PRD operation...',
+  'Running each scenario against the deployed workflow API...',
   'Saving input and output JSON files...',
   'Compiling & saving the Markdown test case document...',
 ] as const
 
+export interface AgentBuilderTestCasesResult {
+  docFilePath: string
+  docFileName: string
+  docContent: string
+  testCases: Array<{
+    index: number
+    title: string
+    description: string
+    inputPayload: string
+    statusCode: number
+    outputBody: string
+    inputFilePath: string
+    outputFilePath: string
+  }>
+}
+
 interface TestStepProps {
-  workspaceId: string
-  agentId: string
   agentName: string
   workflowId: string | null
-  /** The saved spec; null for an agent built before the spec existed, whose cases are read-only. */
-  spec: AgentSpec | null
-  specRevision: number | null
   isLoadingExisting?: boolean
   isGeneratingTestCases: boolean
   testCasesError: string | null
@@ -37,25 +42,9 @@ interface TestStepProps {
   onGenerateUi: () => void
 }
 
-function inputLabels(spec: AgentSpec | null, keys: string[]): string {
-  const labelByKey = new Map((spec?.inputs ?? []).map((input) => [input.key, input.label]))
-  return keys.map((key) => labelByKey.get(key) ?? key).join(', ')
-}
-
-function caseBadge(tc: AgentBuilderTestCase): { label: string; tone: 'pass' | 'fail' | 'muted' } {
-  if (tc.status === 'needs-input') return { label: 'Needs your input', tone: 'muted' }
-  if (tc.verdict === 'pass') return { label: 'Pass', tone: 'pass' }
-  if (tc.verdict === 'fail') return { label: 'Fail', tone: 'fail' }
-  return { label: `HTTP ${tc.statusCode}`, tone: 'muted' }
-}
-
 export function TestStep({
-  workspaceId,
-  agentId,
   agentName,
   workflowId,
-  spec,
-  specRevision,
   isLoadingExisting = false,
   isGeneratingTestCases,
   testCasesError,
@@ -66,10 +55,7 @@ export function TestStep({
   onGenerateUi,
 }: TestStepProps) {
   const [stageIndex, setStageIndex] = useState(0)
-  const [editing, setEditing] = useState<{ exampleIndex: number; missing: string[] } | null>(null)
   const autoStartedForWorkflowRef = useRef<string | null>(null)
-  const canEdit = spec !== null && specRevision !== null
-  const waiting = testCasesResult?.testCases.filter((tc) => tc.status === 'needs-input').length ?? 0
 
   useEffect(() => {
     if (!isGeneratingTestCases) {
@@ -129,8 +115,8 @@ export function TestStep({
             <span className='font-normal'>for {agentName || 'your agent'}</span>
           </h1>
           <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-            Run your agent's examples (up to 6) against the deployed API and save the test case
-            document and input/output files. Cases that need a real link or file wait for you.
+            Design one test case per operation in your PRD (up to 6), run them against the deployed
+            API, and save the test case document and input/output files.
           </p>
         </div>
 
@@ -148,7 +134,7 @@ export function TestStep({
           ) : (
             <>
               <Sparkles className='size-[14px]' />
-              {testCasesResult ? 'Run All Again' : 'Generate Test Cases'}
+              {testCasesResult ? 'Regenerate Test Cases' : 'Generate Test Cases'}
             </>
           )}
         </Button>
@@ -231,129 +217,50 @@ export function TestStep({
           </div>
 
           <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-            {testCasesResult.testCases.map((tc) => {
-              const badge = caseBadge(tc)
-              const exampleIndex = tc.exampleIndex
-              const editable = canEdit && exampleIndex !== undefined
-              const needsInput = tc.status === 'needs-input'
-              return (
-                <div
-                  key={tc.index}
-                  className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 p-4'
-                >
-                  <div className='flex items-start justify-between gap-2'>
-                    <div className='flex flex-col gap-0.5'>
-                      <span className='font-medium text-[var(--text-primary)] text-small'>
-                        Test Case {tc.index}: {tc.title}
-                      </span>
-                      <span className='text-[var(--text-muted)] text-caption'>
-                        {tc.description}
-                      </span>
-                      {tc.source === 'generated' && !needsInput ? (
-                        <span className='text-[var(--text-muted)] text-caption'>
-                          Generated, check the input.
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className='flex shrink-0 items-center gap-2'>
-                      <span
-                        className={cn(
-                          'rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-medium text-caption',
-                          badge.tone === 'pass' && 'text-[var(--brand-blue)]',
-                          badge.tone === 'fail' && 'text-[var(--text-error)]',
-                          badge.tone === 'muted' && 'text-[var(--text-secondary)]'
-                        )}
-                      >
-                        {badge.label}
-                      </span>
-                      {editable && !needsInput ? (
-                        <Button
-                          variant='outline'
-                          size='sm'
-                          className='gap-1.5'
-                          disabled={isGeneratingTestCases}
-                          onClick={() => setEditing({ exampleIndex, missing: [] })}
-                        >
-                          <Pencil className='size-[14px]' />
-                          Edit
-                        </Button>
-                      ) : null}
-                    </div>
+            {testCasesResult.testCases.map((tc) => (
+              <div
+                key={tc.index}
+                className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 p-4'
+              >
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='flex flex-col gap-0.5'>
+                    <span className='font-medium text-[var(--text-primary)] text-small'>
+                      Test Case {tc.index}: {tc.title}
+                    </span>
+                    <span className='text-[var(--text-muted)] text-caption'>{tc.description}</span>
                   </div>
-
-                  {needsInput ? (
-                    <div className='flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3'>
-                      <p className='text-[var(--text-primary)] text-small'>
-                        This case needs a real value for{' '}
-                        <strong>{inputLabels(spec, tc.missingInputs ?? [])}</strong> before it can
-                        run.
-                      </p>
-                      {tc.heldReason ? (
-                        <p className='text-[var(--text-error)] text-caption'>{tc.heldReason}</p>
-                      ) : null}
-                      {editable ? (
-                        <Button
-                          variant='primary'
-                          size='sm'
-                          className='self-start'
-                          disabled={isGeneratingTestCases}
-                          onClick={() =>
-                            setEditing({ exampleIndex, missing: tc.missingInputs ?? [] })
-                          }
-                        >
-                          Add input and run
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <>
-                      {tc.verdict && tc.reason ? (
-                        <p
-                          className={cn(
-                            'text-caption',
-                            tc.verdict === 'fail'
-                              ? 'text-[var(--text-error)]'
-                              : 'text-[var(--text-muted)]'
-                          )}
-                        >
-                          {tc.reason}
-                        </p>
-                      ) : null}
-
-                      <div className='flex flex-col gap-1'>
-                        <span className='text-[var(--text-muted)] text-caption'>
-                          Input:{' '}
-                          <code className='text-[var(--text-primary)]'>{tc.inputFilePath}</code>
-                        </span>
-                        <pre className='max-h-40 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                          {tc.inputPayload}
-                        </pre>
-                      </div>
-
-                      <div className='flex flex-col gap-1'>
-                        <span className='font-medium text-[var(--text-secondary)] text-caption'>
-                          API response (HTTP {tc.statusCode})
-                        </span>
-                        <span className='text-[var(--text-muted)] text-caption'>
-                          Saved:{' '}
-                          <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
-                        </span>
-                        <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                          {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
-                        </pre>
-                      </div>
-                    </>
-                  )}
+                  <span className='shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-medium text-[var(--text-secondary)] text-caption'>
+                    HTTP {tc.statusCode}
+                  </span>
                 </div>
-              )
-            })}
+
+                <div className='flex flex-col gap-1'>
+                  <span className='text-[var(--text-muted)] text-caption'>
+                    Input: <code className='text-[var(--text-primary)]'>{tc.inputFilePath}</code>
+                  </span>
+                  <pre className='max-h-40 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
+                    {tc.inputPayload}
+                  </pre>
+                </div>
+
+                <div className='flex flex-col gap-1'>
+                  <span className='font-medium text-[var(--text-secondary)] text-caption'>
+                    API response (HTTP {tc.statusCode})
+                  </span>
+                  <span className='text-[var(--text-muted)] text-caption'>
+                    Saved: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
+                  </span>
+                  <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
+                    {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
+                  </pre>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
             <p className='text-[var(--text-muted)] text-caption'>
-              {waiting > 0
-                ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} a real link or file. You can generate the UI now or add them first.`
-                : 'Test cases and I/O files are saved. Ready to generate the UI for your agent.'}
+              Test cases and I/O files are saved. Ready to generate the UI for your agent.
             </p>
             <Button variant='primary' onClick={onGenerateUi} className='shrink-0 gap-1.5'>
               <Sparkles className='size-[14px]' />
@@ -374,22 +281,6 @@ export function TestStep({
             {isLoadingExisting ? 'Loading saved test cases...' : 'Starting test case generation...'}
           </span>
         </div>
-      ) : null}
-
-      {editing && spec && specRevision !== null ? (
-        <TestCaseEditModal
-          open
-          onOpenChange={(open) => {
-            if (!open) setEditing(null)
-          }}
-          workspaceId={workspaceId}
-          agentId={agentId}
-          spec={spec}
-          specRevision={specRevision}
-          exampleIndex={editing.exampleIndex}
-          inputFolderId={testCasesResult?.inputFolderId ?? null}
-          missingInputs={editing.missing}
-        />
       ) : null}
     </div>
   )

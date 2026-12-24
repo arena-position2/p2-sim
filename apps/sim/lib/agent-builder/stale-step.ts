@@ -22,7 +22,7 @@ export function staleStepMessage(step: AgentBuilderStaleStep): string {
     case 'test':
       return 'The workflow changed. Run the tests again before the UI.'
     case 'ui':
-      return 'The tests or the screen settings changed. Rebuild the UI.'
+      return 'The tests changed. Regenerate the UI.'
   }
 }
 

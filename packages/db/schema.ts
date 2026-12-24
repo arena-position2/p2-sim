@@ -10542,8 +10542,6 @@ export const agentBuilder = pgTable(
       docFilePath: string
       docFileName: string
       docContent: string
-      /** Workspace Files folder that holds files the user gives test cases. */
-      inputFolderId?: string
       testCases: Array<{
         index: number
         title: string
@@ -10553,15 +10551,6 @@ export const agentBuilder = pgTable(
         outputBody: string
         inputFilePath: string
         outputFilePath: string
-        verdict?: 'pass' | 'fail'
-        reason?: string
-        /** Position in `spec.examples` of the example this case ran. */
-        exampleIndex?: number
-        source?: 'example' | 'generated'
-        /** `needs-input` cases were not run: an input needs a real link or file from the user. */
-        status?: 'ran' | 'needs-input'
-        missingInputs?: string[]
-        heldReason?: string
       }>
     }>(),
     /**
@@ -10579,36 +10568,7 @@ export const agentBuilder = pgTable(
       theme?: Record<string, string>
       prompt?: string
       generatedAt: string
-      /** Copy and presentation choices of a UI compiled from the spec (`AgentUiSlots` in apps/sim). */
-      slots?: Record<string, unknown>
-      /** The `agent_builder_ui_version.version` this result was saved as. */
-      version?: number
-      /** Spec revision the UI was compiled from. */
-      specRevision?: number
     }>(),
-    /** The typed agent spec (`AgentSpec` in apps/sim). Parsed with its zod schema on every read. */
-    spec: jsonb('spec').$type<Record<string, unknown>>(),
-    /** Bumped on every spec write; a write that read an older revision is refused. */
-    specRevision: integer('spec_revision').notNull().default(0),
-    /** Sidebar folder holding the agent's main and sub-workflows. */
-    workflowFolderId: text('workflow_folder_id').references(() => folder.id, {
-      onDelete: 'set null',
-    }),
-    /** Workflow id compiled for each `spec.workflows` entry, keyed by the spec workflow id. */
-    specWorkflowIds: jsonb('spec_workflow_ids').$type<Record<string, string>>(),
-    /**
-     * Block id of every compiled block, keyed by spec workflow id and then by the compiler's
-     * stable block key, so a recompile reuses the ids and keeps the params filled on them.
-     */
-    specBlockIds: jsonb('spec_block_ids').$type<Record<string, Record<string, string>>>(),
-    /** Spec revision the saved workflows were last compiled from. */
-    compiledSpecRevision: integer('compiled_spec_revision'),
-    /** Agent-owned Sim Table for `records` agents. */
-    specTableId: text('spec_table_id').references(() => userTableDefinitions.id, {
-      onDelete: 'set null',
-    }),
-    /** Map from `spec.records.fields[].key` to the Sim Table column id, so label renames keep the column. */
-    specTableColumnIds: jsonb('spec_table_column_ids').$type<Record<string, string>>(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -10624,40 +10584,5 @@ export const agentBuilder = pgTable(
   (table) => [
     index('agent_builder_workspace_id_idx').on(table.workspaceId),
     index('agent_builder_user_id_idx').on(table.userId),
-  ]
-)
-
-/**
- * Every UI an agent was compiled or revised to, newest last, so an edit can be undone or an
- * earlier screen restored. The builder keeps the latest 30 per agent.
- */
-export const agentBuilderUiVersion = pgTable(
-  'agent_builder_ui_version',
-  {
-    id: text('id').primaryKey(),
-    agentId: text('agent_id')
-      .notNull()
-      .references(() => agentBuilder.id, { onDelete: 'cascade' }),
-    version: integer('version').notNull(),
-    spec: jsonb('spec')
-      .$type<{ root: string; elements: Record<string, unknown>; state?: Record<string, unknown> }>()
-      .notNull(),
-    theme: jsonb('theme').$type<Record<string, string>>(),
-    slots: jsonb('slots').$type<Record<string, unknown>>(),
-    /** Spec revision the screen was compiled from. */
-    specRevision: integer('spec_revision'),
-    /** `spec.ui.result` the screen was compiled with, so a restore can switch the layout back. */
-    layout: text('layout'),
-    /** `compile`, `restore`, or the revision tier (`theme`, `slots`, `layout`). */
-    tier: text('tier').notNull(),
-    /** The user's edit request, when the version came from the revision chat. */
-    request: text('request'),
-    /** The builder's reply to that request. */
-    reply: text('reply'),
-    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex('agent_builder_ui_version_agent_version_idx').on(table.agentId, table.version),
   ]
 )

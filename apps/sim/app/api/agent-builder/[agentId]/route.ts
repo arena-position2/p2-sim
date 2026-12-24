@@ -3,8 +3,6 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { renameAgentArtifacts } from '@/lib/agent-builder/application/agent-folder'
-import { readStoredSpec, saveAgentSpec } from '@/lib/agent-builder/application/spec'
 import {
   deleteAgentBuilderContract,
   getAgentBuilderContract,
@@ -16,26 +14,6 @@ import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderDetailAPI')
-
-type AgentBuilderRow = typeof agentBuilder.$inferSelect
-
-/** Deployed curl for each spec workflow, main workflow first so it stays the default endpoint. */
-function appEndpoints(row: AgentBuilderRow): Array<{ name: string; curlCommand: string }> {
-  const deploy = row.deployResult
-  const idsBySpec = row.specWorkflowIds
-  if (!deploy || !idsBySpec) return []
-  const curlByWorkflowId = new Map<string, string>()
-  if (row.workflowId && deploy.curlCommand) curlByWorkflowId.set(row.workflowId, deploy.curlCommand)
-  for (const linked of deploy.linkedWorkflows ?? []) {
-    if (linked.curlCommand) curlByWorkflowId.set(linked.workflowId, linked.curlCommand)
-  }
-  return Object.entries(idsBySpec)
-    .sort(([, a], [, b]) => Number(b === row.workflowId) - Number(a === row.workflowId))
-    .flatMap(([name, workflowId]) => {
-      const curlCommand = curlByWorkflowId.get(workflowId)
-      return curlCommand ? [{ name, curlCommand }] : []
-    })
-}
 
 export const GET = withRouteHandler(
   async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
@@ -85,7 +63,6 @@ export const GET = withRouteHandler(
         workflowId: row.workflowId ?? null,
         requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
         deployResult: row.deployResult ?? null,
-        appEndpoints: appEndpoints(row),
         uiResult: row.uiResult ?? null,
         staleFromStep: row.staleFromStep ?? null,
         userId: row.userId,
@@ -118,11 +95,7 @@ export const PATCH = withRouteHandler(
     }
 
     const [existing] = await db
-      .select({
-        agentName: agentBuilder.agentName,
-        goals: agentBuilder.goals,
-        prdPath: agentBuilder.prdPath,
-      })
+      .select({ goals: agentBuilder.goals, prdPath: agentBuilder.prdPath })
       .from(agentBuilder)
       .where(
         and(
@@ -155,28 +128,6 @@ export const PATCH = withRouteHandler(
 
     if (!updated) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
-    }
-
-    if (existing.agentName.trim() !== agentName.trim()) {
-      const spec = readStoredSpec(agentId, updated.spec)
-      if (spec && spec.name !== updated.agentName.trim()) {
-        await saveAgentSpec({
-          workspaceId,
-          agentId,
-          userId: session.user.id,
-          spec: { ...spec, name: updated.agentName.trim() },
-          expectedRevision: null,
-          source: 'edit',
-        })
-      }
-      await renameAgentArtifacts({
-        workspaceId,
-        agentId,
-        userId: session.user.id,
-        principal: { kind: 'session', userId: session.user.id, sessionId: session.session.id },
-        name: updated.agentName,
-        spec,
-      })
     }
 
     logger.info('Updated agent builder entry', {

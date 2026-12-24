@@ -5,7 +5,6 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { stripVersionSuffix } from '@sim/utils/string'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { readStoredSpec } from '@/lib/agent-builder/application/spec'
 import {
   getAvailableSimToolsSummary,
   isAllowedAgentBuilderTool,
@@ -457,28 +456,7 @@ export const GET = withRouteHandler(
       }
     }
 
-    const spec = readStoredSpec(agentId, agent.spec)
-
     const appendToolsFromPrd = async (): Promise<boolean> => {
-      if (spec) {
-        for (const { blockType } of spec.tools) {
-          if (seen.has(blockType)) continue
-          const tool = inspectBlockForTool({
-            id: `spec-${blockType}`,
-            blockType,
-            subBlockValues: {},
-            connectedProviders,
-            heldSecretTypes,
-            blockSecretValues,
-          })
-          if (tool && !seen.has(tool.blockType)) {
-            seen.add(blockType)
-            seen.add(tool.blockType)
-            tools.push(tool)
-          }
-        }
-        return true
-      }
       if (!agent.prdPath) return false
       const prdText = await loadPrdText(workspaceId, agent.prdPath)
       if (!prdText) return false

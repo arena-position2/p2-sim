@@ -5,12 +5,7 @@ import { getErrorMessage } from '@sim/utils/errors'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { readStoredSpec } from '@/lib/agent-builder/application/spec'
 import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
-import {
-  type BuildFromSpecResult,
-  buildAgentWorkflowsFromSpec,
-} from '@/lib/agent-builder/compile/build'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
@@ -69,80 +64,6 @@ async function isBareWorkflowShell(workflowId: string): Promise<boolean> {
 
 function formatSSE(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`
-}
-
-async function loadConnectedCredentialsSummary(
-  workspaceId: string,
-  userId: string
-): Promise<string> {
-  try {
-    const accessibleCreds = await getAccessibleOAuthCredentials(workspaceId, userId)
-    return accessibleCreds
-      .filter((cred) => cred.ownerUserId === userId || cred.type === 'service_account')
-      .map(
-        (cred) =>
-          `- providerId: "${cred.providerId}" -> credentialId: "${cred.id}" (${cred.displayName || cred.type})`
-      )
-      .join('\n')
-  } catch (error) {
-    logger.warn('Could not load connected credentials summary for workflow prompt', {
-      workspaceId,
-      userId,
-      error: getErrorMessage(error),
-    })
-    return ''
-  }
-}
-
-function sseResponse(stream: ReadableStream): Response {
-  return new Response(stream, {
-    headers: {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-    },
-  })
-}
-
-function specBuildSummary(result: BuildFromSpecResult): string {
-  const main = result.verify.find((entry) => entry.workflowId === result.workflowId)
-  const lines = [
-    result.summary.trim() || `Workflow "${result.workflowName}" compiled from the spec.`,
-  ]
-  if (result.failedSub) {
-    lines.push(
-      `Sub-workflow "${result.failedSub}" failed its test run, so the main workflow was not verified.`
-    )
-  } else if (main?.succeeded === true) {
-    lines.push('Runtime verify passed.')
-  } else if (main?.succeeded === false) {
-    lines.push('Runtime verify reported failures — use Fix Workflow or Deploy & Test to continue.')
-  }
-  for (const [name, undone] of Object.entries(result.reverted)) {
-    lines.push(`Kept "${name}" as the spec defines it: ${undone.join('; ')}.`)
-  }
-  return lines.join(' ')
-}
-
-function specBuildPayload(result: BuildFromSpecResult) {
-  const main = result.verify.find((entry) => entry.workflowId === result.workflowId)
-  return {
-    workflowId: result.workflowId,
-    workflowName: result.workflowName,
-    status: 'WORKFLOW_CREATED',
-    currentStage: 'WORKFLOW_CREATED',
-    summary: specBuildSummary(result),
-    thinking: result.thinking.trim() || undefined,
-    verify: main
-      ? {
-          ran: main.ran,
-          succeeded: main.succeeded,
-          runCount: main.runCount,
-          editCount: main.editCount,
-          abortedReason: main.abortedReason,
-        }
-      : null,
-  }
 }
 
 function extractPrdToolsSection(prdContent: string | null): string | null {
@@ -259,8 +180,7 @@ export const POST = withRouteHandler(
     // Only short-circuit when the saved workflow is already populated. A bare
     // Start-only shell must continue into the build path so Generate Workflow
     // can finish in one shot instead of requiring a manual Fix pass.
-    const compiledFromCurrentSpec = !agent.spec || agent.compiledSpecRevision === agent.specRevision
-    if (agent.workflowId && !fix && !updateFromPrd && compiledFromCurrentSpec) {
+    if (agent.workflowId && !fix && !updateFromPrd) {
       const bareShell = await isBareWorkflowShell(agent.workflowId)
       if (!bareShell) {
         const existingPayload = {
@@ -292,90 +212,6 @@ export const POST = withRouteHandler(
         agentId,
         workflowId: agent.workflowId,
       })
-    }
-
-    const spec = readStoredSpec(agentId, agent.spec)
-    if (spec) {
-      const catalogId =
-        (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
-        DEFAULT_COPILOT_CATALOG_ID
-      const buildParams = {
-        agentId,
-        workspaceId,
-        userId,
-        principal: { kind: 'session' as const, userId, sessionId: session.session.id },
-        userPermission,
-        catalogId,
-        spec,
-        specRevision: agent.specRevision,
-        connectedCredentialsSummary: await loadConnectedCredentialsSummary(workspaceId, userId),
-        errorContext: fix ? errorContext?.trim() || undefined : undefined,
-      }
-
-      if (!wantsStream) {
-        try {
-          return NextResponse.json(specBuildPayload(await buildAgentWorkflowsFromSpec(buildParams)))
-        } catch (error) {
-          logger.error('Failed to compile agent workflows from spec', {
-            agentId,
-            error: getErrorMessage(error),
-          })
-          return NextResponse.json(
-            { error: getErrorMessage(error, 'Failed to compile the workflow') },
-            { status: 500 }
-          )
-        }
-      }
-
-      let closed = false
-      const stream = new ReadableStream({
-        async start(controller) {
-          const encoder = new TextEncoder()
-          const send = (payload: Record<string, unknown>) => {
-            if (closed) return
-            try {
-              controller.enqueue(encoder.encode(formatSSE(payload)))
-            } catch {
-              closed = true
-            }
-          }
-          try {
-            const result = await buildAgentWorkflowsFromSpec({
-              ...buildParams,
-              onStep: (label) => send({ type: 'step', label }),
-              onEvent: (event) => {
-                if (event.type === 'thinking_delta' && event.content) {
-                  send({ type: 'thinking', content: event.content })
-                } else if (event.type === 'text_delta' && event.content) {
-                  send({ type: 'text', content: event.content })
-                }
-              },
-            })
-            send({ type: 'done', ...specBuildPayload(result) })
-          } catch (error) {
-            logger.error('Failed to compile agent workflows from spec', {
-              agentId,
-              error: getErrorMessage(error),
-            })
-            send({
-              type: 'error',
-              message: getErrorMessage(error, 'Failed to compile the workflow'),
-            })
-          } finally {
-            if (!closed) {
-              try {
-                controller.close()
-              } catch {
-                closed = true
-              }
-            }
-          }
-        },
-        cancel() {
-          closed = true
-        },
-      })
-      return sseResponse(stream)
     }
 
     let workflowId = agent.workflowId ?? ''
@@ -427,7 +263,27 @@ export const POST = withRouteHandler(
       requestPrdContent?.trim() || (await loadPrdContent(workspaceId, agent.prdPath ?? null))
     const prdToolsSection = extractPrdToolsSection(prdContent)
 
-    const connectedCredentialsSummary = await loadConnectedCredentialsSummary(workspaceId, userId)
+    let connectedCredentialsSummary = ''
+    try {
+      const accessibleCreds = await getAccessibleOAuthCredentials(workspaceId, userId)
+      const userCreds = accessibleCreds.filter(
+        (cred) => cred.ownerUserId === userId || cred.type === 'service_account'
+      )
+      if (userCreds.length > 0) {
+        connectedCredentialsSummary = userCreds
+          .map(
+            (cred) =>
+              `- providerId: "${cred.providerId}" -> credentialId: "${cred.id}" (${cred.displayName || cred.type})`
+          )
+          .join('\n')
+      }
+    } catch (error) {
+      logger.warn('Could not load connected credentials summary for workflow prompt', {
+        workflowId,
+        userId,
+        error: getErrorMessage(error),
+      })
+    }
 
     let currentWorkflowSummary = ''
     if (fix || updateFromPrd) {

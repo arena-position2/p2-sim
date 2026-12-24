@@ -13,7 +13,6 @@ import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import type {
-  AgentBuilderTestCasesResult,
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
 } from '@/lib/api/contracts/agent-builder'
@@ -45,6 +44,7 @@ import {
 } from '@/lib/app-builder/ui-contract'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
+import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { useAgentBuilderUi, useSaveAgentBuilderUi } from '@/hooks/queries/agent-builder'
 

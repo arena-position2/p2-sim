@@ -5,12 +5,10 @@ import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
 import { ChevronRight, PanelLeft } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
-import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
 import { AgentStep } from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
 import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify-chat'
 import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
-import { SpecUiStep } from '@/app/workspace/[workspaceId]/agent-builder/spec-ui-step'
 import { TestStep } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ToolsStep } from '@/app/workspace/[workspaceId]/agent-builder/tools-step'
 import { UiStep } from '@/app/workspace/[workspaceId]/agent-builder/ui-step'
@@ -18,7 +16,6 @@ import {
   useAgentBuilder,
   useAgentBuilderDeployResult,
   useAgentBuilderPrd,
-  useAgentBuilderSpec,
   useAgentBuilderTestCases,
   useAgentBuilderTools,
   useCreateAgentBuilder,
@@ -26,7 +23,6 @@ import {
   useGenerateAgentBuilderTestCases,
   useUpdateAgentBuilder,
   useUpdateAgentBuilderPrd,
-  useUpdateAgentBuilderSpec,
 } from '@/hooks/queries/agent-builder'
 
 const AGENT_BUILDER_STEPS = [
@@ -41,8 +37,6 @@ const AGENT_BUILDER_STEPS = [
 interface AgentBuilderProps {
   workspaceId: string
   agentId?: string
-  /** Server-evaluated `agent-builder-spec` flag. Generation is gated on the PRD route. */
-  specFlowEnabled?: boolean
 }
 
 export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
@@ -87,12 +81,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     activeAgentId,
     Boolean(activeAgentId && (currentStep === 2 || currentStep === 6))
   )
-  const specQuery = useAgentBuilderSpec(
-    workspaceId,
-    activeAgentId,
-    currentStep === 2 || currentStep === 5 || currentStep === 6
-  )
-  const updateSpec = useUpdateAgentBuilderSpec()
   const deployResultQuery = useAgentBuilderDeployResult(
     workspaceId,
     activeAgentId,
@@ -258,9 +246,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             void queryClient.invalidateQueries({
               queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
             })
-            void queryClient.invalidateQueries({
-              queryKey: ['agent-builder', 'spec', workspaceId, activeAgentId],
-            })
           } else if (event.type === 'error') {
             throw new Error(event.message || 'Failed to generate PRD')
           }
@@ -271,19 +256,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     } finally {
       setIsGeneratingPrd(false)
     }
-  }
-
-  const handleSaveSpec = async (nextSpec: AgentSpec) => {
-    if (!activeAgentId || !specQuery.data) return
-    const saved = await updateSpec.mutateAsync({
-      agentId: activeAgentId,
-      workspaceId,
-      spec: nextSpec,
-      expectedRevision: specQuery.data.revision,
-    })
-    setGeneratedPrdResult((prev) =>
-      prev && saved.prdMarkdown ? { ...prev, content: saved.prdMarkdown } : prev
-    )
   }
 
   const handleSavePrd = async (nextContent: string) => {
@@ -518,8 +490,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     if (staleFromStep === 'prd') setCurrentStep(2)
     else if (staleFromStep === 'tools') setCurrentStep(3)
     else if (staleFromStep === 'workflow') void handleCreateWorkflow({ updateFromPrd: true })
-    else if (staleFromStep === 'test') setCurrentStep(5)
-    else if (staleFromStep === 'ui') setCurrentStep(6)
   }
 
   const breadcrumbName =
@@ -705,9 +675,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 void queryClient.invalidateQueries({
                   queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
                 })
-                void queryClient.invalidateQueries({
-                  queryKey: ['agent-builder', 'spec', workspaceId, activeAgentId],
-                })
               }}
             />
           </main>
@@ -723,11 +690,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 isLoading={prdQuery.isLoading}
                 isGenerating={isGeneratingPrd}
                 isSaving={updatePrd.isPending}
-                onSave={specQuery.data?.spec ? undefined : handleSavePrd}
-                spec={specQuery.data?.spec ?? null}
-                specRevision={specQuery.data?.revision ?? 0}
-                isSavingSpec={updateSpec.isPending}
-                onSaveSpec={handleSaveSpec}
+                onSave={handleSavePrd}
                 error={prdStreamError ?? prdQuery.error?.message ?? null}
               />
             </div>
@@ -735,36 +698,20 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
         </div>
       ) : currentStep === 6 && activeAgentId ? (
         <main className='flex min-h-0 flex-1 flex-col overflow-hidden'>
-          {specQuery.isLoading ? (
-            <div className='flex h-48 items-center justify-center'>
-              <Loader className='size-5 animate-spin text-[var(--text-muted)]' />
-            </div>
-          ) : specQuery.data?.spec ? (
-            <SpecUiStep
-              workspaceId={workspaceId}
-              agentId={activeAgentId}
-              agentName={agentName || breadcrumbName}
-              specRevision={specQuery.data.revision}
-              staleFromStep={staleFromStep}
-              autoGenerate={shouldGenerateUi}
-              onAutoGenerateHandled={() => setShouldGenerateUi(false)}
-            />
-          ) : (
-            <UiStep
-              workspaceId={workspaceId}
-              agentId={activeAgentId}
-              agentName={agentName || breadcrumbName}
-              agentGoal={agentGoal}
-              prdContent={prdContent}
-              deployResult={workflowApi}
-              testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
-              sourcesLoading={uiSourcesLoading}
-              savedUi={existingAgent.data?.agent.uiResult ?? null}
-              autoGenerate={shouldGenerateUi}
-              staleFromStep={staleFromStep}
-              onAutoGenerateHandled={() => setShouldGenerateUi(false)}
-            />
-          )}
+          <UiStep
+            workspaceId={workspaceId}
+            agentId={activeAgentId}
+            agentName={agentName || breadcrumbName}
+            agentGoal={agentGoal}
+            prdContent={prdContent}
+            deployResult={workflowApi}
+            testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+            sourcesLoading={uiSourcesLoading}
+            savedUi={existingAgent.data?.agent.uiResult ?? null}
+            autoGenerate={shouldGenerateUi}
+            staleFromStep={staleFromStep}
+            onAutoGenerateHandled={() => setShouldGenerateUi(false)}
+          />
         </main>
       ) : (
         <main className='flex-1 overflow-y-auto px-7 py-10'>
@@ -895,16 +842,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               />
             ) : currentStep === 5 && activeAgentId ? (
               <TestStep
-                workspaceId={workspaceId}
-                agentId={activeAgentId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
-                spec={specQuery.data?.spec ?? null}
-                specRevision={specQuery.data?.revision ?? null}
                 isLoadingExisting={testCasesQuery.isLoading}
                 isGeneratingTestCases={generateTestCases.isPending}
                 testCasesError={generateTestCases.error?.message ?? null}
-                testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
+                testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}

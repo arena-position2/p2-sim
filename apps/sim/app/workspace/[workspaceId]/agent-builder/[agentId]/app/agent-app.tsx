@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { createStateStore, type Spec } from '@json-render/core'
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
-import { auroraActions } from '@/lib/app-builder/actions'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   parseWorkflowCurls,
@@ -12,7 +11,6 @@ import {
   withLoggedInWorkflowEmail,
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE, seedStateFromSpec } from '@/lib/app-builder/defaults'
-import { initialLoads, resolveLoadInput } from '@/lib/app-builder/initial-load'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
@@ -60,28 +58,15 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     [setState, store]
   )
 
-  const primaryCurl = agent.data?.agent.deployResult?.curlCommand
-  const appEndpoints = agent.data?.agent.appEndpoints
-  const endpoints = useMemo(() => {
-    const named =
-      appEndpoints && appEndpoints.length > 0
-        ? appEndpoints
-        : primaryCurl
-          ? [{ name: null, curlCommand: primaryCurl }]
-          : []
-    return named.flatMap(({ name, curlCommand }) => {
-      const parsed = parseWorkflowCurls(splitCurlText(curlCommand).curls)
-      if (!parsed.ok) return []
-      return parsed.endpoints.map((endpoint) => ({ ...endpoint, name: name ?? endpoint.name }))
-    })
-  }, [appEndpoints, primaryCurl])
-  const [loadedEndpoints, setLoadedEndpoints] = useState(false)
-
   useEffect(() => {
-    if (endpoints.length === 0) return
+    const curl = agent.data?.agent.deployResult?.curlCommand
+    if (!curl) return
+    const { curls } = splitCurlText(curl)
+    const parsed = parseWorkflowCurls(curls)
+    if (!parsed.ok) return
     store.update({
       '/config': {
-        endpoints: endpoints.map((endpoint) => ({
+        endpoints: parsed.endpoints.map((endpoint) => ({
           ...endpoint,
           headers: actorEmail
             ? withLoggedInWorkflowEmail(endpoint.url, endpoint.headers, actorEmail)
@@ -89,45 +74,7 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
         })),
       },
     })
-    setLoadedEndpoints(true)
-  }, [actorEmail, endpoints, store])
-
-  // Generated (pre-spec) screens keep sample rows in state; only compiled screens seed from it.
-  const compiledState = saved?.slots ? saved.spec.state : undefined
-  useEffect(() => {
-    if (!compiledState) return
-    const current = store.getSnapshot()
-    const missing: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(compiledState)) {
-      if (current[key] === undefined) missing[`/${key}`] = value
-    }
-    if (Object.keys(missing).length > 0) store.update(missing)
-  }, [compiledState, store])
-
-  useEffect(() => {
-    if (!spec || !loadedEndpoints) return
-    const loads = initialLoads(spec)
-    if (loads.length === 0) return
-    let cancelled = false
-    void (async () => {
-      for (const load of loads) {
-        if (cancelled) return
-        const state = store.getSnapshot()
-        await auroraActions.runEndpoint?.(
-          {
-            endpoint: load.endpoint,
-            target: load.target,
-            input: resolveLoadInput(load.input, state),
-          },
-          setState,
-          state
-        )
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [spec, loadedEndpoints, setState, store])
+  }, [actorEmail, agent.data?.agent.deployResult?.curlCommand, store])
 
   if (agent.isLoading || ui.isLoading) {
     return (

@@ -15,19 +15,9 @@ const JSON_RENDER_API_CONTEXT = `Product context (JSON Render API-first):
   - **structured** outputs (named fields, lists under \`rows\` / \`items\` / \`results\` / \`briefs\` for cards/tables) → execute terminal is a **Response** block whose body is that JSON object. If an Agent does LLM work first, wire Agent → Response — never leave JSON stuffed in Agent \`content\` as the API, and never use Function as the execute terminal.
 - Slack, email, or other side channels are optional extras — never a substitute for the correct terminal.`
 
-/** Spec flow additions; they take precedence over the shared PRD checklist. */
-const SPEC_FLOW_CLARIFICATION = `Spec flow (these rules take precedence over the checklist above):
-- Your first question settles the agent class, unless the goal already makes it unambiguous: does each run take some inputs and return one result (run-once), is it an ongoing conversation (chat), is it a tracker/CRM/inventory/list of records the user creates, edits, searches, and deletes (records), or is it a wizard where the user reviews each stage and continues before the next stage runs (multi-step)?
-- Run-once: pin down the input fields and their types, and the result shape: prose, or named fields and lists the UI shows as a table, cards, or metrics.
-- Chat: pin down the persona and tone, what it grounds answers in (knowledge bases, tables, documents), and the tools it may use. Do not ask for an output schema; a chat agent streams its replies.
-- Records: pin down the entity name (singular/plural), the fields and their types (string, number, boolean, date, select with options, currency, json), which CRUD operations are needed (list, create, read, update, delete), and which per-record actions need AI (e.g. enrich, score, draft reply) and which fields they write back.
-- Do not ask which screen to use; the class decides it.
-- Before finishing, collect 2-3 examples: a realistic input (for chat, an opening message; for records, a sample record or CRUD scenario) and what a good result looks like. If the user wants defaults, propose examples and ask them to confirm or correct them.`
-
 export function buildPrdClarificationSystemPrompt(params: {
   agentName: string
   goals: string
-  specFlow?: boolean
 }): string {
   const availableTools = getAvailableSimToolsSummary()
 
@@ -65,7 +55,7 @@ Formatting & behavior rules:
 - After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
 - Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
 - If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that and default to API/manual execute + interactive JSON Render UI + **structured** execute response (Response terminal) unless the goal is clearly chat/prose-only.
-- Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.${params.specFlow ? `\n\n${SPEC_FLOW_CLARIFICATION}` : ''}`
+- Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
 }
 
 export function extractReadyForPrd(raw: string): {

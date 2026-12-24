@@ -3,9 +3,6 @@
 import { useState } from 'react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { Check, Download, FileText, Pencil, Sparkles, X } from '@sim/emcn/icons'
-import { getErrorMessage } from '@sim/utils/errors'
-import type { AgentSpec } from '@/lib/agent-builder/spec'
-import { SpecEditor } from '@/app/workspace/[workspaceId]/agent-builder/spec-editor'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 
 interface PrdPreviewPanelProps {
@@ -18,14 +15,8 @@ interface PrdPreviewPanelProps {
   isLoading: boolean
   isGenerating: boolean
   isSaving?: boolean
-  /** Markdown editing; omitted when the PRD is rendered from a spec. */
   onSave?: (nextContent: string) => Promise<void>
   error?: string | null
-  /** When set, Edit opens the spec editor and the PRD shown is rendered from this spec. */
-  spec?: AgentSpec | null
-  specRevision?: number
-  isSavingSpec?: boolean
-  onSaveSpec?: (next: AgentSpec) => Promise<void>
 }
 
 function renderInlineMarkdown(text: string) {
@@ -202,34 +193,12 @@ export function PrdPreviewPanel({
   isSaving = false,
   onSave,
   error,
-  spec = null,
-  specRevision = 0,
-  isSavingSpec = false,
-  onSaveSpec,
 }: PrdPreviewPanelProps) {
   const [isEditing, setIsEditing] = useState(false)
-  const [isEditingSpec, setIsEditingSpec] = useState(false)
   const [draftContent, setDraftContent] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
-  const canEditSpec = Boolean(spec && onSaveSpec)
-
-  const handleSaveSpec = async (next: AgentSpec) => {
-    if (!onSaveSpec) return
-    setSaveError(null)
-    try {
-      await onSaveSpec(next)
-      setIsEditingSpec(false)
-    } catch (err) {
-      setSaveError(getErrorMessage(err, 'Failed to save the spec'))
-    }
-  }
 
   const handleStartEdit = () => {
-    if (canEditSpec) {
-      setSaveError(null)
-      setIsEditingSpec(true)
-      return
-    }
     if (!content) return
     setDraftContent(content)
     setSaveError(null)
@@ -323,18 +292,18 @@ export function PrdPreviewPanel({
                 )}
               </Button>
             </>
-          ) : content && !isGenerating && !isEditingSpec ? (
+          ) : content && !isGenerating ? (
             <>
-              {(onSave || canEditSpec) && (
+              {onSave && (
                 <Button
                   variant='outline'
                   size='sm'
                   onClick={handleStartEdit}
                   className='gap-1.5'
-                  aria-label={canEditSpec ? 'Edit spec' : 'Edit PRD'}
+                  aria-label='Edit PRD'
                 >
                   <Pencil className='size-[14px]' />
-                  {canEditSpec ? 'Edit spec' : 'Edit'}
+                  Edit
                 </Button>
               )}
               <Button
@@ -400,18 +369,6 @@ export function PrdPreviewPanel({
           <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
             {error}
           </div>
-        ) : spec && isEditingSpec ? (
-          <SpecEditor
-            key={specRevision}
-            spec={spec}
-            isSaving={isSavingSpec}
-            saveError={saveError}
-            onSave={(next) => void handleSaveSpec(next)}
-            onCancel={() => {
-              setIsEditingSpec(false)
-              setSaveError(null)
-            }}
-          />
         ) : content && isEditing ? (
           <div className='flex h-full flex-col gap-2.5'>
             {saveError && <p className='text-[var(--text-error)] text-caption'>{saveError}</p>}
