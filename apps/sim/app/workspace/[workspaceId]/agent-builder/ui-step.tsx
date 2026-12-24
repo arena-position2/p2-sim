@@ -9,13 +9,14 @@ import {
 } from '@json-render/core'
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, cn, Loader } from '@sim/emcn'
-import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
+import { ArrowUp, MessageSquareText, Paperclip, Sparkles, X } from '@sim/emcn/icons'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
 } from '@/lib/api/contracts/agent-builder'
+import { MAX_REVISION_ATTACHMENTS, prepareRevisionAttachment } from '@/lib/app-builder/attachments'
 import { readBindingContractIssues } from '@/lib/app-builder/binding-contract'
 import { restoreChatHistory, writeChatHistory } from '@/lib/app-builder/chat-history'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
@@ -32,7 +33,12 @@ import { buildInputContract, readInputContractIssues } from '@/lib/app-builder/i
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import { MAX_REPAIR_ATTEMPTS, REPAIR_ISSUE_CAP, type RepairRequest } from '@/lib/app-builder/repair'
-import { HISTORY_CAP, readRevisionLine, type ThemeOverride } from '@/lib/app-builder/revise'
+import {
+  HISTORY_CAP,
+  type RevisionAttachment,
+  readRevisionLine,
+  type ThemeOverride,
+} from '@/lib/app-builder/revise'
 import { dedupeSharedChildren, fixChrome } from '@/lib/app-builder/spec-check'
 import {
   bindingContractFromTestCases,
@@ -48,11 +54,12 @@ import {
   type UiInteraction,
   type UiResult,
 } from '@/lib/app-builder/ui-contract'
-import { setAppBuilderWorkspaceId } from '@/lib/app-builder/upload'
+import { setAppBuilderWorkspaceId, uploadAppBuilderFiles } from '@/lib/app-builder/upload'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
 import type { AgentBuilderTestCasesResult } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
+import type { UserFile } from '@/executor/types'
 import { useAgentBuilderUi, useSaveAgentBuilderUi } from '@/hooks/queries/agent-builder'
 
 interface DeployResultSummary {
@@ -83,10 +90,84 @@ async function readErrorMessage(res: Response): Promise<string> {
   return typeof error === 'string' ? error : `Request failed with status ${res.status}`
 }
 
-function settleSpec(spec: Spec): Spec {
+function settleSpec(spec: Spec, chrome = true): Spec {
   const { spec: fixed } = autoFixSpec(spec)
   const { spec: deduped } = dedupeSharedChildren(fixed)
-  return fixChrome(normalizeAuroraSpec(deduped)).spec
+  const normalized = normalizeAuroraSpec(deduped)
+  return chrome ? fixChrome(normalized).spec : normalized
+}
+
+const BUILDER_CHAT_PREFIX = 'agent-builder-ui-chat:'
+
+type BuilderChatMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  attachments?: Array<{ name: string; url?: string; type?: string; key?: string; size?: number }>
+}
+
+function readBuilderChat(agentId: string): BuilderChatMessage[] {
+  try {
+    const raw = localStorage.getItem(`${BUILDER_CHAT_PREFIX}${agentId}`)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.flatMap((item) => {
+      if (!item || typeof item !== 'object') return []
+      const record = item as Record<string, unknown>
+      if (record.role !== 'user' && record.role !== 'assistant') return []
+      if (typeof record.id !== 'string' || typeof record.text !== 'string') return []
+      const attachments = Array.isArray(record.attachments)
+        ? record.attachments.flatMap((attachment) => {
+            if (!attachment || typeof attachment !== 'object') return []
+            const file = attachment as Record<string, unknown>
+            if (typeof file.name !== 'string' || !file.name) return []
+            return [
+              {
+                name: file.name,
+                ...(typeof file.url === 'string' ? { url: file.url } : {}),
+                ...(typeof file.type === 'string' ? { type: file.type } : {}),
+                ...(typeof file.key === 'string' ? { key: file.key } : {}),
+                ...(typeof file.size === 'number' ? { size: file.size } : {}),
+              },
+            ]
+          })
+        : []
+      return [
+        {
+          id: record.id,
+          role: record.role,
+          text: record.text,
+          ...(attachments.length > 0 ? { attachments } : {}),
+        },
+      ]
+    })
+  } catch {
+    return []
+  }
+}
+
+function writeBuilderChat(agentId: string, messages: BuilderChatMessage[]): void {
+  try {
+    localStorage.setItem(`${BUILDER_CHAT_PREFIX}${agentId}`, JSON.stringify(messages))
+  } catch {}
+}
+
+function priorRevisionAttachments(messages: BuilderChatMessage[]): RevisionAttachment[] {
+  const attachments = new Map<string, RevisionAttachment>()
+  for (const message of messages) {
+    for (const attachment of message.attachments ?? []) {
+      const id = attachment.key || attachment.url || attachment.name
+      attachments.set(id, {
+        name: attachment.name,
+        type: attachment.type ?? '',
+        ...(attachment.size !== undefined ? { size: attachment.size } : {}),
+        ...(attachment.url ? { url: attachment.url } : {}),
+        ...(attachment.key ? { key: attachment.key } : {}),
+      })
+    }
+  }
+  return [...attachments.values()]
 }
 
 function isUsableSpec(spec: Spec | null): spec is Spec {
@@ -186,6 +267,7 @@ function ScreenChoice({
 type AppBuilderPayload = {
   prompt: string
   prdText: string
+  workspaceId: string
   responseSample?: string
   testCases?: Array<{
     title: string
@@ -201,7 +283,14 @@ type AppBuilderPayload = {
     history: Array<{ role: 'user' | 'assistant'; content: string }>
     theme: ThemeOverride
     previousSpec: Spec
+    attachments?: RevisionAttachment[]
   }
+}
+
+type PendingAttachment = {
+  id: string
+  file: File
+  uploaded: UserFile
 }
 
 type StreamWatch = {
@@ -213,7 +302,7 @@ type StreamWatch = {
 async function streamAppBuilder(
   payload: AppBuilderPayload,
   watch: StreamWatch
-): Promise<{ spec: Spec; sawPatch: boolean; reply: string }> {
+): Promise<{ spec: Spec; sawPatch: boolean; reply: string; talk: boolean }> {
   // boundary-raw-fetch: /api/app-builder returns a streaming plain-text json-render patch stream
   const response = await fetch('/api/app-builder', {
     method: 'POST',
@@ -230,6 +319,7 @@ async function streamAppBuilder(
   let buffer = ''
   let sawPatch = false
   let reply = ''
+  let talk = false
 
   const processHeaders = (text: string) => {
     buffer += text
@@ -241,6 +331,8 @@ async function streamAppBuilder(
         watch.onTheme?.(header.theme)
       } else if (header?.kind === 'reply' && header.text) {
         reply = header.text
+      } else if (header?.kind === 'mode' && header.talk) {
+        talk = true
       }
     }
   }
@@ -251,7 +343,7 @@ async function streamAppBuilder(
       const chunk = decoder.decode(value, { stream: !done })
       processHeaders(chunk)
       const { result, newPatches } = compiler.push(chunk)
-      if (newPatches.length > 0) {
+      if (newPatches.length > 0 && !talk) {
         sawPatch = true
         watch.onPatch({ ...result, elements: result.elements ?? {} })
       }
@@ -261,7 +353,7 @@ async function streamAppBuilder(
       if (tail) {
         processHeaders(tail)
         const { result, newPatches } = compiler.push(tail)
-        if (newPatches.length > 0) {
+        if (newPatches.length > 0 && !talk) {
           sawPatch = true
           watch.onPatch({ ...result, elements: result.elements ?? {} })
         }
@@ -276,16 +368,15 @@ async function streamAppBuilder(
       watch.onTheme?.(header.theme)
     } else if (header?.kind === 'reply' && header.text) {
       reply = header.text
+    } else if (header?.kind === 'mode' && header.talk) {
+      talk = true
     }
   }
 
-  return { spec: compiler.getResult(), sawPatch, reply }
+  return { spec: compiler.getResult(), sawPatch: talk ? false : sawPatch, reply, talk }
 }
 
-function uiCasesFromResult(
-  result: AgentBuilderTestCasesResult | null,
-  prdText: string
-) {
+function uiCasesFromResult(result: AgentBuilderTestCasesResult | null, prdText: string) {
   return collectUiTestCases({ testCases: result?.testCases, prdText })
 }
 
@@ -310,15 +401,17 @@ export function UiStep({
   const [resultChoice, setResultChoice] = useState<UiResult | null>(null)
   const themeRef = useRef<ThemeOverride>({})
   const [isGenerating, setIsGenerating] = useState(false)
-  const [generationKind, setGenerationKind] = useState<'build' | 'regenerate' | null>(null)
+  const [generationKind, setGenerationKind] = useState<'build' | 'regenerate' | 'chat' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isChatOpen, setIsChatOpen] = useState(true)
   const [chatInput, setChatInput] = useState('')
-  const [chatMessages, setChatMessages] = useState<
-    Array<{ id: string; role: 'user' | 'assistant'; text: string }>
-  >([])
+  const [chatMessages, setChatMessages] = useState<BuilderChatMessage[]>([])
+  const [chatAgentId, setChatAgentId] = useState<string | null>(null)
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([])
+  const [isUploading, setIsUploading] = useState(false)
   const chatBottomRef = useRef<HTMLDivElement>(null)
   const chatInputRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const previewContainerRef = useRef<HTMLDivElement>(null)
   const appPath = `/apps/${workspaceId}/${agentId}`
   const uiQuery = useAgentBuilderUi(workspaceId, agentId, Boolean(agentId))
@@ -409,7 +502,14 @@ export function UiStep({
   }, [])
 
   const generateUi = useCallback(
-    async (customInstructions?: string, options?: { rebuild?: boolean }) => {
+    async (
+      customInstructions?: string,
+      options?: {
+        rebuild?: boolean
+        attachments?: RevisionAttachment[]
+        uiOverride?: { interaction: UiInteraction; result: UiResult }
+      }
+    ) => {
       if (isGenerating || sessionPending) return
       if (textHasWorkflowApi(combinedPrdText) && !actorEmail) {
         setError('A signed-in email is required to call this workflow.')
@@ -418,21 +518,38 @@ export function UiStep({
       const existingSpecSnapshot = isUsableSpec(spec) ? spec : null
       const previousThemeSnapshot: ThemeOverride = { ...themeRef.current }
       const trimmedInstructions = customInstructions?.trim() ?? ''
+      const currentAttachments = options?.attachments ?? []
+      const mergedAttachments = new Map<string, RevisionAttachment>()
+      for (const attachment of [...priorRevisionAttachments(chatMessages), ...currentAttachments]) {
+        mergedAttachments.set(attachment.key || attachment.url || attachment.name, attachment)
+      }
+      const attachments = [...mergedAttachments.values()].slice(-MAX_REVISION_ATTACHMENTS)
       const rebuild = options?.rebuild === true
-      const isRevision = Boolean(existingSpecSnapshot && trimmedInstructions && !rebuild)
+      const isRevision = Boolean(
+        existingSpecSnapshot && (trimmedInstructions || currentAttachments.length > 0) && !rebuild
+      )
+      const uiOverride = options?.uiOverride ?? {
+        interaction: screenContract.interaction,
+        result: screenContract.result,
+      }
 
       // Never rebuild an existing UI without the user's change request — otherwise
       // the builder invents a new layout that ignores what they already have.
-      if (existingSpecSnapshot && !trimmedInstructions && !rebuild) {
-        setError('Describe the changes you want, then send.')
+      if (
+        existingSpecSnapshot &&
+        !trimmedInstructions &&
+        currentAttachments.length === 0 &&
+        !rebuild
+      ) {
+        setError('Ask a question or describe a change, then send.')
         openChat()
         return {
           ok: false as const,
-          error: 'Describe the changes you want, then send.',
+          error: 'Ask a question or describe a change, then send.',
         }
       }
 
-      setGenerationKind(existingSpecSnapshot ? 'regenerate' : 'build')
+      setGenerationKind(isRevision ? 'chat' : existingSpecSnapshot ? 'regenerate' : 'build')
       setIsGenerating(true)
       setError(null)
       // Fresh generate clears the canvas. Edits keep the current preview and use the revision API.
@@ -470,6 +587,11 @@ export function UiStep({
         )
         inputFields = mergeInputFields(inputFields, inputFieldsFromTestCases(selection.selected))
         const inputContract = buildInputContract({ prdText: combinedPrdText, inputFields })
+        const screenCheckContract = buildUiContract({
+          prdText: combinedPrdText,
+          bindingContract,
+          uiOverride,
+        })
 
         const prompt = isRevision
           ? [
@@ -499,10 +621,8 @@ export function UiStep({
         const basePayload: AppBuilderPayload = {
           prompt,
           prdText: combinedPrdText,
-          uiOverride: {
-            interaction: screenContract.interaction,
-            result: screenContract.result,
-          },
+          workspaceId,
+          uiOverride,
           ...(responseSample ? { responseSample } : {}),
           ...(testCases.length > 0 ? { testCases } : {}),
         }
@@ -518,10 +638,11 @@ export function UiStep({
             ...(isRevision && existingSpecSnapshot
               ? {
                   revision: {
-                    message: trimmedInstructions,
+                    message: trimmedInstructions || 'See the attached files.',
                     history,
                     theme: themeRef.current,
                     previousSpec: existingSpecSnapshot,
+                    attachments,
                   },
                 }
               : {}),
@@ -535,6 +656,14 @@ export function UiStep({
         let reply = streamed.reply
         const sawPatch = streamed.sawPatch
 
+        if (isRevision && streamed.talk && existingSpecSnapshot) {
+          restorePreviousUi()
+          return {
+            ok: true as const,
+            reply: reply || 'Left the UI as it is.',
+          }
+        }
+
         // No spec patches: color-only success, or a no-op / failed edit — keep current UI.
         if (isRevision && !sawPatch && existingSpecSnapshot) {
           const themeChanged =
@@ -547,19 +676,21 @@ export function UiStep({
             }
           }
           setSpec(existingSpecSnapshot)
-          await saveUi.mutateAsync({
-            agentId,
-            body: {
-              workspaceId,
-              spec: existingSpecSnapshot as SaveAgentBuilderUiBody['spec'],
-              ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
-              prompt: `${prompt}\n\nLatest edit:\n${trimmedInstructions}`,
-            },
-          })
-          setSavedPath(appPath)
+          if (themeChanged) {
+            await saveUi.mutateAsync({
+              agentId,
+              body: {
+                workspaceId,
+                spec: existingSpecSnapshot as SaveAgentBuilderUiBody['spec'],
+                ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
+                prompt: `${prompt}\n\nLatest edit:\n${trimmedInstructions}`,
+              },
+            })
+            setSavedPath(appPath)
+          }
           return {
             ok: true as const,
-            reply: reply || (themeChanged ? 'Updated the colors.' : 'Updated the UI.'),
+            reply: reply || (themeChanged ? 'Updated the colors.' : 'Left the UI as it is.'),
           }
         }
 
@@ -577,9 +708,9 @@ export function UiStep({
         const issuesFor = (next: Spec) => [
           ...readBindingContractIssues(next, bindingContract),
           ...readInputContractIssues(next, inputContract),
-          ...readUiScreenIssues(next, screenContract),
+          ...(isRevision ? [] : readUiScreenIssues(next, screenCheckContract)),
         ]
-        let settled = settleSpec(streamed.spec)
+        let settled = settleSpec(streamed.spec, !isRevision)
         let contractIssues = issuesFor(settled)
 
         for (
@@ -593,14 +724,35 @@ export function UiStep({
           }
           try {
             const repairedStream = await streamAppBuilder(
-              { ...basePayload, repair },
+              {
+                ...basePayload,
+                repair,
+                ...(isRevision && existingSpecSnapshot
+                  ? {
+                      revision: {
+                        message: trimmedInstructions || 'See the attached files.',
+                        history,
+                        theme: themeRef.current,
+                        previousSpec: existingSpecSnapshot,
+                        attachments: attachments.map((attachment) => ({
+                          name: attachment.name,
+                          type: attachment.type,
+                          size: attachment.size,
+                          url: attachment.url,
+                          key: attachment.key,
+                          text: attachment.text,
+                        })),
+                      },
+                    }
+                  : {}),
+              },
               {
                 onPatch: (partial) => setSpec(partial),
                 onTheme: applyTheme,
               }
             )
             if (!isUsableSpec(repairedStream.spec)) break
-            const repaired = settleSpec(repairedStream.spec)
+            const repaired = settleSpec(repairedStream.spec, !isRevision)
             const repairedIssues = issuesFor(repaired)
             if (repairedIssues.length < contractIssues.length) {
               settled = repaired
@@ -680,7 +832,7 @@ export function UiStep({
         store.update({ '/config': { endpoints: parsed.endpoints } })
       }
     }
-    const loaded = fixChrome(normalizeAuroraSpec(resolvedSavedUi.spec as Spec)).spec
+    const loaded = normalizeAuroraSpec(resolvedSavedUi.spec as Spec)
     setSpec(loaded)
     const loadedState = (loaded as Spec & { state?: Record<string, unknown> }).state
     if (loadedState) seedStateFromSpec(store, loadedState, { overwrite: true })
@@ -712,6 +864,16 @@ export function UiStep({
   }, [workspaceId])
 
   useEffect(() => {
+    setChatMessages(readBuilderChat(agentId))
+    setChatAgentId(agentId)
+  }, [agentId])
+
+  useEffect(() => {
+    if (chatAgentId !== agentId) return
+    writeBuilderChat(agentId, chatMessages)
+  }, [agentId, chatAgentId, chatMessages])
+
+  useEffect(() => {
     return store.subscribe(() => {
       writeChatHistory(agentId, store.getSnapshot())
     })
@@ -721,32 +883,86 @@ export function UiStep({
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [chatMessages.length, isGenerating])
 
+  const addChatFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0 || isGenerating || isUploading) return
+    const room = MAX_REVISION_ATTACHMENTS - pendingAttachments.length
+    if (room <= 0) return
+    setIsUploading(true)
+    try {
+      const chosen = Array.from(files).slice(0, room)
+      const next: PendingAttachment[] = []
+      for (const file of chosen) {
+        const uploaded = await uploadAppBuilderFiles([file])
+        const match = uploaded[0]
+        if (!match) continue
+        next.push({ id: `${file.name}-${file.size}-${file.lastModified}`, file, uploaded: match })
+      }
+      if (next.length > 0) setPendingAttachments((prev) => [...prev, ...next])
+      if (next.length < chosen.length) setError('Some files could not be uploaded.')
+    } finally {
+      setIsUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
   const handleSendChat = async () => {
     const trimmed = chatInput.trim()
-    if (!trimmed || isGenerating || sessionPending) return
+    if (
+      (!trimmed && pendingAttachments.length === 0) ||
+      isGenerating ||
+      sessionPending ||
+      isUploading
+    )
+      return
+    const sending = pendingAttachments
+    const attachments = await Promise.all(
+      sending.map((item) => prepareRevisionAttachment(item.file, item.uploaded))
+    )
+    const names = sending.map((item) => item.uploaded.name)
+    const text = [trimmed, names.length > 0 ? `Attached: ${names.join(', ')}` : '']
+      .filter(Boolean)
+      .join('\n')
     setChatInput('')
-    setChatMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: 'user', text: trimmed }])
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        id: `user-${Date.now()}`,
+        role: 'user',
+        text,
+        attachments: sending.map((item) => ({
+          name: item.uploaded.name,
+          url: item.uploaded.url,
+          type: item.uploaded.type,
+          key: item.uploaded.key,
+          size: item.uploaded.size,
+        })),
+      },
+    ])
 
-    // Pass only the latest message; generateUi sends prior turns as revision.history.
-    const result = await generateUi(trimmed)
+    const result = await generateUi(trimmed, { attachments })
     if (result?.ok) {
+      setPendingAttachments([])
       setChatMessages((prev) => [
         ...prev,
         {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
-          text: result.reply || 'Updated the UI based on your request.',
+          text: result.reply || 'Left the UI as it is.',
         },
       ])
     } else if (result && !result.ok) {
+      setChatInput(trimmed)
       setChatMessages((prev) => [
-        ...prev,
+        ...prev.slice(0, -1),
         {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
-          text: `Could not update UI: ${result.error}`,
+          text: result.error,
         },
       ])
+    } else {
+      setChatInput(trimmed)
+      setChatMessages((prev) => prev.slice(0, -1))
     }
   }
 
@@ -764,7 +980,7 @@ export function UiStep({
         </div>
 
         <div className='flex shrink-0 items-center gap-2'>
-          {isGenerating ? (
+          {isGenerating && generationKind !== 'chat' ? (
             <Button variant='primary' disabled className='gap-1.5'>
               <Loader className='size-[14px] animate-spin' />
               {generationKind === 'regenerate' ? 'Regenerating UI...' : 'Building UI...'}
@@ -775,7 +991,7 @@ export function UiStep({
                 <Button
                   variant='outline'
                   size='sm'
-                  disabled={sourcesLoading || sessionPending}
+                  disabled={sourcesLoading || sessionPending || isGenerating}
                   onClick={() => void generateUi(undefined, { rebuild: true })}
                   className='gap-1.5'
                 >
@@ -821,8 +1037,24 @@ export function UiStep({
             resultPath={screenContract.resultPath}
             includeTable={screenContract.includeTable}
             disabled={isGenerating}
-            onInteraction={setInteractionChoice}
-            onResult={setResultChoice}
+            onInteraction={(value) => {
+              setInteractionChoice(value)
+              if (isUsableSpec(spec)) {
+                void generateUi(undefined, {
+                  rebuild: true,
+                  uiOverride: { interaction: value, result: screenContract.result },
+                })
+              }
+            }}
+            onResult={(value) => {
+              setResultChoice(value)
+              if (isUsableSpec(spec)) {
+                void generateUi(undefined, {
+                  rebuild: true,
+                  uiOverride: { interaction: screenContract.interaction, result: value },
+                })
+              }
+            }}
           />
         </div>
       ) : null}
@@ -867,7 +1099,7 @@ export function UiStep({
                   </p>
                   <p>• &ldquo;Make it a two-column layout with results on the right&rdquo;</p>
                   <p>• &ldquo;Add a search/filter bar above the table&rdquo;</p>
-                  <p>• &ldquo;Keep the current layout, but use a cleaner card header&rdquo;</p>
+                  <p>• &ldquo;What does this screen show?&rdquo;</p>
                 </div>
               ) : (
                 <div className='flex flex-col gap-3'>
@@ -876,6 +1108,27 @@ export function UiStep({
                       <div key={msg.id} className='flex justify-end'>
                         <div className='max-w-[85%] rounded-2xl rounded-br-md bg-[var(--surface-5)] px-3.5 py-2.5 text-[var(--text-primary)] text-caption leading-relaxed'>
                           <p className='whitespace-pre-wrap'>{msg.text}</p>
+                          {msg.attachments && msg.attachments.length > 0 ? (
+                            <div className='mt-2 flex flex-wrap gap-1.5'>
+                              {msg.attachments.map((attachment) =>
+                                attachment.url && attachment.type?.startsWith('image/') ? (
+                                  <img
+                                    key={`${attachment.name}-${attachment.url}`}
+                                    src={attachment.url}
+                                    alt={attachment.name}
+                                    className='h-16 w-16 rounded-md object-cover'
+                                  />
+                                ) : (
+                                  <span
+                                    key={`${attachment.name}-${attachment.url ?? ''}`}
+                                    className='rounded-md border border-[var(--border)] px-2 py-1'
+                                  >
+                                    {attachment.name}
+                                  </span>
+                                )
+                              )}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     ) : (
@@ -892,7 +1145,7 @@ export function UiStep({
                   {isGenerating && (
                     <div className='flex items-center gap-2 text-[var(--text-muted)] text-caption'>
                       <Loader className='size-3.5 animate-spin' />
-                      <span>Updating UI...</span>
+                      <span>Working...</span>
                     </div>
                   )}
                   <div ref={chatBottomRef} />
@@ -901,7 +1154,51 @@ export function UiStep({
             </div>
 
             <div className='shrink-0 border-[var(--border)] border-t p-3'>
+              {pendingAttachments.length > 0 ? (
+                <div className='mb-2 flex flex-wrap gap-1.5'>
+                  {pendingAttachments.map((item) => (
+                    <span
+                      key={item.id}
+                      className='flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-5)] px-2 py-1 text-[var(--text-primary)] text-caption'
+                    >
+                      <span className='max-w-[10rem] truncate'>{item.uploaded.name}</span>
+                      <button
+                        type='button'
+                        aria-label={`Remove ${item.uploaded.name}`}
+                        onClick={() =>
+                          setPendingAttachments((prev) =>
+                            prev.filter((entry) => entry.id !== item.id)
+                          )
+                        }
+                        className='text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      >
+                        <X className='size-3' />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               <div className='flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2 transition-colors focus-within:border-[var(--text-muted)]'>
+                <input
+                  ref={fileInputRef}
+                  type='file'
+                  multiple
+                  className='hidden'
+                  onChange={(event) => void addChatFiles(event.target.files)}
+                />
+                <button
+                  type='button'
+                  disabled={
+                    isGenerating ||
+                    isUploading ||
+                    pendingAttachments.length >= MAX_REVISION_ATTACHMENTS
+                  }
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label='Attach files'
+                  className='flex shrink-0 items-center rounded-lg px-2 py-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50'
+                >
+                  <Paperclip className='size-3.5' />
+                </button>
                 <textarea
                   ref={chatInputRef}
                   value={chatInput}
@@ -912,19 +1209,27 @@ export function UiStep({
                       void handleSendChat()
                     }
                   }}
-                  placeholder='Describe what to change...'
+                  placeholder='Ask or describe a change...'
                   rows={5}
                   disabled={isGenerating}
                   className='min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-[var(--text-primary)] text-caption leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
                 />
                 <button
                   type='button'
-                  disabled={!chatInput.trim() || isGenerating || sessionPending}
+                  disabled={
+                    (!chatInput.trim() && pendingAttachments.length === 0) ||
+                    isGenerating ||
+                    sessionPending ||
+                    isUploading
+                  }
                   onClick={() => void handleSendChat()}
-                  aria-label='Apply UI changes'
+                  aria-label='Send'
                   className={cn(
                     'flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium text-caption transition-colors',
-                    chatInput.trim() && !isGenerating && !sessionPending
+                    (chatInput.trim() || pendingAttachments.length > 0) &&
+                      !isGenerating &&
+                      !sessionPending &&
+                      !isUploading
                       ? 'bg-[var(--text-primary)] text-[var(--bg)] hover:opacity-90'
                       : 'cursor-not-allowed bg-[var(--surface-5)] text-[var(--text-muted)]'
                   )}
@@ -964,11 +1269,15 @@ export function UiStep({
                     handlers={actionHandlers}
                     functions={auroraComputedFunctions}
                   >
-                    <Renderer spec={spec} registry={registry} loading={isGenerating} />
+                    <Renderer
+                      spec={spec}
+                      registry={registry}
+                      loading={isGenerating && generationKind !== 'chat'}
+                    />
                   </JSONUIProvider>
                 </div>
               </AuroraSpecFrame>
-              {isGenerating ? (
+              {isGenerating && generationKind !== 'chat' ? (
                 <div className='absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg)]/85 px-6'>
                   <ThinkingStatus
                     variant='ui'

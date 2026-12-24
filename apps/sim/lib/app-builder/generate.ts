@@ -5,7 +5,12 @@ import { auroraCatalog } from './catalog'
 import type { EndpointDescriptor } from './curl'
 import { A2UI_RECIPE_META, type RecipeMeta } from './recipes'
 import type { RepairRequest } from './repair'
-import { REVISION_OUTPUT_RULE, type RevisionRequest, revisionSection } from './revise'
+import {
+  REVISION_LAYOUT_RULE,
+  REVISION_OUTPUT_RULE,
+  type RevisionRequest,
+  revisionSection,
+} from './revise'
 import { atomPackFor, selectAtoms, selectAtomsForContract } from './select-atoms'
 import { type UiContract, uiContractPromptRules } from './ui-contract'
 
@@ -71,14 +76,14 @@ const CUSTOM_RULES = [
   'Call an endpoint from a ripple_button whose on.press is the runEndpoint action. Always pass params {"endpoint": "<endpoint name>"} when the app has more than one endpoint.',
   'Multi-endpoint apps: target (a state path such as "/data/tasks") writes that endpoint\'s output there on success. Every runEndpoint, with or without target, sets /run/status to "running" while the call is in flight and to "done" or "error" when it settles. Failures also set /run/error. input is merged over the /form values, and each value may be an expression such as {"$state": "/form/id"} or {"$item": "id"}. json-render has no page-load event, and watch does not run on the first paint. The preview runs each watch runEndpoint that has a target once when the app is shown, then again when that path changes. The read that fills a list MUST be that watch runEndpoint. A Refresh button repeats the same action. A watch whose action is setState only copies state and does not call the API. Example: watch: {"/filters/status": {"action": "runEndpoint", "params": {"endpoint": "read", "target": "/data/tasks"}}}.',
   'Sequences: on.press may be an array of actions that run in order, for example [runEndpoint to save, runEndpoint with target to reload the list]. Use it for create-then-refresh and delete-then-refresh flows.',
-  'Status: whenever the app calls any endpoint, include this even if the PRD never mentions loading. A loading_skeleton with visible {"$state": "/run/status", "eq": "running"} (props lines: 4 for a list), and an inline_feedback_message type "error" with message {"$state": "/run/error"} and visible {"$state": "/run/status", "eq": "error"}. The data table and metric_row that show that endpoint\'s data use visible {"$state": "/run/status", "neq": "running"}, so the previous rows are not on screen under the skeleton. Put visible on the element, never inside props and never at the top level of the patch. These cover the initial list load, refresh, create, update, and delete, because every runEndpoint sets /run/status. When the endpoint streams steps (includeSteps), do not add that skeleton or a Running indicator: one status_timeline (events) or Steps list (items) bound to {"$state": "/run/steps"} and visible while /run/status is "running" is the progress UI. Each row already carries title, status, and detail.',
+  'Status: whenever the app calls any endpoint, include this even if the PRD never mentions loading. A loading_skeleton with visible {"$state": "/run/status", "eq": "running"} (props lines: 4 for a list), and an inline_feedback_message type "error" with message {"$state": "/run/error"} and visible {"$state": "/run/status", "eq": "error"}. The data table and metric_row that show that endpoint\'s data use visible {"$state": "/run/status", "neq": "running"}, so the previous rows are not on screen under the skeleton. Put visible on the element, never inside props and never at the top level of the patch. These cover the initial list load, refresh, create, update, and delete, because every runEndpoint sets /run/status. When the endpoint streams steps (includeSteps), do not add that skeleton or a Running indicator: one status_timeline (events) or Steps list (items) bound to {"$state": "/run/steps"} and visible while /run/status is "running" is the progress UI. Each row already carries title, status, and detail. A chat screen keeps the live reply in chat_sequence and does not add that step list.',
   'Response shape: a target stores data.output (normalized), not inventing sibling paths. Default runEndpoint target is "/data/result". When a Binding contract section is present, copy its statePaths exactly — that contract is authoritative over the PRD prose. Never invent /data/<name> siblings of the target (e.g. /data/briefs when the contract says /data/result/briefs). When the endpoint lists selectedOutputs, the live response also includes blockOutputs; the runtime merges object blockOutputs into the stored value with output winning on key clashes. Prefer terminal output fields for the primary UI. Bind only keys listed in the Binding contract / Response mapping / sample — never invent fields, and never bind run metadata (success, runId, status, logs, traceSpans). Terminal kinds: Agent (text) → the prose is pick path "content"; put that string in the text the selected recipe already shows, and do not render the agent object as cards. Response (structured) → bind object fields and list keys under the target; never treat model/tokens/toolCalls as card lists. Take the list location and the field location from the Binding contract (or PRD) and pass them as path and lift on filterRows, count, sortRows, findRow, sumRows, and groupRows. path is the array inside that output ("rows", "items", "results", "briefs"). lift is the nested object that holds the fields ("data", "fields", "product"). Omit path when the stored value is already the array. Omit lift when the fields are already on each row. Do not watch-copy the raw output into a second path.',
   'Records: show a list of records with data_table_sortable {columns: [{key: "<field after path and lift>", label: "<Header>"}], rows: {"$computed": "filterRows", "args": {"rows": {"$state": "/data/<name>"}, "path": "<array path or omit>", "lift": "<nested key or omit>"}}}. Bind that rows arg to the same path the read target writes. For edit and delete, add row_actions: [{id: "edit", label: "Edit", icon: "pencil"}, {id: "delete", label: "Delete", icon: "trash-2", tone: "danger"}] and selection: {"$bindState": "/selection/<name>"}; the click writes the row there and emits the action id, so on.edit and on.delete open a modal with trigger: false whose open is bound to /ui/<name>. Bind the edit drawer\'s inputs to /selection/<name>/<field> so they arrive prefilled, and pass {"id": {"$state": "/selection/<name>/id"}} as the update and delete input. Show 2–4 headline numbers with metric_row {metrics: [{label, value}]}. Show a run\'s result by binding atom props to {"$computed": "pick", "args": {"source": {"$state": "/run/output"}, "path": "<path>"}} using the paths from the PRD & APIs, inside a container shown only when /run/status is "done".',
   'Client-side filtering & search: when a table or list has filter dropdowns or a search input over local/dummy data (or already-loaded /data/<name> arrays), store the endpoint output at /data/<name> and bind the table\'s rows prop to {"$computed": "filterRows", "args": {"rows": {"$state": "/data/<name>"}, "path": "<array path or omit>", "lift": "<nested key or omit>", "where": {"<field>": {"$state": "/filters/<key>"}}, "search": {"$state": "/filters/search"}, "searchFields": ["<field1>", "<field2>"]}}. where and searchFields use the field names after lift. Use "" as the value for "All …" select options; empty/null/undefined filter values match every row. Never hardcode static rows on a table that has filter controls. A sort form_select bound to /filters/sort must be read by the table: wrap those rows in {"$computed": "sortRows", "args": {"rows": {"$state": "/data/<name>"}, "path": "<same>", "lift": "<same>", "by": {"$state": "/filters/sort"}}}. Option values are field names such as "due_date" and "priority". Do not add a sort control that nothing reads.',
   'Repeating cards: set repeat on the columns atom itself (not on an inner stack) with cols: 2|3|4 and one child as the card template: {"type": "columns", "props": {"items": [], "cols": 3, "gap": "1.25rem"}, "repeat": {"statePath": "/data/<name>/briefs", "key": "id"}, "children": ["<card>"]}. The card reads fields with {"$item": "<field>"}. $item works only inside a repeat, and the statePath must hold an array. A card CTA that opens a brief, article, product, or result goes to a page: copyState {"from": {"$item": ""}, "to": "/selection/<name>"} (in action params $item is a path; copyState reads that path and writes the object), then setState {"statePath": "/ui/page", "value": "<detail tab>"}. Add that detail tab to the tab_group, bind its fields to /selection/<name>/<field>, and give it a Back button (icon "arrow-left", variant "secondary") that setState /ui/page back to the list tab. Do not open that detail in a drawer or modal. Never setState value to {"$item": ""}. Drawers and popovers stay for filters and short create/edit forms. For tables, prefer selection: {"$bindState": "/selection/<name>"} and keep edit/delete in a drawer. For string[] fields (gaps, keywords, key points), either bind a text_block to {"$computed": "join", "args": {"value": {"$state": "/selection/<name>/<field>"}, "separator": " · "}} or a data_table_sortable with one column — string rows fill that first column. To filter the cards, give the repeat container a visible that tests $item, e.g. {"$and": [{"$or": [{"$state": "/filters/category", "not": true}, {"$item": "category", "eq": {"$state": "/filters/category"}}]}, {"$item": "price", "lte": {"$state": "/filters/maxPrice"}}]}; lte and gte compare numbers only.',
   'Wizards: track the step at /ui/step, show each step\'s color_section with visible {"$state": "/ui/step", "eq": <n>} (use neq for the first step, since /ui/step starts empty), show progress with stepper {steps, active_index: {"$state": "/ui/step"}}, and move with ripple_button on.press setState {"statePath": "/ui/step", "value": <n>}.',
   'Formatting: write money, counts, and dates with $computed and the format helpers, not raw numbers. {"$computed": "formatCurrency", "args": {"value": <number>, "currency": "USD"}}, {"$computed": "formatNumber", "args": {"value": <number>, "decimals": 0}}, {"$computed": "formatDate", "args": {"value": <ISO date>, "style": "medium"}} (style: short, medium, long, or full), {"$computed": "pluralize", "args": {"count": <number>, "one": "task", "other": "tasks"}}, and string lists with {"$computed": "join", "args": {"value": {"$state": "/selection/<name>/secondary_keywords"}, "separator": " · "}}. Their args can read $state, $item, or a nested pick.',
-  'Media atoms render only https URLs. Use an https URL from the PRD & APIs or a bound state path that returns one.',
+  'Media atoms render https URLs and same-origin paths such as /api/files/serve/. Use an https URL from the PRD & APIs, a bound state path that returns one, or an attached file URL the user asked to show.',
   'Build only what the app prompt and the PRD & APIs text ask for. Use only the endpoints listed in the endpoint list and only the fields they declare. Do not invent endpoints, fields, or outputs. Recipe names such as list, create, update, delete, submit, summary, and notify are samples: rewrite every runEndpoint to a listed endpoint. When the list has one execute curl, every call uses that curl. Follow the PRD & APIs for which response fields to show. The loading_skeleton and error inline_feedback_message bound to /run/status are required on every app that calls an endpoint, even when the PRD never mentions loading, except a streamed run whose progress is the /run/steps timeline: that timeline replaces the skeleton.',
   'Atom events: buttons, links and chips emit press; inputs, toggles and selectors emit change; forms emit submit; picking an item (a quiz or poll answer, a node, hotspot, gallery photo, map marker or menu entry) emits select; opening a modal from its trigger emits open, its confirm button emits press and dismissing it emits close; a table row action emits its id (edit, delete, view, open, duplicate, archive, otherwise action). Each catalog entry lists its events; use only those names. Wire them with on, e.g. on.press runEndpoint or on.select setState.',
 ]
@@ -229,11 +234,41 @@ function atomsInSpec(spec: unknown): string[] {
  * The system prompt for one spec call: every A2UI atom, the wiring rules, the matching
  * product recipe when there is one, and a few worked examples for the atoms this request matched.
  */
+function revisionLayoutRules(rules: readonly string[]): string[] {
+  return rules.map((rule) => {
+    if (rule.startsWith('Overlays')) {
+      return rule.replace(
+        'Do not put a brief, article, product, or result detail in a drawer or modal — that content is its own tab_group page.',
+        'A drawer or modal may hold detail when the latest user request asks for it.'
+      )
+    }
+    if (rule.startsWith('Status:')) {
+      return rule.replace(
+        'A chat screen keeps the live reply in chat_sequence and does not add that step list.',
+        'A chat screen keeps the live reply in chat_sequence. Add a step list only when the latest user request asks for it.'
+      )
+    }
+    if (rule.startsWith('Repeating cards:')) {
+      return rule
+        .replace(
+          'Do not open that detail in a drawer or modal.',
+          'Open that detail in a drawer or modal only when the latest user request asks for it.'
+        )
+        .replace(
+          'Drawers and popovers stay for filters and short create/edit forms.',
+          'Drawers and popovers stay for filters and short create/edit forms unless the latest user request asks for another use.'
+        )
+    }
+    return rule
+  })
+}
+
 export function auroraSystemPrompt(
   atoms: readonly A2uiAtomName[] = [],
   promptText?: string,
   extraRules: readonly string[] = [],
-  recipeId?: string | null
+  recipeId?: string | null,
+  revising = false
 ): string {
   const forced = recipeId ? A2UI_RECIPE_META.filter((meta) => meta.id === recipeId) : []
   const selectedMeta =
@@ -252,10 +287,11 @@ export function auroraSystemPrompt(
       : []),
     ...(recipes.length === 0 ? [ATOMS_ONLY_RULE] : []),
   ]
-  const layoutRules =
+  const baseRules =
     forced.length > 0
       ? CUSTOM_RULES.filter((rule) => !rule.startsWith('Every app uses the tabbed shell'))
       : CUSTOM_RULES
+  const layoutRules = revising ? revisionLayoutRules(baseRules) : baseRules
   return auroraCatalog.prompt({
     customRules: [
       ...layoutRules,
@@ -323,13 +359,16 @@ function parseEvent(line: string): AnthropicStreamEvent | null {
  * The endpoint list the model may bind to. API keys stay in the browser. `X-Sim-Email`, when present,
  * is the signed-in user and is required on that call.
  */
-function streamBindingSection(endpoints: EndpointDescriptor[]): string {
+function streamBindingSection(endpoints: EndpointDescriptor[], revising = false): string {
   const streamed = endpoints.filter((endpoint) => endpoint.stream)
   if (streamed.length === 0) return ''
+  const chatProgress = revising
+    ? 'Chat: bind chat_sequence live to /run/live/content for the whole run so the first word is not delayed for final. Bind thinking to /run/live/thinking on the same chat_sequence. If the workflow also has a structured result, cards under the message bind /data/result. Add a steps, status_timeline, or stepper bound to /run/steps only when the latest user request asks for it.'
+    : 'Chat: bind chat_sequence live to /run/live/content for the whole run so the first word is not delayed for final. Bind thinking to /run/live/thinking on the same chat_sequence. If the workflow also has a structured result, cards under the message bind /data/result. Do not add a steps, status_timeline, or stepper bound to /run/steps on a chat screen.'
   const lines = [
     'Streamed workflow runs (stream is true on the curl):',
     "The browser sends X-Sim-Stream-Protocol: agent-events-v1. Bind the last block as the app result at /data/result using the Binding contract paths. While the run is still open, the same object is written to that target as soon as its JSON parses, and it is also at /run/live/value. The last block's raw text is /run/live/content. Its reasoning is /run/live/thinking. Thinking is never a table column and never mixed into the answer.",
-    'Chat: bind chat_sequence live to /run/live/content for the whole run so the first word is not delayed for final. Bind thinking to /run/live/thinking on the same chat_sequence. If the workflow also has a structured result, cards under the message bind /data/result.',
+    chatProgress,
     'Do not bind /run/output/<block id> and do not treat a selectedOutputs map as the result.',
   ]
   const withSteps = streamed.filter(
@@ -337,15 +376,17 @@ function streamBindingSection(endpoints: EndpointDescriptor[]): string {
   )
   if (withSteps.length > 0) {
     lines.push(
-      'When includeSteps is true, bind one status_timeline (events) or Steps list (items) to {"$state": "/run/steps"}, visible while /run/status is "running". Each row has title (and name), status (pending, active, done, or error), and detail (the description that step received). One row per earlier block. A loop pass is its own row. Do not use RunSteps for this timeline, and do not add a loading_skeleton or a Running line beside it.',
+      revising
+        ? 'When includeSteps is true, bind one status_timeline (events) or Steps list (items) to {"$state": "/run/steps"}, visible while /run/status is "running". Each row has title (and name), status (pending, active, done, or error), and detail (the description that step received). One row per earlier block. A loop pass is its own row. Do not use RunSteps for this timeline, and do not add a loading_skeleton or a Running line beside it. A chat screen keeps the live reply in chat_sequence. Add that step list on a chat screen only when the latest user request asks for it.'
+        : 'When includeSteps is true, bind one status_timeline (events) or Steps list (items) to {"$state": "/run/steps"}, visible while /run/status is "running". Each row has title (and name), status (pending, active, done, or error), and detail (the description that step received). One row per earlier block. A loop pass is its own row. Do not use RunSteps for this timeline, and do not add a loading_skeleton or a Running line beside it. A chat screen keeps the live reply in chat_sequence and does not add that step list.',
       'sections lists one stage per earlier block. When itemKeys is non-empty, bind a table to {"$state": "/run/sections/<slug>/items"} when the preview is a bare list, or to the named array on that section, using those columns. When itemKeys is empty, the section is that block\'s JSON object (often primary). Bind it as a stage section. A stage is not the app result, so a SERP list cannot take the place of /data/result. Two stages that both contain primary stay apart because each path includes its slug.'
     )
   }
   return lines.join('\n')
 }
 
-function endpointSection(endpoints: EndpointDescriptor[]): string {
-  const streamed = streamBindingSection(endpoints)
+function endpointSection(endpoints: EndpointDescriptor[], revising = false): string {
+  const streamed = streamBindingSection(endpoints, revising)
   return [
     'Endpoints (the browser calls each one directly; the spec only names them):',
     'When an endpoint lists headers.X-Sim-Email, that call requires the header and the value is the signed-in user. Keep that address. Do not invent another one, omit the header, or copy API keys into the spec.',
@@ -388,6 +429,12 @@ export async function openSpecStream(
         uiContract.resultPath,
         uiContract.sectionText,
         options.revision?.message,
+        options.revision?.attachments?.some(
+          (attachment) => attachment.image || attachment.type.startsWith('image/')
+        )
+          ? 'image image_gallery modal'
+          : '',
+        options.revision?.attachments?.map((attachment) => attachment.name).join(' '),
       ]
         .filter((part) => part && part.trim().length > 0)
         .join('\n')
@@ -396,10 +443,14 @@ export async function openSpecStream(
     atomsForRequest(options.prompt, options.endpoints, prior, uiContract ?? undefined, atomQuery),
     options.prompt,
     [
-      ...(uiContract ? uiContractPromptRules(uiContract) : []),
+      ...(uiContract
+        ? uiContractPromptRules(uiContract, { revising: Boolean(options.revision) })
+        : []),
       ...(revising ? [REVISION_OUTPUT_RULE] : []),
+      ...(options.revision ? [REVISION_LAYOUT_RULE] : []),
     ],
-    uiContract ? uiContract.recipeId : undefined
+    options.revision ? null : uiContract ? uiContract.recipeId : undefined,
+    Boolean(options.revision)
   )
   const sections: string[] = []
   if (options.bindingContractInstruction?.trim()) {
@@ -414,13 +465,32 @@ export async function openSpecStream(
   if (options.testCaseInstruction?.trim()) {
     sections.push(options.testCaseInstruction.trim())
   }
-  sections.push(options.prompt, endpointSection(options.endpoints))
+  sections.push(options.prompt, endpointSection(options.endpoints, Boolean(options.revision)))
   if (options.revision) sections.push(revisionSection(options.revision, Boolean(options.repair)))
   if (options.repair) sections.push(repairSection(options.repair))
   const userText = buildUserPrompt({
     prompt: sections.join('\n\n---\n\n'),
     state: options.state,
   })
+
+  const images =
+    options.revision?.attachments?.flatMap((attachment) =>
+      attachment.image ? [attachment.image] : []
+    ) ?? []
+  const userContent =
+    images.length === 0
+      ? dropLoneSurrogates(userText)
+      : [
+          { type: 'text' as const, text: dropLoneSurrogates(userText) },
+          ...images.map((image) => ({
+            type: 'image' as const,
+            source: {
+              type: 'base64' as const,
+              media_type: image.mediaType,
+              data: image.data,
+            },
+          })),
+        ]
 
   const res = await fetch(ANTHROPIC_MESSAGES_URL, {
     method: 'POST',
@@ -434,7 +504,7 @@ export async function openSpecStream(
       max_tokens: MAX_OUTPUT_TOKENS,
       stream: true,
       system: dropLoneSurrogates(system),
-      messages: [{ role: 'user', content: dropLoneSurrogates(userText) }],
+      messages: [{ role: 'user', content: userContent }],
     }),
   })
   if (!res.ok || !res.body) {

@@ -1,11 +1,54 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { cn } from '@sim/emcn'
 import { Lightbulb } from 'lucide-react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { safeRemoteImageSrc } from './safe-remote-image-src'
+import { safeRemoteImageSrc } from '@/app/app-builder/safe-remote-image-src'
+
+function safeMarkdownImageSrc(value: string | null | undefined): string | null {
+  const remote = safeRemoteImageSrc(value)
+  if (remote) return remote
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed.startsWith('/api/files/serve/')) return null
+  if (trimmed.includes('//') || /[\u0000-\u001f\u007f]/.test(trimmed)) return null
+  if (/\.svg(?:$|\?)/i.test(trimmed)) return null
+  return trimmed
+}
+
+function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
+  const [open, setOpen] = useState(false)
+  const safeSrc = safeMarkdownImageSrc(src)
+  if (!safeSrc) return null
+  return (
+    <>
+      <button
+        type='button'
+        onClick={() => setOpen(true)}
+        className='my-3 block max-w-full overflow-hidden rounded-xl border border-[var(--aurora-line)]'
+      >
+        <img src={safeSrc} alt={alt ?? ''} referrerPolicy='no-referrer' className='max-w-full' />
+      </button>
+      {open ? (
+        <button
+          type='button'
+          className='fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6'
+          onClick={() => setOpen(false)}
+          aria-label='Close image'
+        >
+          <img
+            src={safeSrc}
+            alt={alt ?? ''}
+            referrerPolicy='no-referrer'
+            className='max-h-full max-w-full rounded-xl'
+          />
+        </button>
+      ) : null}
+    </>
+  )
+}
 
 function nodeText(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -109,19 +152,9 @@ const COMPONENTS: Components = {
       {children}
     </mark>
   ),
-  img: ({ src, alt }) => {
-    const safeSrc = safeRemoteImageSrc(typeof src === 'string' ? src : null)
-    if (!safeSrc) return null
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={safeSrc}
-        alt={alt ?? ''}
-        referrerPolicy='no-referrer'
-        className='my-3 max-w-full rounded-xl border border-[var(--aurora-line)]'
-      />
-    )
-  },
+  img: ({ src, alt }) => (
+    <MarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} />
+  ),
 }
 
 type AuroraMarkdownProps = {

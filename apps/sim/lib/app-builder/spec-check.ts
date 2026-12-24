@@ -831,7 +831,12 @@ export function fixChrome(spec: Spec): { spec: Spec; fixes: string[] } {
 
 const RUN_VISIBLE = { $state: '/run/status', eq: 'running' } as const
 const RUN_ERROR_VISIBLE = { $state: '/run/status', eq: 'error' } as const
-/** Every stream event the run keeps: each block's status as a step row, and the live answer while it writes. */
+
+/**
+ * Universal run chrome is only the failure and a running indicator. Step lists, reasoning, and
+ * the live answer are screen content: the spec includes them when that screen needs them, and an
+ * edit that removes them stays removed.
+ */
 function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes: string[]): void {
   const hasIndicator = Object.values(elements).some(
     (element) => element.type === 'loading_dots' || element.type === 'spinner'
@@ -845,52 +850,6 @@ function ensureRunProgress(elements: Spec['elements'], prepend: string[], fixes:
     } as Element
     prepend.push(key)
     fixes.push(`Added elements.${key}: a Running indicator while /run/status is running`)
-  }
-  const bound = JSON.stringify(elements)
-  if (!bound.includes('"/run/steps"')) {
-    const key = freshKey(elements, 'run-steps')
-    elements[key] = {
-      type: 'steps',
-      props: { items: { $state: '/run/steps' } },
-      visible: { $state: '/run/steps/0' },
-    } as Element
-    prepend.push(key)
-    fixes.push(`Added elements.${key}: a step row per streamed block, bound to /run/steps`)
-  }
-  if (!bound.includes('"/run/live/thinking"')) {
-    const key = freshKey(elements, 'run-thinking')
-    elements[key] = {
-      type: 'expandable_text',
-      props: { summary: 'Reasoning', details: { $state: '/run/live/thinking' } },
-      visible: { $state: '/run/live/thinking' },
-    } as Element
-    prepend.push(key)
-    fixes.push(`Added elements.${key}: streamed reasoning from /run/live/thinking`)
-  }
-  if (!bound.includes('"/run/live/content"')) {
-    const key = freshKey(elements, 'run-live')
-    elements[key] = {
-      type: 'text_callout',
-      props: {
-        variant: 'info',
-        description: { $state: '/run/live/content' },
-      },
-      visible: { $state: '/run/live/content' },
-    } as Element
-    prepend.push(key)
-    fixes.push(
-      `Added elements.${key}: the live answer while the run writes, from /run/live/content`
-    )
-  }
-  if (!bound.includes('"/run/streamErrorText"')) {
-    const key = freshKey(elements, 'run-stream-errors')
-    elements[key] = {
-      type: 'inline_feedback_message',
-      props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
-      visible: { $state: '/run/streamErrorText' },
-    } as Element
-    prepend.push(key)
-    fixes.push(`Added elements.${key}: streamed warnings from /run/streamErrorText`)
   }
 }
 
@@ -908,9 +867,8 @@ function freshKey(elements: Spec['elements'], base: string): string {
 }
 
 /**
- * Every app that calls an endpoint shows the run error, a compact Running line, the step rows from `/run/steps`,
- * the live answer, reasoning, and stream warnings. A panel stays out of the tree until it has something to show,
- * so an empty row does not open a gap under the header. No generic loading skeleton is inserted.
+ * Every app that calls an endpoint shows a failure and a running indicator when the spec has
+ * neither. Progress lists stay as the spec wrote them.
  */
 export function ensureRunFeedback(spec: Spec): { spec: Spec; fixes: string[] } {
   if (!callsEndpoint(spec)) return { spec, fixes: [] }

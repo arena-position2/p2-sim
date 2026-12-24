@@ -144,7 +144,7 @@ async function requestSpec(
   payload: GeneratePayload,
   onPatch: (spec: Spec) => void,
   watch?: StreamWatch
-): Promise<{ spec: Spec; sawPatch: boolean }> {
+): Promise<{ spec: Spec; sawPatch: boolean; talk: boolean }> {
   const res = await fetch('/api/app-builder', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -157,6 +157,7 @@ async function requestSpec(
   const decoder = new TextDecoder()
   let buffer = ''
   let sawPatch = false
+  let talk = false
   const takeHeaders = (text: string) => {
     buffer += text
     const lines = buffer.split('\n')
@@ -165,6 +166,7 @@ async function requestSpec(
       const header = readRevisionLine(line)
       if (header?.kind === 'reply' && header.text) watch?.onReply?.(header.text)
       if (header?.kind === 'theme') watch?.onTheme?.(header.theme)
+      if (header?.kind === 'mode' && header.talk) talk = true
     }
   }
   while (true) {
@@ -173,7 +175,7 @@ async function requestSpec(
       const chunk = decoder.decode(value, { stream: !done })
       takeHeaders(chunk)
       const { result, newPatches } = compiler.push(chunk)
-      if (newPatches.length > 0) {
+      if (newPatches.length > 0 && !talk) {
         sawPatch = true
         onPatch({ ...result, elements: result.elements ?? {} })
       }
@@ -183,7 +185,7 @@ async function requestSpec(
       if (tail) {
         takeHeaders(tail)
         const { result, newPatches } = compiler.push(tail)
-        if (newPatches.length > 0) {
+        if (newPatches.length > 0 && !talk) {
           sawPatch = true
           onPatch({ ...result, elements: result.elements ?? {} })
         }
@@ -195,8 +197,9 @@ async function requestSpec(
     const header = readRevisionLine(buffer)
     if (header?.kind === 'reply' && header.text) watch?.onReply?.(header.text)
     if (header?.kind === 'theme') watch?.onTheme?.(header.theme)
+    if (header?.kind === 'mode' && header.talk) talk = true
   }
-  return { spec: compiler.getResult(), sawPatch }
+  return { spec: compiler.getResult(), sawPatch: talk ? false : sawPatch, talk }
 }
 
 export default function AppBuilderPocPage() {
@@ -438,7 +441,12 @@ export default function AppBuilderPocPage() {
     }
     try {
       const first = await requestSpec(payload, showPartial, watch)
-      if (!first.sawPatch) {
+      if (first.talk || !first.sawPatch) {
+        if (first.talk) {
+          setSpec(previous)
+          writeAssistant(reply || 'Left the UI as it is.')
+          return
+        }
         setSpec(previous)
         if (!reply)
           writeAssistant(themeChanged ? 'Updated the colors.' : "I couldn't apply that change.")

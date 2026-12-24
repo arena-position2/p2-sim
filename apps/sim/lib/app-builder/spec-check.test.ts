@@ -409,19 +409,14 @@ describe('ensureRunFeedback', () => {
       props: { type: 'error', message: { $state: '/run/error' } },
       visible: { $state: '/run/status', eq: 'error' },
     })
-    expect(fixed.elements.page?.children).toEqual([
-      'run-error',
-      'run-status',
-      'run-steps',
-      'run-thinking',
-      'run-live',
-      'run-stream-errors',
-      'table',
-    ])
+    expect(fixed.elements.page?.children).toEqual(['run-error', 'run-status', 'table'])
+    expect(fixed.elements['run-steps']).toBeUndefined()
+    expect(fixed.elements['run-thinking']).toBeUndefined()
+    expect(fixed.elements['run-live']).toBeUndefined()
   })
 
-  it('shows each streamed step and the live answer for a run the spec never mentioned', () => {
-    const { spec: fixed, fixes } = fixChrome(
+  it('leaves out a step list the spec did not include', () => {
+    const { spec: fixed } = fixChrome(
       spec({
         table: {
           type: 'data_table_sortable',
@@ -435,30 +430,10 @@ describe('ensureRunFeedback', () => {
         },
       })
     )
-    expect(fixes.some((fix) => fix.includes('/run/steps'))).toBe(true)
-    expect(fixes.some((fix) => fix.includes('/run/live/thinking'))).toBe(true)
-    expect(fixes.some((fix) => fix.includes('/run/live/content'))).toBe(true)
-    expect(fixes.some((fix) => fix.includes('/run/streamErrorText'))).toBe(true)
-    expect(fixed.elements['run-steps']).toMatchObject({
-      type: 'steps',
-      props: { items: { $state: '/run/steps' } },
-      visible: { $state: '/run/steps/0' },
-    })
-    expect(fixed.elements['run-thinking']).toMatchObject({
-      type: 'expandable_text',
-      props: { summary: 'Reasoning', details: { $state: '/run/live/thinking' } },
-      visible: { $state: '/run/live/thinking' },
-    })
-    expect(fixed.elements['run-live']).toMatchObject({
-      type: 'text_callout',
-      props: { description: { $state: '/run/live/content' } },
-      visible: { $state: '/run/live/content' },
-    })
-    expect(fixed.elements['run-stream-errors']).toMatchObject({
-      type: 'inline_feedback_message',
-      props: { type: 'warning', message: { $state: '/run/streamErrorText' } },
-      visible: { $state: '/run/streamErrorText' },
-    })
+    expect(fixed.elements['run-steps']).toBeUndefined()
+    expect(fixed.elements['run-thinking']).toBeUndefined()
+    expect(fixed.elements['run-live']).toBeUndefined()
+    expect(fixed.elements['run-stream-errors']).toBeUndefined()
   })
 
   it('does not add a second error row when the spec already has one', () => {
@@ -486,16 +461,8 @@ describe('ensureRunFeedback', () => {
       )
     )
     expect(fixes.filter((fix) => /elements\.run-(loading|error)\b/.test(fix))).toEqual([])
-    expect(fixed.elements.page?.children).toEqual([
-      'run-status',
-      'run-steps',
-      'run-thinking',
-      'run-live',
-      'run-stream-errors',
-      'run-loading',
-      'run-error',
-      'load',
-    ])
+    expect(fixed.elements.page?.children).toEqual(['run-status', 'run-loading', 'run-error', 'load'])
+    expect(fixed.elements['run-steps']).toBeUndefined()
   })
 
   it('drops the running skeleton when a step timeline is already the progress UI', () => {
@@ -549,6 +516,32 @@ describe('ensureRunFeedback', () => {
     expect(fixed.elements['run-stream-errors']?.visible).toEqual({
       $state: '/run/streamErrorText',
     })
+  })
+
+  it('keeps a step list the spec included and does not add one after it is removed', () => {
+    const withSteps = spec({
+      progress: {
+        type: 'steps',
+        props: { items: { $state: '/run/steps' } },
+        visible: { $state: '/run/status', eq: 'running' },
+      },
+      run: {
+        type: 'ripple_button',
+        props: { label: 'Run' },
+        on: { press: { action: 'runEndpoint', params: { endpoint: 'read' } } },
+      },
+    })
+    expect(fixChrome(withSteps).spec.elements.progress).toMatchObject({ type: 'steps' })
+
+    const removed = spec({
+      run: {
+        type: 'ripple_button',
+        props: { label: 'Run' },
+        on: { press: { action: 'runEndpoint', params: { endpoint: 'read' } } },
+      },
+    })
+    const { spec: fixed } = fixChrome(removed)
+    expect(Object.values(fixed.elements).some((element) => element.type === 'steps')).toBe(false)
   })
 })
 

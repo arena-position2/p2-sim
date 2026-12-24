@@ -248,24 +248,31 @@ export function readUiOverride(value: unknown): UiOverride | null {
   }
 }
 
-/** System-prompt rules for the one selected screen. */
-export function uiContractPromptRules(contract: UiContract): string[] {
+/** System-prompt rules for the one selected screen. A revision follows the latest user request. */
+export function uiContractPromptRules(
+  contract: UiContract,
+  options?: { revising?: boolean }
+): string[] {
+  const revising = options?.revising === true
   const rules = [
-    contract.recipeId
-      ? `Selected screen: ${contract.interaction} using recipe ${contract.recipeId}. Copy that recipe only. Do not mix in another recipe because the PRD mentions workflow, tabs, lists, or steps.`
-      : 'Selected screen: custom. No product recipe matches. Build any layout the catalog atoms can express.',
+    revising
+      ? `Selected screen started as ${contract.interaction}${contract.recipeId ? ` using recipe ${contract.recipeId}` : ''}. The latest user request wins. Add, remove, or swap any catalog atom that request names, including atoms the original recipe omitted.`
+      : contract.recipeId
+        ? `Selected screen: ${contract.interaction} using recipe ${contract.recipeId}. Copy that recipe only. Do not mix in another recipe because the PRD mentions workflow, tabs, lists, or steps.`
+        : 'Selected screen: custom. No product recipe matches. Build any layout the catalog atoms can express.',
     `Result presentation: ${contract.result}. Bind the primary result at ${contract.resultPath}.`,
   ]
-  if (contract.interaction === 'custom') {
+  if (!revising && contract.interaction === 'custom') {
     rules.push(
       'Shell is pages when the request needs more than one view. Otherwise keep one tab. Do not force a form-and-result, chat, records, wizard, or ops-room recipe.'
     )
-  } else if (contract.shell === 'stacked') {
+  } else if (!revising && contract.shell === 'stacked') {
     rules.push(
       "Shell is stacked. Keep the selected recipe's own tabs. Do not add further tabs or pages."
     )
   }
   if (
+    !revising &&
     contract.interaction !== 'records' &&
     (contract.interaction === 'run-once' ||
       contract.result === 'table' ||
@@ -276,21 +283,26 @@ export function uiContractPromptRules(contract: UiContract): string[] {
       'Do not add edit or delete row actions. This screen calls one endpoint and does not edit or delete records.'
     )
   }
-  if (contract.result === 'cards') {
+  if (!revising && contract.result === 'cards') {
     rules.push(
       `Replace the recipe's results table with a card repeat whose statePath is ${contract.resultPath}.`
     )
   }
-  if (contract.includeTable) {
+  if (!revising && contract.includeTable) {
     rules.push(
       `Also show the list at ${contract.resultPath} as a data_table_sortable under the summary. No edit or delete row actions.`
     )
   }
   if (contract.interaction === 'chat') {
-    rules.push('The thread must include a chat_sequence element.')
+    if (!revising) rules.push('The thread must include a chat_sequence element.')
     rules.push(
       'Bind chat_sequence live to /run/live/content and thinking to /run/live/thinking. Bind chat_composer status to /run/status, attach: true, attachments to /ui/attachments, on.stop to stopRun, and New chat to startChat.'
     )
+    if (!revising) {
+      rules.push(
+        'A chat screen shows the live reply in the thread. Do not add a steps, status_timeline, or stepper bound to /run/steps.'
+      )
+    }
   }
   if (
     contract.interaction === 'records' ||
@@ -305,14 +317,16 @@ export function uiContractPromptRules(contract: UiContract): string[] {
 }
 
 /** User-message block placed beside the binding contract. */
-export function formatUiContractInstruction(contract: UiContract): string {
+export function formatUiContractInstruction(contract: UiContract, revising = false): string {
   return [
     '# UI contract (REQUIRED)',
     '',
-    contract.recipeId
-      ? 'This screen was chosen from the execute sample. Copy it.'
-      : 'This screen has no product recipe. Build the layout from catalog atoms.',
-    ...uiContractPromptRules(contract).map((rule) => `- ${rule}`),
+    revising
+      ? 'This screen started from the selected layout. The latest user request can add, remove, or replace any catalog atom. Keep the same endpoints and binding paths.'
+      : contract.recipeId
+        ? 'This screen was chosen from the execute sample. Copy it.'
+        : 'This screen has no product recipe. Build the layout from catalog atoms.',
+    ...uiContractPromptRules(contract, { revising }).map((rule) => `- ${rule}`),
   ].join('\n')
 }
 

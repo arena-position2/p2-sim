@@ -14,6 +14,7 @@ import {
 } from '@/lib/app-builder/curl'
 import { DEFAULT_MODEL } from '@/lib/app-builder/defaults'
 import { openSpecStream, readSpecText } from '@/lib/app-builder/generate'
+import { hydrateRevisionAttachments } from '@/lib/app-builder/hydrate-attachments.server'
 import {
   buildInputContract,
   formatInputContractInstruction,
@@ -72,6 +73,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   const curlInput = splitCurlText(rawCurls || prdText)
   const repair = readRepairRequest(record.repair)
   const revision = readRevisionRequest(record.revision)
+  const workspaceId = readText(record.workspaceId).trim()
   const apiKey = process.env.ANTHROPIC_API_KEY ?? ''
   const model = DEFAULT_MODEL
 
@@ -126,6 +128,30 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     ),
   })
 
+  let revisionForStream = revision
+  if (revision?.attachments?.some((attachment) => attachment.key)) {
+    if (!workspaceId || !session.session?.id) {
+      return NextResponse.json(
+        { error: 'A workspace is required to read the attached files.' },
+        { status: 400 }
+      )
+    }
+    try {
+      revisionForStream = {
+        ...revision,
+        attachments: await hydrateRevisionAttachments({
+          principal: { kind: 'session', userId: session.user.id, sessionId: session.session.id },
+          workspaceId,
+          attachments: revision.attachments ?? [],
+          request,
+        }),
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not read the attached files.'
+      return NextResponse.json({ error: message }, { status: 400 })
+    }
+  }
+
   let upstream: ReadableStream<Uint8Array>
   try {
     upstream = await openSpecStream({
@@ -136,13 +162,15 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
       state,
       bindingContractInstruction,
       uiContract,
-      uiContractInstruction: uiContract ? formatUiContractInstruction(uiContract) : undefined,
+      uiContractInstruction: uiContract
+        ? formatUiContractInstruction(uiContract, Boolean(revisionForStream))
+        : undefined,
       inputContractInstruction: inputContract
         ? formatInputContractInstruction(inputContract)
         : undefined,
       testCaseInstruction: testCaseInstruction || undefined,
       repair: repair ?? undefined,
-      revision: revision ?? undefined,
+      revision: revisionForStream ?? undefined,
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not reach Anthropic.'

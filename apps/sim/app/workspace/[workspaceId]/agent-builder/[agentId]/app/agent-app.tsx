@@ -15,7 +15,6 @@ import { INITIAL_STATE, seedStateFromSpec } from '@/lib/app-builder/defaults'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
-import { fixChrome } from '@/lib/app-builder/spec-check'
 import { setAppBuilderWorkspaceId } from '@/lib/app-builder/upload'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
@@ -29,7 +28,8 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   const saved = ui.data?.result ?? agent.data?.agent.uiResult ?? null
   const [store] = useState(() => createStateStore(INITIAL_STATE))
   const spec = useMemo(
-    () => (saved?.spec?.root ? fixChrome(normalizeAuroraSpec(saved.spec as Spec)).spec : null),
+    () =>
+      saved?.spec?.root ? normalizeAuroraSpec(saved.spec as Spec) : null,
     [saved?.spec]
   )
 
