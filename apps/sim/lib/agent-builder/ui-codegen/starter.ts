@@ -1,5 +1,5 @@
 /**
- * The project Claude Code edits inside the sandbox. It is baked into the `sim-ui-agent` E2B template, or
+ * The project the coding CLI edits inside the sandbox. It is baked into the `sim-ui-agent` E2B template, or
  * written and installed at run start when no template is configured. `npm run check` must pass before a
  * build is accepted, and `vite-plugin-singlefile` makes `dist/index.html` the whole app.
  */
@@ -712,6 +712,7 @@ export const UI_AGENT_STARTER_FILES: readonly StarterFile[] = [
   { path: 'tsconfig.json', content: TSCONFIG },
   { path: 'index.html', content: INDEX_HTML },
   { path: 'CLAUDE.md', content: CLAUDE_MD },
+  { path: 'GEMINI.md', content: CLAUDE_MD },
   { path: 'src/main.tsx', content: MAIN_TSX },
   { path: 'src/App.tsx', content: APP_TSX },
   { path: 'src/index.css', content: INDEX_CSS },
@@ -726,3 +727,7 @@ export const UI_AGENT_STARTER_INSTALL = 'npm install --no-audit --no-fund --logl
 /** Installs the Claude Code CLI globally; run as root. */
 export const UI_AGENT_CLI_INSTALL =
   'npm install -g @anthropic-ai/claude-code --no-audit --no-fund --loglevel=error'
+
+/** Installs the Gemini CLI globally; run as root. */
+export const UI_AGENT_GEMINI_CLI_INSTALL =
+  'npm install -g @google/gemini-cli --no-audit --no-fund --loglevel=error'

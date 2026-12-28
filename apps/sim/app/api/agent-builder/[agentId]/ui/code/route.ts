@@ -2,6 +2,11 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { type NextRequest, NextResponse } from 'next/server'
 import { responseExamplesMarkdown } from '@/lib/agent-builder/ui-codegen/examples'
+import {
+  DEFAULT_GEMINI_UI_MODEL,
+  resolveUiAgentModel,
+  resolveUiAgentProvider,
+} from '@/lib/agent-builder/ui-codegen/provider'
 import { generateUiCode } from '@/lib/agent-builder/ui-codegen/run'
 import { findAgentUi, saveAgentCodeUi } from '@/lib/agent-builder/ui-codegen/store'
 import { buildUiTask } from '@/lib/agent-builder/ui-codegen/task'
@@ -28,9 +33,10 @@ const logger = createLogger('AgentBuilderUiCodeAPI')
 export const maxDuration = 900
 
 /**
- * Builds the agent's UI with Claude Code in an E2B sandbox and saves the bundle as a `code` UI.
- * Endpoints reach the agent only as descriptors, and the PRD text is redacted, so no workflow API key
- * enters the sandbox. The sandbox is killed when the client disconnects.
+ * Builds the agent's UI with Gemini CLI or Claude Code and saves the bundle as a `code` UI.
+ * Prefers the selected CLI in an E2B sandbox. If neither CLI can run there, Claude Code runs on this
+ * instance. Endpoints reach the agent only as descriptors, and the PRD text is redacted, so no workflow
+ * API key enters the sandbox. The sandbox is killed when the client disconnects.
  */
 export const POST = withRouteHandler(
   async (request: NextRequest, context: { params: Promise<{ agentId: string }> }) => {
@@ -44,7 +50,13 @@ export const POST = withRouteHandler(
     if (!parsed.success) return parsed.response
 
     const { agentId } = parsed.data.params
-    const { workspaceId, prompt, prdText: prdSource, instructions } = parsed.data.body
+    const {
+      workspaceId,
+      prompt,
+      prdText: prdSource,
+      instructions,
+      provider: requestedProvider,
+    } = parsed.data.body
     const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
     if (!permission) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -56,19 +68,33 @@ export const POST = withRouteHandler(
     let anthropicApiKey = ''
     try {
       anthropicApiKey = getRotatingApiKey('anthropic')
-    } catch {
+    } catch {}
+    let geminiApiKey = ''
+    try {
+      geminiApiKey = getRotatingApiKey('gemini')
+    } catch {}
+    const e2bApiKey = env.E2B_API_KEY ?? ''
+    if (!geminiApiKey && !anthropicApiKey) {
       return NextResponse.json(
         {
           error:
-            'No Anthropic API key is configured (set ANTHROPIC_API_KEY or ANTHROPIC_API_KEY_1.._3).',
+            'No Gemini or Anthropic API key is configured (set GEMINI_API_KEY_1.._3 or ANTHROPIC_API_KEY_1.._3).',
         },
         { status: 400 }
       )
     }
-    const e2bApiKey = env.E2B_API_KEY ?? ''
-    if (!e2bApiKey) {
-      return NextResponse.json({ error: 'E2B_API_KEY is not set on the server.' }, { status: 400 })
+    if (!e2bApiKey && !anthropicApiKey) {
+      return NextResponse.json(
+        {
+          error:
+            'E2B_API_KEY is not set, and the local Claude fallback needs an Anthropic API key.',
+        },
+        { status: 400 }
+      )
     }
+    const provider = resolveUiAgentProvider(requestedProvider, env.UI_AGENT_PROVIDER)
+    const claudeModel = env.UI_AGENT_MODEL?.trim() || DEFAULT_MODEL
+    const geminiModel = env.UI_AGENT_GEMINI_MODEL?.trim() || DEFAULT_GEMINI_UI_MODEL
 
     const actorEmail = session.user.email?.trim() ?? ''
     if (textHasWorkflowApi(prdSource) && !actorEmail) {
@@ -112,8 +138,12 @@ export const POST = withRouteHandler(
           const output = await generateUiCode(
             {
               anthropicApiKey,
+              geminiApiKey,
               e2bApiKey,
-              model: env.UI_AGENT_MODEL?.trim() || DEFAULT_MODEL,
+              provider,
+              model: resolveUiAgentModel(provider, claudeModel, geminiModel),
+              claudeModel,
+              geminiModel,
               task,
               previousFiles,
               templateId: env.E2B_UI_AGENT_TEMPLATE_ID,

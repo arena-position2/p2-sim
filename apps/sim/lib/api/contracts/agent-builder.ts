@@ -420,6 +420,7 @@ const generateAgentBuilderUiCodeBodySchema = z.object({
   prompt: z.string().trim().min(1).max(10_000),
   prdText: z.string().max(400_000),
   instructions: z.string().trim().max(10_000).optional(),
+  provider: z.enum(['gemini', 'claude']).optional(),
 })
 
 export type AgentBuilderUiResult = z.infer<typeof agentBuilderUiResultSchema>
@@ -428,7 +429,7 @@ export type SaveAgentBuilderUiBody = z.input<typeof saveAgentBuilderUiBodySchema
 export type GenerateAgentBuilderUiCodeBody = z.input<typeof generateAgentBuilderUiCodeBodySchema>
 
 /**
- * Streams NDJSON: `{ type: 'progress', text }` lines while Claude Code builds the app in a sandbox, then
+ * Streams NDJSON: `{ type: 'progress', text }` lines while Gemini CLI or Claude Code builds the app, then
  * `{ type: 'done', result }` (the saved code UI) or `{ type: 'error', message }`.
  */
 export const generateAgentBuilderUiCodeContract = defineRouteContract({

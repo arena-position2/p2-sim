@@ -406,7 +406,7 @@ async function streamUiCode({
   throw new Error('The UI build ended without a result.')
 }
 
-/** Builds the agent UI with Claude Code in a sandbox, streaming progress, and caches the saved result. */
+/** Builds the agent UI with Gemini CLI or Claude Code, streaming progress, and caches the saved result. */
 export function useGenerateAgentBuilderUiCode() {
   const queryClient = useQueryClient()
 

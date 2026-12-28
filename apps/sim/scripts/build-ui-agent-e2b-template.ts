@@ -3,7 +3,7 @@
 /**
  * Builds the E2B sandbox template the agent builder's "Code" UI generation runs in.
  *
- * Layers the Claude Code CLI and the installed app starter (`lib/agent-builder/ui-codegen/starter.ts`)
+ * Layers the Claude Code CLI, Gemini CLI, and the installed app starter (`lib/agent-builder/ui-codegen/starter.ts`)
  * onto E2B's `code-interpreter` base, so a run skips the ~1 minute install. Without this template the
  * route bootstraps the same starter at run start.
  *
@@ -19,6 +19,7 @@ import { defaultBuildLogger, Template, waitForTimeout } from '@e2b/code-interpre
 import {
   UI_AGENT_APP_DIR,
   UI_AGENT_CLI_INSTALL,
+  UI_AGENT_GEMINI_CLI_INSTALL,
   UI_AGENT_STARTER_FILES,
   UI_AGENT_STARTER_INSTALL,
 } from '@/lib/agent-builder/ui-codegen/starter'
@@ -34,6 +35,7 @@ function writeFileCommand(path: string, content: string): string {
 const uiAgentTemplate = Template()
   .fromTemplate('code-interpreter-v1')
   .runCmd(UI_AGENT_CLI_INSTALL, { user: 'root' })
+  .runCmd(UI_AGENT_GEMINI_CLI_INSTALL, { user: 'root' })
   .runCmd(
     UI_AGENT_STARTER_FILES.map((file) => writeFileCommand(file.path, file.content)),
     { user: 'user' }

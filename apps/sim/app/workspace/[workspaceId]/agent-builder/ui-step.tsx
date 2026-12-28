@@ -1,10 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, cn, Loader } from '@sim/emcn'
+import { Button, ChipButtonGroup, ChipButtonGroupItem, cn, Loader } from '@sim/emcn'
 import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
 import { getErrorMessage } from '@sim/utils/errors'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
+import {
+  DEFAULT_UI_AGENT_PROVIDER,
+  isUiAgentProvider,
+  type UiAgentProvider,
+} from '@/lib/agent-builder/ui-codegen/provider'
 import {
   type AgentDeploySummary,
   agentWorkflowApis,
@@ -55,6 +60,7 @@ export function UiStep({
   const [codeHtml, setCodeHtml] = useState<string | null>(null)
   const [codeProgress, setCodeProgress] = useState<string[]>([])
   const [isGenerating, setIsGenerating] = useState(false)
+  const [uiProvider, setUiProvider] = useState<UiAgentProvider>(DEFAULT_UI_AGENT_PROVIDER)
   const [error, setError] = useState<string | null>(null)
   const [isChatOpen, setIsChatOpen] = useState(true)
   const [chatInput, setChatInput] = useState('')
@@ -144,6 +150,7 @@ export function UiStep({
             workspaceId,
             prompt,
             prdText: combinedPrdText,
+            provider: uiProvider,
             ...(instructions ? { instructions } : {}),
           },
           onProgress: (text) =>
@@ -175,6 +182,7 @@ export function UiStep({
       generateCode,
       isGenerating,
       sessionPending,
+      uiProvider,
       workspaceId,
     ]
   )
@@ -255,6 +263,17 @@ export function UiStep({
         </div>
 
         <div className='flex shrink-0 items-center gap-2'>
+          <ChipButtonGroup
+            value={uiProvider}
+            onValueChange={(value) => {
+              if (isUiAgentProvider(value)) setUiProvider(value)
+            }}
+            disabled={isGenerating}
+            size='compact'
+          >
+            <ChipButtonGroupItem value='gemini'>Gemini</ChipButtonGroupItem>
+            <ChipButtonGroupItem value='claude'>Claude</ChipButtonGroupItem>
+          </ChipButtonGroup>
           {hasUi || chatMessages.length > 0 ? (
             <Button
               variant='outline'
@@ -410,7 +429,8 @@ export function UiStep({
               <div className='flex w-full max-w-lg flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-4'>
                 <div className='flex items-center gap-2 text-[var(--text-primary)] text-small'>
                   <Loader className='size-4 shrink-0 animate-spin text-[var(--brand-blue)]' />
-                  Claude Code is building your app. This takes a few minutes.
+                  {uiProvider === 'gemini' ? 'Gemini CLI' : 'Claude Code'} is building your app.
+                  This takes a few minutes.
                 </div>
                 <ul className='flex max-h-[280px] flex-col gap-1 overflow-y-auto text-[var(--text-muted)] text-caption'>
                   {codeProgress.slice(-12).map((line, index) => (
@@ -443,7 +463,7 @@ export function UiStep({
           ) : (
             <div className='flex h-full min-h-[320px] items-center justify-center px-6'>
               <p className='text-[var(--text-muted)] text-small'>
-                Click Generate UI to have Claude Code build your agent app.
+                Click Generate UI to build your agent app.
               </p>
             </div>
           )}
