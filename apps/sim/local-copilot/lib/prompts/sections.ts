@@ -136,7 +136,7 @@ export const LOCAL_COPILOT_PROMPT_SECTIONS: readonly LocalCopilotPromptSection[]
     id: 'workflowCreatePopulate',
     /** Populate immediately after create_workflow. */
     content: `- After create_workflow succeeds (only when truly new), immediately populate it:
-  - Use the returned workflowId and startBlockId. Do NOT call create_workflow again this turn.
+  - Use the returned workflowId and startBlockId. Call create_workflow again this turn only when a different named workflow is required. Reuse the existing workflow when the name matches.
   - Do NOT call get_workflow_context or load_copilot_artifact for a Start-only new workflow — those results are already in the create response.
   - Call get_blocks_metadata once, then edit_workflow. Do not call load_copilot_artifact to re-read that metadata.
   - A timed run uses block type \`schedule\` (never \`schedule_trigger\`, and do not replace Start). For 9:00 AM IST set scheduleType \`daily\`, dailyTime \`09:00\`, timezone \`Asia/Kolkata\`. \`triggerMode\` belongs on the operation params next to \`inputs\`, not inside \`inputs\`.

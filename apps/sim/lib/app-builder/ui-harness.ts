@@ -1,7 +1,11 @@
 import { resolveActionParam, type Spec } from '@json-render/core'
 import { isInvalidTestCase, readCaseInputFields } from '@/lib/agent-builder/test-cases'
 import { auroraActions } from '@/lib/app-builder/actions'
-import { asRecord } from '@/lib/app-builder/curl'
+import {
+  asRecord,
+  readWorkflowEndpoints,
+  workflowIdFromExecuteUrl,
+} from '@/lib/app-builder/curl'
 import { initialLoads, resolveLoadInput } from '@/lib/app-builder/initial-load'
 import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { RUN_IDLE } from '@/lib/app-builder/runtime'
@@ -49,6 +53,7 @@ export type UiHarnessSourceCase = {
   inputPayload: string
   statusCode: number
   outputBody: string
+  workflowId?: string
 }
 
 export type UiHarnessCase = {
@@ -57,6 +62,7 @@ export type UiHarnessCase = {
   input: Record<string, unknown>
   expectedOutput: unknown
   invalid: boolean
+  workflowId?: string
 }
 
 export type UiHarnessCaseResult = {
@@ -188,6 +194,7 @@ export function uiHarnessCases(cases: UiHarnessSourceCase[]): UiHarnessCase[] {
         input,
         expectedOutput: expectedRoot(sample.outputBody),
         invalid: isInvalidTestCase(sample.title, sample.description),
+        ...(sample.workflowId?.trim() ? { workflowId: sample.workflowId.trim() } : {}),
       },
     ]
   })
@@ -237,6 +244,30 @@ function firstRunAction(spec: Spec): SpecAction | null {
   const actions: SpecAction[] = []
   specActions(spec.elements ?? {}, actions)
   return actions.find((action) => action.action === 'runEndpoint') ?? null
+}
+
+function endpointNameForWorkflow(
+  store: UiHarnessStore,
+  workflowId: string | undefined
+): string | undefined {
+  if (!workflowId) return undefined
+  const endpoints = readWorkflowEndpoints(asRecord(store.getSnapshot().config).endpoints)
+  return endpoints.find((endpoint) => workflowIdFromExecuteUrl(endpoint.url) === workflowId)?.name
+}
+
+function runActionForEndpoint(spec: Spec, endpointName: string | undefined): SpecAction | null {
+  if (!endpointName) return firstRunAction(spec)
+  const actions: SpecAction[] = []
+  specActions(spec.elements ?? {}, actions)
+  return (
+    actions.find(
+      (action) => action.action === 'runEndpoint' && action.params?.endpoint === endpointName
+    ) ?? firstRunAction(spec)
+  )
+}
+
+function endpointCount(store: UiHarnessStore): number {
+  return readWorkflowEndpoints(asRecord(store.getSnapshot().config).endpoints).length
 }
 
 function chatSendActions(spec: Spec): SpecAction[] {
@@ -504,7 +535,9 @@ async function runOneCase(params: {
   fillCase(store, sample, chat)
   await sleep(50)
 
-  const clicked = clickPageRun(preview)
+  const matchedEndpoint = endpointNameForWorkflow(store, sample.workflowId)
+  const routeByWorkflow = Boolean(matchedEndpoint) && endpointCount(store) > 1 && !chat
+  const clicked = routeByWorkflow ? false : clickPageRun(preview)
   let started = await waitFor(
     () => {
       const status = runStatus(store)
@@ -518,11 +551,12 @@ async function runOneCase(params: {
     if (sendActions.length > 0) {
       await executeActions(sendActions, setState, store)
     } else {
-      const runAction = firstRunAction(spec)
+      const runAction = runActionForEndpoint(spec, matchedEndpoint)
       await auroraActions.runEndpoint?.(
         {
           endpoint:
-            typeof runAction?.params?.endpoint === 'string' ? runAction.params.endpoint : undefined,
+            matchedEndpoint ??
+            (typeof runAction?.params?.endpoint === 'string' ? runAction.params.endpoint : undefined),
           target:
             typeof runAction?.params?.target === 'string' ? runAction.params.target : resultPath,
           input: sample.input,

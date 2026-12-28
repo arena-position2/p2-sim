@@ -112,10 +112,10 @@ import {
   type CreatedWorkflowThisTurn,
   createTurnMutations,
   type LocalCopilotTurnMutations,
+  listCreatedWorkflows,
   rememberCreatedFile,
   rememberCreatedWorkflow,
   reuseCreatedFile,
-  reuseCreatedWorkflow,
 } from '@/local-copilot/lib/writes/turn-mutations'
 import {
   assertWorkflowWritableInWorkspace,
@@ -228,7 +228,7 @@ export interface ToolExecutionContext {
    * system message so they follow the same playbook as the parent.
    */
   relevantSkillGuidance?: string
-  /** First successful create_workflow this turn — later creates must reuse it. */
+  /** Latest successful create_workflow this turn. A different name may create another. */
   createdWorkflowThisTurn?: {
     workflowId: string
     startBlockId?: string
@@ -554,7 +554,7 @@ function requestedCreateName(args: Record<string, unknown>): string {
   return typeof args.name === 'string' ? args.name.trim().toLowerCase() : ''
 }
 
-/** Reuse the workflow already created this turn unless this call names a different one. */
+/** Reuse a workflow already created this turn unless this call names a different one. */
 function shouldReuseCreatedWorkflow(
   existing: CreatedWorkflowThisTurn,
   args: Record<string, unknown>
@@ -562,6 +562,21 @@ function shouldReuseCreatedWorkflow(
   const requested = requestedCreateName(args)
   const existingName = existing.workflowName?.trim().toLowerCase() ?? ''
   return !requested || !existingName || requested === existingName
+}
+
+function createdWorkflowsThisTurn(ctx: ToolExecutionContext): CreatedWorkflowThisTurn[] {
+  const remembered = listCreatedWorkflows(ctx.turnMutations)
+  if (remembered.length > 0) return remembered
+  return ctx.createdWorkflowThisTurn ? [ctx.createdWorkflowThisTurn] : []
+}
+
+function findReusableCreatedWorkflow(
+  created: CreatedWorkflowThisTurn[],
+  args: Record<string, unknown>
+): CreatedWorkflowThisTurn | undefined {
+  if (created.length === 0) return undefined
+  if (!requestedCreateName(args)) return created.at(-1)
+  return created.find((existing) => shouldReuseCreatedWorkflow(existing, args))
 }
 
 function reusedWorkflowResult(existing: CreatedWorkflowThisTurn): ToolExecutionResult {
@@ -583,7 +598,7 @@ function reusedWorkflowResult(existing: CreatedWorkflowThisTurn): ToolExecutionR
       startBlockId: existing.startBlockId,
       workflowName: existing.workflowName,
       message:
-        'Workflow already created this turn. Do not create another. Call get_blocks_metadata once if needed, then edit_workflow to add blocks.',
+        'Workflow already created this turn. Reuse this workflowId, or call create_workflow with a different name to create another. Call get_blocks_metadata once if needed, then edit_workflow to add blocks.',
     },
   }
 }
@@ -883,8 +898,8 @@ async function executeLocalCopilotToolInner(
 
   switch (toolName) {
     case 'create_workflow': {
-      const existing = reuseCreatedWorkflow(ctx.turnMutations) ?? ctx.createdWorkflowThisTurn
-      if (existing && shouldReuseCreatedWorkflow(existing, args)) {
+      const existing = findReusableCreatedWorkflow(createdWorkflowsThisTurn(ctx), args)
+      if (existing) {
         return reusedWorkflowResult(existing)
       }
 
@@ -893,11 +908,11 @@ async function executeLocalCopilotToolInner(
         | undefined
       if (inFlight) {
         const raced = await inFlight
-        const after = reuseCreatedWorkflow(ctx.turnMutations) ?? ctx.createdWorkflowThisTurn
-        if (after && shouldReuseCreatedWorkflow(after, args)) {
+        const after = findReusableCreatedWorkflow(createdWorkflowsThisTurn(ctx), args)
+        if (after) {
           return reusedWorkflowResult(after)
         }
-        if (!after) return raced
+        if (createdWorkflowsThisTurn(ctx).length === 0) return raced
       }
 
       const pending = runCreateWorkflowOnce(args, ctx)

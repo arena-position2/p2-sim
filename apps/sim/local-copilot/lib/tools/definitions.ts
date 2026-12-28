@@ -42,7 +42,8 @@ const CORE_LOCAL_COPILOT_TOOLS: LocalCopilotToolDefinition[] = [
       properties: {
         workflowId: {
           type: 'string',
-          description: 'Workflow to edit. Defaults to the workflow created in this conversation.',
+          description:
+            'Workflow to edit. Defaults to the workflow created in this conversation. Pass the linked workflowId when more than one workflow was created this turn.',
         },
         operations: {
           type: 'array',

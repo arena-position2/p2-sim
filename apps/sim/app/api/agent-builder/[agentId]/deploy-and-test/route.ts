@@ -22,7 +22,10 @@ import {
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
 import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
-import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
+import {
+  refreshSavedTestCaseDocumentCurls,
+  runAgentTestHarness,
+} from '@/lib/agent-builder/test-harness'
 import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
@@ -662,6 +665,7 @@ export const POST = withRouteHandler(
 
     let anyFreshRun = false
     let graphChanged = false
+    let linkedFreshDeploy = false
 
     // Deploy linked workflows first. A deployed parent run calls the deployed child.
     const linkedTargets = await loadActiveAgentWorkflows(
@@ -684,6 +688,37 @@ export const POST = withRouteHandler(
       }
 
       anyFreshRun = true
+      linkedFreshDeploy = true
+      const linkedTerminal = await checkTerminalOutputPolicy(target.id, { expected: 'unknown' })
+      if (!linkedTerminal.ok) {
+        const message =
+          linkedTerminal.issues[0] ??
+          'Linked workflow terminal must be Response for structured output, or Agent for text.'
+        logger.warn('Terminal output policy rejected linked deploy', {
+          agentId,
+          linkedWorkflowId: target.id,
+          expected: linkedTerminal.expected,
+          issues: linkedTerminal.issues,
+        })
+        linkedOutcomes.push({
+          stored: {
+            workflowId: target.id,
+            workflowName: target.name,
+            error: message,
+            apiKeyId: null,
+            apiKeyName: null,
+            deploymentVersion: null,
+            curlCommand: null,
+            executeStatus: null,
+            responseFilePath: null,
+            responseFileName: null,
+          },
+          responseBody: '',
+          graphChanged: false,
+        })
+        continue
+      }
+
       try {
         const outcome = await deployAndTestWorkflow({
           ...sharedParams,
@@ -726,6 +761,31 @@ export const POST = withRouteHandler(
           graphChanged: false,
         })
       }
+    }
+
+    const linkedFailure = linkedOutcomes.find(
+      (outcome) => outcome.stored.error !== null || !isSuccessStatus(outcome.stored.executeStatus)
+    )
+    if (linkedFailure) {
+      if (agent.deployResult) {
+        await db
+          .update(agentBuilder)
+          .set({
+            deployResult: {
+              ...agent.deployResult,
+              linkedWorkflows: linkedOutcomes.map((outcome) => outcome.stored),
+            },
+          })
+          .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      }
+      return NextResponse.json(
+        {
+          error:
+            linkedFailure.stored.error ??
+            `Could not deploy linked workflow ${linkedFailure.stored.workflowName}.`,
+        },
+        { status: 500 }
+      )
     }
 
     let primaryOutcome: DeployedWorkflowOutcome
@@ -777,9 +837,13 @@ export const POST = withRouteHandler(
     }
 
     const savedCaseCount = agent.testCasesResult?.testCases.length ?? 0
+    const deployedCurls = joinDeployCurls({
+      curlCommand: primaryOutcome.stored.curlCommand,
+      linkedWorkflows: linkedOutcomes.map((outcome) => outcome.stored),
+    })
     const shouldRunHarness =
       Boolean(primaryOutcome.stored.curlCommand) &&
-      (regenerate || savedCaseCount === 0 || graphChanged)
+      (regenerate || savedCaseCount === 0 || graphChanged || linkedFreshDeploy)
     if (shouldRunHarness) {
       try {
         await runAgentTestHarness({
@@ -792,10 +856,7 @@ export const POST = withRouteHandler(
           workflowId,
           workflowIds: agent.workflowIds ?? [],
           prdPath: agent.prdPath ?? null,
-          curlCommand: joinDeployCurls({
-            curlCommand: primaryOutcome.stored.curlCommand,
-            linkedWorkflows: linkedOutcomes.map((outcome) => outcome.stored),
-          }),
+          curlCommand: deployedCurls,
           deployed: true,
         })
       } catch (error) {
@@ -803,6 +864,21 @@ export const POST = withRouteHandler(
           agentId,
           workflowId,
           error: getErrorMessage(error, 'Test harness failed'),
+        })
+      }
+    } else if (savedCaseCount > 0 && deployedCurls) {
+      try {
+        await refreshSavedTestCaseDocumentCurls({
+          agentId,
+          workspaceId,
+          userId,
+          curlCommand: deployedCurls,
+        })
+      } catch (error) {
+        logger.warn('Could not write deployed curls into the test-case document', {
+          agentId,
+          workflowId,
+          error: getErrorMessage(error, 'Could not update the test-case document'),
         })
       }
     }

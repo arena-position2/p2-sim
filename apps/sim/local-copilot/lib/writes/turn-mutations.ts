@@ -10,6 +10,7 @@ export interface CreatedWorkflowThisTurn {
 
 export interface LocalCopilotTurnMutations {
   createdWorkflow?: CreatedWorkflowThisTurn
+  createdWorkflows?: CreatedWorkflowThisTurn[]
   createdFiles: Map<string, unknown>
   createWorkflowInFlight?: Promise<unknown>
 }
@@ -23,12 +24,18 @@ export function rememberCreatedWorkflow(
   created: CreatedWorkflowThisTurn
 ): void {
   state.createdWorkflow = created
+  const list = state.createdWorkflows ?? []
+  const index = list.findIndex((item) => item.workflowId === created.workflowId)
+  if (index >= 0) list[index] = created
+  else list.push(created)
+  state.createdWorkflows = list
 }
 
-export function reuseCreatedWorkflow(
+export function listCreatedWorkflows(
   state: LocalCopilotTurnMutations | undefined
-): CreatedWorkflowThisTurn | undefined {
-  return state?.createdWorkflow
+): CreatedWorkflowThisTurn[] {
+  if (state?.createdWorkflows && state.createdWorkflows.length > 0) return state.createdWorkflows
+  return state?.createdWorkflow ? [state.createdWorkflow] : []
 }
 
 function canonicalFilePath(path: string): string {

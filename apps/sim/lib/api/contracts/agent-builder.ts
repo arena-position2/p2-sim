@@ -414,6 +414,7 @@ const agentBuilderTestCaseItemSchema = z.object({
   outputBody: z.string(),
   inputFilePath: z.string(),
   outputFilePath: z.string(),
+  workflowId: z.string().optional(),
   status: z.enum(['ran', 'needs-input']).optional(),
   missingInputs: z
     .array(

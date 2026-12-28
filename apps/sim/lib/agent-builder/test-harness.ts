@@ -354,6 +354,64 @@ async function applyProposedPatch(params: {
   })
 }
 
+function payloadFromCurl(curlCommand: string): Record<string, unknown> {
+  const payloadMatch = /-d '([\s\S]*)'$/.exec(curlCommand)
+  if (!payloadMatch?.[1]) return {}
+  try {
+    const parsed: unknown = JSON.parse(payloadMatch[1].replaceAll(`'\\''`, "'"))
+    return isRecord(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+async function executeDeployedSample(params: {
+  workflowId: string
+  curlCommand: string
+}): Promise<{ executeStatus: number; responseBody: string }> {
+  const apiKey = /X-API-Key: ([^"]+)/.exec(params.curlCommand)?.[1]
+  if (!apiKey) {
+    return {
+      executeStatus: 500,
+      responseBody: JSON.stringify({ error: 'Failed to refresh the deployed sample.' }, null, 2),
+    }
+  }
+
+  try {
+    // boundary-raw-fetch: refresh the saved deploy sample after a harness graph fix
+    const execResponse = await fetch(
+      `${getInternalApiBaseUrl()}/api/workflows/${params.workflowId}/execute`,
+      {
+        method: 'POST',
+        headers: {
+          'X-API-Key': apiKey,
+          [WORKFLOW_EXECUTION_ID_HEADER]: generateId(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payloadFromCurl(params.curlCommand)),
+      }
+    )
+    const rawText = await execResponse.text()
+    try {
+      return {
+        executeStatus: execResponse.status,
+        responseBody: JSON.stringify(JSON.parse(rawText), null, 2),
+      }
+    } catch {
+      return { executeStatus: execResponse.status, responseBody: rawText }
+    }
+  } catch (error) {
+    return {
+      executeStatus: 500,
+      responseBody: JSON.stringify(
+        { error: getErrorMessage(error, 'Failed to refresh the deployed sample.') },
+        null,
+        2
+      ),
+    }
+  }
+}
+
 async function refreshDeploySample(params: {
   agentId: string
   workspaceId: string
@@ -375,55 +433,14 @@ async function refreshDeploySample(params: {
   const curlCommand = deployResult?.curlCommand
   if (!agent || !deployResult || !curlCommand) return
 
-  const apiKey = /X-API-Key: ([^"]+)/.exec(curlCommand)?.[1]
-  if (!apiKey) return
-
   const redeploy = await performFullDeploy({
     workflowId: params.workflowId,
     userId: params.userId,
   })
-
-  const payloadMatch = /-d '([\s\S]*)'$/.exec(curlCommand)
-  let payload: Record<string, unknown> = {}
-  if (payloadMatch?.[1]) {
-    try {
-      const parsed: unknown = JSON.parse(payloadMatch[1].replaceAll(`'\\''`, "'"))
-      if (isRecord(parsed)) payload = parsed
-    } catch {
-      payload = {}
-    }
-  }
-
-  let executeStatus = 500
-  let responseBody = JSON.stringify({ error: 'Failed to refresh the deployed sample.' }, null, 2)
-  try {
-    // boundary-raw-fetch: refresh the saved deploy sample after a harness graph fix
-    const execResponse = await fetch(
-      `${getInternalApiBaseUrl()}/api/workflows/${params.workflowId}/execute`,
-      {
-        method: 'POST',
-        headers: {
-          'X-API-Key': apiKey,
-          [WORKFLOW_EXECUTION_ID_HEADER]: generateId(),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      }
-    )
-    executeStatus = execResponse.status
-    const rawText = await execResponse.text()
-    try {
-      responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
-    } catch {
-      responseBody = rawText
-    }
-  } catch (error) {
-    responseBody = JSON.stringify(
-      { error: getErrorMessage(error, 'Failed to refresh the deployed sample.') },
-      null,
-      2
-    )
-  }
+  const primarySample = await executeDeployedSample({
+    workflowId: params.workflowId,
+    curlCommand,
+  })
 
   const folderSegments = ['agent-builder', toAgentSlug(agent.agentName)]
   const { folderId } = await ensureWorkspaceFileFolderPath({
@@ -434,11 +451,44 @@ async function refreshDeploySample(params: {
   const uploaded = await uploadWorkspaceFile(
     params.workspaceId,
     params.userId,
-    Buffer.from(responseBody, 'utf-8'),
+    Buffer.from(primarySample.responseBody, 'utf-8'),
     `${toAgentSlug(agent.agentName)}-response.json`,
     'application/json',
     { folderId, notifyWorkspaceChange: true }
   )
+
+  const linkedWorkflows: NonNullable<(typeof deployResult)['linkedWorkflows']> = []
+  for (const linked of deployResult.linkedWorkflows ?? []) {
+    const linkedCurl = linked.curlCommand?.trim() ?? ''
+    if (!linkedCurl) {
+      linkedWorkflows.push(linked)
+      continue
+    }
+    const linkedRedeploy = await performFullDeploy({
+      workflowId: linked.workflowId,
+      userId: params.userId,
+    })
+    const linkedSample = await executeDeployedSample({
+      workflowId: linked.workflowId,
+      curlCommand: linkedCurl,
+    })
+    const linkedUpload = await uploadWorkspaceFile(
+      params.workspaceId,
+      params.userId,
+      Buffer.from(linkedSample.responseBody, 'utf-8'),
+      `${toAgentSlug(agent.agentName)}-${toAgentSlug(linked.workflowName)}-${linked.workflowId.slice(-6)}-response.json`,
+      'application/json',
+      { folderId, notifyWorkspaceChange: true }
+    )
+    linkedWorkflows.push({
+      ...linked,
+      deploymentVersion: linkedRedeploy.version ?? linked.deploymentVersion,
+      executeStatus: linkedSample.executeStatus,
+      responseFilePath: `${folderSegments.join('/')}/${linkedUpload.name}`,
+      responseFileName: linkedUpload.name,
+      error: null,
+    })
+  }
 
   await db
     .update(agentBuilder)
@@ -446,9 +496,76 @@ async function refreshDeploySample(params: {
       deployResult: {
         ...deployResult,
         deploymentVersion: redeploy.version ?? deployResult.deploymentVersion,
-        executeStatus,
+        executeStatus: primarySample.executeStatus,
         responseFilePath: `${folderSegments.join('/')}/${uploaded.name}`,
         responseFileName: uploaded.name,
+        ...(linkedWorkflows.length > 0 ? { linkedWorkflows } : {}),
+      },
+    })
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
+}
+
+function withDeployedCurls(docContent: string, curlCommand: string): string {
+  const nextBlock = `## Base cURL Request\n\n\`\`\`bash\n${curlCommand}\n\`\`\``
+  if (/## Base cURL Request\n\n```bash\n[\s\S]*?```/.test(docContent)) {
+    return docContent.replace(/## Base cURL Request\n\n```bash\n[\s\S]*?```/, nextBlock)
+  }
+  return docContent
+}
+
+/** Writes the deployed execute curls into a saved test-case document after deploy. */
+export async function refreshSavedTestCaseDocumentCurls(params: {
+  agentId: string
+  workspaceId: string
+  userId: string
+  curlCommand: string
+}): Promise<void> {
+  const curlCommand = params.curlCommand.trim()
+  if (!curlCommand) return
+
+  const [agent] = await db
+    .select({
+      agentName: agentBuilder.agentName,
+      testCasesResult: agentBuilder.testCasesResult,
+    })
+    .from(agentBuilder)
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
+    .limit(1)
+
+  const saved = agent?.testCasesResult
+  if (!agent || !saved?.docContent) return
+
+  const docContent = withDeployedCurls(saved.docContent, curlCommand)
+  if (docContent === saved.docContent) return
+
+  const agentSlug = toAgentSlug(agent.agentName)
+  const folderSegments = ['agent-builder', agentSlug, 'test-cases']
+  const { folderId } = await ensureWorkspaceFileFolderPath({
+    workspaceId: params.workspaceId,
+    userId: params.userId,
+    pathSegments: folderSegments,
+  })
+  const uploadedDoc = await uploadWorkspaceFile(
+    params.workspaceId,
+    params.userId,
+    Buffer.from(docContent, 'utf-8'),
+    `${agentSlug}-test-cases.md`,
+    'text/markdown',
+    { folderId, notifyWorkspaceChange: true }
+  )
+
+  await db
+    .update(agentBuilder)
+    .set({
+      testCasesResult: {
+        ...saved,
+        docFilePath: `${folderSegments.join('/')}/${uploadedDoc.name}`,
+        docFileName: uploadedDoc.name,
+        docContent,
       },
     })
     .where(

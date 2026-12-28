@@ -303,6 +303,7 @@ type AppBuilderPayload = {
     inputPayload: string
     statusCode: number
     outputBody: string
+    workflowId?: string
   }>
   uiOverride?: { interaction: UiInteraction; result: UiResult }
   repair?: RepairRequest
@@ -839,6 +840,7 @@ export function UiStep({
             inputPayload: sample.inputPayload,
             statusCode: sample.statusCode,
             outputBody: sample.outputBody,
+            ...(sample.workflowId ? { workflowId: sample.workflowId } : {}),
           }))
         let uiCases = sourceCases(testCasesResult?.testCases)
         let liveResults: UiHarnessCaseResult[] = []

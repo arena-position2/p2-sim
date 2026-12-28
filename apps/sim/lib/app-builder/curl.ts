@@ -270,11 +270,17 @@ const SIM_EMAIL_HEADER = 'x-sim-email'
 
 /** Deployed workflow execute routes require `X-Sim-Email` and bill that user. */
 export function isWorkflowExecuteUrl(url: string): boolean {
+  return workflowIdFromExecuteUrl(url) !== null
+}
+
+/** Workflow id from a deployed execute URL, or null when the URL is not a workflow call. */
+export function workflowIdFromExecuteUrl(url: string): string | null {
   try {
     const pathname = new URL(url, 'http://localhost').pathname
-    return /^\/api\/(?:v2\/)?workflows\/[^/]+\/execute\/?$/.test(pathname)
+    const match = /^\/api\/(?:v2\/)?workflows\/([^/]+)\/execute\/?$/.exec(pathname)
+    return match?.[1] ?? null
   } catch {
-    return false
+    return null
   }
 }
 
