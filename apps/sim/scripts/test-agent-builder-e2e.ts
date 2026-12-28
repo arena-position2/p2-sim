@@ -570,11 +570,7 @@ async function appEndpointsOf(agent: BuiltAgent) {
   return { names: entries.map((entry) => String(entry.name)) }
 }
 
-async function callEndpoint(
-  agentId: string,
-  endpointName: string,
-  input: Record<string, unknown>
-) {
+async function callEndpoint(agentId: string, endpointName: string, input: Record<string, unknown>) {
   requestCount++
   const url = new URL(`/api/agent-builder/${agentId}/run`, baseUrl)
   url.searchParams.set('workspaceId', workspaceId)
@@ -588,7 +584,10 @@ async function callEndpoint(
   })
   const text = await response.text()
   assert(response.ok, `${endpointName} returned ${response.status}: ${text.slice(0, 500)}`)
-  assert(!/X-API-Key:\s+(?!<API_KEY>)\S+/i.test(text), 'The run response does not include the API key')
+  assert(
+    !/X-API-Key:\s+(?!<API_KEY>)\S+/i.test(text),
+    'The run response does not include the API key'
+  )
   return record(JSON.parse(text))
 }
 

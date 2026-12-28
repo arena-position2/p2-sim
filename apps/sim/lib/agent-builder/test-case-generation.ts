@@ -2,8 +2,8 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
 import { AGENT_BUILDER_DOMAIN_GUIDANCE } from '@/lib/agent-builder/domain-guidance'
-import { redactCurlKey } from '@/lib/agent-builder/redact-deploy'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
+import { redactCurlKey } from '@/lib/agent-builder/redact-deploy'
 import {
   type AgentSpec,
   type AgentSpecExample,

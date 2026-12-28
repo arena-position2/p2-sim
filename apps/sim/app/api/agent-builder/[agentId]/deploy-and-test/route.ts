@@ -9,7 +9,6 @@ import { isRecordLike, omit } from '@sim/utils/object'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { agentBuilderAccess } from '@/lib/agent-builder/access'
-import { redactCurlKey, redactDeployKey } from '@/lib/agent-builder/redact-deploy'
 import { readStoredSpec } from '@/lib/agent-builder/application/spec'
 import { effectiveBuildStatus, runBlockedReason } from '@/lib/agent-builder/build-status'
 import { checkRunOutput } from '@/lib/agent-builder/compile/output-check'
@@ -20,6 +19,7 @@ import {
 } from '@/lib/agent-builder/deploy-success'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import { redactCurlKey, redactDeployKey } from '@/lib/agent-builder/redact-deploy'
 import {
   buildUiResponseMapping,
   buildWorkflowExecuteCurl,
