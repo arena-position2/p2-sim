@@ -3,12 +3,13 @@ import { agentBuilder, workflow, workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
-import { generateId } from '@sim/utils/id'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
+import { buildWorkflowExecuteCurl } from '@/lib/agent-builder/response-mapping'
+import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
 import {
   listStartFields,
   loadStartInputFormat,
@@ -23,8 +24,6 @@ import {
   type TestHarnessPromptParams,
 } from '@/lib/agent-builder/workflow-build-prompts'
 import { runSucceeded } from '@/lib/agent-builder/workflow-verify-pass'
-import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
-import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
 import { materializeExecutionData } from '@/lib/logs/execution/trace-store'
 import {
@@ -365,51 +364,50 @@ function payloadFromCurl(curlCommand: string): Record<string, unknown> {
   }
 }
 
-async function executeDeployedSample(params: {
-  workflowId: string
-  curlCommand: string
-}): Promise<{ executeStatus: number; responseBody: string }> {
-  const apiKey = /X-API-Key: ([^"]+)/.exec(params.curlCommand)?.[1]
-  if (!apiKey) {
-    return {
-      executeStatus: 500,
-      responseBody: JSON.stringify({ error: 'Failed to refresh the deployed sample.' }, null, 2),
-    }
-  }
+function executePayloadFromHarnessInput(input: Record<string, unknown>): Record<string, unknown> {
+  if ('input' in input) return input
+  return { input }
+}
 
-  try {
-    // boundary-raw-fetch: refresh the saved deploy sample after a harness graph fix
-    const execResponse = await fetch(
-      `${getInternalApiBaseUrl()}/api/workflows/${params.workflowId}/execute`,
-      {
-        method: 'POST',
-        headers: {
-          'X-API-Key': apiKey,
-          [WORKFLOW_EXECUTION_ID_HEADER]: generateId(),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payloadFromCurl(params.curlCommand)),
-      }
-    )
-    const rawText = await execResponse.text()
-    try {
-      return {
-        executeStatus: execResponse.status,
-        responseBody: JSON.stringify(JSON.parse(rawText), null, 2),
-      }
-    } catch {
-      return { executeStatus: execResponse.status, responseBody: rawText }
-    }
-  } catch (error) {
-    return {
-      executeStatus: 500,
-      responseBody: JSON.stringify(
-        { error: getErrorMessage(error, 'Failed to refresh the deployed sample.') },
-        null,
-        2
-      ),
-    }
-  }
+function curlWithPayload(curlCommand: string, payload: Record<string, unknown>): string | null {
+  const executeUrl = /curl -X POST "([^"]+)"/.exec(curlCommand)?.[1]
+  const apiKey = /X-API-Key: ([^"]+)/.exec(curlCommand)?.[1]
+  if (!executeUrl || !apiKey) return null
+  const userEmail = /X-Sim-Email: ([^"]+)/.exec(curlCommand)?.[1]
+  const previous = payloadFromCurl(curlCommand)
+  return buildWorkflowExecuteCurl({
+    executeUrl,
+    apiKey,
+    ...(userEmail ? { userEmail } : {}),
+    payload: {
+      ...executePayloadFromHarnessInput(payload),
+      ...(previous.selectedOutputs ? { selectedOutputs: previous.selectedOutputs } : {}),
+      ...(previous.stream
+        ? {
+            stream: previous.stream,
+            includeSteps: previous.includeSteps,
+            ...(previous.sections ? { sections: previous.sections } : {}),
+          }
+        : {}),
+    },
+  })
+}
+
+function sampleCaseForWorkflow(
+  cases: HarnessTestCase[],
+  workflowId: string
+): HarnessTestCase | undefined {
+  const owned = cases.filter((item) => item.workflowId === workflowId)
+  return (
+    [...owned]
+      .reverse()
+      .find(
+        (item) =>
+          !isInvalidTestCase(item.title, item.description) &&
+          item.statusCode >= 200 &&
+          item.statusCode < 300
+      ) ?? [...owned].reverse()[0]
+  )
 }
 
 async function refreshDeploySample(params: {
@@ -417,6 +415,57 @@ async function refreshDeploySample(params: {
   workspaceId: string
   userId: string
   workflowId: string
+}) {
+  const [agent] = await db
+    .select({
+      deployResult: agentBuilder.deployResult,
+    })
+    .from(agentBuilder)
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
+    .limit(1)
+
+  const deployResult = agent?.deployResult
+  if (!agent || !deployResult) return
+
+  const redeploy = await performFullDeploy({
+    workflowId: params.workflowId,
+    userId: params.userId,
+  })
+  const linkedWorkflows: NonNullable<(typeof deployResult)['linkedWorkflows']> = []
+  for (const linked of deployResult.linkedWorkflows ?? []) {
+    const linkedRedeploy = await performFullDeploy({
+      workflowId: linked.workflowId,
+      userId: params.userId,
+    })
+    linkedWorkflows.push({
+      ...linked,
+      deploymentVersion: linkedRedeploy.version ?? linked.deploymentVersion,
+    })
+  }
+
+  await db
+    .update(agentBuilder)
+    .set({
+      deployResult: {
+        ...deployResult,
+        deploymentVersion: redeploy.version ?? deployResult.deploymentVersion,
+        ...(linkedWorkflows.length > 0 ? { linkedWorkflows } : {}),
+      },
+    })
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
+}
+
+/** Writes each workflow's deploy sample from the harness run that used live ids. */
+async function applyHarnessDeploySamples(params: {
+  agentId: string
+  workspaceId: string
+  userId: string
+  workflowId: string
+  cases: HarnessTestCase[]
 }) {
   const [agent] = await db
     .select({
@@ -430,17 +479,7 @@ async function refreshDeploySample(params: {
     .limit(1)
 
   const deployResult = agent?.deployResult
-  const curlCommand = deployResult?.curlCommand
-  if (!agent || !deployResult || !curlCommand) return
-
-  const redeploy = await performFullDeploy({
-    workflowId: params.workflowId,
-    userId: params.userId,
-  })
-  const primarySample = await executeDeployedSample({
-    workflowId: params.workflowId,
-    curlCommand,
-  })
+  if (!agent || !deployResult?.curlCommand) return
 
   const folderSegments = ['agent-builder', toAgentSlug(agent.agentName)]
   const { folderId } = await ensureWorkspaceFileFolderPath({
@@ -448,44 +487,61 @@ async function refreshDeploySample(params: {
     userId: params.userId,
     pathSegments: folderSegments,
   })
-  const uploaded = await uploadWorkspaceFile(
-    params.workspaceId,
-    params.userId,
-    Buffer.from(primarySample.responseBody, 'utf-8'),
-    `${toAgentSlug(agent.agentName)}-response.json`,
-    'application/json',
-    { folderId, notifyWorkspaceChange: true }
-  )
+
+  const primaryCase = sampleCaseForWorkflow(params.cases, params.workflowId)
+  let nextDeploy = { ...deployResult }
+  if (primaryCase) {
+    let payload: Record<string, unknown> = {}
+    try {
+      const parsed: unknown = JSON.parse(primaryCase.inputPayload)
+      if (isRecord(parsed)) payload = parsed
+    } catch {}
+    const curlCommand = curlWithPayload(deployResult.curlCommand, payload)
+    const uploaded = await uploadWorkspaceFile(
+      params.workspaceId,
+      params.userId,
+      Buffer.from(primaryCase.outputBody, 'utf-8'),
+      `${toAgentSlug(agent.agentName)}-response.json`,
+      'application/json',
+      { folderId, notifyWorkspaceChange: true }
+    )
+    nextDeploy = {
+      ...nextDeploy,
+      ...(curlCommand ? { curlCommand } : {}),
+      executeStatus: primaryCase.statusCode,
+      responseFilePath: `${folderSegments.join('/')}/${uploaded.name}`,
+      responseFileName: uploaded.name,
+    }
+  }
 
   const linkedWorkflows: NonNullable<(typeof deployResult)['linkedWorkflows']> = []
   for (const linked of deployResult.linkedWorkflows ?? []) {
+    const linkedCase = sampleCaseForWorkflow(params.cases, linked.workflowId)
     const linkedCurl = linked.curlCommand?.trim() ?? ''
-    if (!linkedCurl) {
+    if (!linkedCase || !linkedCurl) {
       linkedWorkflows.push(linked)
       continue
     }
-    const linkedRedeploy = await performFullDeploy({
-      workflowId: linked.workflowId,
-      userId: params.userId,
-    })
-    const linkedSample = await executeDeployedSample({
-      workflowId: linked.workflowId,
-      curlCommand: linkedCurl,
-    })
-    const linkedUpload = await uploadWorkspaceFile(
+    let payload: Record<string, unknown> = {}
+    try {
+      const parsed: unknown = JSON.parse(linkedCase.inputPayload)
+      if (isRecord(parsed)) payload = parsed
+    } catch {}
+    const curlCommand = curlWithPayload(linkedCurl, payload)
+    const uploaded = await uploadWorkspaceFile(
       params.workspaceId,
       params.userId,
-      Buffer.from(linkedSample.responseBody, 'utf-8'),
+      Buffer.from(linkedCase.outputBody, 'utf-8'),
       `${toAgentSlug(agent.agentName)}-${toAgentSlug(linked.workflowName)}-${linked.workflowId.slice(-6)}-response.json`,
       'application/json',
       { folderId, notifyWorkspaceChange: true }
     )
     linkedWorkflows.push({
       ...linked,
-      deploymentVersion: linkedRedeploy.version ?? linked.deploymentVersion,
-      executeStatus: linkedSample.executeStatus,
-      responseFilePath: `${folderSegments.join('/')}/${linkedUpload.name}`,
-      responseFileName: linkedUpload.name,
+      ...(curlCommand ? { curlCommand } : {}),
+      executeStatus: linkedCase.statusCode,
+      responseFilePath: `${folderSegments.join('/')}/${uploaded.name}`,
+      responseFileName: uploaded.name,
       error: null,
     })
   }
@@ -494,11 +550,7 @@ async function refreshDeploySample(params: {
     .update(agentBuilder)
     .set({
       deployResult: {
-        ...deployResult,
-        deploymentVersion: redeploy.version ?? deployResult.deploymentVersion,
-        executeStatus: primarySample.executeStatus,
-        responseFilePath: `${folderSegments.join('/')}/${uploaded.name}`,
-        responseFileName: uploaded.name,
+        ...nextDeploy,
         ...(linkedWorkflows.length > 0 ? { linkedWorkflows } : {}),
       },
     })
@@ -771,6 +823,7 @@ async function persistTestHarnessResult(params: {
   workflowId: string
   curlCommand: string
   linkedWorkflows?: Array<{ id: string; name: string }>
+  deployed?: boolean
   runs: HarnessRun[]
   summary: string
   error?: string
@@ -884,6 +937,16 @@ async function persistTestHarnessResult(params: {
       and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
     )
 
+  if (params.deployed) {
+    await applyHarnessDeploySamples({
+      agentId: params.agentId,
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      workflowId: params.workflowId,
+      cases: testCases,
+    })
+  }
+
   return payload
 }
 
@@ -905,13 +968,21 @@ export async function runAgentTestHarness(params: {
   const deployed = params.deployed === true
   try {
     const prdContent = await loadPrdContent(params.workspaceId, params.prdPath)
-    const linkedWorkflows = await loadActiveAgentWorkflows(
-      params.workspaceId,
-      (params.workflowIds ?? []).filter((id) => id !== params.workflowId)
-    )
     if (prdContent) {
       await syncStartInputFormatFromPrd(params.workflowId, prdContent)
     }
+    const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
+      primaryWorkflowId: params.workflowId,
+      workflowIds: [params.workflowId, ...(params.workflowIds ?? [])],
+    })
+    await db
+      .update(agentBuilder)
+      .set({ workflowIds: finalizedWorkflowIds })
+      .where(eq(agentBuilder.id, params.agentId))
+    const linkedWorkflows = await loadActiveAgentWorkflows(
+      params.workspaceId,
+      finalizedWorkflowIds.filter((id) => id !== params.workflowId)
+    )
     return await runAndPersistTestHarness({
       agentId: params.agentId,
       workspaceId: params.workspaceId,
@@ -966,6 +1037,7 @@ async function runAndPersistTestHarness(
     workflowId: params.workflowId,
     curlCommand: params.curlCommand,
     linkedWorkflows: params.linkedWorkflows,
+    deployed: params.deployed,
     runs: outcome.runs,
     summary: outcome.summary,
     error,

@@ -54,7 +54,7 @@ Formatting & behavior rules:
 - Start with a brief 1-sentence acknowledgement before asking your single question.
 - After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
 - Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
-- If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that and default to API/manual execute + interactive JSON Render UI + **structured** execute response (Response terminal) unless the goal is clearly chat/prose-only.
+- If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that and default to API/manual execute + interactive JSON Render UI + **structured** execute response (Response terminal) unless the goal is a chat assistant or other prose-only reply. Chat assistants use **text** and an **Agent** terminal even when the UI keeps threads and history.
 - Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
 }
 
@@ -103,6 +103,7 @@ Follow this exact Agent PRD Template structure with Markdown headings:
   Include one row per input field using Arena types (\`string | number | boolean | object | array | files\`), kind/format (e.g. URL/CSV/PDF/text/JSON), required vs optional, source, and a concrete example value. These become the execute API \`input\` body.
 - **Outputs (execute response for JSON Render)** — MUST label the result kind and the workflow terminal:
   - **Output kind:** \`text\` or \`structured\` (required)
+  - A chat assistant that replies in prose is **text** with an **Agent** terminal, even when the UI also keeps chat threads and history.
   - **Workflow terminal:** \`Agent\` when kind is text; \`Response\` when kind is structured (Agent → Response when LLM reasoning produces structured fields)
   - For **structured**: top-level fields on the Response body (name, type, meaning, example); list location if any (\`rows\` / \`items\` / \`results\` / \`briefs\`) and per-row fields; note \`lift\` when row fields are nested; a short example JSON **object** (not a quoted JSON string)
   - For **text**: describe the prose/chat result the UI shows (typically Agent \`content\`) with a short example string
@@ -138,7 +139,7 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 Rules:
 - Output ONLY valid Markdown. Do NOT wrap the entire document in a \`\`\`markdown code fence.
 - Use standard Markdown tables (\`| ... |\`) for every structured/tabular section (inputs, tools/integrations).
-- Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default (API/manual execute, interactive JSON Render UI, structured execute \`output\`) and note it briefly.
+- Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default (API/manual execute, interactive JSON Render UI, structured execute \`output\`) and note it briefly. A chat assistant that replies in prose uses text execute output and an Agent terminal, even when the UI keeps threads and history.
 - The one-line summary must state the concrete outcome the agent delivers. The measurable goal must be a specific, checkable success criterion (a number, a time, or a yes/no test). If the conversation did not provide one, propose one and mark it as a v1 default.`
 }
 

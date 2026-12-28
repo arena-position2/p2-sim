@@ -60,6 +60,14 @@ const agentBuilderRecordSchema = z.object({
   conversationId: z.string().nullable().optional(),
   prdPath: z.string().nullable().optional(),
   workflowId: z.string().nullable().optional(),
+  workflows: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+      })
+    )
+    .optional(),
   requiredTools: z.array(z.string()).nullable().optional(),
   deployResult: z
     .object({

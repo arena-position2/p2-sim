@@ -1213,6 +1213,9 @@ export function validateValueForSubBlockType(
       }
 
       if (typeof value !== 'string' && typeof value !== 'number') {
+        if (value !== null && typeof value === 'object') {
+          return { valid: true, value: JSON.stringify(value) }
+        }
         return { valid: true, value: String(value) }
       }
       return { valid: true, value }

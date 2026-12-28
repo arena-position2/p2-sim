@@ -3,6 +3,7 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
   deleteAgentBuilderContract,
   getAgentBuilderContract,
@@ -51,6 +52,11 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
+    const ownedWorkflowIds = Array.from(
+      new Set([row.workflowId, ...(row.workflowIds ?? [])].filter((id): id is string => Boolean(id)))
+    )
+    const workflows = await loadActiveAgentWorkflows(workspaceId, ownedWorkflowIds)
+
     return NextResponse.json({
       agent: {
         id: row.id,
@@ -61,6 +67,7 @@ export const GET = withRouteHandler(
         conversationId: row.conversationId ?? null,
         prdPath: row.prdPath ?? null,
         workflowId: row.workflowId ?? null,
+        workflows,
         requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
         deployResult: row.deployResult ?? null,
         uiResult: row.uiResult ?? null,

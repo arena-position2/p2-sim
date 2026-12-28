@@ -14,7 +14,8 @@ import {
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
-import { useWorkflowState } from '@/hooks/queries/workflows'
+import { useWorkflowStates } from '@/hooks/queries/workflows'
+import type { WorkflowState } from '@/stores/workflows/workflow/types'
 
 function cleanWorkflowSummary(raw: string): string {
   return raw
@@ -127,6 +128,54 @@ interface LinkedWorkflowDeployResult {
   responseBody: string
 }
 
+interface WorkflowPreviewProps {
+  workspaceId: string
+  workflowName: string
+  workflowState: WorkflowState | null
+}
+
+function WorkflowPreview({ workspaceId, workflowName, workflowState }: WorkflowPreviewProps) {
+  const [fitViewKey, setFitViewKey] = useState(0)
+
+  return (
+    <div className='flex flex-col gap-2'>
+      <p className='font-medium text-[var(--text-primary)] text-small'>{workflowName}</p>
+      <div className='relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]'>
+        {workflowState && (
+          <div className='absolute top-3 right-3 z-10 flex items-center gap-1.5'>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => setFitViewKey((prev) => prev + 1)}
+              className='gap-1.5 bg-[var(--bg)]/90 backdrop-blur-sm'
+              aria-label={`Fit ${workflowName} to screen`}
+            >
+              <Expand className='size-[14px]' />
+              Fit to screen
+            </Button>
+          </div>
+        )}
+        {workflowState ? (
+          <PreviewWorkflow
+            key={`${fitViewKey}-${workflowName}`}
+            workflowState={workflowState}
+            workspaceId={workspaceId}
+            height={480}
+            width='100%'
+            fitPadding={0.15}
+            isPannable
+          />
+        ) : (
+          <div className='flex h-[240px] items-center justify-center gap-2.5 text-[var(--text-muted)] text-small'>
+            <Loader className='size-4 animate-spin' />
+            <span>Loading workflow preview...</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function LinkedWorkflowCard({ linked }: { linked: LinkedWorkflowDeployResult }) {
   return (
     <div className='flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-3'>
@@ -169,6 +218,7 @@ interface AgentStepProps {
   workspaceId: string
   agentName: string
   workflowId: string | null
+  workflows?: Array<{ id: string; name: string }>
   workflowSummary?: string | null
   workflowThinking?: string | null
   workflowSteps?: string[]
@@ -189,6 +239,7 @@ export function AgentStep({
   workspaceId,
   agentName,
   workflowId,
+  workflows = [],
   workflowSummary,
   workflowThinking,
   workflowSteps = [],
@@ -204,8 +255,13 @@ export function AgentStep({
   onDeployAndTest,
   onContinueToTest,
 }: AgentStepProps) {
-  const workflowStateQuery = useWorkflowState(workflowId ?? undefined)
-  const [fitViewKey, setFitViewKey] = useState(0)
+  const previewWorkflows =
+    workflows.length > 0
+      ? workflows
+      : workflowId
+        ? [{ id: workflowId, name: agentName || 'Workflow' }]
+        : []
+  const workflowStates = useWorkflowStates(previewWorkflows.map((workflow) => workflow.id))
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(true)
   const [isFixPanelOpen, setIsFixPanelOpen] = useState(false)
   const [fixInstructions, setFixInstructions] = useState('')
@@ -505,41 +561,15 @@ export function AgentStep({
             <ThinkingStatus variant='workflow' thinking={workflowThinking} />
           )}
 
-          <div className='relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]'>
-            {workflowStateQuery.data && (
-              <div className='absolute top-3 right-3 z-10 flex items-center gap-1.5'>
-                <Button
-                  variant='outline'
-                  size='sm'
-                  onClick={() => setFitViewKey((prev) => prev + 1)}
-                  className='gap-1.5 bg-[var(--bg)]/90 backdrop-blur-sm'
-                  aria-label='Fit workflow to screen'
-                >
-                  <Expand className='size-[14px]' />
-                  Fit to screen
-                </Button>
-              </div>
-            )}
-            {workflowStateQuery.isLoading ? (
-              <div className='flex h-[480px] items-center justify-center gap-2.5 text-[var(--text-muted)] text-small'>
-                <Loader className='size-4 animate-spin' />
-                <span>Loading workflow preview...</span>
-              </div>
-            ) : workflowStateQuery.data ? (
-              <PreviewWorkflow
-                key={`${fitViewKey}-${workflowStateQuery.dataUpdatedAt}`}
-                workflowState={workflowStateQuery.data}
+          <div className='flex flex-col gap-5'>
+            {previewWorkflows.map((workflow) => (
+              <WorkflowPreview
+                key={workflow.id}
                 workspaceId={workspaceId}
-                height={480}
-                width='100%'
-                fitPadding={0.15}
-                isPannable
+                workflowName={workflow.name}
+                workflowState={workflowStates.get(workflow.id) ?? null}
               />
-            ) : (
-              <div className='flex h-[240px] items-center justify-center text-[var(--text-muted)] text-small'>
-                Workflow preview unavailable.
-              </div>
-            )}
+            ))}
           </div>
 
           {deployError && (

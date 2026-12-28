@@ -819,6 +819,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 workspaceId={workspaceId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
+                workflows={existingAgent.data?.agent.workflows}
                 workflowSummary={createdWorkflowResult?.summary ?? null}
                 workflowThinking={
                   isCreatingWorkflow

@@ -6,6 +6,7 @@ import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
+import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
@@ -747,6 +748,14 @@ export const POST = withRouteHandler(
             if (prdContent) {
               await syncStartInputFormatFromPrd(workflowId, prdContent)
             }
+            const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
+              primaryWorkflowId: workflowId,
+              workflowIds: relatedWorkflowIds,
+            })
+            relatedWorkflowIds.clear()
+            for (const finalizedWorkflowId of finalizedWorkflowIds) {
+              relatedWorkflowIds.add(finalizedWorkflowId)
+            }
 
             await db
               .update(agentBuilder)
@@ -971,6 +980,14 @@ export const POST = withRouteHandler(
         await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
         if (prdContent) {
           await syncStartInputFormatFromPrd(workflowId, prdContent)
+        }
+        const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
+          primaryWorkflowId: workflowId,
+          workflowIds: relatedWorkflowIds,
+        })
+        relatedWorkflowIds.clear()
+        for (const finalizedWorkflowId of finalizedWorkflowIds) {
+          relatedWorkflowIds.add(finalizedWorkflowId)
         }
         await db
           .update(agentBuilder)

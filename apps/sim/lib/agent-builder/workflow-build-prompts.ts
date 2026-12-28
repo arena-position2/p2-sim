@@ -64,6 +64,7 @@ export const MULTI_WORKFLOW_BUILD_LINES = [
   '- Link a child from the parent with the `workflow` block. A workflow the UI calls directly is its own execute API and does not have to be nested inside the primary graph.',
   '- After create_workflow, populate that new workflow before creating the next one. Do not leave an extra workflow as a Start-only shell.',
   '- Give each extra workflow its own Start inputs from the PRD section that describes it. Do not copy the primary Start fields onto a child that takes different inputs.',
+  '- Do not create a second workflow for a job this build already has. Reuse that workflowId even if you would have chosen a different name, such as Save turn and Save chat turn.',
 ] as const
 
 export const TABLE_BINDING_LINES = [
@@ -72,6 +73,8 @@ export const TABLE_BINDING_LINES = [
   '  - If no workspace table exists yet: call `user_table` (`create` or `create_from_file`) first, then `edit_workflow` to set that id on each Table block.',
   '  - Do not leave tableSelector empty and hope a run invents a binding — unbound tables fail create/query/update ops.',
   '  - Prefer a realistic create/insert sample when verifying graphs that write rows (match Start inputFormat / PRD).',
+  '  - Table Order/Sort must be a JSON string such as [{"field":"turnIndex","direction":"desc"}], or empty. Never write an object into Order.',
+  '  - In Function code, use workflow refs as values: arr(<queryconversation.rows>). Never wrap a <block.field> ref in quotes.',
 ] as const
 
 export type BuildVerifyPromptParams = {
@@ -155,7 +158,8 @@ export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string 
     '- Create every dummy input the case needs before run_workflow. Do not leave links, record ids, or session files empty when that case uses them. Optional file fields may stay empty when the case does not use a file.',
     '- Dummy files: create_file for CSV, text, JSON, markdown, and office shells; generate_image for images; function_execute when a small PDF or generated rows are required. create_file returns data.id. Pass workflow_input.files as [{ id: "<that workspace-file-uuid>" }]. Never pass an empty files array on a happy-path file case.',
     '- Use a real public https URL when a case needs a link. Do not use example.com, localhost, or a made-up host.',
-    '- Order cases so create and list run before update, read, and delete. Reuse live ids from earlier run_workflow results. Do not invent a UUID.',
+    '- Order cases so create and list run before update, read, and delete. Run every workflow that writes a record before a workflow that reads that record. Reuse live ids from earlier run_workflow results, including conversationId. Do not invent a UUID.',
+    '- A deploy sample may have used dummy Start values and failed because the record did not exist yet. That sample is not the test result. Create or write first, then pass the ids from those responses into the reader workflows.',
     '- Chat-style fields such as conversationId, history, message, and session_files are yours to fill. First turns use a new conversation id and empty history. A follow-up turn reuses that conversation id and the prior turns.',
     params.deployed
       ? '- Call run_workflow once per case with a complete Start-shaped workflow_input and useDeployedState true. Pass workflowId when the case belongs to a linked workflow.'

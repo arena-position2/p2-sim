@@ -21,6 +21,10 @@ import {
   buildStartExecuteBody,
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
+import {
+  finalizeAgentBuilderWorkflows,
+  sanitizeBuiltWorkflow,
+} from '@/lib/agent-builder/sanitize-built-workflow'
 import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
 import {
   refreshSavedTestCaseDocumentCurls,
@@ -114,6 +118,8 @@ interface DeployWorkflowParams {
   label: string
   /** File name stem for the saved response, unique per workflow within the agent. */
   responseFileSlug: string
+  /** Linked workflows drop unused reserved Start fields. The primary chat contract keeps them. */
+  pruneReservedStartFields?: boolean
 }
 
 function normalizeWorkflowInputType(rawType: unknown): string {
@@ -264,6 +270,7 @@ async function deployAndTestWorkflow(
     workflowId,
     label,
     responseFileSlug,
+    pruneReservedStartFields = true,
   } = params
 
   // The browser origin can be https while this process listens on http.
@@ -274,8 +281,9 @@ async function deployAndTestWorkflow(
   // Sanitize any invalid Start trigger inputFormat types (e.g. "json" -> "object")
   // and ensure connected user OAuth credentials are wired onto blocks before deploying.
   const sanitized = await sanitizeWorkflowInputFormats(workflowId)
+  const repaired = await sanitizeBuiltWorkflow(workflowId, { pruneReservedStartFields })
   const filledCredentials = await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
-  const graphChanged = sanitized || filledCredentials > 0
+  const graphChanged = sanitized || repaired || filledCredentials > 0
 
   // Deploy the workflow via the official Deploy API endpoint
   let deploymentVersion: number | null = null
@@ -614,6 +622,20 @@ export const POST = withRouteHandler(
     }
 
     const workflowId = agent.workflowId
+    const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
+      primaryWorkflowId: workflowId,
+      workflowIds: [workflowId, ...(agent.workflowIds ?? [])],
+    })
+    if (
+      finalizedWorkflowIds.length !== (agent.workflowIds ?? []).length ||
+      finalizedWorkflowIds.some((id, index) => id !== (agent.workflowIds ?? [])[index])
+    ) {
+      await db
+        .update(agentBuilder)
+        .set({ workflowIds: finalizedWorkflowIds })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      agent.workflowIds = finalizedWorkflowIds
+    }
     const agentSlug = toAgentSlug(agent.agentName)
     const cookieHeader = request.headers.get('cookie') ?? ''
     const userEmail = session.user.email ?? ''
@@ -676,7 +698,7 @@ export const POST = withRouteHandler(
     const linkedOutcomes: LinkedWorkflowOutcome[] = []
     for (const target of linkedTargets) {
       const saved = savedLinked.find(
-        (entry) => entry.workflowId === target.id && isSuccessStatus(entry.executeStatus)
+        (entry) => entry.workflowId === target.id && Boolean(entry.curlCommand?.trim())
       )
       if (saved) {
         linkedOutcomes.push({
@@ -730,8 +752,8 @@ export const POST = withRouteHandler(
           stored: {
             workflowId: target.id,
             workflowName: target.name,
-            error: null,
             ...outcome.stored,
+            error: null,
           },
           responseBody: outcome.responseBody,
           graphChanged: outcome.graphChanged,
@@ -763,9 +785,39 @@ export const POST = withRouteHandler(
       }
     }
 
-    const linkedFailure = linkedOutcomes.find(
-      (outcome) => outcome.stored.error !== null || !isSuccessStatus(outcome.stored.executeStatus)
-    )
+    for (let index = 0; index < linkedOutcomes.length; index++) {
+      const current = linkedOutcomes[index]
+      if (current.stored.curlCommand?.trim()) continue
+      const target = linkedTargets.find((entry) => entry.id === current.stored.workflowId)
+      if (!target) continue
+      try {
+        const outcome = await deployAndTestWorkflow({
+          ...sharedParams,
+          workflowId: target.id,
+          label: target.name,
+          responseFileSlug: `${agentSlug}-${toAgentSlug(target.name)}-${target.id.slice(-6)}`,
+        })
+        linkedOutcomes[index] = {
+          stored: {
+            workflowId: target.id,
+            workflowName: target.name,
+            ...outcome.stored,
+            error: null,
+          },
+          responseBody: outcome.responseBody,
+          graphChanged: outcome.graphChanged,
+        }
+        if (outcome.graphChanged) graphChanged = true
+      } catch (error) {
+        const message = getErrorMessage(error, 'Failed to deploy workflow')
+        linkedOutcomes[index] = {
+          ...current,
+          stored: { ...current.stored, error: message },
+        }
+      }
+    }
+
+    const linkedFailure = linkedOutcomes.find((outcome) => !outcome.stored.curlCommand?.trim())
     if (linkedFailure) {
       if (agent.deployResult) {
         await db
@@ -802,6 +854,7 @@ export const POST = withRouteHandler(
           workflowId,
           label: agent.agentName,
           responseFileSlug: agentSlug,
+          pruneReservedStartFields: false,
         })
       } catch (error) {
         return NextResponse.json(
@@ -883,16 +936,37 @@ export const POST = withRouteHandler(
       }
     }
 
+    const [freshAgent] = await db
+      .select({
+        deployResult: agentBuilder.deployResult,
+        status: agentBuilder.status,
+        currentStage: agentBuilder.currentStage,
+      })
+      .from(agentBuilder)
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .limit(1)
+    const freshDeploy = freshAgent?.deployResult
+    const freshLinked = await readLinkedWorkflowResponses(
+      workspaceId,
+      freshDeploy?.linkedWorkflows ?? linkedOutcomes.map((outcome) => outcome.stored)
+    )
+
     return NextResponse.json({
       workflowId,
-      ...primaryOutcome.stored,
-      responseBody: primaryOutcome.responseBody,
-      linkedWorkflows: linkedOutcomes.map((outcome) => ({
-        ...outcome.stored,
-        responseBody: outcome.responseBody,
-      })),
-      status: anyFreshRun ? nextStatus : (agent.status ?? nextStatus),
-      currentStage: anyFreshRun ? nextStage : (agent.currentStage ?? nextStage),
+      ...(freshDeploy ? toPrimaryFields(freshDeploy) : primaryOutcome.stored),
+      responseBody: freshDeploy
+        ? await readStoredResponseBody(workspaceId, freshDeploy.responseFilePath)
+        : primaryOutcome.responseBody,
+      linkedWorkflows:
+        freshLinked.length > 0
+          ? freshLinked
+          : linkedOutcomes.map((outcome) => ({
+              ...outcome.stored,
+              responseBody: outcome.responseBody,
+            })),
+      status: freshAgent?.status ?? (anyFreshRun ? nextStatus : (agent.status ?? nextStatus)),
+      currentStage:
+        freshAgent?.currentStage ?? (anyFreshRun ? nextStage : (agent.currentStage ?? nextStage)),
     })
   }
 )

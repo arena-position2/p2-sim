@@ -117,12 +117,18 @@ export function inferTerminalOutputKind(prdText: string | null | undefined): Ter
   const explicitStructured =
     /output\s*kind[\s*:_\-–—]{0,12}`?structured`?/i.test(text) ||
     /workflow\s*terminal[\s*:_\-–—]{0,12}`?response`?/i.test(text)
-  if (explicitStructured) return 'structured'
 
   const explicitText =
     /output\s*kind[\s*:_\-–—]{0,12}`?text`?/i.test(text) ||
     /workflow\s*terminal[\s*:_\-–—]{0,12}`?agent`?/i.test(text)
   if (explicitText) return 'text'
+
+  const chatAssistant =
+    /\b(chat assistant|conversation thread|follow-up questions?)\b/i.test(text) ||
+    (/\bchat\b/i.test(text) && /\b(thread|conversation|history|assistant)\b/i.test(text))
+  if (chatAssistant) return 'text'
+
+  if (explicitStructured) return 'structured'
 
   const hasListKeys =
     /\b(rows|items|results|briefs)\b/i.test(text) &&
