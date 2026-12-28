@@ -16,6 +16,7 @@ interface ClarifyChatProps {
   shouldAutoStart: boolean
   isGeneratingPrd?: boolean
   hasPrd?: boolean
+  prdConfirmed?: boolean
   workflowId?: string | null
   staleFromStep?: AgentBuilderStaleStep | null
   /** Later steps and the canvas stay closed until every required tool is connected. */
@@ -158,6 +159,7 @@ export function ClarifyChat({
   shouldAutoStart,
   isGeneratingPrd = false,
   hasPrd = false,
+  prdConfirmed = false,
   workflowId = null,
   staleFromStep = null,
   toolsReady = false,
@@ -380,7 +382,11 @@ export function ClarifyChat({
                     onClick: () => onOpenWorkflow(workflowId),
                     disabled: !toolsReady,
                   }
-                : { label: 'Continue to Tools', onClick: onContinueToTools }
+                : {
+                    label: 'Continue to Tools',
+                    onClick: onContinueToTools,
+                    disabled: !prdConfirmed,
+                  }
 
   return (
     <div className='flex h-full min-h-0 w-full flex-col'>

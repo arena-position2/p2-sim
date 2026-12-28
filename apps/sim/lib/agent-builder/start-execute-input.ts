@@ -69,8 +69,6 @@ export async function syncStartInputFormatFromSpec(
     kind?: string
   }>
 ): Promise<void> {
-  if (startInputs.length === 0) return
-
   const blocks = await db
     .select({
       id: workflowBlocks.id,

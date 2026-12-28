@@ -276,21 +276,30 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
 
   const handleConfirmPrd = async () => {
     if (!activeAgentId) return
-    const saved = await updatePrd.mutateAsync({
-      agentId: activeAgentId,
-      workspaceId,
-      confirm: true,
-    })
-    setGeneratedPrdResult((prev) => ({
-      prdPath: saved.prdPath,
-      fileName: saved.fileName,
-      content: saved.content,
-      status: prev?.status ?? agentStatus ?? 'PRD_GENERATED',
-      confirmed: true,
-    }))
-    void queryClient.invalidateQueries({
-      queryKey: ['agent-builder', 'prd', workspaceId, activeAgentId],
-    })
+    try {
+      const saved = await updatePrd.mutateAsync({
+        agentId: activeAgentId,
+        workspaceId,
+        confirm: true,
+      })
+      setGeneratedPrdResult((prev) => ({
+        prdPath: saved.prdPath,
+        fileName: saved.fileName,
+        content: saved.content,
+        status: prev?.status ?? agentStatus ?? 'PRD_GENERATED',
+        confirmed: true,
+      }))
+      setPrdStreamError(null)
+      void queryClient.invalidateQueries({
+        queryKey: ['agent-builder', 'prd', workspaceId, activeAgentId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['agent-builder', 'tools', workspaceId, activeAgentId],
+      })
+      setCurrentStep(3)
+    } catch (err) {
+      setPrdStreamError(err instanceof Error ? err.message : 'Failed to confirm PRD')
+    }
   }
 
   const executedTestCases = testCasesQuery.data?.result ?? generateTestCases.data ?? null
@@ -319,6 +328,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }
     setCurrentStep(stepId)
   }
+
+  useEffect(() => {
+    if (currentStep > 2 && prdQuery.isSuccess && !prdConfirmed) {
+      setCurrentStep(2)
+    }
+  }, [currentStep, prdConfirmed, prdQuery.isSuccess])
 
   useEffect(() => {
     if (toolsKnownDisconnected && currentStep > 3) {
@@ -743,6 +758,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 <button
                   type='button'
                   disabled={
+                    (step.id > 2 && !prdConfirmed) ||
                     (step.id > 3 && !toolsAllowLaterSteps) ||
                     (step.id === 6 && (!workflowApi?.curlCommand.trim() || leftoverBlocksUi))
                   }
@@ -822,6 +838,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               shouldAutoStart={shouldStartChat}
               isGeneratingPrd={isGeneratingPrd}
               hasPrd={Boolean(prdContent || prdPath)}
+              prdConfirmed={prdConfirmed}
               workflowId={workflowId}
               staleFromStep={staleFromStep}
               onAutoStartHandled={() => setShouldStartChat(false)}

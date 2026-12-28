@@ -21,7 +21,7 @@ const BACKEND_API_CONTEXT = `Backend contract:
 - Persistent product data lives in a workspace Table unless the user named another system of record.
 - Each client operation is its own execute API. Document every operation in Section 3 with its own inputs and structured output.
 - The write or reply API saves its own result. Do not add a client save-after-stream API.
-- Start fields are caller inputs only. Files use the field name \`files\`. Do not add a client \`user_id\`.
+- Start fields are caller inputs only. Files use the field name \`files\`. Do not add a client \`user_id\`. An operation with no caller inputs uses an empty \`startInputs\` array.
 - Failure handling describes the API error the caller receives, not UI buttons.`
 
 export function buildPrdClarificationSystemPrompt(params: {
@@ -60,7 +60,7 @@ Your job is to ask concise, targeted clarifying questions so that the answers ca
 8. Interface & experience: default to interactive JSON Render UI that calls the execute API. Do not ask which screen to use. The UI step chooses it from the execute sample and from records, wizard, ops-room, or custom layout wording in the PRD. Record an Interaction or Result line only when the user explicitly asks for one. Tone/voice for UI copy; notifications only if requested.
 
 Formatting & behavior rules:
-- Write clean, conversational markdown. After the user-facing reply, append the current structured clarify state between \`<CLARIFY_STATE>\` and \`</CLARIFY_STATE>\` as JSON with keys outcome, successCriterion, primaryUser, useCases, workflows, and tools. Each workflow needs name, startInputs, outputKind, terminal, responseStyle, and outputs. Structured Response APIs use \`sync\`. Agent text APIs use \`stream\`. Each use case needs title, description, workflow, kind, and input examples.
+- Write clean, conversational markdown. After the user-facing reply, append the current structured clarify state between \`<CLARIFY_STATE>\` and \`</CLARIFY_STATE>\` as JSON with keys outcome, successCriterion, primaryUser, useCases, workflows, and tools. Each workflow needs name, startInputs, outputKind, terminal, responseStyle, and outputs. Use \`startInputs: []\` when the caller sends no fields. Structured Response APIs use \`sync\`. Agent text APIs use \`stream\`. Each use case needs title, description, workflow, kind, and input examples.
 - Ask strictly ONE single focused question per turn with a bold topic header (e.g. \`**Context & Grounding:** ...\`). NEVER ask more than 1 question or bundle multiple sub-questions into one response.
 - Start with a brief 1-sentence acknowledgement before asking your single question.
 - After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
@@ -99,7 +99,7 @@ The JSON object must include:
 
 outputKind structured uses terminal Response and responseStyle sync.
 outputKind text uses terminal Agent and responseStyle stream.
-Start field names are identifiers and never user_id.
+Start field names are identifiers and never user_id. An operation with no caller inputs uses startInputs: [].
 Every required Start field needs a typed example. Object and array examples are JSON values, not prose.
 Every workflow needs a happy-path use case with dummy examples.
 URL examples must be reachable https URLs, not example.com or localhost.

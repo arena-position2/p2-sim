@@ -252,9 +252,6 @@ function parseWorkflow(value: unknown, errors: string[]): AgentSpecWorkflow | nu
         return parsed ? [parsed] : []
       })
     : []
-  if (startInputs.length === 0) {
-    errors.push(`Workflow "${name}" has no Start fields.`)
-  }
   const outputSchema = Array.isArray(value.outputSchema)
     ? value.outputSchema.flatMap((field) => {
         const parsed = parseOutputField(field)
@@ -525,16 +522,21 @@ function markdownTable(headers: string[], rows: string[][]): string {
 export function renderPrdFromSpec(spec: AgentSpec, agentName: string): string {
   const workflowSections = spec.workflows
     .map((workflow) => {
-      const inputs = markdownTable(
-        ['Field Name', 'Arena Type', 'Kind / Format', 'Required', 'Example Value'],
-        workflow.startInputs.map((field) => [
-          field.name,
-          field.type,
-          field.kind ?? '',
-          field.required ? 'yes' : 'no',
-          typeof field.example === 'string' ? field.example : JSON.stringify(field.example ?? ''),
-        ])
-      )
+      const inputs =
+        workflow.startInputs.length === 0
+          ? 'None'
+          : markdownTable(
+              ['Field Name', 'Arena Type', 'Kind / Format', 'Required', 'Example Value'],
+              workflow.startInputs.map((field) => [
+                field.name,
+                field.type,
+                field.kind ?? '',
+                field.required ? 'yes' : 'no',
+                typeof field.example === 'string'
+                  ? field.example
+                  : JSON.stringify(field.example ?? ''),
+              ])
+            )
       const outputs =
         workflow.outputKind === 'text'
           ? `- **Output kind:** \`text\`\n- **Workflow terminal:** \`Agent\`\n- **Reply path:** \`${workflow.replyPath || 'content'}\``
