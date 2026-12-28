@@ -22,17 +22,37 @@ function formInputs(form: unknown): Record<string, unknown> {
   return values
 }
 
-function userFilesOf(value: unknown): UserFile[] {
-  if (Array.isArray(value)) return value.filter(isUserFileWithMetadata)
-  return isUserFileWithMetadata(value) ? [value] : []
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function fileIdOf(value: unknown): string {
+  if (!isRecord(value) || typeof value.id !== 'string') return ''
+  return value.id.trim()
+}
+
+/** Full uploads, plus the `{ id }` refs the workflow harness stores on a case. */
+function isRunFile(value: unknown): value is UserFile | { id: string } {
+  if (isUserFileWithMetadata(value)) return true
+  if (!isRecord(value) || !fileIdOf(value)) return false
+  const keys = Object.keys(value)
+  if (keys.length === 1) return true
+  return (
+    typeof value.name === 'string' || typeof value.key === 'string' || typeof value.url === 'string'
+  )
+}
+
+function userFilesOf(value: unknown): Array<UserFile | { id: string }> {
+  const items = Array.isArray(value) ? value : [value]
+  return items.flatMap((item) => (isRunFile(item) ? [item] : []))
 }
 
 /** Uploaded files from form fields and chat attachments, once per id. */
 function collectRunFiles(
   inputs: Record<string, unknown>,
   state: Record<string, unknown>
-): UserFile[] {
-  const files: UserFile[] = []
+): Array<UserFile | { id: string }> {
+  const files: Array<UserFile | { id: string }> = []
   const seen = new Set<string>()
   const add = (value: unknown) => {
     for (const file of userFilesOf(value)) {
@@ -152,7 +172,7 @@ async function runIntoTarget(
   inputs: Record<string, unknown>,
   target: string,
   setState: StateUpdater,
-  files: UserFile[]
+  files: Array<UserFile | { id: string }>
 ): Promise<void> {
   if (!isWritablePath(target)) {
     setState((prev) => ({

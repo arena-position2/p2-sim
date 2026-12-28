@@ -28,6 +28,15 @@ export const VERIFY_DISABLED_TOOLS = [
   'run_from_block',
 ] as const
 
+/** After deploy: same run tools as verify, plus file and code tools for dummy inputs. */
+export const TEST_HARNESS_DISABLED_TOOLS = VERIFY_DISABLED_TOOLS
+
+/** Max PRD cases in one harness pass. */
+export const MAX_TEST_HARNESS_CASES = 6
+
+/** Max run_workflow calls: one per case, plus one rerun after each allowed fix. */
+export const MAX_TEST_HARNESS_RUNS = MAX_TEST_HARNESS_CASES + MAX_VERIFY_FIX_EDITS
+
 /**
  * Agent Builder structured Response terminals must use Editor mode (dataMode: json).
  * Builder (structured) is the product default elsewhere; models emit JSON + <refs> more reliably here.
@@ -90,6 +99,66 @@ export function buildVerifyPrompt(params: BuildVerifyPromptParams): string {
     ...TABLE_BINDING_LINES,
     ...RESPONSE_EDITOR_MODE_LINES,
     '- Terminal policy still applies: structured Section 3 → Response sink with Editor JSON; text → Agent sink.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export type TestHarnessPromptParams = {
+  agentName: string
+  workflowId: string
+  goals: string
+  prdContent: string | null
+  prdToolsSection: string | null
+  connectedCredentialsSummary: string
+  curlCommand: string
+  deployed: boolean
+  linkedWorkflows?: Array<{ id: string; name: string }>
+}
+
+/**
+ * Post-build suite: create dummy inputs, run every PRD case, and fix a failed
+ * happy path at most MAX_VERIFY_FIX_EDITS times.
+ */
+export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string {
+  return [
+    `Test the Arena workflow for "${params.agentName}" (workflowId: ${params.workflowId}) against its PRD.`,
+    `Goal: ${params.goals}`,
+    params.prdToolsSection
+      ? `\n--- Required Tools & Integrations from PRD ---\n${params.prdToolsSection}`
+      : '',
+    params.connectedCredentialsSummary
+      ? `\n--- Connected User Credentials ---\n${params.connectedCredentialsSummary}`
+      : '',
+    params.prdContent ? `\n--- Agent PRD ---\n${params.prdContent}` : '',
+    params.curlCommand ? `\n--- Deployed execute curl ---\n${params.curlCommand}` : '',
+    params.linkedWorkflows && params.linkedWorkflows.length > 0
+      ? `\n--- Linked workflows ---\n${params.linkedWorkflows
+          .map((workflow) => `- ${workflow.name}: ${workflow.id}`)
+          .join('\n')}`
+      : '',
+    '\nTest harness instructions (BOUNDED):',
+    '- Read the PRD and call get_workflow_run_options plus get_workflow_context. List every user-facing operation the PRD describes, including operations that live on a linked workflow.',
+    `- Run one case per operation, plus one intentional invalid case when the PRD has a failure path. At most ${MAX_TEST_HARNESS_CASES} cases.`,
+    '- Create every dummy input the case needs before run_workflow. Do not leave files, links, record ids, history, or session files empty on a happy-path case.',
+    '- Dummy files: create_file for CSV, text, JSON, markdown, and office shells; generate_image for images; function_execute when a small PDF or generated rows are required. create_file returns data.id. Pass workflow_input.files as [{ id: "<that workspace-file-uuid>" }]. Never pass an empty files array on a happy-path file case.',
+    '- Use a real public https URL when a case needs a link. Do not use example.com, localhost, or a made-up host.',
+    '- Order cases so create and list run before update, read, and delete. Reuse live ids from earlier run_workflow results. Do not invent a UUID.',
+    '- Chat-style fields such as conversationId, history, message, and session_files are yours to fill. First turns use a new conversation id and empty history. A follow-up turn reuses that conversation id and the prior turns.',
+    params.deployed
+      ? '- Call run_workflow once per case with a complete Start-shaped workflow_input and useDeployedState true. Pass workflowId when the case belongs to a linked workflow.'
+      : '- Call run_workflow once per case with a complete Start-shaped workflow_input. The workflow is not deployed yet, so run the saved draft. Pass workflowId when the case belongs to a linked workflow.',
+    `- If a happy-path case fails because the workflow is wrong, call edit_workflow to fix the concrete error, then rerun that same case. At most ${MAX_VERIFY_FIX_EDITS} edit_workflow fixes for the whole suite.`,
+    "- After run_workflow, read the terminal output and each upstream block output. Before accepting an empty list or a blank field, name the upstream block that should have filled it and whether that block's own output was empty or full. If the upstream block has the data and the terminal does not, that is a bug: edit_workflow to map it, then rerun that case. If that upstream block also returned nothing and it did not error, on a real sample from the PRD, the empty result is valid: say which block and continue.",
+    ...TABLE_BINDING_LINES,
+    ...RESPONSE_EDITOR_MODE_LINES,
+    '- Title the intentional invalid case with the word "invalid". Do not edit the workflow to make that case succeed. Record that failure and continue.',
+    '- If a case needs a connected account this workspace does not have, record it as blocked and continue.',
+    '- Do NOT call run_workflow_until_block, run_block, or run_from_block. Do NOT create or delete workflows.',
+    '- When every case has been attempted, stop calling tools and end with this JSON only:',
+    'TEST_CASES_JSON',
+    '[{"title":"string","description":"string","run":1}]',
+    '- `run` is the 1-based run_workflow call that belongs to that case. Use the latest rerun when a case was fixed.',
   ]
     .filter(Boolean)
     .join('\n')

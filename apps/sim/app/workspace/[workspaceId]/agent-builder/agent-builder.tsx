@@ -84,7 +84,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const deployResultQuery = useAgentBuilderDeployResult(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && (currentStep === 4 || currentStep === 6))
+    Boolean(activeAgentId && (currentStep === 4 || currentStep === 5 || currentStep === 6))
   )
   const testCasesQuery = useAgentBuilderTestCases(
     workspaceId,
@@ -466,9 +466,9 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     deployAndTest.mutate(
       { agentId: activeAgentId, workspaceId, regenerate },
       {
-        onSuccess: (data) => {
+        onSuccess: () => {
           // Stay on Agent after regenerate so the new curl/response can be reviewed.
-          if (!regenerate && data.executeStatus < 400) {
+          if (!regenerate) {
             goToStep(5)
           }
         },
@@ -479,13 +479,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const handleGenerateTestCases = () => {
     if (!activeAgentId || generateTestCases.isPending) return
     generateTestCases.mutate({ agentId: activeAgentId, workspaceId })
-  }
-
-  const handleFillTestCases = (
-    fills: Array<{ index: number; values: Record<string, unknown> }>
-  ) => {
-    if (!activeAgentId || generateTestCases.isPending) return
-    generateTestCases.mutate({ agentId: activeAgentId, workspaceId, fills })
   }
 
   const handleOpenWorkflow = (targetWorkflowId: string) => {
@@ -572,7 +565,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               <div key={step.id} className='flex items-center gap-2'>
                 <button
                   type='button'
-                  disabled={step.id > 3 && !toolsAllowLaterSteps}
+                  disabled={
+                    (step.id > 3 && !toolsAllowLaterSteps) ||
+                    (step.id === 6 && !workflowApi?.curlCommand.trim())
+                  }
                   onClick={() => goToStep(step.id)}
                   className={cn(
                     'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-small transition-colors disabled:cursor-not-allowed disabled:opacity-50',
@@ -718,6 +714,14 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             autoGenerate={shouldGenerateUi}
             staleFromStep={staleFromStep}
             onAutoGenerateHandled={() => setShouldGenerateUi(false)}
+            onRetestWorkflow={async () => {
+              if (!activeAgentId) return null
+              const result = await generateTestCases.mutateAsync({
+                agentId: activeAgentId,
+                workspaceId,
+              })
+              return result
+            }}
           />
         </main>
       ) : (
@@ -849,25 +853,23 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               />
             ) : currentStep === 5 && activeAgentId ? (
               <TestStep
-                workspaceId={workspaceId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
                 isLoadingExisting={testCasesQuery.isLoading}
-                isGeneratingTestCases={
-                  generateTestCases.isPending && !generateTestCases.variables?.fills
-                }
-                isFillingTestCases={Boolean(
-                  generateTestCases.isPending && generateTestCases.variables?.fills
-                )}
+                isGeneratingTestCases={generateTestCases.isPending}
                 testCasesError={generateTestCases.error?.message ?? null}
                 testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}
-                onFillTestCases={handleFillTestCases}
+                canGenerateUi={Boolean(workflowApi?.curlCommand.trim())}
                 onGenerateUi={() => {
                   if (!toolsAllowLaterSteps) {
                     if (toolsKnownDisconnected) setCurrentStep(3)
+                    return
+                  }
+                  if (!workflowApi?.curlCommand.trim()) {
+                    goToStep(4)
                     return
                   }
                   if (!existingAgent.data?.agent.uiResult) {

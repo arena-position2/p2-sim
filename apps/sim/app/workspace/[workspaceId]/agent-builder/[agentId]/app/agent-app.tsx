@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createStateStore, type Spec } from '@json-render/core'
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
+import { auroraActions } from '@/lib/app-builder/actions'
 import { restoreChatHistory, writeChatHistory } from '@/lib/app-builder/chat-history'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
@@ -12,6 +13,7 @@ import {
   withLoggedInWorkflowEmail,
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE, seedStateFromSpec } from '@/lib/app-builder/defaults'
+import { initialLoads, resolveLoadInput } from '@/lib/app-builder/initial-load'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
@@ -87,6 +89,31 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
       },
     })
   }, [actorEmail, agent.data?.agent.deployResult?.curlCommand, store])
+
+  useEffect(() => {
+    if (!spec || !agent.data?.agent.deployResult?.curlCommand) return
+    const loads = initialLoads(spec)
+    if (loads.length === 0) return
+    let cancelled = false
+    void (async () => {
+      for (const load of loads) {
+        if (cancelled) return
+        const state = store.getSnapshot()
+        await auroraActions.runEndpoint?.(
+          {
+            endpoint: load.endpoint,
+            target: load.target,
+            input: resolveLoadInput(load.input, state),
+          },
+          setState,
+          state
+        )
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [agent.data?.agent.deployResult?.curlCommand, setState, spec, store])
 
   if (agent.isLoading || ui.isLoading) {
     return (

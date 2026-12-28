@@ -11,11 +11,12 @@ import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-creden
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
+import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
   BUILD_DISABLED_TOOLS,
   responseAndTerminalInstructionLines,
 } from '@/lib/agent-builder/workflow-build-prompts'
-import { runWorkflowVerifyPass } from '@/lib/agent-builder/workflow-verify-pass'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
@@ -387,9 +388,7 @@ export const POST = withRouteHandler(
     const catalogOverride = process.env.AGENT_BUILDER_COPILOT_CATALOG_ID?.trim()
     const catalogId: LocalCopilotCatalogId | undefined =
       catalogOverride && isLocalCopilotCatalogId(catalogOverride) ? catalogOverride : undefined
-    const copilotModel = catalogId
-      ? { catalogId }
-      : { config: getAgentBuilderModelConfig() }
+    const copilotModel = catalogId ? { catalogId } : { config: getAgentBuilderModelConfig() }
 
     if (wantsStream) {
       let streamClosed = false
@@ -669,63 +668,6 @@ export const POST = withRouteHandler(
               return
             }
 
-            // Bounded run→fix pass with app-owned caps. Does not block WORKFLOW_CREATED.
-            send({ type: 'step', label: 'Verifying workflow with a test run...' })
-            let verifyRunSeen = false
-            const verifyOutcome = await runWorkflowVerifyPass({
-              agentId,
-              agentName: agent.agentName,
-              workflowId,
-              goals: agent.goals,
-              prdContent,
-              prdToolsSection,
-              connectedCredentialsSummary,
-              errorContext: effectiveErrorContext || undefined,
-              userId,
-              workspaceId,
-              userPermission,
-              ...copilotModel,
-              onEvent: (event) => {
-                if (event.type === 'thinking_delta' && event.content) {
-                  send({ type: 'thinking', content: event.content })
-                } else if (event.type === 'text_delta' && event.content) {
-                  send({ type: 'text', content: event.content })
-                } else if (event.type === 'tool_call_start') {
-                  const label =
-                    event.toolName === 'edit_workflow'
-                      ? 'Fixing runtime errors...'
-                      : event.toolName === 'run_workflow' && verifyRunSeen
-                        ? 'Re-testing workflow...'
-                        : formatToolStep(event.toolName)
-                  if (event.toolName === 'run_workflow') verifyRunSeen = true
-                  if (label !== lastStepLabel) {
-                    lastStepLabel = label
-                    send({ type: 'step', label })
-                  }
-                } else if (event.type === 'error') {
-                  logger.warn('Verify pass emitted error (build still completes)', {
-                    agentId,
-                    workflowId,
-                    error: event.message,
-                  })
-                }
-              },
-            })
-            thinking += verifyOutcome.thinking
-            summary += verifyOutcome.summary
-            if (verifyOutcome.abortedReason) {
-              thinking += `\n[verify] ${verifyOutcome.abortedReason}\n`
-              send({ type: 'step', label: verifyOutcome.abortedReason })
-            }
-
-            for (const patchId of verifyOutcome.patchIds) {
-              await applyProposedPatch({
-                patchId,
-                userId,
-                workspaceId,
-                workflowId,
-              })
-            }
             for (const targetWorkflowId of relatedWorkflowIds) {
               await fillEmptyOAuthCredentials({
                 workflowId: targetWorkflowId,
@@ -759,12 +701,60 @@ export const POST = withRouteHandler(
               })
               .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 
-            if (
-              copilotError &&
-              !summary &&
-              proposedPatchIds.length === 0 &&
-              verifyOutcome.patchIds.length === 0
-            ) {
+            send({ type: 'step', label: 'Running every PRD test case...' })
+            let harnessRunSeen = false
+            const harnessResult = await runAgentTestHarness({
+              agentId,
+              workspaceId,
+              userId,
+              userPermission,
+              agentName: agent.agentName,
+              goals: agent.goals,
+              workflowId,
+              workflowIds: Array.from(relatedWorkflowIds),
+              prdPath: agent.prdPath ?? null,
+              deployed: false,
+              onEvent: (event) => {
+                if (event.type === 'thinking_delta' && event.content) {
+                  thinking += event.content
+                  send({ type: 'thinking', content: event.content })
+                } else if (event.type === 'text_delta' && event.content) {
+                  summary += event.content
+                  send({ type: 'text', content: event.content })
+                } else if (event.type === 'tool_call_start') {
+                  const label =
+                    event.toolName === 'edit_workflow'
+                      ? 'Fixing runtime errors...'
+                      : event.toolName === 'run_workflow' && harnessRunSeen
+                        ? 'Re-testing workflow...'
+                        : formatToolStep(event.toolName)
+                  if (event.toolName === 'run_workflow') harnessRunSeen = true
+                  if (label !== lastStepLabel) {
+                    lastStepLabel = label
+                    send({ type: 'step', label })
+                  }
+                } else if (event.type === 'error') {
+                  logger.warn('Test harness emitted error (build still completes)', {
+                    agentId,
+                    workflowId,
+                    error: event.message,
+                  })
+                }
+              },
+            })
+            const harnessFailed = harnessResult.testCases.some((sample) =>
+              caseFailedUnexpectedly(sample)
+            )
+            const verifyOutcome = {
+              ran: harnessResult.testCases.length > 0,
+              succeeded:
+                harnessResult.testCases.length > 0 ? !harnessFailed : (null as boolean | null),
+              runCount: harnessResult.testCases.length,
+              editCount: 0,
+              abortedReason: null as string | null,
+            }
+
+            if (copilotError && !summary && proposedPatchIds.length === 0) {
               send({ type: 'error', message: copilotError })
               return
             }
@@ -774,23 +764,15 @@ export const POST = withRouteHandler(
               workflowId,
               workspaceId,
               userId,
-              appliedPatches: proposedPatchIds.length + verifyOutcome.patchIds.length,
-              verify: {
-                ran: verifyOutcome.ran,
-                succeeded: verifyOutcome.succeeded,
-                runCount: verifyOutcome.runCount,
-                editCount: verifyOutcome.editCount,
-                abortedReason: verifyOutcome.abortedReason,
-              },
+              appliedPatches: proposedPatchIds.length,
+              verify: verifyOutcome,
             })
 
             const verifyNote = !verifyOutcome.ran
-              ? ' Runtime verify did not run a test execution.'
+              ? ' PRD test cases did not run.'
               : verifyOutcome.succeeded === true
-                ? ' Runtime verify passed.'
-                : verifyOutcome.succeeded === false
-                  ? ' Runtime verify reported failures — use Fix Workflow or Deploy & Test to continue.'
-                  : ''
+                ? ' PRD test cases passed.'
+                : ' PRD test cases reported failures — use Fix Workflow or Deploy & Test to continue.'
 
             send({
               type: 'done',
@@ -801,13 +783,7 @@ export const POST = withRouteHandler(
               summary:
                 (summary.trim() || `Workflow "${workflowName}" created successfully.`) + verifyNote,
               thinking: thinking.trim() || undefined,
-              verify: {
-                ran: verifyOutcome.ran,
-                succeeded: verifyOutcome.succeeded,
-                runCount: verifyOutcome.runCount,
-                editCount: verifyOutcome.editCount,
-                abortedReason: verifyOutcome.abortedReason,
-              },
+              verify: verifyOutcome,
             })
           } catch (error) {
             const msg = getErrorMessage(error, 'Failed to build workflow with Local Copilot')
@@ -844,7 +820,13 @@ export const POST = withRouteHandler(
     let summary = ''
     const proposedPatchIds: string[] = []
     let copilotError: string | null = null
-    let verifyOutcome: Awaited<ReturnType<typeof runWorkflowVerifyPass>> | null = null
+    let verifyOutcome: {
+      ran: boolean
+      succeeded: boolean | null
+      runCount: number
+      editCount: number
+      abortedReason: string | null
+    } | null = null
 
     try {
       for await (const event of runLocalCopilotAgent({
@@ -892,35 +874,47 @@ export const POST = withRouteHandler(
       }
 
       if (!(await isBareWorkflowShell(workflowId))) {
-        verifyOutcome = await runWorkflowVerifyPass({
-          agentId,
-          agentName: agent.agentName,
-          workflowId,
-          goals: agent.goals,
-          prdContent,
-          prdToolsSection,
-          connectedCredentialsSummary,
-          errorContext: effectiveErrorContext || undefined,
-          userId,
-          workspaceId,
-          userPermission,
-          ...copilotModel,
-        })
-        for (const patchId of verifyOutcome.patchIds) {
-          await applyProposedPatch({
-            patchId,
-            userId,
-            workspaceId,
-            workflowId,
-          })
-        }
         await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
         await applyHeldInlineToolSecrets({ agentId, workflowIds: [workflowId] })
         await coerceWorkflowResponseBlocksToEditor(workflowId)
         if (prdContent) {
           await syncStartInputFormatFromPrd(workflowId, prdContent)
         }
-        summary += verifyOutcome.summary
+        if (fix || updateFromPrd) {
+          await db
+            .update(agentBuilder)
+            .set({
+              deployResult: null,
+              testCasesResult: null,
+              uiResult: null,
+              staleFromStep: 'test',
+              status: 'WORKFLOW_CREATED',
+              currentStage: 'WORKFLOW_CREATED',
+            })
+            .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        }
+        const harnessResult = await runAgentTestHarness({
+          agentId,
+          workspaceId,
+          userId,
+          userPermission,
+          agentName: agent.agentName,
+          goals: agent.goals,
+          workflowId,
+          workflowIds: agent.workflowIds ?? [workflowId],
+          prdPath: agent.prdPath ?? null,
+          deployed: false,
+        })
+        const harnessFailed = harnessResult.testCases.some((sample) =>
+          caseFailedUnexpectedly(sample)
+        )
+        verifyOutcome = {
+          ran: harnessResult.testCases.length > 0,
+          succeeded: harnessResult.testCases.length > 0 ? !harnessFailed : null,
+          runCount: harnessResult.testCases.length,
+          editCount: 0,
+          abortedReason: null,
+        }
       } else {
         await coerceWorkflowResponseBlocksToEditor(workflowId)
       }
@@ -942,7 +936,7 @@ export const POST = withRouteHandler(
       workflowId,
       workspaceId,
       userId,
-      appliedPatches: proposedPatchIds.length + (verifyOutcome?.patchIds.length ?? 0),
+      appliedPatches: proposedPatchIds.length,
       verify: verifyOutcome
         ? {
             ran: verifyOutcome.ran,
@@ -956,26 +950,10 @@ export const POST = withRouteHandler(
     const verifyNote = !verifyOutcome
       ? ''
       : !verifyOutcome.ran
-        ? ' Runtime verify did not run a test execution.'
+        ? ' PRD test cases did not run.'
         : verifyOutcome.succeeded === true
-          ? ' Runtime verify passed.'
-          : verifyOutcome.succeeded === false
-            ? ' Runtime verify reported failures — use Fix Workflow or Deploy & Test to continue.'
-            : ''
-
-    if (fix || updateFromPrd) {
-      await db
-        .update(agentBuilder)
-        .set({
-          deployResult: null,
-          testCasesResult: null,
-          uiResult: null,
-          staleFromStep: 'test',
-          status: 'WORKFLOW_CREATED',
-          currentStage: 'WORKFLOW_CREATED',
-        })
-        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
-    }
+          ? ' PRD test cases passed.'
+          : ' PRD test cases reported failures — use Fix Workflow or Deploy & Test to continue.'
 
     return NextResponse.json({
       workflowId,

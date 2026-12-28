@@ -21,6 +21,7 @@ import {
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
 import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
+import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
@@ -86,11 +87,13 @@ type LinkedWorkflowResponse = StoredLinkedWorkflow & { responseBody: string }
 interface DeployedWorkflowOutcome {
   stored: StoredDeployFields
   responseBody: string
+  graphChanged: boolean
 }
 
 interface LinkedWorkflowOutcome {
   stored: StoredLinkedWorkflow
   responseBody: string
+  graphChanged: boolean
 }
 
 interface DeployWorkflowParams {
@@ -127,12 +130,13 @@ function normalizeWorkflowInputType(rawType: unknown): string {
  * Sanitizes any invalid Copilot-generated `inputFormat` field types (such as `"json"`)
  * on workflow trigger blocks so deployment validation succeeds.
  */
-async function sanitizeWorkflowInputFormats(workflowId: string): Promise<void> {
+async function sanitizeWorkflowInputFormats(workflowId: string): Promise<boolean> {
   const blocks = await db
     .select({ id: workflowBlocks.id, subBlocks: workflowBlocks.subBlocks })
     .from(workflowBlocks)
     .where(eq(workflowBlocks.workflowId, workflowId))
 
+  let graphChanged = false
   for (const block of blocks) {
     const subBlocks = block.subBlocks as Record<string, { value?: unknown } | undefined> | null
     const inputFormat = subBlocks?.inputFormat
@@ -153,6 +157,7 @@ async function sanitizeWorkflowInputFormats(workflowId: string): Promise<void> {
     })
 
     if (changed && subBlocks) {
+      graphChanged = true
       await db
         .update(workflowBlocks)
         .set({
@@ -167,6 +172,7 @@ async function sanitizeWorkflowInputFormats(workflowId: string): Promise<void> {
         .where(eq(workflowBlocks.id, block.id))
     }
   }
+  return graphChanged
 }
 
 function toAgentSlug(agentName: string): string {
@@ -263,8 +269,9 @@ async function deployAndTestWorkflow(
 
   // Sanitize any invalid Start trigger inputFormat types (e.g. "json" -> "object")
   // and ensure connected user OAuth credentials are wired onto blocks before deploying.
-  await sanitizeWorkflowInputFormats(workflowId)
-  await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+  const sanitized = await sanitizeWorkflowInputFormats(workflowId)
+  const filledCredentials = await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+  const graphChanged = sanitized || filledCredentials > 0
 
   // Deploy the workflow via the official Deploy API endpoint
   let deploymentVersion: number | null = null
@@ -506,6 +513,7 @@ async function deployAndTestWorkflow(
       responseFileName: uploaded.name,
     },
     responseBody,
+    graphChanged,
   }
 }
 
@@ -653,10 +661,12 @@ export const POST = withRouteHandler(
 
     let primaryOutcome: DeployedWorkflowOutcome
     let anyFreshRun = false
+    let graphChanged = false
     if (savedPrimary) {
       primaryOutcome = {
         stored: toPrimaryFields(savedPrimary),
         responseBody: await readStoredResponseBody(workspaceId, savedPrimary.responseFilePath),
+        graphChanged: false,
       }
     } else {
       try {
@@ -673,6 +683,7 @@ export const POST = withRouteHandler(
         )
       }
       anyFreshRun = true
+      graphChanged = primaryOutcome.graphChanged
     }
 
     // Every other workflow this build created is deployed and tested too. A saved successful
@@ -691,6 +702,7 @@ export const POST = withRouteHandler(
         linkedOutcomes.push({
           stored: { ...saved, workflowName: target.name },
           responseBody: await readStoredResponseBody(workspaceId, saved.responseFilePath),
+          graphChanged: false,
         })
         continue
       }
@@ -711,7 +723,9 @@ export const POST = withRouteHandler(
             ...outcome.stored,
           },
           responseBody: outcome.responseBody,
+          graphChanged: outcome.graphChanged,
         })
+        if (outcome.graphChanged) graphChanged = true
       } catch (error) {
         const message = getErrorMessage(error, 'Failed to deploy workflow')
         logger.warn('Could not deploy linked agent workflow', {
@@ -733,6 +747,7 @@ export const POST = withRouteHandler(
             responseFileName: null,
           },
           responseBody: '',
+          graphChanged: false,
         })
       }
     }
@@ -758,6 +773,34 @@ export const POST = withRouteHandler(
         linkedWorkflowCount: linkedOutcomes.length,
         linkedFailureCount: linkedStored.filter((entry) => entry.error !== null).length,
       })
+    }
+
+    const savedCaseCount = agent.testCasesResult?.testCases.length ?? 0
+    const shouldRunHarness =
+      Boolean(primaryOutcome.stored.curlCommand) &&
+      (regenerate || savedCaseCount === 0 || graphChanged)
+    if (shouldRunHarness) {
+      try {
+        await runAgentTestHarness({
+          agentId,
+          workspaceId,
+          userId,
+          userPermission: access.canAdmin ? 'admin' : 'write',
+          agentName: agent.agentName,
+          goals: agent.goals,
+          workflowId,
+          workflowIds: agent.workflowIds ?? [],
+          prdPath: agent.prdPath ?? null,
+          curlCommand: primaryOutcome.stored.curlCommand,
+          deployed: true,
+        })
+      } catch (error) {
+        logger.warn('Test harness failed after deploy', {
+          agentId,
+          workflowId,
+          error: getErrorMessage(error, 'Test harness failed'),
+        })
+      }
     }
 
     return NextResponse.json({

@@ -63,7 +63,7 @@ export const POST = withRouteHandler(
     if (!parsed.success) return parsed.response
 
     const { agentId } = parsed.data.params
-    const { workspaceId, spec, theme, prompt } = parsed.data.body
+    const { workspaceId, spec, theme, prompt, harnessResults } = parsed.data.body
     const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
     if (!permission) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -73,6 +73,7 @@ export const POST = withRouteHandler(
       spec: normalizeAuroraSpec(spec as never),
       ...(theme ? { theme } : {}),
       ...(prompt ? { prompt } : {}),
+      ...(harnessResults ? { harnessResults } : {}),
       generatedAt: new Date().toISOString(),
     }
 

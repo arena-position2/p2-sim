@@ -630,8 +630,7 @@ export function AgentStep({
 
               <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
                 <p className='text-[var(--text-muted)] text-caption'>
-                  Workflow deployed and tested. Continue to the Test tab to generate and run sample
-                  test cases, or use Regenerate API after workflow changes.
+                  Workflow deployed. Continue to Test to review the saved cases.
                 </p>
                 <Button variant='primary' onClick={onContinueToTest} className='shrink-0 gap-1.5'>
                   Continue

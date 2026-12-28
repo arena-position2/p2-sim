@@ -8,7 +8,6 @@ import {
   createAgentBuilderWorkflowContract,
   deleteAgentBuilderContract,
   deployAndTestAgentBuilderContract,
-  type GenerateAgentBuilderTestCasesBody,
   generateAgentBuilderPrdContract,
   generateAgentBuilderTestCasesContract,
   getAgentBuilderChatContract,
@@ -303,24 +302,22 @@ export function useGenerateAgentBuilderTestCases() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({
-      agentId,
-      workspaceId,
-      fills,
-    }: {
-      agentId: string
-      workspaceId: string
-      fills?: GenerateAgentBuilderTestCasesBody['fills']
-    }) =>
+    mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
       requestJson(generateAgentBuilderTestCasesContract, {
         params: { agentId },
-        body: { workspaceId, ...(fills ? { fills } : {}) },
+        body: { workspaceId },
       }),
     onSuccess: (data, variables) => {
       queryClient.setQueryData(
         agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
         { result: data }
       )
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.deployResult(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+      })
     },
   })
 }
@@ -385,6 +382,9 @@ export function useDeployAndTestAgentBuilder() {
       )
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
       })
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.list(variables.workspaceId),

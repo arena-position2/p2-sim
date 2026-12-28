@@ -35,11 +35,20 @@ const agentBuilderUiSpecSchema = z
   })
   .passthrough()
 
+const agentBuilderUiHarnessCaseSchema = z.object({
+  title: z.string(),
+  invalid: z.boolean(),
+  passed: z.boolean(),
+  apiFailed: z.boolean(),
+  issues: z.array(z.string()),
+})
+
 const agentBuilderUiResultSchema = z.object({
   spec: agentBuilderUiSpecSchema,
   theme: z.record(z.string(), z.string()).optional(),
   prompt: z.string().optional(),
   generatedAt: z.string(),
+  harnessResults: z.array(agentBuilderUiHarnessCaseSchema).optional(),
 })
 
 const agentBuilderRecordSchema = z.object({
@@ -378,15 +387,6 @@ export const deployAndTestAgentBuilderContract = defineRouteContract({
 
 const generateAgentBuilderTestCasesBodySchema = z.object({
   workspaceId: workspaceIdSchema,
-  fills: z
-    .array(
-      z.object({
-        index: z.number().int().positive(),
-        values: z.record(z.string(), z.unknown()),
-      })
-    )
-    .max(6)
-    .optional(),
 })
 
 const agentBuilderTestCaseItemSchema = z.object({
@@ -440,10 +440,6 @@ export const getAgentBuilderTestCasesContract = defineRouteContract({
   response: { mode: 'json', schema: getAgentBuilderTestCasesResponseSchema },
 })
 
-export type GenerateAgentBuilderTestCasesBody = z.input<
-  typeof generateAgentBuilderTestCasesBodySchema
->
-
 export const generateAgentBuilderTestCasesContract = defineRouteContract({
   method: 'POST',
   path: '/api/agent-builder/[agentId]/test-cases',
@@ -457,6 +453,7 @@ const saveAgentBuilderUiBodySchema = z.object({
   spec: agentBuilderUiSpecSchema,
   theme: z.record(z.string(), z.string()).optional(),
   prompt: z.string().optional(),
+  harnessResults: z.array(agentBuilderUiHarnessCaseSchema).optional(),
 })
 
 const getAgentBuilderUiResponseSchema = z.object({

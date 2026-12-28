@@ -16,6 +16,7 @@ import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
 } from '@/lib/api/contracts/agent-builder'
+import { auroraActions } from '@/lib/app-builder/actions'
 import { MAX_REVISION_ATTACHMENTS, prepareRevisionAttachment } from '@/lib/app-builder/attachments'
 import { readBindingContractIssues } from '@/lib/app-builder/binding-contract'
 import { restoreChatHistory, writeChatHistory } from '@/lib/app-builder/chat-history'
@@ -27,8 +28,10 @@ import {
   replaceSimEmailInText,
   splitCurlText,
   textHasWorkflowApi,
+  withLoggedInWorkflowEmail,
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE, seedStateFromSpec } from '@/lib/app-builder/defaults'
+import { initialLoads, resolveLoadInput } from '@/lib/app-builder/initial-load'
 import { buildInputContract, readInputContractIssues } from '@/lib/app-builder/input-contract'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
@@ -54,6 +57,12 @@ import {
   type UiInteraction,
   type UiResult,
 } from '@/lib/app-builder/ui-contract'
+import {
+  MAX_UI_HARNESS_REPAIRS,
+  runUiHarnessPass,
+  type UiHarnessCaseResult,
+  uiHarnessRepairIssues,
+} from '@/lib/app-builder/ui-harness'
 import { setAppBuilderWorkspaceId, uploadAppBuilderFiles } from '@/lib/app-builder/upload'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
@@ -82,6 +91,7 @@ interface UiStepProps {
   autoGenerate?: boolean
   staleFromStep?: AgentBuilderStaleStep | null
   onAutoGenerateHandled?: () => void
+  onRetestWorkflow?: () => Promise<AgentBuilderTestCasesResult | null>
 }
 
 async function readErrorMessage(res: Response): Promise<string> {
@@ -172,6 +182,17 @@ function priorRevisionAttachments(messages: BuilderChatMessage[]): RevisionAttac
 
 function isUsableSpec(spec: Spec | null): spec is Spec {
   return Boolean(spec?.root && spec.elements && Object.keys(spec.elements).length > 0)
+}
+
+function previewEndpoints(curlText: string, email: string) {
+  const parsed = parseWorkflowCurls(curlText)
+  if (!parsed.ok) return null
+  return parsed.endpoints.map((endpoint) => ({
+    ...endpoint,
+    headers: email
+      ? withLoggedInWorkflowEmail(endpoint.url, endpoint.headers, email)
+      : endpoint.headers,
+  }))
 }
 
 const INTERACTION_LABELS: Record<UiInteraction, string> = {
@@ -393,6 +414,7 @@ export function UiStep({
   autoGenerate = false,
   staleFromStep = null,
   onAutoGenerateHandled,
+  onRetestWorkflow,
 }: UiStepProps) {
   const [store] = useState(() => createStateStore(INITIAL_STATE))
   const [spec, setSpec] = useState<Spec | null>(null)
@@ -401,7 +423,10 @@ export function UiStep({
   const [resultChoice, setResultChoice] = useState<UiResult | null>(null)
   const themeRef = useRef<ThemeOverride>({})
   const [isGenerating, setIsGenerating] = useState(false)
-  const [generationKind, setGenerationKind] = useState<'build' | 'regenerate' | 'chat' | null>(null)
+  const [generationKind, setGenerationKind] = useState<
+    'build' | 'regenerate' | 'chat' | 'verify' | null
+  >(null)
+  const [harnessResults, setHarnessResults] = useState<UiHarnessCaseResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isChatOpen, setIsChatOpen] = useState(true)
   const [chatInput, setChatInput] = useState('')
@@ -418,6 +443,7 @@ export function UiStep({
   const resolvedSavedUi = uiQuery.data?.result ?? savedUi
   const [savedPath, setSavedPath] = useState<string | null>(resolvedSavedUi ? appPath : null)
   const autoTriggeredRef = useRef(false)
+  const reopenHarnessRef = useRef(false)
   const saveUi = useSaveAgentBuilderUi()
   const { data: session, isPending: sessionPending } = useSession()
   const actorEmail = session?.user?.email?.trim() ?? ''
@@ -511,6 +537,10 @@ export function UiStep({
       }
     ) => {
       if (isGenerating || sessionPending) return
+      if (!deployResult?.curlCommand.trim()) {
+        setError('Deploy the workflow API before generating the UI.')
+        return { ok: false as const, error: 'Deploy the workflow API before generating the UI.' }
+      }
       if (textHasWorkflowApi(combinedPrdText) && !actorEmail) {
         setError('A signed-in email is required to call this workflow.')
         return
@@ -552,6 +582,8 @@ export function UiStep({
       setGenerationKind(isRevision ? 'chat' : existingSpecSnapshot ? 'regenerate' : 'build')
       setIsGenerating(true)
       setError(null)
+      setHarnessResults(null)
+      reopenHarnessRef.current = true
       // Fresh generate clears the canvas. Edits keep the current preview and use the revision API.
       if (!isRevision) {
         setSpec(null)
@@ -570,12 +602,10 @@ export function UiStep({
         const { curls } = splitCurlText(combinedPrdText)
         let inputFields: { key: string; type: string }[] = []
         if (curls.trim()) {
-          const parsed = parseWorkflowCurls(curls)
-          if (parsed.ok) {
-            store.update({ '/config': { endpoints: parsed.endpoints } })
-            inputFields = parsed.endpoints.flatMap(
-              (endpoint) => describeEndpoint(endpoint).inputFields
-            )
+          const endpoints = previewEndpoints(curls, actorEmail)
+          if (endpoints) {
+            store.update({ '/config': { endpoints } })
+            inputFields = endpoints.flatMap((endpoint) => describeEndpoint(endpoint).inputFields)
           }
         } else {
           store.update({ '/config': { endpoints: [] } })
@@ -780,6 +810,106 @@ export function UiStep({
         const settledState = (settled as Spec & { state?: Record<string, unknown> }).state
         if (settledState) seedStateFromSpec(store, settledState, { overwrite: !isRevision })
         restoreChatHistory(store, agentId)
+
+        const sourceCases = (cases: AgentBuilderTestCasesResult['testCases'] | undefined) =>
+          (cases ?? []).map((sample) => ({
+            title: sample.title,
+            description: sample.description,
+            inputPayload: sample.inputPayload,
+            statusCode: sample.statusCode,
+            outputBody: sample.outputBody,
+          }))
+        let uiCases = sourceCases(testCasesResult?.testCases)
+        let liveResults: UiHarnessCaseResult[] = []
+        let liveIssues: string[] = []
+        if (uiCases.length > 0) {
+          setGenerationKind('verify')
+          let liveSpec = settled
+          liveResults = await runUiHarnessPass({
+            spec: liveSpec,
+            cases: uiCases,
+            store,
+            setState,
+            getPreview: () => previewContainerRef.current,
+            resultPath: screenCheckContract.resultPath,
+          })
+          liveIssues = uiHarnessRepairIssues(liveResults)
+          for (
+            let attempt = 1;
+            liveIssues.length > 0 && attempt <= MAX_UI_HARNESS_REPAIRS;
+            attempt++
+          ) {
+            const repair: RepairRequest = {
+              issues: liveIssues.slice(0, REPAIR_ISSUE_CAP),
+              previousSpec: liveSpec,
+            }
+            try {
+              const previousResults = liveResults
+              const repairedStream = await streamAppBuilder(
+                { ...basePayload, repair },
+                {
+                  onPatch: (partial) => setSpec(partial),
+                  onTheme: applyTheme,
+                }
+              )
+              if (!isUsableSpec(repairedStream.spec)) break
+              const repaired = settleSpec(repairedStream.spec, !isRevision)
+              if (issuesFor(repaired).length > 0) break
+              liveSpec = repaired
+              setSpec(repaired)
+              const repairedState = (repaired as Spec & { state?: Record<string, unknown> }).state
+              if (repairedState) seedStateFromSpec(store, repairedState, { overwrite: true })
+              restoreChatHistory(store, agentId)
+              liveResults = await runUiHarnessPass({
+                spec: repaired,
+                cases: uiCases,
+                store,
+                setState,
+                getPreview: () => previewContainerRef.current,
+                resultPath: screenCheckContract.resultPath,
+              })
+              const repairedLiveIssues = uiHarnessRepairIssues(liveResults)
+              if (repairedLiveIssues.length < liveIssues.length) {
+                liveIssues = repairedLiveIssues
+                settled = repaired
+                if (repairedStream.reply) reply = repairedStream.reply
+              } else {
+                setSpec(settled)
+                liveSpec = settled
+                liveResults = previousResults
+                const settledStateRestore = (settled as Spec & { state?: Record<string, unknown> })
+                  .state
+                if (settledStateRestore) {
+                  seedStateFromSpec(store, settledStateRestore, { overwrite: true })
+                }
+              }
+            } catch {
+              break
+            }
+          }
+          if (liveResults.some((result) => result.apiFailed) && onRetestWorkflow) {
+            const retested = await onRetestWorkflow()
+            if (retested?.testCases.length) {
+              uiCases = sourceCases(retested.testCases)
+              liveResults = await runUiHarnessPass({
+                spec: settled,
+                cases: uiCases,
+                store,
+                setState,
+                getPreview: () => previewContainerRef.current,
+                resultPath: screenCheckContract.resultPath,
+              })
+              liveIssues = uiHarnessRepairIssues(liveResults)
+            }
+          }
+          setHarnessResults(liveResults)
+          if (liveIssues.length > 0) {
+            setError(liveIssues[0] ?? 'The built page failed a live test case.')
+          } else if (liveResults.some((result) => result.apiFailed)) {
+            setError('A live page run failed because the workflow call failed.')
+          }
+        }
+
         const saved = await saveUi.mutateAsync({
           agentId,
           body: {
@@ -788,9 +918,18 @@ export function UiStep({
             spec: settled as SaveAgentBuilderUiBody['spec'],
             ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
             prompt: isRevision ? `${prompt}\n\nLatest edit:\n${trimmedInstructions}` : prompt,
+            ...(liveResults.length > 0 ? { harnessResults: liveResults } : {}),
           },
         })
         if (saved.result) setSavedPath(appPath)
+        if (liveIssues.length > 0 || liveResults.some((result) => result.apiFailed)) {
+          return {
+            ok: false as const,
+            error:
+              liveIssues[0] ??
+              'A live page run failed because the workflow call failed.',
+          }
+        }
         return { ok: true as const, reply: reply || undefined }
       } catch (err) {
         restorePreviousUi()
@@ -810,9 +949,12 @@ export function UiStep({
       appPath,
       chatMessages,
       combinedPrdText,
+      deployResult?.curlCommand,
       deployResult?.responseBody,
       isGenerating,
+      onRetestWorkflow,
       screenContract,
+      setState,
       testCasesResult,
       openChat,
       saveUi,
@@ -827,10 +969,8 @@ export function UiStep({
     if (spec || isGenerating || !resolvedSavedUi) return
     const { curls } = splitCurlText(combinedPrdText)
     if (curls.trim()) {
-      const parsed = parseWorkflowCurls(curls)
-      if (parsed.ok) {
-        store.update({ '/config': { endpoints: parsed.endpoints } })
-      }
+      const endpoints = previewEndpoints(curls, actorEmail)
+      if (endpoints) store.update({ '/config': { endpoints } })
     }
     const loaded = normalizeAuroraSpec(resolvedSavedUi.spec as Spec)
     setSpec(loaded)
@@ -842,8 +982,9 @@ export function UiStep({
       themeRef.current = savedTheme
       setTheme(savedTheme)
     }
+    if (resolvedSavedUi.harnessResults) setHarnessResults(resolvedSavedUi.harnessResults)
     setSavedPath(appPath)
-  }, [agentId, appPath, combinedPrdText, isGenerating, resolvedSavedUi, spec, store])
+  }, [actorEmail, agentId, appPath, combinedPrdText, isGenerating, resolvedSavedUi, spec, store])
 
   useEffect(() => {
     if (
@@ -857,7 +998,127 @@ export function UiStep({
     }
     autoTriggeredRef.current = true
     onAutoGenerateHandled?.()
-  }, [autoGenerate, onAutoGenerateHandled, sessionPending, sourcesLoading, uiQuery.isLoading])
+    if (!isUsableSpec(spec) && !resolvedSavedUi) {
+      void generateUi()
+    }
+  }, [
+    autoGenerate,
+    generateUi,
+    onAutoGenerateHandled,
+    resolvedSavedUi,
+    sessionPending,
+    sourcesLoading,
+    spec,
+    uiQuery.isLoading,
+  ])
+
+  useEffect(() => {
+    if (!isUsableSpec(spec) || isGenerating || !deployResult?.curlCommand.trim()) return
+    const loads = initialLoads(spec)
+    if (loads.length === 0) return
+    let cancelled = false
+    void (async () => {
+      for (const load of loads) {
+        if (cancelled) return
+        const state = store.getSnapshot()
+        await auroraActions.runEndpoint?.(
+          {
+            endpoint: load.endpoint,
+            target: load.target,
+            input: resolveLoadInput(load.input, state),
+          },
+          setState,
+          state
+        )
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [deployResult?.curlCommand, isGenerating, setState, spec, store])
+
+  useEffect(() => {
+    if (
+      reopenHarnessRef.current ||
+      autoGenerate ||
+      isGenerating ||
+      sourcesLoading ||
+      sessionPending ||
+      !isUsableSpec(spec) ||
+      !deployResult?.curlCommand.trim() ||
+      !testCasesResult?.testCases.length
+    ) {
+      return
+    }
+    reopenHarnessRef.current = true
+    void (async () => {
+      setIsGenerating(true)
+      setGenerationKind('verify')
+      setError(null)
+      try {
+        const results = await runUiHarnessPass({
+          spec,
+          cases: testCasesResult.testCases,
+          store,
+          setState,
+          getPreview: () => previewContainerRef.current,
+          resultPath: screenContract.resultPath,
+        })
+        let liveResults = results
+        if (liveResults.some((result) => result.apiFailed) && onRetestWorkflow) {
+          const retested = await onRetestWorkflow()
+          if (retested?.testCases.length) {
+            liveResults = await runUiHarnessPass({
+              spec,
+              cases: retested.testCases,
+              store,
+              setState,
+              getPreview: () => previewContainerRef.current,
+              resultPath: screenContract.resultPath,
+            })
+          }
+        }
+        setHarnessResults(liveResults)
+        const issues = uiHarnessRepairIssues(liveResults)
+        if (issues.length > 0) {
+          setError(issues[0] ?? 'The built page failed a live test case.')
+        } else if (liveResults.some((result) => result.apiFailed)) {
+          setError('A live page run failed because the workflow call failed.')
+        }
+        if (isUsableSpec(spec)) {
+          await saveUi.mutateAsync({
+            agentId,
+            body: {
+              workspaceId,
+              spec: spec as SaveAgentBuilderUiBody['spec'],
+              ...(Object.keys(themeRef.current).length > 0 ? { theme: themeRef.current } : {}),
+              harnessResults: liveResults,
+            },
+          })
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to run the UI cases.')
+      } finally {
+        setIsGenerating(false)
+        setGenerationKind(null)
+      }
+    })()
+  }, [
+    agentId,
+    autoGenerate,
+    deployResult?.curlCommand,
+    isGenerating,
+    onRetestWorkflow,
+    saveUi,
+    screenContract.resultPath,
+    sessionPending,
+    sourcesLoading,
+    spec,
+    store,
+    testCasesResult,
+    workspaceId,
+    setState,
+  ])
 
   useEffect(() => {
     setAppBuilderWorkspaceId(workspaceId)
@@ -983,7 +1244,11 @@ export function UiStep({
           {isGenerating && generationKind !== 'chat' ? (
             <Button variant='primary' disabled className='gap-1.5'>
               <Loader className='size-[14px] animate-spin' />
-              {generationKind === 'regenerate' ? 'Regenerating UI...' : 'Building UI...'}
+              {generationKind === 'verify'
+                ? 'Checking UI...'
+                : generationKind === 'regenerate'
+                  ? 'Regenerating UI...'
+                  : 'Building UI...'}
             </Button>
           ) : isUsableSpec(spec) || chatMessages.length > 0 ? (
             <>
@@ -1018,7 +1283,7 @@ export function UiStep({
           ) : (
             <Button
               variant='primary'
-              disabled={sourcesLoading || sessionPending}
+              disabled={sourcesLoading || sessionPending || !deployResult?.curlCommand.trim()}
               onClick={() => void generateUi()}
               className='gap-1.5'
             >
@@ -1062,6 +1327,19 @@ export function UiStep({
       {staleFromStep && isUsableSpec(spec) ? (
         <div className='shrink-0 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3 text-[var(--text-primary)] text-small'>
           {staleStepMessage(staleFromStep)}
+        </div>
+      ) : null}
+
+      {harnessResults && harnessResults.length > 0 ? (
+        <div className='flex shrink-0 flex-wrap gap-2 border-[var(--border)] border-b px-6 py-3'>
+          {harnessResults.map((result) => (
+            <span
+              key={result.title}
+              className='rounded-full border border-[var(--border)] bg-[var(--surface-5)] px-2 py-0.5 font-medium text-[var(--text-secondary)] text-caption'
+            >
+              {result.title}: {result.passed ? 'Passed' : 'Failed'}
+            </span>
+          ))}
         </div>
       ) : null}
 
@@ -1272,12 +1550,14 @@ export function UiStep({
                     <Renderer
                       spec={spec}
                       registry={registry}
-                      loading={isGenerating && generationKind !== 'chat'}
+                      loading={
+                        isGenerating && generationKind !== 'chat' && generationKind !== 'verify'
+                      }
                     />
                   </JSONUIProvider>
                 </div>
               </AuroraSpecFrame>
-              {isGenerating && generationKind !== 'chat' ? (
+              {isGenerating && generationKind !== 'chat' && generationKind !== 'verify' ? (
                 <div className='absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg)]/85 px-6'>
                   <ThinkingStatus
                     variant='ui'
