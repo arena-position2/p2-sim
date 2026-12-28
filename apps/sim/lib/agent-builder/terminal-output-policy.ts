@@ -1,7 +1,3 @@
-import { db } from '@sim/db'
-import { workflowBlocks, workflowEdges } from '@sim/db/schema'
-import { eq } from 'drizzle-orm'
-
 const START_TYPES = new Set(['start_trigger', 'starter', 'start'])
 
 export type TerminalOutputKind = 'text' | 'structured' | 'unknown'
@@ -227,43 +223,4 @@ export function evaluateTerminalOutputPolicy(
     agentSinkIds: agentSinks.map((block) => block.id),
     functionSinkIds: functionSinks.map((block) => block.id),
   }
-}
-
-/**
- * Load workflow graph and evaluate terminal policy against the expected output kind.
- * Agent Builder deploy defaults expected to structured when the PRD does not say text.
- */
-export async function checkTerminalOutputPolicy(
-  workflowId: string,
-  options?: { prdText?: string | null; expected?: TerminalOutputKind }
-): Promise<TerminalOutputPolicyCheck> {
-  const expected =
-    options?.expected ??
-    (() => {
-      const inferred = inferTerminalOutputKind(options?.prdText)
-      // JSON Render Agent Builder: prefer structured when ambiguous.
-      return inferred === 'unknown' ? 'structured' : inferred
-    })()
-
-  const [blocks, edges] = await Promise.all([
-    db
-      .select({
-        id: workflowBlocks.id,
-        type: workflowBlocks.type,
-        name: workflowBlocks.name,
-        enabled: workflowBlocks.enabled,
-        subBlocks: workflowBlocks.subBlocks,
-      })
-      .from(workflowBlocks)
-      .where(eq(workflowBlocks.workflowId, workflowId)),
-    db
-      .select({
-        sourceBlockId: workflowEdges.sourceBlockId,
-        targetBlockId: workflowEdges.targetBlockId,
-      })
-      .from(workflowEdges)
-      .where(eq(workflowEdges.workflowId, workflowId)),
-  ])
-
-  return evaluateTerminalOutputPolicy(blocks, edges, expected)
 }

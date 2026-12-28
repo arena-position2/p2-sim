@@ -1,13 +1,14 @@
 import { db } from '@sim/db'
-import { workflowBlocks } from '@sim/db/schema'
+import { workflowBlocks, workflowEdges } from '@sim/db/schema'
 import { compareStrings } from '@sim/utils/string'
 import { eq, inArray } from 'drizzle-orm'
 import type { AgentSpec, AgentSpecWorkflow } from '@/lib/agent-builder/agent-spec'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { listStartFields, loadStartInputFormat } from '@/lib/agent-builder/start-execute-input'
 import {
-  checkTerminalOutputPolicy,
+  evaluateTerminalOutputPolicy,
   responseBlockHasConfiguredBody,
+  type TerminalOutputPolicyCheck,
 } from '@/lib/agent-builder/terminal-output-policy'
 import { isBareWorkflowShell } from '@/lib/agent-builder/workflow-shell'
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
@@ -31,6 +32,33 @@ function subBlockValue(subBlocks: unknown, id: string): unknown {
 
 function normalizeName(value: string): string {
   return value.trim().toLowerCase()
+}
+
+async function checkTerminalOutputPolicy(
+  workflowId: string,
+  expected: AgentSpecWorkflow['outputKind']
+): Promise<TerminalOutputPolicyCheck> {
+  const [blocks, edges] = await Promise.all([
+    db
+      .select({
+        id: workflowBlocks.id,
+        type: workflowBlocks.type,
+        name: workflowBlocks.name,
+        enabled: workflowBlocks.enabled,
+        subBlocks: workflowBlocks.subBlocks,
+      })
+      .from(workflowBlocks)
+      .where(eq(workflowBlocks.workflowId, workflowId)),
+    db
+      .select({
+        sourceBlockId: workflowEdges.sourceBlockId,
+        targetBlockId: workflowEdges.targetBlockId,
+      })
+      .from(workflowEdges)
+      .where(eq(workflowEdges.workflowId, workflowId)),
+  ])
+
+  return evaluateTerminalOutputPolicy(blocks, edges, expected)
 }
 
 async function gateOneWorkflow(
@@ -69,7 +97,7 @@ async function gateOneWorkflow(
     }
   }
 
-  const terminal = await checkTerminalOutputPolicy(workflowId, { expected: expected.outputKind })
+  const terminal = await checkTerminalOutputPolicy(workflowId, expected.outputKind)
   if (!terminal.ok) issues.push(...terminal.issues)
 
   const blocks = await db
