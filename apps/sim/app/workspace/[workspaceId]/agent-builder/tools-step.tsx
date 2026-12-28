@@ -12,7 +12,7 @@ import {
   CONNECT_MODE,
   CONNECT_QUERY_PARAM,
 } from '@/app/workspace/[workspaceId]/integrations/connect-route'
-import { useAgentBuilderTools } from '@/hooks/queries/agent-builder'
+import { agentBuilderKeys, useAgentBuilderTools } from '@/hooks/queries/agent-builder'
 
 interface ToolsStepProps {
   workspaceId: string
@@ -68,6 +68,24 @@ export function ToolsStep({
   const resolvedStale = reportedStale === undefined ? staleFromStep : reportedStale
   const workflowNeedsUpdate = Boolean(resolvedWorkflowId) && resolvedStale === 'workflow'
   const prdStale = resolvedStale === 'prd'
+
+  const handleChooseAccount = async (blockType: string, credentialId: string) => {
+    setSavingType(blockType)
+    setSaveError(null)
+    try {
+      await requestJson(saveAgentBuilderToolSecretContract, {
+        params: { agentId },
+        body: { workspaceId, blockType, credentialId },
+      })
+      await queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.tools(workspaceId, agentId),
+      })
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save that account.')
+    } finally {
+      setSavingType(null)
+    }
+  }
 
   const handleConnectTool = (tool: {
     blockType: string
@@ -336,8 +354,32 @@ export function ToolsStep({
                   </form>
                 ) : null}
 
+                {tool.accounts && tool.accounts.length > 1 ? (
+                  <label className='flex flex-col gap-1 text-[var(--text-muted)] text-caption'>
+                    Choose the account this tool should use
+                    <select
+                      className='rounded-md border border-[var(--border)] bg-[var(--surface-5)] px-2 py-1 text-[var(--text-primary)] text-caption'
+                      value={tool.chosenAccountId ?? ''}
+                      disabled={savingType === tool.blockType}
+                      onChange={(event) => {
+                        if (event.target.value) {
+                          void handleChooseAccount(tool.blockType, event.target.value)
+                        }
+                      }}
+                    >
+                      <option value=''>Select an account</option>
+                      {tool.accounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+
                 {!tool.connected &&
                   tool.authType !== 'none' &&
+                  !(tool.accounts && tool.accounts.length > 1) &&
                   keyDraft?.blockType !== tool.blockType && (
                     <div className='flex justify-end'>
                       <Button variant='primary' size='sm' onClick={() => handleConnectTool(tool)}>

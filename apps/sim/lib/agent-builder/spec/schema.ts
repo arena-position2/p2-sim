@@ -87,9 +87,10 @@ const inputSchema = z.object({
   example: z.unknown().optional(),
   /**
    * `url`: the user gives a link. `verbatim`: the user pastes the text or a link.
-   * Test runs ask for either and never invent one.
+   * `identifier`: a real name or keyword the test must not invent.
+   * Test runs ask for these and never invent one.
    */
-  format: z.enum(['url', 'verbatim']).optional(),
+  format: z.enum(['url', 'verbatim', 'identifier']).optional(),
 })
 
 const outputSchema = z.discriminatedUnion('kind', [
@@ -267,6 +268,10 @@ const agentSpecObjectSchema = z.object({
     result: z.enum(UI_RESULTS),
     /** `async` queues a run-once run and polls it, for runs too long to wait on. */
     run: z.enum(['sync', 'async']).optional(),
+    /** Optional screen template. Absent keeps the class default. */
+    template: z.enum(['report', 'dashboard']).optional(),
+    /** Copy and polish only. Grants no access. */
+    audience: z.enum(['internal', 'client']).optional(),
   }),
   examples: z
     .array(
@@ -724,7 +729,7 @@ function checkReferences(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
 
   for (const [index, input] of spec.inputs.entries()) {
     if (input.format && input.type !== 'string') {
-      addIssue(ctx, ['inputs', index, 'format'], 'Only a string input can be a link or pasted text')
+      addIssue(ctx, ['inputs', index, 'format'], 'Only a string input can have a format')
     }
   }
 

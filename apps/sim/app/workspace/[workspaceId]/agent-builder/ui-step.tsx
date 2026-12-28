@@ -964,6 +964,14 @@ export function UiStep({
                     <a
                       href={savedPath}
                       className='text-[13px] text-[var(--aurora-accent)] underline-offset-2 hover:underline'
+                      onClick={(event) => {
+                        if (
+                          staleFromStep &&
+                          !window.confirm('This app is out of date. Open it anyway?')
+                        ) {
+                          event.preventDefault()
+                        }
+                      }}
                     >
                       {staleFromStep ? 'Open app (out of date)' : 'Open app'}
                     </a>

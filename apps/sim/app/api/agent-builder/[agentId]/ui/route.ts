@@ -3,6 +3,7 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { agentBuilderAccess } from '@/lib/agent-builder/access'
 import {
   getAgentBuilderUiContract,
   saveAgentBuilderUiContract,
@@ -11,7 +12,6 @@ import { parseRequest } from '@/lib/api/server'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
-import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderUiAPI')
 
@@ -27,8 +27,7 @@ export const GET = withRouteHandler(
 
     const { agentId } = parsed.data.params
     const { workspaceId } = parsed.data.query
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'read'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -64,9 +63,29 @@ export const POST = withRouteHandler(
 
     const { agentId } = parsed.data.params
     const { workspaceId, spec, theme, prompt } = parsed.data.body
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'write'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const [existing] = await db
+      .select({ staleFromStep: agentBuilder.staleFromStep })
+      .from(agentBuilder)
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
+      .limit(1)
+    if (!existing) {
+      return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+    }
+    if (existing.staleFromStep && existing.staleFromStep !== 'ui') {
+      return NextResponse.json(
+        { error: 'Rebuild the earlier steps before saving this screen.' },
+        { status: 409 }
+      )
     }
 
     const uiResult = {

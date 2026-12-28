@@ -2,8 +2,9 @@ import { db } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { agentBuilderAccess } from '@/lib/agent-builder/access'
 import { currentRequirements } from '@/lib/agent-builder/application/requirements'
 import { saveAgentSpec } from '@/lib/agent-builder/application/spec'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
@@ -11,6 +12,7 @@ import { buildPrdGenerationSystemPrompt } from '@/lib/agent-builder/prd-clarific
 import { toAgentSlug, writeAgentPrdFile } from '@/lib/agent-builder/prd-file'
 import { type RequirementsChecklist, requirementGaps } from '@/lib/agent-builder/requirements'
 import { extractAgentSpec } from '@/lib/agent-builder/spec-extraction'
+import { agentUsesSpecPath } from '@/lib/agent-builder/spec-path'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   generateAgentBuilderPrdContract,
@@ -19,7 +21,6 @@ import {
 } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
-import { isFeatureEnabled } from '@/lib/core/config/feature-flags'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import {
   ensureWorkspaceFileFolderPath,
@@ -31,7 +32,6 @@ import {
   updateWorkspaceFileContent,
   uploadWorkspaceFile,
 } from '@/lib/uploads/contexts/workspace/file-manager'
-import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 import { getMessages } from '@/local-copilot/lib/persistence/store'
 import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
@@ -65,15 +65,20 @@ export const GET = withRouteHandler(
     const { agentId } = parsed.data.params
     const { workspaceId } = parsed.data.query
 
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'read'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
@@ -131,15 +136,20 @@ export const POST = withRouteHandler(
     const { workspaceId, regenerate = false, acceptDefaults = false } = parsed.data.body
     const userId = session.user.id
 
-    const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(userId, workspaceId, 'write'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
@@ -205,7 +215,14 @@ export const POST = withRouteHandler(
     const nextStatus = 'PRD_GENERATED'
     const nextStage = 'PRD_GENERATED'
 
-    if (await isFeatureEnabled('agent-builder-spec', { workspaceId, userId })) {
+    if (
+      await agentUsesSpecPath({
+        spec: agent.spec,
+        prdPath: agent.prdPath,
+        workspaceId,
+        userId,
+      })
+    ) {
       let requirements: RequirementsChecklist
       try {
         requirements = await currentRequirements({
@@ -253,7 +270,13 @@ export const POST = withRouteHandler(
         await db
           .update(agentBuilder)
           .set({ status: nextStatus, currentStage: nextStage })
-          .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+          .where(
+            and(
+              eq(agentBuilder.id, agentId),
+              eq(agentBuilder.workspaceId, workspaceId),
+              isNull(agentBuilder.deletedAt)
+            )
+          )
         return {
           prdPath: saved.prdPath,
           fileId: saved.fileId,
@@ -351,7 +374,13 @@ export const POST = withRouteHandler(
             ? { requiredTools: null, staleFromStep: 'tools' as const }
             : { staleFromStep: null }),
         })
-        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        .where(
+          and(
+            eq(agentBuilder.id, agentId),
+            eq(agentBuilder.workspaceId, workspaceId),
+            isNull(agentBuilder.deletedAt)
+          )
+        )
 
       logger.info('Generated and stored Agent PRD', {
         agentId,
@@ -484,22 +513,27 @@ export const PATCH = withRouteHandler(
     const { workspaceId, content } = parsed.data.body
     const userId = session.user.id
 
-    const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(userId, workspaceId, 'write'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    if (agent.spec && (await isFeatureEnabled('agent-builder-spec', { workspaceId, userId }))) {
+    if (agent.spec) {
       return NextResponse.json(
         { error: 'This PRD is rendered from the agent spec. Edit the spec instead.' },
         { status: 409 }
@@ -579,7 +613,13 @@ export const PATCH = withRouteHandler(
           ? { staleFromStep: 'tools' as const }
           : { staleFromStep: null }),
       })
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
 
     logger.info('Updated Agent PRD content', { agentId, workspaceId, userId, prdPath })
 

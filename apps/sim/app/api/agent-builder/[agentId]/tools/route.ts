@@ -3,8 +3,9 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { stripVersionSuffix } from '@sim/utils/string'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { agentBuilderAccess } from '@/lib/agent-builder/access'
 import { readStoredSpec } from '@/lib/agent-builder/application/spec'
 import {
   getAvailableSimToolsSummary,
@@ -25,7 +26,10 @@ import {
   type AccessibleOAuthCredential,
   getAccessibleOAuthCredentials,
 } from '@/lib/credentials/environment'
-import { pickPreferredOAuthCredential } from '@/lib/credentials/pick-oauth-credential'
+import {
+  matchingProviderCredentials,
+  pickPreferredOAuthCredential,
+} from '@/lib/credentials/pick-oauth-credential'
 import { getProviderIdFromServiceId } from '@/lib/oauth/utils'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
 import {
@@ -33,7 +37,6 @@ import {
   getWorkspaceFileByName,
 } from '@/lib/uploads/contexts/workspace/file-manager'
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
-import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 import { getAllBlocks } from '@/blocks/registry'
 
 /** Core canvas blocks that never need a Tools-step connection. */
@@ -351,15 +354,20 @@ export const GET = withRouteHandler(
     const forceRefresh = refresh === 'true'
     const userId = session.user.id
 
-    const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(userId, workspaceId, 'read'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
@@ -378,6 +386,7 @@ export const GET = withRouteHandler(
     const userOwnedCredentials = accessibleCredentials.filter(
       (cred) => cred.ownerUserId === userId || cred.type === 'service_account'
     )
+    const chosenAccounts = agent.toolAccounts ?? {}
     const connectedProviders = new Set(userOwnedCredentials.map((cred) => cred.providerId))
     for (const block of getAllBlocks()) {
       const oauthSubBlock = block.subBlocks.find((sb) => sb.type === 'oauth-input')
@@ -515,7 +524,13 @@ export const GET = withRouteHandler(
           requiredTools: tools.map((t) => t.blockType),
           ...(advance ? { staleFromStep: 'workflow' as const } : {}),
         })
-        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        .where(
+          and(
+            eq(agentBuilder.id, agentId),
+            eq(agentBuilder.workspaceId, workspaceId),
+            isNull(agentBuilder.deletedAt)
+          )
+        )
     }
 
     if (forceRefresh) {
@@ -590,11 +605,27 @@ export const GET = withRouteHandler(
       })
     }
 
+    const toolsWithAccounts = tools.map((tool) => {
+      if (tool.authType !== 'oauth' || !tool.providerId) return tool
+      const accounts = matchingProviderCredentials(userOwnedCredentials, tool.providerId).map(
+        (credential) => ({ id: credential.id, displayName: credential.displayName })
+      )
+      if (accounts.length < 2) return tool
+      const chosen = chosenAccounts[tool.blockType]
+      const chosenAccountId = accounts.some((account) => account.id === chosen) ? chosen : null
+      return {
+        ...tool,
+        accounts,
+        chosenAccountId,
+        connected: Boolean(chosenAccountId),
+      }
+    })
+
     return NextResponse.json({
       workflowId,
-      tools,
+      tools: toolsWithAccounts,
       requiredApis,
-      allConnected: tools.every((t) => t.connected),
+      allConnected: toolsWithAccounts.every((tool) => tool.connected),
       staleFromStep,
     })
   }
@@ -611,15 +642,65 @@ export const POST = withRouteHandler(
     if (!parsed.success) return parsed.response
 
     const { agentId } = parsed.data.params
-    const { workspaceId, blockType, apiKey } = parsed.data.body
+    const { workspaceId, blockType, apiKey, credentialId } = parsed.data.body
     const userId = session.user.id
-    const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(userId, workspaceId, 'write'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const classified = classifyToolBlock(blockType)
-    if (!classified || classified.authType !== 'api_key' || !classified.secretFieldId) {
+    if (credentialId) {
+      if (!classified || classified.authType !== 'oauth') {
+        return NextResponse.json(
+          { error: 'This tool does not take an account here.' },
+          { status: 400 }
+        )
+      }
+      const credentials = await getAccessibleOAuthCredentials(workspaceId, userId)
+      const providerId = classified.providerIds[0]
+      const match = credentials.find(
+        (credential) =>
+          credential.id === credentialId &&
+          (credential.ownerUserId === userId || credential.type === 'service_account') &&
+          providerId !== undefined &&
+          matchingProviderCredentials([credential], providerId).length === 1
+      )
+      if (!match) {
+        return NextResponse.json(
+          { error: 'That account is not available for this tool.' },
+          { status: 400 }
+        )
+      }
+      const [agent] = await db
+        .select({ toolAccounts: agentBuilder.toolAccounts })
+        .from(agentBuilder)
+        .where(
+          and(
+            eq(agentBuilder.id, agentId),
+            eq(agentBuilder.workspaceId, workspaceId),
+            isNull(agentBuilder.deletedAt)
+          )
+        )
+        .limit(1)
+      if (!agent) {
+        return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
+      }
+      await db
+        .update(agentBuilder)
+        .set({
+          toolAccounts: { ...(agent.toolAccounts ?? {}), [classified.blockType]: credentialId },
+        })
+        .where(
+          and(
+            eq(agentBuilder.id, agentId),
+            eq(agentBuilder.workspaceId, workspaceId),
+            isNull(agentBuilder.deletedAt)
+          )
+        )
+      return NextResponse.json({ blockType: classified.blockType, connected: true as const })
+    }
+
+    if (!apiKey || !classified || classified.authType !== 'api_key' || !classified.secretFieldId) {
       return NextResponse.json(
         { error: 'This tool does not take an API key here.' },
         { status: 400 }
@@ -633,7 +714,13 @@ export const POST = withRouteHandler(
         workflowIds: agentBuilder.workflowIds,
       })
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
     if (!agent) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })

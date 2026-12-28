@@ -12,6 +12,7 @@ import {
   saveAgentSpecInTransaction,
 } from '@/lib/agent-builder/application/spec'
 import {
+  AGENT_UI_COMPILER_VERSION,
   type AgentUiSlots,
   type CompiledAgentUi,
   compileAgentUi,
@@ -208,6 +209,7 @@ async function persistUiVersion(
     slots,
     version,
     specRevision: params.specRevision,
+    compilerVersion: AGENT_UI_COMPILER_VERSION,
   }
   await tx
     .update(agentBuilder)
@@ -336,6 +338,12 @@ export const reviseAgentUi = defineAuthorizedWorkspaceUseCase({
         'The agent spec changed after this UI was built. Rebuild the UI first.'
       )
     }
+    if (uiResult.compilerVersion !== AGENT_UI_COMPILER_VERSION) {
+      throw new OrchestrationError(
+        'conflict',
+        'This screen was built with an earlier compiler. Rebuild the UI before editing it.'
+      )
+    }
 
     const slots = readAgentUiSlots(spec, uiResult.slots)
     const theme = readThemeOverride(uiResult.theme)
@@ -368,7 +376,9 @@ export const reviseAgentUi = defineAuthorizedWorkspaceUseCase({
     const parsedLayout =
       plan.tier === 'layout'
         ? agentSpecSchema.safeParse({ ...spec, ui: { ...spec.ui, result: plan.result } })
-        : null
+        : plan.tier === 'template'
+          ? agentSpecSchema.safeParse({ ...spec, ui: { ...spec.ui, template: plan.template } })
+          : null
     if (parsedLayout && !parsedLayout.success) {
       return {
         ...unchanged,
@@ -380,7 +390,7 @@ export const reviseAgentUi = defineAuthorizedWorkspaceUseCase({
     const nextSlots =
       plan.tier === 'slots'
         ? plan.slots
-        : plan.tier === 'layout'
+        : plan.tier === 'layout' || plan.tier === 'template'
           ? readAgentUiSlots(nextSpec, slots)
           : slots
     const nextTheme = plan.tier === 'theme' ? plan.theme : theme
@@ -413,7 +423,7 @@ export const reviseAgentUi = defineAuthorizedWorkspaceUseCase({
 
     const result = await db.transaction(async (tx) => {
       let revision = specRevision
-      if (plan.tier === 'layout') {
+      if (plan.tier === 'layout' || plan.tier === 'template') {
         const saved = await saveAgentSpecInTransaction(tx, {
           ...target,
           userId,

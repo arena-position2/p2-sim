@@ -52,7 +52,7 @@ const PARAMETER_WORDS = new Set([
 ])
 
 /** The kind of real value a test example needs for an input, or null when the run can make one up. */
-export type RealValueKind = 'url' | 'files' | 'verbatim'
+export type RealValueKind = 'url' | 'files' | 'verbatim' | 'identifier'
 
 /** The spec fields that decide whether a test can invent an input. */
 export interface RealValueSpec {
@@ -155,7 +155,9 @@ export function realValueKind(input: AgentSpecInput, spec?: RealValueSpec): Real
   }
   if (spec && goalSelectsVerbatim(spec, input)) return 'verbatim'
   if (input.format === 'url' || linkNamed(input)) return 'url'
-  return words(input.description ?? '').some((word) => LINK_WORDS.has(word)) ? 'url' : null
+  if (words(input.description ?? '').some((word) => LINK_WORDS.has(word))) return 'url'
+  if (input.format === 'identifier') return 'identifier'
+  return null
 }
 
 /** Inputs of the spec that a test run cannot fill with a made-up value. */
@@ -220,7 +222,8 @@ export function inputForTestRun(
   const confirmed = new Set(example.confirmedInputs ?? [])
   let input = example.input
   for (const field of realValueInputs(spec)) {
-    if (field.kind !== 'verbatim' || confirmed.has(field.key)) continue
+    if ((field.kind !== 'verbatim' && field.kind !== 'identifier') || confirmed.has(field.key))
+      continue
     if (!(field.key in input)) continue
     if (input === example.input) input = { ...example.input }
     input[field.key] = null
@@ -244,6 +247,9 @@ export function missingRealValues(spec: RealValueSpec, input: Record<string, unk
     }
     if (isEmpty(value)) return field.required ? [field.key] : []
     if (field.kind === 'files') return readTestFileReferences(value) ? [] : [field.key]
+    if (field.kind === 'identifier') {
+      return typeof value === 'string' && value.trim().length > 0 ? [] : [field.key]
+    }
     return isUsableTestLink(value) ? [] : [field.key]
   })
 }

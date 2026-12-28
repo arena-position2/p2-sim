@@ -3291,6 +3291,20 @@
       "when": 1795263216402,
       "tag": "0469_staged_blob_consumed_at",
       "breakpoints": true
+    },
+    {
+      "idx": 470,
+      "version": "7",
+      "when": 1798440000000,
+      "tag": "Arena_0481_agent_builder_tool_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 471,
+      "version": "7",
+      "when": 1798440001000,
+      "tag": "Arena_0482_agent_builder_chat_history",
+      "breakpoints": true
     }
   ]
 }

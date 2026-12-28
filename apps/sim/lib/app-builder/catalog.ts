@@ -922,6 +922,7 @@ export const AURORA_ACTION_DEFINITIONS = {
       endpoint: z.string().nullable().optional(),
       input: z.record(z.string(), z.unknown()).nullable().optional(),
       target: z.string().nullable().optional(),
+      async: z.boolean().nullable().optional(),
     }),
     description:
       'Run one of the pasted endpoints by name. Its input is the /form values, overridden by params.input (per-call values, e.g. {"id": {"$item": "id"}} inside a repeat row). Every call sets /run/status to "running" while it is in flight, then "done" or "error". Without target, the result is /run/output and a new call aborts the previous one. With target (a state path such as "/data/tasks"), the output is written there on success and /run/status still updates so a loading_skeleton can show. Failures set /run/error.',

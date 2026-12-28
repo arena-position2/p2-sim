@@ -6,8 +6,10 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
 import { isRecordLike, omit } from '@sim/utils/object'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { agentBuilderAccess } from '@/lib/agent-builder/access'
+import { redactCurlKey, redactDeployKey } from '@/lib/agent-builder/redact-deploy'
 import { readStoredSpec } from '@/lib/agent-builder/application/spec'
 import { effectiveBuildStatus, runBlockedReason } from '@/lib/agent-builder/build-status'
 import { checkRunOutput } from '@/lib/agent-builder/compile/output-check'
@@ -30,7 +32,7 @@ import {
   loadStartInputFormat,
 } from '@/lib/agent-builder/start-execute-input'
 import { checkTerminalOutputPolicy } from '@/lib/agent-builder/terminal-output-policy'
-import { deployInputFromExample } from '@/lib/agent-builder/test-inputs'
+import { deployInputFromExample, missingRealValues } from '@/lib/agent-builder/test-inputs'
 import {
   deployAndTestAgentBuilderContract,
   getDeployAndTestAgentBuilderContract,
@@ -53,7 +55,7 @@ import {
 } from '@/lib/uploads/contexts/workspace/file-manager'
 import { performFullDeploy } from '@/lib/workflows/orchestration/deploy'
 import { planStream } from '@/lib/workflows/streaming/sections'
-import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
+import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderDeployAndTestAPI')
 
@@ -582,15 +584,20 @@ export const GET = withRouteHandler(
     const { agentId } = parsed.data.params
     const { workspaceId } = parsed.data.query
 
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'read'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
@@ -611,9 +618,12 @@ export const GET = withRouteHandler(
     return NextResponse.json({
       result: {
         workflowId: agent.workflowId,
-        ...toPrimaryFields(saved),
+        ...redactDeployKey(toPrimaryFields(saved)),
         responseBody,
-        linkedWorkflows,
+        linkedWorkflows: linkedWorkflows.map((linked) => ({
+          ...linked,
+          curlCommand: linked.curlCommand ? redactCurlKey(linked.curlCommand) : null,
+        })),
         status: agent.status ?? 'DEPLOYED',
         currentStage: agent.currentStage ?? 'DEPLOYED',
       },
@@ -645,7 +655,13 @@ export const POST = withRouteHandler(
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
@@ -726,7 +742,11 @@ export const POST = withRouteHandler(
     }
 
     let anyFreshRun = false
-    const agentScope = and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId))
+    const agentScope = and(
+      eq(agentBuilder.id, agentId),
+      eq(agentBuilder.workspaceId, workspaceId),
+      isNull(agentBuilder.deletedAt)
+    )
     const savedPrimary =
       !regenerate && agent.deployResult && isSuccessfulDeploy(agent.deployResult)
         ? agent.deployResult
@@ -816,6 +836,16 @@ export const POST = withRouteHandler(
       )
     }
 
+    const missingSampleValues = spec?.examples[0]
+      ? missingRealValues(spec, spec.examples[0].input)
+      : []
+    const skipReason =
+      missingSampleValues.length > 0
+        ? `The sample run was skipped because a real value is needed for ${missingSampleValues.join(', ')}.`
+        : spec?.class === 'records' || spec?.class === 'multi-step'
+          ? 'The sample run was skipped because this agent writes records or runs in stages.'
+          : null
+
     let primaryOutcome: DeployedWorkflowOutcome
     if (savedPrimary) {
       primaryOutcome = {
@@ -831,7 +861,11 @@ export const POST = withRouteHandler(
           responseFileSlug: agentSlug,
           input: spec?.examples[0]?.input,
           spec,
+          skipExecute: Boolean(skipReason),
         })
+        if (skipReason && !primaryOutcome.responseBody) {
+          primaryOutcome = { ...primaryOutcome, responseBody: skipReason }
+        }
       } catch (error) {
         const message = getErrorMessage(error, 'Failed to deploy workflow')
         await saveProgress(
@@ -889,9 +923,10 @@ export const POST = withRouteHandler(
 
     return NextResponse.json({
       workflowId,
-      ...primaryOutcome.stored,
+      ...redactDeployKey(primaryOutcome.stored),
       responseBody: primaryOutcome.responseBody,
       ...(primaryOutputIssues ? { outputIssues: primaryOutputIssues } : {}),
+      ...(skipReason ? { skipReason } : {}),
       linkedWorkflows: linkedOutcomes.map((outcome) => {
         const issues =
           outcome.stored.error || outcome.stored.executeStatus === DEPLOYED_NOT_RUN_STATUS
@@ -899,6 +934,9 @@ export const POST = withRouteHandler(
             : outputIssuesFor(outcome.stored.workflowId, outcome.responseBody)
         return {
           ...outcome.stored,
+          curlCommand: outcome.stored.curlCommand
+            ? redactCurlKey(outcome.stored.curlCommand)
+            : outcome.stored.curlCommand,
           responseBody: outcome.responseBody,
           ...(issues ? { outputIssues: issues } : {}),
         }

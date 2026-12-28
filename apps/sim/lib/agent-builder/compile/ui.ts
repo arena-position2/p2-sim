@@ -99,14 +99,22 @@ export interface CompiledAgentUi {
   slotMap: Record<string, string[]>
 }
 
+interface ExtraListView {
+  key: string
+  itemKeys: string[]
+}
+
 interface OutputView {
   listKey: string | null
   lift: string | null
   itemKeys: string[]
   itemStringKeys: string[]
+  itemNumericKeys: string[]
   metricKeys: string[]
   textKeys: string[]
   stringListKeys: string[]
+  extraLists: ExtraListView[]
+  nestedKeys: string[]
   scalarTypes: Record<string, OutputSchemaNode['type']>
 }
 
@@ -129,9 +137,12 @@ function outputView(spec: AgentSpec): OutputView {
     lift: null,
     itemKeys: [],
     itemStringKeys: [],
+    itemNumericKeys: [],
     metricKeys: [],
     textKeys: [],
     stringListKeys: [],
+    extraLists: [],
+    nestedKeys: [],
     scalarTypes: {},
   }
   if (spec.output.kind !== 'structured') return empty
@@ -147,6 +158,9 @@ function outputView(spec: AgentSpec): OutputView {
     lift: lift ?? null,
     itemKeys: rowFields.map(([key]) => key),
     itemStringKeys: rowFields.filter(([, node]) => node.type === 'string').map(([key]) => key),
+    itemNumericKeys: rowFields
+      .filter(([, node]) => node.type === 'number' || node.type === 'integer')
+      .map(([key]) => key),
   }
   for (const [key, node] of Object.entries(properties)) {
     if (key === listKey) continue
@@ -158,6 +172,14 @@ function outputView(spec: AgentSpec): OutputView {
       view.scalarTypes[key] = node.type
     } else if (node.type === 'array' && node.items?.type === 'string') {
       view.stringListKeys.push(key)
+    } else if (node.type === 'array' && node.items?.type === 'object') {
+      const extraFields = Object.entries(node.items.properties ?? {}).filter(([, field]) =>
+        isScalar(field)
+      )
+      view.extraLists.push({ key, itemKeys: extraFields.map(([fieldKey]) => fieldKey) })
+    } else if (node.type === 'object' || node.type === 'array') {
+      view.textKeys.push(key)
+      view.nestedKeys.push(key)
     }
   }
   return view
@@ -211,10 +233,12 @@ export function defaultAgentUiSlots(spec: AgentSpec): AgentUiSlots {
             ? 'Run it now, or wait for the next scheduled run.'
             : 'Fill in the inputs and run the agent.',
     fieldLabels: Object.fromEntries(
-      [...view.metricKeys, ...view.textKeys, ...view.stringListKeys].map((key) => [
-        key,
-        humanize(key),
-      ])
+      [
+        ...view.metricKeys,
+        ...view.textKeys,
+        ...view.stringListKeys,
+        ...view.extraLists.map((list) => list.key),
+      ].map((key) => [key, humanize(key)])
     ),
     itemLabels: records
       ? Object.fromEntries(records.fields.map((field) => [field.key, field.label]))
@@ -379,9 +403,12 @@ function resultPath(key: string): string {
   return `${RESULT_TARGET}/${key}`
 }
 
+/** Bumped when a recompile changes the screen shape, so an edit does not silently restyle a saved screen. */
+export const AGENT_UI_COMPILER_VERSION = 4
+
 function inputElement(input: SpecInput, slot: { label: string; placeholder: string }): UiElement {
   const value = { $bindState: `/form/${input.key}` }
-  const base = { label: slot.label, name: input.key, value }
+  const base = { label: slot.label, name: input.key, value, required: input.required }
   switch (input.type) {
     case 'boolean':
       return { type: 'toggle_switch', props: base }
@@ -398,11 +425,24 @@ function inputElement(input: SpecInput, slot: { label: string; placeholder: stri
       }
     case 'files':
       return {
-        type: 'form_input',
-        props: { ...base, type: 'url', placeholder: slot.placeholder || 'https://… (file URL)' },
+        type: 'form_file',
+        props: { ...base, placeholder: slot.placeholder || 'Choose a file' },
       }
     default:
-      return { type: 'form_input', props: { ...base, placeholder: slot.placeholder } }
+      if (input.format === 'verbatim') {
+        return {
+          type: 'form_textarea',
+          props: { ...base, rows: 8, placeholder: slot.placeholder || 'Paste the text' },
+        }
+      }
+      return {
+        type: 'form_input',
+        props: {
+          ...base,
+          ...(input.format === 'url' ? { type: 'url' } : {}),
+          placeholder: slot.placeholder,
+        },
+      }
   }
 }
 
@@ -412,6 +452,31 @@ function addInputs(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): str
       `inputs.${input.key}`,
     ])
   )
+}
+
+function looksLikeDateKey(key: string): boolean {
+  return /date|time|day|at$/i.test(key)
+}
+
+function looksLikeCurrencyKey(key: string): boolean {
+  return /amount|price|cost|revenue|spend|currency|value/i.test(key)
+}
+
+function formattedResult(view: OutputView, key: string): unknown {
+  const value = { $state: resultPath(key) }
+  if (view.scalarTypes[key] === 'number' || view.scalarTypes[key] === 'integer') {
+    if (looksLikeCurrencyKey(key)) {
+      return { $computed: 'formatCurrency', args: { value, currency: 'USD' } }
+    }
+    return { $computed: 'formatNumber', args: { value, decimals: 0 } }
+  }
+  if (view.scalarTypes[key] === 'string' && looksLikeDateKey(key)) {
+    return { $computed: 'formatDate', args: { value, style: 'medium' } }
+  }
+  if (view.nestedKeys.includes(key)) {
+    return { $computed: 'stringifyJson', args: { value } }
+  }
+  return value
 }
 
 function itemValue(view: OutputView, key: string): unknown {
@@ -434,7 +499,7 @@ function addStructuredResult(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiS
           props: {
             metrics: slots.metrics.map((key) => ({
               label: slots.fieldLabels[key],
-              value: { $state: resultPath(key) },
+              value: formattedResult(view, key),
             })),
           },
         },
@@ -443,37 +508,123 @@ function addStructuredResult(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiS
     )
   }
 
-  if (result === 'summary' || result === 'metrics') {
-    for (const key of view.textKeys) {
+  const template = spec.ui.template
+  if (template === 'report') {
+    if (view.stringListKeys[0]) {
+      const key = view.stringListKeys[0]
       ids.push(
-        tree.add(
-          `result-field-${key}`,
-          {
-            type: 'info_card',
-            props: { title: slots.fieldLabels[key], text: { $state: resultPath(key) } },
-          },
-          [`fieldLabels.${key}`]
-        )
+        tree.add('result-takeaways', {
+          type: 'key_takeaways',
+          props: { points: { $state: resultPath(key) } },
+        })
       )
     }
-    for (const key of view.stringListKeys) {
+    if (view.textKeys[0]) {
       ids.push(
-        tree.add(
-          `result-field-${key}`,
-          {
-            type: 'info_card',
-            props: {
-              title: slots.fieldLabels[key],
-              text: {
-                $computed: 'join',
-                args: { value: { $state: resultPath(key) }, separator: ' · ' },
+        tree.add('result-callout', {
+          type: 'info_card',
+          props: {
+            title: slots.fieldLabels[view.textKeys[0]],
+            text: formattedResult(view, view.textKeys[0]),
+          },
+        })
+      )
+    }
+  }
+
+  if (template === 'dashboard' && view.listKey) {
+    const labelKey = view.itemStringKeys[0]
+    const valueKey = view.itemNumericKeys.find((key) => key !== labelKey)
+    if (labelKey && valueKey) {
+      ids.push(
+        tree.add('result-chart', {
+          type: 'chartjs_bar',
+          props: {
+            labels: {
+              $computed: 'groupRows',
+              args: {
+                rows: { $state: RESULT_TARGET },
+                path: view.listKey,
+                by: labelKey,
+                field: valueKey,
+                part: 'labels',
+                ...(view.lift ? { lift: view.lift } : {}),
               },
             },
+            datasets: [
+              {
+                label: slots.itemLabels[valueKey] ?? valueKey,
+                data: {
+                  $computed: 'groupRows',
+                  args: {
+                    rows: { $state: RESULT_TARGET },
+                    path: view.listKey,
+                    by: labelKey,
+                    field: valueKey,
+                    part: 'values',
+                    ...(view.lift ? { lift: view.lift } : {}),
+                  },
+                },
+              },
+            ],
           },
-          [`fieldLabels.${key}`]
-        )
+        })
       )
     }
+  }
+
+  const shownText = new Set(template === 'report' && view.textKeys[0] ? [view.textKeys[0]] : [])
+  const shownLists = new Set(
+    template === 'report' && view.stringListKeys[0] ? [view.stringListKeys[0]] : []
+  )
+  for (const key of view.textKeys) {
+    if (shownText.has(key)) continue
+    ids.push(
+      tree.add(
+        `result-field-${key}`,
+        {
+          type: 'info_card',
+          props: { title: slots.fieldLabels[key], text: formattedResult(view, key) },
+        },
+        [`fieldLabels.${key}`]
+      )
+    )
+  }
+  for (const key of view.stringListKeys) {
+    if (shownLists.has(key)) continue
+    ids.push(
+      tree.add(
+        `result-field-${key}`,
+        {
+          type: 'info_card',
+          props: {
+            title: slots.fieldLabels[key],
+            text: {
+              $computed: 'join',
+              args: { value: { $state: resultPath(key) }, separator: ' · ' },
+            },
+          },
+        },
+        [`fieldLabels.${key}`]
+      )
+    )
+  }
+  for (const list of view.extraLists) {
+    ids.push(
+      tree.add(`result-list-${list.key}`, {
+        type: 'data_table_sortable',
+        props: {
+          columns: list.itemKeys.map((key) => ({ key, label: humanize(key) })),
+          rows: {
+            $computed: 'filterRows',
+            args: {
+              rows: { $state: RESULT_TARGET },
+              path: list.key,
+            },
+          },
+        },
+      })
+    )
   }
 
   if (!view.listKey) return ids
@@ -551,7 +702,15 @@ function compileRunOnce(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     {
       type: 'ripple_button',
       props: { label: slots.runLabel, full_width: true },
-      on: { press: { action: 'runEndpoint', params: { target: RESULT_TARGET } } },
+      on: {
+        press: {
+          action: 'runEndpoint',
+          params: {
+            target: RESULT_TARGET,
+            ...(spec.ui.run === 'async' ? { async: true } : {}),
+          },
+        },
+      },
     },
     ['runLabel']
   )
@@ -617,11 +776,18 @@ function addRunResult(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): 
     })
     sections = ['result-title', 'result-text']
   }
+  const exportSource = spec.output.kind === 'structured' ? RESULT_TARGET : resultPath('content')
+  tree.add('export', {
+    type: 'ripple_button',
+    props: { label: 'Export', variant: 'secondary' },
+    visible: DONE,
+    on: { press: { action: 'exportCsv', params: { source: exportSource } } },
+  })
   tree.add('result', {
     type: 'columns',
-    props: { items: [], gap: '1rem' },
+    props: { items: [], gap: spec.ui.audience === 'client' ? '1.25rem' : '1rem' },
     visible: DONE,
-    children: sections,
+    children: [...sections, 'export'],
   })
   return ['loading', 'failed', 'empty', 'result']
 }
@@ -682,7 +848,7 @@ function compileBackground(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlo
   return tree.add('page', {
     type: 'columns',
     props: { items: [] },
-    children: ['header', 'schedule', 'history', ...addRunResult(tree, spec, slots)],
+    children: ['header', ...addRunResult(tree, spec, slots), 'schedule', 'history'],
   })
 }
 
@@ -1199,6 +1365,7 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
   ).filter((key) => fieldByKey.has(key))
 
   const rowActions: Array<Record<string, unknown>> = [
+    ...(has('read') ? [{ id: 'open', label: 'Open', icon: 'eye' }] : []),
     ...(has('update') ? [{ id: 'edit', label: 'Edit', icon: 'pencil' }] : []),
     ...records.actions.map((action) => ({
       id: recordActionWorkflowId(action.id),
@@ -1208,6 +1375,16 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     ...(has('delete') ? [{ id: 'delete', label: 'Delete', icon: 'trash-2', tone: 'danger' }] : []),
   ]
   const tableEvents: Record<string, unknown> = {
+    ...(has('read')
+      ? {
+          open: [
+            runRecordsEndpoint(recordOperationWorkflowId('read'), recordsTarget('records_read'), {
+              id: selected('id'),
+            }),
+            setStateAction('/ui/detailOpen', true),
+          ],
+        }
+      : {}),
     ...(has('update') ? { edit: setStateAction('/ui/editOpen', true) } : {}),
     ...(has('delete') ? { delete: setStateAction('/ui/deleteOpen', true) } : {}),
     ...(records.actions.length > 0
@@ -1256,6 +1433,23 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
       columnSlots
     )
     const cardActionIds: string[] = []
+    if (has('read')) {
+      cardActionIds.push(
+        tree.add('records-card-open', {
+          type: 'ripple_button',
+          props: { label: 'Open', icon: 'eye', variant: 'secondary', size: 'sm' },
+          on: {
+            press: [
+              copyRecordSelection(),
+              runRecordsEndpoint(recordOperationWorkflowId('read'), recordsTarget('records_read'), {
+                id: { $item: 'id' },
+              }),
+              setStateAction('/ui/detailOpen', true),
+            ],
+          },
+        })
+      )
+    }
     if (has('update')) {
       cardActionIds.push(
         tree.add('records-card-edit', {
@@ -1450,6 +1644,31 @@ function compileRecords(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots)
     )
   }
 
+  if (has('read')) {
+    const readTarget = recordsTarget(recordOperationWorkflowId('read'))
+    const detailFields = records.fields.map((field) =>
+      tree.add(`detail-${field.key}`, {
+        type: 'info_card',
+        props: {
+          title: fieldLabel(field),
+          text: { $state: `${readTarget}/${field.key}` },
+        },
+      })
+    )
+    sectionChildren.push(
+      tree.add('detail-drawer', {
+        type: 'modal',
+        props: {
+          title: singular,
+          presentation: 'drawer',
+          trigger: false,
+          open: { $bindState: '/ui/detailOpen' },
+        },
+        children: detailFields,
+      })
+    )
+  }
+
   const section = tree.add('records-section', {
     type: 'columns',
     props: { items: [] },
@@ -1554,8 +1773,11 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
         tree.add(`stage-${index}-result-${key}`, {
           type: 'info_card',
           props: {
-            title: key,
-            text: { $state: `${stageTarget(stage.id)}/${key}` },
+            title: humanize(key),
+            text: {
+              $computed: 'stringifyJson',
+              args: { value: { $state: `${stageTarget(stage.id)}/${key}` } },
+            },
           },
           visible: { $state: `${stageTarget(stage.id)}/${key}` },
         })
@@ -1636,6 +1858,7 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
               createOpen: false,
               editOpen: false,
               deleteOpen: false,
+              detailOpen: false,
               rowAction: '',
               reload: 0,
             },
@@ -1724,6 +1947,11 @@ export function bindingContractForSpec(spec: AgentSpec): BindingContract {
           statePath: resultPath(key),
           kind: 'array' as const,
         })),
+        ...view.extraLists.map((list) => ({
+          key: list.key,
+          statePath: resultPath(list.key),
+          kind: 'array' as const,
+        })),
         ...(view.listKey
           ? [{ key: view.listKey, statePath: resultPath(view.listKey), kind: 'array' as const }]
           : []),
@@ -1736,11 +1964,17 @@ export function bindingContractForSpec(spec: AgentSpec): BindingContract {
         objectRows: true,
       }
     : null
+  const extraLists = view.extraLists.map((entry) => ({
+    key: entry.key,
+    statePath: resultPath(entry.key),
+    itemKeys: entry.itemKeys,
+    objectRows: true,
+  }))
   return {
     version: 1,
     defaultTarget: RESULT_TARGET,
     unwrappedJsonStrings: false,
-    lists: list ? [list] : [],
+    lists: [...(list ? [list] : []), ...extraLists],
     primaryList: list,
     fields,
     forbiddenSiblingPaths: fields.map((field) => `/data/${field.key}`),

@@ -2638,6 +2638,14 @@
     "fields": ["label", "name", "mode", "placeholder", "rules", "value"]
   },
   {
+    "name": "form_file",
+    "compact": "File upload field that stores the chosen file as a data URL.",
+    "routing": "Use for a document or image the user uploads. Not a URL field.",
+    "intents": ["upload a file", "choose a document", "attach an image"],
+    "aliases": ["file_input", "file_upload"],
+    "fields": ["label", "name", "placeholder", "hint", "error", "rules", "value", "required"]
+  },
+  {
     "name": "form_input",
     "compact": "single labelled input field",
     "routing": "Standalone labelled text input field — text, email, password, number, or url. Use inside a form atom or as a standalone search/filter control.",

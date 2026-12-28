@@ -10,7 +10,7 @@ const logger = createLogger('AgentBuilderExampleJudge')
 const MAX_JUDGED_OUTPUT_CHARS = 12_000
 
 export interface ExampleVerdict {
-  verdict: 'pass' | 'fail'
+  verdict: 'pass' | 'fail' | 'not-judged'
   reason: string
 }
 
@@ -83,6 +83,6 @@ export async function judgeExampleRun(params: JudgeExampleParams): Promise<Examp
       agentName: params.spec.name,
       error: getErrorMessage(error),
     })
-    return { verdict: 'fail', reason: 'The output matches the schema but could not be judged' }
+    return { verdict: 'not-judged', reason: 'not judged' }
   }
 }

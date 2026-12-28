@@ -154,6 +154,13 @@ const FEATURE_FLAGS = {
       'disabled by default, which keeps the markdown PRD flow.',
     fallback: 'AGENT_BUILDER_SPEC',
   },
+  'agent-builder-app-direct-run': {
+    description:
+      'Published Agent Builder apps call the workflow execute URL from the browser with the ' +
+      'stored curl. Global on/off only; disabled by default, which runs through the signed-in ' +
+      'server route and never returns the workspace API key.',
+    fallback: 'AGENT_BUILDER_APP_DIRECT_RUN',
+  },
   'mothership-abandoned-run-takeover-disabled': {
     description:
       'Kill switch for Sim taking over Chat runs whose controller died (a deploy or a crash) and ' +

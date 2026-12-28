@@ -87,7 +87,7 @@ const requirementInputSchema = z.object({
   type: z.enum(['string', 'number', 'boolean', 'object', 'array', 'files']),
   required: z.boolean(),
   description: z.string().trim().max(500).optional(),
-  format: z.enum(['url', 'verbatim']).optional(),
+  format: z.enum(['url', 'verbatim', 'identifier']).optional(),
 })
 
 /** One example the user filled in Clarify, including the real link, text, or file a test needs. */

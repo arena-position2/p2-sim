@@ -107,7 +107,9 @@ export function checkUiRevision(params: {
     const afterWrites = writeSignature(after)
     // A table/cards switch changes how a row is selected; the endpoint calls must stay.
     const comparable = (writes: string[]) =>
-      tier === 'layout' ? writes.filter((write) => write.startsWith('runEndpoint ')) : writes
+      tier === 'layout' || tier === 'template'
+        ? writes.filter((write) => write.startsWith('runEndpoint '))
+        : writes
     const beforeComparable = comparable(beforeWrites)
     const afterComparable = comparable(afterWrites)
     const added = afterComparable.filter((write) => !beforeComparable.includes(write))
@@ -119,7 +121,7 @@ export function checkUiRevision(params: {
   issues.push(...readCompiledUiIssues(agentSpec, after))
 
   const droppedSlots =
-    tier === 'layout' || tier === 'data'
+    tier === 'layout' || tier === 'template' || tier === 'data'
       ? Object.keys(before.slotMap).filter((slotId) => !(slotId in after.slotMap))
       : []
   return { issues, droppedSlots }

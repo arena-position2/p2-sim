@@ -190,9 +190,15 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
       run: { ...RUN_IDLE, status: 'running', endpoint: endpoint.name },
     }))
 
-    const result = await runEndpoint(endpoint, inputs, controller.signal, (run) => {
-      if (activeRun === controller) setState((prev) => ({ ...prev, run }))
-    })
+    const result = await runEndpoint(
+      endpoint,
+      inputs,
+      controller.signal,
+      (run) => {
+        if (activeRun === controller) setState((prev) => ({ ...prev, run }))
+      },
+      params?.async === true
+    )
     // A newer run, a stop, or a reset has taken over /run; its own updates own it now.
     if (activeRun !== controller) return
     activeRun = null
@@ -276,7 +282,12 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
 
   exportCsv: async (params, _setState, state) => {
     const source = params?.source ?? ''
-    const downloadable = downloadableOf(readStatePath(state, source))
+    const value = readStatePath(state, source)
+    const downloadable =
+      downloadableOf(value) ??
+      (value !== null && typeof value === 'object'
+        ? { kind: 'markdown' as const, text: JSON.stringify(value, null, 2) }
+        : null)
     if (!downloadable) return
     downloadValue(source.split('/').filter(Boolean).pop() ?? 'export', downloadable)
   },

@@ -2,6 +2,7 @@ import { createLogger } from '@sim/logger'
 import { isRecordLike } from '@sim/utils/object'
 import { z } from 'zod'
 import { getAvailableSimToolsSummary } from '@/lib/agent-builder/available-tools'
+import { AGENT_BUILDER_DOMAIN_GUIDANCE } from '@/lib/agent-builder/domain-guidance'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import { REQUIREMENT_LABELS, type RequirementsChecklist } from '@/lib/agent-builder/requirements'
 import {
@@ -38,8 +39,9 @@ const SPEC_RULES = `Rules the JSON must satisfy:
 - ui.result "table" or "cards" needs output.listPath: the name of an array property of the output whose items are the rows or cards. "lift" is optional and names an object property of each item that holds the row fields.
 - inputs[].key, steps[].id, and workflows[].id are identifiers (letters, digits, underscores, starting with a letter) and are unique.
 - tools[].blockType is an exact Arena tool type from the catalog. Every steps[].toolIds entry is one of the listed tools[].blockType values. List each tool once.
-- An input that takes only a web link is type "string" with format "url". An input that takes pasted text, or either pasted text or a link, is type "string" with format "verbatim". An input that takes an uploaded document or image is type "files". Only a string input has a format.
-- examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input. When the checklist already has the user's real links, pasted text, or files, copy those values. Otherwise set a "url", "verbatim", or "files" input to null so the test run asks the user for it. Never use example.com, a made-up link, or sample article text. Do not set confirmedInputs.
+- An input that takes only a web link is type "string" with format "url". An input that takes pasted text, or either pasted text or a link, is type "string" with format "verbatim". An input that takes a real name or keyword the user must supply is type "string" with format "identifier". Do not mark every keyword. An input that takes an uploaded document or image is type "files". Only a string input has a format.
+- Optional ui.template is "report" or "dashboard". Optional ui.audience is "internal" or "client" and changes copy only.
+- examples: 2 or 3 realistic runs. Each input object uses only input keys, and for run-once includes every required input. When the checklist already has the user's real links, pasted text, files, or identifiers, copy those values. Otherwise set a "url", "verbatim", "files", or "identifier" input to null so the test run asks the user for it. Never use example.com, a made-up link, sample article text, or an invented name or keyword. Do not set confirmedInputs.
 - workflows: exactly one with role "main", and it has no inputs or output (it uses the agent's). Every step belongs to exactly one workflow. Use one main workflow that owns every step unless a part of the job is reusable or independently testable; then make it a "sub" workflow with its own inputs and a structured output, and give the main step that runs it callsWorkflow set to the sub id. Only main-workflow steps call sub-workflows.`
 
 function specJsonSchema(): string {
@@ -62,6 +64,8 @@ ${SPEC_RULES}`
 function buildExtractionSystemPrompt(params: { agentName: string; goals: string }): string {
   return `You turn an agent-design conversation into an AgentSpec: the typed definition Arena compiles into workflows, tests, and the agent's UI.
 
+${AGENT_BUILDER_DOMAIN_GUIDANCE}
+
 ${contextBlock(params)}
 
 Ground every field in the conversation. Where the user gave no detail, choose a pragmatic v1 default: a manual run, an interactive UI, and for run-once a structured output the UI can bind to. Include a tool only when a step needs it, never one the user ruled out. Add an "agent" tool only for AI reasoning (writing, summarizing, classifying, extracting from unstructured text).
@@ -80,6 +84,8 @@ export function buildSpecRefinementSystemPrompt(params: {
 }): string {
   return `You help a user review and change their agent's spec, the typed definition Arena compiles into workflows, tests, and the agent's UI. The user sees it as a PRD.
 
+${AGENT_BUILDER_DOMAIN_GUIDANCE}
+
 ${contextBlock(params)}
 
 Current AgentSpec:
@@ -88,6 +94,7 @@ ${JSON.stringify(params.spec)}
 Instructions:
 - Answer questions about the agent in concise conversational markdown. Refer to fields by what they mean (inputs, result, tools), not by JSON paths.
 - When the user asks for a change, make only that change and keep every other field exactly as it is. Then write a 1-3 sentence summary of what changed, followed by the complete updated AgentSpec JSON between ${UPDATED_SPEC_START} and ${UPDATED_SPEC_END}, with no markdown fence inside the tags.
+- Never replace a confirmed real value with an invented one.
 - When the user only asks a question, answer it and do not include the tags.`
 }
 
@@ -149,17 +156,47 @@ function checkCandidate(candidate: unknown, keepConfirmed = false): SpecCheck {
   return { spec: parsed.data, issues: null }
 }
 
+function applyInputFormat(
+  input: AgentSpec['inputs'][number],
+  formats: Map<string, NonNullable<AgentSpec['inputs'][number]['format']>>
+): AgentSpec['inputs'][number] {
+  const format = formats.get(input.key)
+  if (!format || input.type !== 'string') return input
+  return { ...input, format }
+}
+
+/** Copies the format Clarify settled onto matching spec inputs, including wizard stages. */
+function applyChecklistFormats(spec: AgentSpec, requirements: RequirementsChecklist): AgentSpec {
+  const formats = new Map(
+    (requirements.inputs ?? []).flatMap((input) =>
+      input.format ? [[input.key, input.format] as const] : []
+    )
+  )
+  if (formats.size === 0) return spec
+  return {
+    ...spec,
+    inputs: spec.inputs.map((input) => applyInputFormat(input, formats)),
+    ...(spec.stages
+      ? {
+          stages: spec.stages.map((stage) => ({
+            ...stage,
+            inputs: stage.inputs.map((input) => applyInputFormat(input, formats)),
+          })),
+        }
+      : {}),
+  }
+}
+
 /**
- * Holds the spec to the decisions in the checklist: the agreed class, and for a background
- * agent the agreed schedule and delivery, which overwrite whatever the model wrote.
+ * Holds the spec to the decisions in the checklist: the agreed class, input formats, and for a
+ * background agent the agreed schedule and delivery, which overwrite whatever the model wrote.
  */
 function checkAgainstRequirements(
   check: SpecCheck,
   requirements: RequirementsChecklist | undefined
 ): SpecCheck {
   if (!check.spec || !requirements) return check
-  const spec = check.spec
-  if (requirements.agentClass && spec.class !== requirements.agentClass) {
+  if (requirements.agentClass && check.spec.class !== requirements.agentClass) {
     return {
       spec: null,
       issues: [
@@ -167,8 +204,11 @@ function checkAgainstRequirements(
       ],
     }
   }
+  const formatted = checkCandidate(applyChecklistFormats(check.spec, requirements), true)
+  if (!formatted.spec) return formatted
+  const spec = formatted.spec
   if (spec.class !== 'background' || !spec.background) {
-    return applyConfirmedExamples(check, requirements)
+    return applyConfirmedExamples(formatted, requirements)
   }
 
   const { delivery, schedule } = requirements
@@ -183,7 +223,7 @@ function checkAgainstRequirements(
       tools = [...tools, { blockType, purpose: `Sends each result by ${delivery.channel}` }]
     }
   }
-  return applyConfirmedExamples(checkCandidate({ ...spec, tools, background }), requirements)
+  return applyConfirmedExamples(checkCandidate({ ...spec, tools, background }, true), requirements)
 }
 
 /**
@@ -273,6 +313,9 @@ function requirementsBlock(requirements: RequirementsChecklist): string {
       : requirements.delivery
         ? `Use exactly this delivery: ${JSON.stringify(requirements.delivery)}`
         : '',
+    requirements.inputs?.length
+      ? `Use exactly these inputs, including each format: ${JSON.stringify(requirements.inputs)}`
+      : '',
     requirements.examples?.length
       ? `Use exactly these examples, including the real input values: ${JSON.stringify(requirements.examples)}`
       : '',

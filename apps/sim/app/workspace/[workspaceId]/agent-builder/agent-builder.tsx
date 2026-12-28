@@ -6,6 +6,7 @@ import { ChevronRight } from '@sim/emcn/icons'
 import { isRecordLike } from '@sim/utils/object'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
+import { parseAsInteger, useQueryState } from 'nuqs'
 import { runBlockedReason } from '@/lib/agent-builder/build-status'
 import { isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
@@ -50,14 +51,20 @@ const AGENT_BUILDER_STEPS = [
 interface AgentBuilderProps {
   workspaceId: string
   agentId?: string
-  /** Server-evaluated `agent-builder-spec` flag. Generation is gated on the PRD route. */
-  specFlowEnabled?: boolean
 }
 
 export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const [currentStep, setCurrentStep] = useState<number>(1)
+  const [stepParam, setStepParam] = useQueryState('step', parseAsInteger)
+  const [currentStep, setCurrentStepState] = useState<number>(1)
+  const setCurrentStep = (step: number | ((prev: number) => number)) => {
+    setCurrentStepState((prev) => {
+      const next = typeof step === 'function' ? step(prev) : step
+      void setStepParam(next)
+      return next
+    })
+  }
   const [agentName, setAgentName] = useState('')
   const [agentGoal, setAgentGoal] = useState('')
   const [activeAgentId, setActiveAgentId] = useState<string | undefined>(agentId)
@@ -149,7 +156,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   : 1
       const resumeStep = stale ? staleStepNumber(stale) : milestone
 
-      setCurrentStep(agent.prdPath || resumeStep < 3 ? resumeStep : hasConversation ? 2 : 1)
+      const resumed = agent.prdPath || resumeStep < 3 ? resumeStep : hasConversation ? 2 : 1
+      const fromUrl =
+        stepParam !== null && stepParam >= 1 && stepParam <= 6 && (stepParam < 3 || agent.prdPath)
+          ? stepParam
+          : resumed
+      setCurrentStep(fromUrl)
       setInitialized(true)
     }
   }, [agentId, existingAgent.data, initialized])

@@ -2,6 +2,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
 import { type AgentUiSlots, readAgentUiSlots } from '@/lib/agent-builder/compile/ui'
+import { AGENT_BUILDER_DOMAIN_GUIDANCE } from '@/lib/agent-builder/domain-guidance'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
 import { readThemeOverride, type ThemeOverride } from '@/lib/app-builder/revise'
@@ -24,6 +25,7 @@ export type UiRevisionPlan =
   | { tier: 'theme'; reply: string; theme: ThemeOverride }
   | { tier: 'slots'; reply: string; slots: AgentUiSlots }
   | { tier: 'layout'; reply: string; result: UiResult }
+  | { tier: 'template'; reply: string; template: 'report' | 'dashboard' }
   | { tier: 'data'; reply: string; spec: AgentSpec; summary: string }
 
 function specSummary(spec: AgentSpec): string {
@@ -73,7 +75,8 @@ export async function fillAgentUiSlots(
     const reply = await askJson(
       [
         'You write the on-screen copy for an AI agent app. The layout is fixed; you only fill text slots.',
-        'Keep titles under 6 words and helper text to one short sentence. Use plain words, no marketing tone.',
+        AGENT_BUILDER_DOMAIN_GUIDANCE,
+        'Keep titles under 6 words and helper text to one short sentence. Use plain words. Never replace a confirmed value with an invented one.',
         'Labels in "inputs", "fieldLabels", and "itemLabels" may only use the keys already present.',
         '"columns" and "metrics" pick and order keys from the current values; never invent a key.',
         'Respond ONLY with the full slots JSON object.',
@@ -114,6 +117,9 @@ function readDataChange(spec: AgentSpec, value: unknown): AgentSpec | null {
     ...spec,
     ...(value.inputs !== undefined ? { inputs: value.inputs } : {}),
     ...(value.output !== undefined ? { output: value.output } : {}),
+    ...(value.records !== undefined ? { records: value.records } : {}),
+    ...(value.tools !== undefined ? { tools: value.tools } : {}),
+    ...(value.background !== undefined ? { background: value.background } : {}),
   })
   return parsed.success ? parsed.data : null
 }
@@ -142,12 +148,14 @@ export async function planUiRevision(params: {
     reply = await askJson(
       [
         'You edit the UI of an AI agent app. Pick the narrowest tier that does what the user asked:',
+        AGENT_BUILDER_DOMAIN_GUIDANCE,
         '- "theme": colors only. Return "theme" with hex values for slots c1..c12 (c1 and c2 drive the primary gradient).',
         '- "slots": text, labels, placeholders, and which output fields show as columns or metrics. A records screen also has newLabel (the create button), deleteConfirm, actionLabels, and formFieldLabels. Return "slots" with ONLY the keys you change, using the current slot shape.',
         `- "layout": how the result is shown. Return "result" as one of: ${layouts}. Chat agents keep their layout.`,
-        '- "data": the user wants the agent to take a new input or return a new field. Return "dataChange" with the full new "inputs" and/or "output" in the agent spec shape, and "summary" saying what changes.',
-        '- "none": the request is a question or cannot be done in the UI. Explain in "reply".',
-        'Never change inputs, outputs, or what the app sends unless the tier is "data".',
+        '- "template": the user wants a report or a dashboard. Return "template" as "report" or "dashboard". Bindings stay as they are.',
+        '- "data": the user wants the agent to take a new input, return a new field, change record fields, tools, or schedule. Return "dataChange" with the full new "inputs", "output", "records", "tools", and/or "background" in the agent spec shape, and "summary" saying what changes. If a dashboard needs data the agent does not return, propose that output change.',
+        '- "none": the request is a question, is unclear, or cannot be done in the UI. If it is unclear, ask what the user meant in "reply". Explain otherwise.',
+        'Never change inputs, outputs, or what the app sends unless the tier is "data". Never invent a confirmed real value.',
         'Respond ONLY with JSON: {"tier": "...", "reply": "<one or two sentences to the user>", ...tier fields}',
       ].join('\n'),
       [
@@ -206,6 +214,14 @@ export async function planUiRevision(params: {
         return { tier: 'none', reply: 'That layout is not available for this agent.' }
       }
       return { tier: 'layout', reply: text, result }
+    }
+    case 'template': {
+      const template =
+        reply.template === 'report' || reply.template === 'dashboard' ? reply.template : null
+      if (!template || spec.class === 'chat' || spec.class === 'records') {
+        return { tier: 'none', reply: 'That template is not available for this agent.' }
+      }
+      return { tier: 'template', reply: text, template }
     }
     case 'data': {
       const next = readDataChange(spec, reply.dataChange)

@@ -5,14 +5,19 @@ import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, Sparkles, Undo } from '@sim/emcn/icons'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateShortId } from '@sim/utils/id'
+import Link from 'next/link'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import type { AgentBuilderUiVersion } from '@/lib/api/contracts/agent-builder'
 import { AgentApp } from '@/app/workspace/[workspaceId]/agent-builder/[agentId]/app/agent-app'
 import {
+  useAgentBuilder,
+  useAgentBuilderTools,
   useAgentBuilderUi,
   useAgentBuilderUiVersions,
   useCompileAgentBuilderUi,
+  useCreateAgentBuilderWorkflow,
+  useGenerateAgentBuilderTestCases,
   useRestoreAgentBuilderUiVersion,
   useReviseAgentBuilderUi,
   useSetAgentBuilderSchedule,
@@ -27,6 +32,7 @@ const TIER_LABELS: Record<string, string> = {
   theme: 'Colors',
   slots: 'Text and fields',
   layout: 'Layout',
+  template: 'Template',
 }
 
 interface ChatTurn {
@@ -136,6 +142,11 @@ export function SpecUiStep({
   const revise = useReviseAgentBuilderUi()
   const restore = useRestoreAgentBuilderUiVersion()
   const updateSpec = useUpdateAgentBuilderSpec()
+  const agentQuery = useAgentBuilder(workspaceId, agentId)
+  const toolsQuery = useAgentBuilderTools(workspaceId, agentId)
+  const buildWorkflow = useCreateAgentBuilderWorkflow()
+  const runTests = useGenerateAgentBuilderTestCases()
+  const [rebuilding, setRebuilding] = useState(false)
   const [draft, setDraft] = useState('')
   const [localTurns, setLocalTurns] = useState<ChatTurn[]>([])
   const [panel, setPanel] = useState<'chat' | 'history'>('chat')
@@ -149,7 +160,14 @@ export function SpecUiStep({
   const previous = compiled
     ? versions.find((version) => current.version !== undefined && version.version < current.version)
     : undefined
-  const busy = compile.isPending || revise.isPending || restore.isPending || updateSpec.isPending
+  const busy =
+    compile.isPending ||
+    revise.isPending ||
+    restore.isPending ||
+    updateSpec.isPending ||
+    rebuilding ||
+    buildWorkflow.isPending ||
+    runTests.isPending
   const canRebuild = staleFromStep === null || staleFromStep === 'ui'
   const outOfDate = compiled && current.specRevision !== specRevision
   const turns = [...savedTurns(versions), ...localTurns].sort((a, b) => a.at - b.at)
@@ -244,11 +262,51 @@ export function SpecUiStep({
       addTurns({
         id: generateShortId(),
         role: 'assistant',
-        text: 'Saved to the agent spec. Rebuild the workflow and tests, then rebuild the UI here.',
+        text: 'Saved to the agent spec. Rebuild the affected steps when you are ready. The schedule stays off.',
         at: Date.now(),
       })
     } catch (err) {
       setError(getErrorMessage(err, 'Could not save the change to the spec'))
+    }
+  }
+
+  const rebuildAffected = async () => {
+    if (busy) return
+    setError(null)
+    setRebuilding(true)
+    try {
+      const tools = toolsQuery.data?.tools ?? []
+      if (tools.some((tool) => !tool.connected)) {
+        setError('Connect every required tool before rebuilding.')
+        return
+      }
+      await buildWorkflow.mutateAsync({
+        agentId,
+        workspaceId,
+        updateFromPrd: Boolean(agentQuery.data?.agent.workflowId),
+      })
+      const tests = await runTests.mutateAsync({ agentId, workspaceId })
+      const waiting = tests.testCases.filter((item) => item.status === 'needs-input')
+      if (waiting.length > 0) {
+        const missing = waiting.flatMap((item) => item.missingInputs ?? [])
+        setError(
+          missing.length > 0
+            ? `A real value is needed for ${[...new Set(missing)].join(', ')} before tests can run.`
+            : 'A real value is needed before tests can run.'
+        )
+        return
+      }
+      await compile.mutateAsync({ agentId, workspaceId, refillCopy: false })
+      addTurns({
+        id: generateShortId(),
+        role: 'assistant',
+        text: 'Rebuilt the workflow, tests, and UI. The schedule is still off.',
+        at: Date.now(),
+      })
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not rebuild the affected steps'))
+    } finally {
+      setRebuilding(false)
     }
   }
 
@@ -284,6 +342,28 @@ export function SpecUiStep({
               <Undo className='size-[14px]' />
               Undo
             </Button>
+          ) : null}
+          <Link
+            href={`/workspace/${workspaceId}/agent-builder/${agentId}?step=2`}
+            className='text-[var(--text-primary)] text-small underline-offset-2 hover:underline'
+          >
+            Edit spec
+          </Link>
+          {compiled ? (
+            <a
+              href={`/apps/${workspaceId}/${agentId}`}
+              className='text-[var(--text-primary)] text-small underline-offset-2 hover:underline'
+              onClick={(event) => {
+                if (
+                  (staleFromStep || outOfDate) &&
+                  !window.confirm('This app is out of date. Open it anyway?')
+                ) {
+                  event.preventDefault()
+                }
+              }}
+            >
+              {staleFromStep || outOfDate ? 'Open app (out of date)' : 'Open app'}
+            </a>
           ) : null}
           {compiled ? (
             <>
@@ -429,6 +509,17 @@ export function SpecUiStep({
                                   >
                                     {turn.proposal.applied ? 'Saved to spec' : 'Save to spec'}
                                   </Button>
+                                  {turn.proposal.applied ? (
+                                    <Button
+                                      variant='outline'
+                                      size='sm'
+                                      disabled={busy}
+                                      onClick={() => void rebuildAffected()}
+                                      className='self-start'
+                                    >
+                                      Rebuild affected steps
+                                    </Button>
+                                  ) : null}
                                 </div>
                               ) : null}
                             </div>

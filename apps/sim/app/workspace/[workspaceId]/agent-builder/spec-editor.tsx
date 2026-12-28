@@ -34,14 +34,16 @@ import { describeSchedule } from '@/lib/agent-builder/spec/background'
 type SpecInput = AgentSpec['inputs'][number]
 type FieldNodeType = OutputSchemaNode['type']
 
-/** `link` is `format: 'url'`. `source` is `format: 'verbatim'`: pasted text or a link. */
+/** `link` is `format: 'url'`. `source` is `format: 'verbatim'`: pasted text or a link. `identifier` is a real name or keyword. */
 const LINK_INPUT_TYPE = 'link'
 const SOURCE_INPUT_TYPE = 'source'
+const IDENTIFIER_INPUT_TYPE = 'identifier'
 
 const INPUT_TYPE_OPTIONS: ChipSelectOption[] = [
   'string',
   LINK_INPUT_TYPE,
   SOURCE_INPUT_TYPE,
+  IDENTIFIER_INPUT_TYPE,
   'number',
   'boolean',
   'object',
@@ -659,7 +661,9 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
                     ? LINK_INPUT_TYPE
                     : input.format === 'verbatim'
                       ? SOURCE_INPUT_TYPE
-                      : input.type
+                      : input.format === 'identifier'
+                        ? IDENTIFIER_INPUT_TYPE
+                        : input.type
                 }
                 onChange={(value) =>
                   setDraft(
@@ -670,11 +674,13 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
                         ? { type: 'string', format: 'url' }
                         : value === SOURCE_INPUT_TYPE
                           ? { type: 'string', format: 'verbatim' }
-                          : { type: value as SpecInput['type'], format: undefined }
+                          : value === IDENTIFIER_INPUT_TYPE
+                            ? { type: 'string', format: 'identifier' }
+                            : { type: value as SpecInput['type'], format: undefined }
                     )
                   )
                 }
-                className='w-[110px]'
+                className='w-[120px]'
               />
               <Checkbox
                 aria-label='Required'

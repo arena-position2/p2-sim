@@ -41,7 +41,7 @@ export async function writeInlineSecretOntoWorkflow(params: {
       blockType: params.blockType,
       error: getErrorMessage(error),
     })
-    return false
+    throw new Error('Could not save the API key onto its tool.')
   }
 
   let wrote = false
@@ -110,6 +110,7 @@ export async function writeInlineSecretOntoWorkflow(params: {
         blockId: block.id,
         error: getErrorMessage(error),
       })
+      throw new Error('Could not save the API key onto its tool.')
     }
   }
   return wrote
@@ -144,7 +145,7 @@ export async function applyHeldInlineToolSecrets(params: {
       agentId: params.agentId,
       error: getErrorMessage(error),
     })
-    return
+    throw new Error('Could not save the API key onto its tool.')
   }
   if (!secrets || Object.keys(secrets).length === 0) return
 
@@ -161,7 +162,7 @@ export async function applyHeldInlineToolSecrets(params: {
         blockType,
         error: getErrorMessage(error),
       })
-      continue
+      throw new Error('Could not save the API key onto its tool.')
     }
     let wrote = false
     for (const workflowId of workflowIds) {

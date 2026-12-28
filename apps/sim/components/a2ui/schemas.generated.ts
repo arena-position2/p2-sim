@@ -12,7 +12,7 @@ const any = () => z.unknown()
 const anyReq = () =>
   z.unknown().refine((value) => value !== undefined && value !== null, 'Required')
 
-/** The 615 A2UI atoms as json-render component definitions, keyed by their snake_case type. */
+/** The A2UI atoms as json-render component definitions, keyed by their snake_case type. */
 export const A2UI_CATALOG = {
   abbr_tooltip: {
     props: z.object({ text: str(), title: str() }).passthrough(),
@@ -2013,6 +2013,23 @@ export const A2UI_CATALOG = {
     events: ['change'],
     description:
       'Date picker input supporting single-date selection or a date-range (start + end). Renders a calendar popover. Use inside a form or standalone. Fields: label: string (optional). Visible label.; name: string. Field identifier.; mode: string (optional). One of: single, range. Default: single.; placeholder: string (optional). e.g. \'Pick a date\'.; rules: array of strings (optional). e.g.… Bind value: {"$bindState": "/…"}.',
+  },
+  form_file: {
+    props: z
+      .object({
+        label: str(),
+        name: str(),
+        placeholder: str(),
+        hint: str(),
+        error: str(),
+        rules: any(),
+        value: str(),
+        required: bool(),
+      })
+      .passthrough(),
+    events: ['change'],
+    description:
+      'File upload. Bind value: {"$bindState": "/form/<key>"}. The chosen file is stored as a data URL. Files larger than 10 MB are rejected. Fields: label: string (optional); name: string (optional); placeholder: string (optional); hint: string (optional); error: string (optional); rules: array of strings (optional); value: string (optional); required: boolean (optional).',
   },
   form_input: {
     props: z

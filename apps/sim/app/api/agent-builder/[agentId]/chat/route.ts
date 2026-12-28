@@ -2,8 +2,9 @@ import { db } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { agentBuilderAccess } from '@/lib/agent-builder/access'
 import {
   currentRequirements,
   storeRequirements,
@@ -30,6 +31,7 @@ import {
   extractUpdatedSpec,
   restoreConfirmedExamples,
 } from '@/lib/agent-builder/spec-extraction'
+import { agentUsesSpecPath } from '@/lib/agent-builder/spec-path'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   getAgentBuilderChatContract,
@@ -37,7 +39,6 @@ import {
 } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
-import { isFeatureEnabled } from '@/lib/core/config/feature-flags'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
@@ -46,7 +47,6 @@ import {
   getWorkspaceFileByName,
   updateWorkspaceFileContent,
 } from '@/lib/uploads/contexts/workspace/file-manager'
-import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 import {
   appendMessage,
   createConversation,
@@ -93,28 +93,36 @@ export const GET = withRouteHandler(
     const { agentId } = parsed.data.params
     const { workspaceId } = parsed.data.query
 
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'read'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    const specFlow = await isFeatureEnabled('agent-builder-spec', {
+    const specFlow = await agentUsesSpecPath({
+      spec: agent.spec,
+      prdPath: agent.prdPath,
       workspaceId,
       userId: session.user.id,
     })
     const rows = agent.conversationId ? await getMessages(agent.conversationId) : []
     const messages = serializeMessages(rows)
     let requirements = readRequirements(agent.requirements)
+    let requirementsError: string | null = null
     if (specFlow && requirements) {
       try {
         requirements = await currentRequirements({
@@ -129,6 +137,8 @@ export const GET = withRouteHandler(
           })),
         })
       } catch (error) {
+        requirementsError =
+          'Could not refresh the requirements checklist. The last saved checklist is shown.'
         logger.warn('Could not reassess agent requirements on clarify read', {
           agentId,
           error: getErrorMessage(error),
@@ -146,6 +156,7 @@ export const GET = withRouteHandler(
         messages: [],
         readyForPrd: readyFromChecklist ?? false,
         requirements,
+        requirementsError,
       })
     }
 
@@ -157,6 +168,7 @@ export const GET = withRouteHandler(
       messages,
       readyForPrd: readyFromChecklist ?? Boolean(lastAssistant?.readyForPrd),
       requirements,
+      requirementsError,
     })
   }
 )
@@ -177,15 +189,20 @@ export const POST = withRouteHandler(
     const { workspaceId, message } = parsed.data.body
     const userId = session.user.id
 
-    const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(userId, workspaceId, 'write'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
@@ -213,7 +230,13 @@ export const POST = withRouteHandler(
           conversationId,
           currentStage,
         })
-        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        .where(
+          and(
+            eq(agentBuilder.id, agentId),
+            eq(agentBuilder.workspaceId, workspaceId),
+            isNull(agentBuilder.deletedAt)
+          )
+        )
 
       logger.info('Started agent builder conversation', {
         agentId,
@@ -270,7 +293,13 @@ export const POST = withRouteHandler(
 
     const isRefiningPrd = Boolean(currentPrdContent) || Boolean(currentSpec)
     const specFlow =
-      !isRefiningPrd && (await isFeatureEnabled('agent-builder-spec', { workspaceId, userId }))
+      !isRefiningPrd &&
+      (await agentUsesSpecPath({
+        spec: agent.spec,
+        prdPath: agent.prdPath,
+        workspaceId,
+        userId,
+      }))
     const storedRequirements = readRequirements(agent.requirements)
     const openItems = storedRequirements
       ? requirementGaps(storedRequirements, { acceptDefaults: false, goals: agent.goals })
@@ -413,7 +442,13 @@ export const POST = withRouteHandler(
                     ? { staleFromStep: 'tools' as const }
                     : { staleFromStep: null }),
                 })
-                .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+                .where(
+                  and(
+                    eq(agentBuilder.id, agentId),
+                    eq(agentBuilder.workspaceId, workspaceId),
+                    isNull(agentBuilder.deletedAt)
+                  )
+                )
               updatedPrd = {
                 prdPath: agent.prdPath,
                 fileName: prdFileRecord.name,
@@ -426,7 +461,13 @@ export const POST = withRouteHandler(
               const [latest] = await db
                 .select({ requirements: agentBuilder.requirements })
                 .from(agentBuilder)
-                .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+                .where(
+                  and(
+                    eq(agentBuilder.id, agentId),
+                    eq(agentBuilder.workspaceId, workspaceId),
+                    isNull(agentBuilder.deletedAt)
+                  )
+                )
                 .limit(1)
               requirements = mergeAssessedRequirements(
                 readRequirements(latest?.requirements) ?? storedRequirements,

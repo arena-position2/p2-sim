@@ -173,6 +173,7 @@ function caseBadge(tc: AgentBuilderTestCase): { label: string; tone: 'pass' | 'f
   if (tc.status === 'needs-input') return { label: 'Needs your input', tone: 'muted' }
   if (tc.verdict === 'pass') return { label: 'Pass', tone: 'pass' }
   if (tc.verdict === 'fail') return { label: 'Fail', tone: 'fail' }
+  if (tc.verdict === 'not-judged') return { label: 'Not judged', tone: 'muted' }
   return { label: `HTTP ${tc.statusCode}`, tone: 'muted' }
 }
 

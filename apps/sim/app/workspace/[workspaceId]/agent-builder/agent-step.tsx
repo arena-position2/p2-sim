@@ -113,6 +113,7 @@ interface DeployAndTestResult {
   responseFileName: string
   responseBody: string
   error?: string | null
+  skipReason?: string | null
   linkedWorkflows: LinkedWorkflowDeployResult[]
   status: string
   currentStage: string
@@ -627,7 +628,9 @@ export function AgentStep({
                     <Check className='size-3.5' />
                   </span>
                   <span className='font-medium text-[var(--text-primary)] text-small'>
-                    Workflow deployed &amp; tested
+                    {deployResult.executeStatus === 204
+                      ? 'Workflow deployed'
+                      : 'Workflow deployed & tested'}
                   </span>
                 </div>
                 <span className='rounded-full border border-[var(--border)] bg-[var(--surface-5)] px-2.5 py-0.5 font-medium text-[var(--text-secondary)] text-caption'>
@@ -636,6 +639,9 @@ export function AgentStep({
               </div>
 
               <div className='flex flex-col gap-1.5 text-caption'>
+                {deployResult.skipReason ? (
+                  <span className='text-[var(--text-muted)]'>{deployResult.skipReason}</span>
+                ) : null}
                 <span className='text-[var(--text-muted)]'>
                   API Key created:{' '}
                   <strong className='text-[var(--text-primary)]'>{deployResult.apiKeyName}</strong>

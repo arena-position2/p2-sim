@@ -49,6 +49,7 @@ const agentBuilderUiResultSchema = z.object({
   slots: z.record(z.string(), z.unknown()).optional(),
   version: z.number().int().optional(),
   specRevision: z.number().int().optional(),
+  compilerVersion: z.number().int().optional(),
 })
 
 const agentBuilderRecordSchema = z.object({
@@ -74,8 +75,24 @@ const agentBuilderRecordSchema = z.object({
     })
     .nullable()
     .optional(),
-  /** One deployed endpoint per spec workflow, named by spec workflow id, main workflow first. */
-  appEndpoints: z.array(z.object({ name: z.string(), curlCommand: z.string() })).optional(),
+  /**
+   * One deployed endpoint per spec workflow, named by spec workflow id, main workflow first.
+   * `curlCommand` is present only when the old browser run path is on.
+   */
+  appEndpoints: z
+    .array(
+      z.object({
+        name: z.string(),
+        stream: z.boolean(),
+        includeSteps: z.boolean(),
+        selectedOutputs: z.array(z.string()),
+        sections: z.array(z.unknown()),
+        curlCommand: z.string().optional(),
+      })
+    )
+    .optional(),
+  /** `server` runs through the signed-in route. `direct` is the old browser curl path. */
+  appRunPath: z.enum(['server', 'direct']).optional(),
   uiResult: agentBuilderUiResultSchema.nullable().optional(),
   staleFromStep: agentBuilderStaleStepSchema.nullable().optional(),
   /** Last workflow build; `failed` also covers a build whose lease ran out. */
@@ -121,6 +138,8 @@ const getAgentBuilderChatResponseSchema = z.object({
   readyForPrd: z.boolean(),
   /** The requirements checklist from the last clarify turn; null until one is assessed. */
   requirements: requirementsChecklistSchema.nullable().optional(),
+  /** Set when the checklist could not be refreshed and the saved one is shown instead. */
+  requirementsError: z.string().nullable().optional(),
 })
 
 const postAgentBuilderChatResponseSchema = z.object({
@@ -316,6 +335,9 @@ const agentBuilderToolItemSchema = z.object({
   authType: z.enum(['oauth', 'service_account', 'api_key', 'none']),
   providerId: z.string().optional(),
   connected: z.boolean(),
+  /** Accounts the user can pick when more than one matches this tool. */
+  accounts: z.array(z.object({ id: z.string(), displayName: z.string() })).optional(),
+  chosenAccountId: z.string().nullable().optional(),
 })
 
 const agentBuilderRequiredApiSchema = z.object({
@@ -371,6 +393,8 @@ const deployAndTestAgentBuilderResponseSchema = z.object({
   responseBody: z.string(),
   /** Why the main workflow did not deploy or run; the linked results are still reported. */
   error: z.string().nullable().optional(),
+  /** Why the deploy sample was skipped, such as a missing real value. */
+  skipReason: z.string().nullable().optional(),
   /** Where the run's output breaks the spec's declared output; empty when it matches. */
   outputIssues: z.array(z.string()).optional(),
   linkedWorkflows: z.array(agentBuilderLinkedWorkflowResultSchema),
@@ -396,11 +420,16 @@ export const getAgentBuilderToolsContract = defineRouteContract({
   response: { mode: 'json', schema: getAgentBuilderToolsResponseSchema },
 })
 
-const saveAgentBuilderToolSecretBodySchema = z.object({
-  workspaceId: workspaceIdSchema,
-  blockType: z.string().trim().min(1),
-  apiKey: z.string().trim().min(1, 'API key is required'),
-})
+const saveAgentBuilderToolSecretBodySchema = z
+  .object({
+    workspaceId: workspaceIdSchema,
+    blockType: z.string().trim().min(1),
+    apiKey: z.string().trim().min(1, 'API key is required').optional(),
+    credentialId: z.string().trim().min(1).optional(),
+  })
+  .refine((body) => Boolean(body.apiKey) !== Boolean(body.credentialId), {
+    message: 'Send either an API key or an account.',
+  })
 
 const saveAgentBuilderToolSecretResponseSchema = z.object({
   blockType: z.string(),
@@ -461,6 +490,7 @@ const getAgentBuilderScheduleResponseSchema = z.object({
       durationMs: z.number().nullable(),
     })
   ),
+  latestResult: z.unknown().nullable(),
 })
 
 export const getAgentBuilderScheduleContract = defineRouteContract({
@@ -493,7 +523,7 @@ const agentBuilderTestCaseItemSchema = z.object({
   inputFilePath: z.string(),
   outputFilePath: z.string(),
   /** Set for spec examples: pass when the output matches the schema and the expectation. */
-  verdict: z.enum(['pass', 'fail']).optional(),
+  verdict: z.enum(['pass', 'fail', 'not-judged']).optional(),
   reason: z.string().optional(),
   /** Position in `spec.examples` of the example this case ran. Absent for a pre-spec agent. */
   exampleIndex: z.number().int().min(0).optional(),
@@ -625,13 +655,50 @@ export const saveAgentBuilderUiContract = defineRouteContract({
 })
 
 /** How far a UI revision reaches: colors, copy and shown fields, result layout, or the agent's data. */
-const AGENT_UI_REVISION_TIERS = ['theme', 'slots', 'layout', 'data', 'none'] as const
+const AGENT_UI_REVISION_TIERS = ['theme', 'slots', 'layout', 'template', 'data', 'none'] as const
 export type AgentUiRevisionTier = (typeof AGENT_UI_REVISION_TIERS)[number]
 
 const compileAgentBuilderUiBodySchema = z.object({
   workspaceId: workspaceIdSchema,
   /** Ask for fresh copy instead of keeping the saved titles and labels. */
   refillCopy: z.boolean().default(false),
+})
+
+export const runAgentBuilderAppContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/run',
+  params: agentBuilderIdParamsSchema,
+  query: z.object({
+    workspaceId: workspaceIdSchema,
+    endpoint: z.string().optional(),
+  }),
+  body: z.record(z.string(), z.unknown()),
+  response: { mode: 'binary' },
+})
+
+const agentBuilderChatHistorySchema = z.object({
+  conversations: z.array(z.unknown()),
+  messages: z.array(z.unknown()),
+})
+
+export const getAgentBuilderChatHistoryContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/agent-builder/[agentId]/chat-history',
+  params: agentBuilderIdParamsSchema,
+  query: listAgentBuildersQuerySchema,
+  response: { mode: 'json', schema: agentBuilderChatHistorySchema },
+})
+
+export const saveAgentBuilderChatHistoryContract = defineRouteContract({
+  method: 'PUT',
+  path: '/api/agent-builder/[agentId]/chat-history',
+  params: agentBuilderIdParamsSchema,
+  body: z.object({
+    workspaceId: workspaceIdSchema,
+    conversations: z.array(z.unknown()).max(200),
+    messages: z.array(z.unknown()).max(2_000),
+  }),
+  response: { mode: 'json', schema: agentBuilderChatHistorySchema },
 })
 
 export const compileAgentBuilderUiContract = defineRouteContract({

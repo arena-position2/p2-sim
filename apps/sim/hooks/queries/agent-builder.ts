@@ -39,7 +39,7 @@ import {
   updateAgentBuilderTestCaseContract,
 } from '@/lib/api/contracts/agent-builder'
 
-const agentBuilderKeys = {
+export const agentBuilderKeys = {
   all: ['agent-builder'] as const,
   list: (workspaceId: string) => [...agentBuilderKeys.all, 'list', workspaceId] as const,
   detail: (workspaceId: string, agentId: string) =>
@@ -347,10 +347,18 @@ export function useCreateAgentBuilderWorkflow() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      updateFromPrd,
+    }: {
+      agentId: string
+      workspaceId: string
+      updateFromPrd?: boolean
+    }) =>
       requestJson(createAgentBuilderWorkflowContract, {
         params: { agentId },
-        body: { workspaceId },
+        body: { workspaceId, ...(updateFromPrd ? { updateFromPrd: true } : {}) },
       }),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({

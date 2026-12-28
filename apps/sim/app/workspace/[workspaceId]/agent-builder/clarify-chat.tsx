@@ -554,6 +554,11 @@ export function ClarifyChat({
       <div className='shrink-0 border-[var(--border)] border-t bg-[var(--bg)] px-7 py-4'>
         <div className='flex w-full flex-col gap-3'>
           {streamError && <p className='text-[var(--text-error)] text-caption'>{streamError}</p>}
+          {chatQuery.data?.requirementsError ? (
+            <p className='text-[var(--text-error)] text-caption'>
+              {chatQuery.data.requirementsError}
+            </p>
+          ) : null}
 
           {showExamplesForm && exampleSpec && requirements?.inputs ? (
             <ClarifyExamplesForm
