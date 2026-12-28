@@ -6,8 +6,11 @@ import { ChevronRight, PanelLeft } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
+import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
 import { AgentStep } from '@/app/workspace/[workspaceId]/agent-builder/agent-step'
 import { ClarifyChat } from '@/app/workspace/[workspaceId]/agent-builder/clarify-chat'
+import type { HarnessActivityItem } from '@/app/workspace/[workspaceId]/agent-builder/harness-activity'
+import { HarnessChat } from '@/app/workspace/[workspaceId]/agent-builder/harness-chat'
 import { PrdPreviewPanel } from '@/app/workspace/[workspaceId]/agent-builder/prd-preview-panel'
 import { TestStep } from '@/app/workspace/[workspaceId]/agent-builder/test-step'
 import { ToolsStep } from '@/app/workspace/[workspaceId]/agent-builder/tools-step'
@@ -62,6 +65,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const [isCreatingWorkflow, setIsCreatingWorkflow] = useState(false)
   const [streamingWorkflowThinking, setStreamingWorkflowThinking] = useState('')
   const [streamingWorkflowSteps, setStreamingWorkflowSteps] = useState<string[]>([])
+  const [harnessActivity, setHarnessActivity] = useState<HarnessActivityItem[]>([])
   const [workflowStreamError, setWorkflowStreamError] = useState<string | null>(null)
   const [createdWorkflowResult, setCreatedWorkflowResult] = useState<{
     workflowId: string
@@ -79,7 +83,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const prdQuery = useAgentBuilderPrd(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && (currentStep === 2 || currentStep === 4 || currentStep === 5 || currentStep === 6))
+    Boolean(
+      activeAgentId &&
+        (currentStep === 2 || currentStep === 4 || currentStep === 5 || currentStep === 6)
+    )
   )
   const deployResultQuery = useAgentBuilderDeployResult(
     workspaceId,
@@ -89,7 +96,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const testCasesQuery = useAgentBuilderTestCases(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && (currentStep === 5 || currentStep === 6))
+    Boolean(activeAgentId && (currentStep === 4 || currentStep === 5 || currentStep === 6))
   )
   const toolsQuery = useAgentBuilderTools(workspaceId, activeAgentId, Boolean(activeAgentId))
   const toolsAllowLaterSteps = toolsQuery.isSuccess && toolsQuery.data.allConnected === true
@@ -274,9 +281,19 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }))
   }
 
+  const executedTestCases = testCasesQuery.data?.result ?? generateTestCases.data ?? null
+  const leftoverBlocksUi = executedTestCases?.harness
+    ? executedTestCases.harness.leftover.length > 0
+    : Boolean(executedTestCases?.testCases.some((item) => caseFailedUnexpectedly(item)))
+
   const goToStep = (stepId: number) => {
     if (stepId > 3 && !toolsAllowLaterSteps) {
       if (toolsKnownDisconnected) setCurrentStep(3)
+      return
+    }
+    if (stepId === 6 && (!workflowApi?.curlCommand.trim() || leftoverBlocksUi)) {
+      if (!workflowApi?.curlCommand.trim()) setCurrentStep(4)
+      else setCurrentStep(5)
       return
     }
     setCurrentStep(stepId)
@@ -287,6 +304,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       setCurrentStep(3)
     }
   }, [currentStep, toolsKnownDisconnected])
+
+  useEffect(() => {
+    if (currentStep !== 6 || !leftoverBlocksUi) return
+    if (existingAgent.data?.agent.uiResult) return
+    setCurrentStep(5)
+  }, [currentStep, existingAgent.data?.agent.uiResult, leftoverBlocksUi])
 
   const handleCreateWorkflow = async (options?: {
     fix?: boolean
@@ -302,6 +325,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     if (!options?.stay) setCurrentStep(4)
     setIsCreatingWorkflow(true)
     setStreamingWorkflowThinking('')
+    setHarnessActivity([])
     setStreamingWorkflowSteps(
       options?.updateFromPrd
         ? ['Updating the workflow to match the PRD...']
@@ -368,11 +392,41 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               summary?: string
               thinking?: string
               message?: string
+              toolCallId?: string
+              toolName?: string
+              args?: Record<string, unknown>
+              success?: boolean
+              result?: string
             }
 
             if (event.type === 'thinking' && event.content) {
               fullThinking += event.content
               setStreamingWorkflowThinking(fullThinking)
+            } else if (event.type === 'tool_call_start' && event.toolCallId && event.toolName) {
+              const toolCallId = event.toolCallId
+              const toolName = event.toolName
+              setHarnessActivity((prev) => [
+                ...prev,
+                {
+                  id: toolCallId,
+                  toolName,
+                  args: event.args,
+                  status: 'running',
+                },
+              ])
+            } else if (event.type === 'tool_call_result' && event.toolCallId) {
+              const toolCallId = event.toolCallId
+              setHarnessActivity((prev) =>
+                prev.map((item) =>
+                  item.id === toolCallId
+                    ? {
+                        ...item,
+                        status: event.success ? 'success' : 'error',
+                        result: event.result,
+                      }
+                    : item
+                )
+              )
             } else if (event.type === 'step' && event.label) {
               const label = event.label
               setStreamingWorkflowSteps((prev) => {
@@ -582,7 +636,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     })
     if (stayOnTest) {
       setCurrentStep(5)
-      generateTestCases.mutate({ agentId: activeAgentId, workspaceId })
     }
   }
 
@@ -661,7 +714,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   type='button'
                   disabled={
                     (step.id > 3 && !toolsAllowLaterSteps) ||
-                    (step.id === 6 && !workflowApi?.curlCommand.trim())
+                    (step.id === 6 && (!workflowApi?.curlCommand.trim() || leftoverBlocksUi))
                   }
                   onClick={() => goToStep(step.id)}
                   className={cn(
@@ -752,8 +805,12 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   if (toolsKnownDisconnected) setCurrentStep(3)
                   return
                 }
+                if (leftoverBlocksUi) {
+                  goToStep(5)
+                  return
+                }
                 setShouldGenerateUi(true)
-                setCurrentStep(6)
+                goToStep(6)
               }}
               onOpenWorkflow={handleOpenWorkflow}
               onPrdUpdated={(updated) => {
@@ -793,6 +850,88 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             </div>
           )}
         </div>
+      ) : (currentStep === 4 || currentStep === 5) && activeAgentId ? (
+        <div className='flex min-h-0 w-full flex-1 overflow-hidden'>
+          <main className='min-h-0 min-w-0 flex-1 overflow-y-auto px-7 py-10'>
+            {agentId && existingAgent.isLoading ? (
+              <div className='flex h-48 items-center justify-center'>
+                <Loader className='size-5 animate-spin text-[var(--text-muted)]' />
+              </div>
+            ) : agentId && existingAgent.error ? (
+              <div className='rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-4 text-[var(--text-error)] text-small'>
+                {existingAgent.error.message}
+              </div>
+            ) : currentStep === 4 ? (
+              <AgentStep
+                workspaceId={workspaceId}
+                agentName={agentName || breadcrumbName}
+                workflowId={workflowId}
+                workflows={existingAgent.data?.agent.workflows}
+                workflowSummary={createdWorkflowResult?.summary ?? null}
+                workflowThinking={
+                  isCreatingWorkflow
+                    ? streamingWorkflowThinking
+                    : (createdWorkflowResult?.thinking ?? (streamingWorkflowThinking || null))
+                }
+                workflowSteps={streamingWorkflowSteps}
+                harnessActivity={harnessActivity}
+                testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
+                isCreatingWorkflow={isCreatingWorkflow}
+                workflowError={workflowStreamError}
+                isDeploying={deployAndTest.isPending}
+                deployError={deployAndTest.error?.message ?? null}
+                deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
+                onRetryCreateWorkflow={() => void handleCreateWorkflow()}
+                staleFromStep={staleFromStep}
+                onResolveStale={handleResolveStale}
+                onDeployAndTest={handleDeployAndTest}
+                onContinueToTest={() => goToStep(5)}
+              />
+            ) : (
+              <TestStep
+                agentName={agentName || breadcrumbName}
+                workflowId={workflowId}
+                isLoadingExisting={testCasesQuery.isLoading}
+                isGeneratingTestCases={generateTestCases.isPending}
+                testCasesError={generateTestCases.error?.message ?? null}
+                testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
+                staleFromStep={staleFromStep}
+                onResolveStale={handleResolveStale}
+                onGenerateTestCases={handleGenerateTestCases}
+                canGenerateUi={Boolean(workflowApi?.curlCommand.trim())}
+                onGenerateUi={() => {
+                  if (!toolsAllowLaterSteps) {
+                    if (toolsKnownDisconnected) setCurrentStep(3)
+                    return
+                  }
+                  if (!workflowApi?.curlCommand.trim()) {
+                    goToStep(4)
+                    return
+                  }
+                  if (leftoverBlocksUi) {
+                    return
+                  }
+                  if (!existingAgent.data?.agent.uiResult) {
+                    setShouldGenerateUi(true)
+                  }
+                  setCurrentStep(6)
+                }}
+              />
+            )}
+          </main>
+          {currentStep === 4 || workflowId ? (
+            <HarnessChat
+              workspaceId={workspaceId}
+              agentId={activeAgentId}
+              disabled={
+                currentStep === 4
+                  ? isCreatingWorkflow || deployAndTest.isPending
+                  : generateTestCases.isPending
+              }
+              onTurnComplete={(result) => void handleHarnessTurnComplete(result)}
+            />
+          ) : null}
+        </div>
       ) : currentStep === 6 && activeAgentId ? (
         <main className='flex min-h-0 flex-1 flex-col overflow-hidden'>
           <UiStep
@@ -802,7 +941,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             agentGoal={agentGoal}
             prdContent={prdContent}
             deployResult={workflowApi}
-            testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
+            testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
             sourcesLoading={uiSourcesLoading}
             savedUi={existingAgent.data?.agent.uiResult ?? null}
             autoGenerate={shouldGenerateUi}
@@ -822,9 +961,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
         <main className='flex-1 overflow-y-auto px-7 py-10'>
           <div
             className={cn(
-              currentStep === 3 || currentStep === 4 || currentStep === 5
-                ? 'w-full'
-                : 'max-w-[760px]'
+              currentStep === 3 ? 'w-full' : 'max-w-[760px]'
             )}
           >
             {agentId && existingAgent.isLoading ? (
@@ -906,62 +1043,6 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
                 onViewWorkflow={() => goToStep(4)}
                 onOpenWorkflow={handleOpenWorkflow}
-              />
-            ) : currentStep === 4 && activeAgentId ? (
-              <AgentStep
-                workspaceId={workspaceId}
-                agentId={activeAgentId}
-                agentName={agentName || breadcrumbName}
-                workflowId={workflowId}
-                workflows={existingAgent.data?.agent.workflows}
-                workflowSummary={createdWorkflowResult?.summary ?? null}
-                workflowThinking={
-                  isCreatingWorkflow
-                    ? streamingWorkflowThinking
-                    : (createdWorkflowResult?.thinking ?? (streamingWorkflowThinking || null))
-                }
-                workflowSteps={streamingWorkflowSteps}
-                isCreatingWorkflow={isCreatingWorkflow}
-                workflowError={workflowStreamError}
-                isDeploying={deployAndTest.isPending}
-                deployError={deployAndTest.error?.message ?? null}
-                deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
-                onRetryCreateWorkflow={() => void handleCreateWorkflow()}
-                staleFromStep={staleFromStep}
-                onResolveStale={handleResolveStale}
-                onDeployAndTest={handleDeployAndTest}
-                onContinueToTest={() => goToStep(5)}
-                onHarnessTurnComplete={(result) => void handleHarnessTurnComplete(result)}
-              />
-            ) : currentStep === 5 && activeAgentId ? (
-              <TestStep
-                workspaceId={workspaceId}
-                agentId={activeAgentId}
-                agentName={agentName || breadcrumbName}
-                workflowId={workflowId}
-                isLoadingExisting={testCasesQuery.isLoading}
-                isGeneratingTestCases={generateTestCases.isPending}
-                testCasesError={generateTestCases.error?.message ?? null}
-                testCasesResult={generateTestCases.data ?? testCasesQuery.data?.result ?? null}
-                staleFromStep={staleFromStep}
-                onResolveStale={handleResolveStale}
-                onGenerateTestCases={handleGenerateTestCases}
-                canGenerateUi={Boolean(workflowApi?.curlCommand.trim())}
-                onHarnessTurnComplete={(result) => void handleHarnessTurnComplete(result)}
-                onGenerateUi={() => {
-                  if (!toolsAllowLaterSteps) {
-                    if (toolsKnownDisconnected) setCurrentStep(3)
-                    return
-                  }
-                  if (!workflowApi?.curlCommand.trim()) {
-                    goToStep(4)
-                    return
-                  }
-                  if (!existingAgent.data?.agent.uiResult) {
-                    setShouldGenerateUi(true)
-                  }
-                  setCurrentStep(6)
-                }}
               />
             ) : (
               <div className='flex flex-col gap-2'>

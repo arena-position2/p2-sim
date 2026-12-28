@@ -450,6 +450,10 @@ export async function executeMothershipDelegatedTool(
   // `executor: client`; wait here instead of headless `executeRunWorkflow`.
   // Agent Builder verify sets `forceServerWorkflowRuns` — no chat view is bound
   // to execute client tools, so fall through to the registered server handler.
+  if (ctx.forceDeployedWorkflowRuns && toolName === 'run_workflow') {
+    enrichedArgs.useDeployedState = true
+  }
+
   if (
     !ctx.forceServerWorkflowRuns &&
     (toolName === 'run_workflow' ||

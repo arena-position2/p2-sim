@@ -4,6 +4,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { copilotEventToClientPayload } from '@/lib/agent-builder/harness-events'
 import { loadHarnessChat, runHarnessChatTurn } from '@/lib/agent-builder/harness-chat'
 import {
   getAgentBuilderHarnessContract,
@@ -73,32 +74,77 @@ export const POST = withRouteHandler(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
+    const userPermission = access.canAdmin ? 'admin' : 'write'
+
+    const toResponse = (result: Awaited<ReturnType<typeof runHarnessChatTurn>>) => ({
+      conversationId: result.conversationId,
+      messages: result.messages,
+      reply: result.reply,
+      needsRedeploy: result.needsRedeploy,
+      testCasesResult: result.testCasesResult
+        ? {
+            docFilePath: result.testCasesResult.docFilePath,
+            docFileName: result.testCasesResult.docFileName,
+            docContent: result.testCasesResult.docContent,
+            testCases: result.testCasesResult.testCases,
+            harness: result.testCasesResult.harness,
+            prdFingerprint: result.testCasesResult.prdFingerprint,
+          }
+        : null,
+    })
+
+    if (wantsStream) {
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (payload: Record<string, unknown>) => {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`))
+          }
+          try {
+            const result = await runHarnessChatTurn({
+              agentId,
+              workspaceId,
+              userId,
+              userPermission,
+              message,
+              onEvent: (event) => {
+                const live = copilotEventToClientPayload(event)
+                if (live) send(live)
+              },
+            })
+            send({ type: 'done', ...toResponse(result) })
+          } catch (error) {
+            const errorMessage = getErrorMessage(error, 'Failed to run the harness chat')
+            logger.error('Agent builder harness chat failed', {
+              agentId,
+              workspaceId,
+              error: errorMessage,
+            })
+            send({ type: 'error', message: errorMessage })
+          } finally {
+            controller.close()
+          }
+        },
+      })
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        },
+      })
+    }
+
     try {
       const result = await runHarnessChatTurn({
         agentId,
         workspaceId,
         userId,
-        userEmail: session.user.email ?? '',
-        sessionId: session.session.id,
-        userPermission: access.canAdmin ? 'admin' : 'write',
+        userPermission,
         message,
       })
-      return NextResponse.json({
-        conversationId: result.conversationId,
-        messages: result.messages,
-        reply: result.reply,
-        needsRedeploy: result.needsRedeploy,
-        testCasesResult: result.testCasesResult
-          ? {
-              docFilePath: result.testCasesResult.docFilePath,
-              docFileName: result.testCasesResult.docFileName,
-              docContent: result.testCasesResult.docContent,
-              testCases: result.testCasesResult.testCases,
-              harness: result.testCasesResult.harness,
-              prdFingerprint: result.testCasesResult.prdFingerprint,
-            }
-          : null,
-      })
+      return NextResponse.json(toResponse(result))
     } catch (error) {
       const errorMessage = getErrorMessage(error, 'Failed to run the harness chat')
       logger.error('Agent builder harness chat failed', {

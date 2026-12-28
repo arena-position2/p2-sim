@@ -28,14 +28,16 @@ export const VERIFY_DISABLED_TOOLS = [
   'run_from_block',
 ] as const
 
-/** After deploy: same run tools as verify, plus file and code tools for dummy inputs. */
-export const TEST_HARNESS_DISABLED_TOOLS = VERIFY_DISABLED_TOOLS
-
 /**
- * Runaway guard for a stuck suite. This is not a use-case cap: the harness runs
- * every PRD case, plus one rerun after each allowed fix.
+ * After the graphs exist: Mothership run/edit/create/file/table tools stay on.
+ * Partial run tools and delete stay off unless harness chat asked to remove a workflow.
  */
-export const MAX_TEST_HARNESS_RUNS = 64
+export const TEST_HARNESS_DISABLED_TOOLS = [
+  'delete_workflow',
+  'run_workflow_until_block',
+  'run_block',
+  'run_from_block',
+] as const
 
 /**
  * Agent Builder structured Response terminals must use Editor mode (dataMode: json).
@@ -130,11 +132,12 @@ export type TestHarnessPromptParams = {
   deployed: boolean
   linkedWorkflows?: Array<{ id: string; name: string }>
   savedCases?: Array<{ title: string; description: string; workflowId?: string; workflowName?: string }>
+  leftoverFailures?: Array<{ title: string; expected: string; obtained: string }>
 }
 
 /**
- * Post-build suite: create dummy inputs, run every PRD case, and fix a failed
- * happy path at most MAX_VERIFY_FIX_EDITS times.
+ * Post-build suite: create dummy inputs, run every PRD case, compare expected
+ * vs obtained, and keep fixing until happy paths match.
  */
 export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string {
   return [
@@ -161,8 +164,15 @@ export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string 
           )
           .join('\n')}`
       : '',
-    '\nTest harness instructions (BOUNDED):',
+    params.leftoverFailures && params.leftoverFailures.length > 0
+      ? `\n--- Cases that still fail ---\n${params.leftoverFailures
+          .map((item) => `- ${item.title}: expected ${item.expected}; obtained ${item.obtained}`)
+          .join('\n')}`
+      : '',
+    '\nTest harness instructions:',
+    '- Behave like Mothership. Keep using tools until every happy-path case matches the expected status and result. Do not stop after a fixed number of edits or runs.',
     '- If an owned workflow still has only a Start block, call edit_workflow on that workflowId and populate it from the PRD before running its cases.',
+    '- If the PRD needs a workflow that does not exist yet, call create_workflow, populate it, and use that workflowId on later edits and runs.',
     '- Read the PRD and call get_workflow_run_options plus get_workflow_context on the primary workflow and on every linked workflow. List every user-facing use case the PRD describes, including operations that live on a linked workflow.',
     params.savedCases && params.savedCases.length > 0
       ? '- Run every saved test case listed above. Do not drop a saved case. You may add a missing PRD use case if one is absent from that list.'
@@ -171,23 +181,28 @@ export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string 
     '- Dummy files: create_file for CSV, text, JSON, markdown, and office shells; generate_image for images; function_execute when a small PDF or generated rows are required. create_file returns data.id. Pass workflow_input.files as [{ id: "<that workspace-file-uuid>" }]. Never pass an empty files array on a happy-path file case.',
     '- Use a real public https URL when a case needs a link. Do not use example.com, localhost, or a made-up host.',
     '- Order cases so create and list run before update, read, and delete. Run every workflow that writes a record before a workflow that reads that record. Reuse live ids from earlier run_workflow results, including conversationId. Do not invent a UUID.',
+    '- If a History workflow exists, run a writer first, then History with the same conversationId. Empty items after a successful write is a failure: inspect the run, fix the workflow, and rerun.',
     '- A deploy sample may have used dummy Start values and failed because the record did not exist yet. That sample is not the test result. Create or write first, then pass the ids from those responses into the reader workflows.',
     '- Chat-style fields such as conversationId, history, message, and session_files are yours to fill. First turns use a new conversation id and empty history. A follow-up turn reuses that conversation id and the prior turns.',
     params.deployed
       ? '- Call run_workflow once per case with a complete Start-shaped workflow_input and useDeployedState true. Pass workflowId when the case belongs to a linked workflow.'
       : '- Call run_workflow once per case with a complete Start-shaped workflow_input. The workflow is not deployed yet, so run the saved draft. Pass workflowId when the case belongs to a linked workflow.',
-    `- If a happy-path case fails because the workflow is wrong, call edit_workflow to fix the concrete error, then rerun that same case. At most ${MAX_VERIFY_FIX_EDITS} edit_workflow fixes for the whole suite.`,
+    '- After each run, compare the expected status and result with the obtained HTTP status and body. A happy path expects 2xx and the PRD result. An invalid case expects a non-2xx status or the named error.',
+    '- If a happy-path case fails because the workflow is wrong, inspect the run, call edit_workflow to fix the concrete error, then rerun that same case. Keep going until the happy path matches.',
     "- After run_workflow, read the terminal output and each upstream block output. Before accepting an empty list or a blank field, name the upstream block that should have filled it and whether that block's own output was empty or full. If the upstream block has the data and the terminal does not, that is a bug: edit_workflow to map it, then rerun that case. If that upstream block also returned nothing and it did not error, on a real sample from the PRD, the empty result is valid: say which block and continue.",
     ...TABLE_BINDING_LINES,
     ...RESPONSE_EDITOR_MODE_LINES,
     '- Title a case with the word "invalid" only when the PRD says that execute call itself should fail. If the PRD says the chat should reply that a file could not be read, that case is a happy path: a workflow crash is a bug, so edit_workflow and rerun it.',
     '- If a case needs a connected account this workspace does not have, record it as blocked and continue.',
-    '- Do NOT call run_workflow_until_block, run_block, or run_from_block. Do NOT create or delete workflows.',
-    '- When every PRD use case has been attempted, stop calling tools and end with this JSON only. Include every executed case:',
+    '- Do NOT call run_workflow_until_block, run_block, or run_from_block. Do NOT delete a workflow.',
+    '- Do not end the turn while a happy-path case still fails. Inspect that run, fix the workflow, and rerun it.',
+    '- When every PRD use case has been attempted and happy paths match, stop calling tools and end with this JSON only. Include every executed case:',
     'TEST_CASES_JSON',
-    '[{"title":"string","description":"string","run":1,"workflowId":"string"}]',
+    '[{"title":"string","description":"string","run":1,"workflowId":"string","expectedStatus":"2xx","expectedResult":"string"}]',
     '- `run` is the 1-based run_workflow call that belongs to that case. Use the latest rerun when a case was fixed.',
     '- `workflowId` is the workflow that case ran. Use the primary workflowId when the case ran there.',
+    '- `expectedStatus` is `2xx` for a happy path and `non-2xx` for an invalid case.',
+    '- `expectedResult` is the PRD or case expectation, such as a saved row, a list containing the created id, or the named error.',
   ]
     .filter(Boolean)
     .join('\n')

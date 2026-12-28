@@ -13,6 +13,7 @@ import { ArrowUp, MessageSquareText, Paperclip, Sparkles, X } from '@sim/emcn/ic
 import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
+import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
 import type {
   AgentBuilderUiResult,
   SaveAgentBuilderUiBody,
@@ -562,6 +563,16 @@ export function UiStep({
       if (!deployResult?.curlCommand.trim()) {
         setError('Deploy the workflow API before generating the UI.')
         return { ok: false as const, error: 'Deploy the workflow API before generating the UI.' }
+      }
+      if (
+        (testCasesResult?.harness?.leftover.length ?? 0) > 0 ||
+        Boolean(testCasesResult?.testCases.some((item) => caseFailedUnexpectedly(item)))
+      ) {
+        setError('Fix the failed test cases before generating the UI.')
+        return {
+          ok: false as const,
+          error: 'Fix the failed test cases before generating the UI.',
+        }
       }
       if (textHasWorkflowApi(combinedPrdText) && !actorEmail) {
         setError('A signed-in email is required to call this workflow.')
@@ -1304,7 +1315,13 @@ export function UiStep({
           ) : (
             <Button
               variant='primary'
-              disabled={sourcesLoading || sessionPending || !deployResult?.curlCommand.trim()}
+              disabled={
+                sourcesLoading ||
+                sessionPending ||
+                !deployResult?.curlCommand.trim() ||
+                (testCasesResult?.harness?.leftover.length ?? 0) > 0 ||
+                Boolean(testCasesResult?.testCases.some((item) => caseFailedUnexpectedly(item)))
+              }
               onClick={() => void generateUi()}
               className='gap-1.5'
             >

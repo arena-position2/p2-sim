@@ -20,7 +20,6 @@ import {
   getDeployAndTestAgentBuilderContract,
   listAgentBuildersContract,
   postAgentBuilderChatContract,
-  postAgentBuilderHarnessContract,
   type SaveAgentBuilderUiBody,
   saveAgentBuilderUiContract,
   type UpdateAgentBuilderBody,
@@ -316,23 +315,105 @@ export function useAgentBuilderHarness(workspaceId: string, agentId?: string, en
   })
 }
 
+export type AgentBuilderHarnessStreamEvent = {
+  type: string
+  content?: string
+  toolCallId?: string
+  toolName?: string
+  args?: Record<string, unknown>
+  success?: boolean
+  result?: string
+  message?: string
+}
+
 export function useSendAgentBuilderHarness() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       agentId,
       workspaceId,
       message,
+      onEvent,
     }: {
       agentId: string
       workspaceId: string
       message: string
-    }) =>
-      requestJson(postAgentBuilderHarnessContract, {
-        params: { agentId },
-        body: { workspaceId, message },
-      }),
+      onEvent?: (event: AgentBuilderHarnessStreamEvent) => void
+    }) => {
+      // boundary-raw-fetch: streaming SSE response from agent-builder harness chat
+      const response = await fetch(`/api/agent-builder/${agentId}/harness`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({ workspaceId, message }),
+      })
+      if (!response.ok || !response.body) {
+        throw new Error(`Request failed (${response.status})`)
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let donePayload: {
+        conversationId: string
+        messages: Array<{ id: string; role: 'user' | 'assistant'; text: string; createdAt: string }>
+        reply: string
+        needsRedeploy: boolean
+        testCasesResult: unknown
+      } | null = null
+
+      const consume = (rawEvent: string) => {
+        const line = rawEvent.trim()
+        if (!line.startsWith('data:')) return
+        const jsonStr = line.slice(5).trim()
+        if (!jsonStr) return
+        const event = JSON.parse(jsonStr) as AgentBuilderHarnessStreamEvent & {
+          conversationId?: string
+          messages?: Array<{
+            id: string
+            role: 'user' | 'assistant'
+            text: string
+            createdAt: string
+          }>
+          reply?: string
+          needsRedeploy?: boolean
+          testCasesResult?: unknown
+        }
+        if (event.type === 'done' && event.conversationId && event.messages && event.reply != null) {
+          donePayload = {
+            conversationId: event.conversationId,
+            messages: event.messages,
+            reply: event.reply,
+            needsRedeploy: event.needsRedeploy === true,
+            testCasesResult: event.testCasesResult ?? null,
+          }
+          return
+        }
+        if (event.type === 'error') {
+          throw new Error(event.message || 'Failed to run the harness chat')
+        }
+        onEvent?.(event)
+      }
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) {
+          buffer += decoder.decode()
+          if (buffer.trim()) consume(buffer)
+          break
+        }
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split('\n\n')
+        buffer = events.pop() ?? ''
+        for (const rawEvent of events) consume(rawEvent)
+      }
+
+      if (!donePayload) throw new Error('Harness chat ended before completion')
+      return donePayload
+    },
     onSuccess: (data, variables) => {
       queryClient.setQueryData(agentBuilderKeys.harness(variables.workspaceId, variables.agentId), {
         conversationId: data.conversationId,

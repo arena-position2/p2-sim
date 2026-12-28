@@ -443,6 +443,8 @@ const agentBuilderTestCaseItemSchema = z.object({
   error: z.string().nullable().optional(),
   fixAttempted: z.boolean().optional(),
   expectedFailure: z.boolean().optional(),
+  expectedStatus: z.enum(['2xx', 'non-2xx']).optional(),
+  expectedResult: z.string().optional(),
 })
 
 const agentBuilderHarnessReportSchema = z.object({

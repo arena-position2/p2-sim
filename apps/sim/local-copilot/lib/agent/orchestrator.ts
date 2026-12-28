@@ -378,6 +378,11 @@ export interface RunAgentParams {
    * this — that surface has no client tool executor bound to the stream.
    */
   forceServerWorkflowRuns?: boolean
+  /**
+   * Force `run_workflow` onto the deployed snapshot. Agent Builder sets this
+   * after Deploy so a harness turn cannot fall back to draft state.
+   */
+  forceDeployedWorkflowRuns?: boolean
 }
 
 export async function* runLocalCopilotAgent(
@@ -945,6 +950,7 @@ export async function* runLocalCopilotAgent(
     chatId: params.chatId,
     ...(params.runId ? { runId: params.runId } : {}),
     ...(params.forceServerWorkflowRuns ? { forceServerWorkflowRuns: true } : {}),
+    ...(params.forceDeployedWorkflowRuns ? { forceDeployedWorkflowRuns: true } : {}),
     messageId: usageTurnId,
     abortSignal: params.signal,
     userPermission: params.userPermission,

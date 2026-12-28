@@ -11,9 +11,16 @@ import {
   RefreshCw,
   Sparkles,
 } from '@sim/emcn/icons'
-import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
-import { HarnessChat } from '@/app/workspace/[workspaceId]/agent-builder/harness-chat'
+import {
+  HarnessActivity,
+  type HarnessActivityItem,
+} from '@/app/workspace/[workspaceId]/agent-builder/harness-activity'
+import {
+  HarnessCaseList,
+  type HarnessCaseView,
+} from '@/app/workspace/[workspaceId]/agent-builder/harness-case-list'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
+import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
 import { useWorkflowStates } from '@/hooks/queries/workflows'
 import type { WorkflowState } from '@/stores/workflows/workflow/types'
@@ -217,13 +224,21 @@ function LinkedWorkflowCard({ linked }: { linked: LinkedWorkflowDeployResult }) 
 
 interface AgentStepProps {
   workspaceId: string
-  agentId: string
   agentName: string
   workflowId: string | null
   workflows?: Array<{ id: string; name: string }>
   workflowSummary?: string | null
   workflowThinking?: string | null
   workflowSteps?: string[]
+  harnessActivity?: HarnessActivityItem[]
+  testCasesResult?: {
+    testCases: HarnessCaseView[]
+    harness?: {
+      passed: number
+      failed: number
+      leftover: Array<{ index: number; title: string; error: string | null }>
+    }
+  } | null
   isCreatingWorkflow: boolean
   workflowError: string | null
   isDeploying: boolean
@@ -234,18 +249,18 @@ interface AgentStepProps {
   onRetryCreateWorkflow: () => void
   onDeployAndTest: (options?: { regenerate?: boolean }) => void
   onContinueToTest: () => void
-  onHarnessTurnComplete?: (result: { needsRedeploy: boolean }) => void
 }
 
 export function AgentStep({
   workspaceId,
-  agentId,
   agentName,
   workflowId,
   workflows = [],
   workflowSummary,
   workflowThinking,
   workflowSteps = [],
+  harnessActivity = [],
+  testCasesResult = null,
   isCreatingWorkflow,
   workflowError,
   isDeploying,
@@ -256,7 +271,6 @@ export function AgentStep({
   onRetryCreateWorkflow,
   onDeployAndTest,
   onContinueToTest,
-  onHarnessTurnComplete,
 }: AgentStepProps) {
   const previewWorkflows =
     workflows.length > 0
@@ -372,6 +386,10 @@ export function AgentStep({
             className='ml-12 bg-[var(--bg)]'
           />
 
+          <div className='ml-12'>
+            <HarnessActivity thinking={null} items={harnessActivity} />
+          </div>
+
           {cleanedSummary && (
             <div className='ml-12 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3'>
               <WorkflowSummaryContent text={cleanedSummary} />
@@ -479,13 +497,6 @@ export function AgentStep({
             </div>
           )}
 
-          <HarnessChat
-            workspaceId={workspaceId}
-            agentId={agentId}
-            disabled={isCreatingWorkflow || isDeploying}
-            onTurnComplete={onHarnessTurnComplete}
-          />
-
           {isDeploying && (
             <div
               ref={deployProgressRef}
@@ -511,6 +522,29 @@ export function AgentStep({
           {workflowThinking && !isDeploying && (
             <ThinkingStatus variant='workflow' thinking={workflowThinking} />
           )}
+
+          {harnessActivity.length > 0 ? <HarnessActivity items={harnessActivity} /> : null}
+
+          {testCasesResult && testCasesResult.testCases.length > 0 ? (
+            <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-5'>
+              <span className='font-medium text-[var(--text-primary)] text-small'>
+                {testCasesResult.harness
+                  ? `${testCasesResult.harness.passed} passed, ${testCasesResult.harness.failed} failed`
+                  : 'Test cases'}
+              </span>
+              {testCasesResult.harness?.leftover && testCasesResult.harness.leftover.length > 0 ? (
+                <div className='flex flex-col gap-1'>
+                  {testCasesResult.harness.leftover.map((item) => (
+                    <p key={item.index} className='text-[var(--text-error)] text-caption'>
+                      Test Case {item.index}: {item.title}
+                      {item.error ? ` — ${item.error}` : ''}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              <HarnessCaseList cases={testCasesResult.testCases} />
+            </div>
+          ) : null}
 
           <div className='flex flex-col gap-5'>
             {previewWorkflows.map((workflow) => (

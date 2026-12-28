@@ -10560,6 +10560,8 @@ export const agentBuilder = pgTable(
         error?: string | null
         fixAttempted?: boolean
         expectedFailure?: boolean
+        expectedStatus?: '2xx' | 'non-2xx'
+        expectedResult?: string
       }>
       harness?: {
         passed: number

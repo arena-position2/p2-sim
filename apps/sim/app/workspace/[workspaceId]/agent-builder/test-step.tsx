@@ -2,9 +2,9 @@
 
 import { Button, Loader } from '@sim/emcn'
 import { Download, Sparkles } from '@sim/emcn/icons'
+import { HarnessCaseList } from '@/app/workspace/[workspaceId]/agent-builder/harness-case-list'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
-import { HarnessChat } from '@/app/workspace/[workspaceId]/agent-builder/harness-chat'
 
 export interface AgentBuilderTestCasesResult {
   docFilePath: string
@@ -25,6 +25,9 @@ export interface AgentBuilderTestCasesResult {
     lockedInputs?: string[]
     passed?: boolean
     error?: string | null
+    expectedFailure?: boolean
+    expectedStatus?: '2xx' | 'non-2xx'
+    expectedResult?: string
   }>
   harness?: {
     passed: number
@@ -36,8 +39,6 @@ export interface AgentBuilderTestCasesResult {
 }
 
 interface TestStepProps {
-  workspaceId: string
-  agentId: string
   agentName: string
   workflowId: string | null
   isLoadingExisting?: boolean
@@ -49,12 +50,9 @@ interface TestStepProps {
   onGenerateTestCases: () => void
   onGenerateUi: () => void
   canGenerateUi?: boolean
-  onHarnessTurnComplete?: (result: { needsRedeploy: boolean }) => void
 }
 
 export function TestStep({
-  workspaceId,
-  agentId,
   agentName,
   workflowId,
   isLoadingExisting = false,
@@ -66,7 +64,6 @@ export function TestStep({
   onGenerateTestCases,
   onGenerateUi,
   canGenerateUi = true,
-  onHarnessTurnComplete,
 }: TestStepProps) {
   const blockedByEarlierStep =
     staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
@@ -183,9 +180,7 @@ export function TestStep({
           {leftover.length > 0 ? (
             <div className='flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-3'>
               <span className='font-medium text-[var(--text-primary)] text-caption'>
-                {testCasesResult.harness?.capReached
-                  ? 'Leftover failures after the fix cap'
-                  : 'Failed cases'}
+                Failed cases
               </span>
               {leftover.map((item) => (
                 <p key={item.index} className='text-[var(--text-error)] text-caption'>
@@ -200,47 +195,7 @@ export function TestStep({
             {testCasesResult.docContent}
           </pre>
 
-          <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-            {testCasesResult.testCases.map((tc) => (
-              <div
-                key={tc.index}
-                className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 p-4'
-              >
-                <div className='flex items-start justify-between gap-2'>
-                  <div className='flex flex-col gap-0.5'>
-                    <span className='font-medium text-[var(--text-primary)] text-small'>
-                      Test Case {tc.index}: {tc.title}
-                    </span>
-                    <span className='text-[var(--text-muted)] text-caption'>{tc.description}</span>
-                  </div>
-                  <span className='shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-medium text-[var(--text-secondary)] text-caption'>
-                    {caseFailedUnexpectedly(tc) ? 'Failed' : 'Passed'}
-                  </span>
-                </div>
-
-                <div className='flex flex-col gap-1'>
-                  <span className='text-[var(--text-muted)] text-caption'>
-                    Input: <code className='text-[var(--text-primary)]'>{tc.inputFilePath}</code>
-                  </span>
-                  <pre className='max-h-40 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                    {tc.inputPayload}
-                  </pre>
-                </div>
-
-                <div className='flex flex-col gap-1'>
-                  <span className='font-medium text-[var(--text-secondary)] text-caption'>
-                    API response (HTTP {tc.statusCode})
-                  </span>
-                  <span className='text-[var(--text-muted)] text-caption'>
-                    Saved: <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
-                  </span>
-                  <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                    {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
-                  </pre>
-                </div>
-              </div>
-            ))}
-          </div>
+          <HarnessCaseList cases={testCasesResult.testCases} />
 
           {testCasesResult.testCases.length > 0 ? (
             <div className='flex justify-end border-[var(--border)] border-t pt-4'>
@@ -274,15 +229,6 @@ export function TestStep({
           </p>
         </div>
       )}
-
-      {workflowId ? (
-        <HarnessChat
-          workspaceId={workspaceId}
-          agentId={agentId}
-          disabled={isGeneratingTestCases}
-          onTurnComplete={onHarnessTurnComplete}
-        />
-      ) : null}
     </div>
   )
 }

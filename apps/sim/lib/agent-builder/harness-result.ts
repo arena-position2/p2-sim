@@ -41,6 +41,8 @@ export interface AgentHarnessCase {
   error?: string | null
   fixAttempted?: boolean
   expectedFailure?: boolean
+  expectedStatus?: '2xx' | 'non-2xx'
+  expectedResult?: string
 }
 
 export interface AgentTestCasesResult {

@@ -99,18 +99,199 @@ function outputReportsFailure(outputBody: string): boolean {
   return isRecord(parsed.output) && parsed.output.success === false
 }
 
-/** True when a happy-path case failed and the user should correct its inputs. */
+export type HarnessExpectedStatus = '2xx' | 'non-2xx'
+
+export type HarnessCaseJudgement = {
+  expectedStatus: HarnessExpectedStatus
+  expectedResult: string
+  passed: boolean
+  error: string | null
+}
+
+const HISTORY_CASE = /\b(history|reopen|earlier thread|saved thread|saved work)\b/i
+const READER_CASE = /\b(list|read|get|fetch|history|reopen)\b/i
+
+function obtainedIs2xx(statusCode: number): boolean {
+  return statusCode >= 200 && statusCode < 300
+}
+
+function unwrapOutput(outputBody: string): unknown {
+  const parsed = parseJson(outputBody)
+  if (!isRecord(parsed)) return parsed
+  if (parsed.output !== undefined) {
+    return typeof parsed.output === 'string'
+      ? (parseJson(parsed.output) ?? parsed.output)
+      : parsed.output
+  }
+  return parsed
+}
+
+function listFromOutput(outputBody: string): unknown[] | null {
+  const root = unwrapOutput(outputBody)
+  if (Array.isArray(root)) return root
+  if (!isRecord(root)) return null
+  for (const key of RECORD_LISTS) {
+    const list = root[key]
+    if (Array.isArray(list)) return list
+  }
+  return null
+}
+
+function bodyContainsLiveId(outputBody: string, liveIds: string[]): boolean {
+  return liveIds.some((id) => id.length > 0 && outputBody.includes(id))
+}
+
+function missingRequiredFields(outputBody: string, requiredFields: string[]): string[] {
+  if (requiredFields.length === 0) return []
+  const root = unwrapOutput(outputBody)
+  if (!isRecord(root)) return requiredFields
+  return requiredFields.filter(
+    (field) => !(field in root) && !(isRecord(root.output) && field in root.output)
+  )
+}
+
+/** Field names from PRD Section 3 Outputs, used to judge a happy-path body. */
+export function requiredPrdOutputFields(prdContent: string | null | undefined): string[] {
+  if (!prdContent) return []
+  const section = prdContent.match(/##\s*3\.\s*Inputs[\s\S]*?(?=\n##\s+\d|\s*$)/i)?.[0] ?? prdContent
+  const outputs = section.match(/Outputs[\s\S]*/i)?.[0] ?? section
+  const fields: string[] = []
+  for (const match of outputs.matchAll(/(?:^|\n)\s*[-*]\s+\*?\*?`?([A-Za-z][A-Za-z0-9_]*)`?\*?\*?/g)) {
+    const name = match[1]
+    if (!name) continue
+    const lowered = name.toLowerCase()
+    if (['text', 'structured', 'agent', 'response', 'output', 'kind', 'json'].includes(lowered)) {
+      continue
+    }
+    if (!fields.includes(name)) fields.push(name)
+  }
+  return fields.slice(0, 12)
+}
+
+export function expectedStatusForCase(title: string, description: string): HarnessExpectedStatus {
+  return isInvalidTestCase(title, description) ? 'non-2xx' : '2xx'
+}
+
+export function expectedResultForCase(title: string, description: string): string {
+  const text = description.trim() || title.trim()
+  return text.length > 0 ? text : 'The PRD describes the expected API result.'
+}
+
+/** Pass/fail from expected status/result against the obtained HTTP status and body. */
+export function judgeHarnessCase(sample: {
+  title: string
+  description: string
+  status?: 'ran' | 'needs-input'
+  statusCode: number
+  outputBody: string
+  expectedStatus?: HarnessExpectedStatus
+  expectedResult?: string
+  liveIds?: string[]
+  writerSucceeded?: boolean
+  requiredFields?: string[]
+}): HarnessCaseJudgement {
+  const expectedStatus =
+    sample.expectedStatus ?? expectedStatusForCase(sample.title, sample.description)
+  const expectedResult =
+    sample.expectedResult ?? expectedResultForCase(sample.title, sample.description)
+  if (sample.status === 'needs-input') {
+    return { expectedStatus, expectedResult, passed: true, error: null }
+  }
+
+  const invalid = expectedStatus === 'non-2xx'
+  const obtained2xx = obtainedIs2xx(sample.statusCode)
+  const failedBody = outputReportsFailure(sample.outputBody)
+
+  if (invalid) {
+    const failedAsExpected = !obtained2xx || failedBody
+    return {
+      expectedStatus,
+      expectedResult,
+      passed: failedAsExpected,
+      error: failedAsExpected
+        ? null
+        : sample.outputBody.trim()
+          ? sample.outputBody.slice(0, 400)
+          : `HTTP ${sample.statusCode}`,
+    }
+  }
+
+  if (!obtained2xx || failedBody) {
+    return {
+      expectedStatus,
+      expectedResult,
+      passed: false,
+      error: sample.outputBody.trim()
+        ? sample.outputBody.slice(0, 400)
+        : `HTTP ${sample.statusCode}`,
+    }
+  }
+
+  if (!sample.outputBody.trim()) {
+    return {
+      expectedStatus,
+      expectedResult,
+      passed: false,
+      error: 'Happy-path case returned an empty body.',
+    }
+  }
+
+  const missing = missingRequiredFields(sample.outputBody, sample.requiredFields ?? [])
+  if (missing.length > 0) {
+    return {
+      expectedStatus,
+      expectedResult,
+      passed: false,
+      error: `Happy-path case is missing PRD output fields: ${missing.join(', ')}`,
+    }
+  }
+
+  const text = `${sample.title} ${sample.description}`
+  const liveIds = sample.liveIds ?? []
+  if (sample.writerSucceeded && (HISTORY_CASE.test(text) || READER_CASE.test(text))) {
+    const list = listFromOutput(sample.outputBody)
+    if (list && list.length === 0) {
+      return {
+        expectedStatus,
+        expectedResult,
+        passed: false,
+        error: 'Reader or history case returned an empty list after a successful write.',
+      }
+    }
+    if (
+      liveIds.length > 0 &&
+      !bodyContainsLiveId(sample.outputBody, liveIds) &&
+      READER_CASE.test(text)
+    ) {
+      return {
+        expectedStatus,
+        expectedResult,
+        passed: false,
+        error: 'Reader or history case did not return the live id from the earlier write.',
+      }
+    }
+  }
+
+  return { expectedStatus, expectedResult, passed: true, error: null }
+}
+
+/** True when a case failed its expected status or result. */
 export function caseFailedUnexpectedly(sample: {
   title: string
   description: string
   status?: 'ran' | 'needs-input'
   statusCode: number
   outputBody: string
+  passed?: boolean
+  expectedStatus?: HarnessExpectedStatus
+  expectedResult?: string
+  liveIds?: string[]
+  writerSucceeded?: boolean
+  requiredFields?: string[]
 }): boolean {
   if (sample.status === 'needs-input') return false
-  if (isInvalidTestCase(sample.title, sample.description)) return false
-  if (sample.statusCode < 200 || sample.statusCode >= 300) return true
-  return outputReportsFailure(sample.outputBody)
+  if (typeof sample.passed === 'boolean') return !sample.passed
+  return !judgeHarnessCase(sample).passed
 }
 
 function actionRank(action: string, invalid: boolean): number {

@@ -159,6 +159,11 @@ export interface ToolExecutionContext {
    * chat view is bound to execute client workflow tools).
    */
   forceServerWorkflowRuns?: boolean
+  /**
+   * When true, `run_workflow` executes the deployed snapshot even if the model
+   * omitted `useDeployedState`.
+   */
+  forceDeployedWorkflowRuns?: boolean
   /** Scopes workspace_file → edit_content intents for this user turn. */
   messageId?: string
   abortSignal?: AbortSignal

@@ -14,6 +14,7 @@ import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
 import { loadAgentPrdContent } from '@/lib/agent-builder/prd-file'
 import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import { copilotEventToClientPayload } from '@/lib/agent-builder/harness-events'
 import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
@@ -414,6 +415,8 @@ export const POST = withRouteHandler(
               ...copilotModel,
               disabledTools: [...BUILD_DISABLED_TOOLS],
             })) {
+              const live = copilotEventToClientPayload(event)
+              if (live) send(live)
               if (event.type === 'thinking_delta' && event.content) {
                 thinking += event.content
                 send({ type: 'thinking', content: event.content })
@@ -538,6 +541,8 @@ export const POST = withRouteHandler(
                 ...copilotModel,
                 disabledTools: [...BUILD_DISABLED_TOOLS],
               })) {
+                const live = copilotEventToClientPayload(event)
+                if (live) send(live)
                 if (event.type === 'thinking_delta' && event.content) {
                   thinking += event.content
                   send({ type: 'thinking', content: event.content })
@@ -636,6 +641,8 @@ export const POST = withRouteHandler(
                 ...copilotModel,
                 disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
               })) {
+                const live = copilotEventToClientPayload(event)
+                if (live) send(live)
                 if (event.type === 'thinking_delta' && event.content) {
                   thinking += event.content
                   send({ type: 'thinking', content: event.content })
@@ -703,7 +710,6 @@ export const POST = withRouteHandler(
               .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 
             send({ type: 'step', label: 'Running every PRD test case...' })
-            let harnessRunSeen = false
             const harnessResult = await runAgentTestHarness({
               agentId,
               workspaceId,
@@ -716,24 +722,14 @@ export const POST = withRouteHandler(
               prdPath: agent.prdPath ?? null,
               deployed: false,
               onEvent: (event) => {
+                const live = copilotEventToClientPayload(event)
+                if (live) send(live)
                 if (event.type === 'thinking_delta' && event.content) {
                   thinking += event.content
                   send({ type: 'thinking', content: event.content })
                 } else if (event.type === 'text_delta' && event.content) {
                   summary += event.content
                   send({ type: 'text', content: event.content })
-                } else if (event.type === 'tool_call_start') {
-                  const label =
-                    event.toolName === 'edit_workflow'
-                      ? 'Fixing runtime errors...'
-                      : event.toolName === 'run_workflow' && harnessRunSeen
-                        ? 'Re-testing workflow...'
-                        : formatToolStep(event.toolName)
-                  if (event.toolName === 'run_workflow') harnessRunSeen = true
-                  if (label !== lastStepLabel) {
-                    lastStepLabel = label
-                    send({ type: 'step', label })
-                  }
                 } else if (event.type === 'error') {
                   logger.warn('Test harness emitted error (build still completes)', {
                     agentId,
@@ -751,7 +747,7 @@ export const POST = withRouteHandler(
               succeeded:
                 harnessResult.testCases.length > 0 ? !harnessFailed : (null as boolean | null),
               runCount: harnessResult.testCases.length,
-              editCount: 0,
+              editCount: harnessResult.harness?.fixRounds ?? 0,
               abortedReason: null as string | null,
             }
 
@@ -954,7 +950,7 @@ export const POST = withRouteHandler(
           ran: harnessResult.testCases.length > 0,
           succeeded: harnessResult.testCases.length > 0 ? !harnessFailed : null,
           runCount: harnessResult.testCases.length,
-          editCount: 0,
+          editCount: harnessResult.harness?.fixRounds ?? 0,
           abortedReason: null,
         }
       } else {

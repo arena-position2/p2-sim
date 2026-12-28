@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   BUILD_DISABLED_TOOLS,
+  buildTestHarnessPrompt,
   buildVerifyPrompt,
   MAX_VERIFY_FIX_EDITS,
   RESPONSE_EDITOR_MODE_LINES,
   responseAndTerminalInstructionLines,
+  TEST_HARNESS_DISABLED_TOOLS,
   VERIFY_DISABLED_TOOLS,
 } from './workflow-build-prompts'
 
@@ -54,5 +56,28 @@ describe('workflow-build-prompts', () => {
     expect(VERIFY_DISABLED_TOOLS).not.toContain('get_workflow_run_options')
     expect(VERIFY_DISABLED_TOOLS).toContain('delete_workflow')
     expect(VERIFY_DISABLED_TOOLS).toContain('run_block')
+  })
+
+  it('test harness prompt keeps fixing until happy paths match and allows create_workflow', () => {
+    const prompt = buildTestHarnessPrompt({
+      agentName: 'Chat Assistant',
+      workflowId: 'wf-1',
+      goals: 'Reply in a thread',
+      prdContent: '## 2. Users\n- Reopen an earlier thread from history',
+      prdToolsSection: '## 6. Tools\n- user_table',
+      connectedCredentialsSummary: '',
+      curlCommand: '',
+      deployed: false,
+      linkedWorkflows: [{ id: 'wf-history', name: 'Chat Assistant History' }],
+    })
+
+    expect(prompt).toContain('Keep using tools until every happy-path case matches')
+    expect(prompt).toContain('compare the expected status and result')
+    expect(prompt).toContain('Empty items after a successful write is a failure')
+    expect(prompt).not.toContain('At most 2 edit_workflow')
+    expect(prompt).not.toContain('BOUNDED')
+    expect(TEST_HARNESS_DISABLED_TOOLS).not.toContain('create_workflow')
+    expect(TEST_HARNESS_DISABLED_TOOLS).not.toContain('run_workflow')
+    expect(TEST_HARNESS_DISABLED_TOOLS).toContain('delete_workflow')
   })
 })
