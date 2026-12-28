@@ -70,6 +70,22 @@ const agentBuilderRecordSchema = z.object({
       executeStatus: z.number(),
       responseFilePath: z.string(),
       responseFileName: z.string(),
+      linkedWorkflows: z
+        .array(
+          z.object({
+            workflowId: z.string(),
+            workflowName: z.string(),
+            error: z.string().nullable(),
+            apiKeyId: z.string().nullable(),
+            apiKeyName: z.string().nullable(),
+            deploymentVersion: z.number().nullable(),
+            curlCommand: z.string().nullable(),
+            executeStatus: z.number().nullable(),
+            responseFilePath: z.string().nullable(),
+            responseFileName: z.string().nullable(),
+          })
+        )
+        .optional(),
     })
     .nullable()
     .optional(),

@@ -15,6 +15,7 @@ import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
   BUILD_DISABLED_TOOLS,
+  MULTI_WORKFLOW_BUILD_LINES,
   responseAndTerminalInstructionLines,
 } from '@/lib/agent-builder/workflow-build-prompts'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
@@ -316,8 +317,8 @@ export const POST = withRouteHandler(
     const buildPrompt = editingExisting
       ? [
           updateFromPrd
-            ? `Update the existing Arena workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place so it matches the current PRD. Do NOT create a new workflow.`
-            : `Inspect and fix the existing Arena workflow for the agent "${agent.agentName}" (workflowId: ${workflowId}) in place. Do NOT create a new workflow.`,
+            ? `Update the existing Arena workflows for the agent "${agent.agentName}" (primary workflowId: ${workflowId}) so they match the current PRD.`
+            : `Inspect and fix the existing Arena workflows for the agent "${agent.agentName}" (primary workflowId: ${workflowId}).`,
           `Goal: ${agent.goals}`,
           !updateFromPrd && effectiveErrorContext
             ? `\n--- Fix Instructions & Error Details (HIGHEST PRIORITY) ---\n${effectiveErrorContext}`
@@ -334,21 +335,24 @@ export const POST = withRouteHandler(
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           updateFromPrd ? '\nUpdate Instructions:' : '\nFix Instructions:',
-          '- First call get_workflow_context to inspect all blocks, edges, subBlocks, and variable references on this workflow.',
+          '- First call get_workflow_context to inspect all blocks, edges, subBlocks, and variable references on this workflow. Inspect every linked workflow the same way, passing that workflowId.',
+          ...MULTI_WORKFLOW_BUILD_LINES,
           ...(updateFromPrd
             ? [
-                '- Edit this workflow with edit_workflow so the blocks, connections, Start inputs, and terminal match the new PRD. Do NOT add a second copy of blocks that already do that job.',
+                '- Edit the existing workflows with edit_workflow so the blocks, connections, Start inputs, and terminal match the new PRD. Do NOT add a second copy of blocks that already do that job.',
                 '- Remove blocks the new PRD no longer needs, and add any tool from Section 6 that is missing. Call get_blocks_metadata before adding a block type that is not already on the canvas.',
+                '- Create an additional workflow only when the new PRD requires one that does not already exist.',
               ]
             : [
                 '- MANDATORY: Verify that EVERY tool and integration listed in Section 6 (Tools & Integrations) of the PRD is present and properly wired in the workflow. If any listed tool is missing, call get_blocks_metadata for its Arena block type and add & connect it via edit_workflow.',
                 '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
+                '- Create an additional workflow only when the PRD requires one that is missing from this build.',
               ]),
           ...responseAndTerminalInstructionLines('fix'),
           '- Prefer flat, stable field names on the Response body; put collections under rows/items/results/briefs when returning lists.',
           "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
           '- Do NOT add an Agent (AI/LLM) block to the workflow unless the PRD requires AI reasoning or text terminal output. If the workflow already has an Agent block the PRD does not need, replace it with the deterministic blocks the PRD names.',
-          `- You MUST call edit_workflow to apply your changes directly to workflowId ${workflowId}. Do NOT only explain them in text.`,
+          `- You MUST call edit_workflow to apply your changes. Pass workflowId ${workflowId} for the primary workflow, and the linked workflowId when editing another workflow. Do NOT only explain them in text.`,
           '- After editing, call validate_workflow once. Fix at most 2 validation issues with edit_workflow, then STOP.',
           '- Do NOT call run_workflow or get_workflow_run_options in this turn. A separate verify pass runs the workflow afterward.',
         ]
@@ -371,7 +375,7 @@ export const POST = withRouteHandler(
           '- Prefer flat, stable field names on the Response body; put collections under rows/items/results/briefs when returning lists. Keep the execute `input` body UI-friendly from Section 3.',
           '- Inspect the current workflow and use edit_workflow to add ALL required blocks and connect them end-to-end from the Start trigger through every PRD step to the correct terminal (Agent for text, Response for structured).',
           '- Prefer one (or a few sequential) edit_workflow call(s) that add every block, wire connections, and set credentials/params together.',
-          '- Build the primary workflow on the current workflowId. If the PRD genuinely requires multiple workflows (such as sub-workflows or separate triggered flows), you may create additional workflows with create_workflow and link them from the main workflow (using the `workflow` block) so they are all saved and wired end-to-end.',
+          ...MULTI_WORKFLOW_BUILD_LINES,
           '- MANDATORY: You MUST include EVERY single tool and integration listed in Section 6 (Tools & Integrations) of the PRD. Do NOT skip or omit any listed tool. Call get_blocks_metadata for all required Arena tool/block types from Section 6 before calling edit_workflow, and wire every one of them into the workflow.',
           '- Add an Agent (AI/LLM) block when Section 3 is text terminal OR the PRD requires AI reasoning mid-graph. If the PRD does not need AI and outputs are structured from integrations/code alone, skip Agent and end on Response.',
           '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
@@ -398,10 +402,9 @@ export const POST = withRouteHandler(
           const encoder = new TextEncoder()
           let summary = ''
           let thinking = ''
-          const proposedPatchIds: string[] = []
+          const proposedPatches: Array<{ patchId: string; workflowId: string }> = []
           const relatedWorkflowIds = new Set<string>([workflowId])
-          // A fix edits the existing build only, so keep the sub-workflows it already linked.
-          if (fix) {
+          if (fix || updateFromPrd) {
             for (const linked of await loadActiveAgentWorkflows(
               workspaceId,
               agent.workflowIds ?? []
@@ -458,6 +461,8 @@ export const POST = withRouteHandler(
                 case 'grep':
                 case 'glob':
                   return 'Reading your PRD and related files...'
+                case 'create_workflow':
+                  return 'Creating an additional workflow...'
                 case 'validate_workflow':
                   return 'Validating workflow graph and references...'
                 case 'get_workflow_run_options':
@@ -480,9 +485,7 @@ export const POST = withRouteHandler(
               message: buildPrompt,
               userPermission,
               ...copilotModel,
-              disabledTools: fix
-                ? ['create_workflow', ...BUILD_DISABLED_TOOLS]
-                : [...BUILD_DISABLED_TOOLS],
+              disabledTools: [...BUILD_DISABLED_TOOLS],
             })) {
               if (event.type === 'thinking_delta' && event.content) {
                 thinking += event.content
@@ -507,7 +510,10 @@ export const POST = withRouteHandler(
                 summary += event.content
                 send({ type: 'text', content: event.content })
               } else if (event.type === 'patch_proposed' && event.patchId) {
-                proposedPatchIds.push(event.patchId)
+                proposedPatches.push({
+                  patchId: event.patchId,
+                  workflowId: event.workflowId || workflowId,
+                })
                 const label = 'Applying workflow updates to canvas...'
                 if (label !== lastStepLabel) {
                   lastStepLabel = label
@@ -523,16 +529,16 @@ export const POST = withRouteHandler(
               }
             }
 
-            if (proposedPatchIds.length > 0) {
+            if (proposedPatches.length > 0) {
               send({ type: 'step', label: 'Saving finalized workflow to workspace...' })
             }
 
-            for (const patchId of proposedPatchIds) {
+            for (const patch of proposedPatches) {
               await applyProposedPatch({
-                patchId,
+                patchId: patch.patchId,
                 userId,
                 workspaceId,
-                workflowId,
+                workflowId: patch.workflowId,
               })
             }
 
@@ -589,12 +595,13 @@ export const POST = withRouteHandler(
                 '- Include every Section 6 tool/integration. Prefer one or a few sequential edit_workflow calls.',
                 '- Add an Agent block when text terminal or AI reasoning is required; otherwise use deterministic blocks ending in Response (Editor/json) for structured PRDs.',
                 '- Set credentials from Connected User Credentials. Map Start inputFormat from Section 3 using only string|number|boolean|object|array|files; keep execute input/output UI-friendly.',
-                '- Call validate_workflow once, then stop. Do NOT create a new workflow. Do NOT re-run the same tools repeatedly. Do NOT call run_workflow here.',
+                ...MULTI_WORKFLOW_BUILD_LINES,
+                '- Call validate_workflow once, then stop. Do NOT re-run the same tools repeatedly. Do NOT call run_workflow here.',
               ]
                 .filter(Boolean)
                 .join('\n')
 
-              const populatePatchIds: string[] = []
+              const populatePatches: Array<{ patchId: string; workflowId: string }> = []
               for await (const event of runLocalCopilotAgent({
                 userId,
                 workspaceId,
@@ -602,7 +609,7 @@ export const POST = withRouteHandler(
                 message: populatePrompt,
                 userPermission,
                 ...copilotModel,
-                disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+                disabledTools: [...BUILD_DISABLED_TOOLS],
               })) {
                 if (event.type === 'thinking_delta' && event.content) {
                   thinking += event.content
@@ -626,16 +633,19 @@ export const POST = withRouteHandler(
                   summary += event.content
                   send({ type: 'text', content: event.content })
                 } else if (event.type === 'patch_proposed' && event.patchId) {
-                  populatePatchIds.push(event.patchId)
+                  populatePatches.push({
+                    patchId: event.patchId,
+                    workflowId: event.workflowId || workflowId,
+                  })
                 }
               }
 
-              for (const patchId of populatePatchIds) {
+              for (const patch of populatePatches) {
                 await applyProposedPatch({
-                  patchId,
+                  patchId: patch.patchId,
                   userId,
                   workspaceId,
-                  workflowId,
+                  workflowId: patch.workflowId,
                 })
               }
               for (const targetWorkflowId of relatedWorkflowIds) {
@@ -667,6 +677,59 @@ export const POST = withRouteHandler(
                   'Workflow generation stopped with only a Start block after 2 retries. Click Fix Workflow to continue building from the PRD.',
               })
               return
+            }
+
+            for (const linkedWorkflowId of relatedWorkflowIds) {
+              if (linkedWorkflowId === workflowId) continue
+              if (!(await isBareWorkflowShell(linkedWorkflowId))) continue
+              send({
+                type: 'step',
+                label: 'Populating a linked workflow that still has only Start...',
+              })
+              const linkedPopulatePatches: Array<{ patchId: string; workflowId: string }> = []
+              const linkedPopulatePrompt = [
+                `Populate the linked Arena workflow (workflowId: ${linkedWorkflowId}) for the agent "${agent.agentName}".`,
+                `The primary workflowId is ${workflowId}.`,
+                'This linked workflow still has only a Start block. Add every block the PRD requires for this workflow and wire it end-to-end.',
+                `Pass workflowId ${linkedWorkflowId} on every edit_workflow, get_workflow_context, and validate_workflow call.`,
+                prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+                '\nInstructions:',
+                ...responseAndTerminalInstructionLines('populate'),
+                ...MULTI_WORKFLOW_BUILD_LINES,
+                '- Call validate_workflow once, then stop. Do NOT call run_workflow here.',
+              ]
+                .filter(Boolean)
+                .join('\n')
+              for await (const event of runLocalCopilotAgent({
+                userId,
+                workspaceId,
+                workflowId: linkedWorkflowId,
+                message: linkedPopulatePrompt,
+                userPermission,
+                ...copilotModel,
+                disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+              })) {
+                if (event.type === 'thinking_delta' && event.content) {
+                  thinking += event.content
+                  send({ type: 'thinking', content: event.content })
+                } else if (event.type === 'text_delta' && event.content) {
+                  summary += event.content
+                  send({ type: 'text', content: event.content })
+                } else if (event.type === 'patch_proposed' && event.patchId) {
+                  linkedPopulatePatches.push({
+                    patchId: event.patchId,
+                    workflowId: event.workflowId || linkedWorkflowId,
+                  })
+                }
+              }
+              for (const patch of linkedPopulatePatches) {
+                await applyProposedPatch({
+                  patchId: patch.patchId,
+                  userId,
+                  workspaceId,
+                  workflowId: patch.workflowId,
+                })
+              }
             }
 
             for (const targetWorkflowId of relatedWorkflowIds) {
@@ -755,7 +818,7 @@ export const POST = withRouteHandler(
               abortedReason: null as string | null,
             }
 
-            if (copilotError && !summary && proposedPatchIds.length === 0) {
+            if (copilotError && !summary && proposedPatches.length === 0) {
               send({ type: 'error', message: copilotError })
               return
             }
@@ -765,7 +828,7 @@ export const POST = withRouteHandler(
               workflowId,
               workspaceId,
               userId,
-              appliedPatches: proposedPatchIds.length,
+              appliedPatches: proposedPatches.length,
               verify: verifyOutcome,
             })
 
@@ -819,7 +882,13 @@ export const POST = withRouteHandler(
     }
 
     let summary = ''
-    const proposedPatchIds: string[] = []
+    const proposedPatches: Array<{ patchId: string; workflowId: string }> = []
+    const relatedWorkflowIds = new Set<string>([workflowId])
+    if (fix || updateFromPrd) {
+      for (const linked of await loadActiveAgentWorkflows(workspaceId, agent.workflowIds ?? [])) {
+        relatedWorkflowIds.add(linked.id)
+      }
+    }
     let copilotError: string | null = null
     let verifyOutcome: {
       ran: boolean
@@ -837,14 +906,24 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         ...copilotModel,
-        disabledTools: fix
-          ? ['create_workflow', ...BUILD_DISABLED_TOOLS]
-          : [...BUILD_DISABLED_TOOLS],
+        disabledTools: [...BUILD_DISABLED_TOOLS],
       })) {
         if (event.type === 'text_delta' && event.content) {
           summary += event.content
+        } else if (
+          event.type === 'tool_call_result' &&
+          event.toolName === 'create_workflow' &&
+          event.success &&
+          event.output &&
+          typeof event.output === 'object' &&
+          typeof (event.output as { workflowId?: unknown }).workflowId === 'string'
+        ) {
+          relatedWorkflowIds.add((event.output as { workflowId: string }).workflowId)
         } else if (event.type === 'patch_proposed' && event.patchId) {
-          proposedPatchIds.push(event.patchId)
+          proposedPatches.push({
+            patchId: event.patchId,
+            workflowId: event.workflowId || workflowId,
+          })
         } else if (event.type === 'error') {
           copilotError = event.message ?? 'Local Copilot failed to generate workflow'
           logger.error('Local Copilot emitted error while building workflow', {
@@ -855,19 +934,25 @@ export const POST = withRouteHandler(
         }
       }
 
-      for (const patchId of proposedPatchIds) {
+      for (const patch of proposedPatches) {
         await applyProposedPatch({
-          patchId,
+          patchId: patch.patchId,
           userId,
           workspaceId,
-          workflowId,
+          workflowId: patch.workflowId,
         })
       }
 
-      await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
+      for (const targetWorkflowId of relatedWorkflowIds) {
+        await fillEmptyOAuthCredentials({
+          workflowId: targetWorkflowId,
+          workspaceId,
+          userId,
+        })
+      }
       await applyHeldInlineToolSecrets({
         agentId,
-        workflowIds: [workflowId],
+        workflowIds: relatedWorkflowIds,
         retainHold: true,
       })
       if (prdContent) {
@@ -875,25 +960,34 @@ export const POST = withRouteHandler(
       }
 
       if (!(await isBareWorkflowShell(workflowId))) {
-        await fillEmptyOAuthCredentials({ workflowId, workspaceId, userId })
-        await applyHeldInlineToolSecrets({ agentId, workflowIds: [workflowId] })
-        await coerceWorkflowResponseBlocksToEditor(workflowId)
+        for (const targetWorkflowId of relatedWorkflowIds) {
+          await fillEmptyOAuthCredentials({
+            workflowId: targetWorkflowId,
+            workspaceId,
+            userId,
+          })
+          await coerceWorkflowResponseBlocksToEditor(targetWorkflowId)
+        }
+        await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
         if (prdContent) {
           await syncStartInputFormatFromPrd(workflowId, prdContent)
         }
-        if (fix || updateFromPrd) {
-          await db
-            .update(agentBuilder)
-            .set({
-              deployResult: null,
-              testCasesResult: null,
-              uiResult: null,
-              staleFromStep: 'test',
-              status: 'WORKFLOW_CREATED',
-              currentStage: 'WORKFLOW_CREATED',
-            })
-            .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
-        }
+        await db
+          .update(agentBuilder)
+          .set({
+            workflowIds: Array.from(relatedWorkflowIds),
+            ...(fix || updateFromPrd
+              ? {
+                  deployResult: null,
+                  testCasesResult: null,
+                  uiResult: null,
+                  staleFromStep: 'test' as const,
+                  status: 'WORKFLOW_CREATED',
+                  currentStage: 'WORKFLOW_CREATED',
+                }
+              : {}),
+          })
+          .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
         const harnessResult = await runAgentTestHarness({
           agentId,
           workspaceId,
@@ -902,7 +996,7 @@ export const POST = withRouteHandler(
           agentName: agent.agentName,
           goals: agent.goals,
           workflowId,
-          workflowIds: agent.workflowIds ?? [workflowId],
+          workflowIds: Array.from(relatedWorkflowIds),
           prdPath: agent.prdPath ?? null,
           deployed: false,
         })
@@ -928,7 +1022,7 @@ export const POST = withRouteHandler(
       })
     }
 
-    if (copilotError && !summary && proposedPatchIds.length === 0) {
+    if (copilotError && !summary && proposedPatches.length === 0) {
       return NextResponse.json({ error: copilotError }, { status: 500 })
     }
 
@@ -937,7 +1031,7 @@ export const POST = withRouteHandler(
       workflowId,
       workspaceId,
       userId,
-      appliedPatches: proposedPatchIds.length,
+      appliedPatches: proposedPatches.length,
       verify: verifyOutcome
         ? {
             ran: verifyOutcome.ran,

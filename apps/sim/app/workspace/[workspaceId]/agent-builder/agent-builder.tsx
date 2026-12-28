@@ -139,6 +139,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
           curlCommand: savedDeploy.curlCommand,
           executeStatus: savedDeploy.executeStatus,
           responseBody: '',
+          linkedWorkflows: savedDeploy.linkedWorkflows ?? [],
         }
       : null)
   const uiSourcesLoading = Boolean(

@@ -92,8 +92,8 @@ function parseInputTable(prdText: string): TableRow[] {
   return rows
 }
 
-function controlFor(type: string, kind: string): InputControl {
-  const blob = `${type} ${kind}`.toLowerCase()
+function controlFor(type: string, kind: string, key = ''): InputControl {
+  const blob = `${type} ${kind} ${key}`.toLowerCase()
   if (blob.includes('file')) return 'file'
   if (blob.includes('bool')) return 'toggle'
   if (blob.includes('date')) return 'date'
@@ -128,7 +128,7 @@ export function buildInputContract(params: {
       forbiddenKeys: [],
       fields: rows.map((row) => ({
         key: row.name,
-        control: controlFor(row.type, row.kind),
+        control: controlFor(row.type, row.kind, row.name),
         required: row.required,
         kind: row.kind,
         example: row.example,
@@ -144,7 +144,7 @@ export function buildInputContract(params: {
     if (row) used.add(row)
     fields.push({
       key: field.key,
-      control: controlFor(row?.type || field.type, row?.kind ?? ''),
+      control: controlFor(row?.type || field.type, row?.kind ?? '', field.key),
       required: row?.required ?? false,
       kind: row?.kind ?? '',
       example: row?.example ?? '',
@@ -177,6 +177,9 @@ export function formatInputContractInstruction(contract: InputContract): string 
       ? 'Form keys are the execute input keys. Do not rename them to match a different PRD column.'
       : 'No execute input sample was found. Form keys are the PRD input table.',
     'Bind each field with {"$bindState": "/form/<key>"} on its value.',
+    ...(contract.fields.some((field) => field.control === 'file')
+      ? ['On a chat screen, chat_composer attachments at /ui/attachments supply the file fields.']
+      : []),
     '',
   ]
   for (const field of contract.fields) {
@@ -216,6 +219,14 @@ export function readInputContractIssues(spec: unknown, contract: InputContract |
   const elements = isRecord(spec.elements) ? spec.elements : spec
   const used = new Set<string>()
   collectFormKeys(elements, used)
+  const chatAttachments = Object.values(elements).some(
+    (element) => isRecord(element) && element.type === 'chat_composer'
+  )
+  if (chatAttachments) {
+    for (const field of contract.fields) {
+      if (field.control === 'file') used.add(field.key)
+    }
+  }
   const allowed = new Set(contract.fields.map((field) => field.key))
   const issues: string[] = []
   for (const key of used) {

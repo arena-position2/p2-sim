@@ -17,6 +17,7 @@ import { initialLoads, resolveLoadInput } from '@/lib/app-builder/initial-load'
 import { normalizeAuroraSpec } from '@/lib/app-builder/normalize-spec'
 import { handlers as buildHandlers, registry } from '@/lib/app-builder/registry'
 import type { ThemeOverride } from '@/lib/app-builder/revise'
+import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import { setAppBuilderWorkspaceId } from '@/lib/app-builder/upload'
 import { useSession } from '@/lib/auth/client'
 import { AuroraSpecFrame } from '@/app/app-builder/aurora-frame'
@@ -73,7 +74,10 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   )
 
   useEffect(() => {
-    const curl = agent.data?.agent.deployResult?.curlCommand
+    const curl = joinDeployCurls({
+      curlCommand: agent.data?.agent.deployResult?.curlCommand,
+      linkedWorkflows: agent.data?.agent.deployResult?.linkedWorkflows,
+    })
     if (!curl) return
     const { curls } = splitCurlText(curl)
     const parsed = parseWorkflowCurls(curls)
@@ -88,7 +92,12 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
         })),
       },
     })
-  }, [actorEmail, agent.data?.agent.deployResult?.curlCommand, store])
+  }, [
+    actorEmail,
+    agent.data?.agent.deployResult?.curlCommand,
+    agent.data?.agent.deployResult?.linkedWorkflows,
+    store,
+  ])
 
   useEffect(() => {
     if (!spec || !agent.data?.agent.deployResult?.curlCommand) return

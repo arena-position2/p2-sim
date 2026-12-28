@@ -31,11 +31,11 @@ export const VERIFY_DISABLED_TOOLS = [
 /** After deploy: same run tools as verify, plus file and code tools for dummy inputs. */
 export const TEST_HARNESS_DISABLED_TOOLS = VERIFY_DISABLED_TOOLS
 
-/** Max PRD cases in one harness pass. */
-export const MAX_TEST_HARNESS_CASES = 6
-
-/** Max run_workflow calls: one per case, plus one rerun after each allowed fix. */
-export const MAX_TEST_HARNESS_RUNS = MAX_TEST_HARNESS_CASES + MAX_VERIFY_FIX_EDITS
+/**
+ * Runaway guard for a stuck suite. This is not a use-case cap: the harness runs
+ * every PRD case, plus one rerun after each allowed fix.
+ */
+export const MAX_TEST_HARNESS_RUNS = 64
 
 /**
  * Agent Builder structured Response terminals must use Editor mode (dataMode: json).
@@ -54,6 +54,18 @@ export const RESPONSE_EDITOR_MODE_LINES = [
  * Table blocks fail at runtime when tableSelector / manualTableId is empty.
  * Models often add Table ops without creating or binding a workspace table.
  */
+/**
+ * Complex PRDs may need child workflows or separate execute APIs. One workflow
+ * stays the default when a single Start contract covers every use case.
+ */
+export const MULTI_WORKFLOW_BUILD_LINES = [
+  '- Build the primary workflow on the current workflowId. Keep one workflow when one Start contract and one terminal cover every PRD use case.',
+  '- If the PRD needs more than one workflow (a reusable child graph, a different Start contract, or a separate execute API the UI must call), create each extra workflow with create_workflow under a different name, populate it, and pass that workflowId on every later edit, validate, and get_workflow_context for it.',
+  '- Link a child from the parent with the `workflow` block. A workflow the UI calls directly is its own execute API and does not have to be nested inside the primary graph.',
+  '- After create_workflow, populate that new workflow before creating the next one. Do not leave an extra workflow as a Start-only shell.',
+  '- Give each extra workflow its own Start inputs from the PRD section that describes it. Do not copy the primary Start fields onto a child that takes different inputs.',
+] as const
+
 export const TABLE_BINDING_LINES = [
   '- Table blocks (MANDATORY when the graph uses Table / table_v2):',
   '  - Every Table block must have a real `tableId` via `tableSelector` or `manualTableId` before you finish.',
@@ -138,8 +150,8 @@ export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string 
           .join('\n')}`
       : '',
     '\nTest harness instructions (BOUNDED):',
-    '- Read the PRD and call get_workflow_run_options plus get_workflow_context. List every user-facing operation the PRD describes, including operations that live on a linked workflow.',
-    `- Run one case per operation, plus one intentional invalid case when the PRD has a failure path. At most ${MAX_TEST_HARNESS_CASES} cases.`,
+    '- Read the PRD and call get_workflow_run_options plus get_workflow_context on the primary workflow and on every linked workflow. List every user-facing use case the PRD describes, including operations that live on a linked workflow.',
+    '- Run one case for every PRD use case, plus one intentional invalid case when the PRD has a failure path. Do not drop a use case to keep the suite small. Run each case on the workflow that owns that use case.',
     '- Create every dummy input the case needs before run_workflow. Do not leave links, record ids, or session files empty when that case uses them. Optional file fields may stay empty when the case does not use a file.',
     '- Dummy files: create_file for CSV, text, JSON, markdown, and office shells; generate_image for images; function_execute when a small PDF or generated rows are required. create_file returns data.id. Pass workflow_input.files as [{ id: "<that workspace-file-uuid>" }]. Never pass an empty files array on a happy-path file case.',
     '- Use a real public https URL when a case needs a link. Do not use example.com, localhost, or a made-up host.',
@@ -155,10 +167,11 @@ export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string 
     '- Title a case with the word "invalid" only when the PRD says that execute call itself should fail. If the PRD says the chat should reply that a file could not be read, that case is a happy path: a workflow crash is a bug, so edit_workflow and rerun it.',
     '- If a case needs a connected account this workspace does not have, record it as blocked and continue.',
     '- Do NOT call run_workflow_until_block, run_block, or run_from_block. Do NOT create or delete workflows.',
-    '- When every case has been attempted, stop calling tools and end with this JSON only:',
+    '- When every PRD use case has been attempted, stop calling tools and end with this JSON only. Include every executed case:',
     'TEST_CASES_JSON',
-    '[{"title":"string","description":"string","run":1}]',
+    '[{"title":"string","description":"string","run":1,"workflowId":"string"}]',
     '- `run` is the 1-based run_workflow call that belongs to that case. Use the latest rerun when a case was fixed.',
+    '- `workflowId` is the workflow that case ran. Use the primary workflowId when the case ran there.',
   ]
     .filter(Boolean)
     .join('\n')

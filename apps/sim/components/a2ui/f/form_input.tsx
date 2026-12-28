@@ -10,9 +10,14 @@ const VALID_TYPES = new Set(['text', 'email', 'password', 'number', 'url'])
 
 function fileNames(value: unknown): string[] {
   return list(value)
-    .map((item) =>
-      item && typeof item === 'object' && 'name' in item ? text(item.name) : text(item)
-    )
+    .map((item) => {
+      if (item && typeof item === 'object') {
+        const name = 'name' in item ? text(item.name) : ''
+        if (name) return name
+        return 'id' in item ? text(item.id) : ''
+      }
+      return text(item)
+    })
     .filter((name) => name.length > 0)
 }
 

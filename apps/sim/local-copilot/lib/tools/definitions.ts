@@ -17,7 +17,7 @@ const CORE_LOCAL_COPILOT_TOOLS: LocalCopilotToolDefinition[] = [
   {
     name: 'create_workflow',
     description:
-      'Creates a new empty workflow. Call at most once per turn. After it succeeds, populate with edit_workflow — do not create again or call get_workflow_context.',
+      'Creates a new empty workflow. Reuse the workflow already created this turn when the name matches. A different name creates another workflow. After it succeeds, populate with edit_workflow.',
     parameters: {
       type: 'object',
       properties: {

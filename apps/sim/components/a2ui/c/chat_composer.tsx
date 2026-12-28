@@ -18,10 +18,11 @@ function normalizeAttachments(raw: unknown): AttachmentItem[] {
   return list(raw)
     .map((item): AttachmentItem | null => {
       if (isRec(item)) {
-        const name = text(item.name)
+        const id = typeof item.id === 'string' ? item.id.trim() : ''
+        const name = text(item.name) || id
         if (!name) return null
         return {
-          id: typeof item.id === 'string' ? item.id : undefined,
+          id: id || undefined,
           name,
           size: typeof item.size === 'number' ? item.size : undefined,
           type: typeof item.type === 'string' ? item.type : undefined,
@@ -154,7 +155,7 @@ export default function ChatComposer({ props, emit, bindings, on }: AtomProps<'c
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`mx-auto flex w-full max-w-3xl flex-col gap-2.5 rounded-3xl border bg-[var(--aurora-card)] px-4 pt-3.5 pb-3 shadow-sm transition-colors focus-within:border-[var(--aurora-accent)]/60 focus-within:ring-2 focus-within:ring-[var(--aurora-accent)]/20 ${
+      className={`sticky bottom-0 z-10 mx-auto flex w-full max-w-3xl flex-col gap-2.5 rounded-3xl border bg-[var(--aurora-card)] px-4 pt-3.5 pb-3 shadow-sm transition-colors focus-within:border-[var(--aurora-accent)]/60 focus-within:ring-2 focus-within:ring-[var(--aurora-accent)]/20 ${
         dragging
           ? 'border-[var(--aurora-accent)] bg-[var(--aurora-accent-tint)]/30'
           : 'border-[var(--aurora-line)]'

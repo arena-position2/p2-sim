@@ -6,9 +6,6 @@ import { initialLoads, resolveLoadInput } from '@/lib/app-builder/initial-load'
 import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { RUN_IDLE } from '@/lib/app-builder/runtime'
 
-/** Max saved cases the UI harness runs on the built page. */
-export const MAX_UI_HARNESS_CASES = 6
-
 /** Max live-run repair rounds after the page fails a case. */
 export const MAX_UI_HARNESS_REPAIRS = 2
 
@@ -135,22 +132,53 @@ function ownedKey(key: string): boolean {
   return HARNESS_OWNED_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]+/g, ''))
 }
 
-function fileRefsFromInput(input: Record<string, unknown>): unknown[] {
-  const files: unknown[] = []
+function isHarnessFileRef(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value) || typeof value.id !== 'string' || !value.id.trim()) return false
+  const keys = Object.keys(value)
+  if (keys.length === 1) return true
+  return (
+    typeof value.name === 'string' || typeof value.key === 'string' || typeof value.url === 'string'
+  )
+}
+
+function isFileInputKey(key: string, value: unknown): boolean {
+  const name = key.trim().toLowerCase()
+  if (name === 'files' || name === 'file' || name.endsWith('files')) return true
+  return Array.isArray(value) && value.length > 0 && value.every(isHarnessFileRef)
+}
+
+function fileRefsFromInput(input: Record<string, unknown>): Record<string, unknown>[] {
+  const files: Record<string, unknown>[] = []
   const add = (value: unknown) => {
     if (Array.isArray(value)) {
       for (const item of value) add(item)
       return
     }
-    if (isRecord(value) && typeof value.id === 'string' && value.id.trim()) files.push(value)
+    if (!isHarnessFileRef(value) || typeof value.id !== 'string') return
+    const id = value.id.trim()
+    const name = typeof value.name === 'string' && value.name.trim() ? value.name.trim() : id
+    files.push({ ...value, id, name })
   }
-  for (const value of Object.values(input)) add(value)
+  for (const [key, value] of Object.entries(input)) {
+    if (isFileInputKey(key, value)) add(value)
+  }
   return files
 }
 
-/** Saved cases the built page should run, capped and with Start-field inputs unwrapped. */
+function formWithCaseFiles(
+  input: Record<string, unknown>,
+  files: Record<string, unknown>[]
+): Record<string, unknown> {
+  const next = { ...input }
+  for (const [key, value] of Object.entries(next)) {
+    if (isFileInputKey(key, value)) next[key] = files
+  }
+  return next
+}
+
+/** Saved cases the built page should run, with Start-field inputs unwrapped. */
 export function uiHarnessCases(cases: UiHarnessSourceCase[]): UiHarnessCase[] {
-  return cases.slice(0, MAX_UI_HARNESS_CASES).flatMap((sample) => {
+  return cases.flatMap((sample) => {
     const parsed = parseJson(sample.inputPayload)
     const input = isRecord(parsed) ? readCaseInputFields(parsed) : {}
     return [
@@ -234,10 +262,18 @@ function draftFromInput(input: Record<string, unknown>): string {
   }
 }
 
+function plainVisibleText(value: string): string {
+  return value
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`#]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function visibleSnippets(output: unknown): string[] {
   const snippets: string[] = []
   const add = (value: string) => {
-    const text = value.replace(/\s+/g, ' ').trim()
+    const text = plainVisibleText(value)
     if (text.length < SNIPPET_MIN) return
     snippets.push(text.slice(0, SNIPPET_MAX))
   }
@@ -264,7 +300,7 @@ function visibleSnippets(output: unknown): string[] {
 
 function pageShowsSnippet(pageText: string, snippets: string[]): boolean {
   if (snippets.length === 0) return false
-  const haystack = pageText.replace(/\s+/g, ' ').toLowerCase()
+  const haystack = plainVisibleText(pageText).toLowerCase()
   return snippets.some((snippet) => haystack.includes(snippet.toLowerCase()))
 }
 
@@ -355,19 +391,17 @@ function resetCaseView(store: UiHarnessStore, resultPath: string): void {
 }
 
 function fillCase(store: UiHarnessStore, sample: UiHarnessCase, chat: boolean): void {
-  const currentForm = asRecord(store.getSnapshot().form)
-  const nextForm = { ...currentForm, ...sample.input }
+  const files = fileRefsFromInput(sample.input)
   const updates: Record<string, unknown> = {
-    '/form': nextForm,
+    '/form': formWithCaseFiles(sample.input, files),
     '/run': RUN_IDLE,
   }
   if (chat) {
     const ui = asRecord(store.getSnapshot().ui)
-    const files = fileRefsFromInput(sample.input)
     updates['/ui'] = {
       ...ui,
       draft: draftFromInput(sample.input),
-      ...(files.length > 0 ? { attachments: files } : {}),
+      attachments: files,
     }
   }
   store.update(updates)

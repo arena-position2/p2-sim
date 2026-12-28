@@ -47,7 +47,7 @@ const JUSTIFY_CLASS: Record<string, string> = {
 
 const PRESET_TEMPLATES: Record<string, string[]> = {
   'master-detail': ['minmax(260px, 340px)', 'minmax(0, 1fr)'],
-  'sidebar-left': ['minmax(320px, 1fr)', 'minmax(0, 2.2fr)'],
+  'sidebar-left': ['minmax(240px, 300px)', 'minmax(0, 1fr)'],
   'sidebar-right': ['minmax(0, 2.2fr)', 'minmax(320px, 1fr)'],
   'split-left': ['minmax(0, 1fr)', 'minmax(0, 2fr)'],
   'split-right': ['minmax(0, 2fr)', 'minmax(0, 1fr)'],
@@ -152,7 +152,7 @@ export function ChildGrid({
     const rowAlign = ALIGN_CLASS[text(options.align, 'center').toLowerCase()] ?? 'items-center'
     const wrap = options.wrap === false ? 'flex-nowrap' : 'flex-wrap'
     return (
-      <div className={cn('flex min-w-0 flex-row', wrap, rowAlign, justify)} style={{ gap }}>
+      <div className={cn('flex w-full min-w-0 flex-row', wrap, rowAlign, justify)} style={{ gap }}>
         {items}
       </div>
     )
@@ -261,7 +261,7 @@ export function ChildGrid({
             <div
               key={index}
               className={cn(
-                'flex min-w-0 flex-col',
+                'flex min-w-0 flex-col overflow-x-hidden',
                 cellSpanClass,
                 stretch ? '[&>*]:min-h-0 [&>*]:flex-1' : '',
                 height ? 'h-full min-h-0' : ''

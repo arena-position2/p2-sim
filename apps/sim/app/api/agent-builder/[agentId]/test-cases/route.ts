@@ -4,6 +4,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import { listStartFields, loadStartInputFormat } from '@/lib/agent-builder/start-execute-input'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
@@ -106,7 +107,10 @@ export const POST = withRouteHandler(
         workflowId: agent.workflowId,
         workflowIds: agent.workflowIds ?? [],
         prdPath: agent.prdPath ?? null,
-        curlCommand: agent.deployResult?.curlCommand ?? null,
+        curlCommand: joinDeployCurls({
+          curlCommand: agent.deployResult?.curlCommand ?? null,
+          linkedWorkflows: agent.deployResult?.linkedWorkflows ?? [],
+        }),
         deployed: Boolean(agent.deployResult?.curlCommand),
       })
 

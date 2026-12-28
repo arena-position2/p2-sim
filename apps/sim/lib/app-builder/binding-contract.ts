@@ -263,8 +263,8 @@ export function buildBindingContract(
 }
 
 /**
- * One contract for the picked test-case responses. Keys, list rows, and item fields come from
- * those cases only, so a weaker duplicate or a failed case does not change the bind paths.
+ * One contract for the successful test-case responses. Keys, list rows, and item fields come from
+ * those cases only, so a failed case does not change the bind paths.
  */
 export function buildBindingContractFromSamples(
   responseSamples: string[],
@@ -285,9 +285,9 @@ export function buildBindingContractFromSamples(
 /** Exact instruction block injected into the JSON Render generate prompt before the free-form PRD. */
 export function formatBindingContractInstruction(contract: BindingContract): string {
   const lines = [
-    '# Binding contract (REQUIRED — preprocess from the picked test-case responses)',
+    '# Binding contract (REQUIRED — preprocess from the test-case responses)',
     '',
-    'This contract was built from the test cases chosen for the UI. Copy these paths exactly.',
+    'This contract was built from the saved test-case document. Copy these paths exactly.',
     'Do not invent /data/<name> siblings of the run target. Layout and copy are yours; paths are not.',
     '',
     ...contract.rules.map((rule) => `- ${rule}`),

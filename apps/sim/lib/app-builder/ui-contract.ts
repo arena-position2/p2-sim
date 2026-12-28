@@ -296,7 +296,7 @@ export function uiContractPromptRules(
   if (contract.interaction === 'chat') {
     if (!revising) rules.push('The thread must include a chat_sequence element.')
     rules.push(
-      'Bind chat_sequence live to /run/live/content and thinking to /run/live/thinking. Bind chat_composer status to /run/status, attach: true, attachments to /ui/attachments, on.stop to stopRun, and New chat to startChat.'
+      'Bind chat_sequence live to /run/live/content and thinking to /run/live/thinking. Bind chat_composer status to /run/status, attach: true, attachments to /ui/attachments, on.stop to stopRun, and New chat to startChat. on.send maps /ui/draft onto string execute fields and /ui/attachments onto file execute fields.'
     )
     if (!revising) {
       rules.push(

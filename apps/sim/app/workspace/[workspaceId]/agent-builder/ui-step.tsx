@@ -10,6 +10,7 @@ import {
 import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, MessageSquareText, Paperclip, Sparkles, X } from '@sim/emcn/icons'
+import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import type {
@@ -76,6 +77,12 @@ interface DeployResultSummary {
   curlCommand: string
   executeStatus: number
   responseBody?: string
+  linkedWorkflows?: Array<{
+    workflowName: string
+    curlCommand: string | null
+    executeStatus: number | null
+    responseBody?: string
+  }>
 }
 
 interface UiStepProps {
@@ -475,9 +482,13 @@ export function UiStep({
     if (prdContent?.trim()) {
       sections.push(`# Agent PRD\n\n${prdContent.trim()}`)
     }
-    if (deployResult?.curlCommand.trim()) {
-      const lines = ['# Workflow API', '', '```bash', deployResult.curlCommand.trim(), '```']
-      if (deployResult.responseBody?.trim()) {
+    const curlText = joinDeployCurls({
+      curlCommand: deployResult?.curlCommand,
+      linkedWorkflows: deployResult?.linkedWorkflows,
+    })
+    if (curlText.trim()) {
+      const lines = ['# Workflow API', '', '```bash', curlText.trim(), '```']
+      if (deployResult?.responseBody?.trim()) {
         const mapping = formatResponseMappingMarkdown(deployResult.responseBody)
         if (mapping) {
           lines.push('', mapping)
@@ -487,6 +498,16 @@ export function UiStep({
           `Sample Response (HTTP ${deployResult.executeStatus}):`,
           '```json',
           deployResult.responseBody.trim(),
+          '```'
+        )
+      }
+      for (const linked of deployResult?.linkedWorkflows ?? []) {
+        if (!linked.responseBody?.trim()) continue
+        lines.push(
+          '',
+          `${linked.workflowName} sample response (HTTP ${linked.executeStatus ?? 'unknown'}):`,
+          '```json',
+          linked.responseBody.trim(),
           '```'
         )
       }
@@ -615,7 +636,7 @@ export function UiStep({
           testCases,
           deployResult?.responseBody?.trim() || undefined
         )
-        inputFields = mergeInputFields(inputFields, inputFieldsFromTestCases(selection.selected))
+        inputFields = mergeInputFields(inputFields, inputFieldsFromTestCases(testCases))
         const inputContract = buildInputContract({ prdText: combinedPrdText, inputFields })
         const screenCheckContract = buildUiContract({
           prdText: combinedPrdText,
@@ -1033,7 +1054,7 @@ export function UiStep({
     return () => {
       cancelled = true
     }
-  }, [deployResult?.curlCommand, isGenerating, setState, spec, store])
+  }, [deployResult?.curlCommand, deployResult?.linkedWorkflows, isGenerating, setState, spec, store])
 
   useEffect(() => {
     if (

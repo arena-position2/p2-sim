@@ -58,6 +58,59 @@ function rewriteOn(on: unknown): { value: unknown; changed: boolean } {
   return { value: changed ? next : on, changed }
 }
 
+function childKeys(element: Spec['elements'][string] | undefined): string[] {
+  return Array.isArray(element?.children)
+    ? element.children.filter((key): key is string => typeof key === 'string')
+    : []
+}
+
+function hasChatComposer(elements: Spec['elements']): boolean {
+  return Object.values(elements).some((element) => element?.type === 'chat_composer')
+}
+
+function isSearchInput(element: Spec['elements'][string] | undefined): boolean {
+  if (element?.type !== 'form_input' || !element.props || typeof element.props !== 'object') {
+    return false
+  }
+  const props = element.props as { type?: unknown; name?: unknown; placeholder?: unknown }
+  if (props.type === 'search') return true
+  if (typeof props.name === 'string' && /search/i.test(props.name)) return true
+  return typeof props.placeholder === 'string' && /search/i.test(props.placeholder)
+}
+
+function isActionGroup(key: string, elements: Spec['elements']): boolean {
+  const element = elements[key]
+  if (element?.type === 'ripple_button') return true
+  if (element?.type !== 'columns') return false
+  return childKeys(element).some((child) => elements[child]?.type === 'ripple_button')
+}
+
+/** Chat history is a narrow column. Search and New chat cannot share one overflowing row. */
+function restackChatSidebarBars(elements: Spec['elements']): boolean {
+  if (!hasChatComposer(elements)) return false
+  let changed = false
+  for (const [key, element] of Object.entries(elements)) {
+    if (element?.type !== 'columns') continue
+    const layout =
+      element.props && typeof element.props === 'object'
+        ? String((element.props as { layout?: unknown }).layout ?? '')
+            .trim()
+            .toLowerCase()
+        : ''
+    if (layout !== 'row') continue
+    const children = childKeys(element)
+    if (children.length < 2) continue
+    if (!children.some((child) => isSearchInput(elements[child]))) continue
+    if (!children.some((child) => isActionGroup(child, elements))) continue
+    const props = { ...(element.props as Record<string, unknown>) }
+    delete props.layout
+    delete props.justify
+    elements[key] = { ...element, props } as typeof element
+    changed = true
+  }
+  return changed
+}
+
 /**
  * Rewrites legacy card CTAs that used `setState` with `{ "$item": … }` into `copyState`.
  * Safe to run on every load; no-op when the spec already uses copyState.
@@ -79,5 +132,6 @@ export function normalizeAuroraSpec(spec: Spec): Spec {
       elements[key] = element
     }
   }
+  if (restackChatSidebarBars(elements)) changed = true
   return changed ? { ...spec, elements } : spec
 }

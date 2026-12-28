@@ -8,6 +8,7 @@ import { generateId } from '@sim/utils/id'
 import { omit } from '@sim/utils/object'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import {
@@ -659,35 +660,10 @@ export const POST = withRouteHandler(
         ? agent.deployResult
         : null
 
-    let primaryOutcome: DeployedWorkflowOutcome
     let anyFreshRun = false
     let graphChanged = false
-    if (savedPrimary) {
-      primaryOutcome = {
-        stored: toPrimaryFields(savedPrimary),
-        responseBody: await readStoredResponseBody(workspaceId, savedPrimary.responseFilePath),
-        graphChanged: false,
-      }
-    } else {
-      try {
-        primaryOutcome = await deployAndTestWorkflow({
-          ...sharedParams,
-          workflowId,
-          label: agent.agentName,
-          responseFileSlug: agentSlug,
-        })
-      } catch (error) {
-        return NextResponse.json(
-          { error: getErrorMessage(error, 'Failed to deploy workflow') },
-          { status: 500 }
-        )
-      }
-      anyFreshRun = true
-      graphChanged = primaryOutcome.graphChanged
-    }
 
-    // Every other workflow this build created is deployed and tested too. A saved successful
-    // result is reused unless regenerate is set, so a retry only redeploys what still needs it.
+    // Deploy linked workflows first. A deployed parent run calls the deployed child.
     const linkedTargets = await loadActiveAgentWorkflows(
       workspaceId,
       (agent.workflowIds ?? []).filter((id) => id !== workflowId)
@@ -752,6 +728,31 @@ export const POST = withRouteHandler(
       }
     }
 
+    let primaryOutcome: DeployedWorkflowOutcome
+    if (savedPrimary) {
+      primaryOutcome = {
+        stored: toPrimaryFields(savedPrimary),
+        responseBody: await readStoredResponseBody(workspaceId, savedPrimary.responseFilePath),
+        graphChanged: false,
+      }
+    } else {
+      try {
+        primaryOutcome = await deployAndTestWorkflow({
+          ...sharedParams,
+          workflowId,
+          label: agent.agentName,
+          responseFileSlug: agentSlug,
+        })
+      } catch (error) {
+        return NextResponse.json(
+          { error: getErrorMessage(error, 'Failed to deploy workflow') },
+          { status: 500 }
+        )
+      }
+      anyFreshRun = true
+      graphChanged = primaryOutcome.graphChanged || graphChanged
+    }
+
     const linkedStored = linkedOutcomes.map((outcome) => outcome.stored)
     const nextStatus = 'DEPLOYED'
     const nextStage = 'DEPLOYED'
@@ -791,7 +792,10 @@ export const POST = withRouteHandler(
           workflowId,
           workflowIds: agent.workflowIds ?? [],
           prdPath: agent.prdPath ?? null,
-          curlCommand: primaryOutcome.stored.curlCommand,
+          curlCommand: joinDeployCurls({
+            curlCommand: primaryOutcome.stored.curlCommand,
+            linkedWorkflows: linkedOutcomes.map((outcome) => outcome.stored),
+          }),
           deployed: true,
         })
       } catch (error) {

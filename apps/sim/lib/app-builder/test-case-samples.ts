@@ -12,6 +12,7 @@ type TestCaseSample = {
   inputPayload: string
   statusCode: number
   outputBody: string
+  workflowId?: string
 }
 
 type SelectedTestCases = {
@@ -19,9 +20,6 @@ type SelectedTestCases = {
   skipped: Array<{ title: string; reason: string }>
   samples: string[]
 }
-
-const WEAK_TITLE = /\b(invalid|empty|error|edge|fail|missing)\b/i
-const OPERATION_KEYS = ['action', 'operation', 'op', 'intent']
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -58,37 +56,6 @@ function inputRecord(payload: string): Record<string, unknown> {
   return record
 }
 
-function operationKey(sample: TestCaseSample): string {
-  const input = inputRecord(sample.inputPayload)
-  for (const key of OPERATION_KEYS) {
-    const value = input[key]
-    if (typeof value === 'string' && value.trim()) return value.trim().toLowerCase()
-  }
-  return ''
-}
-
-/** Field keys only, so an empty list and a filled list of the same API stay in one group. */
-function shapeSignature(sample: TestCaseSample): string {
-  const contract = buildBindingContract(sample.outputBody)
-  if (!contract) return 'unreadable'
-  return contract.fields
-    .map((field) => field.key)
-    .sort()
-    .join(',')
-}
-
-function groupKey(sample: TestCaseSample): string {
-  return `${operationKey(sample)}|${shapeSignature(sample)}`
-}
-
-function caseScore(sample: TestCaseSample): number {
-  const contract = buildBindingContract(sample.outputBody)
-  if (!contract) return 0
-  const itemKeys = contract.lists.reduce((total, list) => total + list.itemKeys.length, 0)
-  const weak = WEAK_TITLE.test(`${sample.title} ${sample.description}`) ? 0 : 20
-  return contract.lists.length * 100 + itemKeys * 10 + contract.fields.length + weak
-}
-
 function readCase(value: unknown): TestCaseSample | null {
   if (!isRecord(value)) return null
   const outputBody = typeof value.outputBody === 'string' ? value.outputBody : ''
@@ -99,6 +66,9 @@ function readCase(value: unknown): TestCaseSample | null {
     inputPayload: typeof value.inputPayload === 'string' ? value.inputPayload : '',
     statusCode: typeof value.statusCode === 'number' ? value.statusCode : 0,
     outputBody,
+    ...(typeof value.workflowId === 'string' && value.workflowId.trim()
+      ? { workflowId: value.workflowId.trim() }
+      : {}),
   }
 }
 
@@ -120,6 +90,7 @@ function extractTestCasesFromText(prdText: string): TestCaseSample[] {
     const statusMatch = /HTTP Status:\*\*\s*`?(\d+)/i.exec(block) ?? /HTTP (\d+)/i.exec(block)
     const inputMatch = /### Input\s*```json\n([\s\S]*?)```/i.exec(block)
     const outputMatch = /### API response[^\n]*\n```json\n([\s\S]*?)```/i.exec(block)
+    const workflowMatch = /Workflow ID:\*\*\s*`([^`]+)`/i.exec(block)
     if (!outputMatch?.[1]?.trim()) continue
     cases.push({
       title,
@@ -127,6 +98,7 @@ function extractTestCasesFromText(prdText: string): TestCaseSample[] {
       inputPayload: inputMatch?.[1]?.trim() ?? '',
       statusCode: statusMatch ? Number(statusMatch[1]) : 200,
       outputBody: outputMatch[1].trim(),
+      ...(workflowMatch?.[1] ? { workflowId: workflowMatch[1] } : {}),
     })
   }
   return cases
@@ -143,12 +115,12 @@ export function collectUiTestCases(params: {
 }
 
 /**
- * Picks one representative per distinct successful use case. Failed cases, empty results, and
- * weaker duplicates of the same operation or shape are left out.
+ * Successful cases with bindable output feed the UI contract. Failed cases stay in the
+ * document so the page can show those failures, and they do not change bind paths.
  */
 function selectTestCasesForUi(cases: TestCaseSample[]): SelectedTestCases {
   const skipped: SelectedTestCases['skipped'] = []
-  const usable: TestCaseSample[] = []
+  const selected: TestCaseSample[] = []
   for (const sample of cases) {
     if (!isSuccessfulCase(sample)) {
       skipped.push({
@@ -162,32 +134,7 @@ function selectTestCasesForUi(cases: TestCaseSample[]): SelectedTestCases {
       skipped.push({ title: sample.title, reason: 'no bindable fields' })
       continue
     }
-    usable.push(sample)
-  }
-
-  const groups = new Map<string, TestCaseSample[]>()
-  for (const sample of usable) {
-    const key = groupKey(sample)
-    const group = groups.get(key) ?? []
-    group.push(sample)
-    groups.set(key, group)
-  }
-
-  const selected: TestCaseSample[] = []
-  for (const group of groups.values()) {
-    const ranked = [...group].sort((left, right) => caseScore(right) - caseScore(left))
-    const best = ranked[0]
-    if (!best) continue
-    selected.push(best)
-    const operation = operationKey(best)
-    for (const extra of ranked.slice(1)) {
-      skipped.push({
-        title: extra.title,
-        reason: operation
-          ? `same operation as "${best.title}"`
-          : `same response shape as "${best.title}"`,
-      })
-    }
+    selected.push(sample)
   }
 
   return {
@@ -197,7 +144,7 @@ function selectTestCasesForUi(cases: TestCaseSample[]): SelectedTestCases {
   }
 }
 
-/** Binding contract from the picked test cases, or from one fallback sample. */
+/** Binding contract from every successful saved case, or from one fallback sample. */
 export function bindingContractFromTestCases(
   cases: TestCaseSample[],
   fallbackSample?: string
@@ -224,7 +171,7 @@ function fieldType(value: unknown): string {
   return 'object'
 }
 
-/** Input keys used by the picked cases, so the form covers those operations. */
+/** Input keys used by the saved cases, so the form covers those operations. */
 export function inputFieldsFromTestCases(
   cases: TestCaseSample[]
 ): Array<{ key: string; type: string }> {
@@ -238,7 +185,7 @@ export function inputFieldsFromTestCases(
   return fields
 }
 
-/** Curl keys first, then any extra key a picked case actually sent. */
+/** Curl keys first, then any extra key a saved case actually sent. */
 export function mergeInputFields(
   curlFields: Array<{ key: string; type: string }>,
   caseFields: Array<{ key: string; type: string }>
@@ -251,16 +198,17 @@ export function mergeInputFields(
   return fields
 }
 
-/** Prompt block naming the cases the UI must handle, and the ones it should ignore. */
+/** Prompt block naming every saved case the UI must handle. */
 export function formatTestCaseInstruction(selection: SelectedTestCases): string {
   if (selection.selected.length === 0 && selection.skipped.length === 0) return ''
   const lines = [
     '# Test cases (REQUIRED)',
     '',
-    'Build the UI from the picked cases below. Each picked case is a use case the app must handle.',
-    'Do not bind paths that appear only in a skipped case.',
+    'Build the UI from every case in the saved test-case document. Each case is a use case the app must handle.',
+    'Happy-path cases must show the result. Failed or invalid cases must show the failure on the page.',
+    'Bind paths from the successful cases only.',
     '',
-    'Picked cases:',
+    'Cases:',
   ]
   for (const sample of selection.selected) {
     const inputKeys = Object.keys(inputRecord(sample.inputPayload))
@@ -270,14 +218,11 @@ export function formatTestCaseInstruction(selection: SelectedTestCases): string 
       ...(contract?.fields.map((field) => field.key) ?? []),
     ]
     lines.push(
-      `- ${sample.title}: input ${inputKeys.join(', ') || '(none)'}; output ${[...new Set(outputKeys)].join(', ') || '(none)'}`
+      `- ${sample.title}: ${sample.workflowId ? `workflow ${sample.workflowId}; ` : ''}input ${inputKeys.join(', ') || '(none)'}; output ${[...new Set(outputKeys)].join(', ') || '(none)'}`
     )
   }
-  if (selection.skipped.length > 0) {
-    lines.push('', 'Skipped cases:')
-    for (const sample of selection.skipped) {
-      lines.push(`- ${sample.title}: ${sample.reason}`)
-    }
+  for (const sample of selection.skipped) {
+    lines.push(`- ${sample.title}: ${sample.reason}; the page must show this failure`)
   }
   return lines.join('\n')
 }

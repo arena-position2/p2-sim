@@ -643,7 +643,7 @@ const REPORT_BRIEF = recipe(
 )
 
 const MASTER_DETAIL_DOCUMENT = recipe(
-  'Recipe 8, assistant chat on one page (AI assistant / ChatGPT / copilot): a page_header, then a tab_group bound to /ui/page. The Chats tab uses columns with layout "sidebar-left" (no fixed height): the left pane (chat-sidebar) holds the search + New chat row and conversation_list; the right pane (thread) holds chat_header, chat_sequence style "document", any optional form inputs in a cols: 2 grid (never layout "row"), and chat_composer. Conversations and messages live under /ui. The thread is filtered by /ui/activeConversation. chat_sequence live is /run/live/content and thinking is /run/live/thinking. Composer attach is on, status is /run/status, and stop calls stopRun. New chat is startChat. Delete chat is deleteChat. When an endpoint exists, drop the sample replies. Composer send pushes the user turn, runs the endpoint into /data/result, and clears the draft and attachments. A watch on /data/result/content appends the assistant turn, so a failed run does not repeat the previous reply. Rename the input key to the endpoint field.',
+  'Recipe 8, assistant chat on one page (AI assistant / ChatGPT / copilot): a page_header, then a tab_group bound to /ui/page. The Chats tab uses columns with layout "sidebar-left" (no fixed height): the left pane (chat-sidebar) holds search, then a New chat / Delete row, then conversation_list. Do not put search and those buttons on one row. The right pane (thread) holds chat_header, chat_sequence style "document", any optional form inputs in a cols: 2 grid (never layout "row"), and chat_composer. Conversations and messages live under /ui. The thread is filtered by /ui/activeConversation. chat_sequence live is /run/live/content and thinking is /run/live/thinking. Composer attach is on, status is /run/status, and stop calls stopRun. New chat is startChat. Delete chat is deleteChat. When an endpoint exists, drop the sample replies. Composer send pushes the user turn, runs the endpoint into /data/result, and clears the draft and attachments. A watch on /data/result/content appends the assistant turn, so a failed run does not repeat the previous reply. Rename the input key to the endpoint field.',
   {
     page: {
       type: 'columns',
@@ -670,18 +670,7 @@ const MASTER_DETAIL_DOCUMENT = recipe(
     'chat-sidebar': {
       type: 'columns',
       props: { items: [], gap: '0.75rem' },
-      children: ['chat-bar', 'history-list'],
-    },
-    'chat-bar': {
-      type: 'columns',
-      props: {
-        items: [],
-        layout: 'row',
-        justify: 'between',
-        align: 'center',
-        gap: '0.75rem',
-      },
-      children: ['sidebar-search', 'chat-bar-actions'],
+      children: ['sidebar-search', 'chat-bar-actions', 'history-list'],
     },
     'chat-bar-actions': {
       type: 'columns',

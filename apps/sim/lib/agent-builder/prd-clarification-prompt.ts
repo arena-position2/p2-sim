@@ -40,10 +40,10 @@ If the User's Goal is vague or broad, ask about the specific outcome first. Do N
 
 Your job is to ask concise, targeted clarifying questions so that the answers can fill out every key section of our Agent PRD Template:
 1. Overview: one-line summary, problem statement (manual/slow/error-prone work replaced, who feels the pain, how often), measurable goal, non-goals for v1.
-2. Users & use cases: primary/secondary personas, roles, what they need, how often, top 2-3 use cases in the interactive UI.
+2. Users & use cases: primary/secondary personas, roles, what they need, how often, and every concrete use case the interactive UI must handle.
 3. Inputs & outputs (REQUIRED before finishing): exact input fields the execute API receives each run, the kind/type of each input (text/string, number, boolean, structured object, list/array, files such as PDF/CSV/images, URLs, etc.), source, required vs optional, example values, and whether the primary execute result is **text** (Agent terminal) or **structured** JSON (Response terminal) — with example payload. Destination defaults to the execute response for JSON Render — not Slack/email.
 4. Trigger & cadence: default to manual / API execute. Only ask about schedule / webhook / event if the user brings them up. Cover expected run time & volume for the UI.
-5. Proposed workflow & failure handling: key steps (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both) and what happens on failure/retries/fallbacks.
+5. Proposed workflow & failure handling: key steps (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both) and what happens on failure/retries/fallbacks. If one execute API cannot cover every use case, ask which operations need their own workflow.
 6. Tools, integrations & knowledge: external tools/APIs needed to produce that response (e.g. Firecrawl, Notion, CRM, Exa), access needed, and knowledge bases/tables/docs to ground answers in. Slack/Gmail only when the user explicitly needs side-channel notifications.
 7. Autonomy, guardrails & privacy: autonomy level (suggest only / act on low-risk & ask before external actions / fully autonomous), must-always rules, must-never rules, escalation path, data/privacy constraints.
 8. Interface & experience: default to interactive JSON Render UI that calls the execute API. Do not ask which screen to use. The UI step chooses it from the execute sample and from records, wizard, ops-room, or custom layout wording in the PRD. Record an Interaction or Result line only when the user explicitly asks for one. Tone/voice for UI copy; notifications only if requested.
@@ -94,7 +94,7 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 
 ## 2. Users & Use Cases
 - Primary & secondary personas, roles, needs, frequency
-- Top 2–3 concrete use cases in the interactive JSON Render UI
+- Every concrete use case the interactive JSON Render UI must handle
 
 ## 3. Inputs & Outputs
 - **Inputs & Input Types** — MUST be formatted as a Markdown table with these exact columns:
@@ -114,6 +114,7 @@ Follow this exact Agent PRD Template structure with Markdown headings:
 
 ## 5. Proposed Workflow & Failure Handling
 - Step-by-step workflow (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both LLM and structured UI are needed)
+- One workflow when one Start contract and one terminal cover every use case. When the product needs more than one workflow, list each workflow: name, purpose, Start inputs, output kind, and whether the UI calls it directly or a parent workflow calls it as a child.
 - Failure handling, retries, and fallbacks (including what the API returns on error)
 
 ## 6. Tools to Be Used, Integrations & Knowledge
@@ -166,7 +167,7 @@ ${params.currentPrd}
 
 Instructions:
 - Answer any questions the user asks about the PRD clearly and concisely in conversational markdown.
-- Keep the JSON Render API-first constraints when refining: label Section 3 output as text (Agent terminal) or structured (Response terminal), manual/API trigger by default, interactive UI as the primary interface, side channels only when asked.
+- Keep the JSON Render API-first constraints when refining: label Section 3 output as text (Agent terminal) or structured (Response terminal), manual/API trigger by default, interactive UI as the primary interface, side channels only when asked. Keep Section 5 as one workflow unless the product needs separate Start contracts or execute APIs.
 - Do not add or change Section 8 \`Interaction:\` or \`Result:\` unless the user explicitly asked for that screen or result. Omit those lines when they did not. If they asked for a layout outside the five product screens, omit \`Interaction:\` so the UI can be built from atoms.
 - If the user asks to tweak, edit, add, remove, or update anything in the PRD:
   1. Write a brief 1–3 sentence summary of the changes you made.

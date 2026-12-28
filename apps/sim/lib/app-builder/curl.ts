@@ -381,6 +381,50 @@ export function readEndpointDescriptors(value: unknown): EndpointDescriptor[] {
   })
 }
 
+function isFileRef(value: unknown): boolean {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  if (typeof record.id !== 'string' || !record.id.trim()) return false
+  const keys = Object.keys(record)
+  if (keys.length === 1) return true
+  return (
+    typeof record.name === 'string' ||
+    typeof record.key === 'string' ||
+    typeof record.url === 'string'
+  )
+}
+
+function isFileInputField(key: string, value: unknown): boolean {
+  const name = key.trim().toLowerCase()
+  if (name === 'file' && typeof value === 'string') return false
+  if (name === 'files' || name === 'file' || name.endsWith('files')) return true
+  return Array.isArray(value) && value.length > 0 && value.every(isFileRef)
+}
+
+/** Execute reads Start files from `input`. Chat attachments arrive here and must land on those fields. */
+function applyExecuteFiles(
+  input: Record<string, unknown>,
+  files: unknown[]
+): Record<string, unknown> {
+  const next = { ...input }
+  const keys = Object.keys(next).filter((key) => isFileInputField(key, next[key]))
+  if (files.length > 0) {
+    if (keys.length === 0) next.files = files
+    else for (const key of keys) next[key] = files
+    return next
+  }
+  for (const key of keys) {
+    const value = next[key]
+    if (typeof value !== 'string' || !value.trim()) continue
+    try {
+      const parsed: unknown = JSON.parse(value)
+      if (Array.isArray(parsed) || isFileRef(parsed)) continue
+    } catch {}
+    next[key] = []
+  }
+  return next
+}
+
 /** Form values become the endpoint's `input`. Other body fields (such as `stream`) stay as pasted. */
 export function withInputs(
   endpoint: WorkflowEndpoint,
@@ -389,7 +433,7 @@ export function withInputs(
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     ...endpoint.body,
-    input: { ...asRecord(endpoint.body.input), ...inputs },
+    input: applyExecuteFiles({ ...asRecord(endpoint.body.input), ...inputs }, files),
   }
   if (files.length > 0) body.files = files
   if (body.stream === true && body.includeToolCalls !== false) body.includeToolCalls = true

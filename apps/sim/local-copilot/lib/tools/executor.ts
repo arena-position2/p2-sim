@@ -550,6 +550,20 @@ async function runWorkspaceMcpDeployTool(
   return result
 }
 
+function requestedCreateName(args: Record<string, unknown>): string {
+  return typeof args.name === 'string' ? args.name.trim().toLowerCase() : ''
+}
+
+/** Reuse the workflow already created this turn unless this call names a different one. */
+function shouldReuseCreatedWorkflow(
+  existing: CreatedWorkflowThisTurn,
+  args: Record<string, unknown>
+): boolean {
+  const requested = requestedCreateName(args)
+  const existingName = existing.workflowName?.trim().toLowerCase() ?? ''
+  return !requested || !existingName || requested === existingName
+}
+
 function reusedWorkflowResult(existing: CreatedWorkflowThisTurn): ToolExecutionResult {
   return {
     toolName: 'create_workflow',
@@ -870,7 +884,7 @@ async function executeLocalCopilotToolInner(
   switch (toolName) {
     case 'create_workflow': {
       const existing = reuseCreatedWorkflow(ctx.turnMutations) ?? ctx.createdWorkflowThisTurn
-      if (existing) {
+      if (existing && shouldReuseCreatedWorkflow(existing, args)) {
         return reusedWorkflowResult(existing)
       }
 
@@ -880,7 +894,10 @@ async function executeLocalCopilotToolInner(
       if (inFlight) {
         const raced = await inFlight
         const after = reuseCreatedWorkflow(ctx.turnMutations) ?? ctx.createdWorkflowThisTurn
-        return after ? reusedWorkflowResult(after) : raced
+        if (after && shouldReuseCreatedWorkflow(after, args)) {
+          return reusedWorkflowResult(after)
+        }
+        if (!after) return raced
       }
 
       const pending = runCreateWorkflowOnce(args, ctx)

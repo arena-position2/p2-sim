@@ -124,7 +124,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
     prdText,
     inputFields: mergeInputFields(
       endpoints.flatMap((endpoint) => endpoint.inputFields),
-      inputFieldsFromTestCases(selection.selected)
+      inputFieldsFromTestCases(testCases)
     ),
   })
 

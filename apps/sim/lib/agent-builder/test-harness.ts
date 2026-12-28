@@ -17,7 +17,6 @@ import {
 import { isInvalidTestCase } from '@/lib/agent-builder/test-cases'
 import {
   buildTestHarnessPrompt,
-  MAX_TEST_HARNESS_CASES,
   MAX_TEST_HARNESS_RUNS,
   MAX_VERIFY_FIX_EDITS,
   TEST_HARNESS_DISABLED_TOOLS,
@@ -55,6 +54,7 @@ type HarnessTestCase = {
   outputBody: string
   inputFilePath: string
   outputFilePath: string
+  workflowId: string
   status: 'ran'
 }
 
@@ -291,6 +291,7 @@ function parseCaseManifest(summary: string): Array<{
   title: string
   description: string
   run: number
+  workflowId?: string
 }> {
   const marker = summary.lastIndexOf('TEST_CASES_JSON')
   const source = marker >= 0 ? summary.slice(marker + 'TEST_CASES_JSON'.length) : summary
@@ -303,7 +304,18 @@ function parseCaseManifest(summary: string): Array<{
       if (!isRecord(item)) return []
       if (typeof item.title !== 'string' || typeof item.description !== 'string') return []
       if (typeof item.run !== 'number' || !Number.isInteger(item.run) || item.run < 1) return []
-      return [{ title: item.title, description: item.description, run: item.run }]
+      const workflowId =
+        typeof item.workflowId === 'string' && item.workflowId.trim()
+          ? item.workflowId.trim()
+          : undefined
+      return [
+        {
+          title: item.title,
+          description: item.description,
+          run: item.run,
+          ...(workflowId ? { workflowId } : {}),
+        },
+      ]
     })
   } catch {
     return []
@@ -457,6 +469,7 @@ function testCaseDoc(params: {
   agentName: string
   workflowId: string
   curlCommand: string
+  linkedWorkflows?: Array<{ id: string; name: string }>
   cases: HarnessTestCase[]
   error?: string
 }): string {
@@ -464,6 +477,12 @@ function testCaseDoc(params: {
     `# Test Cases — ${params.agentName}`,
     '',
     `**Workflow ID:** \`${params.workflowId}\``,
+    ...(params.linkedWorkflows && params.linkedWorkflows.length > 0
+      ? [
+          '**Linked workflows:**',
+          ...params.linkedWorkflows.map((workflow) => `- ${workflow.name}: \`${workflow.id}\``),
+        ]
+      : []),
     `**Generated At:** ${new Date().toISOString()}`,
     '',
     '## Base cURL Request',
@@ -478,6 +497,7 @@ function testCaseDoc(params: {
       '',
       tc.description,
       '',
+      `- **Workflow ID:** \`${tc.workflowId}\``,
       `- **HTTP Status:** \`${tc.statusCode}\``,
       `- **Input File:** \`${tc.inputFilePath}\``,
       `- **Output File:** \`${tc.outputFilePath}\``,
@@ -633,6 +653,7 @@ async function persistTestHarnessResult(params: {
   agentName: string
   workflowId: string
   curlCommand: string
+  linkedWorkflows?: Array<{ id: string; name: string }>
   runs: HarnessRun[]
   summary: string
   error?: string
@@ -641,17 +662,18 @@ async function persistTestHarnessResult(params: {
   const manifest = parseCaseManifest(params.summary)
   const selected =
     manifest.length > 0
-      ? manifest.slice(0, MAX_TEST_HARNESS_CASES).flatMap((entry) => {
+      ? manifest.flatMap((entry) => {
           const named = params.runs[entry.run - 1]
           if (!named) return []
           const latest = [...params.runs].reverse().find((run) => inputKey(run) === inputKey(named))
           return [{ entry, run: latest ?? named }]
         })
-      : collapsed.slice(0, MAX_TEST_HARNESS_CASES).map((run, index) => ({
+      : collapsed.map((run, index) => ({
           entry: {
             title: `Test case ${index + 1}`,
             description: 'Executed by the Agent Builder test harness.',
             run: index + 1,
+            workflowId: run.workflowId,
           },
           run,
         }))
@@ -709,6 +731,7 @@ async function persistTestHarnessResult(params: {
       outputBody,
       inputFilePath: `${folderSegments.join('/')}/${uploadedInput.name}`,
       outputFilePath: `${folderSegments.join('/')}/${uploadedOutput.name}`,
+      workflowId: run.workflowId,
       status: 'ran',
     })
   }
@@ -717,6 +740,7 @@ async function persistTestHarnessResult(params: {
     agentName: params.agentName,
     workflowId: params.workflowId,
     curlCommand: params.curlCommand,
+    linkedWorkflows: params.linkedWorkflows,
     cases: testCases,
     error: params.error,
   })
@@ -770,9 +794,6 @@ export async function runAgentTestHarness(params: {
     )
     if (prdContent) {
       await syncStartInputFormatFromPrd(params.workflowId, prdContent)
-      for (const linked of linkedWorkflows) {
-        await syncStartInputFormatFromPrd(linked.id, prdContent)
-      }
     }
     return await runAndPersistTestHarness({
       agentId: params.agentId,
@@ -802,6 +823,7 @@ export async function runAgentTestHarness(params: {
       agentName: params.agentName,
       workflowId: params.workflowId,
       curlCommand,
+      linkedWorkflows: [],
       runs: [],
       summary: '',
       error: message,
@@ -826,6 +848,7 @@ async function runAndPersistTestHarness(
     agentName: params.agentName,
     workflowId: params.workflowId,
     curlCommand: params.curlCommand,
+    linkedWorkflows: params.linkedWorkflows,
     runs: outcome.runs,
     summary: outcome.summary,
     error,
