@@ -925,9 +925,7 @@ export function UiStep({
         if (liveIssues.length > 0 || liveResults.some((result) => result.apiFailed)) {
           return {
             ok: false as const,
-            error:
-              liveIssues[0] ??
-              'A live page run failed because the workflow call failed.',
+            error: liveIssues[0] ?? 'A live page run failed because the workflow call failed.',
           }
         }
         return { ok: true as const, reply: reply || undefined }

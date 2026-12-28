@@ -376,6 +376,7 @@ export const POST = withRouteHandler(
           '- Add an Agent (AI/LLM) block when Section 3 is text terminal OR the PRD requires AI reasoning mid-graph. If the PRD does not need AI and outputs are structured from integrations/code alone, skip Agent and end on Response.',
           '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
           '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Arena input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
+          '- When the graph reads Start files, a missing or unreadable file must not abort the run. Keep the Agent as the terminal and pass the read error through so the reply can say the file could not be read.',
           '- Configure each block with clear prompts, parameters, and variable references between connected blocks.',
           "- Set each integration block's credential (and any OAuth tool inside an Agent's tools array) to the exact matching credentialId from Connected User Credentials above.",
           '- Before finishing, call get_workflow_context once and confirm there is more than a Start block, edges connect the full PRD path, and the sink type matches Section 3 (agent for text, response for structured).',

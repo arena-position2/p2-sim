@@ -1,14 +1,19 @@
 import { db } from '@sim/db'
-import { agentBuilder, workflow } from '@sim/db/schema'
+import { agentBuilder, workflow, workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
+import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
-import { listStartFields, loadStartInputFormat } from '@/lib/agent-builder/start-execute-input'
+import {
+  listStartFields,
+  loadStartInputFormat,
+  syncStartInputFormatFromPrd,
+} from '@/lib/agent-builder/start-execute-input'
 import { isInvalidTestCase } from '@/lib/agent-builder/test-cases'
 import {
   buildTestHarnessPrompt,
@@ -22,6 +27,7 @@ import { runSucceeded } from '@/lib/agent-builder/workflow-verify-pass'
 import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
 import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
+import { materializeExecutionData } from '@/lib/logs/execution/trace-store'
 import {
   ensureWorkspaceFileFolderPath,
   findWorkspaceFileFolderIdByPath,
@@ -173,6 +179,27 @@ function hasHarnessFileValue(value: unknown): boolean {
   )
 }
 
+const NO_FILE_CASE = /\b(without|no)\b[\s\w]{0,24}\bfiles?\b/i
+const FILE_CASE =
+  /\b(upload|uploads|uploaded|attach|attached|attachment|attachments|pdf|csv|xlsx?|docx?|spreadsheet|file case|file input|with (a |an )?(file|files)|using (a |an )?(file|files))\b/i
+
+function isFileStartField(type: string): boolean {
+  return type === 'file[]' || type === 'files' || type === 'file'
+}
+
+/** Optional file fields may stay empty when the case does not use a file. */
+function caseNeedsFileField(
+  field: { required?: boolean },
+  title: string,
+  description: string
+): boolean {
+  if (field.required === false) return false
+  if (field.required === true) return true
+  const text = `${title} ${description}`
+  if (NO_FILE_CASE.test(text)) return false
+  return FILE_CASE.test(text)
+}
+
 async function missingHappyPathFiles(
   run: HarnessRun,
   title: string,
@@ -182,7 +209,8 @@ async function missingHappyPathFiles(
   const fields = listStartFields(await loadStartInputFormat(run.workflowId))
   const values = fieldBag(run.input)
   return fields.flatMap((field) => {
-    if (field.type !== 'file[]' && field.type !== 'files' && field.type !== 'file') return []
+    if (!isFileStartField(field.type)) return []
+    if (!caseNeedsFileField(field, title, description)) return []
     return hasHarnessFileValue(values[field.name]) ? [] : [field.name]
   })
 }
@@ -205,6 +233,58 @@ function outputBodyForRun(run: HarnessRun): string {
   } catch {
     return String(run.output)
   }
+}
+
+function readExecutionId(output: unknown): string {
+  return isRecord(output) && typeof output.executionId === 'string' ? output.executionId : ''
+}
+
+/** Copilot truncates large run_workflow results; persist the stored execution instead. */
+async function hydrateHarnessRun(run: HarnessRun, workspaceId: string): Promise<HarnessRun> {
+  const executionId = readExecutionId(run.output)
+  if (!executionId) return run
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const [row] = await db
+      .select({
+        status: workflowExecutionLogs.status,
+        executionData: workflowExecutionLogs.executionData,
+        workspaceId: workflowExecutionLogs.workspaceId,
+      })
+      .from(workflowExecutionLogs)
+      .where(
+        and(
+          eq(workflowExecutionLogs.executionId, executionId),
+          eq(workflowExecutionLogs.workflowId, run.workflowId)
+        )
+      )
+      .limit(1)
+
+    if (row?.executionData && (row.status === 'completed' || row.status === 'failed')) {
+      const data = await materializeExecutionData(row.executionData as Record<string, unknown>, {
+        workspaceId: row.workspaceId || workspaceId,
+        workflowId: run.workflowId,
+        executionId,
+      })
+      const success = row.status === 'completed'
+      const error = typeof data.error === 'string' ? data.error : run.error
+      return {
+        ...run,
+        success,
+        output: {
+          executionId,
+          success,
+          output: data.finalOutput ?? null,
+          ...(error ? { error } : {}),
+        },
+        ...(error ? { error } : {}),
+      }
+    }
+
+    if (attempt < 3) await sleep(200)
+  }
+
+  return run
 }
 
 function parseCaseManifest(summary: string): Array<{
@@ -589,24 +669,21 @@ async function persistTestHarnessResult(params: {
     const item = selected[i]
     if (!item) continue
     const index = i + 1
-    const missingFiles = await missingHappyPathFiles(
-      item.run,
-      item.entry.title,
-      item.entry.description
-    )
-    const inputPayload = JSON.stringify(item.run.input, null, 2)
+    const run = await hydrateHarnessRun(item.run, params.workspaceId)
+    const missingFiles = await missingHappyPathFiles(run, item.entry.title, item.entry.description)
+    const inputPayload = JSON.stringify(run.input, null, 2)
     const outputBody =
       missingFiles.length > 0
         ? JSON.stringify(
             {
               error: `Happy-path case is missing file input: ${missingFiles.join(', ')}`,
-              output: item.run.output ?? null,
+              output: run.output ?? null,
             },
             null,
             2
           )
-        : outputBodyForRun(item.run)
-    const statusCode = missingFiles.length > 0 ? 500 : statusCodeForRun(item.run)
+        : outputBodyForRun(run)
+    const statusCode = missingFiles.length > 0 ? 500 : statusCodeForRun(run)
     const uploadedInput = await uploadWorkspaceFile(
       params.workspaceId,
       params.userId,
@@ -691,6 +768,12 @@ export async function runAgentTestHarness(params: {
       params.workspaceId,
       (params.workflowIds ?? []).filter((id) => id !== params.workflowId)
     )
+    if (prdContent) {
+      await syncStartInputFormatFromPrd(params.workflowId, prdContent)
+      for (const linked of linkedWorkflows) {
+        await syncStartInputFormatFromPrd(linked.id, prdContent)
+      }
+    }
     return await runAndPersistTestHarness({
       agentId: params.agentId,
       workspaceId: params.workspaceId,

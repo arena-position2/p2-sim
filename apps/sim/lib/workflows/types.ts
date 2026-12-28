@@ -3,6 +3,7 @@ export interface InputFormatField {
   type?: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'file[]' | string
   description?: string
   value?: unknown
+  required?: boolean
 }
 
 export const USER_FILE_ACCESSIBLE_PROPERTIES = [

@@ -162,6 +162,14 @@ function normalizePrdSimType(raw: string): InputFormatField['type'] {
   return 'string'
 }
 
+function parsePrdRequired(raw: string): boolean | undefined {
+  const value = raw.trim().toLowerCase()
+  if (!value) return undefined
+  if (/^(no|optional|false|n)\b/.test(value)) return false
+  if (/^(yes|required|true|y|mandatory)\b/.test(value)) return true
+  return undefined
+}
+
 /**
  * Extracts Start trigger input fields from the Markdown table in Section 3
  * ("Inputs & Input Types") of a generated Agent PRD.
@@ -198,6 +206,7 @@ export function parsePrdInputFields(prdContent: string): InputFormatField[] {
 
     const exampleIdx = headers.findIndex((h) => h.includes('example'))
     const kindIdx = headers.findIndex((h) => h.includes('kind') || h.includes('format'))
+    const requiredIdx = headers.findIndex((h) => h.includes('required'))
 
     for (let r = i + 2; r < lines.length; r++) {
       const rowLine = lines[r].trim()
@@ -217,12 +226,15 @@ export function parsePrdInputFields(prdContent: string): InputFormatField[] {
       const type = normalizePrdSimType(cells[typeIdx] ?? 'string')
       const example = exampleIdx >= 0 ? cleanMarkdownCell(cells[exampleIdx] ?? '') : ''
       const kind = kindIdx >= 0 ? cleanMarkdownCell(cells[kindIdx] ?? '') : ''
+      const required =
+        requiredIdx >= 0 ? parsePrdRequired(cleanMarkdownCell(cells[requiredIdx] ?? '')) : undefined
 
       fields.push({
         name: normalizedName,
         type,
         ...(example ? { value: example } : {}),
         ...(kind ? { description: kind } : {}),
+        ...(required === undefined ? {} : { required }),
       })
     }
 
@@ -267,14 +279,31 @@ export async function syncStartInputFormatFromPrd(
     existingFields.length === 0 ||
     (existingFields.length === 1 && existingFields[0].name?.trim() === 'input')
 
+  const requiredByName = new Map(
+    prdFields.flatMap((field) =>
+      field.name && typeof field.required === 'boolean' ? [[field.name.trim(), field.required]] : []
+    )
+  )
+  const withPrdRequired = (field: InputFormatField): InputFormatField => {
+    const name = field.name?.trim()
+    if (!name) return field
+    const required = requiredByName.get(name)
+    if (required === undefined) return field
+    return { ...field, required }
+  }
+
   let nextFields: InputFormatField[]
   if (hasOnlyDefaultInput) {
     nextFields = prdFields
   } else {
     const existingNames = new Set(existingFields.map((f) => f.name?.trim()).filter(Boolean))
     const missing = prdFields.filter((f) => f.name && !existingNames.has(f.name.trim()))
-    if (missing.length === 0) return
-    nextFields = [...existingFields, ...missing]
+    const patched = existingFields.map(withPrdRequired)
+    const requiredChanged = patched.some(
+      (field, index) => field.required !== existingFields[index]?.required
+    )
+    if (missing.length === 0 && !requiredChanged) return
+    nextFields = [...patched, ...missing]
   }
 
   await db
