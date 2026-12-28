@@ -224,7 +224,11 @@ import {
   isParallelReadTool,
   MAX_PARALLEL_READ_TOOLS,
 } from '@/local-copilot/lib/tools/parallel-reads'
-import type { LocalCopilotStreamEvent, WorkflowPatch } from '@/local-copilot/lib/types'
+import type {
+  LocalCopilotConfig,
+  LocalCopilotStreamEvent,
+  WorkflowPatch,
+} from '@/local-copilot/lib/types'
 import {
   admitPrePopulateDiscovery,
   buildBlocksMetadataReuseSystemMessage,
@@ -358,6 +362,11 @@ export interface RunAgentParams {
    */
   catalogId?: LocalCopilotCatalogId
   /**
+   * Explicit provider config. Used by Agent Builder so workflow Copilot can
+   * follow `AGENT_BUILDER_PROVIDER` / `AGENT_BUILDER_MODEL`, including OpenAI.
+   */
+  config?: LocalCopilotConfig
+  /**
    * Workspace payer snapshot from mothership admission. When omitted, turn
    * usage recording resolves attribution from the workspace.
    */
@@ -377,9 +386,9 @@ export async function* runLocalCopilotAgent(
   const startedAt = Date.now()
   const timing = createLocalCopilotTurnTiming(startedAt)
   const catalogId = params.catalogId ?? DEFAULT_LOCAL_COPILOT_CATALOG_ID
-  const config = params.catalogId
-    ? buildLocalCopilotConfigForCatalog(catalogId)
-    : getLocalCopilotConfig()
+  const config =
+    params.config ??
+    (params.catalogId ? buildLocalCopilotConfigForCatalog(catalogId) : getLocalCopilotConfig())
   assertLocalCopilotEnabled(config)
   /**
    * Unique per user turn. Mothership Chat may still lack a local conversation
@@ -888,7 +897,10 @@ export async function* runLocalCopilotAgent(
     return undefined
   }
 
-  const provider = params.catalogId ? createLocalCopilotProvider(config) : getLocalCopilotProvider()
+  const provider =
+    params.config || params.catalogId
+      ? createLocalCopilotProvider(config)
+      : getLocalCopilotProvider()
   const billingAttribution =
     params.billingAttribution ??
     (await resolveBillingAttribution({

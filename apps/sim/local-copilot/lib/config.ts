@@ -177,7 +177,8 @@ export function resolveSpecialistModel(
  * `COPILOT_API_KEY` authenticates requests to Sim Cloud Mothership and must not
  * be used for direct provider calls (it is typically `sk-sim-copilot-*`).
  */
-function resolveApiKey(provider: LocalCopilotProviderId): string | undefined {
+/** Resolves the direct-provider API key for a Local Copilot / Agent Builder provider. */
+export function resolveLocalCopilotApiKey(provider: LocalCopilotProviderId): string | undefined {
   if (provider === 'anthropic') {
     try {
       return getRotatingApiKey('anthropic')
@@ -233,7 +234,7 @@ export function getLocalCopilotConfig(): LocalCopilotConfig {
     model,
     specialistModel,
     thinkingLevel: resolveLocalCopilotThinkingLevel(provider),
-    apiKey: resolveApiKey(provider),
+    apiKey: resolveLocalCopilotApiKey(provider),
     baseUrl: process.env.COPILOT_BASE_URL?.trim() || undefined,
     region: provider === 'bedrock' ? resolveBedrockRegion() : undefined,
   }
@@ -263,7 +264,7 @@ export function buildLocalCopilotConfigForCatalog(
     model,
     specialistModel,
     thinkingLevel: resolveLocalCopilotThinkingLevel(entry.provider),
-    apiKey: resolveApiKey(entry.provider),
+    apiKey: resolveLocalCopilotApiKey(entry.provider),
     baseUrl: entry.provider === base.provider ? base.baseUrl : undefined,
     region: entry.provider === 'bedrock' ? resolveBedrockRegion() : undefined,
   }

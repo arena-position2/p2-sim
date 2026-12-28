@@ -1,5 +1,6 @@
 import { createLogger } from '@sim/logger'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
+import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
 import {
   BUILD_DISABLED_TOOLS,
   type BuildVerifyPromptParams,
@@ -9,7 +10,7 @@ import {
 } from '@/lib/agent-builder/workflow-build-prompts'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
 import type { LocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
-import type { LocalCopilotStreamEvent } from '@/local-copilot/lib/types'
+import type { LocalCopilotConfig, LocalCopilotStreamEvent } from '@/local-copilot/lib/types'
 
 const logger = createLogger('AgentBuilderWorkflowVerify')
 
@@ -32,7 +33,8 @@ export type RunWorkflowVerifyPassParams = BuildVerifyPromptParams & {
   userId: string
   workspaceId: string
   userPermission: string
-  catalogId: LocalCopilotCatalogId
+  catalogId?: LocalCopilotCatalogId
+  config?: LocalCopilotConfig
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }
 
@@ -81,7 +83,9 @@ export async function runWorkflowVerifyPass(
       workflowId: params.workflowId,
       message,
       userPermission: params.userPermission,
-      catalogId: params.catalogId,
+      ...(params.catalogId
+        ? { catalogId: params.catalogId }
+        : { config: params.config ?? getAgentBuilderModelConfig() }),
       disabledTools: [...VERIFY_DISABLED_TOOLS],
       // Agent Builder SSE has no client tool executor — run headlessly.
       forceServerWorkflowRuns: true,
