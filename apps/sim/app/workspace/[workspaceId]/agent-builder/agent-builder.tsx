@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
 import { ChevronRight, PanelLeft } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
@@ -79,7 +79,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const prdQuery = useAgentBuilderPrd(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && (currentStep === 2 || currentStep === 6))
+    Boolean(activeAgentId && (currentStep === 2 || currentStep === 4 || currentStep === 5 || currentStep === 6))
   )
   const deployResultQuery = useAgentBuilderDeployResult(
     workspaceId,
@@ -292,13 +292,14 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     fix?: boolean
     errorContext?: string
     updateFromPrd?: boolean
+    stay?: boolean
   }) => {
     if (!activeAgentId || isCreatingWorkflow) return
     if (!toolsAllowLaterSteps) {
       if (toolsKnownDisconnected) setCurrentStep(3)
       return
     }
-    setCurrentStep(4)
+    if (!options?.stay) setCurrentStep(4)
     setIsCreatingWorkflow(true)
     setStreamingWorkflowThinking('')
     setStreamingWorkflowSteps(
@@ -456,20 +457,20 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }
   }
 
-  const handleDeployAndTest = (options?: { regenerate?: boolean }) => {
+  const handleDeployAndTest = (options?: { regenerate?: boolean; stay?: boolean }) => {
     if (!activeAgentId || deployAndTest.isPending) return
     if (!toolsAllowLaterSteps) {
       if (toolsKnownDisconnected) setCurrentStep(3)
       return
     }
     const regenerate = options?.regenerate === true
-    setCurrentStep(4)
+    if (!options?.stay) setCurrentStep(4)
     deployAndTest.mutate(
       { agentId: activeAgentId, workspaceId, regenerate },
       {
         onSuccess: () => {
           // Stay on Agent after regenerate so the new curl/response can be reviewed.
-          if (!regenerate) {
+          if (!regenerate && !options?.stay) {
             goToStep(5)
           }
         },
@@ -491,6 +492,98 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     if (staleFromStep === 'prd') setCurrentStep(2)
     else if (staleFromStep === 'tools') setCurrentStep(3)
     else if (staleFromStep === 'workflow') void handleCreateWorkflow({ updateFromPrd: true })
+  }
+
+  const repairStartedRef = useRef(false)
+  const testStartedRef = useRef(false)
+  const needsWorkflowRepair = existingAgent.data?.agent.needsWorkflowRepair === true
+
+  useEffect(() => {
+    if (currentStep !== 4) {
+      repairStartedRef.current = false
+      return
+    }
+    if (
+      repairStartedRef.current ||
+      isCreatingWorkflow ||
+      !toolsAllowLaterSteps ||
+      !(staleFromStep === 'workflow' || needsWorkflowRepair)
+    ) {
+      return
+    }
+    repairStartedRef.current = true
+    void handleCreateWorkflow({ updateFromPrd: true })
+  }, [
+    currentStep,
+    isCreatingWorkflow,
+    needsWorkflowRepair,
+    staleFromStep,
+    toolsAllowLaterSteps,
+  ])
+
+  useEffect(() => {
+    if (currentStep !== 5) {
+      testStartedRef.current = false
+      return
+    }
+    if (
+      testStartedRef.current ||
+      generateTestCases.isPending ||
+      testCasesQuery.isLoading ||
+      testCasesQuery.data?.result ||
+      !workflowApi?.curlCommand.trim() ||
+      staleFromStep === 'prd' ||
+      staleFromStep === 'tools' ||
+      staleFromStep === 'workflow'
+    ) {
+      return
+    }
+    testStartedRef.current = true
+    handleGenerateTestCases()
+  }, [
+    currentStep,
+    generateTestCases.isPending,
+    staleFromStep,
+    testCasesQuery.data?.result,
+    testCasesQuery.isLoading,
+    workflowApi?.curlCommand,
+  ])
+
+  const handleHarnessTurnComplete = async (result: { needsRedeploy: boolean }) => {
+    if (!activeAgentId) return
+    void queryClient.invalidateQueries({
+      queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ['agent-builder', 'prd', workspaceId, activeAgentId],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ['agent-builder', 'test-cases', workspaceId, activeAgentId],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ['workflows'],
+    })
+    if (!result.needsRedeploy) return
+
+    const stayOnTest = currentStep === 5
+    const detail = await existingAgent.refetch()
+    const stale = detail.data?.agent.staleFromStep ?? null
+    if (stale === 'tools') {
+      setCurrentStep(3)
+      return
+    }
+    if (stale === 'workflow' || detail.data?.agent.needsWorkflowRepair) {
+      await handleCreateWorkflow({ updateFromPrd: true, stay: stayOnTest })
+    }
+    await deployAndTest.mutateAsync({
+      agentId: activeAgentId,
+      workspaceId,
+      regenerate: true,
+    })
+    if (stayOnTest) {
+      setCurrentStep(5)
+      generateTestCases.mutate({ agentId: activeAgentId, workspaceId })
+    }
   }
 
   const breadcrumbName =
@@ -817,6 +910,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             ) : currentStep === 4 && activeAgentId ? (
               <AgentStep
                 workspaceId={workspaceId}
+                agentId={activeAgentId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
                 workflows={existingAgent.data?.agent.workflows}
@@ -833,28 +927,16 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 deployError={deployAndTest.error?.message ?? null}
                 deployResult={deployAndTest.data ?? deployResultQuery.data?.result ?? null}
                 onRetryCreateWorkflow={() => void handleCreateWorkflow()}
-                onFixWorkflow={(fixInstructions) => {
-                  const activeDeploy = deployAndTest.data ?? deployResultQuery.data?.result ?? null
-                  const deployFailure =
-                    deployAndTest.error?.message ??
-                    (activeDeploy && activeDeploy.executeStatus >= 400
-                      ? `HTTP ${activeDeploy.executeStatus}: ${activeDeploy.responseBody}`
-                      : undefined)
-                  const parts = [
-                    fixInstructions ? `User Fix Instructions:\n${fixInstructions}` : '',
-                    deployFailure ? `Last Deploy/Execution Error:\n${deployFailure}` : '',
-                  ].filter(Boolean)
-                  const rawErrorContext = parts.length > 0 ? parts.join('\n\n') : undefined
-                  const errorContext = rawErrorContext ? rawErrorContext.slice(0, 8000) : undefined
-                  void handleCreateWorkflow({ fix: true, errorContext })
-                }}
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onDeployAndTest={handleDeployAndTest}
                 onContinueToTest={() => goToStep(5)}
+                onHarnessTurnComplete={(result) => void handleHarnessTurnComplete(result)}
               />
             ) : currentStep === 5 && activeAgentId ? (
               <TestStep
+                workspaceId={workspaceId}
+                agentId={activeAgentId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
                 isLoadingExisting={testCasesQuery.isLoading}
@@ -865,6 +947,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}
                 canGenerateUi={Boolean(workflowApi?.curlCommand.trim())}
+                onHarnessTurnComplete={(result) => void handleHarnessTurnComplete(result)}
                 onGenerateUi={() => {
                   if (!toolsAllowLaterSteps) {
                     if (toolsKnownDisconnected) setCurrentStep(3)

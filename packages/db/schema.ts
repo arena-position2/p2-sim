@@ -10551,10 +10551,33 @@ export const agentBuilder = pgTable(
         outputBody: string
         inputFilePath: string
         outputFilePath: string
+        workflowId?: string
+        workflowName?: string
         status?: 'ran' | 'needs-input'
         missingInputs?: Array<string | { name: string; kind: 'url' | 'files' }>
         lockedInputs?: string[]
+        passed?: boolean
+        error?: string | null
+        fixAttempted?: boolean
+        expectedFailure?: boolean
       }>
+      harness?: {
+        passed: number
+        failed: number
+        capReached: boolean
+        fixRounds: number
+        leftover: Array<{ index: number; title: string; error: string | null }>
+      }
+      prdFingerprint?: string
+      workflowsPrdFingerprint?: string
+      needsWorkflowRepair?: boolean
+      harnessChat?: Array<{
+        id: string
+        role: 'user' | 'assistant'
+        text: string
+        createdAt: string
+      }>
+      harnessConversationId?: string | null
     }>(),
     /**
      * Ciphertext from `encryptSecret`, keyed by block type, for inline API keys

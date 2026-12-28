@@ -3,7 +3,7 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import { serializeAgentBuilderRecord } from '@/lib/agent-builder/record'
 import {
   deleteAgentBuilderContract,
   getAgentBuilderContract,
@@ -52,31 +52,8 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    const ownedWorkflowIds = Array.from(
-      new Set([row.workflowId, ...(row.workflowIds ?? [])].filter((id): id is string => Boolean(id)))
-    )
-    const workflows = await loadActiveAgentWorkflows(workspaceId, ownedWorkflowIds)
-
     return NextResponse.json({
-      agent: {
-        id: row.id,
-        agentName: row.agentName,
-        goals: row.goals,
-        status: row.status ?? 'DRAFT',
-        currentStage: row.currentStage ?? 'STAGE_1_COMPLETED',
-        conversationId: row.conversationId ?? null,
-        prdPath: row.prdPath ?? null,
-        workflowId: row.workflowId ?? null,
-        workflows,
-        requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
-        deployResult: row.deployResult ?? null,
-        uiResult: row.uiResult ?? null,
-        staleFromStep: row.staleFromStep ?? null,
-        userId: row.userId,
-        workspaceId: row.workspaceId,
-        createdBy: row.createdBy,
-        createdTs: row.createdTs.toISOString(),
-      },
+      agent: await serializeAgentBuilderRecord(row),
     })
   }
 )
@@ -144,24 +121,7 @@ export const PATCH = withRouteHandler(
     })
 
     return NextResponse.json({
-      agent: {
-        id: updated.id,
-        agentName: updated.agentName,
-        goals: updated.goals,
-        status: updated.status ?? 'DRAFT',
-        currentStage: updated.currentStage ?? 'STAGE_1_COMPLETED',
-        conversationId: updated.conversationId ?? null,
-        prdPath: updated.prdPath ?? null,
-        workflowId: updated.workflowId ?? null,
-        requiredTools: Array.isArray(updated.requiredTools) ? updated.requiredTools : null,
-        deployResult: updated.deployResult ?? null,
-        uiResult: updated.uiResult ?? null,
-        staleFromStep: updated.staleFromStep ?? null,
-        userId: updated.userId,
-        workspaceId: updated.workspaceId,
-        createdBy: updated.createdBy,
-        createdTs: updated.createdTs.toISOString(),
-      },
+      agent: await serializeAgentBuilderRecord(updated),
     })
   }
 )

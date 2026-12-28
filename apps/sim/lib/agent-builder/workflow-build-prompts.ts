@@ -129,6 +129,7 @@ export type TestHarnessPromptParams = {
   curlCommand: string
   deployed: boolean
   linkedWorkflows?: Array<{ id: string; name: string }>
+  savedCases?: Array<{ title: string; description: string; workflowId?: string; workflowName?: string }>
 }
 
 /**
@@ -152,9 +153,20 @@ export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string 
           .map((workflow) => `- ${workflow.name}: ${workflow.id}`)
           .join('\n')}`
       : '',
+    params.savedCases && params.savedCases.length > 0
+      ? `\n--- Saved test cases to rerun ---\n${params.savedCases
+          .map(
+            (item, index) =>
+              `${index + 1}. ${item.title}: ${item.description}${item.workflowId ? ` (workflowId: ${item.workflowId})` : item.workflowName ? ` (${item.workflowName})` : ''}`
+          )
+          .join('\n')}`
+      : '',
     '\nTest harness instructions (BOUNDED):',
+    '- If an owned workflow still has only a Start block, call edit_workflow on that workflowId and populate it from the PRD before running its cases.',
     '- Read the PRD and call get_workflow_run_options plus get_workflow_context on the primary workflow and on every linked workflow. List every user-facing use case the PRD describes, including operations that live on a linked workflow.',
-    '- Run one case for every PRD use case, plus one intentional invalid case when the PRD has a failure path. Do not drop a use case to keep the suite small. Run each case on the workflow that owns that use case.',
+    params.savedCases && params.savedCases.length > 0
+      ? '- Run every saved test case listed above. Do not drop a saved case. You may add a missing PRD use case if one is absent from that list.'
+      : '- Run one case for every PRD use case, plus one intentional invalid case when the PRD has a failure path. Do not drop a use case to keep the suite small. Run each case on the workflow that owns that use case.',
     '- Create every dummy input the case needs before run_workflow. Do not leave links, record ids, or session files empty when that case uses them. Optional file fields may stay empty when the case does not use a file.',
     '- Dummy files: create_file for CSV, text, JSON, markdown, and office shells; generate_image for images; function_execute when a small PDF or generated rows are required. create_file returns data.id. Pass workflow_input.files as [{ id: "<that workspace-file-uuid>" }]. Never pass an empty files array on a happy-path file case.',
     '- Use a real public https URL when a case needs a link. Do not use example.com, localhost, or a made-up host.',

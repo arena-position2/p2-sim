@@ -60,6 +60,7 @@ const agentBuilderRecordSchema = z.object({
   conversationId: z.string().nullable().optional(),
   prdPath: z.string().nullable().optional(),
   workflowId: z.string().nullable().optional(),
+  workflowIds: z.array(z.string()).nullable().optional(),
   workflows: z
     .array(
       z.object({
@@ -68,6 +69,7 @@ const agentBuilderRecordSchema = z.object({
       })
     )
     .optional(),
+  needsWorkflowRepair: z.boolean().optional(),
   requiredTools: z.array(z.string()).nullable().optional(),
   deployResult: z
     .object({
@@ -423,6 +425,7 @@ const agentBuilderTestCaseItemSchema = z.object({
   inputFilePath: z.string(),
   outputFilePath: z.string(),
   workflowId: z.string().optional(),
+  workflowName: z.string().optional(),
   status: z.enum(['ran', 'needs-input']).optional(),
   missingInputs: z
     .array(
@@ -436,6 +439,24 @@ const agentBuilderTestCaseItemSchema = z.object({
     )
     .optional(),
   lockedInputs: z.array(z.string()).optional(),
+  passed: z.boolean().optional(),
+  error: z.string().nullable().optional(),
+  fixAttempted: z.boolean().optional(),
+  expectedFailure: z.boolean().optional(),
+})
+
+const agentBuilderHarnessReportSchema = z.object({
+  passed: z.number(),
+  failed: z.number(),
+  capReached: z.boolean(),
+  fixRounds: z.number(),
+  leftover: z.array(
+    z.object({
+      index: z.number(),
+      title: z.string(),
+      error: z.string().nullable(),
+    })
+  ),
 })
 
 const agentBuilderStartFieldSchema = z.object({
@@ -451,6 +472,8 @@ const generateAgentBuilderTestCasesResponseSchema = z.object({
   docContent: z.string(),
   testCases: z.array(agentBuilderTestCaseItemSchema),
   startFields: z.array(agentBuilderStartFieldSchema).optional(),
+  harness: agentBuilderHarnessReportSchema.optional(),
+  prdFingerprint: z.string().optional(),
 })
 
 const getAgentBuilderTestCasesResponseSchema = z.object({
@@ -471,6 +494,47 @@ export const generateAgentBuilderTestCasesContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: generateAgentBuilderTestCasesBodySchema,
   response: { mode: 'json', schema: generateAgentBuilderTestCasesResponseSchema },
+})
+
+const agentBuilderHarnessMessageSchema = z.object({
+  id: z.string(),
+  role: z.enum(['user', 'assistant']),
+  text: z.string(),
+  createdAt: z.string(),
+})
+
+const getAgentBuilderHarnessResponseSchema = z.object({
+  conversationId: z.string().nullable(),
+  messages: z.array(agentBuilderHarnessMessageSchema),
+})
+
+const postAgentBuilderHarnessBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+  message: z.string().trim().min(1).max(10_000),
+})
+
+const postAgentBuilderHarnessResponseSchema = z.object({
+  conversationId: z.string(),
+  messages: z.array(agentBuilderHarnessMessageSchema),
+  reply: z.string(),
+  needsRedeploy: z.boolean(),
+  testCasesResult: generateAgentBuilderTestCasesResponseSchema.nullable(),
+})
+
+export const getAgentBuilderHarnessContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/agent-builder/[agentId]/harness',
+  params: agentBuilderIdParamsSchema,
+  query: listAgentBuildersQuerySchema,
+  response: { mode: 'json', schema: getAgentBuilderHarnessResponseSchema },
+})
+
+export const postAgentBuilderHarnessContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/harness',
+  params: agentBuilderIdParamsSchema,
+  body: postAgentBuilderHarnessBodySchema,
+  response: { mode: 'json', schema: postAgentBuilderHarnessResponseSchema },
 })
 
 const saveAgentBuilderUiBodySchema = z.object({

@@ -12,6 +12,7 @@ import {
   generateAgentBuilderTestCasesContract,
   getAgentBuilderChatContract,
   getAgentBuilderContract,
+  getAgentBuilderHarnessContract,
   getAgentBuilderPrdContract,
   getAgentBuilderTestCasesContract,
   getAgentBuilderToolsContract,
@@ -19,6 +20,7 @@ import {
   getDeployAndTestAgentBuilderContract,
   listAgentBuildersContract,
   postAgentBuilderChatContract,
+  postAgentBuilderHarnessContract,
   type SaveAgentBuilderUiBody,
   saveAgentBuilderUiContract,
   type UpdateAgentBuilderBody,
@@ -41,6 +43,8 @@ const agentBuilderKeys = {
     [...agentBuilderKeys.all, 'deploy-result', workspaceId, agentId] as const,
   testCases: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'test-cases', workspaceId, agentId] as const,
+  harness: (workspaceId: string, agentId: string) =>
+    [...agentBuilderKeys.all, 'harness', workspaceId, agentId] as const,
   ui: (workspaceId: string, agentId: string) =>
     [...agentBuilderKeys.all, 'ui', workspaceId, agentId] as const,
 }
@@ -295,6 +299,64 @@ export function useAgentBuilderTestCases(
         signal,
       }),
     enabled: Boolean(workspaceId && agentId && enabled),
+  })
+}
+
+export function useAgentBuilderHarness(workspaceId: string, agentId?: string, enabled = true) {
+  return useQuery({
+    queryKey: agentBuilderKeys.harness(workspaceId, agentId ?? ''),
+    queryFn: ({ signal }) =>
+      requestJson(getAgentBuilderHarnessContract, {
+        params: { agentId: agentId ?? '' },
+        query: { workspaceId },
+        signal,
+      }),
+    enabled: Boolean(workspaceId && agentId && enabled),
+    refetchOnWindowFocus: false,
+  })
+}
+
+export function useSendAgentBuilderHarness() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      message,
+    }: {
+      agentId: string
+      workspaceId: string
+      message: string
+    }) =>
+      requestJson(postAgentBuilderHarnessContract, {
+        params: { agentId },
+        body: { workspaceId, message },
+      }),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(agentBuilderKeys.harness(variables.workspaceId, variables.agentId), {
+        conversationId: data.conversationId,
+        messages: data.messages,
+      })
+      if (data.testCasesResult) {
+        queryClient.setQueryData(
+          agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
+          { result: data.testCasesResult }
+        )
+      }
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.prd(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.deployResult(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
+      })
+    },
   })
 }
 

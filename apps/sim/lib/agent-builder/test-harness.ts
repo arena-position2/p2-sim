@@ -1,13 +1,20 @@
 import { db } from '@sim/db'
-import { agentBuilder, workflow, workflowExecutionLogs } from '@sim/db/schema'
+import { agentBuilder, workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
-import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
+import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
+import {
+  type AgentTestCasesResult,
+  buildHarnessReport,
+  type GeneratedHarnessCase,
+  preservedHarnessFields,
+} from '@/lib/agent-builder/harness-result'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
+import { loadAgentPrdContent } from '@/lib/agent-builder/prd-file'
 import { buildWorkflowExecuteCurl } from '@/lib/agent-builder/response-mapping'
 import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
 import {
@@ -15,7 +22,7 @@ import {
   loadStartInputFormat,
   syncStartInputFormatFromPrd,
 } from '@/lib/agent-builder/start-execute-input'
-import { isInvalidTestCase } from '@/lib/agent-builder/test-cases'
+import { caseFailedUnexpectedly, isInvalidTestCase } from '@/lib/agent-builder/test-cases'
 import {
   buildTestHarnessPrompt,
   MAX_TEST_HARNESS_RUNS,
@@ -26,23 +33,13 @@ import {
 import { runSucceeded } from '@/lib/agent-builder/workflow-verify-pass'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
 import { materializeExecutionData } from '@/lib/logs/execution/trace-store'
-import {
-  ensureWorkspaceFileFolderPath,
-  findWorkspaceFileFolderIdByPath,
-} from '@/lib/uploads/contexts/workspace/file-folder-manager'
-import {
-  fetchWorkspaceFileBuffer,
-  getWorkspaceFileByName,
-  uploadWorkspaceFile,
-} from '@/lib/uploads/contexts/workspace/file-manager'
+import { ensureWorkspaceFileFolderPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
+import { uploadWorkspaceFile } from '@/lib/uploads/contexts/workspace/file-manager'
 import { performFullDeploy } from '@/lib/workflows/orchestration/deploy'
-import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
-import { applyWorkflowPatch } from '@/local-copilot/lib/patches/apply'
 import type { LocalCopilotStreamEvent } from '@/local-copilot/lib/types'
 
 const logger = createLogger('AgentBuilderTestHarness')
-const MAX_PRD_BYTES = 2 * 1024 * 1024
 
 type HarnessTestCase = {
   index: number
@@ -55,14 +52,12 @@ type HarnessTestCase = {
   outputFilePath: string
   workflowId: string
   status: 'ran'
+  passed?: boolean
+  error?: string | null
+  expectedFailure?: boolean
 }
 
-type AgentBuilderTestCasesPayload = {
-  docFilePath: string
-  docFileName: string
-  docContent: string
-  testCases: HarnessTestCase[]
-}
+type AgentBuilderTestCasesPayload = AgentTestCasesResult
 
 type HarnessRun = {
   workflowId: string
@@ -88,22 +83,8 @@ function extractPrdToolsSection(prdContent: string | null): string | null {
 }
 
 async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string | null> {
-  if (!prdPath) return null
-  try {
-    const segments = prdPath.split('/').filter(Boolean)
-    const fileName = segments.pop()
-    if (!fileName) return null
-    const folderId =
-      segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
-    const fileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
-      folderId: folderId ?? null,
-    })
-    if (!fileRecord) return null
-    const buffer = await fetchWorkspaceFileBuffer(fileRecord, { maxBytes: MAX_PRD_BYTES })
-    return buffer.toString('utf-8')
-  } catch {
-    return null
-  }
+  const content = await loadAgentPrdContent(workspaceId, prdPath)
+  return content.length > 0 ? content : null
 }
 
 async function connectedCredentialsSummary(workspaceId: string, userId: string): Promise<string> {
@@ -327,30 +308,7 @@ async function applyProposedPatch(params: {
   workspaceId: string
   workflowId: string
 }) {
-  const currentState = await loadWorkflowFromNormalizedTables(params.workflowId)
-  if (!currentState) return
-
-  const [workflowMeta] = await db
-    .select({ variables: workflow.variables })
-    .from(workflow)
-    .where(eq(workflow.id, params.workflowId))
-    .limit(1)
-
-  const workflowState: WorkflowState = {
-    blocks: currentState.blocks,
-    edges: currentState.edges,
-    loops: currentState.loops,
-    parallels: currentState.parallels,
-    variables: (workflowMeta?.variables ?? {}) as WorkflowState['variables'],
-  }
-
-  await applyWorkflowPatch({
-    patchId: params.patchId,
-    userId: params.userId,
-    workflowId: params.workflowId,
-    workspaceId: params.workspaceId,
-    currentState: workflowState,
-  })
+  await applyAgentBuilderPatch(params)
 }
 
 function payloadFromCurl(curlCommand: string): Record<string, unknown> {
@@ -827,6 +785,8 @@ async function persistTestHarnessResult(params: {
   runs: HarnessRun[]
   summary: string
   error?: string
+  editCount?: number
+  abortedReason?: string | null
 }): Promise<AgentBuilderTestCasesPayload> {
   const collapsed = collapseReruns(params.runs)
   const manifest = parseCaseManifest(params.summary)
@@ -892,6 +852,14 @@ async function persistTestHarnessResult(params: {
       'application/json',
       { folderId, notifyWorkspaceChange: true }
     )
+    const expectedFailure = isInvalidTestCase(item.entry.title, item.entry.description)
+    const sample = {
+      title: item.entry.title,
+      description: item.entry.description,
+      status: 'ran' as const,
+      statusCode,
+      outputBody,
+    }
     testCases.push({
       index,
       title: item.entry.title,
@@ -903,6 +871,15 @@ async function persistTestHarnessResult(params: {
       outputFilePath: `${folderSegments.join('/')}/${uploadedOutput.name}`,
       workflowId: run.workflowId,
       status: 'ran',
+      expectedFailure,
+      passed: expectedFailure
+        ? statusCode < 200 || statusCode >= 300
+        : !caseFailedUnexpectedly(sample),
+      error: caseFailedUnexpectedly(sample)
+        ? outputBody.trim()
+          ? outputBody.slice(0, 400)
+          : `HTTP ${statusCode}`
+        : null,
     })
   }
 
@@ -923,11 +900,31 @@ async function persistTestHarnessResult(params: {
     { folderId, notifyWorkspaceChange: true }
   )
 
+  const [previousRow] = await db
+    .select({ testCasesResult: agentBuilder.testCasesResult })
+    .from(agentBuilder)
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
+    .limit(1)
+  const previous = previousRow?.testCasesResult ?? null
+  const editCount = params.editCount ?? 0
+  const harness = buildHarnessReport({
+    cases: testCases,
+    fixRounds: editCount,
+    capReached:
+      Boolean(params.abortedReason?.includes(String(MAX_VERIFY_FIX_EDITS))) ||
+      (editCount >= MAX_VERIFY_FIX_EDITS && testCases.some((item) => caseFailedUnexpectedly(item))),
+  })
+
   const payload: AgentBuilderTestCasesPayload = {
     docFilePath: `${folderSegments.join('/')}/${uploadedDoc.name}`,
     docFileName: uploadedDoc.name,
     docContent,
     testCases,
+    harness,
+    ...preservedHarnessFields(previous),
+    needsWorkflowRepair: false,
   }
 
   await db
@@ -962,14 +959,18 @@ export async function runAgentTestHarness(params: {
   prdPath: string | null
   curlCommand?: string | null
   deployed?: boolean
+  savedCases?: GeneratedHarnessCase[]
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }): Promise<AgentBuilderTestCasesPayload> {
   const curlCommand = params.curlCommand ?? ''
   const deployed = params.deployed === true
   try {
     const prdContent = await loadPrdContent(params.workspaceId, params.prdPath)
+    const ownedForSync = [params.workflowId, ...(params.workflowIds ?? [])]
     if (prdContent) {
-      await syncStartInputFormatFromPrd(params.workflowId, prdContent)
+      for (const ownedWorkflowId of ownedForSync) {
+        await syncStartInputFormatFromPrd(ownedWorkflowId, prdContent)
+      }
     }
     const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
       primaryWorkflowId: params.workflowId,
@@ -983,6 +984,30 @@ export async function runAgentTestHarness(params: {
       params.workspaceId,
       finalizedWorkflowIds.filter((id) => id !== params.workflowId)
     )
+    const [savedRow] = await db
+      .select({ testCasesResult: agentBuilder.testCasesResult })
+      .from(agentBuilder)
+      .where(eq(agentBuilder.id, params.agentId))
+      .limit(1)
+    const savedUnrun =
+      params.savedCases ??
+      savedRow?.testCasesResult?.testCases.flatMap((item) => {
+        if (item.statusCode !== 0) return []
+        let input: Record<string, unknown> = {}
+        try {
+          const parsed: unknown = JSON.parse(item.inputPayload)
+          if (isRecord(parsed)) input = parsed
+        } catch {}
+        return [
+          {
+            title: item.title,
+            description: item.description,
+            input,
+            workflowId: item.workflowId,
+            workflowName: item.workflowName,
+          },
+        ]
+      })
     return await runAndPersistTestHarness({
       agentId: params.agentId,
       workspaceId: params.workspaceId,
@@ -1000,6 +1025,7 @@ export async function runAgentTestHarness(params: {
       curlCommand,
       deployed,
       linkedWorkflows,
+      savedCases: savedUnrun && savedUnrun.length > 0 ? savedUnrun : undefined,
       onEvent: params.onEvent,
     })
   } catch (error) {
@@ -1041,5 +1067,7 @@ async function runAndPersistTestHarness(
     runs: outcome.runs,
     summary: outcome.summary,
     error,
+    editCount: outcome.editCount,
+    abortedReason: outcome.abortedReason,
   })
 }

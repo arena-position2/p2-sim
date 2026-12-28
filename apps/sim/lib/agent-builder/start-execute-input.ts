@@ -296,14 +296,12 @@ export async function syncStartInputFormatFromPrd(
   if (hasOnlyDefaultInput) {
     nextFields = prdFields
   } else {
-    const existingNames = new Set(existingFields.map((f) => f.name?.trim()).filter(Boolean))
-    const missing = prdFields.filter((f) => f.name && !existingNames.has(f.name.trim()))
     const patched = existingFields.map(withPrdRequired)
     const requiredChanged = patched.some(
       (field, index) => field.required !== existingFields[index]?.required
     )
-    if (missing.length === 0 && !requiredChanged) return
-    nextFields = [...patched, ...missing]
+    if (!requiredChanged) return
+    nextFields = patched
   }
 
   await db

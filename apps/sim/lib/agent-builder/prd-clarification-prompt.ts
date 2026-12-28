@@ -15,6 +15,14 @@ const JSON_RENDER_API_CONTEXT = `Product context (JSON Render API-first):
   - **structured** outputs (named fields, lists under \`rows\` / \`items\` / \`results\` / \`briefs\` for cards/tables) → execute terminal is a **Response** block whose body is that JSON object. If an Agent does LLM work first, wire Agent → Response — never leave JSON stuffed in Agent \`content\` as the API, and never use Function as the execute terminal.
 - Slack, email, or other side channels are optional extras — never a substitute for the correct terminal.`
 
+const BACKEND_API_CONTEXT = `Backend contract:
+- If the user can return to saved work, open a list, see history, or reopen an earlier item, that product needs a backend. Ask that product question when it is still unclear. Do not ask where the data is stored.
+- Persistent product data lives in a workspace Table unless the user named another system of record.
+- Each client operation is its own execute API. Document every operation in Section 3 with its own inputs and structured output.
+- The write or reply API saves its own result. Do not add a client save-after-stream API.
+- Start fields are caller inputs only. Files use the field name \`files\`. Do not add a client \`user_id\`.
+- Failure handling describes the API error the caller receives, not UI buttons.`
+
 export function buildPrdClarificationSystemPrompt(params: {
   agentName: string
   goals: string
@@ -27,6 +35,8 @@ Agent Name: ${params.agentName}
 User's Goal: ${params.goals}
 
 ${JSON_RENDER_API_CONTEXT}
+
+${BACKEND_API_CONTEXT}
 
 Available Arena Tools & Integrations (use these exact tool names/types when recommending or asking about integrations and APIs):
 ${availableTools}
@@ -79,6 +89,8 @@ Agent Name: ${params.agentName}
 User's Goal: ${params.goals}
 
 ${JSON_RENDER_API_CONTEXT}
+
+${BACKEND_API_CONTEXT}
 
 Available Arena Tools & Integrations (reference exact Arena tool names/types and the APIs/credentials they require):
 ${availableTools}
@@ -159,6 +171,8 @@ Agent Name: ${params.agentName}
 User's Goal: ${params.goals}
 
 ${JSON_RENDER_API_CONTEXT}
+
+${BACKEND_API_CONTEXT}
 
 Available Arena Tools & Integrations (use these exact tool names/types when recommending or updating integrations and blocks):
 ${availableTools}

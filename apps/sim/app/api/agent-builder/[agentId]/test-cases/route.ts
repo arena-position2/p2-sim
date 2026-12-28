@@ -5,6 +5,7 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
+import { hasExecutedTestCases } from '@/lib/agent-builder/harness-result'
 import { listStartFields, loadStartInputFormat } from '@/lib/agent-builder/start-execute-input'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
@@ -52,8 +53,9 @@ export const GET = withRouteHandler(
       ? listStartFields(await loadStartInputFormat(agent.workflowId))
       : []
 
+    const saved = agent.testCasesResult
     return NextResponse.json({
-      result: agent.testCasesResult ? { ...agent.testCasesResult, startFields } : null,
+      result: saved && hasExecutedTestCases(saved) ? { ...saved, startFields } : null,
     })
   }
 )

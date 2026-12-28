@@ -4,6 +4,7 @@ import { Button, Loader } from '@sim/emcn'
 import { Download, Sparkles } from '@sim/emcn/icons'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
+import { HarnessChat } from '@/app/workspace/[workspaceId]/agent-builder/harness-chat'
 
 export interface AgentBuilderTestCasesResult {
   docFilePath: string
@@ -22,10 +23,21 @@ export interface AgentBuilderTestCasesResult {
     status?: 'ran' | 'needs-input'
     missingInputs?: Array<string | { name: string; kind: 'url' | 'files' }>
     lockedInputs?: string[]
+    passed?: boolean
+    error?: string | null
   }>
+  harness?: {
+    passed: number
+    failed: number
+    capReached: boolean
+    fixRounds: number
+    leftover: Array<{ index: number; title: string; error: string | null }>
+  }
 }
 
 interface TestStepProps {
+  workspaceId: string
+  agentId: string
   agentName: string
   workflowId: string | null
   isLoadingExisting?: boolean
@@ -37,9 +49,12 @@ interface TestStepProps {
   onGenerateTestCases: () => void
   onGenerateUi: () => void
   canGenerateUi?: boolean
+  onHarnessTurnComplete?: (result: { needsRedeploy: boolean }) => void
 }
 
 export function TestStep({
+  workspaceId,
+  agentId,
   agentName,
   workflowId,
   isLoadingExisting = false,
@@ -51,9 +66,23 @@ export function TestStep({
   onGenerateTestCases,
   onGenerateUi,
   canGenerateUi = true,
+  onHarnessTurnComplete,
 }: TestStepProps) {
   const blockedByEarlierStep =
     staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
+  const leftover =
+    testCasesResult?.harness?.leftover ??
+    testCasesResult?.testCases.flatMap((item) =>
+      caseFailedUnexpectedly(item)
+        ? [{ index: item.index, title: item.title, error: item.error ?? null }]
+        : []
+    ) ??
+    []
+  const passedCount =
+    testCasesResult?.harness?.passed ??
+    (testCasesResult ? testCasesResult.testCases.length - leftover.length : 0)
+  const failedCount = testCasesResult?.harness?.failed ?? leftover.length
+  const generateUiEnabled = canGenerateUi && leftover.length === 0
 
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
@@ -125,7 +154,7 @@ export function TestStep({
           <div className='flex items-center justify-between gap-3'>
             <div className='flex flex-col gap-0.5'>
               <span className='font-medium text-[var(--text-primary)] text-small'>
-                Test Case Document ({testCasesResult.testCases.length} cases)
+                {passedCount} passed, {failedCount} failed
               </span>
               <span className='text-[var(--text-muted)] text-caption'>
                 Saved to:{' '}
@@ -151,6 +180,22 @@ export function TestStep({
             </Button>
           </div>
 
+          {leftover.length > 0 ? (
+            <div className='flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] p-3'>
+              <span className='font-medium text-[var(--text-primary)] text-caption'>
+                {testCasesResult.harness?.capReached
+                  ? 'Leftover failures after the fix cap'
+                  : 'Failed cases'}
+              </span>
+              {leftover.map((item) => (
+                <p key={item.index} className='text-[var(--text-error)] text-caption'>
+                  Test Case {item.index}: {item.title}
+                  {item.error ? ` — ${item.error}` : ''}
+                </p>
+              ))}
+            </div>
+          ) : null}
+
           <pre className='max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-[var(--border)] bg-[var(--surface-5)]/50 p-3 font-mono text-[var(--text-primary)] text-caption'>
             {testCasesResult.docContent}
           </pre>
@@ -169,7 +214,7 @@ export function TestStep({
                     <span className='text-[var(--text-muted)] text-caption'>{tc.description}</span>
                   </div>
                   <span className='shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-medium text-[var(--text-secondary)] text-caption'>
-                    {caseFailedUnexpectedly(tc) ? 'Failed' : `HTTP ${tc.statusCode}`}
+                    {caseFailedUnexpectedly(tc) ? 'Failed' : 'Passed'}
                   </span>
                 </div>
 
@@ -201,7 +246,7 @@ export function TestStep({
             <div className='flex justify-end border-[var(--border)] border-t pt-4'>
               <Button
                 variant='primary'
-                disabled={!canGenerateUi}
+                disabled={!generateUiEnabled}
                 onClick={onGenerateUi}
                 className='shrink-0 gap-1.5'
               >
@@ -229,6 +274,15 @@ export function TestStep({
           </p>
         </div>
       )}
+
+      {workflowId ? (
+        <HarnessChat
+          workspaceId={workspaceId}
+          agentId={agentId}
+          disabled={isGeneratingTestCases}
+          onTurnComplete={onHarnessTurnComplete}
+        />
+      ) : null}
     </div>
   )
 }

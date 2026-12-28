@@ -6,6 +6,8 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import { buildPrdGenerationSystemPrompt } from '@/lib/agent-builder/prd-clarification-prompt'
+import { clearedTestCasesResult } from '@/lib/agent-builder/harness-result'
+import { prdFingerprint } from '@/lib/agent-builder/prd-fingerprint'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   generateAgentBuilderPrdContract,
@@ -516,6 +518,14 @@ export const PATCH = withRouteHandler(
         ...(hasBuiltArtifact(agent)
           ? { staleFromStep: 'tools' as const }
           : { staleFromStep: null }),
+        ...(agent.workflowId
+          ? {
+              testCasesResult: clearedTestCasesResult(agent.testCasesResult, {
+                needsWorkflowRepair: true,
+                prdFingerprint: prdFingerprint(content),
+              }),
+            }
+          : {}),
       })
       .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 

@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from '@sim/emcn/icons'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
+import { HarnessChat } from '@/app/workspace/[workspaceId]/agent-builder/harness-chat'
 import { ThinkingStatus } from '@/app/workspace/[workspaceId]/agent-builder/thinking-status'
 import { PreviewWorkflow } from '@/app/workspace/[workspaceId]/w/components/preview/components/preview-workflow'
 import { useWorkflowStates } from '@/hooks/queries/workflows'
@@ -216,6 +217,7 @@ function LinkedWorkflowCard({ linked }: { linked: LinkedWorkflowDeployResult }) 
 
 interface AgentStepProps {
   workspaceId: string
+  agentId: string
   agentName: string
   workflowId: string | null
   workflows?: Array<{ id: string; name: string }>
@@ -230,13 +232,14 @@ interface AgentStepProps {
   staleFromStep?: AgentBuilderStaleStep | null
   onResolveStale?: () => void
   onRetryCreateWorkflow: () => void
-  onFixWorkflow: (fixInstructions?: string) => void
   onDeployAndTest: (options?: { regenerate?: boolean }) => void
   onContinueToTest: () => void
+  onHarnessTurnComplete?: (result: { needsRedeploy: boolean }) => void
 }
 
 export function AgentStep({
   workspaceId,
+  agentId,
   agentName,
   workflowId,
   workflows = [],
@@ -251,9 +254,9 @@ export function AgentStep({
   staleFromStep = null,
   onResolveStale,
   onRetryCreateWorkflow,
-  onFixWorkflow,
   onDeployAndTest,
   onContinueToTest,
+  onHarnessTurnComplete,
 }: AgentStepProps) {
   const previewWorkflows =
     workflows.length > 0
@@ -263,17 +266,8 @@ export function AgentStep({
         : []
   const workflowStates = useWorkflowStates(previewWorkflows.map((workflow) => workflow.id))
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(true)
-  const [isFixPanelOpen, setIsFixPanelOpen] = useState(false)
-  const [fixInstructions, setFixInstructions] = useState('')
   const deployProgressRef = useRef<HTMLDivElement>(null)
   const cleanedSummary = workflowSummary ? cleanWorkflowSummary(workflowSummary) : ''
-
-  const handleSubmitFix = () => {
-    const trimmed = fixInstructions.trim()
-    setIsFixPanelOpen(false)
-    setFixInstructions('')
-    onFixWorkflow(trimmed || undefined)
-  }
 
   useEffect(() => {
     if (!isDeploying) return
@@ -413,14 +407,6 @@ export function AgentStep({
               </div>
 
               <div className='flex shrink-0 items-center gap-2'>
-                <Button
-                  variant='outline'
-                  disabled={isDeploying}
-                  onClick={() => setIsFixPanelOpen((prev) => !prev)}
-                  className='shrink-0 gap-1.5'
-                >
-                  Fix Workflow
-                </Button>
                 {(!deployResult || deployResult.executeStatus >= 400) && (
                   <Button
                     variant='primary'
@@ -464,48 +450,6 @@ export function AgentStep({
               </div>
             </div>
 
-            {isFixPanelOpen && (
-              <div className='flex flex-col gap-3 border-[var(--border)] border-t bg-[var(--bg)] px-5 py-4'>
-                <div className='flex flex-col gap-1'>
-                  <label
-                    htmlFor='agent-builder-fix-instructions'
-                    className='font-medium text-[var(--text-primary)] text-caption'
-                  >
-                    What should be fixed in this workflow?
-                  </label>
-                  <textarea
-                    id='agent-builder-fix-instructions'
-                    rows={3}
-                    value={fixInstructions}
-                    onChange={(event) => setFixInstructions(event.target.value)}
-                    onKeyDown={(event) => {
-                      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                        event.preventDefault()
-                        handleSubmitFix()
-                      }
-                    }}
-                    placeholder='Describe the issue or changes you want (e.g. "Use Gmail instead of Slack", "Fix the Google Sheets range", or leave blank to auto-inspect and fix)...'
-                    className='w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--surface-5)] px-3 py-2 text-[var(--text-primary)] text-caption placeholder:text-[var(--text-muted)] focus:border-[var(--brand-blue)] focus:outline-none'
-                  />
-                </div>
-                <div className='flex items-center justify-end gap-2'>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    onClick={() => {
-                      setIsFixPanelOpen(false)
-                      setFixInstructions('')
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button variant='primary' size='sm' onClick={handleSubmitFix}>
-                    Apply Fix
-                  </Button>
-                </div>
-              </div>
-            )}
-
             {cleanedSummary && (
               <div className='border-[var(--border)] border-t bg-[var(--bg)]'>
                 <button
@@ -534,6 +478,13 @@ export function AgentStep({
               {workflowError}
             </div>
           )}
+
+          <HarnessChat
+            workspaceId={workspaceId}
+            agentId={agentId}
+            disabled={isCreatingWorkflow || isDeploying}
+            onTurnComplete={onHarnessTurnComplete}
+          />
 
           {isDeploying && (
             <div

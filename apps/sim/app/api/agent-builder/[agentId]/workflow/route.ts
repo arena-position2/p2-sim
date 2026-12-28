@@ -1,16 +1,18 @@
 import { db } from '@sim/db'
-import { agentBuilder, workflow } from '@sim/db/schema'
+import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import type { WorkflowState } from '@sim/workflow-types/workflow'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
-import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
+import { clearedTestCasesResult } from '@/lib/agent-builder/harness-result'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
+import { loadAgentPrdContent } from '@/lib/agent-builder/prd-file'
+import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
 import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
@@ -19,16 +21,12 @@ import {
   MULTI_WORKFLOW_BUILD_LINES,
   responseAndTerminalInstructionLines,
 } from '@/lib/agent-builder/workflow-build-prompts'
+import { isBareWorkflowShell } from '@/lib/agent-builder/workflow-shell'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
-import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
-import {
-  fetchWorkspaceFileBuffer,
-  getWorkspaceFileByName,
-} from '@/lib/uploads/contexts/workspace/file-manager'
 import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-lifecycle'
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
@@ -37,36 +35,13 @@ import {
   isLocalCopilotCatalogId,
   type LocalCopilotCatalogId,
 } from '@/local-copilot/lib/model-catalog'
-import { applyWorkflowPatch } from '@/local-copilot/lib/patches/apply'
 import { getMessages } from '@/local-copilot/lib/persistence/store'
 import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
 
 const logger = createLogger('AgentBuilderWorkflowAPI')
 
-const MAX_PRD_BYTES = 2 * 1024 * 1024
 /** Max extra Local Copilot passes after the first build when the graph is still Start-only. */
 const MAX_BUILD_RETRIES = 2
-
-const STARTER_ONLY_BLOCK_TYPES = new Set([
-  'starter',
-  'start_trigger',
-  'api_trigger',
-  'chat_trigger',
-  'manual_trigger',
-  'input_trigger',
-])
-
-/**
- * True when the workflow still has only Start/trigger shell blocks and no
- * real PRD steps yet — the usual incomplete first-build outcome.
- */
-async function isBareWorkflowShell(workflowId: string): Promise<boolean> {
-  const state = await loadWorkflowFromNormalizedTables(workflowId)
-  if (!state) return true
-  const blocks = Object.values(state.blocks)
-  if (blocks.length === 0) return true
-  return blocks.every((block) => STARTER_ONLY_BLOCK_TYPES.has(block.type))
-}
 
 function formatSSE(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`
@@ -80,27 +55,8 @@ function extractPrdToolsSection(prdContent: string | null): string | null {
 }
 
 async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string | null> {
-  if (!prdPath) return null
-  try {
-    const segments = prdPath.split('/').filter(Boolean)
-    const fileName = segments.pop()
-    if (!fileName) return null
-    const folderId =
-      segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
-    const fileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
-      folderId: folderId ?? null,
-    })
-    if (!fileRecord) return null
-    const buffer = await fetchWorkspaceFileBuffer(fileRecord, { maxBytes: MAX_PRD_BYTES })
-    return buffer.toString('utf-8')
-  } catch (error) {
-    logger.warn('Could not load PRD file for workflow creation', {
-      workspaceId,
-      prdPath,
-      error: getErrorMessage(error),
-    })
-    return null
-  }
+  const content = await loadAgentPrdContent(workspaceId, prdPath)
+  return content.length > 0 ? content : null
 }
 
 async function applyProposedPatch(params: {
@@ -109,37 +65,7 @@ async function applyProposedPatch(params: {
   workspaceId: string
   workflowId: string
 }) {
-  const currentState = await loadWorkflowFromNormalizedTables(params.workflowId)
-  if (!currentState) return
-
-  const [workflowMeta] = await db
-    .select({ variables: workflow.variables })
-    .from(workflow)
-    .where(eq(workflow.id, params.workflowId))
-    .limit(1)
-
-  const workflowState: WorkflowState = {
-    blocks: currentState.blocks,
-    edges: currentState.edges,
-    loops: currentState.loops,
-    parallels: currentState.parallels,
-    variables: (workflowMeta?.variables ?? {}) as WorkflowState['variables'],
-  }
-
-  const result = await applyWorkflowPatch({
-    patchId: params.patchId,
-    userId: params.userId,
-    workflowId: params.workflowId,
-    workspaceId: params.workspaceId,
-    currentState: workflowState,
-  })
-
-  logger.info('Auto-applied copilot patch for agent builder workflow', {
-    patchId: params.patchId,
-    workflowId: params.workflowId,
-    success: result.success,
-    errors: result.errors,
-  })
+  await applyAgentBuilderPatch(params)
 }
 
 export const POST = withRouteHandler(
@@ -675,7 +601,7 @@ export const POST = withRouteHandler(
               send({
                 type: 'error',
                 message:
-                  'Workflow generation stopped with only a Start block after 2 retries. Click Fix Workflow to continue building from the PRD.',
+                  'Workflow generation stopped with only a Start block after 2 retries. Use harness chat to continue building from the PRD.',
               })
               return
             }
@@ -764,7 +690,9 @@ export const POST = withRouteHandler(
                 ...(fix || updateFromPrd
                   ? {
                       deployResult: null,
-                      testCasesResult: null,
+                      testCasesResult: clearedTestCasesResult(agent.testCasesResult, {
+                        needsWorkflowRepair: false,
+                      }),
                       uiResult: null,
                       staleFromStep: 'test' as const,
                       status: 'WORKFLOW_CREATED',
@@ -845,7 +773,7 @@ export const POST = withRouteHandler(
               ? ' PRD test cases did not run.'
               : verifyOutcome.succeeded === true
                 ? ' PRD test cases passed.'
-                : ' PRD test cases reported failures — use Fix Workflow or Deploy & Test to continue.'
+                : ' PRD test cases reported failures — use harness chat or Deploy & Test to continue.'
 
             send({
               type: 'done',
@@ -996,7 +924,9 @@ export const POST = withRouteHandler(
             ...(fix || updateFromPrd
               ? {
                   deployResult: null,
-                  testCasesResult: null,
+                  testCasesResult: clearedTestCasesResult(agent.testCasesResult, {
+                    needsWorkflowRepair: false,
+                  }),
                   uiResult: null,
                   staleFromStep: 'test' as const,
                   status: 'WORKFLOW_CREATED',
@@ -1065,7 +995,7 @@ export const POST = withRouteHandler(
         ? ' PRD test cases did not run.'
         : verifyOutcome.succeeded === true
           ? ' PRD test cases passed.'
-          : ' PRD test cases reported failures — use Fix Workflow or Deploy & Test to continue.'
+          : ' PRD test cases reported failures — use harness chat or Deploy & Test to continue.'
 
     return NextResponse.json({
       workflowId,
