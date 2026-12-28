@@ -1038,6 +1038,28 @@ const LOCAL_ATOMS: Record<string, LocalAtom> = {
       ],
     },
   },
+  form_file: {
+    description:
+      'File upload. Bind value: {"$bindState": "/form/<key>"}. The chosen file is stored as a data URL. Files larger than 10 MB are rejected. Fields: label: string (optional); name: string (optional); placeholder: string (optional); hint: string (optional); error: string (optional); rules: array of strings (optional); value: string (optional); required: boolean (optional).',
+    compact: 'File upload field that stores the chosen file as a data URL.',
+    routing: 'Use for a document or image the user uploads. Not a URL field.',
+    intents: ['upload a file', 'choose a document', 'attach an image'],
+    aliases: ['file_input', 'file_upload'],
+    fields: {
+      label: { zod: 'str' },
+      name: { zod: 'str' },
+      placeholder: { zod: 'str' },
+      hint: { zod: 'str' },
+      error: { zod: 'str' },
+      rules: { zod: 'any' },
+      value: { zod: 'str' },
+      required: { zod: 'bool' },
+    },
+    example: {
+      label: 'Document',
+      placeholder: 'Choose a file',
+    },
+  },
   chat_header: {
     description:
       "Header bar above a thread or detail pane: optional avatar with presence dot, title (name), status or model subtitle, and right-side icon buttons (actions: subset of search, call, video, info, more; with no actions, only the ones its on handles show). Set hide_avatar: true or kind: 'assistant' for AI threads. Clicking an action emits its name.",

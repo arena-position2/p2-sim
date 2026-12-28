@@ -4,6 +4,9 @@ import { createLogger } from '@sim/logger'
 import { generateId } from '@sim/utils/id'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { agentBuilderAccess } from '@/lib/agent-builder/access'
+import { effectiveBuildStatus } from '@/lib/agent-builder/build-status'
+import { redactDeployKey } from '@/lib/agent-builder/redact-deploy'
 import {
   createAgentBuilderContract,
   listAgentBuildersContract,
@@ -11,7 +14,6 @@ import {
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
-import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderAPI')
 
@@ -27,8 +29,7 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
   }
 
   const { workspaceId } = parsed.data.query
-  const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-  if (!permission) {
+  if (!(await agentBuilderAccess(session.user.id, workspaceId, 'read'))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -49,9 +50,15 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
       prdPath: row.prdPath ?? null,
       workflowId: row.workflowId ?? null,
       requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
-      deployResult: row.deployResult ?? null,
+      deployResult: row.deployResult ? redactDeployKey(row.deployResult) : null,
       uiResult: row.uiResult ?? null,
       staleFromStep: row.staleFromStep ?? null,
+      buildStatus: effectiveBuildStatus({
+        buildStatus: row.buildStatus ?? null,
+        buildStartedAt: row.buildStartedAt ?? null,
+      }),
+      scheduleEnabled: row.scheduleEnabled,
+      hasTestResults: Boolean(row.testCasesResult),
       userId: row.userId,
       workspaceId: row.workspaceId,
       createdBy: row.createdBy,
@@ -74,8 +81,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
   const { workspaceId, agentName, goals } = parsed.data.body
   const userId = session.user.id
 
-  const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
-  if (!permission) {
+  if (!(await agentBuilderAccess(userId, workspaceId, 'write'))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -106,7 +112,7 @@ export const POST = withRouteHandler(async (request: NextRequest) => {
         prdPath: created.prdPath ?? null,
         workflowId: created.workflowId ?? null,
         requiredTools: Array.isArray(created.requiredTools) ? created.requiredTools : null,
-        deployResult: created.deployResult ?? null,
+        deployResult: created.deployResult ? redactDeployKey(created.deployResult) : null,
         uiResult: created.uiResult ?? null,
         staleFromStep: created.staleFromStep ?? null,
         userId: created.userId,

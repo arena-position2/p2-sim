@@ -37,14 +37,16 @@ import { describeSchedule } from '@/lib/agent-builder/spec/background'
 type SpecInput = AgentSpec['inputs'][number]
 type FieldNodeType = OutputSchemaNode['type']
 
-/** `link` is `format: 'url'`. `source` is `format: 'verbatim'`: pasted text or a link. */
+/** `link` is `format: 'url'`. `source` is `format: 'verbatim'`: pasted text or a link. `identifier` is a real name or keyword. */
 const LINK_INPUT_TYPE = 'link'
 const SOURCE_INPUT_TYPE = 'source'
+const IDENTIFIER_INPUT_TYPE = 'identifier'
 
 const INPUT_TYPE_OPTIONS: ChipSelectOption[] = [
   'string',
   LINK_INPUT_TYPE,
   SOURCE_INPUT_TYPE,
+  IDENTIFIER_INPUT_TYPE,
   'number',
   'boolean',
   'object',
@@ -892,7 +894,9 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
                       ? LINK_INPUT_TYPE
                       : input.format === 'verbatim'
                         ? SOURCE_INPUT_TYPE
-                        : input.type
+                        : input.format === 'identifier'
+                          ? IDENTIFIER_INPUT_TYPE
+                          : input.type
                   }
                   onChange={(value) =>
                     setDraft(
@@ -903,17 +907,19 @@ export function SpecEditor({ spec, isSaving, saveError, onSave, onCancel }: Spec
                           ? { type: 'string', format: 'url', options: undefined }
                           : value === SOURCE_INPUT_TYPE
                             ? { type: 'string', format: 'verbatim', options: undefined }
-                            : value === 'select'
-                              ? {
-                                  type: 'select',
-                                  format: undefined,
-                                  options: input.options ?? ['Option 1'],
-                                }
-                              : {
-                                  type: value as SpecInput['type'],
-                                  format: undefined,
-                                  options: undefined,
-                                }
+                            : value === IDENTIFIER_INPUT_TYPE
+                              ? { type: 'string', format: 'identifier', options: undefined }
+                              : value === 'select'
+                                ? {
+                                    type: 'select',
+                                    format: undefined,
+                                    options: input.options ?? ['Option 1'],
+                                  }
+                                : {
+                                    type: value as SpecInput['type'],
+                                    format: undefined,
+                                    options: undefined,
+                                  }
                       )
                     )
                   }

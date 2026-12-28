@@ -98,7 +98,15 @@ export function AgentBuilderList({ workspaceId }: AgentBuilderListProps) {
                         </h2>
                       </div>
                       <span className='inline-flex shrink-0 items-center rounded-md border border-[var(--border)] bg-[var(--surface-5)] px-2 py-0.5 font-medium text-[var(--text-muted)] text-caption'>
-                        {agent.status}
+                        {agent.buildStatus === 'failed'
+                          ? 'Build failed'
+                          : agent.buildStatus === 'building'
+                            ? 'Building'
+                            : agent.scheduleEnabled
+                              ? 'Schedule on'
+                              : agent.hasTestResults
+                                ? 'Tested'
+                                : agent.status}
                       </span>
                     </div>
 

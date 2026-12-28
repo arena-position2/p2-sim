@@ -101,7 +101,7 @@ const requirementInputSchema = z.object({
   ]),
   required: z.boolean(),
   description: z.string().trim().max(500).optional(),
-  format: z.enum(['url', 'verbatim']).optional(),
+  format: z.enum(['url', 'verbatim', 'identifier']).optional(),
   options: z.array(z.string().trim().min(1).max(500)).min(1).max(50).optional(),
 })
 

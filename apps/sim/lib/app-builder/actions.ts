@@ -224,9 +224,15 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
       run: { ...RUN_IDLE, status: 'running', endpoint: endpoint.name },
     }))
 
-    const result = await runEndpoint(endpoint, inputs, controller.signal, (run) => {
-      if (activeRun === controller) setState((prev) => ({ ...prev, run }))
-    })
+    const result = await runEndpoint(
+      endpoint,
+      inputs,
+      controller.signal,
+      (run) => {
+        if (activeRun === controller) setState((prev) => ({ ...prev, run }))
+      },
+      params?.async === true
+    )
     // A newer run, a stop, or a reset has taken over /run; its own updates own it now.
     if (activeRun !== controller) return
     activeRun = null

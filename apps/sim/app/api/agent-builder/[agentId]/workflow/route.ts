@@ -4,7 +4,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
 import type { WorkflowState } from '@sim/workflow-types/workflow'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import {
   beginAgentBuild,
@@ -22,6 +22,7 @@ import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
+import { missingRealValues } from '@/lib/agent-builder/test-inputs'
 import {
   BUILD_DISABLED_TOOLS,
   responseAndTerminalInstructionLines,
@@ -61,6 +62,14 @@ const STARTER_ONLY_BLOCK_TYPES = new Set([
   'manual_trigger',
   'input_trigger',
 ])
+
+function verifySkipReason(spec: ReturnType<typeof readStoredSpec>): string | null {
+  const example = spec?.examples[0]
+  if (!spec || !example) return null
+  const missing = missingRealValues(spec, example.input)
+  if (missing.length === 0) return null
+  return `Skipped the verify run because a real value is needed for ${missing.join(', ')}.`
+}
 
 /**
  * True when the workflow still has only Start/trigger shell blocks and no
@@ -303,7 +312,13 @@ export const POST = withRouteHandler(
     const [agent] = await db
       .select()
       .from(agentBuilder)
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
       .limit(1)
 
     if (!agent) {
@@ -501,7 +516,13 @@ export const POST = withRouteHandler(
             status: 'WORKFLOW_CREATED',
             currentStage: 'WORKFLOW_CREATED',
           })
-          .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+          .where(
+            and(
+              eq(agentBuilder.id, agentId),
+              eq(agentBuilder.workspaceId, workspaceId),
+              isNull(agentBuilder.deletedAt)
+            )
+          )
       }
 
       const historyRows = agent.conversationId ? await getMessages(agent.conversationId) : []
@@ -904,47 +925,63 @@ export const POST = withRouteHandler(
               }
 
               // Bounded run→fix pass with app-owned caps. Does not block WORKFLOW_CREATED.
-              send({ type: 'step', label: 'Verifying workflow with a test run...' })
-              let verifyRunSeen = false
-              const verifyOutcome = await runWorkflowVerifyPass({
-                agentId,
-                agentName: agent.agentName,
-                workflowId,
-                goals: agent.goals,
-                prdContent,
-                prdToolsSection,
-                connectedCredentialsSummary,
-                errorContext: effectiveErrorContext || undefined,
-                userId,
-                workspaceId,
-                userPermission,
-                catalogId,
-                onEvent: (event) => {
-                  if (event.type === 'thinking_delta' && event.content) {
-                    send({ type: 'thinking', content: event.content })
-                  } else if (event.type === 'text_delta' && event.content) {
-                    send({ type: 'text', content: event.content })
-                  } else if (event.type === 'tool_call_start') {
-                    const label =
-                      event.toolName === 'edit_workflow'
-                        ? 'Fixing runtime errors...'
-                        : event.toolName === 'run_workflow' && verifyRunSeen
-                          ? 'Re-testing workflow...'
-                          : formatToolStep(event.toolName)
-                    if (event.toolName === 'run_workflow') verifyRunSeen = true
-                    if (label !== lastStepLabel) {
-                      lastStepLabel = label
-                      send({ type: 'step', label })
+              const skipVerify = verifySkipReason(readStoredSpec(agentId, agent.spec))
+              let verifyOutcome: Awaited<ReturnType<typeof runWorkflowVerifyPass>>
+              if (skipVerify) {
+                send({ type: 'step', label: skipVerify })
+                verifyOutcome = {
+                  ran: false,
+                  succeeded: null,
+                  runCount: 0,
+                  editCount: 0,
+                  abortedReason: skipVerify,
+                  patchIds: [],
+                  thinking: '',
+                  summary: skipVerify,
+                }
+              } else {
+                send({ type: 'step', label: 'Verifying workflow with a test run...' })
+                let verifyRunSeen = false
+                verifyOutcome = await runWorkflowVerifyPass({
+                  agentId,
+                  agentName: agent.agentName,
+                  workflowId,
+                  goals: agent.goals,
+                  prdContent,
+                  prdToolsSection,
+                  connectedCredentialsSummary,
+                  errorContext: effectiveErrorContext || undefined,
+                  userId,
+                  workspaceId,
+                  userPermission,
+                  catalogId,
+                  onEvent: (event) => {
+                    if (event.type === 'thinking_delta' && event.content) {
+                      send({ type: 'thinking', content: event.content })
+                    } else if (event.type === 'text_delta' && event.content) {
+                      send({ type: 'text', content: event.content })
+                    } else if (event.type === 'tool_call_start') {
+                      const label =
+                        event.toolName === 'edit_workflow'
+                          ? 'Fixing runtime errors...'
+                          : event.toolName === 'run_workflow' && verifyRunSeen
+                            ? 'Re-testing workflow...'
+                            : formatToolStep(event.toolName)
+                      if (event.toolName === 'run_workflow') verifyRunSeen = true
+                      if (label !== lastStepLabel) {
+                        lastStepLabel = label
+                        send({ type: 'step', label })
+                      }
+                    } else if (event.type === 'error') {
+                      logger.warn('Verify pass emitted error (build still completes)', {
+                        agentId,
+                        workflowId,
+                        error: event.message,
+                      })
                     }
-                  } else if (event.type === 'error') {
-                    logger.warn('Verify pass emitted error (build still completes)', {
-                      agentId,
-                      workflowId,
-                      error: event.message,
-                    })
-                  }
-                },
-              })
+                  },
+                })
+              }
               thinking += verifyOutcome.thinking
               summary += verifyOutcome.summary
               if (verifyOutcome.abortedReason) {
@@ -987,7 +1024,13 @@ export const POST = withRouteHandler(
                   workflowIds: Array.from(relatedWorkflowIds),
                   ...(buildFailed ? {} : legacyBuildOutcome(agent, fix || updateFromPrd)),
                 })
-                .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+                .where(
+                  and(
+                    eq(agentBuilder.id, agentId),
+                    eq(agentBuilder.workspaceId, workspaceId),
+                    isNull(agentBuilder.deletedAt)
+                  )
+                )
 
               if (buildFailed && copilotError) {
                 fail(copilotError)
@@ -1120,20 +1163,32 @@ export const POST = withRouteHandler(
         }
 
         if (!(await isBareWorkflowShell(workflowId))) {
-          verifyOutcome = await runWorkflowVerifyPass({
-            agentId,
-            agentName: agent.agentName,
-            workflowId,
-            goals: agent.goals,
-            prdContent,
-            prdToolsSection,
-            connectedCredentialsSummary,
-            errorContext: effectiveErrorContext || undefined,
-            userId,
-            workspaceId,
-            userPermission,
-            catalogId,
-          })
+          const skipVerify = verifySkipReason(readStoredSpec(agentId, agent.spec))
+          verifyOutcome = skipVerify
+            ? {
+                ran: false,
+                succeeded: null,
+                runCount: 0,
+                editCount: 0,
+                abortedReason: skipVerify,
+                patchIds: [],
+                thinking: '',
+                summary: skipVerify,
+              }
+            : await runWorkflowVerifyPass({
+                agentId,
+                agentName: agent.agentName,
+                workflowId,
+                goals: agent.goals,
+                prdContent,
+                prdToolsSection,
+                connectedCredentialsSummary,
+                errorContext: effectiveErrorContext || undefined,
+                userId,
+                workspaceId,
+                userPermission,
+                catalogId,
+              })
           for (const patchId of verifyOutcome.patchIds) {
             await applyProposedPatch({
               patchId,
@@ -1199,7 +1254,13 @@ export const POST = withRouteHandler(
         await db
           .update(agentBuilder)
           .set(outcome)
-          .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+          .where(
+            and(
+              eq(agentBuilder.id, agentId),
+              eq(agentBuilder.workspaceId, workspaceId),
+              isNull(agentBuilder.deletedAt)
+            )
+          )
       }
 
       return NextResponse.json({

@@ -1,4 +1,7 @@
+import { getErrorMessage } from '@sim/utils/errors'
 import { backoffWithJitter } from '@sim/utils/retry'
+import { requestJson } from '@/lib/api/client/request'
+import { getJobStatusContract } from '@/lib/api/contracts/common'
 import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { parseLoose } from '@/lib/app-builder/stream-json'
 import {
@@ -434,13 +437,15 @@ export async function runEndpoint(
   endpoint: WorkflowEndpoint,
   inputs: Record<string, unknown>,
   signal: AbortSignal,
-  onUpdate?: (run: RunState) => void
+  onUpdate?: (run: RunState) => void,
+  asyncMode = false
 ): Promise<RunState> {
   const body = withInputs(endpoint, inputs)
   const streamed = body.stream === true
   let headers: Record<string, string> = streamed
     ? { ...WORKFLOW_STREAM_REQUEST_HEADERS, ...endpoint.headers }
     : { ...endpoint.headers }
+  if (asyncMode) headers = { ...headers, 'X-Execution-Mode': 'async' }
   if (headersNeedActorEmail(endpoint.url, endpoint.headers)) {
     const email = await loggedInEmail()
     if (!email) {
@@ -472,6 +477,10 @@ export async function runEndpoint(
 
     if (res.status === 202) {
       const queued: unknown = await res.json().catch(() => null)
+      const queuedRecord = asRecord(queued)
+      if (typeof queuedRecord.jobId === 'string') {
+        return pollAsyncJob(queuedRecord.jobId, endpoint.name, signal, onUpdate)
+      }
       return waitForAsyncExecution(endpoint, queued, signal, onUpdate)
     }
 
@@ -489,6 +498,9 @@ export async function runEndpoint(
 
     const json: unknown = await res.json().catch(() => null)
     const record = asRecord(json)
+    if (asyncMode && typeof record.jobId === 'string') {
+      return pollAsyncJob(record.jobId, endpoint.name, signal, onUpdate)
+    }
     const failed = record.success === false || typeof record.error === 'string'
     const root = resolveExecuteJsonRoot(json)
     return {
@@ -508,7 +520,56 @@ export async function runEndpoint(
       ...RUN_IDLE,
       status: 'error',
       endpoint: endpoint.name,
-      error: error instanceof Error ? error.message : 'The run failed.',
+      error: getErrorMessage(error, 'The run failed.'),
     }
+  }
+}
+
+async function pollAsyncJob(
+  jobId: string,
+  endpointName: string,
+  signal: AbortSignal,
+  onUpdate?: (run: RunState) => void
+): Promise<RunState> {
+  onUpdate?.({ ...RUN_IDLE, status: 'running', endpoint: endpointName })
+  for (;;) {
+    if (signal.aborted) return { ...RUN_IDLE, status: 'cancelled', endpoint: endpointName }
+    try {
+      const json = await requestJson(getJobStatusContract, {
+        params: { jobId },
+        signal,
+      })
+      const record = asRecord(json)
+      const status = typeof record.status === 'string' ? record.status : ''
+      if (status === 'completed' || status === 'succeeded' || status === 'done') {
+        const output = record.output ?? json
+        return {
+          ...RUN_IDLE,
+          status: 'done',
+          endpoint: endpointName,
+          output: outputOf(output),
+          blockOutputs: blockOutputsOf(output),
+        }
+      }
+      if (status === 'failed' || status === 'error' || status === 'cancelled') {
+        return {
+          ...RUN_IDLE,
+          status: 'error',
+          endpoint: endpointName,
+          error: typeof record.error === 'string' ? record.error : 'The run failed.',
+        }
+      }
+    } catch (error) {
+      if (signal.aborted || isAbortError(error)) {
+        return { ...RUN_IDLE, status: 'cancelled', endpoint: endpointName }
+      }
+      return {
+        ...RUN_IDLE,
+        status: 'error',
+        endpoint: endpointName,
+        error: getErrorMessage(error, 'The run failed.'),
+      }
+    }
+    await sleep(1000, signal)
   }
 }

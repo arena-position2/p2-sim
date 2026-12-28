@@ -1,4 +1,5 @@
 import { getAvailableSimToolsSummary } from '@/lib/agent-builder/available-tools'
+import { AGENT_BUILDER_DOMAIN_GUIDANCE } from '@/lib/agent-builder/domain-guidance'
 import { MIN_SCHEDULE_INTERVAL_MINUTES } from '@/lib/agent-builder/spec'
 
 const READY_FOR_PRD_MARKER = '[READY_FOR_PRD]'
@@ -25,7 +26,7 @@ const SPEC_FLOW_CLARIFICATION = `Spec flow (these rules take precedence over the
 - Records: pin down the entity name (singular/plural), the fields and their types (string, number, boolean, date, select with options, currency, json), which CRUD operations are needed (list, create, read, update, delete), and which per-record actions need AI (e.g. enrich, score, draft reply) and which fields they write back.
 - Do not ask which screen to use; the class decides it.
 - Before finishing, collect 2-3 examples: a realistic input (for chat, an opening message; for records, a sample record or CRUD scenario) and what a good result looks like. If the user wants defaults, propose examples and ask them to confirm or correct them.
-- When an input needs a real link, pasted text, or file, do not invent a sample. Tell the user to fill those values on the examples form. For a pair such as a link or the article text, each example takes exactly one of them.`
+- When an input needs a real link, pasted text, file, or identifier, do not invent a sample. Tell the user to fill those values on the examples form. For a pair such as a link or the article text, each example takes exactly one of them.`
 
 const LEGACY_GOAL_CLARITY = `Goal clarity comes first. Before asking about anything else, make sure the goal is pinned down:
 - The one-sentence outcome the agent delivers, in concrete terms (what gets produced or changed, not just the area, e.g. "a ranked list of open tickets with owner and status for the ops dashboard", not "help with tickets").
@@ -71,6 +72,8 @@ export function buildPrdClarificationSystemPrompt(params: {
 
 Agent Name: ${params.agentName}
 User's Goal: ${params.goals}
+
+${AGENT_BUILDER_DOMAIN_GUIDANCE}
 
 ${JSON_RENDER_API_CONTEXT}
 

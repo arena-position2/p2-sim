@@ -275,7 +275,9 @@ export function ClarifyExamplesForm({
                     ? 'https:// or leave empty if you paste the text'
                     : kind === 'url'
                       ? 'https://'
-                      : undefined
+                      : kind === 'identifier'
+                        ? 'The real name or keyword'
+                        : undefined
                 }
                 value={draft.texts[field.key] ?? ''}
                 onChange={(value) =>

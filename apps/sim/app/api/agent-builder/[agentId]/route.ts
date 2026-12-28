@@ -3,9 +3,12 @@ import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { agentBuilderAccess } from '@/lib/agent-builder/access'
+import { listAppEndpoints } from '@/lib/agent-builder/app-endpoints'
 import { renameAgentArtifacts } from '@/lib/agent-builder/application/agent-folder'
 import { readStoredSpec, saveAgentSpecInTransaction } from '@/lib/agent-builder/application/spec'
 import { effectiveBuildStatus } from '@/lib/agent-builder/build-status'
+import { redactDeployKey } from '@/lib/agent-builder/redact-deploy'
 import { readRequirements } from '@/lib/agent-builder/requirements'
 import { agentSpecSchema, SPEC_LONG_TEXT_MAX_LENGTH } from '@/lib/agent-builder/spec'
 import {
@@ -15,30 +18,12 @@ import {
 } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
+import { isFeatureEnabled } from '@/lib/core/config/feature-flags'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
-import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 
 const logger = createLogger('AgentBuilderDetailAPI')
 
 type AgentBuilderRow = typeof agentBuilder.$inferSelect
-
-/** Deployed curl for each spec workflow, main workflow first so it stays the default endpoint. */
-function appEndpoints(row: AgentBuilderRow): Array<{ name: string; curlCommand: string }> {
-  const deploy = row.deployResult
-  const idsBySpec = row.specWorkflowIds
-  if (!deploy || !idsBySpec) return []
-  const curlByWorkflowId = new Map<string, string>()
-  if (row.workflowId && deploy.curlCommand) curlByWorkflowId.set(row.workflowId, deploy.curlCommand)
-  for (const linked of deploy.linkedWorkflows ?? []) {
-    if (linked.curlCommand) curlByWorkflowId.set(linked.workflowId, linked.curlCommand)
-  }
-  return Object.entries(idsBySpec)
-    .sort(([, a], [, b]) => Number(b === row.workflowId) - Number(a === row.workflowId))
-    .flatMap(([name, workflowId]) => {
-      const curlCommand = curlByWorkflowId.get(workflowId)
-      return curlCommand ? [{ name, curlCommand }] : []
-    })
-}
 
 function buildFields(row: AgentBuilderRow) {
   return {
@@ -67,8 +52,7 @@ export const GET = withRouteHandler(
     const { agentId } = parsed.data.params
     const { workspaceId } = parsed.data.query
 
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'read'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -88,6 +72,7 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
+    const directRun = await isFeatureEnabled('agent-builder-app-direct-run')
     return NextResponse.json({
       agent: {
         id: row.id,
@@ -99,8 +84,13 @@ export const GET = withRouteHandler(
         prdPath: row.prdPath ?? null,
         workflowId: row.workflowId ?? null,
         requiredTools: Array.isArray(row.requiredTools) ? row.requiredTools : null,
-        deployResult: row.deployResult ?? null,
-        appEndpoints: appEndpoints(row),
+        deployResult: row.deployResult
+          ? directRun
+            ? row.deployResult
+            : redactDeployKey(row.deployResult)
+          : null,
+        appEndpoints: listAppEndpoints(row, { includeCurl: directRun }),
+        appRunPath: directRun ? 'direct' : 'server',
         uiResult: row.uiResult ?? null,
         staleFromStep: row.staleFromStep ?? null,
         ...buildFields(row),
@@ -128,8 +118,7 @@ export const PATCH = withRouteHandler(
     const { agentId } = parsed.data.params
     const { workspaceId, agentName, goals } = parsed.data.body
 
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'write'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -248,7 +237,7 @@ export const PATCH = withRouteHandler(
         prdPath: updated.prdPath ?? null,
         workflowId: updated.workflowId ?? null,
         requiredTools: Array.isArray(updated.requiredTools) ? updated.requiredTools : null,
-        deployResult: updated.deployResult ?? null,
+        deployResult: updated.deployResult ? redactDeployKey(updated.deployResult) : null,
         uiResult: updated.uiResult ?? null,
         staleFromStep: updated.staleFromStep ?? null,
         ...buildFields(updated),
@@ -276,8 +265,7 @@ export const DELETE = withRouteHandler(
     const { agentId } = parsed.data.params
     const { workspaceId } = parsed.data.query
 
-    const permission = await getUserEntityPermissions(session.user.id, 'workspace', workspaceId)
-    if (!permission) {
+    if (!(await agentBuilderAccess(session.user.id, workspaceId, 'write'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

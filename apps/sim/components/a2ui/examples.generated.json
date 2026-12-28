@@ -1101,6 +1101,10 @@
   "form_date_picker": {
     "name": "Form Date Picker"
   },
+  "form_file": {
+    "label": "Document",
+    "placeholder": "Choose a file"
+  },
   "form_input": {
     "label": "Form Input",
     "name": "Form Input"

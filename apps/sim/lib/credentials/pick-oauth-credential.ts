@@ -25,7 +25,7 @@ function belongsToUser(credential: OAuthCredentialPickInput, userId?: string): b
   return false
 }
 
-function matchingProviderCredentials<T extends OAuthCredentialPickInput>(
+export function matchingProviderCredentials<T extends OAuthCredentialPickInput>(
   credentials: T[],
   provider: string
 ): T[] {

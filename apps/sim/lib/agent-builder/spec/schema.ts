@@ -117,9 +117,10 @@ const inputSchema = z.object({
   example: z.unknown().optional(),
   /**
    * `url`: the user gives a link. `verbatim`: the user pastes the text or a link.
-   * Test runs ask for either and never invent one.
+   * `identifier`: a real name or keyword the test must not invent.
+   * Test runs ask for these and never invent one.
    */
-  format: z.enum(['url', 'verbatim']).optional(),
+  format: z.enum(['url', 'verbatim', 'identifier']).optional(),
   /** Required when type is `select`. */
   options: z.array(shortText).min(1).max(50).optional(),
 })
@@ -336,6 +337,10 @@ const agentSpecObjectSchema = z.object({
         editSettings: z.boolean().optional(),
       })
       .optional(),
+    /** Optional screen template. Absent keeps the class default. */
+    template: z.enum(['report', 'dashboard']).optional(),
+    /** Copy and polish only. Grants no access. */
+    audience: z.enum(['internal', 'client']).optional(),
   }),
   examples: z
     .array(
@@ -803,7 +808,7 @@ function checkReferences(ctx: z.RefinementCtx, spec: AgentSpecObject): void {
 
   for (const [index, input] of spec.inputs.entries()) {
     if (input.format && input.type !== 'string') {
-      addIssue(ctx, ['inputs', index, 'format'], 'Only a string input can be a link or pasted text')
+      addIssue(ctx, ['inputs', index, 'format'], 'Only a string input can have a format')
     }
     if (input.type === 'select') {
       if (!input.options || input.options.length === 0) {

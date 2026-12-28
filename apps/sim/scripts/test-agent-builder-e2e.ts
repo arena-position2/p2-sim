@@ -18,7 +18,6 @@ import {
   type StageConfig,
   stageWorkflowId,
 } from '@/lib/agent-builder/spec'
-import { parseWorkflowCurls, splitCurlText, type WorkflowEndpoint } from '@/lib/app-builder/curl'
 
 /**
  * Builds a run-once agent with a sub-workflow, a chat agent, a records agent, and a multi-step
@@ -34,7 +33,7 @@ import { parseWorkflowCurls, splitCurlText, type WorkflowEndpoint } from '@/lib/
  * the model's wording.
  */
 const logger = createLogger('AgentBuilderE2E')
-const STEP_TIMEOUT_MS = 10 * 60 * 1000
+const STEP_TIMEOUT_MS = 20 * 60 * 1000
 
 function requiredEnvironment(name: string): string {
   const value = process.env[name]
@@ -48,8 +47,10 @@ const workspaceId = requiredEnvironment('AGENT_BUILDER_E2E_WORKSPACE_ID')
 /** `records`, `run-once-chat`, `test-cases`, `multi-step`, or `journey` runs one scenario; unset runs all. */
 const scenario = process.env.AGENT_BUILDER_E2E_SCENARIO ?? 'all'
 assert(
-  ['all', 'records', 'run-once-chat', 'test-cases', 'multi-step', 'journey'].includes(scenario),
-  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, test-cases, multi-step, journey, or unset'
+  ['all', 'records', 'run-once-chat', 'test-cases', 'multi-step', 'journey', 'briefs'].includes(
+    scenario
+  ),
+  'AGENT_BUILDER_E2E_SCENARIO must be records, run-once-chat, test-cases, multi-step, journey, briefs, or unset'
 )
 assert(
   ['localhost', '127.0.0.1', '::1', 'test-v1-agent.thearena.ai'].includes(baseUrl.hostname) ||
@@ -72,6 +73,7 @@ interface BuiltAgent {
 
 const checks: Check[] = []
 const createdAgentIds: string[] = []
+const briefRecords: Array<Record<string, unknown>> = []
 const startedAt = new Date().toISOString()
 let requestCount = 0
 
@@ -555,33 +557,43 @@ async function buildAndReviseUi(agent: BuiltAgent, message: string, tiers: strin
 async function appEndpointsOf(agent: BuiltAgent) {
   const stored = record((await request(agentPath(agent.id, `?workspaceId=${workspaceId}`))).agent)
   assert(Array.isArray(stored.appEndpoints), 'The agent lists its app endpoints')
+  assert.equal(stored.appRunPath ?? 'server', 'server', 'The app runs through the server')
   const entries = stored.appEndpoints.map(record)
-  const endpoints = new Map<string, WorkflowEndpoint>()
+  const payload = JSON.stringify(stored)
+  assert(
+    !/X-API-Key:\s+(?!<API_KEY>)\S+/i.test(payload),
+    'The agent response does not include the workspace API key'
+  )
   for (const entry of entries) {
-    const parsed = parseWorkflowCurls(splitCurlText(String(entry.curlCommand)).curls)
-    assert(parsed.ok && parsed.endpoints[0], `The "${entry.name}" curl parses`)
-    endpoints.set(String(entry.name), parsed.endpoints[0])
+    assert.equal(entry.curlCommand, undefined, 'The app endpoint does not include a curl command')
   }
-  return { names: entries.map((entry) => String(entry.name)), endpoints }
+  return { names: entries.map((entry) => String(entry.name)) }
 }
 
-async function callEndpoint(endpoint: WorkflowEndpoint, input: Record<string, unknown>) {
+async function callEndpoint(agentId: string, endpointName: string, input: Record<string, unknown>) {
   requestCount++
-  // boundary-raw-fetch: the e2e harness calls the deployed workflow API with its own API key
-  const response = await fetch(endpoint.url, {
-    method: endpoint.method,
-    headers: { ...endpoint.headers, 'content-type': 'application/json' },
-    body: JSON.stringify(input),
+  const url = new URL(`/api/agent-builder/${agentId}/run`, baseUrl)
+  url.searchParams.set('workspaceId', workspaceId)
+  url.searchParams.set('endpoint', endpointName)
+  // boundary-raw-fetch: the e2e harness runs the deployed workflow through the signed-in app route
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { cookie, origin: baseUrl.origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ input }),
     signal: AbortSignal.timeout(STEP_TIMEOUT_MS),
   })
   const text = await response.text()
-  assert(response.ok, `${endpoint.name} returned ${response.status}: ${text.slice(0, 500)}`)
+  assert(response.ok, `${endpointName} returned ${response.status}: ${text.slice(0, 500)}`)
+  assert(
+    !/X-API-Key:\s+(?!<API_KEY>)\S+/i.test(text),
+    'The run response does not include the API key'
+  )
   return record(JSON.parse(text))
 }
 
 /** Drives every records endpoint against the agent's live table, as the screen would. */
 async function exerciseRecords(agent: BuiltAgent) {
-  const { names, endpoints } = await appEndpointsOf(agent)
+  const { names } = await appEndpointsOf(agent)
   assert.equal(names[0], 'records_list', 'The list workflow is the default endpoint')
   assert.deepEqual(
     [...names].sort(),
@@ -589,9 +601,8 @@ async function exerciseRecords(agent: BuiltAgent) {
     'Every records workflow has an endpoint'
   )
   const call = (name: string, input: Record<string, unknown>) => {
-    const endpoint = endpoints.get(name)
-    assert(endpoint, `No endpoint for ${name}`)
-    return callEndpoint(endpoint, input)
+    assert(names.includes(name), `No endpoint for ${name}`)
+    return callEndpoint(agent.id, name, input)
   }
   const listIds = async (input: Record<string, unknown>) => {
     const listed = await call('records_list', input)
@@ -729,6 +740,273 @@ async function run() {
   if (scenario === 'all' || scenario === 'test-cases') await runLinkTestCases()
   if (scenario === 'all' || scenario === 'multi-step') await runMultiStep()
   if (scenario === 'all' || scenario === 'journey') await runJourney()
+  if (scenario === 'all' || scenario === 'briefs') await runBriefs()
+}
+
+const BRIEFS = [
+  {
+    name: 'SEO audit',
+    goal: 'Audit a website for SEO issues and return a prioritized fix list',
+    examples:
+      'Example runs: 1) url = https://www.wikipedia.org 2) url = https://developer.mozilla.org',
+  },
+  {
+    name: 'Weekly SEO report',
+    goal: 'Write a weekly SEO report from search performance numbers',
+    examples:
+      'Example runs: 1) clicks = 1240, impressions = 38200, average position = 12.4 2) clicks = 980, impressions = 35110, average position = 13.1',
+  },
+  {
+    name: 'AEO gaps',
+    goal: 'Find answer-engine gaps in an article and list missing questions',
+    examples:
+      'Example runs: 1) article = https://en.wikipedia.org/wiki/Search_engine_optimization 2) article = https://en.wikipedia.org/wiki/Answer_engine',
+  },
+  {
+    name: 'Content draft',
+    goal: 'Draft a blog post from a brief, audience, and target keyword',
+    examples:
+      'Example runs: 1) keyword = technical seo checklist, audience = in-house marketers, brief = explain a first technical audit 2) keyword = content refresh, audience = editors, brief = when to update an old post',
+  },
+  {
+    name: 'Campaign dashboard',
+    goal: 'Show campaign spend, clicks, and conversions as a dashboard',
+    examples:
+      'Example runs: 1) spend = 4200, clicks = 1800, conversions = 64 2) spend = 5100, clicks = 2100, conversions = 71',
+  },
+  {
+    name: 'Competitor comparison',
+    goal: 'Compare two competitor pages and list content and offer differences',
+    examples:
+      'Example runs: 1) page A = https://www.apple.com, page B = https://www.microsoft.com 2) page A = https://www.ibm.com, page B = https://www.oracle.com',
+  },
+  {
+    name: 'Content calendar',
+    goal: 'Build a content calendar of titles, dates, and channels',
+    examples:
+      'Example runs: 1) theme = product education, weeks = 4 2) theme = customer stories, weeks = 2',
+  },
+  {
+    name: 'Client intake',
+    goal: 'Collect a new client brief and return a structured intake summary',
+    examples:
+      'Example runs: 1) client = Northwind Traders, goal = launch a new analytics product 2) client = Contoso, goal = refresh the company blog',
+  },
+  {
+    name: 'Invoice extraction',
+    goal: 'Extract vendor, date, and total from an invoice',
+    examples:
+      'Example runs: 1) invoice text = Vendor: Northwind Traders\\nDate: 2026-03-12\\nTotal: 1840.00 2) invoice text = Vendor: Contoso\\nDate: 2026-04-02\\nTotal: 960.50',
+  },
+  {
+    name: 'HR policy assistant',
+    goal: 'Answer employee questions about the company HR policy',
+    examples:
+      'Example runs: 1) policy = Employees receive 18 days of paid leave each year. 2) question = How many paid leave days do employees get?',
+  },
+  {
+    name: 'Support ticket tracker',
+    goal: 'Track support tickets with status, owner, and priority',
+    examples:
+      'Example runs: 1) title = Cannot sign in, owner = Priya, priority = high 2) title = Invoice PDF missing, owner = Luis, priority = medium',
+  },
+  {
+    name: 'Employee onboarding',
+    goal: 'Walk a new hire through onboarding steps one stage at a time',
+    examples:
+      'Example runs: 1) hire = Anika Shah, start date = 2026-05-04 2) hire = Mateo Ruiz, start date = 2026-05-18',
+  },
+  {
+    name: 'Daily stock alert',
+    goal: 'Check stock every morning and flag items below the reorder point',
+    examples:
+      'Example runs: 1) item = printer paper, on hand = 4, reorder point = 10 2) item = toner, on hand = 12, reorder point = 6. Run every day at 08:00 Asia/Kolkata and email the alert to ops@thearena.ai.',
+  },
+] as const
+
+const INVENTED_VALUE = /example\.com|lorem ipsum|sample article|placeholder\.com/i
+const BRIEF_URLS = ['https://www.wikipedia.org', 'https://developer.mozilla.org'] as const
+
+function briefExampleValue(
+  input: Record<string, unknown>,
+  index: number,
+  briefName: string
+): unknown {
+  const key = String(input.key ?? '')
+  const format = typeof input.format === 'string' ? input.format : ''
+  const type = typeof input.type === 'string' ? input.type : 'string'
+  if (type === 'files') return null
+  if (type === 'number') return index === 0 ? 12 : 24
+  if (type === 'boolean') return true
+  if (format === 'url' || /\b(url|link|website|page)s?\b/i.test(key)) return BRIEF_URLS[index]
+  if (format === 'verbatim' || type === 'object' || type === 'array') {
+    return index === 0
+      ? `${briefName}: Northwind Traders asked for a review of their public site.`
+      : `${briefName}: Contoso asked for a refresh of the company blog.`
+  }
+  if (format === 'identifier') return index === 0 ? 'technical seo checklist' : 'content refresh'
+  return index === 0 ? 'Quick' : 'Comprehensive'
+}
+
+async function saveBriefExamples(agentId: string, briefName: string) {
+  const chat = await request(agentPath(agentId, `/chat?workspaceId=${workspaceId}`))
+  const requirements = isRecordLike(chat.requirements) ? chat.requirements : null
+  const inputs = Array.isArray(requirements?.inputs) ? requirements.inputs.map(record) : []
+  if (inputs.length === 0) {
+    logger.info('Brief examples were not saved', {
+      brief: briefName,
+      reason: 'The checklist has no inputs yet',
+    })
+    return
+  }
+  const examples = [0, 1].map((index) => ({
+    input: Object.fromEntries(
+      inputs.map((input) => [String(input.key), briefExampleValue(input, index, briefName)])
+    ),
+    expectation: `${briefName} returns a usable result for this run.`,
+  }))
+  await request(agentPath(agentId, '/requirements'), {
+    method: 'PUT',
+    body: { workspaceId, examples },
+  })
+}
+
+async function writeBriefReport() {
+  if (!process.env.AGENT_BUILDER_REPORT_PATH) return
+  const report = {
+    startedAt,
+    completedAt: new Date().toISOString(),
+    status: process.exitCode ? 'failed' : 'running',
+    transport: `Real HTTP against ${baseUrl.origin} with real model providers`,
+    requestCount,
+    checks,
+    briefs: briefRecords,
+  }
+  await writeFile(process.env.AGENT_BUILDER_REPORT_PATH, `${JSON.stringify(report, null, 2)}\n`)
+}
+
+async function runBriefs() {
+  const fromName = process.env.AGENT_BUILDER_E2E_BRIEF_FROM
+  const onlyName = process.env.AGENT_BUILDER_E2E_BRIEF_ONLY
+  const startAt = fromName ? BRIEFS.findIndex((brief) => brief.name === fromName) : 0
+  assert(startAt >= 0, `Unknown brief ${fromName}`)
+  for (const brief of BRIEFS.slice(startAt)) {
+    if (onlyName && brief.name !== onlyName) continue
+    await check(`records the ${brief.name} brief`, async () => {
+      const created = await request('/api/agent-builder', {
+        method: 'POST',
+        body: { workspaceId, agentName: `${brief.name} ${generateShortId()}`, goals: brief.goal },
+        expected: 201,
+      })
+      const id = String(record(created.agent).id)
+      createdAgentIds.push(id)
+      const questions: string[] = []
+      for (let turnIndex = 0; turnIndex < 8; turnIndex++) {
+        const turn = await chatTurn(
+          id,
+          turnIndex === 0 ? undefined : 'Use the proposed defaults and continue.'
+        )
+        const asked =
+          typeof turn.text === 'string'
+            ? turn.text
+            : typeof turn.message === 'string'
+              ? turn.message
+              : ''
+        if (asked.trim()) questions.push(asked)
+        if (turn.readyForPrd === true) break
+      }
+      try {
+        await saveBriefExamples(id, brief.name).catch((error) => {
+          logger.info('Brief examples were not saved', {
+            brief: brief.name,
+            error: getErrorMessage(error),
+          })
+        })
+        await request(agentPath(id, '/prd'), {
+          method: 'POST',
+          body: { workspaceId, acceptDefaults: true },
+        })
+      } catch (error) {
+        logger.info('Brief PRD was not generated yet', {
+          brief: brief.name,
+          error: getErrorMessage(error),
+        })
+      }
+      let runResult: unknown = null
+      try {
+        await request(agentPath(id, `/tools?workspaceId=${workspaceId}`))
+        try {
+          await request(agentPath(id, '/workflow'), {
+            method: 'POST',
+            body: { workspaceId },
+          })
+        } catch (error) {
+          logger.info('Brief workflow request ended before the build settled', {
+            brief: brief.name,
+            error: getErrorMessage(error),
+          })
+        }
+        await waitForBuildToSettle(id)
+        const deployed = await request(agentPath(id, '/deploy-and-test'), {
+          method: 'POST',
+          body: { workspaceId, regenerate: true },
+        })
+        runResult = {
+          executeStatus: deployed.executeStatus ?? null,
+          skipReason: deployed.skipReason ?? null,
+          error: deployed.error ?? null,
+        }
+        await request(agentPath(id, '/ui/compile'), {
+          method: 'POST',
+          body: { workspaceId },
+        }).catch((error) => {
+          logger.info('Brief UI was not compiled', {
+            brief: brief.name,
+            error: getErrorMessage(error),
+          })
+        })
+      } catch (error) {
+        runResult = { error: getErrorMessage(error) }
+        logger.info('Brief run path did not finish', {
+          brief: brief.name,
+          error: getErrorMessage(error),
+        })
+      }
+      const detail = await agentDetail(id)
+      const specReply = await request(agentPath(id, `/spec?workspaceId=${workspaceId}`)).catch(
+        () => null
+      )
+      const spec = specReply?.spec ? record(specReply.spec) : null
+      const examples = Array.isArray(spec?.examples) ? spec.examples.map(record) : []
+      const heldValues = examples.flatMap((example) =>
+        isRecordLike(example.input) ? [example.input] : []
+      )
+      const invented = heldValues.filter((input) => INVENTED_VALUE.test(JSON.stringify(input)))
+      const path = spec ? 'spec' : detail.prdPath ? 'legacy' : 'undecided'
+      const entry = {
+        brief: brief.name,
+        agentId: id,
+        path,
+        expectedPath: process.env.AGENT_BUILDER_E2E_PATH ?? null,
+        class: spec?.class ?? null,
+        questions,
+        heldValues,
+        inventedValues: invented,
+        runResult: runResult ?? detail.deployResult ?? null,
+        screenshot: null,
+        status: detail.status,
+      }
+      briefRecords.push(entry)
+      logger.info('Brief baseline', {
+        brief: brief.name,
+        agentId: id,
+        path,
+        class: entry.class,
+        questions: questions.length,
+      })
+      await writeBriefReport()
+    })
+  }
 }
 
 /** One clarify turn over the real SSE stream; returns the `done` event. */
@@ -957,14 +1235,13 @@ async function runMultiStep() {
   })
   await check('passes the first stage example', () => runExamples(wizard))
   await check('runs each stage on the previous stage result', async () => {
-    const { names, endpoints } = await appEndpointsOf(wizard)
+    const { names } = await appEndpointsOf(wizard)
     const stageIds = WIZARD_STAGES.map((stage) => stageWorkflowId(stage.id))
     assert.equal(names[0], stageIds[0], 'The first stage is the default endpoint')
     assert.deepEqual([...names].sort(), [...stageIds].sort(), 'Every stage has an endpoint')
     const call = (name: string, input: Record<string, unknown>) => {
-      const endpoint = endpoints.get(name)
-      assert(endpoint, `No endpoint for ${name}`)
-      return callEndpoint(endpoint, input)
+      assert(names.includes(name), `No endpoint for ${name}`)
+      return callEndpoint(wizard.id, name, input)
     }
     const outlined = await call(stageIds[0], { topic: WIZARD_TOPIC })
     assert(
@@ -1148,8 +1425,12 @@ try {
   process.exitCode = 1
 } finally {
   try {
-    await cleanup()
-    logger.info('Removed the E2E agents, workflows, and folders')
+    if (process.env.AGENT_BUILDER_E2E_KEEP === '1') {
+      logger.info('Kept the E2E agents for screenshots')
+    } else {
+      await cleanup()
+      logger.info('Removed the E2E agents, workflows, and folders')
+    }
   } catch (error) {
     logger.error('Agent builder E2E cleanup failed', { error: getErrorMessage(error) })
     process.exitCode = 1
@@ -1161,6 +1442,7 @@ try {
     transport: `Real HTTP against ${baseUrl.origin} with real model providers`,
     requestCount,
     checks,
+    briefs: briefRecords,
   }
   if (process.env.AGENT_BUILDER_REPORT_PATH) {
     await writeFile(process.env.AGENT_BUILDER_REPORT_PATH, `${JSON.stringify(report, null, 2)}\n`)

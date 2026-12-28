@@ -97,4 +97,28 @@ export const agentBuilderOperations = {
     capability: 'none',
     principalKinds: ['session'],
   }),
+  // permission-group-exempt: running the agent's own deployed workflow from its app, as a workspace member
+  runApp: defineWorkspaceOperation({
+    id: 'agent_builder.app.run',
+    minimumRole: 'read',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
+  // permission-group-exempt: reading this user's chat history on the agent's app
+  readChatHistory: defineWorkspaceOperation({
+    id: 'agent_builder.chat_history.read',
+    minimumRole: 'read',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
+  // permission-group-exempt: saving this user's chat history on the agent's app
+  saveChatHistory: defineWorkspaceOperation({
+    id: 'agent_builder.chat_history.save',
+    minimumRole: 'read',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
 } as const

@@ -10558,7 +10558,7 @@ export const agentBuilder = pgTable(
         outputBody: string
         inputFilePath: string
         outputFilePath: string
-        verdict?: 'pass' | 'fail'
+        verdict?: 'pass' | 'fail' | 'not-judged'
         reason?: string
         /** Position in `spec.examples` of the example this case ran. */
         exampleIndex?: number
@@ -10590,6 +10590,8 @@ export const agentBuilder = pgTable(
       version?: number
       /** Spec revision the UI was compiled from. */
       specRevision?: number
+      /** Compiler that built this screen. An older value asks the user to rebuild before an edit. */
+      compilerVersion?: number
     }>(),
     /** The typed agent spec (`AgentSpec` in apps/sim). Parsed with its zod schema on every read. */
     spec: jsonb('spec').$type<Record<string, unknown>>(),
@@ -10632,6 +10634,11 @@ export const agentBuilder = pgTable(
      * generation. Its shape is `RequirementsChecklist` in the app; null until first assessed.
      */
     requirements: jsonb('requirements').$type<Record<string, unknown>>(),
+    /**
+     * OAuth credential chosen for a tool when the user has more than one account
+     * for that provider. Keyed by block type. Null until a choice is saved.
+     */
+    toolAccounts: jsonb('tool_accounts').$type<Record<string, string>>(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -10682,5 +10689,27 @@ export const agentBuilderUiVersion = pgTable(
   },
   (table) => [
     uniqueIndex('agent_builder_ui_version_agent_version_idx').on(table.agentId, table.version),
+  ]
+)
+
+/**
+ * Chat history for one signed-in user on one agent app, so a refresh keeps the thread.
+ */
+export const agentBuilderChatHistory = pgTable(
+  'agent_builder_chat_history',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id')
+      .notNull()
+      .references(() => agentBuilder.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    conversations: jsonb('conversations').$type<unknown[]>().notNull(),
+    messages: jsonb('messages').$type<unknown[]>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('agent_builder_chat_history_agent_user_idx').on(table.agentId, table.userId),
   ]
 )

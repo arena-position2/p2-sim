@@ -1,7 +1,9 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
+import { AGENT_BUILDER_DOMAIN_GUIDANCE } from '@/lib/agent-builder/domain-guidance'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
+import { redactCurlKey } from '@/lib/agent-builder/redact-deploy'
 import {
   type AgentSpec,
   type AgentSpecExample,
@@ -111,7 +113,7 @@ export async function generateLegacyTestCases(params: {
             `Goals: ${params.goals}`,
             `\nStart fields:\n${params.fieldList}`,
             `\nExample request body:\n${JSON.stringify(params.executeBodyExample)}`,
-            params.curlCommand ? `\nWorkflow cURL:\n${params.curlCommand}` : '',
+            params.curlCommand ? `\nWorkflow cURL:\n${redactCurlKey(params.curlCommand)}` : '',
             params.prdContent ? `\nAgent PRD:\n${params.prdContent.slice(0, 6000)}` : '',
           ]
             .filter(Boolean)
@@ -152,7 +154,14 @@ export async function generateLegacyTestCases(params: {
 function describeInputs(spec: AgentSpec): string {
   const lines = spec.inputs.map((input) => {
     const kind = realValueKind(input, spec)
-    const qualifier = kind === 'url' ? ', link' : kind === 'verbatim' ? ', text or link' : ''
+    const qualifier =
+      kind === 'url'
+        ? ', link'
+        : kind === 'verbatim'
+          ? ', text or link'
+          : kind === 'identifier'
+            ? ', real name or keyword'
+            : ''
     const parts = [
       `${input.key} (${input.type}${qualifier}, ${input.required ? 'required' : 'optional'})`,
       input.description ? `: ${input.description}` : '',
@@ -178,6 +187,7 @@ async function askForExamples(spec: AgentSpec, count: number): Promise<unknown> 
         role: 'system',
         content: [
           'You are a QA engineer writing test cases for an AI agent from its spec.',
+          AGENT_BUILDER_DOMAIN_GUIDANCE,
           `Write ${count} test cases that cover the operations the spec describes: the main path, a narrower request, and one invalid or empty input when the agent has to handle one. Do not repeat an existing example.`,
           'Each case has "input", an object keyed only by the listed input keys, and "expectation", one or two sentences a reviewer can check the output against.',
           'Include every required input. An input marked "always null" is text, a link, or a file the user provides, so set it to null. Never invent a URL or sample text.',

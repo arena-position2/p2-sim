@@ -2822,6 +2822,7 @@ export const GENERATED_SCHEMA_TABLES = {
     'buildError',
     'buildStartedAt',
     'requirements',
+    'toolAccounts',
     'userId',
     'workspaceId',
     'createdBy',
@@ -2843,6 +2844,7 @@ export const GENERATED_SCHEMA_TABLES = {
     'createdBy',
     'createdAt',
   ],
+  agentBuilderChatHistory: ['id', 'agentId', 'userId', 'conversations', 'messages', 'updatedAt'],
 } as const
 
 /** Every `pgEnum` export mapped to its values. */

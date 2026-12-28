@@ -6,11 +6,17 @@ import { JSONUIProvider, Renderer, type SetState } from '@json-render/react'
 import { Loader } from '@sim/emcn'
 import { isRecordLike } from '@sim/utils/object'
 import { OPS_STATE_PATH } from '@/lib/agent-builder/compile/ui'
+import { requestJson } from '@/lib/api/client/request'
+import {
+  getAgentBuilderChatHistoryContract,
+  saveAgentBuilderChatHistoryContract,
+} from '@/lib/api/contracts/agent-builder'
 import { auroraActions } from '@/lib/app-builder/actions'
 import { auroraComputedFunctions } from '@/lib/app-builder/computed'
 import {
   parseWorkflowCurls,
   splitCurlText,
+  type WorkflowEndpoint,
   withLoggedInWorkflowEmail,
 } from '@/lib/app-builder/curl'
 import { INITIAL_STATE } from '@/lib/app-builder/defaults'
@@ -134,26 +140,51 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     [setState, store]
   )
 
-  const primaryCurl = agent.data?.agent.deployResult?.curlCommand
   const appEndpoints = agent.data?.agent.appEndpoints
+  const appRunPath = agent.data?.agent.appRunPath ?? 'server'
   const endpoints = useMemo(() => {
-    const named =
-      appEndpoints && appEndpoints.length > 0
-        ? appEndpoints
-        : primaryCurl
-          ? [{ name: null, curlCommand: primaryCurl }]
-          : []
-    return named.flatMap(({ name, curlCommand }) => {
-      const parsed = parseWorkflowCurls(splitCurlText(curlCommand).curls)
-      if (!parsed.ok) return []
-      const asyncRun = spec.data?.spec?.class === 'run-once' && spec.data.spec.ui.run === 'async'
-      return parsed.endpoints.map((endpoint) => ({
-        ...endpoint,
-        name: name ?? endpoint.name,
-        headers: asyncRun ? { ...endpoint.headers, 'X-Execution-Mode': 'async' } : endpoint.headers,
-      }))
+    const named = appEndpoints ?? []
+    const asyncRun = spec.data?.spec?.class === 'run-once' && spec.data.spec.ui.run === 'async'
+    if (appRunPath === 'direct') {
+      return named.flatMap((entry) => {
+        if (!entry.curlCommand) return []
+        const parsed = parseWorkflowCurls(splitCurlText(entry.curlCommand).curls)
+        if (!parsed.ok) return []
+        return parsed.endpoints.map((endpoint) => ({
+          ...endpoint,
+          name: entry.name,
+          headers: asyncRun
+            ? { ...endpoint.headers, 'X-Execution-Mode': 'async' }
+            : endpoint.headers,
+        }))
+      })
+    }
+    return named.map((entry): WorkflowEndpoint => {
+      const runUrl = new URL(`/api/agent-builder/${agentId}/run`, window.location.origin)
+      runUrl.searchParams.set('workspaceId', workspaceId)
+      runUrl.searchParams.set('endpoint', entry.name)
+      return {
+        name: entry.name,
+        method: 'POST',
+        url: runUrl.toString(),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(asyncRun ? { 'X-Execution-Mode': 'async' } : {}),
+        },
+        body: {
+          input: {},
+          ...(entry.stream
+            ? {
+                stream: true,
+                includeSteps: entry.includeSteps,
+                ...(entry.sections.length > 0 ? { sections: entry.sections } : {}),
+              }
+            : {}),
+          ...(entry.selectedOutputs.length > 0 ? { selectedOutputs: entry.selectedOutputs } : {}),
+        },
+      }
     })
-  }, [appEndpoints, primaryCurl, spec.data?.spec])
+  }, [agentId, appEndpoints, appRunPath, spec.data?.spec, workspaceId])
   const [loadedEndpoints, setLoadedEndpoints] = useState(false)
 
   useEffect(() => {
@@ -226,6 +257,46 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
     return () => window.clearInterval(timer)
   }, [agentId, compiledState, store])
 
+  const isChat = Boolean(compiledState?.ui && 'messages' in (compiledState.ui as object))
+  useEffect(() => {
+    if (!isChat) return
+    let cancelled = false
+    void requestJson(getAgentBuilderChatHistoryContract, {
+      params: { agentId },
+      query: { workspaceId },
+    }).then((history) => {
+      if (cancelled) return
+      if (history.conversations.length === 0 && history.messages.length === 0) return
+      store.update({
+        '/ui/conversations': history.conversations,
+        '/ui/messages': history.messages,
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [agentId, isChat, store, workspaceId])
+
+  useEffect(() => {
+    if (!isChat) return
+    const timer = window.setInterval(() => {
+      const snapshot = store.getSnapshot()
+      const ui = snapshot.ui
+      if (!ui || typeof ui !== 'object') return
+      const conversations = Array.isArray((ui as { conversations?: unknown }).conversations)
+        ? ((ui as { conversations: unknown[] }).conversations ?? [])
+        : []
+      const messages = Array.isArray((ui as { messages?: unknown }).messages)
+        ? ((ui as { messages: unknown[] }).messages ?? [])
+        : []
+      void requestJson(saveAgentBuilderChatHistoryContract, {
+        params: { agentId },
+        body: { workspaceId, conversations, messages },
+      })
+    }, 2000)
+    return () => window.clearInterval(timer)
+  }, [agentId, isChat, store, workspaceId])
+
   const isBackground = Boolean(compiledState && 'ops' in compiledState)
   const schedule = useAgentBuilderSchedule(workspaceId, agentId, isBackground)
   const setSchedule = useSetAgentBuilderSchedule()
@@ -233,7 +304,8 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   const selectedRun = isRecordLike(snapshot.ui) ? snapshot.ui.selectedRun : null
   const selectedExecutionId =
     isRecordLike(selectedRun) && typeof selectedRun.id === 'string' ? selectedRun.id : ''
-  const mainWorkflowId = workflowIdFromExecuteUrl(endpoints[0]?.url ?? '')
+  const mainWorkflowId =
+    agent.data?.agent.workflowId ?? workflowIdFromExecuteUrl(endpoints[0]?.url ?? '')
   const selectedExecution = useWorkflowExecution(
     mainWorkflowId,
     selectedExecutionId,
@@ -241,7 +313,7 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   )
   useEffect(() => {
     if (!schedule.data) return
-    const { enabled, nextRunAt, delivery, failureDelivery, runs } = schedule.data
+    const { enabled, nextRunAt, delivery, failureDelivery, runs, latestResult } = schedule.data
     store.update({
       [OPS_STATE_PATH]: {
         schedule: schedule.data.schedule,
@@ -257,6 +329,12 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
           duration: run.durationMs === null ? '' : `${Math.round(run.durationMs / 1000)}s`,
         })),
       },
+      ...(latestResult !== null && latestResult !== undefined
+        ? {
+            '/data/result': latestResult,
+            '/run/status': 'done',
+          }
+        : {}),
     })
   }, [schedule.data, store])
 

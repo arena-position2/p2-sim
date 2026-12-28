@@ -15,6 +15,7 @@ import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-creden
 import { describeDelivery, describeSchedule } from '@/lib/agent-builder/spec/background'
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
+import { materializeExecutionData } from '@/lib/logs/execution/trace-store'
 import { performFullDeploy } from '@/lib/workflows/orchestration/deploy'
 import {
   loadWorkflowFromNormalizedTables,
@@ -55,6 +56,8 @@ export interface AgentScheduleStatus {
     startedAt: string
     durationMs: number | null
   }>
+  /** Output of the latest completed run, so the app can open on that report. */
+  latestResult: unknown
 }
 
 const agentScope = (input: { workspaceId: string; agentId: string }) =>
@@ -97,7 +100,7 @@ export const readAgentSchedule = defineAuthorizedWorkspaceUseCase({
       delivery: describeDelivery(spec.background.delivery),
       failureDelivery: describeDelivery(spec.background.failureDelivery),
     }
-    if (!workflowId) return { ...base, nextRunAt: null, runs: [] }
+    if (!workflowId) return { ...base, nextRunAt: null, runs: [], latestResult: null }
 
     const [schedule] = row.scheduleEnabled
       ? await db
@@ -115,6 +118,7 @@ export const readAgentSchedule = defineAuthorizedWorkspaceUseCase({
         trigger: workflowExecutionLogs.trigger,
         startedAt: workflowExecutionLogs.startedAt,
         durationMs: workflowExecutionLogs.totalDurationMs,
+        executionData: workflowExecutionLogs.executionData,
       })
       .from(workflowExecutionLogs)
       .where(
@@ -125,10 +129,37 @@ export const readAgentSchedule = defineAuthorizedWorkspaceUseCase({
       )
       .orderBy(desc(workflowExecutionLogs.startedAt))
       .limit(RECENT_RUN_LIMIT)
+    const latestCompleted = runs.find((run) => run.status === 'completed')
+    let latestResult: unknown = null
+    if (latestCompleted) {
+      try {
+        const data = await materializeExecutionData(
+          latestCompleted.executionData as Record<string, unknown>,
+          {
+            workspaceId: context.workspaceId,
+            workflowId,
+            executionId: latestCompleted.executionId,
+          }
+        )
+        latestResult = data.finalOutput ?? null
+      } catch (error) {
+        logger.warn('Could not load the latest background report', {
+          agentId: input.agentId,
+          error: getErrorMessage(error),
+        })
+      }
+    }
     return {
       ...base,
       nextRunAt: schedule?.nextRunAt?.toISOString() ?? null,
-      runs: runs.map((run) => ({ ...run, startedAt: run.startedAt.toISOString() })),
+      runs: runs.map((run) => ({
+        executionId: run.executionId,
+        status: run.status,
+        trigger: run.trigger,
+        startedAt: run.startedAt.toISOString(),
+        durationMs: run.durationMs,
+      })),
+      latestResult,
     }
   },
 })

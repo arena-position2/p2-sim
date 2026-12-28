@@ -1,13 +1,16 @@
 import { db } from '@sim/db'
-import { workflowBlocks } from '@sim/db/schema'
+import { agentBuilder, workflowBlocks } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import {
   type AccessibleOAuthCredential,
   getAccessibleOAuthCredentials,
 } from '@/lib/credentials/environment'
-import { pickPreferredOAuthCredential } from '@/lib/credentials/pick-oauth-credential'
+import {
+  matchingProviderCredentials,
+  pickPreferredOAuthCredential,
+} from '@/lib/credentials/pick-oauth-credential'
 import { getProviderIdFromServiceId } from '@/lib/oauth/utils'
 import { getBlock } from '@/blocks/registry'
 
@@ -35,6 +38,8 @@ export async function fillEmptyOAuthCredentials(params: {
   workflowId: string
   workspaceId: string
   userId: string
+  /** Credential chosen on the Tools step, keyed by block type. */
+  accountChoices?: Record<string, string>
 }): Promise<number> {
   let credentials: AccessibleOAuthCredential[]
   try {
@@ -49,6 +54,24 @@ export async function fillEmptyOAuthCredentials(params: {
   }
   if (credentials.length === 0) return 0
   const accessibleIds = new Set(credentials.map((cred) => cred.id))
+  let accountChoices = params.accountChoices
+  if (!accountChoices) {
+    const [owner] = await db
+      .select({ toolAccounts: agentBuilder.toolAccounts })
+      .from(agentBuilder)
+      .where(
+        and(
+          eq(agentBuilder.workspaceId, params.workspaceId),
+          isNull(agentBuilder.deletedAt),
+          or(
+            eq(agentBuilder.workflowId, params.workflowId),
+            sql`${agentBuilder.workflowIds} @> ${JSON.stringify([params.workflowId])}::jsonb`
+          )
+        )
+      )
+      .limit(1)
+    accountChoices = owner?.toolAccounts ?? {}
+  }
 
   let blocks: Array<{
     id: string
@@ -94,9 +117,23 @@ export async function fillEmptyOAuthCredentials(params: {
       if (hasValidCredential) continue
 
       const canonicalProviderId = getProviderIdFromServiceId(subBlock.serviceId)
-      const picked =
-        pickPreferredOAuthCredential(credentials, canonicalProviderId, params.userId) ??
-        pickPreferredOAuthCredential(credentials, subBlock.serviceId, params.userId)
+      const chosenId = accountChoices?.[block.type]
+      const chosen = chosenId
+        ? credentials.find((credential) => credential.id === chosenId)
+        : undefined
+      const ownMatches = credentials.filter(
+        (credential) =>
+          credential.ownerUserId === params.userId || credential.type === 'service_account'
+      )
+      const ambiguous =
+        !chosen &&
+        (matchingProviderCredentials(ownMatches, canonicalProviderId).length > 1 ||
+          matchingProviderCredentials(ownMatches, subBlock.serviceId).length > 1)
+      const picked = ambiguous
+        ? undefined
+        : (chosen ??
+          pickPreferredOAuthCredential(credentials, canonicalProviderId, params.userId) ??
+          pickPreferredOAuthCredential(credentials, subBlock.serviceId, params.userId))
       if (!picked) continue
 
       const current = subBlocks[subBlock.id]
@@ -147,9 +184,23 @@ export async function fillEmptyOAuthCredentials(params: {
         if (hasValidCredential) return rawTool
 
         const canonicalProviderId = getProviderIdFromServiceId(oauthSubBlock.serviceId)
-        const picked =
-          pickPreferredOAuthCredential(credentials, canonicalProviderId, params.userId) ??
-          pickPreferredOAuthCredential(credentials, oauthSubBlock.serviceId, params.userId)
+        const chosenId = accountChoices?.[toolType]
+        const chosen = chosenId
+          ? credentials.find((credential) => credential.id === chosenId)
+          : undefined
+        const ownMatches = credentials.filter(
+          (credential) =>
+            credential.ownerUserId === params.userId || credential.type === 'service_account'
+        )
+        const ambiguous =
+          !chosen &&
+          (matchingProviderCredentials(ownMatches, canonicalProviderId).length > 1 ||
+            matchingProviderCredentials(ownMatches, oauthSubBlock.serviceId).length > 1)
+        const picked = ambiguous
+          ? undefined
+          : (chosen ??
+            pickPreferredOAuthCredential(credentials, canonicalProviderId, params.userId) ??
+            pickPreferredOAuthCredential(credentials, oauthSubBlock.serviceId, params.userId))
         if (!picked) return rawTool
 
         existingParams[oauthSubBlock.id] = picked.id
