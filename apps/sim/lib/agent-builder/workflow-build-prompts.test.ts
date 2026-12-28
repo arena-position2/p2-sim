@@ -58,7 +58,7 @@ describe('workflow-build-prompts', () => {
     expect(VERIFY_DISABLED_TOOLS).toContain('run_block')
   })
 
-  it('test harness prompt keeps fixing until happy paths match and allows create_workflow', () => {
+  it('test harness prompt runs every case, reruns a failed case after a fix, then stops', () => {
     const prompt = buildTestHarnessPrompt({
       agentName: 'Chat Assistant',
       workflowId: 'wf-1',
@@ -71,9 +71,13 @@ describe('workflow-build-prompts', () => {
       linkedWorkflows: [{ id: 'wf-history', name: 'Chat Assistant History' }],
     })
 
-    expect(prompt).toContain('Keep using tools until every happy-path case matches')
+    expect(prompt).toContain('After every PRD use case has been attempted, stop calling tools')
+    expect(prompt).toContain('rerun that same case once')
+    expect(prompt).toContain('including cases that still fail')
     expect(prompt).toContain('compare the expected status and result')
     expect(prompt).toContain('Empty items after a successful write is a failure')
+    expect(prompt).not.toContain('Do not end the turn while a happy-path case still fails')
+    expect(prompt).not.toContain('Keep using tools until every happy-path case matches')
     expect(prompt).not.toContain('At most 2 edit_workflow')
     expect(prompt).not.toContain('BOUNDED')
     expect(TEST_HARNESS_DISABLED_TOOLS).not.toContain('create_workflow')

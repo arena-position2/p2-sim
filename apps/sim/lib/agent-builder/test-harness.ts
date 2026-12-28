@@ -3,6 +3,7 @@ import { agentBuilder, workflowExecutionLogs } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
+import { compareStrings } from '@sim/utils/string'
 import { and, eq } from 'drizzle-orm'
 import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
@@ -45,6 +46,20 @@ import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
 import type { LocalCopilotStreamEvent } from '@/local-copilot/lib/types'
 
 const logger = createLogger('AgentBuilderTestHarness')
+
+/** Same logical case rerun this many times with no workflow edit means the turn is stuck. */
+const HARNESS_CASE_RERUNS_WITHOUT_EDIT = 3
+/** One suite pass, follow-ups, and a rerun. A longer turn with no edit is stuck. */
+const HARNESS_RUNS_WITHOUT_EDIT_PER_CASE = 4
+const HARNESS_MIN_RUNS_WITHOUT_EDIT = 20
+const THREAD_ID_KEYS = new Set([
+  'conversationid',
+  'conversation_id',
+  'threadid',
+  'thread_id',
+  'sessionid',
+  'session_id',
+])
 
 type HarnessTestCase = {
   index: number
@@ -131,6 +146,19 @@ function readWorkflowId(args: Record<string, unknown> | undefined, fallback: str
 
 function inputKey(run: HarnessRun): string {
   return `${run.workflowId}:${JSON.stringify(run.input)}`
+}
+
+function logicalCaseKey(workflowId: string, input: Record<string, unknown>): string {
+  const fields = fieldBag(input)
+  const chatTurn = typeof fields.message === 'string' && fields.message.trim().length > 0
+  const cleaned: Record<string, unknown> = {}
+  for (const key of Object.keys(fields).sort(compareStrings)) {
+    const lowered = key.trim().toLowerCase()
+    if (lowered === 'history') continue
+    if (chatTurn && THREAD_ID_KEYS.has(lowered)) continue
+    cleaned[key] = fields[key]
+  }
+  return `${workflowId}:${JSON.stringify(cleaned)}`
 }
 
 function collapseReruns(runs: HarnessRun[]): HarnessRun[] {
@@ -779,8 +807,11 @@ async function leftoverHappyPaths(
   })
 }
 
-function leftoverKey(leftovers: Array<{ title: string; obtained: string }>): string {
-  return leftovers.map((item) => `${item.title}:${item.obtained}`).join('|')
+function leftoverKey(leftovers: Array<{ title: string }>): string {
+  return leftovers
+    .map((item) => item.title)
+    .sort(compareStrings)
+    .join('|')
 }
 
 async function runOneHarnessTurn(
@@ -790,13 +821,22 @@ async function runOneHarnessTurn(
   runs: HarnessRun[]
   summary: string
   editCount: number
+  stalled: boolean
 }> {
   const pending = new Map<string, { workflowId: string; input: Record<string, unknown> }>()
   const runs: HarnessRun[] = []
   const patchIds: Array<{ patchId: string; workflowId: string }> = []
   const editedWorkflowIds = new Set<string>()
+  const logicalRunCounts = new Map<string, number>()
+  const controller = new AbortController()
+  const runBudget = Math.max(
+    HARNESS_MIN_RUNS_WITHOUT_EDIT,
+    (promptParams.savedCases?.length ?? 8) * HARNESS_RUNS_WITHOUT_EDIT_PER_CASE
+  )
   let summary = ''
   let editCount = 0
+  let stalled = false
+  let runsSinceEdit = 0
 
   try {
     for await (const event of runLocalCopilotAgent({
@@ -808,6 +848,7 @@ async function runOneHarnessTurn(
       config: getAgentBuilderModelConfig(),
       disabledTools: [...TEST_HARNESS_DISABLED_TOOLS],
       forceServerWorkflowRuns: true,
+      signal: controller.signal,
       ...(params.deployed ? { forceDeployedWorkflowRuns: true } : {}),
     })) {
       params.onEvent?.(event)
@@ -839,6 +880,8 @@ async function runOneHarnessTurn(
         }
       } else if (event.type === 'tool_call_result' && event.toolName === 'edit_workflow') {
         if (event.success) {
+          logicalRunCounts.clear()
+          runsSinceEdit = 0
           const editedWorkflowId = [...editedWorkflowIds].at(-1) ?? params.workflowId
           await applyHeldInlineToolSecrets({
             agentId: params.agentId,
@@ -860,20 +903,50 @@ async function runOneHarnessTurn(
         }
       } else if (event.type === 'tool_call_result' && event.toolName === 'run_workflow') {
         const started = pending.get(event.toolCallId)
+        const workflowId = started?.workflowId ?? params.workflowId
+        const input = started?.input ?? {}
         runs.push({
-          workflowId: started?.workflowId ?? params.workflowId,
-          input: started?.input ?? {},
+          workflowId,
+          input,
           success: event.success,
           output: event.output,
           ...(event.error ? { error: event.error } : {}),
         })
         pending.delete(event.toolCallId)
+        runsSinceEdit += 1
+        const fields = fieldBag(input)
+        if (Object.keys(fields).length > 0) {
+          const caseKey = logicalCaseKey(workflowId, input)
+          const caseRuns = (logicalRunCounts.get(caseKey) ?? 0) + 1
+          logicalRunCounts.set(caseKey, caseRuns)
+          if (caseRuns >= HARNESS_CASE_RERUNS_WITHOUT_EDIT) {
+            stalled = true
+            logger.warn('Test harness stopped repeating the same case', {
+              workflowId,
+              caseRuns,
+            })
+            controller.abort()
+            break
+          }
+        }
+        if (runsSinceEdit >= runBudget) {
+          stalled = true
+          logger.warn('Test harness stopped after too many runs without a workflow fix', {
+            workflowId,
+            runsSinceEdit,
+            runBudget,
+          })
+          controller.abort()
+          break
+        }
       }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    summary += `\n${message}`
-    logger.warn('Test harness threw', { workflowId: params.workflowId, error: message })
+    if (!controller.signal.aborted) {
+      const message = error instanceof Error ? error.message : String(error)
+      summary += `\n${message}`
+      logger.warn('Test harness threw', { workflowId: params.workflowId, error: message })
+    }
   }
 
   if (params.deployed && (editCount > 0 || patchIds.length > 0)) {
@@ -892,12 +965,12 @@ async function runOneHarnessTurn(
     await refreshDeploySample(params)
   }
 
-  return { runs, summary, editCount }
+  return { runs, summary, editCount, stalled }
 }
 
 /**
- * Runs the Copilot suite with Mothership stop rules: keep fixing until happy
- * paths match, and stop when a continuation does not change the leftover failures.
+ * Runs the Copilot suite, then one continuation for leftover failures.
+ * Stops when leftovers clear, the same cases still fail, or a turn repeats a case.
  */
 async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
   runs: HarnessRun[]
@@ -908,6 +981,7 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
   let runs: HarnessRun[] = []
   let summary = ''
   let editCount = 0
+  let abortedReason: string | null = null
   let previousLeftoverKey: string | null = null
   let leftoverFailures: TestHarnessPromptParams['leftoverFailures']
 
@@ -923,6 +997,11 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
     } else if (!summary) {
       summary = turn.summary
     }
+    if (turn.stalled) {
+      abortedReason =
+        'The test harness stopped after repeating cases without a workflow fix.'
+      break
+    }
 
     const leftovers = await leftoverHappyPaths(
       runs,
@@ -937,7 +1016,7 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
     leftoverFailures = leftovers
   }
 
-  return { runs, summary, editCount, abortedReason: null }
+  return { runs, summary, editCount, abortedReason }
 }
 
 async function persistTestHarnessResult(params: {
