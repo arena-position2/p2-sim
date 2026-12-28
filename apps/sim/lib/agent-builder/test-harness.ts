@@ -1,44 +1,43 @@
 import { db } from '@sim/db'
-import { agentBuilder, workflowExecutionLogs } from '@sim/db/schema'
+import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
-import { sleep } from '@sim/utils/helpers'
-import { compareStrings } from '@sim/utils/string'
 import { and, eq } from 'drizzle-orm'
+import {
+  compileHarnessCases,
+  toAgentSlug as specAgentSlug,
+  type AgentSpec,
+  type CompiledHarnessCase,
+} from '@/lib/agent-builder/agent-spec'
 import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
+import { freezeAgentGraphs } from '@/lib/agent-builder/graph-freeze'
+import { collectSpecGraphIssues, ownedGraphHash } from '@/lib/agent-builder/graph-gate'
 import {
   type AgentTestCasesResult,
   buildHarnessReport,
-  type GeneratedHarnessCase,
   preservedHarnessFields,
 } from '@/lib/agent-builder/harness-result'
+import { type HarnessRun, runHarnessCase } from '@/lib/agent-builder/harness-run'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
-import { loadAgentPrdContent } from '@/lib/agent-builder/prd-file'
 import { buildWorkflowExecuteCurl } from '@/lib/agent-builder/response-mapping'
 import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
+import { requireConfirmedAgentSpec } from '@/lib/agent-builder/spec-store'
 import {
-  listStartFields,
-  loadStartInputFormat,
-  syncStartInputFormatFromPrd,
-} from '@/lib/agent-builder/start-execute-input'
+  bindDependsOn,
+  fillDummyInputs,
+  judgeCompiledHarnessCase,
+  stampSuiteToken,
+  workflowForCase,
+} from '@/lib/agent-builder/suite-judge'
 import {
-  emptyLiveRecordIds,
-  harvestRecordIds,
-  isInvalidTestCase,
-  judgeHarnessCase,
-  mergeLiveRecordIds,
-  requiredPrdOutputFields,
-} from '@/lib/agent-builder/test-cases'
-import {
-  buildTestHarnessPrompt,
+  buildHarnessFixPrompt,
+  buildHarnessRepairPrompt,
   TEST_HARNESS_DISABLED_TOOLS,
   type TestHarnessPromptParams,
 } from '@/lib/agent-builder/workflow-build-prompts'
-import { runSucceeded } from '@/lib/agent-builder/workflow-verify-pass'
 import { getAccessibleOAuthCredentials } from '@/lib/credentials/environment'
-import { materializeExecutionData } from '@/lib/logs/execution/trace-store'
 import { ensureWorkspaceFileFolderPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
 import { uploadWorkspaceFile } from '@/lib/uploads/contexts/workspace/file-manager'
 import { performFullDeploy } from '@/lib/workflows/orchestration/deploy'
@@ -46,20 +45,6 @@ import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
 import type { LocalCopilotStreamEvent } from '@/local-copilot/lib/types'
 
 const logger = createLogger('AgentBuilderTestHarness')
-
-/** Same logical case rerun this many times with no workflow edit means the turn is stuck. */
-const HARNESS_CASE_RERUNS_WITHOUT_EDIT = 3
-/** One suite pass, follow-ups, and a rerun. A longer turn with no edit is stuck. */
-const HARNESS_RUNS_WITHOUT_EDIT_PER_CASE = 4
-const HARNESS_MIN_RUNS_WITHOUT_EDIT = 20
-const THREAD_ID_KEYS = new Set([
-  'conversationid',
-  'conversation_id',
-  'threadid',
-  'thread_id',
-  'sessionid',
-  'session_id',
-])
 
 type HarnessTestCase = {
   index: number
@@ -78,36 +63,28 @@ type HarnessTestCase = {
   expectedStatus?: '2xx' | 'non-2xx'
   expectedResult?: string
   fixAttempted?: boolean
+  executionId?: string
+  runState?: 'draft' | 'deployed'
 }
 
 type AgentBuilderTestCasesPayload = AgentTestCasesResult
-
-type HarnessRun = {
-  workflowId: string
-  input: Record<string, unknown>
-  success: boolean
-  output: unknown
-  error?: string
-}
 
 type RunTestHarnessPassParams = TestHarnessPromptParams & {
   agentId: string
   userId: string
   workspaceId: string
   userPermission: string
+  spec: AgentSpec
+  cookieHeader?: string
+  userEmail?: string
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }
 
-function extractPrdToolsSection(prdContent: string | null): string | null {
-  if (!prdContent) return null
-  const match = prdContent.match(/(^##\s+(?:6\.\s*)?Tools[^\n]*\n[\s\S]*?)(?=\n##\s+|\s*$)/im)
-  const section = match?.[1]?.trim()
-  return section && section.length > 0 ? section : null
-}
-
-async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string | null> {
-  const content = await loadAgentPrdContent(workspaceId, prdPath)
-  return content.length > 0 ? content : null
+type HarnessSuiteCase = CompiledHarnessCase & {
+  workflowId: string
+  input: Record<string, unknown>
+  fillError?: string
+  suiteToken?: string
 }
 
 async function connectedCredentialsSummary(workspaceId: string, userId: string): Promise<string> {
@@ -129,225 +106,6 @@ async function connectedCredentialsSummary(workspaceId: string, userId: string):
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-function readWorkflowInput(args: Record<string, unknown> | undefined): Record<string, unknown> {
-  if (!args) return {}
-  if (isRecord(args.workflow_input)) return args.workflow_input
-  if (isRecord(args.input)) return args.input
-  return args
-}
-
-function readWorkflowId(args: Record<string, unknown> | undefined, fallback: string): string {
-  return typeof args?.workflowId === 'string' && args.workflowId.trim()
-    ? args.workflowId.trim()
-    : fallback
-}
-
-function inputKey(run: HarnessRun): string {
-  return `${run.workflowId}:${JSON.stringify(run.input)}`
-}
-
-function logicalCaseKey(workflowId: string, input: Record<string, unknown>): string {
-  const fields = fieldBag(input)
-  const chatTurn = typeof fields.message === 'string' && fields.message.trim().length > 0
-  const cleaned: Record<string, unknown> = {}
-  for (const key of Object.keys(fields).sort(compareStrings)) {
-    const lowered = key.trim().toLowerCase()
-    if (lowered === 'history') continue
-    if (chatTurn && THREAD_ID_KEYS.has(lowered)) continue
-    cleaned[key] = fields[key]
-  }
-  return `${workflowId}:${JSON.stringify(cleaned)}`
-}
-
-function collapseReruns(runs: HarnessRun[]): HarnessRun[] {
-  const latestByInput = new Map<string, HarnessRun>()
-  const order: string[] = []
-  for (const run of runs) {
-    const key = inputKey(run)
-    if (!latestByInput.has(key)) order.push(key)
-    latestByInput.set(key, run)
-  }
-  return order.flatMap((key) => {
-    const run = latestByInput.get(key)
-    return run ? [run] : []
-  })
-}
-
-function fieldBag(input: Record<string, unknown>): Record<string, unknown> {
-  return isRecord(input.input) ? input.input : input
-}
-
-function hasHarnessFileValue(value: unknown): boolean {
-  if (Array.isArray(value)) {
-    return value.some(
-      (item) =>
-        isRecord(item) &&
-        (typeof item.id === 'string' ||
-          typeof item.key === 'string' ||
-          typeof item.url === 'string')
-    )
-  }
-  return (
-    isRecord(value) &&
-    (typeof value.id === 'string' || typeof value.key === 'string' || typeof value.url === 'string')
-  )
-}
-
-const NO_FILE_CASE = /\b(without|no)\b[\s\w]{0,24}\bfiles?\b/i
-const FILE_CASE =
-  /\b(upload|uploads|uploaded|attach|attached|attachment|attachments|pdf|csv|xlsx?|docx?|spreadsheet|file case|file input|with (a |an )?(file|files)|using (a |an )?(file|files))\b/i
-
-function isFileStartField(type: string): boolean {
-  return type === 'file[]' || type === 'files' || type === 'file'
-}
-
-/** Optional file fields may stay empty when the case does not use a file. */
-function caseNeedsFileField(
-  field: { required?: boolean },
-  title: string,
-  description: string
-): boolean {
-  if (field.required === false) return false
-  if (field.required === true) return true
-  const text = `${title} ${description}`
-  if (NO_FILE_CASE.test(text)) return false
-  return FILE_CASE.test(text)
-}
-
-async function missingHappyPathFiles(
-  run: HarnessRun,
-  title: string,
-  description: string
-): Promise<string[]> {
-  if (isInvalidTestCase(title, description)) return []
-  const fields = listStartFields(await loadStartInputFormat(run.workflowId))
-  const values = fieldBag(run.input)
-  return fields.flatMap((field) => {
-    if (!isFileStartField(field.type)) return []
-    if (!caseNeedsFileField(field, title, description)) return []
-    return hasHarnessFileValue(values[field.name]) ? [] : [field.name]
-  })
-}
-
-function statusCodeForRun(run: HarnessRun): number {
-  if (isRecord(run.output)) {
-    const status = run.output.statusCode ?? run.output.status
-    if (typeof status === 'number' && status >= 100 && status <= 599) return status
-  }
-  return run.success && runSucceeded(run.output) ? 200 : 500
-}
-
-function outputBodyForRun(run: HarnessRun): string {
-  if (run.output === undefined) {
-    return JSON.stringify({ error: run.error ?? 'Workflow run failed' }, null, 2)
-  }
-  if (typeof run.output === 'string') return run.output
-  try {
-    return JSON.stringify(run.output, null, 2)
-  } catch {
-    return String(run.output)
-  }
-}
-
-function readExecutionId(output: unknown): string {
-  return isRecord(output) && typeof output.executionId === 'string' ? output.executionId : ''
-}
-
-/** Copilot truncates large run_workflow results; persist the stored execution instead. */
-async function hydrateHarnessRun(run: HarnessRun, workspaceId: string): Promise<HarnessRun> {
-  const executionId = readExecutionId(run.output)
-  if (!executionId) return run
-
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const [row] = await db
-      .select({
-        status: workflowExecutionLogs.status,
-        executionData: workflowExecutionLogs.executionData,
-        workspaceId: workflowExecutionLogs.workspaceId,
-      })
-      .from(workflowExecutionLogs)
-      .where(
-        and(
-          eq(workflowExecutionLogs.executionId, executionId),
-          eq(workflowExecutionLogs.workflowId, run.workflowId)
-        )
-      )
-      .limit(1)
-
-    if (row?.executionData && (row.status === 'completed' || row.status === 'failed')) {
-      const data = await materializeExecutionData(row.executionData as Record<string, unknown>, {
-        workspaceId: row.workspaceId || workspaceId,
-        workflowId: run.workflowId,
-        executionId,
-      })
-      const success = row.status === 'completed'
-      const error = typeof data.error === 'string' ? data.error : run.error
-      return {
-        ...run,
-        success,
-        output: {
-          executionId,
-          success,
-          output: data.finalOutput ?? null,
-          ...(error ? { error } : {}),
-        },
-        ...(error ? { error } : {}),
-      }
-    }
-
-    if (attempt < 3) await sleep(200)
-  }
-
-  return run
-}
-
-function parseCaseManifest(summary: string): Array<{
-  title: string
-  description: string
-  run: number
-  workflowId?: string
-  expectedStatus?: '2xx' | 'non-2xx'
-  expectedResult?: string
-}> {
-  const marker = summary.lastIndexOf('TEST_CASES_JSON')
-  const source = marker >= 0 ? summary.slice(marker + 'TEST_CASES_JSON'.length) : summary
-  const match = /\[[\s\S]*\]/.exec(source)
-  if (!match) return []
-  try {
-    const parsed: unknown = JSON.parse(match[0])
-    if (!Array.isArray(parsed)) return []
-    return parsed.flatMap((item) => {
-      if (!isRecord(item)) return []
-      if (typeof item.title !== 'string' || typeof item.description !== 'string') return []
-      if (typeof item.run !== 'number' || !Number.isInteger(item.run) || item.run < 1) return []
-      const workflowId =
-        typeof item.workflowId === 'string' && item.workflowId.trim()
-          ? item.workflowId.trim()
-          : undefined
-      const expectedStatus =
-        item.expectedStatus === '2xx' || item.expectedStatus === 'non-2xx'
-          ? item.expectedStatus
-          : undefined
-      const expectedResult =
-        typeof item.expectedResult === 'string' && item.expectedResult.trim()
-          ? item.expectedResult.trim()
-          : undefined
-      return [
-        {
-          title: item.title,
-          description: item.description,
-          run: item.run,
-          ...(workflowId ? { workflowId } : {}),
-          ...(expectedStatus ? { expectedStatus } : {}),
-          ...(expectedResult ? { expectedResult } : {}),
-        },
-      ]
-    })
-  } catch {
-    return []
-  }
 }
 
 async function applyProposedPatch(params: {
@@ -387,12 +145,11 @@ function curlWithPayload(curlCommand: string, payload: Record<string, unknown>):
     ...(userEmail ? { userEmail } : {}),
     payload: {
       ...executePayloadFromHarnessInput(payload),
-      ...(previous.selectedOutputs ? { selectedOutputs: previous.selectedOutputs } : {}),
       ...(previous.stream
         ? {
             stream: previous.stream,
-            includeSteps: previous.includeSteps,
-            ...(previous.sections ? { sections: previous.sections } : {}),
+            ...(previous.includeSteps ? { includeSteps: previous.includeSteps } : {}),
+            ...(previous.includeThinking ? { includeThinking: previous.includeThinking } : {}),
           }
         : {}),
     },
@@ -409,60 +166,11 @@ function sampleCaseForWorkflow(
       .reverse()
       .find(
         (item) =>
-          !isInvalidTestCase(item.title, item.description) &&
+          item.expectedFailure !== true &&
           item.statusCode >= 200 &&
           item.statusCode < 300
       ) ?? [...owned].reverse()[0]
   )
-}
-
-async function refreshDeploySample(params: {
-  agentId: string
-  workspaceId: string
-  userId: string
-  workflowId: string
-}) {
-  const [agent] = await db
-    .select({
-      deployResult: agentBuilder.deployResult,
-    })
-    .from(agentBuilder)
-    .where(
-      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
-    )
-    .limit(1)
-
-  const deployResult = agent?.deployResult
-  if (!agent || !deployResult) return
-
-  const redeploy = await performFullDeploy({
-    workflowId: params.workflowId,
-    userId: params.userId,
-  })
-  const linkedWorkflows: NonNullable<(typeof deployResult)['linkedWorkflows']> = []
-  for (const linked of deployResult.linkedWorkflows ?? []) {
-    const linkedRedeploy = await performFullDeploy({
-      workflowId: linked.workflowId,
-      userId: params.userId,
-    })
-    linkedWorkflows.push({
-      ...linked,
-      deploymentVersion: linkedRedeploy.version ?? linked.deploymentVersion,
-    })
-  }
-
-  await db
-    .update(agentBuilder)
-    .set({
-      deployResult: {
-        ...deployResult,
-        deploymentVersion: redeploy.version ?? deployResult.deploymentVersion,
-        ...(linkedWorkflows.length > 0 ? { linkedWorkflows } : {}),
-      },
-    })
-    .where(
-      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
-    )
 }
 
 /** Writes each workflow's deploy sample from the harness run that used live ids. */
@@ -487,7 +195,7 @@ async function applyHarnessDeploySamples(params: {
   const deployResult = agent?.deployResult
   if (!agent || !deployResult?.curlCommand) return
 
-  const folderSegments = ['agent-builder', toAgentSlug(agent.agentName)]
+  const folderSegments = ['agent-builder', specAgentSlug(agent.agentName)]
   const { folderId } = await ensureWorkspaceFileFolderPath({
     workspaceId: params.workspaceId,
     userId: params.userId,
@@ -507,7 +215,7 @@ async function applyHarnessDeploySamples(params: {
       params.workspaceId,
       params.userId,
       Buffer.from(primaryCase.outputBody, 'utf-8'),
-      `${toAgentSlug(agent.agentName)}-response.json`,
+      `${specAgentSlug(agent.agentName)}-response.json`,
       'application/json',
       { folderId, notifyWorkspaceChange: true }
     )
@@ -538,7 +246,7 @@ async function applyHarnessDeploySamples(params: {
       params.workspaceId,
       params.userId,
       Buffer.from(linkedCase.outputBody, 'utf-8'),
-      `${toAgentSlug(agent.agentName)}-${toAgentSlug(linked.workflowName)}-${linked.workflowId.slice(-6)}-response.json`,
+      `${specAgentSlug(agent.agentName)}-${specAgentSlug(linked.workflowName)}-${linked.workflowId.slice(-6)}-response.json`,
       'application/json',
       { folderId, notifyWorkspaceChange: true }
     )
@@ -565,80 +273,6 @@ async function applyHarnessDeploySamples(params: {
     )
 }
 
-function withDeployedCurls(docContent: string, curlCommand: string): string {
-  const nextBlock = `## Base cURL Request\n\n\`\`\`bash\n${curlCommand}\n\`\`\``
-  if (/## Base cURL Request\n\n```bash\n[\s\S]*?```/.test(docContent)) {
-    return docContent.replace(/## Base cURL Request\n\n```bash\n[\s\S]*?```/, nextBlock)
-  }
-  return docContent
-}
-
-/** Writes the deployed execute curls into a saved test-case document after deploy. */
-export async function refreshSavedTestCaseDocumentCurls(params: {
-  agentId: string
-  workspaceId: string
-  userId: string
-  curlCommand: string
-}): Promise<void> {
-  const curlCommand = params.curlCommand.trim()
-  if (!curlCommand) return
-
-  const [agent] = await db
-    .select({
-      agentName: agentBuilder.agentName,
-      testCasesResult: agentBuilder.testCasesResult,
-    })
-    .from(agentBuilder)
-    .where(
-      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
-    )
-    .limit(1)
-
-  const saved = agent?.testCasesResult
-  if (!agent || !saved?.docContent) return
-
-  const docContent = withDeployedCurls(saved.docContent, curlCommand)
-  if (docContent === saved.docContent) return
-
-  const agentSlug = toAgentSlug(agent.agentName)
-  const folderSegments = ['agent-builder', agentSlug, 'test-cases']
-  const { folderId } = await ensureWorkspaceFileFolderPath({
-    workspaceId: params.workspaceId,
-    userId: params.userId,
-    pathSegments: folderSegments,
-  })
-  const uploadedDoc = await uploadWorkspaceFile(
-    params.workspaceId,
-    params.userId,
-    Buffer.from(docContent, 'utf-8'),
-    `${agentSlug}-test-cases.md`,
-    'text/markdown',
-    { folderId, notifyWorkspaceChange: true }
-  )
-
-  await db
-    .update(agentBuilder)
-    .set({
-      testCasesResult: {
-        ...saved,
-        docFilePath: `${folderSegments.join('/')}/${uploadedDoc.name}`,
-        docFileName: uploadedDoc.name,
-        docContent,
-      },
-    })
-    .where(
-      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
-    )
-}
-
-function toAgentSlug(agentName: string): string {
-  const slug = agentName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64)
-  return slug || 'agent'
-}
 
 function testCaseDoc(params: {
   agentName: string
@@ -694,161 +328,208 @@ function testCaseDoc(params: {
   ].join('\n')
 }
 
+function emitHarnessText(
+  onEvent: ((event: LocalCopilotStreamEvent) => void) | undefined,
+  content: string
+) {
+  onEvent?.({ type: 'text_delta', content: `${content}\n` })
+}
+
+function ownedWorkflows(params: RunTestHarnessPassParams): Array<{ id: string; name: string }> {
+  return [
+    { id: params.workflowId, name: params.agentName },
+    ...(params.linkedWorkflows ?? []),
+  ]
+}
+
+async function collectGraphIssues(
+  params: RunTestHarnessPassParams
+): Promise<Array<{ workflowId: string; name: string; issues: string[] }>> {
+  return collectSpecGraphIssues({
+    spec: params.spec,
+    workspaceId: params.workspaceId,
+    primaryWorkflowId: params.workflowId,
+    workflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
+  })
+}
+
+function workflowIdForCase(
+  sample: CompiledHarnessCase,
+  params: RunTestHarnessPassParams
+): string {
+  const match = ownedWorkflows(params).find(
+    (workflow) => workflow.name.trim().toLowerCase() === sample.workflowName.trim().toLowerCase()
+  )
+  if (match) return match.id
+  if (params.spec.workflows[0]?.name === sample.workflowName) return params.workflowId
+  return params.workflowId
+}
+
+async function compileSuiteCases(params: RunTestHarnessPassParams): Promise<HarnessSuiteCase[]> {
+  const compiled = compileHarnessCases(params.spec)
+  const token = `t${Date.now().toString(36)}`
+  const suite: HarnessSuiteCase[] = []
+  for (const sample of compiled) {
+    const workflow = workflowForCase(params.spec, sample)
+    const filled = await fillDummyInputs({
+      workflow,
+      sample,
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      agentSlug: specAgentSlug(params.agentName),
+    })
+    if (filled.error) {
+      suite.push({
+        ...sample,
+        workflowId: workflowIdForCase(sample, params),
+        input: filled.input,
+        fillError: filled.error,
+        description: `${sample.description} ${filled.error}`,
+      })
+      continue
+    }
+    suite.push({
+      ...sample,
+      workflowId: workflowIdForCase(sample, params),
+      input: stampSuiteToken(filled.input, token),
+      suiteToken: token,
+    })
+  }
+  return suite
+}
+
+async function reloadOwnedWorkflows(params: RunTestHarnessPassParams): Promise<void> {
+  const [row] = await db
+    .select({ workflowIds: agentBuilder.workflowIds })
+    .from(agentBuilder)
+    .where(eq(agentBuilder.id, params.agentId))
+    .limit(1)
+  const ids = Array.from(
+    new Set([
+      params.workflowId,
+      ...(row?.workflowIds ?? []),
+      ...(params.linkedWorkflows ?? []).map((item) => item.id),
+    ])
+  )
+  const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
+    primaryWorkflowId: params.workflowId,
+    workflowIds: ids,
+  })
+  await db
+    .update(agentBuilder)
+    .set({ workflowIds: finalizedWorkflowIds })
+    .where(eq(agentBuilder.id, params.agentId))
+  params.linkedWorkflows = await loadActiveAgentWorkflows(
+    params.workspaceId,
+    finalizedWorkflowIds.filter((id) => id !== params.workflowId)
+  )
+}
+
 async function judgeHarnessRuns(params: {
+  suite: HarnessSuiteCase[]
   runs: HarnessRun[]
-  summary: string
-  workspaceId: string
-  prdContent: string | null
   editCount?: number
 }): Promise<HarnessTestCase[]> {
-  const collapsed = collapseReruns(params.runs)
-  const manifest = parseCaseManifest(params.summary)
-  const selected =
-    manifest.length > 0
-      ? manifest.flatMap((entry) => {
-          const named = params.runs[entry.run - 1]
-          if (!named) return []
-          const latest = [...params.runs].reverse().find((run) => inputKey(run) === inputKey(named))
-          return [{ entry, run: latest ?? named }]
-        })
-      : collapsed.map((run, index) => ({
-          entry: {
-            title: `Test case ${index + 1}`,
-            description: 'Executed by the Agent Builder test harness.',
-            run: index + 1,
-            workflowId: run.workflowId,
-          },
-          run,
-        }))
-
-  const requiredFields = requiredPrdOutputFields(params.prdContent)
-  let live = emptyLiveRecordIds()
-  let writerSucceeded = false
+  // liveToken for chained cases is the earlier obtained wire body or suite token.
   const testCases: HarnessTestCase[] = []
-
-  for (let i = 0; i < selected.length; i++) {
-    const item = selected[i]
-    if (!item) continue
-    const run = await hydrateHarnessRun(item.run, params.workspaceId)
-    const missingFiles = await missingHappyPathFiles(run, item.entry.title, item.entry.description)
-    const inputPayload = JSON.stringify(run.input, null, 2)
-    const outputBody =
-      missingFiles.length > 0
-        ? JSON.stringify(
-            {
-              error: `Happy-path case is missing file input: ${missingFiles.join(', ')}`,
-              output: run.output ?? null,
-            },
-            null,
-            2
-          )
-        : outputBodyForRun(run)
-    const statusCode = missingFiles.length > 0 ? 500 : statusCodeForRun(run)
-    const liveIds = [...live.created, ...live.listed]
-    const judged = judgeHarnessCase({
-      title: item.entry.title,
-      description: item.entry.description,
-      status: 'ran',
-      statusCode,
-      outputBody,
-      expectedStatus: item.entry.expectedStatus,
-      expectedResult: item.entry.expectedResult,
-      liveIds,
-      writerSucceeded,
-      requiredFields,
-    })
-    const expectedFailure = judged.expectedStatus === 'non-2xx'
-    live = mergeLiveRecordIds(live, harvestRecordIds(outputBody, statusCode))
-    if (!expectedFailure && judged.passed) writerSucceeded = true
+  for (let i = 0; i < params.suite.length; i++) {
+    const sample = params.suite[i]
+    if (!sample) continue
+    const run =
+      params.runs[i] ??
+      ({
+        workflowId: sample.workflowId,
+        input: sample.input,
+        success: false,
+        output: { error: 'The harness did not run this case.' },
+        error: 'The harness did not run this case.',
+        statusCode: 500,
+        outputBody: JSON.stringify({ error: 'The harness did not run this case.' }, null, 2),
+        responseStyle: 'sync',
+        runState: 'draft',
+        streamSections: [],
+        thinkingSeen: false,
+      } satisfies HarnessRun)
+    const liveToken = sample.dependsOn ? sample.suiteToken : undefined
+    const judged = sample.fillError
+      ? {
+          passed: false,
+          error: sample.fillError,
+          expectedStatus: sample.expectedStatus,
+          expectedResult: sample.expectedResult,
+        }
+      : judgeCompiledHarnessCase({
+          sample,
+          run,
+          liveToken: sample.dependsOn ? liveToken : undefined,
+        })
     testCases.push({
       index: i + 1,
-      title: item.entry.title,
-      description: item.entry.description,
-      inputPayload,
-      statusCode,
-      outputBody,
+      title: sample.title,
+      description: sample.description,
+      inputPayload: JSON.stringify(run.input, null, 2),
+      statusCode: run.statusCode,
+      outputBody: run.outputBody,
       inputFilePath: '',
       outputFilePath: '',
       workflowId: run.workflowId,
       status: 'ran',
-      expectedFailure,
+      expectedFailure: judged.expectedStatus === 'non-2xx',
       expectedStatus: judged.expectedStatus,
       expectedResult: judged.expectedResult,
       passed: judged.passed,
       error: judged.error,
       fixAttempted: (params.editCount ?? 0) > 0 && !judged.passed,
+      ...(run.executionId ? { executionId: run.executionId } : {}),
+      runState: run.runState,
     })
   }
-
   return testCases
 }
 
-async function leftoverHappyPaths(
-  runs: HarnessRun[],
-  summary: string,
-  workspaceId: string,
-  prdContent: string | null
-): Promise<Array<{ title: string; expected: string; obtained: string }>> {
-  const judged = await judgeHarnessRuns({
-    runs,
-    summary,
-    workspaceId,
-    prdContent,
-  })
+function leftoversFromJudged(
+  judged: HarnessTestCase[]
+): Array<{ title: string; expected: string; obtained: string }> {
   return judged.flatMap((item) => {
     if (item.passed !== false) return []
     return [
       {
         title: item.title,
         expected: `${item.expectedStatus ?? '2xx'}: ${item.expectedResult ?? item.description}`,
-        obtained: `HTTP ${item.statusCode}: ${item.outputBody.slice(0, 240)}`,
+        obtained: `HTTP ${item.statusCode} ${item.runState ?? 'draft'}${
+          item.executionId ? ` execution ${item.executionId}` : ''
+        }: ${item.outputBody}`,
       },
     ]
   })
 }
 
-function leftoverKey(leftovers: Array<{ title: string }>): string {
-  return leftovers
-    .map((item) => item.title)
-    .sort(compareStrings)
-    .join('|')
-}
-
-async function runOneHarnessTurn(
+async function runCopilotHarnessTurn(
   params: RunTestHarnessPassParams,
-  promptParams: TestHarnessPromptParams
+  message: string
 ): Promise<{
-  runs: HarnessRun[]
   summary: string
   editCount: number
-  stalled: boolean
+  changed: boolean
+  editedWorkflowIds: string[]
 }> {
-  const pending = new Map<string, { workflowId: string; input: Record<string, unknown> }>()
-  const runs: HarnessRun[] = []
   const patchIds: Array<{ patchId: string; workflowId: string }> = []
   const editedWorkflowIds = new Set<string>()
-  const logicalRunCounts = new Map<string, number>()
-  const controller = new AbortController()
-  const runBudget = Math.max(
-    HARNESS_MIN_RUNS_WITHOUT_EDIT,
-    (promptParams.savedCases?.length ?? 8) * HARNESS_RUNS_WITHOUT_EDIT_PER_CASE
-  )
+  const createdWorkflowIds: string[] = []
   let summary = ''
   let editCount = 0
-  let stalled = false
-  let runsSinceEdit = 0
+  let redeployError: string | null = null
 
   try {
     for await (const event of runLocalCopilotAgent({
       userId: params.userId,
       workspaceId: params.workspaceId,
       workflowId: params.workflowId,
-      message: buildTestHarnessPrompt(promptParams),
+      message,
       userPermission: params.userPermission,
       config: getAgentBuilderModelConfig(),
       disabledTools: [...TEST_HARNESS_DISABLED_TOOLS],
       forceServerWorkflowRuns: true,
-      signal: controller.signal,
       ...(params.deployed ? { forceDeployedWorkflowRuns: true } : {}),
     })) {
       params.onEvent?.(event)
@@ -868,20 +549,21 @@ async function runOneHarnessTurn(
           workflowId: patchWorkflowId,
         })
         editedWorkflowIds.add(patchWorkflowId)
-      } else if (event.type === 'tool_call_start') {
-        if (event.toolName === 'run_workflow') {
-          pending.set(event.toolCallId, {
-            workflowId: readWorkflowId(event.args, params.workflowId),
-            input: readWorkflowInput(event.args),
-          })
-        } else if (event.toolName === 'edit_workflow') {
-          editCount += 1
-          editedWorkflowIds.add(readWorkflowId(event.args, params.workflowId))
+      } else if (event.type === 'tool_call_start' && event.toolName === 'edit_workflow') {
+        editCount += 1
+        editedWorkflowIds.add(
+          typeof event.args?.workflowId === 'string' && event.args.workflowId.trim()
+            ? event.args.workflowId.trim()
+            : params.workflowId
+        )
+      } else if (event.type === 'tool_call_result' && event.toolName === 'create_workflow') {
+        if (event.success && isRecord(event.output)) {
+          const createdId =
+            typeof event.output.workflowId === 'string' ? event.output.workflowId.trim() : ''
+          if (createdId) createdWorkflowIds.push(createdId)
         }
       } else if (event.type === 'tool_call_result' && event.toolName === 'edit_workflow') {
         if (event.success) {
-          logicalRunCounts.clear()
-          runsSinceEdit = 0
           const editedWorkflowId = [...editedWorkflowIds].at(-1) ?? params.workflowId
           await applyHeldInlineToolSecrets({
             agentId: params.agentId,
@@ -894,129 +576,227 @@ async function runOneHarnessTurn(
               userId: params.userId,
             })
             if (!redeploy.success) {
-              logger.warn('Could not redeploy workflow after harness fix', {
-                workflowId: editedWorkflowId,
-                error: redeploy.error,
-              })
+              redeployError =
+                redeploy.error ?? `Could not redeploy workflow ${editedWorkflowId} after a harness fix.`
+              throw new Error(redeployError)
             }
           }
-        }
-      } else if (event.type === 'tool_call_result' && event.toolName === 'run_workflow') {
-        const started = pending.get(event.toolCallId)
-        const workflowId = started?.workflowId ?? params.workflowId
-        const input = started?.input ?? {}
-        runs.push({
-          workflowId,
-          input,
-          success: event.success,
-          output: event.output,
-          ...(event.error ? { error: event.error } : {}),
-        })
-        pending.delete(event.toolCallId)
-        runsSinceEdit += 1
-        const fields = fieldBag(input)
-        if (Object.keys(fields).length > 0) {
-          const caseKey = logicalCaseKey(workflowId, input)
-          const caseRuns = (logicalRunCounts.get(caseKey) ?? 0) + 1
-          logicalRunCounts.set(caseKey, caseRuns)
-          if (caseRuns >= HARNESS_CASE_RERUNS_WITHOUT_EDIT) {
-            stalled = true
-            logger.warn('Test harness stopped repeating the same case', {
-              workflowId,
-              caseRuns,
-            })
-            controller.abort()
-            break
-          }
-        }
-        if (runsSinceEdit >= runBudget) {
-          stalled = true
-          logger.warn('Test harness stopped after too many runs without a workflow fix', {
-            workflowId,
-            runsSinceEdit,
-            runBudget,
-          })
-          controller.abort()
-          break
         }
       }
     }
   } catch (error) {
-    if (!controller.signal.aborted) {
-      const message = error instanceof Error ? error.message : String(error)
-      summary += `\n${message}`
-      logger.warn('Test harness threw', { workflowId: params.workflowId, error: message })
-    }
+    const messageText = error instanceof Error ? error.message : String(error)
+    if (redeployError) throw error
+    summary += `\n${messageText}`
+    logger.warn('Test harness Copilot turn threw', {
+      workflowId: params.workflowId,
+      error: messageText,
+    })
   }
 
-  if (params.deployed && (editCount > 0 || patchIds.length > 0)) {
-    for (const workflowId of editedWorkflowIds) {
-      const redeploy = await performFullDeploy({
-        workflowId,
-        userId: params.userId,
+  if (createdWorkflowIds.length > 0) {
+    const [row] = await db
+      .select({ workflowIds: agentBuilder.workflowIds })
+      .from(agentBuilder)
+      .where(eq(agentBuilder.id, params.agentId))
+      .limit(1)
+    await db
+      .update(agentBuilder)
+      .set({
+        workflowIds: Array.from(
+          new Set([params.workflowId, ...(row?.workflowIds ?? []), ...createdWorkflowIds])
+        ),
       })
-      if (!redeploy.success) {
-        logger.warn('Could not redeploy workflow after harness patches', {
-          workflowId,
-          error: redeploy.error,
-        })
-      }
-    }
-    await refreshDeploySample(params)
+      .where(eq(agentBuilder.id, params.agentId))
+    await reloadOwnedWorkflows(params)
   }
 
-  return { runs, summary, editCount, stalled }
+  return {
+    summary,
+    editCount,
+    changed: editCount > 0 || patchIds.length > 0,
+    editedWorkflowIds: Array.from(editedWorkflowIds),
+  }
+}
+
+async function runHarnessSuite(
+  params: RunTestHarnessPassParams,
+  suite: HarnessSuiteCase[]
+): Promise<HarnessRun[]> {
+  const obtainedByCaseId = new Map<string, unknown>()
+  const runs: HarnessRun[] = []
+  for (const sample of suite) {
+    if (sample.fillError) {
+      const output = { error: sample.fillError }
+      runs.push({
+        workflowId: sample.workflowId,
+        input: sample.input,
+        success: false,
+        output,
+        error: sample.fillError,
+        statusCode: 500,
+        outputBody: JSON.stringify(output, null, 2),
+        responseStyle: workflowForCase(params.spec, sample).responseStyle,
+        runState: params.deployed ? 'deployed' : 'draft',
+        streamSections: [],
+        thinkingSeen: false,
+      })
+      continue
+    }
+    const bound = bindDependsOn(sample.input, sample.dependsOn, obtainedByCaseId)
+    if (bound.error) {
+      const output = { error: bound.error }
+      runs.push({
+        workflowId: sample.workflowId,
+        input: sample.input,
+        success: false,
+        output,
+        error: bound.error,
+        statusCode: 500,
+        outputBody: JSON.stringify(output, null, 2),
+        responseStyle: workflowForCase(params.spec, sample).responseStyle,
+        runState: params.deployed ? 'deployed' : 'draft',
+        streamSections: [],
+        thinkingSeen: false,
+      })
+      continue
+    }
+    const input = bound.input
+    const workflow = workflowForCase(params.spec, sample)
+    const run = await runHarnessCase({
+      workflowId: sample.workflowId,
+      input,
+      deployed: params.deployed,
+      responseStyle: workflow.responseStyle,
+      cookieHeader: params.cookieHeader,
+      curlCommand: params.curlCommand,
+      userEmail: params.userEmail,
+      onEvent: params.onEvent,
+    })
+    runs.push(run)
+    obtainedByCaseId.set(sample.id, run.output)
+  }
+  return runs
 }
 
 /**
- * Runs the Copilot suite, then one continuation for leftover failures.
- * Stops when leftovers clear, the same cases still fail, or a turn repeats a case.
+ * Server-owned harness: repair the graph, plan or load the suite, run and
+ * judge every case, then let Copilot fix named leftovers and rerun the same
+ * cases until they pass or a fix does not change the leftover set.
  */
 async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
+  suite: HarnessSuiteCase[]
   runs: HarnessRun[]
   summary: string
   editCount: number
   abortedReason: string | null
+  judged: HarnessTestCase[]
 }> {
-  let runs: HarnessRun[] = []
-  let summary = ''
   let editCount = 0
+  let summary = ''
   let abortedReason: string | null = null
-  let previousLeftoverKey: string | null = null
-  let leftoverFailures: TestHarnessPromptParams['leftoverFailures']
 
-  while (true) {
-    const turn = await runOneHarnessTurn(params, {
-      ...params,
-      leftoverFailures,
-    })
-    editCount += turn.editCount
-    if (turn.runs.length > 0) {
-      runs = turn.runs
-      summary = turn.summary
-    } else if (!summary) {
-      summary = turn.summary
-    }
-    if (turn.stalled) {
-      abortedReason =
-        'The test harness stopped after repeating cases without a workflow fix.'
-      break
-    }
-
-    const leftovers = await leftoverHappyPaths(
-      runs,
-      summary,
-      params.workspaceId,
-      params.prdContent
+  const seenHashes = new Set<string>()
+  let graphIssues = await collectGraphIssues(params)
+  if (graphIssues.length > 0) {
+    emitHarnessText(params.onEvent, 'Repairing workflows before the suite runs.')
+    const repair = await runCopilotHarnessTurn(
+      params,
+      buildHarnessRepairPrompt({ ...params, graphIssues })
     )
-    if (leftovers.length === 0) break
-    const key = leftoverKey(leftovers)
-    if (previousLeftoverKey !== null && key === previousLeftoverKey) break
-    previousLeftoverKey = key
-    leftoverFailures = leftovers
+    summary += repair.summary
+    editCount += repair.editCount
+    await reloadOwnedWorkflows(params)
   }
 
-  return { runs, summary, editCount, abortedReason }
+  const frozen = await freezeAgentGraphs({
+    spec: params.spec,
+    workspaceId: params.workspaceId,
+    userId: params.userId,
+    agentId: params.agentId,
+    primaryWorkflowId: params.workflowId,
+    workflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
+  })
+  graphIssues = frozen.issues
+  if (graphIssues.length > 0) {
+    abortedReason = graphIssues
+      .flatMap((item) => item.issues.map((issue) => `${item.name}: ${issue}`))
+      .join(' ')
+  }
+
+  let suite = (await compileSuiteCases(params)).filter((sample) => {
+    if (params.deployed) return true
+    return workflowForCase(params.spec, sample).responseStyle !== 'async'
+  })
+  emitHarnessText(params.onEvent, `Running ${suite.length} test cases.`)
+  let runs = abortedReason ? [] : await runHarnessSuite(params, suite)
+  let judged = await judgeHarnessRuns({ suite, runs, editCount })
+  let leftovers = leftoversFromJudged(judged)
+  seenHashes.add(await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id)))
+
+  while (leftovers.length > 0 && !abortedReason) {
+    emitHarnessText(params.onEvent, 'Fixing leftover test cases.')
+    const beforeHash = await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id))
+    const fix = await runCopilotHarnessTurn(
+      params,
+      buildHarnessFixPrompt({ ...params, leftoverFailures: leftovers })
+    )
+    summary += fix.summary
+    editCount += fix.editCount
+    if (!fix.changed) {
+      abortedReason = 'The test harness stopped because the leftover cases were not edited.'
+      break
+    }
+    await reloadOwnedWorkflows(params)
+    const afterFreeze = await freezeAgentGraphs({
+      spec: params.spec,
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      agentId: params.agentId,
+      primaryWorkflowId: params.workflowId,
+      workflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
+    })
+    if (afterFreeze.issues.length > 0) {
+      abortedReason = afterFreeze.issues
+        .flatMap((item) => item.issues.map((issue) => `${item.name}: ${issue}`))
+        .join(' ')
+      break
+    }
+    if (params.deployed) {
+      const redeployIds = new Set([
+        ...fix.editedWorkflowIds,
+        ...ownedWorkflows(params).map((workflow) => workflow.id),
+      ])
+      for (const workflowId of redeployIds) {
+        const redeploy = await performFullDeploy({
+          workflowId,
+          userId: params.userId,
+        })
+        if (!redeploy.success) {
+          abortedReason =
+            redeploy.error ?? `Could not redeploy workflow ${workflowId} after a harness fix.`
+          break
+        }
+      }
+      if (abortedReason) break
+    }
+    const afterHash = await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id))
+    if (afterHash === beforeHash || seenHashes.has(afterHash)) {
+      abortedReason = 'The test harness stopped because the graph hash did not change.'
+      break
+    }
+    seenHashes.add(afterHash)
+    suite = (await compileSuiteCases(params)).filter((sample) => {
+      if (params.deployed) return true
+      return workflowForCase(params.spec, sample).responseStyle !== 'async'
+    })
+    emitHarnessText(params.onEvent, `Rerunning ${suite.length} test cases.`)
+    runs = await runHarnessSuite(params, suite)
+    judged = await judgeHarnessRuns({ suite, runs, editCount })
+    leftovers = leftoversFromJudged(judged)
+  }
+
+  return { suite, runs, summary, editCount, abortedReason, judged }
 }
 
 async function persistTestHarnessResult(params: {
@@ -1028,22 +808,21 @@ async function persistTestHarnessResult(params: {
   curlCommand: string
   linkedWorkflows?: Array<{ id: string; name: string }>
   deployed?: boolean
+  suite: HarnessSuiteCase[]
   runs: HarnessRun[]
-  summary: string
+  judged?: HarnessTestCase[]
   error?: string
   editCount?: number
-  abortedReason?: string | null
-  prdContent?: string | null
 }): Promise<AgentBuilderTestCasesPayload> {
-  const judged = await judgeHarnessRuns({
-    runs: params.runs,
-    summary: params.summary,
-    workspaceId: params.workspaceId,
-    prdContent: params.prdContent ?? null,
-    editCount: params.editCount,
-  })
+  const judged =
+    params.judged ??
+    (await judgeHarnessRuns({
+      suite: params.suite,
+      runs: params.runs,
+      editCount: params.editCount,
+    }))
 
-  const agentSlug = toAgentSlug(params.agentName)
+  const agentSlug = specAgentSlug(params.agentName)
   const folderSegments = ['agent-builder', agentSlug, 'test-cases']
   const { folderId } = await ensureWorkspaceFileFolderPath({
     workspaceId: params.workspaceId,
@@ -1073,6 +852,33 @@ async function persistTestHarnessResult(params: {
       ...judgedCase,
       inputFilePath: `${folderSegments.join('/')}/${uploadedInput.name}`,
       outputFilePath: `${folderSegments.join('/')}/${uploadedOutput.name}`,
+    })
+  }
+
+  for (const linked of params.linkedWorkflows ?? []) {
+    if (params.runs.some((run) => run.workflowId === linked.id)) continue
+    const index = testCases.length + 1
+    const outputBody = JSON.stringify(
+      { error: `Linked workflow ${linked.name} was not run.` },
+      null,
+      2
+    )
+    testCases.push({
+      index,
+      title: `Run ${linked.name}`,
+      description: `Run the PRD cases for ${linked.name}.`,
+      inputPayload: '{}',
+      statusCode: 500,
+      outputBody,
+      inputFilePath: '',
+      outputFilePath: '',
+      workflowId: linked.id,
+      status: 'ran',
+      expectedFailure: false,
+      expectedStatus: '2xx',
+      expectedResult: `PRD cases on ${linked.name}`,
+      passed: false,
+      error: `Linked workflow ${linked.name} was not run.`,
     })
   }
 
@@ -1150,53 +956,36 @@ export async function runAgentTestHarness(params: {
   prdPath: string | null
   curlCommand?: string | null
   deployed?: boolean
-  savedCases?: GeneratedHarnessCase[]
+  cookieHeader?: string
+  userEmail?: string
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }): Promise<AgentBuilderTestCasesPayload> {
   const curlCommand = params.curlCommand ?? ''
   const deployed = params.deployed === true
   try {
-    const prdContent = await loadPrdContent(params.workspaceId, params.prdPath)
-    const ownedForSync = [params.workflowId, ...(params.workflowIds ?? [])]
-    if (prdContent) {
-      for (const ownedWorkflowId of ownedForSync) {
-        await syncStartInputFormatFromPrd(ownedWorkflowId, prdContent)
-      }
-    }
-    const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
+    const loaded = await requireConfirmedAgentSpec({
+      workspaceId: params.workspaceId,
+      prdPath: params.prdPath,
+      agentName: params.agentName,
+    })
+    const spec = loaded.stored.spec
+    const prdContent = loaded.markdown
+    const frozen = await freezeAgentGraphs({
+      spec,
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      agentId: params.agentId,
       primaryWorkflowId: params.workflowId,
       workflowIds: [params.workflowId, ...(params.workflowIds ?? [])],
     })
     await db
       .update(agentBuilder)
-      .set({ workflowIds: finalizedWorkflowIds })
+      .set({ workflowIds: frozen.workflowIds })
       .where(eq(agentBuilder.id, params.agentId))
     const linkedWorkflows = await loadActiveAgentWorkflows(
       params.workspaceId,
-      finalizedWorkflowIds.filter((id) => id !== params.workflowId)
+      frozen.workflowIds.filter((id) => id !== params.workflowId)
     )
-    const [savedRow] = await db
-      .select({ testCasesResult: agentBuilder.testCasesResult })
-      .from(agentBuilder)
-      .where(eq(agentBuilder.id, params.agentId))
-      .limit(1)
-    const savedFromRow = savedRow?.testCasesResult?.testCases.flatMap((item) => {
-      let input: Record<string, unknown> = {}
-      try {
-        const parsed: unknown = JSON.parse(item.inputPayload)
-        if (isRecord(parsed)) input = parsed
-      } catch {}
-      return [
-        {
-          title: item.title,
-          description: item.description,
-          input,
-          workflowId: item.workflowId,
-          workflowName: item.workflowName,
-        },
-      ]
-    })
-    const savedUnrun = params.savedCases ?? savedFromRow
     return await runAndPersistTestHarness({
       agentId: params.agentId,
       workspaceId: params.workspaceId,
@@ -1205,8 +994,10 @@ export async function runAgentTestHarness(params: {
       agentName: params.agentName,
       workflowId: params.workflowId,
       goals: params.goals,
+      spec,
       prdContent,
-      prdToolsSection: extractPrdToolsSection(prdContent),
+      specJson: JSON.stringify(spec),
+      prdToolsSection: spec.tools.join(', '),
       connectedCredentialsSummary: await connectedCredentialsSummary(
         params.workspaceId,
         params.userId
@@ -1214,7 +1005,8 @@ export async function runAgentTestHarness(params: {
       curlCommand,
       deployed,
       linkedWorkflows,
-      savedCases: savedUnrun && savedUnrun.length > 0 ? savedUnrun : undefined,
+      cookieHeader: params.cookieHeader,
+      userEmail: params.userEmail,
       onEvent: params.onEvent,
     })
   } catch (error) {
@@ -1227,8 +1019,8 @@ export async function runAgentTestHarness(params: {
       workflowId: params.workflowId,
       curlCommand,
       linkedWorkflows: [],
+      suite: [],
       runs: [],
-      summary: '',
       error: message,
     })
   }
@@ -1241,9 +1033,13 @@ async function runAndPersistTestHarness(
   }
 ): Promise<AgentBuilderTestCasesPayload> {
   const outcome = await runTestHarnessPass(params)
+  const draftAsyncOnly =
+    params.deployed !== true && outcome.suite.length === 0 && !outcome.abortedReason
   const error =
     outcome.abortedReason ??
-    (outcome.runs.length === 0 ? 'The test harness did not run any workflow cases.' : undefined)
+    (outcome.runs.length === 0 && !draftAsyncOnly
+      ? 'The test harness did not run any workflow cases.'
+      : undefined)
   return persistTestHarnessResult({
     agentId: params.agentId,
     workspaceId: params.workspaceId,
@@ -1253,11 +1049,10 @@ async function runAndPersistTestHarness(
     curlCommand: params.curlCommand,
     linkedWorkflows: params.linkedWorkflows,
     deployed: params.deployed,
+    suite: outcome.suite,
     runs: outcome.runs,
-    summary: outcome.summary,
+    judged: outcome.judged,
     error,
     editCount: outcome.editCount,
-    abortedReason: outcome.abortedReason,
-    prdContent: params.prdContent,
   })
 }

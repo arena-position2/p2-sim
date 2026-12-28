@@ -73,6 +73,8 @@ function renderInlineFormatted(text: string) {
 function cleanChatText(text: string): string {
   return text
     .replaceAll('[READY_FOR_PRD]', '')
+    .replace(/<CLARIFY_STATE>[\s\S]*?<\/CLARIFY_STATE>/g, '')
+    .trim()
     .replace(/<UPDATED_PRD>[\s\S]*?(?:<\/UPDATED_PRD>|$)/gi, '')
     .replace(/<\/?UPDATED_PRD>/gi, '')
     .trim()

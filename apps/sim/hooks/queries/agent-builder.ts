@@ -184,6 +184,8 @@ export function useGenerateAgentBuilderPrd() {
         prdPath: data.prdPath,
         fileName: data.fileName,
         content: data.content,
+        confirmed: data.confirmed,
+        fingerprint: data.fingerprint,
       })
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
@@ -203,20 +205,24 @@ export function useUpdateAgentBuilderPrd() {
       agentId,
       workspaceId,
       content,
+      confirm,
     }: {
       agentId: string
       workspaceId: string
-      content: string
+      content?: string
+      confirm?: boolean
     }) =>
       requestJson(updateAgentBuilderPrdContract, {
         params: { agentId },
-        body: { workspaceId, content },
+        body: { workspaceId, content, confirm },
       }),
     onSuccess: (data, variables) => {
       queryClient.setQueryData(agentBuilderKeys.prd(variables.workspaceId, variables.agentId), {
         prdPath: data.prdPath,
         fileName: data.fileName,
         content: data.content,
+        confirmed: data.confirmed,
+        fingerprint: data.fingerprint,
       })
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.tools(variables.workspaceId, variables.agentId),

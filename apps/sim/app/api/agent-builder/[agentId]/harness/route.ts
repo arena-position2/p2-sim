@@ -108,6 +108,8 @@ export const POST = withRouteHandler(
               userId,
               userPermission,
               message,
+              cookieHeader: request.headers.get('cookie') ?? '',
+              userEmail: session.user.email ?? '',
               onEvent: (event) => {
                 const live = copilotEventToClientPayload(event)
                 if (live) send(live)
@@ -143,6 +145,8 @@ export const POST = withRouteHandler(
         userId,
         userPermission,
         message,
+        cookieHeader: request.headers.get('cookie') ?? '',
+        userEmail: session.user.email ?? '',
       })
       return NextResponse.json(toResponse(result))
     } catch (error) {

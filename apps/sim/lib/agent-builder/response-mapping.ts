@@ -185,12 +185,16 @@ export function buildWorkflowExecuteCurl(params: {
   apiKey: string
   userEmail?: string
   payload: Record<string, unknown>
+  extraHeaders?: Record<string, string>
 }): string {
-  const { executeUrl, apiKey, userEmail, payload } = params
+  const { executeUrl, apiKey, userEmail, payload, extraHeaders } = params
   return [
     `curl -X POST "${executeUrl}" \\`,
     `  -H "X-API-Key: ${apiKey}" \\`,
     ...(userEmail ? [`  -H "X-Sim-Email: ${userEmail}" \\`] : []),
+    ...Object.entries(extraHeaders ?? {}).map(
+      ([name, value]) => `  -H "${name}: ${value}" \\`
+    ),
     '  -H "Content-Type: application/json" \\',
     `  -d '${JSON.stringify(payload).replaceAll("'", `'\\''`)}'`,
   ].join('\n')

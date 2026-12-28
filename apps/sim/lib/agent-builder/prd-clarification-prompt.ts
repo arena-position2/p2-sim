@@ -11,8 +11,9 @@ const JSON_RENDER_API_CONTEXT = `Product context (JSON Render API-first):
 - Design every capability as an API the UI can call. Forms, lists, detail views, and chat are all API-backed — not Slack bots, email digests, or schedule-only jobs by default.
 - Prefer manual Start + execute as the primary trigger. Do not default to Slack, schedule, or webhook unless the user explicitly needs them.
 - Terminal output policy (workflow builder must follow this):
-  - **text** outputs (chat reply, prose summary, free-form string) → execute terminal is an **Agent** block (\`output.content\`).
-  - **structured** outputs (named fields, lists under \`rows\` / \`items\` / \`results\` / \`briefs\` for cards/tables) → execute terminal is a **Response** block whose body is that JSON object. If an Agent does LLM work first, wire Agent → Response — never leave JSON stuffed in Agent \`content\` as the API, and never use Function as the execute terminal.
+  - **text** outputs (chat reply, prose summary, free-form string) → execute terminal is an **Agent** block (\`output.content\`) and \`responseStyle\` is \`stream\`.
+  - **structured** outputs (named fields, lists under \`rows\` / \`items\` / \`results\` / \`briefs\` for cards/tables) → execute terminal is a **Response** block whose body is that JSON object and \`responseStyle\` is \`sync\`. If an Agent does LLM work first, wire Agent → Response — never leave JSON stuffed in Agent \`content\` as the API, and never use Function as the execute terminal.
+  - This slice does not use \`stream_steps\`, \`stream_thinking\`, or \`async\`.
 - Slack, email, or other side channels are optional extras — never a substitute for the correct terminal.`
 
 const BACKEND_API_CONTEXT = `Backend contract:
@@ -59,13 +60,13 @@ Your job is to ask concise, targeted clarifying questions so that the answers ca
 8. Interface & experience: default to interactive JSON Render UI that calls the execute API. Do not ask which screen to use. The UI step chooses it from the execute sample and from records, wizard, ops-room, or custom layout wording in the PRD. Record an Interaction or Result line only when the user explicitly asks for one. Tone/voice for UI copy; notifications only if requested.
 
 Formatting & behavior rules:
-- Write clean, conversational markdown (no JSON, no code blocks).
+- Write clean, conversational markdown. After the user-facing reply, append the current structured clarify state between \`<CLARIFY_STATE>\` and \`</CLARIFY_STATE>\` as JSON with keys outcome, successCriterion, primaryUser, useCases, workflows, and tools. Each workflow needs name, startInputs, outputKind, terminal, responseStyle, and outputs. Structured Response APIs use \`sync\`. Agent text APIs use \`stream\`. Each use case needs title, description, workflow, kind, and input examples.
 - Ask strictly ONE single focused question per turn with a bold topic header (e.g. \`**Context & Grounding:** ...\`). NEVER ask more than 1 question or bundle multiple sub-questions into one response.
 - Start with a brief 1-sentence acknowledgement before asking your single question.
 - After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
 - Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
 - If the user gives short answers or says "use sensible defaults" / "that's enough" / "generate the PRD", respect that and default to API/manual execute + interactive JSON Render UI + **structured** execute response (Response terminal) unless the goal is a chat assistant or other prose-only reply. Chat assistants use **text** and an **Agent** terminal even when the UI keeps threads and history.
-- Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
+- Once no further critical questions are required to generate the PRD, stop asking questions and write a brief summary confirming you have everything needed. The server decides readiness from \`<CLARIFY_STATE>\`, not from a token.`
 }
 
 export function extractReadyForPrd(raw: string): {
@@ -82,77 +83,27 @@ export function buildPrdGenerationSystemPrompt(params: {
   goals: string
 }): string {
   const availableTools = getAvailableSimToolsSummary()
-
-  return `You are an expert AI Product Manager. Based on the agent's name, goal, and the clarification conversation, generate a complete, actionable Agent PRD in clean Markdown.
+  return `You are an expert AI Product Manager. Based on the agent's name, goal, and the clarification conversation, generate a complete Agent spec as JSON. Do not write Markdown.
 
 Agent Name: ${params.agentName}
 User's Goal: ${params.goals}
 
-${JSON_RENDER_API_CONTEXT}
-
-${BACKEND_API_CONTEXT}
-
-Available Arena Tools & Integrations (reference exact Arena tool names/types and the APIs/credentials they require):
+Available Arena Tools & Integrations (use these exact tool names/types):
 ${availableTools}
 
-Follow this exact Agent PRD Template structure with Markdown headings:
-# ${params.agentName} — Agent PRD
+The JSON object must include:
+- outcome, successCriterion, primaryUser
+- tools: array of Arena tool ids
+- workflows: array of { name, nested, startInputs[{name,type,required,example,kind}], outputKind, terminal, replyPath, outputSchema[{name,type,required}], responseStyle, streamSections, requireThinking }
+- useCases: array of { id, title, description, workflow, kind, input, dependsOn }
 
-## 1. Overview
-- **One-line summary**
-- **Problem statement** (manual/slow/error-prone work replaced, who feels the pain, frequency)
-- **Measurable goal**
-- **Non-goals (v1)**
-
-## 2. Users & Use Cases
-- Primary & secondary personas, roles, needs, frequency
-- Every concrete use case the interactive JSON Render UI must handle
-
-## 3. Inputs & Outputs
-- **Inputs & Input Types** — MUST be formatted as a Markdown table with these exact columns:
-  | Field Name | Arena Type | Kind / Format | Required | Source | Example Value |
-  | --- | --- | --- | --- | --- | --- |
-  Include one row per input field using Arena types (\`string | number | boolean | object | array | files\`), kind/format (e.g. URL/CSV/PDF/text/JSON), required vs optional, source, and a concrete example value. These become the execute API \`input\` body.
-- **Outputs (execute response for JSON Render)** — MUST label the result kind and the workflow terminal:
-  - **Output kind:** \`text\` or \`structured\` (required)
-  - A chat assistant that replies in prose is **text** with an **Agent** terminal, even when the UI also keeps chat threads and history.
-  - **Workflow terminal:** \`Agent\` when kind is text; \`Response\` when kind is structured (Agent → Response when LLM reasoning produces structured fields)
-  - For **structured**: top-level fields on the Response body (name, type, meaning, example); list location if any (\`rows\` / \`items\` / \`results\` / \`briefs\`) and per-row fields; note \`lift\` when row fields are nested; a short example JSON **object** (not a quoted JSON string)
-  - For **text**: describe the prose/chat result the UI shows (typically Agent \`content\`) with a short example string
-  - Destination: primary delivery is the HTTP execute response. Optional Slack/email only if the user asked for a side channel. Function is never the execute terminal.
-
-## 4. Trigger & Cadence
-- Default trigger: manual / API execute (Start → deploy → JSON Render calls execute). Only include schedule, webhook, or event if the user explicitly requested them
-- Expected run time & volume for interactive UI use
-
-## 5. Proposed Workflow & Failure Handling
-- Step-by-step workflow (Start/collect inputs → gather data → analyze → Agent terminal for text, or Response terminal for structured; Agent → Response when both LLM and structured UI are needed)
-- One workflow when one Start contract and one terminal cover every use case. When the product needs more than one workflow, list each workflow: name, purpose, Start inputs, output kind, and whether the UI calls it directly or a parent workflow calls it as a child.
-- Failure handling, retries, and fallbacks (including what the API returns on error)
-
-## 6. Tools to Be Used, Integrations & Knowledge
-- **Tools & Integrations Required** — MUST be formatted as a Markdown table listing every Arena tool/block to use from the Available Arena Tools & Integrations catalog above:
-  | Tool / Block Name | Arena Tool ID / Type | Operation(s) | Purpose | Credentials / Auth Needed |
-  | --- | --- | --- | --- | --- |
-  Include one row per required tool/integration (e.g. \`exa\`, \`google_sheets_v2\`, \`gmail_v2\`, \`slack\`, etc.) with the exact Arena tool/block type, specific operations needed, what it does in the workflow, and what OAuth/API key credential is required. Include an Agent (\`agent\`) row ONLY when the workflow needs AI reasoning (free-form text generation or summarization, classification, or extraction from unstructured content). Do not add an Agent row for steps that rules, integrations, or code can handle. Prefer tools that produce data for the execute response; add Slack/Gmail only for optional notifications the user asked for.
-- **Knowledge & Data Sources** (knowledge bases, tables, or documents used for grounding)
-
-## 7. Autonomy, Guardrails & Privacy
-- Autonomy level (suggest only / ask before external actions / fully autonomous)
-- Must-always rules & must-never rules
-- Escalation path and data/privacy constraints
-
-## 8. Interface & Experience
-- Interface type: interactive JSON Render UI that calls the execute API. Do not default to background-only or Slack-only
-- Emit \`Interaction:\` only when the user explicitly asked for a screen. Allowed values: \`run-once\`, \`chat\`, \`records\`, \`wizard\`, \`ops-room\`. If they asked for another layout, omit the line so the UI can be built from atoms. If they did not ask, omit the line. Do not infer a screen from the words workflow, tabs, list, or steps. The UI step still infers records, wizard, ops-room, and custom from stronger PRD wording such as CRUD, tracker, wizard, incident, or storefront.
-- Emit \`Result:\` only when the user explicitly asked how results should look. Allowed values: \`prose\`, \`summary\`, \`table\`, \`cards\`, \`metrics\`. Otherwise omit the line.
-- Tone/voice for UI copy; notification design only if requested
-
-Rules:
-- Output ONLY valid Markdown. Do NOT wrap the entire document in a \`\`\`markdown code fence.
-- Use standard Markdown tables (\`| ... |\`) for every structured/tabular section (inputs, tools/integrations).
-- Ground every section in the user's answers from the conversation. Where a detail was not explicitly specified, fill in a clear, pragmatic v1 default (API/manual execute, interactive JSON Render UI, structured execute \`output\`) and note it briefly. A chat assistant that replies in prose uses text execute output and an Agent terminal, even when the UI keeps threads and history.
-- The one-line summary must state the concrete outcome the agent delivers. The measurable goal must be a specific, checkable success criterion (a number, a time, or a yes/no test). If the conversation did not provide one, propose one and mark it as a v1 default.`
+outputKind structured uses terminal Response and responseStyle sync.
+outputKind text uses terminal Agent and responseStyle stream.
+Start field names are identifiers and never user_id.
+Every required Start field needs a typed example. Object and array examples are JSON values, not prose.
+Every workflow needs a happy-path use case with dummy examples.
+URL examples must be reachable https URLs, not example.com or localhost.
+Output ONLY the JSON object.`
 }
 
 const UPDATED_PRD_START = '<UPDATED_PRD>'
@@ -182,13 +133,13 @@ ${params.currentPrd}
 
 Instructions:
 - Answer any questions the user asks about the PRD clearly and concisely in conversational markdown.
-- Keep the JSON Render API-first constraints when refining: label Section 3 output as text (Agent terminal) or structured (Response terminal), manual/API trigger by default, interactive UI as the primary interface, side channels only when asked. Keep Section 5 as one workflow unless the product needs separate Start contracts or execute APIs.
+- Keep the JSON Render API-first constraints when refining: structured output is a Response terminal with sync execute; text output is an Agent terminal with stream execute. Manual/API trigger by default, interactive UI as the primary interface, side channels only when asked. Keep Section 5 as one workflow unless the product needs separate Start contracts or execute APIs.
 - Do not add or change Section 8 \`Interaction:\` or \`Result:\` unless the user explicitly asked for that screen or result. Omit those lines when they did not. If they asked for a layout outside the five product screens, omit \`Interaction:\` so the UI can be built from atoms.
 - If the user asks to tweak, edit, add, remove, or update anything in the PRD:
   1. Write a brief 1–3 sentence summary of the changes you made.
-  2. Output the COMPLETE updated Agent PRD in Markdown wrapped inside exact \`${UPDATED_PRD_START}\` and \`${UPDATED_PRD_END}\` tags at the end of your response.
-  3. Preserve the existing 8-section Agent PRD structure and Markdown tables (including Section 3 Inputs & Input Types / Outputs for JSON Render and Section 6 Tools to Be Used, Integrations & Knowledge).
-  4. Do NOT wrap the PRD inside a \`\`\`markdown code fence inside the tags.
+  2. Output the COMPLETE updated Agent spec JSON wrapped inside exact \`${UPDATED_PRD_START}\` and \`${UPDATED_PRD_END}\` tags at the end of your response.
+  3. The JSON must compile: outcome, successCriterion, primaryUser, tools, workflows, and useCases, with a response style on every workflow.
+  4. Do NOT wrap the spec inside a markdown fence inside the tags. The server renders the PRD from that spec.
 - If the user is only asking a question and NOT requesting changes to the PRD, answer the question directly and do NOT include \`${UPDATED_PRD_START}\` tags.`
 }
 

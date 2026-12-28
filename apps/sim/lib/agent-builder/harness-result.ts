@@ -21,6 +21,8 @@ export interface GeneratedHarnessCase {
   input: Record<string, unknown>
   workflowName?: string
   workflowId?: string
+  expectedStatus?: '2xx' | 'non-2xx'
+  expectedResult?: string
 }
 
 export interface AgentHarnessCase {

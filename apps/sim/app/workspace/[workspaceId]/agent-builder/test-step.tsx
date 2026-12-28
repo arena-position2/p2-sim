@@ -50,6 +50,7 @@ interface TestStepProps {
   onGenerateTestCases: () => void
   onGenerateUi: () => void
   canGenerateUi?: boolean
+  deployed?: boolean
 }
 
 export function TestStep({
@@ -64,6 +65,7 @@ export function TestStep({
   onGenerateTestCases,
   onGenerateUi,
   canGenerateUi = true,
+  deployed = false,
 }: TestStepProps) {
   const blockedByEarlierStep =
     staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
@@ -113,7 +115,7 @@ export function TestStep({
 
         <Button
           variant='primary'
-          disabled={!workflowId || isGeneratingTestCases}
+          disabled={!workflowId || !deployed || isGeneratingTestCases}
           onClick={onGenerateTestCases}
           className='shrink-0 gap-1.5'
         >

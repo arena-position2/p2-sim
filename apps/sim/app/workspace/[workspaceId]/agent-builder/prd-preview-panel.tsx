@@ -16,6 +16,8 @@ interface PrdPreviewPanelProps {
   isGenerating: boolean
   isSaving?: boolean
   onSave?: (nextContent: string) => Promise<void>
+  confirmed?: boolean
+  onConfirm?: () => Promise<void>
   error?: string | null
 }
 
@@ -192,6 +194,8 @@ export function PrdPreviewPanel({
   isGenerating,
   isSaving = false,
   onSave,
+  confirmed = false,
+  onConfirm,
   error,
 }: PrdPreviewPanelProps) {
   const [isEditing, setIsEditing] = useState(false)
@@ -294,6 +298,17 @@ export function PrdPreviewPanel({
             </>
           ) : content && !isGenerating ? (
             <>
+              {onConfirm && !confirmed && (
+                <Button
+                  variant='primary'
+                  size='sm'
+                  onClick={() => void onConfirm()}
+                  disabled={isSaving}
+                  className='gap-1.5'
+                >
+                  Confirm PRD
+                </Button>
+              )}
               {onSave && (
                 <Button
                   variant='outline'

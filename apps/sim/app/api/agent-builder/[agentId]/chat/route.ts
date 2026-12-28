@@ -4,13 +4,25 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { compileAgentSpec, extractJsonObject } from '@/lib/agent-builder/agent-spec'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
+import {
+  clarifyStateReady,
+  extractClarifyState,
+  mergeClarifyState,
+} from '@/lib/agent-builder/clarify-state'
 import {
   buildPrdClarificationSystemPrompt,
   buildPrdRefinementSystemPrompt,
   extractReadyForPrd,
   extractUpdatedPrd,
 } from '@/lib/agent-builder/prd-clarification-prompt'
+import {
+  loadAgentSpec,
+  loadClarifyJson,
+  saveAgentSpec,
+  saveClarifyJson,
+} from '@/lib/agent-builder/spec-store'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   getAgentBuilderChatContract,
@@ -19,12 +31,6 @@ import {
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
-import { findWorkspaceFileFolderIdByPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
-import {
-  fetchWorkspaceFileBuffer,
-  getWorkspaceFileByName,
-  updateWorkspaceFileContent,
-} from '@/lib/uploads/contexts/workspace/file-manager'
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 import {
   appendMessage,
@@ -98,13 +104,13 @@ export const GET = withRouteHandler(
 
     const rows = await getMessages(agent.conversationId)
     const messages = serializeMessages(rows)
-    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
+    const clarify = await loadClarifyJson(workspaceId, agent.agentName)
 
     return NextResponse.json({
       conversationId: agent.conversationId,
       currentStage: agent.currentStage ?? 'STAGE_1_COMPLETED',
       messages,
-      readyForPrd: Boolean(lastAssistant?.readyForPrd),
+      readyForPrd: clarifyStateReady(clarify),
     })
   }
 )
@@ -185,26 +191,14 @@ export const POST = withRouteHandler(
     const historyRows = await getMessages(conversationId)
 
     let currentPrdContent: string | null = null
-    let prdFileRecord: Awaited<ReturnType<typeof getWorkspaceFileByName>> | null = null
     if (agent.prdPath) {
       try {
-        const segments = agent.prdPath.split('/').filter(Boolean)
-        const fileName = segments.pop()
-        if (fileName) {
-          const folderId =
-            segments.length > 0
-              ? await findWorkspaceFileFolderIdByPath(workspaceId, segments)
-              : null
-          prdFileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
-            folderId: folderId ?? null,
-          })
-          if (prdFileRecord) {
-            const buffer = await fetchWorkspaceFileBuffer(prdFileRecord, {
-              maxBytes: 2 * 1024 * 1024,
-            })
-            currentPrdContent = buffer.toString('utf-8')
-          }
-        }
+        const loaded = await loadAgentSpec({
+          workspaceId,
+          prdPath: agent.prdPath,
+          agentName: agent.agentName,
+        })
+        currentPrdContent = loaded?.markdown ?? null
       } catch (error) {
         logger.warn('Could not load existing PRD for chat refinement', {
           agentId,
@@ -296,36 +290,50 @@ export const POST = withRouteHandler(
           if (isRefiningPrd) {
             const extracted = extractUpdatedPrd(accumulated)
             cleanText = extracted.cleanText
-            if (extracted.updatedPrdContent && prdFileRecord && agent.prdPath) {
-              await updateWorkspaceFileContent(
+            if (extracted.updatedPrdContent) {
+              const compiled = compileAgentSpec(extractJsonObject(extracted.updatedPrdContent))
+              if (!compiled.ok) {
+                throw new Error(compiled.errors.join(' ') || 'Updated spec did not compile.')
+              }
+              const saved = await saveAgentSpec({
                 workspaceId,
-                prdFileRecord.id,
                 userId,
-                Buffer.from(extracted.updatedPrdContent, 'utf-8'),
-                'text/markdown',
-                {
-                  version: { source: 'api', authorUserId: userId },
-                }
-              )
+                agentName: agent.agentName,
+                spec: compiled.spec,
+                confirmed: false,
+                existingPrdPath: agent.prdPath,
+              })
               await db
                 .update(agentBuilder)
                 .set({
-                  requiredTools: null,
+                  prdPath: saved.prdPath,
+                  requiredTools: compiled.spec.tools,
                   ...(hasBuiltArtifact(agent)
                     ? { staleFromStep: 'tools' as const }
                     : { staleFromStep: null }),
                 })
                 .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
               updatedPrd = {
-                prdPath: agent.prdPath,
-                fileName: prdFileRecord.name,
-                content: extracted.updatedPrdContent,
+                prdPath: saved.prdPath,
+                fileName: saved.prdPath.split('/').pop() ?? saved.prdPath,
+                content: saved.markdown,
               }
             }
           } else {
-            const extracted = extractReadyForPrd(accumulated)
+            const extractedState = extractClarifyState(accumulated)
+            const extracted = extractReadyForPrd(extractedState.cleanText)
             cleanText = extracted.cleanText
-            readyForPrd = extracted.readyForPrd
+            const previous = await loadClarifyJson(workspaceId, agent.agentName)
+            const merged = mergeClarifyState(previous, extractedState.state)
+            if (extractedState.state) {
+              await saveClarifyJson({
+                workspaceId,
+                userId,
+                agentName: agent.agentName,
+                value: merged,
+              })
+            }
+            readyForPrd = clarifyStateReady(merged)
           }
 
           const cleanThinking = accumulatedThinking.trim() || undefined
@@ -357,7 +365,7 @@ export const POST = withRouteHandler(
           })
         } finally {
           if (!completed && accumulated.trim().length > 0) {
-            const { cleanText } = extractReadyForPrd(accumulated)
+            const { cleanText } = extractReadyForPrd(extractClarifyState(accumulated).cleanText)
             const cleanThinking = accumulatedThinking.trim() || undefined
             await appendMessage({
               conversationId: activeConversationId,

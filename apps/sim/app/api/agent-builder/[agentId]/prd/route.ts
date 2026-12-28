@@ -4,10 +4,16 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
+import { compileAgentSpec, extractJsonObject } from '@/lib/agent-builder/agent-spec'
+import { clarifyStateReady, specFromClarifyState } from '@/lib/agent-builder/clarify-state'
 import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import { buildPrdGenerationSystemPrompt } from '@/lib/agent-builder/prd-clarification-prompt'
-import { clearedTestCasesResult } from '@/lib/agent-builder/harness-result'
-import { prdFingerprint } from '@/lib/agent-builder/prd-fingerprint'
+import {
+  confirmAgentSpec,
+  loadAgentSpec,
+  loadClarifyJson,
+  saveAgentSpec,
+} from '@/lib/agent-builder/spec-store'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import {
   generateAgentBuilderPrdContract,
@@ -17,16 +23,6 @@ import {
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
-import {
-  ensureWorkspaceFileFolderPath,
-  findWorkspaceFileFolderIdByPath,
-} from '@/lib/uploads/contexts/workspace/file-folder-manager'
-import {
-  fetchWorkspaceFileBuffer,
-  getWorkspaceFileByName,
-  updateWorkspaceFileContent,
-  uploadWorkspaceFile,
-} from '@/lib/uploads/contexts/workspace/file-manager'
 import { getUserEntityPermissions } from '@/lib/workspaces/permissions/utils'
 import { getMessages } from '@/local-copilot/lib/persistence/store'
 import type { ChatMessage } from '@/local-copilot/lib/providers/types'
@@ -34,25 +30,12 @@ import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
 
 const logger = createLogger('AgentBuilderPrdAPI')
 
-const MAX_PRD_BYTES = 2 * 1024 * 1024
-
-function toAgentSlug(agentName: string): string {
-  const slug = agentName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64)
-  return slug || 'agent'
-}
-
 function formatSSE(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`
 }
 
-function stripOuterMarkdownFence(raw: string): string {
-  const trimmed = raw.trim()
-  const match = /^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/i.exec(trimmed)
-  return match ? match[1].trim() : trimmed
+async function compileSpecFromModel(raw: string) {
+  return compileAgentSpec(extractJsonObject(raw))
 }
 
 export const GET = withRouteHandler(
@@ -85,37 +68,34 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    const prdPath = agent.prdPath ?? null
-    if (!prdPath) {
+    if (!agent.prdPath) {
       return NextResponse.json({
         prdPath: null,
         fileName: null,
         content: null,
+        confirmed: false,
+        fingerprint: null,
       })
     }
 
-    const segments = prdPath.split('/').filter(Boolean)
-    const fileName = segments.pop() ?? null
-    if (!fileName) {
-      return NextResponse.json({ prdPath, fileName: null, content: null })
-    }
-
-    const folderId =
-      segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
-    const fileRecord = await getWorkspaceFileByName(workspaceId, fileName, {
-      folderId: folderId ?? null,
+    const loaded = await loadAgentSpec({
+      workspaceId,
+      prdPath: agent.prdPath,
+      agentName: agent.agentName,
     })
-
-    if (!fileRecord) {
-      return NextResponse.json({ prdPath, fileName, content: null })
+    if (!loaded) {
+      return NextResponse.json(
+        { error: 'Regenerate the PRD so a compiled spec exists.' },
+        { status: 409 }
+      )
     }
-
-    const buffer = await fetchWorkspaceFileBuffer(fileRecord, { maxBytes: MAX_PRD_BYTES })
 
     return NextResponse.json({
-      prdPath,
-      fileName: fileRecord.name,
-      content: buffer.toString('utf-8'),
+      prdPath: loaded.prdPath,
+      fileName: loaded.prdPath.split('/').pop() ?? null,
+      content: loaded.markdown,
+      confirmed: loaded.stored.confirmed,
+      fingerprint: loaded.stored.fingerprint,
     })
   }
 )
@@ -154,168 +134,144 @@ export const POST = withRouteHandler(
     const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
 
     if (agent.prdPath && !regenerate) {
-      const existingSegments = agent.prdPath.split('/').filter(Boolean)
-      const existingFileName = existingSegments.pop() ?? null
-      if (existingFileName) {
-        const existingFolderId =
-          existingSegments.length > 0
-            ? await findWorkspaceFileFolderIdByPath(workspaceId, existingSegments)
-            : null
-        const existingFile = await getWorkspaceFileByName(workspaceId, existingFileName, {
-          folderId: existingFolderId ?? null,
-        })
-        if (existingFile) {
-          const existingBuffer = await fetchWorkspaceFileBuffer(existingFile, {
-            maxBytes: MAX_PRD_BYTES,
-          })
-          const existingPayload = {
-            prdPath: agent.prdPath,
-            fileId: existingFile.id,
-            fileName: existingFile.name,
-            content: existingBuffer.toString('utf-8'),
-            status: agent.status ?? 'PRD_GENERATED',
-            currentStage: agent.currentStage ?? 'PRD_GENERATED',
-          }
-          if (wantsStream) {
-            const encoder = new TextEncoder()
-            const doneStream = new ReadableStream({
-              start(controller) {
-                controller.enqueue(encoder.encode(formatSSE({ type: 'done', ...existingPayload })))
-                controller.close()
-              },
-            })
-            return new Response(doneStream, {
-              headers: {
-                'Content-Type': 'text/event-stream',
-                'Cache-Control': 'no-cache, no-transform',
-                Connection: 'keep-alive',
-              },
-            })
-          }
-          return NextResponse.json(existingPayload)
+      const existing = await loadAgentSpec({
+        workspaceId,
+        prdPath: agent.prdPath,
+        agentName: agent.agentName,
+      })
+      if (existing) {
+        const existingPayload = {
+          prdPath: existing.prdPath,
+          fileId: existing.specPath,
+          fileName: existing.prdPath.split('/').pop() ?? `${existing.prdPath}`,
+          content: existing.markdown,
+          status: agent.status ?? 'PRD_GENERATED',
+          currentStage: agent.currentStage ?? 'PRD_GENERATED',
+          confirmed: existing.stored.confirmed,
+          fingerprint: existing.stored.fingerprint,
         }
+        if (wantsStream) {
+          const encoder = new TextEncoder()
+          const doneStream = new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(formatSSE({ type: 'done', ...existingPayload })))
+              controller.close()
+            },
+          })
+          return new Response(doneStream, {
+            headers: {
+              'Content-Type': 'text/event-stream',
+              'Cache-Control': 'no-cache, no-transform',
+              Connection: 'keep-alive',
+            },
+          })
+        }
+        return NextResponse.json(existingPayload)
       }
     }
 
+    const clarify = await loadClarifyJson(workspaceId, agent.agentName)
+    if (!clarifyStateReady(clarify)) {
+      return NextResponse.json(
+        { error: 'Finish clarifying the outcome, use cases, inputs, outputs, and style first.' },
+        { status: 409 }
+      )
+    }
+    const fromClarify = specFromClarifyState(clarify)
     const historyRows = agent.conversationId ? await getMessages(agent.conversationId) : []
-    const llmMessages: ChatMessage[] = [
-      {
-        role: 'system',
-        content: buildPrdGenerationSystemPrompt({
-          agentName: agent.agentName,
-          goals: agent.goals,
-        }),
-      },
-      ...historyRows
-        .filter((row) => row.role === 'user' || row.role === 'assistant')
-        .map((row) => {
-          const content = row.content as LocalCopilotMessageContent
-          return {
-            role: row.role as 'user' | 'assistant',
-            content: content.text ?? '',
-          }
-        }),
-      {
-        role: 'user',
-        content: `Generate the complete Agent PRD in Markdown for "${agent.agentName}" based on our conversation above.`,
-      },
-    ]
-
     const { config, provider } = getAgentBuilderProvider()
 
-    const savePrdAndReturnPayload = async (rawMarkdown: string) => {
-      const prdMarkdown = stripOuterMarkdownFence(rawMarkdown)
-      if (!prdMarkdown) {
-        throw new Error('Model returned an empty PRD')
+    const generateRawSpec = async (): Promise<string> => {
+      const llmMessages: ChatMessage[] = [
+        {
+          role: 'system',
+          content: buildPrdGenerationSystemPrompt({
+            agentName: agent.agentName,
+            goals: agent.goals,
+          }),
+        },
+        ...historyRows
+          .filter((row) => row.role === 'user' || row.role === 'assistant')
+          .map((row) => {
+            const content = row.content as LocalCopilotMessageContent
+            return {
+              role: row.role as 'user' | 'assistant',
+              content: content.text ?? '',
+            }
+          }),
+        {
+          role: 'user',
+          content: `Generate the complete Agent spec JSON for "${agent.agentName}" based on our conversation above.`,
+        },
+      ]
+      let accumulated = ''
+      for await (const chunk of provider.chatCompletionStream({
+        model: config.model,
+        messages: llmMessages,
+        temperature: 0.2,
+        maxTokens: 8192,
+        thinkingLevel: 'medium',
+      })) {
+        if (chunk.type === 'text' && chunk.content) accumulated += chunk.content
       }
+      return accumulated
+    }
 
-      const agentSlug = toAgentSlug(agent.agentName)
-      const folderSegments = ['agent-builder', agentSlug]
-      const targetFileName = `${agentSlug}-prd.md`
+    const saveCompiled = async (raw: string) => {
+      let compiled = await compileSpecFromModel(raw)
+      if (!compiled.ok) {
+        const retry = await generateRawSpec()
+        compiled = await compileSpecFromModel(retry)
+      }
+      if (!compiled.ok) {
+        throw new Error(compiled.errors.join(' '))
+      }
+      const saved = await saveAgentSpec({
+        workspaceId,
+        userId,
+        agentName: agent.agentName,
+        spec: compiled.spec,
+        confirmed: false,
+        existingPrdPath: agent.prdPath,
+      })
       const downstream = hasBuiltArtifact(agent)
-      let prdPath = ''
-      let fileId = ''
-      let fileName = targetFileName
-
-      const existingSegments = agent.prdPath?.split('/').filter(Boolean) ?? []
-      const existingFileName = existingSegments.pop() ?? null
-      const existingFolderId =
-        existingFileName && existingSegments.length > 0
-          ? await findWorkspaceFileFolderIdByPath(workspaceId, existingSegments)
-          : null
-      const existingFile =
-        regenerate && existingFileName
-          ? await getWorkspaceFileByName(workspaceId, existingFileName, {
-              folderId: existingFolderId ?? null,
-            })
-          : null
-
-      if (existingFile && agent.prdPath) {
-        await updateWorkspaceFileContent(
-          workspaceId,
-          existingFile.id,
-          userId,
-          Buffer.from(prdMarkdown, 'utf-8'),
-          'text/markdown',
-          { version: { source: 'api', authorUserId: userId } }
-        )
-        prdPath = agent.prdPath
-        fileId = existingFile.id
-        fileName = existingFile.name
-      } else {
-        const { folderId } = await ensureWorkspaceFileFolderPath({
-          workspaceId,
-          userId,
-          pathSegments: folderSegments,
-        })
-
-        const uploaded = await uploadWorkspaceFile(
-          workspaceId,
-          userId,
-          Buffer.from(prdMarkdown, 'utf-8'),
-          targetFileName,
-          'text/markdown',
-          {
-            folderId,
-            notifyWorkspaceChange: true,
-          }
-        )
-        prdPath = `${folderSegments.join('/')}/${uploaded.name}`
-        fileId = uploaded.id
-        fileName = uploaded.name
-      }
-
-      const nextStatus = 'PRD_GENERATED'
-      const nextStage = 'PRD_GENERATED'
-
       await db
         .update(agentBuilder)
         .set({
-          prdPath,
-          status: nextStatus,
-          currentStage: nextStage,
+          prdPath: saved.prdPath,
+          status: 'PRD_GENERATED',
+          currentStage: 'PRD_GENERATED',
+          requiredTools: compiled.spec.tools,
           ...(downstream
-            ? { requiredTools: null, staleFromStep: 'tools' as const }
+            ? { staleFromStep: 'tools' as const }
             : { staleFromStep: null }),
         })
         .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 
-      logger.info('Generated and stored Agent PRD', {
+      logger.info('Generated and stored Agent spec', {
         agentId,
         workspaceId,
         userId,
-        prdPath,
-        fileId,
+        prdPath: saved.prdPath,
       })
 
       return {
-        prdPath,
-        fileId,
-        fileName,
-        content: prdMarkdown,
-        status: nextStatus,
-        currentStage: nextStage,
+        prdPath: saved.prdPath,
+        fileId: saved.specPath,
+        fileName: saved.prdPath.split('/').pop() ?? saved.prdPath,
+        content: saved.markdown,
+        status: 'PRD_GENERATED',
+        currentStage: 'PRD_GENERATED',
+        confirmed: false,
+        fingerprint: saved.stored.fingerprint,
       }
+    }
+
+    const runGenerate = async () => {
+      if (fromClarify) {
+        return saveCompiled(JSON.stringify(fromClarify))
+      }
+      return saveCompiled(await generateRawSpec())
     }
 
     if (wantsStream) {
@@ -323,8 +279,6 @@ export const POST = withRouteHandler(
       const stream = new ReadableStream({
         async start(controller) {
           const encoder = new TextEncoder()
-          let accumulated = ''
-
           const send = (payload: Record<string, unknown>) => {
             if (streamClosed) return
             try {
@@ -333,24 +287,9 @@ export const POST = withRouteHandler(
               streamClosed = true
             }
           }
-
           try {
-            for await (const chunk of provider.chatCompletionStream({
-              model: config.model,
-              messages: llmMessages,
-              temperature: 0.3,
-              maxTokens: 8192,
-              thinkingLevel: 'medium',
-            })) {
-              if (chunk.type === 'thinking' && chunk.content) {
-                send({ type: 'thinking', content: chunk.content })
-              } else if (chunk.type === 'text' && chunk.content) {
-                accumulated += chunk.content
-                send({ type: 'text', content: chunk.content })
-              }
-            }
-
-            const result = await savePrdAndReturnPayload(accumulated)
+            send({ type: 'thinking', content: 'Compiling the Agent spec.' })
+            const result = await runGenerate()
             send({ type: 'done', ...result })
           } catch (error) {
             logger.error('Failed to stream Agent PRD', {
@@ -376,7 +315,6 @@ export const POST = withRouteHandler(
           streamClosed = true
         },
       })
-
       return new Response(stream, {
         headers: {
           'Content-Type': 'text/event-stream',
@@ -386,21 +324,8 @@ export const POST = withRouteHandler(
       })
     }
 
-    let accumulated = ''
     try {
-      for await (const chunk of provider.chatCompletionStream({
-        model: config.model,
-        messages: llmMessages,
-        temperature: 0.3,
-        maxTokens: 8192,
-        thinkingLevel: 'medium',
-      })) {
-        if (chunk.type === 'text' && chunk.content) {
-          accumulated += chunk.content
-        }
-      }
-      const result = await savePrdAndReturnPayload(accumulated)
-      return NextResponse.json(result)
+      return NextResponse.json(await runGenerate())
     } catch (error) {
       logger.error('Failed to generate Agent PRD', {
         agentId,
@@ -428,7 +353,7 @@ export const PATCH = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const { workspaceId, content } = parsed.data.body
+    const { workspaceId, content, confirm } = parsed.data.body
     const userId = session.user.id
 
     const permission = await getUserEntityPermissions(userId, 'workspace', workspaceId)
@@ -446,95 +371,67 @@ export const PATCH = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    const agentSlug = toAgentSlug(agent.agentName)
-    let prdPath = agent.prdPath ?? null
-    let fileName: string
-
-    if (prdPath) {
-      const segments = prdPath.split('/').filter(Boolean)
-      const targetName = segments.pop() ?? `${agentSlug}-prd.md`
-      const folderId =
-        segments.length > 0 ? await findWorkspaceFileFolderIdByPath(workspaceId, segments) : null
-      const existingFile = await getWorkspaceFileByName(workspaceId, targetName, {
-        folderId: folderId ?? null,
-      })
-
-      if (existingFile) {
-        await updateWorkspaceFileContent(
-          workspaceId,
-          existingFile.id,
-          userId,
-          Buffer.from(content, 'utf-8'),
-          'text/markdown',
-          {
-            version: { source: 'api', authorUserId: userId },
-          }
-        )
-        fileName = existingFile.name
-      } else {
-        const folderSegments = segments.length > 0 ? segments : ['agent-builder', agentSlug]
-        const { folderId: ensuredFolderId } = await ensureWorkspaceFileFolderPath({
+    try {
+      if (confirm === true) {
+        const confirmed = await confirmAgentSpec({
           workspaceId,
           userId,
-          pathSegments: folderSegments,
+          agentName: agent.agentName,
+          prdPath: agent.prdPath ?? null,
         })
-        const uploaded = await uploadWorkspaceFile(
-          workspaceId,
-          userId,
-          Buffer.from(content, 'utf-8'),
-          targetName,
-          'text/markdown',
-          { folderId: ensuredFolderId, notifyWorkspaceChange: true }
-        )
-        prdPath = `${folderSegments.join('/')}/${uploaded.name}`
-        fileName = uploaded.name
+        return NextResponse.json({
+          prdPath: confirmed.prdPath,
+          fileName: confirmed.prdPath.split('/').pop() ?? confirmed.prdPath,
+          content: confirmed.markdown,
+          confirmed: true,
+          fingerprint: confirmed.stored.fingerprint,
+        })
       }
-    } else {
-      const folderSegments = ['agent-builder', agentSlug]
-      const targetName = `${agentSlug}-prd.md`
-      const { folderId: ensuredFolderId } = await ensureWorkspaceFileFolderPath({
+
+      if (!content) {
+        return NextResponse.json({ error: 'PRD content cannot be empty' }, { status: 400 })
+      }
+
+      const compiled = compileAgentSpec(extractJsonObject(content))
+      if (!compiled.ok) {
+        return NextResponse.json(
+          { error: compiled.errors.join(' ') || 'PRD edits must compile as a spec.' },
+          { status: 400 }
+        )
+      }
+
+      const saved = await saveAgentSpec({
         workspaceId,
         userId,
-        pathSegments: folderSegments,
+        agentName: agent.agentName,
+        spec: compiled.spec,
+        confirmed: false,
+        existingPrdPath: agent.prdPath,
       })
-      const uploaded = await uploadWorkspaceFile(
-        workspaceId,
-        userId,
-        Buffer.from(content, 'utf-8'),
-        targetName,
-        'text/markdown',
-        { folderId: ensuredFolderId, notifyWorkspaceChange: true }
+
+      await db
+        .update(agentBuilder)
+        .set({
+          prdPath: saved.prdPath,
+          requiredTools: compiled.spec.tools,
+          ...(hasBuiltArtifact(agent)
+            ? { staleFromStep: 'tools' as const }
+            : { staleFromStep: null }),
+        })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+
+      return NextResponse.json({
+        prdPath: saved.prdPath,
+        fileName: saved.prdPath.split('/').pop() ?? saved.prdPath,
+        content: saved.markdown,
+        confirmed: false,
+        fingerprint: saved.stored.fingerprint,
+      })
+    } catch (error) {
+      return NextResponse.json(
+        { error: getErrorMessage(error, 'Failed to update PRD') },
+        { status: 400 }
       )
-      prdPath = `${folderSegments.join('/')}/${uploaded.name}`
-      fileName = uploaded.name
     }
-
-    // Clear cached required_tools so Step 3 re-extracts tools from the updated PRD
-    await db
-      .update(agentBuilder)
-      .set({
-        prdPath,
-        requiredTools: null,
-        ...(hasBuiltArtifact(agent)
-          ? { staleFromStep: 'tools' as const }
-          : { staleFromStep: null }),
-        ...(agent.workflowId
-          ? {
-              testCasesResult: clearedTestCasesResult(agent.testCasesResult, {
-                needsWorkflowRepair: true,
-                prdFingerprint: prdFingerprint(content),
-              }),
-            }
-          : {}),
-      })
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
-
-    logger.info('Updated Agent PRD content', { agentId, workspaceId, userId, prdPath })
-
-    return NextResponse.json({
-      prdPath,
-      fileName,
-      content,
-    })
   }
 )

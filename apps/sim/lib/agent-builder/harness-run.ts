@@ -1,0 +1,404 @@
+import { sleep } from '@sim/utils/helpers'
+import { generateId } from '@sim/utils/id'
+import {
+  executeEnvelopeForStyle,
+  type AgentSpecStyle,
+} from '@/lib/agent-builder/agent-spec'
+import { isExecuteFailureEnvelope } from '@/lib/agent-builder/suite-judge'
+import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
+import { createSseLineParser } from '@/lib/app-builder/workflow-stream/parseSse'
+import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
+import {
+  AGENT_STREAM_PROTOCOL_HEADER_LABEL,
+  AGENT_STREAM_PROTOCOL_V1,
+} from '@/lib/workflows/streaming/agent-stream-protocol'
+import type { LocalCopilotStreamEvent } from '@/local-copilot/lib/types'
+
+export type HarnessRun = {
+  workflowId: string
+  input: Record<string, unknown>
+  success: boolean
+  output: unknown
+  error?: string
+  statusCode: number
+  outputBody: string
+  responseStyle: AgentSpecStyle
+  runState: 'draft' | 'deployed'
+  streamSections: string[]
+  thinkingSeen: boolean
+  executionId?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function curlForWorkflow(curlCommand: string | null | undefined, workflowId: string): string | null {
+  if (!curlCommand) return null
+  const marker = `/api/workflows/${workflowId}/execute`
+  const blocks = curlCommand.split(/\n{2,}/)
+  return (
+    blocks.find((block) => block.includes(marker)) ??
+    (curlCommand.includes(marker) ? curlCommand : null)
+  )
+}
+
+function readApiKeyFromCurl(curlCommand: string | null | undefined): string | null {
+  if (!curlCommand) return null
+  const match = /X-API-Key:\s*([^\s"\\]+)/i.exec(curlCommand)
+  return match?.[1]?.trim() || null
+}
+
+function readEmailFromCurl(curlCommand: string | null | undefined): string | null {
+  if (!curlCommand) return null
+  const match = /X-Sim-Email:\s*([^\s"\\]+)/i.exec(curlCommand)
+  return match?.[1]?.trim() || null
+}
+
+function executeInputBody(input: Record<string, unknown>): Record<string, unknown> {
+  if ('input' in input) return input
+  return { input }
+}
+
+async function consumeSse(body: ReadableStream<Uint8Array>): Promise<{
+  finalData: unknown
+  error: string | null
+  sections: string[]
+  thinkingSeen: boolean
+}> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSseLineParser()
+  let finalData: unknown
+  let error: string | null = null
+  const sections: string[] = []
+  let thinkingSeen = false
+
+  const apply = (lines: ReturnType<typeof parser.push>) => {
+    for (const line of lines) {
+      if (line.type !== 'frame' || !isRecord(line.value)) continue
+      const frame = line.value
+      if (frame.event === 'thinking' || frame.type === 'stream:thinking') thinkingSeen = true
+      if (frame.event === 'step' && frame.phase === 'done') {
+        const name =
+          typeof frame.name === 'string'
+            ? frame.name
+            : typeof frame.blockId === 'string'
+              ? frame.blockId
+              : ''
+        if (name) sections.push(name)
+      }
+      if (frame.type === 'block:completed' && isRecord(frame.data)) {
+        const name =
+          typeof frame.data.blockName === 'string'
+            ? frame.data.blockName
+            : typeof frame.data.blockId === 'string'
+              ? frame.data.blockId
+              : ''
+        if (name) sections.push(name)
+      }
+      if (frame.event === 'final') finalData = frame.data
+      if (frame.type === 'execution:completed') finalData = frame.data
+      if (
+        frame.event === 'error' ||
+        frame.type === 'execution:error' ||
+        frame.type === 'execution:cancelled'
+      ) {
+        error =
+          typeof frame.error === 'string'
+            ? frame.error
+            : isRecord(frame.data) && typeof frame.data.error === 'string'
+              ? frame.data.error
+              : 'Stream failed.'
+      }
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) {
+      apply(parser.push(decoder.decode()))
+      apply(parser.flush())
+      break
+    }
+    apply(parser.push(decoder.decode(value, { stream: true })))
+  }
+
+  return { finalData, error, sections, thinkingSeen }
+}
+
+async function pollJob(params: {
+  jobId: string
+  headers: Record<string, string>
+}): Promise<{ statusCode: number; body: unknown; error?: string }> {
+  const origin = getInternalApiBaseUrl()
+  for (let attempt = 0; attempt < 120; attempt++) {
+    // boundary-raw-fetch: poll async workflow job status on the public jobs API
+    const response = await fetch(`${origin}/api/jobs/${params.jobId}`, {
+      method: 'GET',
+      headers: params.headers,
+    })
+    const json: unknown = await response.json().catch(() => null)
+    if (!response.ok) {
+      return {
+        statusCode: response.status,
+        body: json,
+        error: `Job poll failed with HTTP ${response.status}.`,
+      }
+    }
+    if (isRecord(json)) {
+      const status = typeof json.status === 'string' ? json.status : ''
+      if (status === 'completed') {
+        const body = json.output ?? json
+        const failed = isRecord(body) && body.success === false
+        return {
+          statusCode: failed ? 500 : 200,
+          body,
+          ...(failed
+            ? {
+                error:
+                  typeof body.error === 'string'
+                    ? body.error
+                    : 'Async job completed unsuccessfully.',
+              }
+            : {}),
+        }
+      }
+      if (status === 'failed' || status === 'cancelled') {
+        return {
+          statusCode: 500,
+          body: json,
+          error: typeof json.error === 'string' ? json.error : `Async job ${status}.`,
+        }
+      }
+    }
+    await sleep(1000)
+  }
+  return { statusCode: 504, body: { error: 'Async job timed out.' }, error: 'Async job timed out.' }
+}
+
+/**
+ * Runs one harness case through the public execute API. Copilot run_workflow is
+ * not the judge source.
+ */
+export async function runHarnessCase(params: {
+  workflowId: string
+  input: Record<string, unknown>
+  deployed: boolean
+  responseStyle: AgentSpecStyle
+  cookieHeader?: string
+  curlCommand?: string | null
+  userEmail?: string
+  onEvent?: (event: LocalCopilotStreamEvent) => void
+}): Promise<HarnessRun> {
+  const toolCallId = generateId()
+  const envelope = executeEnvelopeForStyle(params.responseStyle)
+  const runState = params.deployed ? 'deployed' : 'draft'
+  params.onEvent?.({
+    type: 'tool_call_start',
+    toolCallId,
+    toolName: 'run_workflow',
+    args: { workflowId: params.workflowId, responseStyle: params.responseStyle, runState },
+  })
+
+  const fail = (statusCode: number, error: string, output: unknown = { error }): HarnessRun => {
+    const outputBody = JSON.stringify(output, null, 2)
+    params.onEvent?.({
+      type: 'tool_call_result',
+      toolCallId,
+      toolName: 'run_workflow',
+      success: false,
+      output,
+      error,
+    })
+    return {
+      workflowId: params.workflowId,
+      input: params.input,
+      success: false,
+      output,
+      error,
+      statusCode,
+      outputBody,
+      responseStyle: params.responseStyle,
+      runState,
+      streamSections: [],
+      thinkingSeen: false,
+    }
+  }
+
+  if (!params.deployed && params.responseStyle === 'async') {
+    return fail(400, 'Async cases run only after deploy.')
+  }
+
+  const origin = getInternalApiBaseUrl()
+  const workflowCurl = params.deployed
+    ? curlForWorkflow(params.curlCommand, params.workflowId)
+    : null
+  const payerEmail = params.userEmail || readEmailFromCurl(workflowCurl) || undefined
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(payerEmail ? { 'X-Sim-Email': payerEmail } : {}),
+  }
+  if (params.deployed) {
+    const apiKey = readApiKeyFromCurl(workflowCurl)
+    if (!apiKey) return fail(401, 'Deployed suite is missing the API key curl for this workflow.')
+    headers['X-API-Key'] = apiKey
+  } else if (params.cookieHeader) {
+    headers.cookie = params.cookieHeader
+  } else {
+    return fail(401, 'Draft suite is missing the session cookie.')
+  }
+
+  if (envelope.stream) {
+    headers[AGENT_STREAM_PROTOCOL_HEADER_LABEL] = AGENT_STREAM_PROTOCOL_V1
+  }
+
+  const payload: Record<string, unknown> = {
+    ...executeInputBody(params.input),
+    ...(params.deployed ? {} : { useDraftState: true }),
+    ...(envelope.stream ? { stream: true } : {}),
+    ...(envelope.includeSteps ? { includeSteps: true } : {}),
+    ...(envelope.includeThinking ? { includeThinking: true } : {}),
+  }
+
+  try {
+    // boundary-raw-fetch: harness judges the public workflow execute envelope
+    const response = await fetch(`${origin}/api/workflows/${params.workflowId}/execute`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        ...(envelope.async ? { 'X-Execution-Mode': 'async' } : {}),
+      },
+      body: JSON.stringify(payload),
+    })
+    const headerExecutionId = response.headers.get(WORKFLOW_EXECUTION_ID_HEADER)?.trim() || undefined
+
+    if (envelope.async) {
+      const json: unknown = await response.json().catch(() => null)
+      if (
+        response.status !== 202 ||
+        !isRecord(json) ||
+        typeof json.jobId !== 'string' ||
+        typeof json.executionId !== 'string'
+      ) {
+        return fail(
+          response.status,
+          'Async execute did not return 202 with a jobId and executionId.',
+          json ?? { error: 'Async execute failed.' }
+        )
+      }
+      const polled = await pollJob({ jobId: json.jobId, headers })
+      const outputBody = JSON.stringify(polled.body, null, 2)
+      const success = polled.statusCode >= 200 && polled.statusCode < 300 && !polled.error
+      params.onEvent?.({
+        type: 'tool_call_result',
+        toolCallId,
+        toolName: 'run_workflow',
+        success,
+        output: polled.body,
+        ...(polled.error ? { error: polled.error } : {}),
+      })
+      return {
+        workflowId: params.workflowId,
+        input: params.input,
+        success,
+        output: polled.body,
+        ...(polled.error ? { error: polled.error } : {}),
+        statusCode: polled.statusCode,
+        outputBody,
+        responseStyle: params.responseStyle,
+        runState,
+        streamSections: [],
+        thinkingSeen: false,
+        ...(typeof json.executionId === 'string' ? { executionId: json.executionId } : {}),
+      }
+    }
+
+    if (envelope.stream) {
+      if (!response.ok) {
+        const text = await response.text()
+        let parsed: unknown = text
+        try {
+          parsed = JSON.parse(text) as unknown
+        } catch {
+          parsed = { error: text || `HTTP ${response.status}` }
+        }
+        return fail(response.status, `HTTP ${response.status}`, parsed)
+      }
+      if (!response.body) return fail(response.status, 'Stream execute returned no body.')
+      const consumed = await consumeSse(response.body)
+      if (consumed.finalData === undefined) {
+        return fail(response.status || 500, consumed.error ?? 'Stream ended without a final frame.')
+      }
+      const completed = consumed.finalData
+      const output =
+        isRecord(completed) && completed.output !== undefined ? completed.output : completed
+      const outputBody = JSON.stringify({ output }, null, 2)
+      const completedFailed = isRecord(completed) && completed.success === false
+      const success = response.ok && !consumed.error && !completedFailed
+      params.onEvent?.({
+        type: 'tool_call_result',
+        toolCallId,
+        toolName: 'run_workflow',
+        success,
+        output,
+        ...(consumed.error ? { error: consumed.error } : {}),
+      })
+      return {
+        workflowId: params.workflowId,
+        input: params.input,
+        success,
+        output,
+        ...(consumed.error ? { error: consumed.error } : {}),
+        statusCode: success ? response.status : response.status >= 400 ? response.status : 500,
+        outputBody,
+        responseStyle: params.responseStyle,
+        runState,
+        streamSections: consumed.sections,
+        thinkingSeen: consumed.thinkingSeen,
+        ...(headerExecutionId ? { executionId: headerExecutionId } : {}),
+      }
+    }
+
+    const text = await response.text()
+    let parsed: unknown = text
+    try {
+      parsed = JSON.parse(text) as unknown
+    } catch {
+      parsed = { error: text || `HTTP ${response.status}` }
+    }
+    const outputBody = typeof parsed === 'string' ? parsed : JSON.stringify(parsed, null, 2)
+    const envelopeFailed = isExecuteFailureEnvelope(parsed)
+    const success = response.ok && !envelopeFailed
+    const statusCode = success ? response.status : response.status >= 400 ? response.status : 500
+    const error = !success
+      ? envelopeFailed && isRecord(parsed) && typeof parsed.error === 'string'
+        ? parsed.error
+        : `HTTP ${statusCode}`
+      : undefined
+    params.onEvent?.({
+      type: 'tool_call_result',
+      toolCallId,
+      toolName: 'run_workflow',
+      success,
+      output: parsed,
+      ...(error ? { error } : {}),
+    })
+    return {
+      workflowId: params.workflowId,
+      input: params.input,
+      success,
+      output: parsed,
+      ...(error ? { error } : {}),
+      statusCode,
+      outputBody,
+      responseStyle: params.responseStyle,
+      runState,
+      streamSections: [],
+      thinkingSeen: false,
+      ...(headerExecutionId ? { executionId: headerExecutionId } : {}),
+    }
+  } catch (error) {
+    return fail(500, error instanceof Error ? error.message : 'Execute request failed.')
+  }
+}

@@ -8,13 +8,15 @@ import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
+import { freezeAgentGraphs } from '@/lib/agent-builder/graph-freeze'
+import { collectSpecGraphIssues } from '@/lib/agent-builder/graph-gate'
+import { copilotEventToClientPayload } from '@/lib/agent-builder/harness-events'
 import { clearedTestCasesResult } from '@/lib/agent-builder/harness-result'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
-import { loadAgentPrdContent } from '@/lib/agent-builder/prd-file'
 import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
-import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
-import { copilotEventToClientPayload } from '@/lib/agent-builder/harness-events'
+import { requireConfirmedAgentSpec } from '@/lib/agent-builder/spec-store'
+import { disconnectedSpecTools } from '@/lib/agent-builder/spec-tools'
 import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
@@ -22,7 +24,6 @@ import {
   MULTI_WORKFLOW_BUILD_LINES,
   responseAndTerminalInstructionLines,
 } from '@/lib/agent-builder/workflow-build-prompts'
-import { isBareWorkflowShell } from '@/lib/agent-builder/workflow-shell'
 import { createAgentBuilderWorkflowContract } from '@/lib/api/contracts/agent-builder'
 import { parseRequest } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
@@ -41,24 +42,13 @@ import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
 
 const logger = createLogger('AgentBuilderWorkflowAPI')
 
-/** Max extra Local Copilot passes after the first build when the graph is still Start-only. */
+/** Max extra Local Copilot passes after the first build while the spec graph gate fails. */
 const MAX_BUILD_RETRIES = 2
 
 function formatSSE(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`
 }
 
-function extractPrdToolsSection(prdContent: string | null): string | null {
-  if (!prdContent) return null
-  const match = prdContent.match(/(^##\s+(?:6\.\s*)?Tools[^\n]*\n[\s\S]*?)(?=\n##\s+|\s*$)/im)
-  const section = match?.[1]?.trim()
-  return section && section.length > 0 ? section : null
-}
-
-async function loadPrdContent(workspaceId: string, prdPath: string | null): Promise<string | null> {
-  const content = await loadAgentPrdContent(workspaceId, prdPath)
-  return content.length > 0 ? content : null
-}
 
 async function applyProposedPatch(params: {
   patchId: string
@@ -87,7 +77,6 @@ export const POST = withRouteHandler(
       fix = false,
       updateFromPrd = false,
       errorContext,
-      prdContent: requestPrdContent,
     } = parsed.data.body
     const userId = session.user.id
 
@@ -109,42 +98,34 @@ export const POST = withRouteHandler(
     }
 
     const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false
+    const cookieHeader = request.headers.get('cookie') ?? ''
+    const userEmail = session.user.email ?? ''
 
-    // Only short-circuit when the saved workflow is already populated. A bare
-    // Start-only shell must continue into the build path so Generate Workflow
-    // can finish in one shot instead of requiring a manual Fix pass.
-    if (agent.workflowId && !fix && !updateFromPrd) {
-      const bareShell = await isBareWorkflowShell(agent.workflowId)
-      if (!bareShell) {
-        const existingPayload = {
-          workflowId: agent.workflowId,
-          workflowName: agent.agentName,
-          status: agent.status ?? 'WORKFLOW_CREATED',
-          currentStage: agent.currentStage ?? 'WORKFLOW_CREATED',
-          summary: `Workflow "${agent.agentName}" is already created.`,
-        }
-        if (wantsStream) {
-          const encoder = new TextEncoder()
-          const doneStream = new ReadableStream({
-            start(controller) {
-              controller.enqueue(encoder.encode(formatSSE({ type: 'done', ...existingPayload })))
-              controller.close()
-            },
-          })
-          return new Response(doneStream, {
-            headers: {
-              'Content-Type': 'text/event-stream',
-              'Cache-Control': 'no-cache, no-transform',
-              Connection: 'keep-alive',
-            },
-          })
-        }
-        return NextResponse.json(existingPayload)
-      }
-      logger.info('Existing agent workflow is still a bare Start shell; continuing build', {
-        agentId,
-        workflowId: agent.workflowId,
+    let loadedSpec
+    try {
+      loadedSpec = await requireConfirmedAgentSpec({
+        workspaceId,
+        prdPath: agent.prdPath ?? null,
+        agentName: agent.agentName,
       })
+    } catch (error) {
+      return NextResponse.json({ error: getErrorMessage(error) }, { status: 409 })
+    }
+    const spec = loadedSpec.stored.spec
+    const heldSecretTypes = new Set(
+      Object.keys(agent.toolSecrets ?? {}).filter((blockType) => blockType.length > 0)
+    )
+    const disconnected = await disconnectedSpecTools({
+      spec,
+      workspaceId,
+      userId,
+      heldSecretTypes,
+    })
+    if (disconnected.length > 0) {
+      return NextResponse.json(
+        { error: `Connect required tools before building: ${disconnected.join(', ')}.` },
+        { status: 409 }
+      )
     }
 
     let workflowId = agent.workflowId ?? ''
@@ -192,9 +173,9 @@ export const POST = withRouteHandler(
       })
       .join('\n\n')
 
-    const prdContent =
-      requestPrdContent?.trim() || (await loadPrdContent(workspaceId, agent.prdPath ?? null))
-    const prdToolsSection = extractPrdToolsSection(prdContent)
+    const prdContent = loadedSpec.markdown
+    const specJson = JSON.stringify(spec)
+    const prdToolsSection = spec.tools.join(', ')
 
     let connectedCredentialsSummary = ''
     try {
@@ -260,6 +241,7 @@ export const POST = withRouteHandler(
           connectedCredentialsSummary
             ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
             : '',
+          `\n--- Agent spec JSON ---\n${specJson}`,
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           updateFromPrd ? '\nUpdate Instructions:' : '\nFix Instructions:',
@@ -295,6 +277,7 @@ export const POST = withRouteHandler(
           connectedCredentialsSummary
             ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
             : '',
+          `\n--- Agent spec JSON ---\n${specJson}`,
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nInstructions:',
@@ -484,20 +467,29 @@ export const POST = withRouteHandler(
               workflowIds: relatedWorkflowIds,
               retainHold: true,
             })
-            if (prdContent) {
-              await syncStartInputFormatFromPrd(workflowId, prdContent)
-            }
+            await freezeAgentGraphs({
+              spec,
+              workspaceId,
+              userId,
+              agentId,
+              primaryWorkflowId: workflowId,
+              workflowIds: Array.from(relatedWorkflowIds),
+            })
 
-            // At most MAX_BUILD_RETRIES extra passes if the first build left only Start.
-            // As soon as the graph has real blocks, stop — do not keep calling Local Copilot
-            // for self-test/auto-fix loops (that felt like generation never finishing).
+            // Extra Copilot passes while the spec graph gate still fails.
             for (let retry = 1; retry <= MAX_BUILD_RETRIES; retry++) {
-              if (!(await isBareWorkflowShell(workflowId))) {
+              const gateAfterBuild = await collectSpecGraphIssues({
+                spec,
+                workspaceId,
+                primaryWorkflowId: workflowId,
+                workflowIds: Array.from(relatedWorkflowIds),
+              })
+              if (gateAfterBuild.length === 0) {
                 send({ type: 'step', label: 'Workflow graph built — finishing...' })
                 break
               }
 
-              logger.warn('Workflow build left a bare Start shell; retrying populate', {
+              logger.warn('Workflow build failed the spec graph gate; retrying populate', {
                 agentId,
                 workflowId,
                 retry,
@@ -505,20 +497,24 @@ export const POST = withRouteHandler(
               })
               send({
                 type: 'step',
-                label: `Workflow incomplete (Start only) — retry ${retry}/${MAX_BUILD_RETRIES}...`,
+                label: `Workflow graph gate failed — retry ${retry}/${MAX_BUILD_RETRIES}...`,
               })
 
               const populatePrompt = [
-                `The Arena workflow "${agent.agentName}" (workflowId: ${workflowId}) still has ONLY a Start/starter block. That is incomplete.`,
-                'Populate the COMPLETE runnable workflow from the PRD in this turn. Do NOT stop after Start inputs.',
-                'When the blocks are added and wired, stop. Do not keep calling tools in a loop.',
+                `The Arena workflows for "${agent.agentName}" (primary workflowId: ${workflowId}) failed the spec graph gate.`,
+                `Graph issues:\n${gateAfterBuild
+                  .map((item) => `- ${item.name} (${item.workflowId}): ${item.issues.join(' ')}`)
+                  .join('\n')}`,
+                'Populate and repair every owned workflow so Start fields, terminal, tools, and style match the spec. Do NOT stop after Start inputs.',
+                'When the graph gate would pass, stop. Do not keep calling tools in a loop.',
                 prdToolsSection
                   ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
                   : '',
                 connectedCredentialsSummary
                   ? `\n--- Connected User Credentials ---\n${connectedCredentialsSummary}`
                   : '',
-                prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+                `\n--- Agent spec JSON ---\n${specJson}`,
+          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
                 '\nInstructions:',
                 ...responseAndTerminalInstructionLines('populate'),
                 '- Call get_blocks_metadata for every required block type from Section 6, then edit_workflow to add ALL blocks and wire Start → … → the correct terminal.',
@@ -592,39 +588,65 @@ export const POST = withRouteHandler(
                 workflowIds: relatedWorkflowIds,
                 retainHold: true,
               })
-              if (prdContent) {
-                await syncStartInputFormatFromPrd(workflowId, prdContent)
-              }
+              await freezeAgentGraphs({
+                spec,
+                workspaceId,
+                userId,
+                agentId,
+                primaryWorkflowId: workflowId,
+                workflowIds: Array.from(relatedWorkflowIds),
+              })
             }
 
-            if (await isBareWorkflowShell(workflowId)) {
-              logger.error('Workflow still bare after max retries', {
+            const gateAfterRetries = await collectSpecGraphIssues({
+              spec,
+              workspaceId,
+              primaryWorkflowId: workflowId,
+              workflowIds: Array.from(relatedWorkflowIds),
+            })
+            if (gateAfterRetries.length > 0) {
+              logger.error('Workflow graph gate failed after max retries', {
                 agentId,
                 workflowId,
                 maxRetries: MAX_BUILD_RETRIES,
+                issues: gateAfterRetries,
               })
               send({
                 type: 'error',
-                message:
-                  'Workflow generation stopped with only a Start block after 2 retries. Use harness chat to continue building from the PRD.',
+                message: gateAfterRetries
+                  .flatMap((item) => item.issues.map((issue) => `${item.name}: ${issue}`))
+                  .join(' '),
               })
               return
             }
 
+            const gateBeforeLinked = await collectSpecGraphIssues({
+              spec,
+              workspaceId,
+              primaryWorkflowId: workflowId,
+              workflowIds: Array.from(relatedWorkflowIds),
+            })
             for (const linkedWorkflowId of relatedWorkflowIds) {
               if (linkedWorkflowId === workflowId) continue
-              if (!(await isBareWorkflowShell(linkedWorkflowId))) continue
+              const linkedIssues = gateBeforeLinked.filter(
+                (item) => item.workflowId === linkedWorkflowId
+              )
+              if (linkedIssues.length === 0) continue
               send({
                 type: 'step',
-                label: 'Populating a linked workflow that still has only Start...',
+                label: 'Repairing a linked workflow that failed the spec graph gate...',
               })
               const linkedPopulatePatches: Array<{ patchId: string; workflowId: string }> = []
               const linkedPopulatePrompt = [
-                `Populate the linked Arena workflow (workflowId: ${linkedWorkflowId}) for the agent "${agent.agentName}".`,
+                `Repair the linked Arena workflow (workflowId: ${linkedWorkflowId}) for the agent "${agent.agentName}".`,
                 `The primary workflowId is ${workflowId}.`,
-                'This linked workflow still has only a Start block. Add every block the PRD requires for this workflow and wire it end-to-end.',
+                `Graph issues:\n${linkedIssues
+                  .map((item) => `- ${item.name}: ${item.issues.join(' ')}`)
+                  .join('\n')}`,
+                'Add every block the spec requires for this workflow and wire it end-to-end.',
                 `Pass workflowId ${linkedWorkflowId} on every edit_workflow, get_workflow_context, and validate_workflow call.`,
-                prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+                `\n--- Agent spec JSON ---\n${specJson}`,
+          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
                 '\nInstructions:',
                 ...responseAndTerminalInstructionLines('populate'),
                 ...MULTI_WORKFLOW_BUILD_LINES,
@@ -678,9 +700,14 @@ export const POST = withRouteHandler(
               agentId,
               workflowIds: relatedWorkflowIds,
             })
-            if (prdContent) {
-              await syncStartInputFormatFromPrd(workflowId, prdContent)
-            }
+            await freezeAgentGraphs({
+              spec,
+              workspaceId,
+              userId,
+              agentId,
+              primaryWorkflowId: workflowId,
+              workflowIds: Array.from(relatedWorkflowIds),
+            })
             const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
               primaryWorkflowId: workflowId,
               workflowIds: relatedWorkflowIds,
@@ -721,6 +748,8 @@ export const POST = withRouteHandler(
               workflowIds: Array.from(relatedWorkflowIds),
               prdPath: agent.prdPath ?? null,
               deployed: false,
+              cookieHeader,
+              userEmail,
               onEvent: (event) => {
                 const live = copilotEventToClientPayload(event)
                 if (live) send(live)
@@ -888,11 +917,22 @@ export const POST = withRouteHandler(
         workflowIds: relatedWorkflowIds,
         retainHold: true,
       })
-      if (prdContent) {
-        await syncStartInputFormatFromPrd(workflowId, prdContent)
-      }
+      await freezeAgentGraphs({
+        spec,
+        workspaceId,
+        userId,
+        agentId,
+        primaryWorkflowId: workflowId,
+        workflowIds: Array.from(relatedWorkflowIds),
+      })
 
-      if (!(await isBareWorkflowShell(workflowId))) {
+      const gateAfterJsonBuild = await collectSpecGraphIssues({
+        spec,
+        workspaceId,
+        primaryWorkflowId: workflowId,
+        workflowIds: Array.from(relatedWorkflowIds),
+      })
+      if (gateAfterJsonBuild.length === 0) {
         for (const targetWorkflowId of relatedWorkflowIds) {
           await fillEmptyOAuthCredentials({
             workflowId: targetWorkflowId,
@@ -902,9 +942,14 @@ export const POST = withRouteHandler(
           await coerceWorkflowResponseBlocksToEditor(targetWorkflowId)
         }
         await applyHeldInlineToolSecrets({ agentId, workflowIds: relatedWorkflowIds })
-        if (prdContent) {
-          await syncStartInputFormatFromPrd(workflowId, prdContent)
-        }
+        await freezeAgentGraphs({
+          spec,
+          workspaceId,
+          userId,
+          agentId,
+          primaryWorkflowId: workflowId,
+          workflowIds: Array.from(relatedWorkflowIds),
+        })
         const finalizedWorkflowIds = await finalizeAgentBuilderWorkflows({
           primaryWorkflowId: workflowId,
           workflowIds: relatedWorkflowIds,
@@ -942,6 +987,8 @@ export const POST = withRouteHandler(
           workflowIds: Array.from(relatedWorkflowIds),
           prdPath: agent.prdPath ?? null,
           deployed: false,
+          cookieHeader,
+          userEmail,
         })
         const harnessFailed = harnessResult.testCases.some((sample) =>
           caseFailedUnexpectedly(sample)
@@ -954,7 +1001,14 @@ export const POST = withRouteHandler(
           abortedReason: null,
         }
       } else {
-        await coerceWorkflowResponseBlocksToEditor(workflowId)
+        return NextResponse.json(
+          {
+            error: gateAfterJsonBuild
+              .flatMap((item) => item.issues.map((issue) => `${item.name}: ${issue}`))
+              .join(' '),
+          },
+          { status: 409 }
+        )
       }
     } catch (error) {
       copilotError = getErrorMessage(error, 'Failed to build workflow with Local Copilot')

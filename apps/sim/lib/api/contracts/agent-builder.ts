@@ -219,6 +219,8 @@ const getAgentBuilderPrdResponseSchema = z.object({
   prdPath: z.string().nullable(),
   fileName: z.string().nullable(),
   content: z.string().nullable(),
+  confirmed: z.boolean().optional(),
+  fingerprint: z.string().nullable().optional(),
 })
 
 const generateAgentBuilderPrdResponseSchema = z.object({
@@ -228,6 +230,8 @@ const generateAgentBuilderPrdResponseSchema = z.object({
   content: z.string(),
   status: z.string(),
   currentStage: z.string(),
+  confirmed: z.boolean().optional(),
+  fingerprint: z.string().optional(),
 })
 
 export const getAgentBuilderPrdContract = defineRouteContract({
@@ -246,15 +250,22 @@ export const generateAgentBuilderPrdContract = defineRouteContract({
   response: { mode: 'json', schema: generateAgentBuilderPrdResponseSchema },
 })
 
-const updateAgentBuilderPrdBodySchema = z.object({
-  workspaceId: workspaceIdSchema,
-  content: z.string().min(1, 'PRD content cannot be empty'),
-})
+const updateAgentBuilderPrdBodySchema = z
+  .object({
+    workspaceId: workspaceIdSchema,
+    content: z.string().min(1, 'PRD content cannot be empty').optional(),
+    confirm: z.boolean().optional(),
+  })
+  .refine((body) => body.confirm === true || Boolean(body.content), {
+    message: 'PRD content or confirm is required',
+  })
 
 const updateAgentBuilderPrdResponseSchema = z.object({
   prdPath: z.string(),
   fileName: z.string(),
   content: z.string(),
+  confirmed: z.boolean().optional(),
+  fingerprint: z.string().optional(),
 })
 
 export const updateAgentBuilderPrdContract = defineRouteContract({

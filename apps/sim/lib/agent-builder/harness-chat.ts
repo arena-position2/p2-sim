@@ -2,34 +2,21 @@ import { db } from '@sim/db'
 import { agentBuilder } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq } from 'drizzle-orm'
+import { compileAgentSpec, extractJsonObject } from '@/lib/agent-builder/agent-spec'
 import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import {
   type AgentHarnessChatMessage,
   type AgentTestCasesResult,
   clearedTestCasesResult,
-  type GeneratedHarnessCase,
   preservedHarnessFields,
 } from '@/lib/agent-builder/harness-result'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
-import {
-  getAgentBuilderModelConfig,
-  getAgentBuilderProvider,
-} from '@/lib/agent-builder/model-config'
-import { loadAgentPrdContent } from '@/lib/agent-builder/prd-file'
-import { prdFingerprint } from '@/lib/agent-builder/prd-fingerprint'
+import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
+import { loadAgentSpec, saveAgentSpec } from '@/lib/agent-builder/spec-store'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import { isBareWorkflowShell } from '@/lib/agent-builder/workflow-shell'
-import {
-  ensureWorkspaceFileFolderPath,
-  findWorkspaceFileFolderIdByPath,
-} from '@/lib/uploads/contexts/workspace/file-folder-manager'
-import {
-  getWorkspaceFileByName,
-  updateWorkspaceFileContent,
-  uploadWorkspaceFile,
-} from '@/lib/uploads/contexts/workspace/file-manager'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
 import {
   appendMessage,
@@ -50,16 +37,9 @@ interface HarnessChatTurnParams {
   userId: string
   userPermission: string
   message: string
+  cookieHeader?: string
+  userEmail?: string
   onEvent?: (event: LocalCopilotStreamEvent) => void
-}
-
-function toAgentSlug(agentName: string): string {
-  const slug = agentName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64)
-  return slug || 'agent'
 }
 
 function extractTagged(raw: string, start: string, end: string): string | null {
@@ -73,58 +53,6 @@ function extractTagged(raw: string, start: string, end: string): string | null {
   return body.length > 0 ? body : null
 }
 
-function parseUpdatedCases(raw: string | null): GeneratedHarnessCase[] | undefined {
-  if (!raw) return undefined
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return undefined
-    const cases = parsed.flatMap((item): GeneratedHarnessCase[] => {
-      if (typeof item !== 'object' || item === null) return []
-      const record = item as {
-        title?: unknown
-        description?: unknown
-        input?: unknown
-        workflowName?: unknown
-        workflowId?: unknown
-      }
-      if (typeof record.title !== 'string' || typeof record.description !== 'string') return []
-      const workflowName =
-        typeof record.workflowName === 'string' ? record.workflowName : undefined
-      const workflowId = typeof record.workflowId === 'string' ? record.workflowId : undefined
-      if (typeof record.input === 'string') {
-        return [
-          {
-            title: record.title,
-            description: record.description,
-            input: { input: record.input },
-            workflowName,
-            workflowId,
-          },
-        ]
-      }
-      if (typeof record.input === 'object' && record.input !== null && !Array.isArray(record.input)) {
-        const input: Record<string, unknown> = {}
-        for (const [key, value] of Object.entries(record.input)) {
-          input[key] = value
-        }
-        return [
-          {
-            title: record.title,
-            description: record.description,
-            input,
-            workflowName,
-            workflowId,
-          },
-        ]
-      }
-      return []
-    })
-    return cases.length > 0 ? cases : undefined
-  } catch {
-    return undefined
-  }
-}
-
 function stripTagged(raw: string): string {
   return raw
     .replace(new RegExp(`${UPDATED_PRD_START}[\\s\\S]*?${UPDATED_PRD_END}`, 'g'), '')
@@ -132,124 +60,8 @@ function stripTagged(raw: string): string {
     .trim()
 }
 
-async function savePrdContent(params: {
-  workspaceId: string
-  userId: string
-  agentName: string
-  prdPath: string | null
-  content: string
-}): Promise<string> {
-  const agentSlug = toAgentSlug(params.agentName)
-  if (params.prdPath) {
-    const segments = params.prdPath.split('/').filter(Boolean)
-    const targetName = segments.pop() ?? `${agentSlug}-prd.md`
-    const folderId =
-      segments.length > 0
-        ? await findWorkspaceFileFolderIdByPath(params.workspaceId, segments)
-        : null
-    const existingFile = await getWorkspaceFileByName(params.workspaceId, targetName, {
-      folderId: folderId ?? null,
-    })
-    if (existingFile) {
-      await updateWorkspaceFileContent(
-        params.workspaceId,
-        existingFile.id,
-        params.userId,
-        Buffer.from(params.content, 'utf-8'),
-        'text/markdown',
-        { version: { source: 'api', authorUserId: params.userId } }
-      )
-      return params.prdPath
-    }
-  }
-
-  const folderSegments = ['agent-builder', agentSlug]
-  const { folderId } = await ensureWorkspaceFileFolderPath({
-    workspaceId: params.workspaceId,
-    userId: params.userId,
-    pathSegments: folderSegments,
-  })
-  const uploaded = await uploadWorkspaceFile(
-    params.workspaceId,
-    params.userId,
-    Buffer.from(params.content, 'utf-8'),
-    `${agentSlug}-prd.md`,
-    'text/markdown',
-    { folderId, notifyWorkspaceChange: true }
-  )
-  return `${folderSegments.join('/')}/${uploaded.name}`
-}
-
-async function interpretChatArtifacts(params: {
-  message: string
-  assistantText: string
-  prdContent: string
-  testCasesResult: AgentTestCasesResult | null
-}): Promise<{ updatedPrd: string | null; updatedCasesJson: string | null }> {
-  const taggedPrd = extractTagged(params.assistantText, UPDATED_PRD_START, UPDATED_PRD_END)
-  const taggedCases = extractTagged(params.assistantText, UPDATED_CASES_START, UPDATED_CASES_END)
-  if (taggedPrd || taggedCases) {
-    return { updatedPrd: taggedPrd, updatedCasesJson: taggedCases }
-  }
-
-  const { config, provider } = getAgentBuilderProvider()
-  let raw = ''
-  for await (const chunk of provider.chatCompletionStream({
-    model: config.model,
-    temperature: 0,
-    maxTokens: 8000,
-    messages: [
-      {
-        role: 'system',
-        content: [
-          'Decide whether the user asked to change the PRD or the saved test cases.',
-          'If the PRD must change, return the COMPLETE updated PRD markdown.',
-          'If test cases must be added, removed, or edited, return the COMPLETE updated case list as JSON.',
-          'If neither changed, return {}.',
-          'Respond ONLY with JSON: {"updatedPrd": string|null, "updatedCases": array|null}',
-        ].join('\n'),
-      },
-      {
-        role: 'user',
-        content: [
-          `User message:\n${params.message}`,
-          `Assistant reply:\n${params.assistantText}`,
-          params.prdContent ? `\nCurrent PRD:\n${params.prdContent.slice(0, 12_000)}` : '',
-          params.testCasesResult
-            ? `\nCurrent test cases:\n${JSON.stringify(
-                params.testCasesResult.testCases.map((item) => ({
-                  title: item.title,
-                  description: item.description,
-                  workflowName: item.workflowName,
-                  workflowId: item.workflowId,
-                  input: item.inputPayload,
-                })),
-                null,
-                2
-              )}`
-            : '',
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      },
-    ],
-  })) {
-    if (chunk.type === 'text' && chunk.content) raw += chunk.content
-  }
-
-  try {
-    const match = /\{[\s\S]*\}/.exec(raw.trim())
-    if (!match) return { updatedPrd: null, updatedCasesJson: null }
-    const parsed = JSON.parse(match[0]) as { updatedPrd?: unknown; updatedCases?: unknown }
-    return {
-      updatedPrd: typeof parsed.updatedPrd === 'string' ? parsed.updatedPrd : null,
-      updatedCasesJson: Array.isArray(parsed.updatedCases)
-        ? JSON.stringify(parsed.updatedCases)
-        : null,
-    }
-  } catch {
-    return { updatedPrd: null, updatedCasesJson: null }
-  }
+function interpretChatArtifacts(assistantText: string): { updatedPrd: string | null } {
+  return { updatedPrd: extractTagged(assistantText, UPDATED_PRD_START, UPDATED_PRD_END) }
 }
 
 function serializeChat(rows: Awaited<ReturnType<typeof getMessages>>): AgentHarnessChatMessage[] {
@@ -346,7 +158,12 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     new Set([agent.workflowId, ...(Array.isArray(agent.workflowIds) ? agent.workflowIds : [])])
   )
   const workflows = await loadActiveAgentWorkflows(params.workspaceId, ownedIds)
-  const prdContent = await loadAgentPrdContent(params.workspaceId, agent.prdPath ?? null)
+  const loadedSpec = await loadAgentSpec({
+    workspaceId: params.workspaceId,
+    prdPath: agent.prdPath ?? null,
+    agentName: agent.agentName,
+  })
+  const prdContent = loadedSpec?.markdown ?? ''
   const deployedCurls = joinDeployCurls({
     curlCommand: agent.deployResult?.curlCommand ?? null,
     linkedWorkflows: agent.deployResult?.linkedWorkflows ?? [],
@@ -372,8 +189,8 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
       : '',
     prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
     '',
-    'If you change the PRD, wrap the COMPLETE updated PRD in <UPDATED_PRD> tags.',
-    'If you add, remove, or edit test cases, wrap the COMPLETE updated JSON array in <UPDATED_TEST_CASES> tags. Each item is {"title","description","workflowName","input"}.',
+    'If you change the contract, wrap the COMPLETE updated spec JSON in <UPDATED_PRD> tags.',
+    'Do not invent a new suite. The server compiles cases from the confirmed spec.',
     'Reply with what you changed and what still fails.',
     '',
     `User request:\n${params.message}`,
@@ -460,30 +277,31 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     if (populatePatches.length > 0) workflowEdited = true
   }
 
-  const artifacts = await interpretChatArtifacts({
-    message: params.message,
-    assistantText,
-    prdContent,
-    testCasesResult: previous,
-  })
+  const artifacts = interpretChatArtifacts(assistantText)
 
   let nextPrdPath = agent.prdPath
   let needsRedeploy =
     proposedPatchIds.length > 0 || createdWorkflowIds.length > 0 || workflowEdited
   if (artifacts.updatedPrd) {
-    nextPrdPath = await savePrdContent({
+    const compiled = compileAgentSpec(extractJsonObject(artifacts.updatedPrd))
+    if (!compiled.ok) {
+      throw new Error(compiled.errors.join(' ') || 'Updated spec did not compile.')
+    }
+    const saved = await saveAgentSpec({
       workspaceId: params.workspaceId,
       userId: params.userId,
       agentName: agent.agentName,
-      prdPath: agent.prdPath ?? null,
-      content: artifacts.updatedPrd,
+      spec: compiled.spec,
+      confirmed: false,
+      existingPrdPath: agent.prdPath ?? null,
     })
+    nextPrdPath = saved.prdPath
     needsRedeploy = true
     await db
       .update(agentBuilder)
       .set({
         prdPath: nextPrdPath,
-        requiredTools: null,
+        requiredTools: compiled.spec.tools,
         ...(hasBuiltArtifact(agent) ? { staleFromStep: 'tools' as const } : { staleFromStep: null }),
       })
       .where(
@@ -514,60 +332,25 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
   })
 
   const chatMessages = serializeChat(await getMessages(conversationId))
-  const updatedCases = parseUpdatedCases(artifacts.updatedCasesJson)
-  const unrunCases = updatedCases?.map((item, index) => ({
-    index: index + 1,
-    title: item.title,
-    description: item.description,
-    inputPayload: JSON.stringify(item.input, null, 2),
-    statusCode: 0,
-    outputBody: '',
-    inputFilePath: '',
-    outputFilePath: '',
-    workflowId: item.workflowId,
-    workflowName: item.workflowName,
-  }))
   await db
     .update(agentBuilder)
     .set({
       prdPath: nextPrdPath,
       workflowIds: nextWorkflowIds,
-      ...(artifacts.updatedPrd ? { requiredTools: null } : {}),
       ...(needsRedeploy && !artifacts.updatedPrd ? { staleFromStep: 'test' as const } : {}),
       testCasesResult: {
-        ...(unrunCases
-          ? {
+        ...(needsRedeploy
+          ? clearedTestCasesResult(previous, {
+              needsWorkflowRepair: artifacts.updatedPrd ? true : previous?.needsWorkflowRepair,
+            })
+          : {
               docFilePath: previous?.docFilePath ?? '',
               docFileName: previous?.docFileName ?? '',
               docContent: previous?.docContent ?? '',
-              testCases: unrunCases,
+              testCases: previous?.testCases ?? [],
+              harness: previous?.harness,
               ...preservedHarnessFields(previous),
-              ...(needsRedeploy
-                ? {
-                    needsWorkflowRepair: artifacts.updatedPrd
-                      ? true
-                      : previous?.needsWorkflowRepair,
-                  }
-                : {}),
-            }
-          : needsRedeploy
-            ? clearedTestCasesResult(previous, {
-                needsWorkflowRepair: artifacts.updatedPrd ? true : previous?.needsWorkflowRepair,
-              })
-            : {
-                docFilePath: previous?.docFilePath ?? '',
-                docFileName: previous?.docFileName ?? '',
-                docContent: previous?.docContent ?? '',
-                testCases: previous?.testCases ?? [],
-                harness: previous?.harness,
-                ...preservedHarnessFields(previous),
-              }),
-        prdFingerprint: artifacts.updatedPrd
-          ? prdFingerprint(artifacts.updatedPrd)
-          : previous?.prdFingerprint,
-        workflowsPrdFingerprint: artifacts.updatedPrd
-          ? previous?.workflowsPrdFingerprint
-          : previous?.workflowsPrdFingerprint,
+            }),
         harnessChat: chatMessages,
         harnessConversationId: conversationId,
       },
@@ -575,42 +358,36 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     .where(and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId)))
 
   let testCasesResult: AgentTestCasesResult | null = previous
-  if (updatedCases && unrunCases && !needsRedeploy) {
-    if (agent.deployResult?.curlCommand) {
-      try {
-        testCasesResult = await runAgentTestHarness({
-          agentId: params.agentId,
-          workspaceId: params.workspaceId,
-          userId: params.userId,
-          userPermission: params.userPermission,
-          agentName: agent.agentName,
-          goals: agent.goals,
-          workflowId: agent.workflowId,
-          workflowIds: nextWorkflowIds,
-          prdPath: nextPrdPath ?? null,
-          curlCommand: joinDeployCurls({
-            curlCommand: agent.deployResult.curlCommand,
-            linkedWorkflows: agent.deployResult.linkedWorkflows ?? [],
-          }),
-          deployed: true,
-          savedCases: updatedCases,
-          onEvent: params.onEvent,
-        })
-      } catch (error) {
-        logger.warn('Harness chat could not rerun the test suite', {
-          agentId: params.agentId,
-          error: error instanceof Error ? error.message : 'unknown',
-        })
-      }
-    } else {
-      testCasesResult = {
-        docFilePath: previous?.docFilePath ?? '',
-        docFileName: previous?.docFileName ?? '',
-        docContent: previous?.docContent ?? '',
-        testCases: unrunCases,
-        harnessChat: chatMessages,
-        harnessConversationId: conversationId,
-      }
+  if (needsRedeploy && !artifacts.updatedPrd) {
+    const deployed =
+      agent.status === 'DEPLOYED' && Boolean(agent.deployResult?.curlCommand?.trim())
+    try {
+      testCasesResult = await runAgentTestHarness({
+        agentId: params.agentId,
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        userPermission: params.userPermission,
+        agentName: agent.agentName,
+        goals: agent.goals,
+        workflowId: agent.workflowId,
+        workflowIds: nextWorkflowIds,
+        prdPath: nextPrdPath ?? null,
+        curlCommand: deployed
+          ? joinDeployCurls({
+              curlCommand: agent.deployResult?.curlCommand ?? null,
+              linkedWorkflows: agent.deployResult?.linkedWorkflows ?? [],
+            })
+          : null,
+        deployed,
+        cookieHeader: params.cookieHeader,
+        userEmail: params.userEmail,
+        onEvent: params.onEvent,
+      })
+    } catch (error) {
+      logger.warn('Harness chat could not rerun the test suite', {
+        agentId: params.agentId,
+        error: error instanceof Error ? error.message : 'unknown',
+      })
     }
   }
 
@@ -625,7 +402,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     conversationId,
     messages: chatMessages,
     reply,
-    testCasesResult: needsRedeploy ? null : testCasesResult,
+    testCasesResult: artifacts.updatedPrd ? null : testCasesResult,
     needsRedeploy,
   }
 }

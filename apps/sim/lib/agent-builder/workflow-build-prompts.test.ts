@@ -58,7 +58,7 @@ describe('workflow-build-prompts', () => {
     expect(VERIFY_DISABLED_TOOLS).toContain('run_block')
   })
 
-  it('test harness prompt runs every case, reruns a failed case after a fix, then stops', () => {
+  it('test harness plan prompt writes the suite and leaves running to the server', () => {
     const prompt = buildTestHarnessPrompt({
       agentName: 'Chat Assistant',
       workflowId: 'wf-1',
@@ -71,17 +71,13 @@ describe('workflow-build-prompts', () => {
       linkedWorkflows: [{ id: 'wf-history', name: 'Chat Assistant History' }],
     })
 
-    expect(prompt).toContain('After every PRD use case has been attempted, stop calling tools')
-    expect(prompt).toContain('rerun that same case once')
-    expect(prompt).toContain('including cases that still fail')
-    expect(prompt).toContain('compare the expected status and result')
-    expect(prompt).toContain('Empty items after a successful write is a failure')
-    expect(prompt).not.toContain('Do not end the turn while a happy-path case still fails')
-    expect(prompt).not.toContain('Keep using tools until every happy-path case matches')
-    expect(prompt).not.toContain('At most 2 edit_workflow')
-    expect(prompt).not.toContain('BOUNDED')
+    expect(prompt).toContain('The harness runs the suite after this turn')
+    expect(prompt).toContain('The server compiles cases and dummy inputs from the confirmed spec')
+    expect(prompt).not.toContain('TEST_CASES_JSON')
+    expect(prompt).not.toContain('Call run_workflow once per case')
+    expect(prompt).not.toContain('rerun that same case once')
     expect(TEST_HARNESS_DISABLED_TOOLS).not.toContain('create_workflow')
-    expect(TEST_HARNESS_DISABLED_TOOLS).not.toContain('run_workflow')
+    expect(TEST_HARNESS_DISABLED_TOOLS).toContain('run_workflow')
     expect(TEST_HARNESS_DISABLED_TOOLS).toContain('delete_workflow')
   })
 })

@@ -428,7 +428,11 @@ export function AgentStep({
                 {(!deployResult || deployResult.executeStatus >= 400) && (
                   <Button
                     variant='primary'
-                    disabled={isDeploying}
+                    disabled={
+                      isDeploying ||
+                      (testCasesResult?.harness?.leftover.length ?? 0) > 0 ||
+                      Boolean(testCasesResult?.testCases.some((item) => item.passed === false))
+                    }
                     onClick={() => onDeployAndTest()}
                     className='shrink-0 gap-1.5'
                   >
@@ -448,7 +452,11 @@ export function AgentStep({
                 {deployResult && deployResult.executeStatus < 400 && (
                   <Button
                     variant='outline'
-                    disabled={isDeploying}
+                    disabled={
+                      isDeploying ||
+                      (testCasesResult?.harness?.leftover.length ?? 0) > 0 ||
+                      Boolean(testCasesResult?.testCases.some((item) => item.passed === false))
+                    }
                     onClick={() => onDeployAndTest({ regenerate: true })}
                     className='shrink-0 gap-1.5'
                   >
@@ -647,7 +655,15 @@ export function AgentStep({
                 <p className='text-[var(--text-muted)] text-caption'>
                   Workflow deployed. Continue to Test to review the saved cases.
                 </p>
-                <Button variant='primary' onClick={onContinueToTest} className='shrink-0 gap-1.5'>
+                <Button
+                  variant='primary'
+                  onClick={onContinueToTest}
+                  disabled={
+                    (testCasesResult?.harness?.leftover.length ?? 0) > 0 ||
+                    Boolean(testCasesResult?.testCases.some((item) => item.passed === false))
+                  }
+                  className='shrink-0 gap-1.5'
+                >
                   Continue
                 </Button>
               </div>

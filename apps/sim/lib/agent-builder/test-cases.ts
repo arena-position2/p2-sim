@@ -1,4 +1,8 @@
 import { isLoopbackHostname, isPrivateIpHost } from '@sim/security/ssrf'
+import {
+  inferTerminalOutputKind,
+  type TerminalOutputKind,
+} from '@/lib/agent-builder/terminal-output-policy'
 
 type StartField = {
   name: string
@@ -17,6 +21,9 @@ export type LiveRecordIds = {
   created: string[]
   listed: string[]
 }
+
+/** Latest successful-run value for each follow-up id field, keyed lowercase. */
+export type LiveFollowUpIds = Record<string, string>
 
 type UserValueKind = 'url' | 'files'
 
@@ -141,29 +148,108 @@ function bodyContainsLiveId(outputBody: string, liveIds: string[]): boolean {
   return liveIds.some((id) => id.length > 0 && outputBody.includes(id))
 }
 
+const OUTPUT_FIELD_SKIP = new Set([
+  'text',
+  'structured',
+  'agent',
+  'response',
+  'output',
+  'outputs',
+  'kind',
+  'json',
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+])
+const REPLY_KEYS = new Set(['content', 'reply', 'answer', 'text'])
+const TABLE_ACK =
+  /\b(row inserted successfully|rows? updated successfully|rows? deleted successfully)\b/i
+
+function valueHasField(value: unknown, field: string): boolean {
+  if (Array.isArray(value)) return value.some((item) => valueHasField(item, field))
+  if (!isRecord(value)) return false
+  if (field in value) return true
+  return Object.values(value).some((child) => valueHasField(child, field))
+}
+
 function missingRequiredFields(outputBody: string, requiredFields: string[]): string[] {
   if (requiredFields.length === 0) return []
   const root = unwrapOutput(outputBody)
-  if (!isRecord(root)) return requiredFields
-  return requiredFields.filter(
-    (field) => !(field in root) && !(isRecord(root.output) && field in root.output)
-  )
+  return requiredFields.filter((field) => !valueHasField(root, field))
 }
 
-/** Field names from PRD Section 3 Outputs, used to judge a happy-path body. */
+function proseText(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const text = value.trim()
+  if (!text || TABLE_ACK.test(text)) return ''
+  return text
+}
+
+function bodyHasProseReply(value: unknown, allowBareString = false): boolean {
+  if (typeof value === 'string') return allowBareString && Boolean(proseText(value))
+  if (Array.isArray(value)) return value.some((item) => bodyHasProseReply(item))
+  if (!isRecord(value)) return false
+  for (const [key, child] of Object.entries(value)) {
+    const lowered = key.trim().toLowerCase()
+    if ((REPLY_KEYS.has(lowered) || lowered === 'message') && proseText(child)) return true
+    if (isRecord(child) || Array.isArray(child)) {
+      if (bodyHasProseReply(child)) return true
+    }
+  }
+  return false
+}
+
+function pushOutputField(fields: string[], name: string): void {
+  const trimmed = name.trim()
+  if (!trimmed || OUTPUT_FIELD_SKIP.has(trimmed.toLowerCase())) return
+  if (!fields.includes(trimmed)) fields.push(trimmed)
+}
+
+/** Field names from PRD Section 3 Outputs, used to judge a structured happy-path body. */
 export function requiredPrdOutputFields(prdContent: string | null | undefined): string[] {
   if (!prdContent) return []
-  const section = prdContent.match(/##\s*3\.\s*Inputs[\s\S]*?(?=\n##\s+\d|\s*$)/i)?.[0] ?? prdContent
-  const outputs = section.match(/Outputs[\s\S]*/i)?.[0] ?? section
+  if (inferTerminalOutputKind(prdContent) !== 'structured') return []
+  const section = prdContent.match(/##\s*3\.\s*Inputs[\s\S]*?(?=\n##\s+\d|\s*$)/i)?.[0] ?? ''
+  const outputsStart = section.search(/(?:\*\*)?Outputs\b/i)
+  if (outputsStart < 0) return []
+  const outputs = section.slice(outputsStart)
   const fields: string[] = []
-  for (const match of outputs.matchAll(/(?:^|\n)\s*[-*]\s+\*?\*?`?([A-Za-z][A-Za-z0-9_]*)`?\*?\*?/g)) {
-    const name = match[1]
-    if (!name) continue
-    const lowered = name.toLowerCase()
-    if (['text', 'structured', 'agent', 'response', 'output', 'kind', 'json'].includes(lowered)) {
-      continue
+  const lines = outputs.split('\n')
+  for (let i = 0; i < lines.length - 2; i++) {
+    const headerLine = lines[i]?.trim() ?? ''
+    const sepLine = lines[i + 1]?.trim() ?? ''
+    if (!headerLine.includes('|') || !sepLine.includes('|')) continue
+    const headers = headerLine
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map((cell) => cell.trim().toLowerCase())
+    const sepCells = sepLine
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map((cell) => cell.trim())
+    if (!sepCells.every((cell) => /^:?-{3,}:?$/.test(cell))) continue
+    const nameIdx = headers.findIndex((header) => header.includes('field') || header === 'name')
+    if (nameIdx === -1) continue
+    for (let row = i + 2; row < lines.length; row++) {
+      const rowLine = lines[row]?.trim() ?? ''
+      if (!rowLine.includes('|')) break
+      const cells = rowLine
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((cell) => cell.replace(/[`*]/g, '').trim())
+      const name = cells[nameIdx] ?? ''
+      if (name) pushOutputField(fields, name.replace(/\s+/g, '_'))
     }
-    if (!fields.includes(name)) fields.push(name)
+    if (fields.length > 0) break
+  }
+  for (const match of outputs.matchAll(/`([A-Za-z][A-Za-z0-9_]*)`/g)) {
+    const name = match[1]
+    if (name) pushOutputField(fields, name)
   }
   return fields.slice(0, 12)
 }
@@ -189,6 +275,7 @@ export function judgeHarnessCase(sample: {
   liveIds?: string[]
   writerSucceeded?: boolean
   requiredFields?: string[]
+  outputKind?: TerminalOutputKind
 }): HarnessCaseJudgement {
   const expectedStatus =
     sample.expectedStatus ?? expectedStatusForCase(sample.title, sample.description)
@@ -233,6 +320,15 @@ export function judgeHarnessCase(sample: {
       expectedResult,
       passed: false,
       error: 'Happy-path case returned an empty body.',
+    }
+  }
+
+  if (sample.outputKind === 'text' && !bodyHasProseReply(unwrapOutput(sample.outputBody), true)) {
+    return {
+      expectedStatus,
+      expectedResult,
+      passed: false,
+      error: 'Happy-path case did not return the chat reply.',
     }
   }
 
@@ -288,8 +384,9 @@ export function caseFailedUnexpectedly(sample: {
   liveIds?: string[]
   writerSucceeded?: boolean
   requiredFields?: string[]
+  outputKind?: TerminalOutputKind
 }): boolean {
-  if (sample.status === 'needs-input') return false
+  if (sample.status === 'needs-input') return true
   if (typeof sample.passed === 'boolean') return !sample.passed
   return !judgeHarnessCase(sample).passed
 }
@@ -361,6 +458,58 @@ export function harvestRecordIds(outputBody: string, statusCode: number): LiveRe
   return { created, listed }
 }
 
+function unwrapHarnessOutput(outputBody: string, statusCode: number): Record<string, unknown> | null {
+  if (statusCode < 200 || statusCode >= 300) return null
+  const parsed = parseJson(outputBody)
+  if (parsed === null) return null
+  const unwrapped = isRecord(parsed) && parsed.output !== undefined ? parsed.output : parsed
+  const root = typeof unwrapped === 'string' ? parseJson(unwrapped) : unwrapped
+  if (!isRecord(root) || root.success === false) return null
+  return root
+}
+
+function collectFollowUpIds(fields: LiveFollowUpIds, value: unknown): void {
+  if (!isRecord(value)) return
+  for (const [key, child] of Object.entries(value)) {
+    if (!isFollowUpIdKey(key)) continue
+    const id = readId(child)
+    if (id) fields[key.trim().toLowerCase()] = id
+  }
+}
+
+export function emptyLiveFollowUpIds(): LiveFollowUpIds {
+  return {}
+}
+
+export function harvestLiveFollowUpIds(outputBody: string, statusCode: number): LiveFollowUpIds {
+  const root = unwrapHarnessOutput(outputBody, statusCode)
+  if (!root) return emptyLiveFollowUpIds()
+  const fields: LiveFollowUpIds = {}
+  collectFollowUpIds(fields, root)
+  if (isRecord(root.output)) collectFollowUpIds(fields, root.output)
+  for (const key of RECORD_OBJECTS) collectFollowUpIds(fields, root[key])
+  return fields
+}
+
+export function mergeLiveFollowUpIds(
+  current: LiveFollowUpIds,
+  next: LiveFollowUpIds
+): LiveFollowUpIds {
+  return { ...current, ...next }
+}
+
+function isUserIdKey(key: string): boolean {
+  const lowered = key.trim().toLowerCase()
+  return lowered === 'user_id' || lowered === 'userid'
+}
+
+function isFollowUpIdKey(key: string): boolean {
+  const trimmed = key.trim()
+  const lowered = trimmed.toLowerCase()
+  if (!trimmed || isUserIdKey(trimmed) || ROW_ID_KEYS.has(lowered)) return false
+  return lowered.endsWith('_id') || /[a-z]Id$/.test(trimmed)
+}
+
 export function mergeLiveRecordIds(current: LiveRecordIds, next: LiveRecordIds): LiveRecordIds {
   const created = [...current.created]
   const listed = [...current.listed]
@@ -402,7 +551,7 @@ export function bindLiveRecordIds(
 ): Record<string, unknown> {
   if (options?.invalid || allLiveRecordIds(live).length === 0) return input
   const action = readCaseAction(input)
-  if (!needsLiveRow(action) && action) return input
+  if (action && !needsLiveRow(action)) return input
   const locked = new Set(
     [...(options?.lockedKeys ?? [])].map((key) => key.trim().toLowerCase()).filter(Boolean)
   )
@@ -412,9 +561,37 @@ export function bindLiveRecordIds(
     if (!isRowIdKey(key) || locked.has(key.trim().toLowerCase())) continue
     const current = readId(value)
     if (currentIdIsPreferred(current, live)) continue
-    if (!needsLiveRow(action) && !current) continue
     const next = pickLiveId(live, DELETE_ACTIONS.has(action), options?.usedIds ?? new Set())
     if (!next || next === current) continue
+    fields[key] = next
+    changed = true
+  }
+  return changed ? writeFieldBag(input, fields) : input
+}
+
+/**
+ * Later cases reuse ids an earlier successful run returned, including follow-up
+ * fields such as `thread_id` or `conversationId`. Row `id` binding stays in
+ * {@link bindLiveRecordIds}.
+ */
+export function bindLiveFollowUpIds(
+  input: Record<string, unknown>,
+  live: LiveFollowUpIds,
+  options?: { invalid?: boolean; lockedKeys?: Iterable<string> }
+): Record<string, unknown> {
+  if (options?.invalid || Object.keys(live).length === 0) return input
+  const locked = new Set(
+    [...(options?.lockedKeys ?? [])].map((key) => key.trim().toLowerCase()).filter(Boolean)
+  )
+  const fields = { ...fieldBag(input) }
+  let changed = false
+  for (const [key, value] of Object.entries(fields)) {
+    const lowered = key.trim().toLowerCase()
+    if (!isFollowUpIdKey(key) || locked.has(lowered)) continue
+    const next = live[lowered]
+    if (!next) continue
+    const current = readId(value)
+    if (current === next) continue
     fields[key] = next
     changed = true
   }

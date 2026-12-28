@@ -10524,6 +10524,8 @@ export const agentBuilder = pgTable(
       executeStatus: number
       responseFilePath: string
       responseFileName: string
+      specFingerprint?: string
+      graphHash?: string
       /** Deploy and test results for each linked sub-workflow, in `workflowIds` order. */
       linkedWorkflows?: Array<{
         workflowId: string

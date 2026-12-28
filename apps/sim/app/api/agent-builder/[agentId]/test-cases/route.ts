@@ -98,6 +98,24 @@ export const POST = withRouteHandler(
       )
     }
 
+    const deployedCurls = joinDeployCurls({
+      curlCommand: agent.deployResult?.curlCommand ?? null,
+      linkedWorkflows: agent.deployResult?.linkedWorkflows ?? [],
+    })
+    const linkedMissing = (agent.deployResult?.linkedWorkflows ?? []).some(
+      (linked) => !linked.curlCommand?.trim()
+    )
+    if (
+      agent.status !== 'DEPLOYED' ||
+      !agent.deployResult?.curlCommand?.trim() ||
+      linkedMissing
+    ) {
+      return NextResponse.json(
+        { error: 'Test stays closed until every owned workflow is deployed.' },
+        { status: 409 }
+      )
+    }
+
     try {
       const result = await runAgentTestHarness({
         agentId,
@@ -109,11 +127,10 @@ export const POST = withRouteHandler(
         workflowId: agent.workflowId,
         workflowIds: agent.workflowIds ?? [],
         prdPath: agent.prdPath ?? null,
-        curlCommand: joinDeployCurls({
-          curlCommand: agent.deployResult?.curlCommand ?? null,
-          linkedWorkflows: agent.deployResult?.linkedWorkflows ?? [],
-        }),
-        deployed: Boolean(agent.deployResult?.curlCommand),
+        curlCommand: deployedCurls,
+        deployed: true,
+        cookieHeader: request.headers.get('cookie') ?? '',
+        userEmail: session.user.email ?? '',
       })
 
       if (agent.uiResult) {

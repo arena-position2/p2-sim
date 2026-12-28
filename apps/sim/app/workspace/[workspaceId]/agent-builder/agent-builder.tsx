@@ -61,6 +61,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     fileName: string
     content: string
     status: string
+    confirmed?: boolean
   } | null>(null)
   const [isCreatingWorkflow, setIsCreatingWorkflow] = useState(false)
   const [streamingWorkflowThinking, setStreamingWorkflowThinking] = useState('')
@@ -136,7 +137,11 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const mutationError = updateAgentBuilder.error ?? createAgentBuilder.error
 
   const prdContent = generatedPrdResult?.content ?? prdQuery.data?.content ?? null
-  const savedDeploy = existingAgent.data?.agent.deployResult
+  const prdConfirmed = Boolean(generatedPrdResult?.confirmed ?? prdQuery.data?.confirmed)
+  const savedDeploy =
+    existingAgent.data?.agent.status === 'DEPLOYED'
+      ? existingAgent.data.agent.deployResult
+      : null
   const workflowApi =
     deployAndTest.data ??
     deployResultQuery.data?.result ??
@@ -230,6 +235,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
             prdPath?: string
             fileName?: string
             status?: string
+            confirmed?: boolean
             message?: string
           }
 
@@ -245,11 +251,13 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               fileName: event.fileName,
               content: event.content,
               status: event.status ?? 'PRD_GENERATED',
+              confirmed: event.confirmed === true,
             })
             queryClient.setQueryData(['agent-builder', 'prd', workspaceId, activeAgentId], {
               prdPath: event.prdPath,
               fileName: event.fileName,
               content: event.content,
+              confirmed: event.confirmed === true,
             })
             void queryClient.invalidateQueries({
               queryKey: ['agent-builder', 'detail', workspaceId, activeAgentId],
@@ -266,19 +274,23 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }
   }
 
-  const handleSavePrd = async (nextContent: string) => {
+  const handleConfirmPrd = async () => {
     if (!activeAgentId) return
     const saved = await updatePrd.mutateAsync({
       agentId: activeAgentId,
       workspaceId,
-      content: nextContent,
+      confirm: true,
     })
     setGeneratedPrdResult((prev) => ({
       prdPath: saved.prdPath,
       fileName: saved.fileName,
       content: saved.content,
       status: prev?.status ?? agentStatus ?? 'PRD_GENERATED',
+      confirmed: true,
     }))
+    void queryClient.invalidateQueries({
+      queryKey: ['agent-builder', 'prd', workspaceId, activeAgentId],
+    })
   }
 
   const executedTestCases = testCasesQuery.data?.result ?? generateTestCases.data ?? null
@@ -287,8 +299,17 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     : Boolean(executedTestCases?.testCases.some((item) => caseFailedUnexpectedly(item)))
 
   const goToStep = (stepId: number) => {
+    if (stepId > 2 && !prdConfirmed) {
+      setCurrentStep(2)
+      return
+    }
     if (stepId > 3 && !toolsAllowLaterSteps) {
       if (toolsKnownDisconnected) setCurrentStep(3)
+      return
+    }
+    if (stepId >= 5 && (!workflowApi?.curlCommand.trim() || leftoverBlocksUi)) {
+      if (!workflowApi?.curlCommand.trim()) setCurrentStep(4)
+      else setCurrentStep(5)
       return
     }
     if (stepId === 6 && (!workflowApi?.curlCommand.trim() || leftoverBlocksUi)) {
@@ -534,6 +555,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
 
   const handleGenerateTestCases = () => {
     if (!activeAgentId || generateTestCases.isPending) return
+    if (!workflowApi?.curlCommand.trim()) return
     generateTestCases.mutate({ agentId: activeAgentId, workspaceId })
   }
 
@@ -648,7 +670,15 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const canContinue =
     currentStep === 1
       ? agentName.trim().length > 0 && agentGoal.trim().length > 0 && !isSaving
-      : true
+      : currentStep === 2
+        ? Boolean(prdContent) && prdConfirmed
+        : currentStep === 3
+          ? toolsAllowLaterSteps
+          : currentStep === 4
+            ? Boolean(workflowApi?.curlCommand.trim()) && !leftoverBlocksUi
+            : currentStep === 5
+              ? !leftoverBlocksUi
+              : true
 
   const handleBack = () => {
     if (currentStep > 1) {
@@ -797,7 +827,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               onAutoStartHandled={() => setShouldStartChat(false)}
               onGeneratePrd={() => void handleGeneratePrd({ regenerate: staleFromStep === 'prd' })}
               toolsReady={toolsAllowLaterSteps}
-              onContinueToTools={() => setCurrentStep(3)}
+              onContinueToTools={() => {
+                if (!prdConfirmed) return
+                setCurrentStep(3)
+              }}
               onUpdateWorkflow={() => void handleCreateWorkflow({ updateFromPrd: true })}
               onContinueToTest={() => goToStep(5)}
               onRegenerateUi={() => {
@@ -819,6 +852,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                   fileName: updated.fileName,
                   content: updated.content,
                   status: prev?.status ?? agentStatus ?? 'PRD_GENERATED',
+                  confirmed: false,
                 }))
                 void queryClient.invalidateQueries({
                   queryKey: ['agent-builder', 'prd', workspaceId, activeAgentId],
@@ -844,7 +878,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 isLoading={prdQuery.isLoading}
                 isGenerating={isGeneratingPrd}
                 isSaving={updatePrd.isPending}
-                onSave={handleSavePrd}
+                confirmed={prdConfirmed}
+                onConfirm={handleConfirmPrd}
                 error={prdStreamError ?? prdQuery.error?.message ?? null}
               />
             </div>
@@ -898,7 +933,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}
-                canGenerateUi={Boolean(workflowApi?.curlCommand.trim())}
+                canGenerateUi={Boolean(workflowApi?.curlCommand.trim()) && !leftoverBlocksUi}
+                deployed={Boolean(workflowApi?.curlCommand.trim())}
                 onGenerateUi={() => {
                   if (!toolsAllowLaterSteps) {
                     if (toolsKnownDisconnected) setCurrentStep(3)
