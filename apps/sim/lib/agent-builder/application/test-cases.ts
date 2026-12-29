@@ -10,6 +10,7 @@ import {
   readStoredSpec,
   saveAgentSpecInTransaction,
 } from '@/lib/agent-builder/application/spec'
+import { repairFailedTests } from '@/lib/agent-builder/application/test-repair'
 import { SCHEDULE_ON_MESSAGE } from '@/lib/agent-builder/build-status'
 import { isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
 import { withSelectedOutputs } from '@/lib/agent-builder/response-mapping'
@@ -37,6 +38,11 @@ import {
   type TestRunTarget,
   writeTestCasesResult,
 } from '@/lib/agent-builder/test-case-run'
+import {
+  type TestRepairRecord,
+  unexpectedTestFailures,
+  waitingTestCases,
+} from '@/lib/agent-builder/test-gate'
 import {
   confirmedRealValueKeys,
   exampleRealValueIssues,
@@ -129,23 +135,29 @@ function isBeforeTests(step: AgentBuilderStaleStep | null): boolean {
  * keeps the earlier step it marked. A UI built before this run no longer matches its results.
  * Cases that still need a real value keep the test step open.
  */
+function suiteStillOpen(testCases: readonly StoredTestCase[], judged: boolean): boolean {
+  return (
+    waitingTestCases(testCases).length > 0 || unexpectedTestFailures(testCases, judged).length > 0
+  )
+}
+
 function staleStepAfterTestRun(
   current: AgentBuilderStaleStep | null,
   hadUi: boolean,
-  waiting: boolean
+  open: boolean
 ): AgentBuilderStaleStep | null {
   if (isBeforeTests(current)) return current
-  if (waiting) return 'test'
+  if (open) return 'test'
   return hadUi || current === 'ui' ? 'ui' : null
 }
 
-/** A single-case re-run leaves a later UI in place, and keeps Test open while any case still waits. */
+/** A single-case re-run leaves a later UI in place unless repair changed the workflow. */
 function staleStepAfterCaseEdit(
   current: AgentBuilderStaleStep | null,
-  waiting: boolean
+  open: boolean
 ): AgentBuilderStaleStep | null {
   if (isBeforeTests(current)) return current
-  if (waiting) return 'test'
+  if (open) return 'test'
   return current === 'test' ? null : current
 }
 
@@ -183,6 +195,67 @@ async function runTarget(
     agentName: row.agentName,
     workflowId: row.workflowId,
     curlCommand: row.deployResult?.curlCommand ?? '',
+  }
+}
+
+async function runSpecSuite(
+  run: Awaited<ReturnType<typeof openTestRun>>,
+  spec: AgentSpec,
+  previous: Map<number | undefined, StoredTestCase['source']>,
+  authored: number
+): Promise<StoredTestCase[]> {
+  const testCases: StoredTestCase[] = []
+  const runnable = spec.examples.slice(0, MAX_TEST_CASES)
+  for (const [index, example] of runnable.entries()) {
+    const generated = index >= authored || previous.get(index) === 'generated'
+    testCases.push(
+      await runSpecExample(run, spec, index, {
+        index: index + 1,
+        title: `Example ${index + 1}`,
+        description: example.expectation,
+        source: generated ? 'generated' : 'example',
+      })
+    )
+  }
+  return testCases
+}
+
+async function maybeRepairAndRerun(params: {
+  workspaceId: string
+  agentId: string
+  userId: string
+  spec: AgentSpec | null
+  run: Awaited<ReturnType<typeof openTestRun>>
+  testCases: StoredTestCase[]
+  rerun: () => Promise<StoredTestCase[]>
+}): Promise<{ testCases: StoredTestCase[]; repair?: TestRepairRecord }> {
+  const judged = params.spec !== null
+  if (unexpectedTestFailures(params.testCases, judged).length === 0) {
+    return { testCases: params.testCases }
+  }
+  const repair = await repairFailedTests({
+    workspaceId: params.workspaceId,
+    agentId: params.agentId,
+    userId: params.userId,
+    spec: params.spec,
+    testCases: params.testCases,
+  })
+  if (!repair.redeployed) {
+    return {
+      testCases: params.testCases,
+      repair: {
+        ...repair,
+        leftoverFailures: unexpectedTestFailures(params.testCases, judged).length,
+      },
+    }
+  }
+  const rerun = await params.rerun()
+  return {
+    testCases: rerun,
+    repair: {
+      ...repair,
+      leftoverFailures: unexpectedTestFailures(rerun, judged).length,
+    },
   }
 }
 
@@ -240,8 +313,8 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
 
     let spec = readStoredSpec(input.agentId, row.spec)
     let testCases: StoredTestCase[]
+    const authored = spec?.examples.length ?? 0
     if (spec) {
-      const authored = spec.examples.length
       if (authored < MAX_TEST_CASES) {
         const generated = await withGeneratedExamples(spec, MAX_TEST_CASES - authored)
         if (generated.added > 0) {
@@ -261,19 +334,7 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
       const previous = new Map(
         (row.testCasesResult?.testCases ?? []).map((tc) => [tc.exampleIndex, tc.source])
       )
-      testCases = []
-      const runnable = spec.examples.slice(0, MAX_TEST_CASES)
-      for (const [index, example] of runnable.entries()) {
-        const generated = index >= authored || previous.get(index) === 'generated'
-        testCases.push(
-          await runSpecExample(run, spec, index, {
-            index: index + 1,
-            title: `Example ${index + 1}`,
-            description: example.expectation,
-            source: generated ? 'generated' : 'example',
-          })
-        )
-      }
+      testCases = await runSpecSuite(run, spec, previous, authored)
     } else {
       const inputFormat = await loadStartInputFormat(run.target.workflowId)
       const executeBodyExample = withSelectedOutputs(
@@ -322,7 +383,49 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
       }
     }
 
-    const result = await writeTestCasesResult(run, testCases)
+    const repaired = await maybeRepairAndRerun({
+      workspaceId: context.workspaceId,
+      agentId: input.agentId,
+      userId,
+      spec,
+      run,
+      testCases,
+      rerun: async () => {
+        if (spec) {
+          const previous = new Map(testCases.map((tc) => [tc.exampleIndex, tc.source] as const))
+          return runSpecSuite(run, spec, previous, authored)
+        }
+        const rerun: StoredTestCase[] = []
+        for (const current of testCases) {
+          if (current.status === 'needs-input') {
+            rerun.push(current)
+            continue
+          }
+          let executeInput: Record<string, unknown> = {}
+          try {
+            const parsed: unknown = JSON.parse(current.inputPayload)
+            if (isRecordLike(parsed)) executeInput = parsed
+          } catch {}
+          rerun.push(
+            await executeTestCase(
+              run,
+              {
+                index: current.index,
+                title: current.title,
+                description: current.description,
+                exampleIndex: current.exampleIndex,
+                source: current.source,
+              },
+              { executeInput }
+            )
+          )
+        }
+        return rerun
+      },
+    })
+    testCases = repaired.testCases
+
+    const result = await writeTestCasesResult(run, testCases, repaired.repair)
     await db.transaction(async (tx) => {
       const [locked] = await tx
         .select({ staleFromStep: agentBuilder.staleFromStep, uiResult: agentBuilder.uiResult })
@@ -339,7 +442,7 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
           staleFromStep: staleStepAfterTestRun(
             locked.staleFromStep ?? null,
             hadUi,
-            testCases.some((tc) => tc.status === 'needs-input')
+            suiteStillOpen(testCases, spec !== null)
           ),
           ...(hadUi ? { uiResult: null } : {}),
         })
@@ -351,7 +454,8 @@ export const runAgentTestCases = defineAuthorizedWorkspaceUseCase({
       workspaceId: context.workspaceId,
       count: testCases.length,
       waiting: testCases.filter((tc) => tc.status === 'needs-input').length,
-      failedExamples: testCases.filter((tc) => tc.verdict === 'fail').length,
+      failedExamples: unexpectedTestFailures(testCases, spec !== null).length,
+      repaired: repaired.repair?.attempted ?? false,
     })
     return result
   },
@@ -465,22 +569,59 @@ async function runLegacyTestCase(params: {
     if (!locked) throw agentNotFound()
     const cases = locked.testCasesResult?.testCases ?? []
     const at = cases.findIndex((testCase) => testCase.exampleIndex === input.exampleIndex)
-    const testCases =
+    const merged =
       at >= 0 ? cases.map((testCase, index) => (index === at ? ran : testCase)) : [...cases, ran]
-    const next = await writeTestCasesResult(run, testCases)
-    await tx
-      .update(agentBuilder)
-      .set({
-        testCasesResult: next,
-        staleFromStep: staleStepAfterCaseEdit(
-          locked.staleFromStep ?? null,
-          testCases.some((tc) => tc.status === 'needs-input')
-        ),
-      })
-      .where(agentScope(target))
-    return next
+    return { locked, merged }
   })
-  return { result, revision: row.specRevision, linkIssues: [] }
+  const repaired = await maybeRepairAndRerun({
+    workspaceId,
+    agentId: input.agentId,
+    userId,
+    spec: null,
+    run,
+    testCases: result.merged,
+    rerun: async () => {
+      const rerun: StoredTestCase[] = []
+      for (const current of result.merged) {
+        if (current.status === 'needs-input') {
+          rerun.push(current)
+          continue
+        }
+        let executeInput: Record<string, unknown> = {}
+        try {
+          const parsed: unknown = JSON.parse(current.inputPayload)
+          if (isRecordLike(parsed)) executeInput = parsed
+        } catch {}
+        rerun.push(
+          await executeTestCase(
+            run,
+            {
+              index: current.index,
+              title: current.title,
+              description: current.description,
+              exampleIndex: current.exampleIndex,
+              source: current.source,
+            },
+            { executeInput }
+          )
+        )
+      }
+      return rerun
+    },
+  })
+  const next = await writeTestCasesResult(run, repaired.testCases, repaired.repair)
+  await db
+    .update(agentBuilder)
+    .set({
+      testCasesResult: next,
+      staleFromStep: staleStepAfterCaseEdit(
+        result.locked.staleFromStep ?? null,
+        suiteStillOpen(repaired.testCases, false)
+      ),
+      ...(repaired.repair?.redeployed ? { uiResult: null } : {}),
+    })
+    .where(agentScope(target))
+  return { result: next, revision: row.specRevision, linkIssues: [] }
 }
 
 /**
@@ -574,7 +715,7 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
       linksChecked: true,
     })
 
-    const result = await db.transaction(async (tx) => {
+    const merged = await db.transaction(async (tx) => {
       const [locked] = await tx
         .select({
           testCasesResult: agentBuilder.testCasesResult,
@@ -589,19 +730,35 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
       const at = current.findIndex((tc) => tc.exampleIndex === input.exampleIndex)
       const testCases =
         at >= 0 ? current.map((tc, index) => (index === at ? ran : tc)) : [...current, ran]
-      const next = await writeTestCasesResult(run, testCases)
-      await tx
-        .update(agentBuilder)
-        .set({
-          testCasesResult: next,
-          staleFromStep: staleStepAfterCaseEdit(
-            locked.staleFromStep ?? null,
-            testCases.some((tc) => tc.status === 'needs-input')
-          ),
-        })
-        .where(agentScope(target))
-      return next
+      return { locked, testCases }
     })
+
+    const repaired = await maybeRepairAndRerun({
+      workspaceId: context.workspaceId,
+      agentId: input.agentId,
+      userId,
+      spec: saved.spec,
+      run,
+      testCases: merged.testCases,
+      rerun: async () => {
+        const previous = new Map(
+          merged.testCases.map((tc) => [tc.exampleIndex, tc.source] as const)
+        )
+        return runSpecSuite(run, saved.spec, previous, saved.spec.examples.length)
+      },
+    })
+    const result = await writeTestCasesResult(run, repaired.testCases, repaired.repair)
+    await db
+      .update(agentBuilder)
+      .set({
+        testCasesResult: result,
+        staleFromStep: staleStepAfterCaseEdit(
+          merged.locked.staleFromStep ?? null,
+          suiteStillOpen(repaired.testCases, true)
+        ),
+        ...(repaired.repair?.redeployed ? { uiResult: null } : {}),
+      })
+      .where(agentScope(target))
 
     logger.info('Re-ran one agent test case', {
       agentId: input.agentId,
@@ -609,6 +766,7 @@ export const updateAgentTestCase = defineAuthorizedWorkspaceUseCase({
       exampleIndex: input.exampleIndex,
       status: ran.status,
       verdict: ran.verdict,
+      repaired: repaired.repair?.attempted ?? false,
     })
     return { result, revision: saved.revision, linkIssues: [] }
   },

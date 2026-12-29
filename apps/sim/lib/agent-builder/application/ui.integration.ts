@@ -153,6 +153,27 @@ async function insertAgent(overrides: Partial<typeof agentBuilder.$inferInsert> 
     workspaceId,
     spec: SPEC,
     specRevision: 1,
+    testCasesResult: {
+      docFilePath: 'agent-builder/keyword-research/test-cases/keyword-research-test-cases.md',
+      docFileName: 'keyword-research-test-cases.md',
+      docContent: 'passed',
+      testCases: [
+        {
+          index: 1,
+          title: 'Example 1',
+          description: 'CRM keywords ranked by volume',
+          inputPayload: '{"input":{"topic":"crm"}}',
+          statusCode: 200,
+          outputBody: '{"keywords":[]}',
+          inputFilePath: '',
+          outputFilePath: '',
+          verdict: 'pass',
+          status: 'ran',
+          exampleIndex: 0,
+          source: 'example',
+        },
+      ],
+    },
     ...overrides,
   })
   return id

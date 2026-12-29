@@ -4,6 +4,8 @@ import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { agentBuilderAccess } from '@/lib/agent-builder/access'
+import { readStoredSpec } from '@/lib/agent-builder/application/spec'
+import { uiBlockedReason } from '@/lib/agent-builder/test-gate'
 import {
   getAgentBuilderUiContract,
   saveAgentBuilderUiContract,
@@ -68,7 +70,11 @@ export const POST = withRouteHandler(
     }
 
     const [existing] = await db
-      .select({ staleFromStep: agentBuilder.staleFromStep })
+      .select({
+        staleFromStep: agentBuilder.staleFromStep,
+        spec: agentBuilder.spec,
+        testCasesResult: agentBuilder.testCasesResult,
+      })
       .from(agentBuilder)
       .where(
         and(
@@ -86,6 +92,14 @@ export const POST = withRouteHandler(
         { error: 'Rebuild the earlier steps before saving this screen.' },
         { status: 409 }
       )
+    }
+    const blocked = uiBlockedReason({
+      spec: readStoredSpec(agentId, existing.spec),
+      staleFromStep: existing.staleFromStep ?? null,
+      testCasesResult: existing.testCasesResult ?? null,
+    })
+    if (blocked) {
+      return NextResponse.json({ error: blocked }, { status: 409 })
     }
 
     const uiResult = {

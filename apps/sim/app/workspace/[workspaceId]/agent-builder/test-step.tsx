@@ -6,6 +6,7 @@ import { Check, Download, Pencil, Sparkles } from '@sim/emcn/icons'
 import { getErrorMessage } from '@sim/utils/errors'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
+import { testsBlockUi, uiBlockedReason } from '@/lib/agent-builder/test-gate'
 import type {
   AgentBuilderTestCase,
   AgentBuilderTestCasesResult,
@@ -18,6 +19,7 @@ const TEST_GENERATION_STAGES = [
   'Writing test examples, leaving text, links, and files for you...',
   'Checking links and running each example against the deployed API...',
   'Saving input and output JSON files...',
+  'Repairing unexpected failures and running the examples again...',
   'Compiling & saving the Markdown test case document...',
 ] as const
 
@@ -228,7 +230,8 @@ export function TestStep({
 
   const blockedByEarlierStep =
     staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
-  const uiBlocked = spec !== null && (blockedByEarlierStep || staleFromStep === 'test')
+  const uiBlocked = testsBlockUi({ spec, staleFromStep, testCasesResult })
+  const uiBlockedCopy = uiBlockedReason({ spec, staleFromStep, testCasesResult })
 
   const downloadFile = (content: string, fileName: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
@@ -524,9 +527,13 @@ export function TestStep({
             <p className='text-[var(--text-muted)] text-caption'>
               {waiting > 0
                 ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} real text, a link, or a file.`
-                : uiBlocked && staleFromStep === 'test'
-                  ? 'The workflow changed since this run. Run all again before you generate the UI.'
-                  : 'Test cases and I/O files are saved. Ready to generate the UI for your agent.'}
+                : (uiBlockedCopy ??
+                  'Test cases and I/O files are saved. Ready to generate the UI for your agent.')}
+              {testCasesResult?.repair?.attempted && testCasesResult.repair.leftoverFailures > 0
+                ? ` Repair stopped with ${testCasesResult.repair.leftoverFailures} failing ${
+                    testCasesResult.repair.leftoverFailures === 1 ? 'case' : 'cases'
+                  }.`
+                : ''}
             </p>
             <Button
               variant='primary'

@@ -542,6 +542,18 @@ const generateAgentBuilderTestCasesResponseSchema = z.object({
   /** Workspace Files folder for files the user gives test cases. */
   inputFolderId: z.string().optional(),
   testCases: z.array(agentBuilderTestCaseItemSchema),
+  /** Outcome of the capped repair pass after unexpected failures. */
+  repair: z
+    .object({
+      attempted: z.boolean(),
+      skippedReason: z.string().nullable(),
+      editCount: z.number().int().min(0),
+      runCount: z.number().int().min(0),
+      abortedReason: z.string().nullable(),
+      redeployed: z.boolean(),
+      leftoverFailures: z.number().int().min(0),
+    })
+    .optional(),
 })
 
 export type AgentBuilderTestCasesResult = z.infer<

@@ -12,6 +12,7 @@ import { isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { describeSchedule } from '@/lib/agent-builder/spec/background'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
+import { testsBlockUi } from '@/lib/agent-builder/test-gate'
 import { agentBuilderRequirementsGapSchema } from '@/lib/api/contracts/agent-builder'
 import {
   AgentStep,
@@ -105,11 +106,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     activeAgentId,
     Boolean(activeAgentId && (currentStep === 2 || currentStep === 6))
   )
-  const specQuery = useAgentBuilderSpec(
-    workspaceId,
-    activeAgentId,
-    currentStep === 2 || currentStep === 5 || currentStep === 6
-  )
+  const specQuery = useAgentBuilderSpec(workspaceId, activeAgentId, Boolean(activeAgentId))
   const updateSpec = useUpdateAgentBuilderSpec()
   const deployResultQuery = useAgentBuilderDeployResult(
     workspaceId,
@@ -119,7 +116,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const testCasesQuery = useAgentBuilderTestCases(
     workspaceId,
     activeAgentId,
-    Boolean(activeAgentId && (currentStep === 5 || currentStep === 6))
+    Boolean(activeAgentId)
   )
   const toolsQuery = useAgentBuilderTools(workspaceId, activeAgentId, Boolean(activeAgentId))
   const refreshTools = useRefreshAgentBuilderTools()
@@ -360,6 +357,18 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       if (toolsKnownDisconnected) returnToTools()
       return
     }
+    if (stepId === 6 && !existingAgent.data?.agent.uiResult) {
+      const spec = specQuery.data?.spec ?? null
+      if (
+        testsBlockUi({
+          spec,
+          staleFromStep,
+          testCasesResult: testCasesQuery.data?.result ?? generateTestCases.data ?? null,
+        })
+      ) {
+        return
+      }
+    }
     setCurrentStep(stepId)
   }
 
@@ -369,6 +378,31 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
       setCurrentStep(3)
     }
   }, [currentStep, toolsKnownDisconnected])
+
+  useEffect(() => {
+    if (!initialized || currentStep !== 6) return
+    if (existingAgent.data?.agent.uiResult) return
+    if (specQuery.isLoading || testCasesQuery.isLoading) return
+    if (
+      testsBlockUi({
+        spec: specQuery.data?.spec ?? null,
+        staleFromStep,
+        testCasesResult: testCasesQuery.data?.result ?? generateTestCases.data ?? null,
+      })
+    ) {
+      setCurrentStep(5)
+    }
+  }, [
+    currentStep,
+    existingAgent.data?.agent.uiResult,
+    generateTestCases.data,
+    initialized,
+    specQuery.data?.spec,
+    specQuery.isLoading,
+    staleFromStep,
+    testCasesQuery.data?.result,
+    testCasesQuery.isLoading,
+  ])
 
   const handleCreateWorkflow = async (options?: {
     fix?: boolean
@@ -792,6 +826,8 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
               agentName={agentName || breadcrumbName}
               specRevision={specQuery.data.revision}
               staleFromStep={staleFromStep}
+              spec={specQuery.data.spec}
+              testCasesResult={testCasesQuery.data?.result ?? generateTestCases.data ?? null}
               schedule={
                 specQuery.data.spec.class === 'background' && specQuery.data.spec.background
                   ? {
@@ -993,6 +1029,16 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 onGenerateUi={() => {
                   if (!toolsAllowLaterSteps) {
                     if (toolsKnownDisconnected) returnToTools()
+                    return
+                  }
+                  if (
+                    testsBlockUi({
+                      spec: specQuery.data?.spec ?? null,
+                      staleFromStep,
+                      testCasesResult:
+                        testCasesQuery.data?.result ?? generateTestCases.data ?? null,
+                    })
+                  ) {
                     return
                   }
                   if (!existingAgent.data?.agent.uiResult) {

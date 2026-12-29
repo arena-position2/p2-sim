@@ -10568,6 +10568,16 @@ export const agentBuilder = pgTable(
         missingInputs?: string[]
         heldReason?: string
       }>
+      /** Outcome of the capped repair pass after unexpected failures. */
+      repair?: {
+        attempted: boolean
+        skippedReason: string | null
+        editCount: number
+        runCount: number
+        abortedReason: string | null
+        redeployed: boolean
+        leftoverFailures: number
+      }
     }>(),
     /**
      * Ciphertext from `encryptSecret`, keyed by block type, for inline API keys

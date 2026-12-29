@@ -10,6 +10,7 @@ import {
   withSelectedOutputs,
 } from '@/lib/agent-builder/response-mapping'
 import { type AgentSpec, CHAT_CONVERSATION_KEY, CHAT_FILES_KEY } from '@/lib/agent-builder/spec'
+import type { TestRepairRecord } from '@/lib/agent-builder/test-gate'
 import {
   exampleLinks,
   exampleRealValueIssues,
@@ -365,7 +366,8 @@ export async function runSpecExample(
 /** Writes the run's markdown summary to workspace Files and returns the stored result. */
 export async function writeTestCasesResult(
   run: TestRun,
-  testCases: StoredTestCase[]
+  testCases: StoredTestCase[],
+  repair?: TestRepairRecord
 ): Promise<StoredTestCasesResult> {
   const { target } = run
   const docSections = [
@@ -440,5 +442,6 @@ export async function writeTestCasesResult(
     docContent,
     ...(run.inputFolderId ? { inputFolderId: run.inputFolderId } : {}),
     testCases,
+    ...(repair ? { repair } : {}),
   }
 }

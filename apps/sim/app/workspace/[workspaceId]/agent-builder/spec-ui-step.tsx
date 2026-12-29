@@ -8,7 +8,11 @@ import { generateShortId } from '@sim/utils/id'
 import Link from 'next/link'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
-import type { AgentBuilderUiVersion } from '@/lib/api/contracts/agent-builder'
+import { testsBlockUi } from '@/lib/agent-builder/test-gate'
+import type {
+  AgentBuilderTestCasesResult,
+  AgentBuilderUiVersion,
+} from '@/lib/api/contracts/agent-builder'
 import { AgentApp } from '@/app/workspace/[workspaceId]/agent-builder/[agentId]/app/agent-app'
 import {
   useAgentBuilder,
@@ -58,6 +62,8 @@ interface SpecUiStepProps {
   agentId: string
   agentName: string
   specRevision: number
+  spec: AgentSpec
+  testCasesResult: AgentBuilderTestCasesResult | null
   staleFromStep: AgentBuilderStaleStep | null
   /** Set for a background agent. */
   schedule: AgentSchedule | null
@@ -133,6 +139,8 @@ export function SpecUiStep({
   agentId,
   agentName,
   specRevision,
+  spec,
+  testCasesResult,
   staleFromStep,
   schedule,
   autoGenerate,
@@ -170,7 +178,9 @@ export function SpecUiStep({
     rebuilding ||
     buildWorkflow.isPending ||
     runTests.isPending
-  const canRebuild = staleFromStep === null || staleFromStep === 'ui'
+  const canRebuild =
+    (staleFromStep === null || staleFromStep === 'ui') &&
+    !testsBlockUi({ spec, staleFromStep, testCasesResult })
   const outOfDate = compiled && current.specRevision !== specRevision
   const turns = [...savedTurns(versions), ...localTurns].sort((a, b) => a.at - b.at)
 

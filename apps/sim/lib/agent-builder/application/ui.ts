@@ -26,6 +26,7 @@ import {
   type UiChatTurn,
 } from '@/lib/agent-builder/compile/ui-revise'
 import { type AgentSpec, agentSpecSchema } from '@/lib/agent-builder/spec'
+import { type TestGateResult, uiBlockedReason } from '@/lib/agent-builder/test-gate'
 import type { AgentUiRevisionTier } from '@/lib/api/contracts/agent-builder'
 import { readThemeOverride, type ThemeOverride } from '@/lib/app-builder/revise'
 import { UI_RESULTS, type UiResult } from '@/lib/app-builder/ui-contract'
@@ -108,6 +109,8 @@ async function readAgentUiRow(input: AgentTargetInput) {
       spec: agentBuilder.spec,
       specRevision: agentBuilder.specRevision,
       uiResult: agentBuilder.uiResult,
+      staleFromStep: agentBuilder.staleFromStep,
+      testCasesResult: agentBuilder.testCasesResult,
     })
     .from(agentBuilder)
     .where(agentScope(input))
@@ -117,7 +120,28 @@ async function readAgentUiRow(input: AgentTargetInput) {
   if (!spec) {
     throw new OrchestrationError('validation', 'Save the agent spec before building its UI.')
   }
-  return { spec, specRevision: row.specRevision, uiResult: row.uiResult ?? null }
+  return {
+    spec,
+    specRevision: row.specRevision,
+    uiResult: row.uiResult ?? null,
+    staleFromStep: row.staleFromStep ?? null,
+    testCasesResult: row.testCasesResult ?? null,
+  }
+}
+
+function requirePassingTests(row: {
+  spec: AgentSpec
+  staleFromStep: string | null
+  testCasesResult: TestGateResult | null
+}) {
+  const reason = uiBlockedReason({
+    spec: row.spec,
+    staleFromStep: row.staleFromStep,
+    testCasesResult: row.testCasesResult,
+  })
+  if (reason) {
+    throw new OrchestrationError('validation', reason)
+  }
 }
 
 function requireUserId(principal: Parameters<typeof resolvePrincipalSubjectUserId>[0]): string {
@@ -263,7 +287,9 @@ export const compileAgentUiFromSpec = defineAuthorizedWorkspaceUseCase({
   async execute({ input, context, principal }): Promise<{ result: StoredUiResult }> {
     const userId = requireUserId(principal)
     const target = { workspaceId: context.workspaceId, agentId: input.agentId }
-    const { spec, specRevision, uiResult } = await readAgentUiRow(target)
+    const row = await readAgentUiRow(target)
+    requirePassingTests(row)
+    const { spec, specRevision, uiResult } = row
 
     const latest = uiResult?.slots ? null : await readLatestUiVersion(input.agentId)
     const savedSlots = uiResult?.slots ?? latest?.slots

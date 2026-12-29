@@ -1177,6 +1177,11 @@ async function runJourney() {
     })
     const status = Number(deployed.executeStatus)
     assert(status >= 200 && status < 300, `The deployed run returned ${status}`)
+    await request(agentPath(agentId, '/ui/compile'), {
+      method: 'POST',
+      body: { workspaceId },
+      expected: 400,
+    })
     await request(agentPath(agentId, '/test-cases'), { method: 'POST', body: { workspaceId } })
     assert.equal((await agentDetail(agentId)).hasTestResults, true, 'Resume lands on Test')
     const schedule = await request(agentPath(agentId, `/schedule?workspaceId=${workspaceId}`))
@@ -1232,6 +1237,13 @@ async function runMultiStep() {
   )
   await check('places the stage workflows in one agent folder', async () => {
     await agentFolderOf(wizard)
+  })
+  await check('refuses UI compile until the first stage example passes', async () => {
+    await request(agentPath(wizard.id, '/ui/compile'), {
+      method: 'POST',
+      body: { workspaceId },
+      expected: 400,
+    })
   })
   await check('passes the first stage example', () => runExamples(wizard))
   await check('runs each stage on the previous stage result', async () => {
@@ -1298,6 +1310,11 @@ async function runLinkTestCases() {
     assert(first, 'The authored example is listed')
     assert.equal(first.status, 'needs-input')
     assert.deepEqual(first.missingInputs, ['articleUrl'])
+    await request(agentPath(agent.id, '/ui/compile'), {
+      method: 'POST',
+      body: { workspaceId },
+      expected: 400,
+    })
     const spec = await request(agentPath(agent.id, `/spec?workspaceId=${workspaceId}`))
     revision = Number(spec.revision)
   })
@@ -1365,6 +1382,13 @@ async function runRunOnceAndChat() {
     runOnceFolder = await agentFolderOf(runOnceAgent)
     const chatFolder = await agentFolderOf(chatAgent)
     assert.notEqual(runOnceFolder, chatFolder, 'Same-named agents get separate folders')
+  })
+  await check('refuses UI compile until the run-once examples pass', async () => {
+    await request(agentPath(runOnceAgent.id, '/ui/compile'), {
+      method: 'POST',
+      body: { workspaceId },
+      expected: 400,
+    })
   })
   await check('passes the run-once spec examples', () => runExamples(runOnceAgent))
   await check('passes the chat spec examples', () => runExamples(chatAgent))

@@ -20,7 +20,7 @@ export function staleStepMessage(step: AgentBuilderStaleStep): string {
     case 'workflow':
       return 'The PRD changed. Update the workflow before tests and the UI.'
     case 'test':
-      return 'The workflow changed. Run the tests again before the UI.'
+      return 'Run the tests until every required case passes before the UI.'
     case 'ui':
       return 'The tests or the screen settings changed. Rebuild the UI.'
   }

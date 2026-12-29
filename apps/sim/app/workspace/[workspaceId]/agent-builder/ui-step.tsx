@@ -12,6 +12,7 @@ import { Button, cn, Loader } from '@sim/emcn'
 import { ArrowUp, MessageSquareText, Sparkles } from '@sim/emcn/icons'
 import { formatResponseMappingMarkdown } from '@/lib/agent-builder/response-mapping'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
+import { testsBlockUi } from '@/lib/agent-builder/test-gate'
 import type {
   AgentBuilderTestCasesResult,
   AgentBuilderUiResult,
@@ -352,6 +353,11 @@ export function UiStep({
   const resolvedSavedUi = uiQuery.data?.result ?? savedUi
   const [savedPath, setSavedPath] = useState<string | null>(resolvedSavedUi ? appPath : null)
   const autoTriggeredRef = useRef(false)
+  const uiBlocked = testsBlockUi({
+    spec: null,
+    staleFromStep,
+    testCasesResult,
+  })
   const saveUi = useSaveAgentBuilderUi()
   const { data: session, isPending: sessionPending } = useSession()
   const actorEmail = session?.user?.email?.trim() ?? ''
@@ -721,13 +727,21 @@ export function UiStep({
       sourcesLoading ||
       sessionPending ||
       uiQuery.isLoading ||
+      uiBlocked ||
       autoTriggeredRef.current
     ) {
       return
     }
     autoTriggeredRef.current = true
     onAutoGenerateHandled?.()
-  }, [autoGenerate, onAutoGenerateHandled, sessionPending, sourcesLoading, uiQuery.isLoading])
+  }, [
+    autoGenerate,
+    onAutoGenerateHandled,
+    sessionPending,
+    sourcesLoading,
+    uiBlocked,
+    uiQuery.isLoading,
+  ])
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -814,7 +828,7 @@ export function UiStep({
           ) : (
             <Button
               variant='primary'
-              disabled={sourcesLoading || sessionPending}
+              disabled={sourcesLoading || sessionPending || uiBlocked}
               onClick={() => void generateUi()}
               className='gap-1.5'
             >
