@@ -13,7 +13,11 @@ import {
   assignOwnedWorkflowsToSpecApis,
   loadActiveAgentWorkflows,
 } from '@/lib/agent-builder/linked-workflows'
-import { listStartFields, loadStartInputFormat } from '@/lib/agent-builder/start-execute-input'
+import {
+  collectStartFieldRefs,
+  listStartFields,
+  loadStartInputFormat,
+} from '@/lib/agent-builder/start-execute-input'
 import {
   evaluateTerminalOutputPolicy,
   responseBlockHasConfiguredBody,
@@ -21,6 +25,7 @@ import {
 } from '@/lib/agent-builder/terminal-output-policy'
 import { isBareWorkflowShell } from '@/lib/agent-builder/workflow-shell'
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
+import { START_BLOCK_RESERVED_FIELDS } from '@/lib/workflows/types'
 
 export type GraphGateIssue = {
   workflowId: string
@@ -129,9 +134,6 @@ async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow):
     }
   }
 
-  const terminal = await checkTerminalOutputPolicy(workflowId, expected.outputKind)
-  if (!terminal.ok) issues.push(...terminal.issues)
-
   const blocks = await db
     .select({
       id: workflowBlocks.id,
@@ -141,6 +143,19 @@ async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow):
     })
     .from(workflowBlocks)
     .where(eq(workflowBlocks.workflowId, workflowId))
+
+  const allowedStartRefs = new Set([
+    ...startFields.map((field) => field.name),
+    ...START_BLOCK_RESERVED_FIELDS,
+  ])
+  for (const ref of collectStartFieldRefs(blocks)) {
+    if (!allowedStartRefs.has(ref)) {
+      issues.push(`Graph references Start field "${ref}", which is not on Start.`)
+    }
+  }
+
+  const terminal = await checkTerminalOutputPolicy(workflowId, expected.outputKind)
+  if (!terminal.ok) issues.push(...terminal.issues)
 
   if (expected.outputKind === 'structured') {
     const response = blocks.find((block) => block.type === 'response')

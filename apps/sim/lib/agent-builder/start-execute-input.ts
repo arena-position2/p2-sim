@@ -6,6 +6,61 @@ import { canonicalInputFormatFieldType } from '@/lib/workflows/input-format-sche
 import { isInputDefinitionTrigger } from '@/lib/workflows/triggers/input-definition-triggers'
 import type { InputFormatField } from '@/lib/workflows/types'
 
+const START_REF = /<start\.([A-Za-z_][\w]*)/g
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function compactName(value: string): string {
+  return value.replace(/[_-]/g, '').toLowerCase()
+}
+
+function specStartNameByCompact(startInputs: Array<{ name: string }>): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const field of startInputs) {
+    const name = field.name.trim()
+    if (!name) continue
+    names.set(compactName(name), name)
+  }
+  return names
+}
+
+function rewriteStartRefs(value: unknown, names: Map<string, string>): unknown {
+  if (typeof value === 'string') {
+    return value.replace(START_REF, (match, field: string) => {
+      const specName = names.get(compactName(field))
+      return specName && specName !== field ? `<start.${specName}` : match
+    })
+  }
+  if (Array.isArray(value)) return value.map((item) => rewriteStartRefs(item, names))
+  if (!isRecord(value)) return value
+  const next: Record<string, unknown> = {}
+  for (const [key, nested] of Object.entries(value)) {
+    next[key] = rewriteStartRefs(nested, names)
+  }
+  return next
+}
+
+/** Collects `<start.field>` names used anywhere in the workflow graph. */
+export function collectStartFieldRefs(blocks: Array<{ subBlocks: unknown }>): string[] {
+  const refs = new Set<string>()
+  const walk = (value: unknown) => {
+    if (typeof value === 'string') {
+      for (const match of value.matchAll(START_REF)) refs.add(match[1])
+      return
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item)
+      return
+    }
+    if (!isRecord(value)) return
+    for (const nested of Object.values(value)) walk(nested)
+  }
+  for (const block of blocks) walk(block.subBlocks)
+  return [...refs]
+}
+
 /**
  * Reads the Start block `inputFormat` saved on the workflow.
  * Agent Builder deploy and test runs use it as the execute body.
@@ -109,4 +164,30 @@ export async function syncStartInputFormatFromSpec(
       },
     })
     .where(eq(workflowBlocks.id, startBlock.id))
+}
+
+/**
+ * Rewrites `<start.thread_id>` onto the spec Start name `threadId` after freeze
+ * restores the spec inputFormat. Runtime lookup is exact, so the alias fails.
+ */
+export async function alignStartRefsToSpec(
+  workflowId: string,
+  startInputs: Array<{ name: string }>
+): Promise<void> {
+  const names = specStartNameByCompact(startInputs)
+  if (names.size === 0) return
+
+  const blocks = await db
+    .select({
+      id: workflowBlocks.id,
+      subBlocks: workflowBlocks.subBlocks,
+    })
+    .from(workflowBlocks)
+    .where(eq(workflowBlocks.workflowId, workflowId))
+
+  for (const block of blocks) {
+    const next = rewriteStartRefs(block.subBlocks, names)
+    if (JSON.stringify(next) === JSON.stringify(block.subBlocks)) continue
+    await db.update(workflowBlocks).set({ subBlocks: next }).where(eq(workflowBlocks.id, block.id))
+  }
 }

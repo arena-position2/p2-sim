@@ -122,15 +122,30 @@ function obtainedIs2xx(statusCode: number): boolean {
   return statusCode >= 200 && statusCode < 300
 }
 
+function unwrapResponseEnvelope(output: unknown): unknown {
+  if (!isRecord(output) || !isRecord(output.data)) return output
+  const keys = Object.keys(output)
+  if (
+    keys.every(
+      (key) => key === 'data' || key === 'status' || key === 'headers' || key === 'success'
+    )
+  ) {
+    return output.data
+  }
+  return output
+}
+
 function unwrapOutput(outputBody: string): unknown {
   const parsed = parseJson(outputBody)
   if (!isRecord(parsed)) return parsed
   if (parsed.output !== undefined) {
-    return typeof parsed.output === 'string'
-      ? (parseJson(parsed.output) ?? parsed.output)
-      : parsed.output
+    const inner =
+      typeof parsed.output === 'string'
+        ? (parseJson(parsed.output) ?? parsed.output)
+        : parsed.output
+    return unwrapResponseEnvelope(inner)
   }
-  return parsed
+  return unwrapResponseEnvelope(parsed)
 }
 
 function listFromOutput(outputBody: string): unknown[] | null {

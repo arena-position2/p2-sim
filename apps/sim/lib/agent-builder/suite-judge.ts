@@ -27,11 +27,26 @@ export function isExecuteFailureEnvelope(value: unknown): boolean {
   return 'output' in value || 'error' in value || 'executionId' in value
 }
 
+function unwrapResponseEnvelope(output: unknown): unknown {
+  if (!isRecord(output) || !isRecord(output.data)) return output
+  const keys = Object.keys(output)
+  if (
+    keys.every(
+      (key) => key === 'data' || key === 'status' || key === 'headers' || key === 'success'
+    )
+  ) {
+    return output.data
+  }
+  return output
+}
+
 function unwrapOutput(output: unknown): unknown {
   if (!isRecord(output)) return output
-  if (typeof output.success === 'boolean' && 'output' in output) return output.output
+  if (typeof output.success === 'boolean' && 'output' in output) {
+    return unwrapResponseEnvelope(output.output)
+  }
   if (isRecord(output.data) && output.success !== undefined) return output.data
-  return output
+  return unwrapResponseEnvelope(output)
 }
 
 function readPath(value: unknown, path: string): unknown {

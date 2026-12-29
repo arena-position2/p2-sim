@@ -11,7 +11,10 @@ import {
   finalizeAgentBuilderWorkflows,
   sanitizeBuiltWorkflow,
 } from '@/lib/agent-builder/sanitize-built-workflow'
-import { syncStartInputFormatFromSpec } from '@/lib/agent-builder/start-execute-input'
+import {
+  alignStartRefsToSpec,
+  syncStartInputFormatFromSpec,
+} from '@/lib/agent-builder/start-execute-input'
 
 export async function freezeAgentGraphs(params: {
   spec: AgentSpec
@@ -51,6 +54,7 @@ export async function freezeAgentGraphs(params: {
     })
     if (specWorkflow) {
       await syncStartInputFormatFromSpec(workflow.id, specWorkflow.startInputs)
+      await alignStartRefsToSpec(workflow.id, specWorkflow.startInputs)
       await coerceWorkflowResponseBlocksToEditor(workflow.id, specWorkflow.outputSchema)
     } else {
       await coerceWorkflowResponseBlocksToEditor(workflow.id)
