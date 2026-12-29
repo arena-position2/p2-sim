@@ -91,7 +91,9 @@ export async function syncStartInputFormatFromSpec(
     type: field.type === 'files' ? 'file[]' : field.type,
     required: field.required,
     ...(field.kind ? { description: field.kind } : {}),
-    ...(!field.required && field.example !== undefined ? { value: field.example } : {}),
+    ...(!field.required && field.type !== 'files' && field.example !== undefined
+      ? { value: field.example }
+      : {}),
   }))
 
   await db

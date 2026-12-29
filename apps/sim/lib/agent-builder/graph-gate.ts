@@ -6,6 +6,7 @@ import {
   type AgentSpec,
   type AgentSpecWorkflow,
   jsonRenderStreamPlan,
+  requiredOutputPaths,
 } from '@/lib/agent-builder/agent-spec'
 import {
   assignOwnedWorkflowsToSpecApis,
@@ -39,6 +40,20 @@ function subBlockValue(subBlocks: unknown, id: string): unknown {
 
 function normalizeName(value: string): string {
   return value.trim().toLowerCase()
+}
+
+function responseDataKeys(subBlocks: unknown): Set<string> {
+  const data = subBlockValue(subBlocks, 'data')
+  let parsed: unknown = data
+  if (typeof data === 'string' && data.trim()) {
+    try {
+      parsed = JSON.parse(data) as unknown
+    } catch {
+      return new Set()
+    }
+  }
+  if (!isRecord(parsed)) return new Set()
+  return new Set(Object.keys(parsed))
 }
 
 function agentHasConfiguredTools(blocks: Array<{ type: string; subBlocks: unknown }>): boolean {
@@ -97,7 +112,7 @@ async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow):
     if (actualType !== expectedType) {
       issues.push(`Start field "${field.name}" type is ${actualType}, expected ${expectedType}.`)
     }
-    if (actual.required !== undefined && actual.required !== field.required) {
+    if (actual.required !== field.required) {
       issues.push(
         `Start field "${field.name}" required is ${String(actual.required)}, expected ${String(field.required)}.`
       )
@@ -126,6 +141,12 @@ async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow):
     const response = blocks.find((block) => block.type === 'response')
     if (!response || !responseBlockHasConfiguredBody(response.subBlocks)) {
       issues.push('Structured terminal Response needs a non-empty Editor JSON body.')
+    } else {
+      const keys = responseDataKeys(response.subBlocks)
+      const missing = requiredOutputPaths(expected).filter((path) => !keys.has(path))
+      if (missing.length > 0) {
+        issues.push(`Response JSON is missing spec output keys: ${missing.join(', ')}.`)
+      }
     }
   }
   if (expected.outputKind === 'text' && !blocks.some((block) => block.type === 'agent')) {

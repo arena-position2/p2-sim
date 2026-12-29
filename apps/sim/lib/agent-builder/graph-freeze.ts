@@ -23,23 +23,11 @@ export async function freezeAgentGraphs(params: {
 }): Promise<{ workflowIds: string[]; issues: GraphGateIssue[] }> {
   const initialIds = Array.from(new Set([params.primaryWorkflowId, ...params.workflowIds]))
   const ownedBeforeFinalize = await loadActiveAgentWorkflows(params.workspaceId, initialIds)
-  const assignedBeforeFinalize = assignOwnedWorkflowsToSpecApis(
-    params.spec.workflows.map((workflow) => workflow.name),
-    ownedBeforeFinalize,
-    params.primaryWorkflowId
-  )
 
   for (const workflow of ownedBeforeFinalize) {
-    const specName = assignedBeforeFinalize.find(
-      (entry) => entry.workflowId === workflow.id
-    )?.specName
-    const specWorkflow = params.spec.workflows.find((entry) => entry.name === specName)
     await sanitizeBuiltWorkflow(workflow.id, {
       pruneReservedStartFields: workflow.id !== params.primaryWorkflowId,
     })
-    if (specWorkflow) {
-      await syncStartInputFormatFromSpec(workflow.id, specWorkflow.startInputs)
-    }
   }
 
   const finalized = await finalizeAgentBuilderWorkflows({
@@ -47,14 +35,26 @@ export async function freezeAgentGraphs(params: {
     workflowIds: initialIds,
   })
   const owned = await loadActiveAgentWorkflows(params.workspaceId, finalized)
+  const assigned = assignOwnedWorkflowsToSpecApis(
+    params.spec.workflows.map((workflow) => workflow.name),
+    owned,
+    params.primaryWorkflowId
+  )
 
   for (const workflow of owned) {
+    const specName = assigned.find((entry) => entry.workflowId === workflow.id)?.specName
+    const specWorkflow = params.spec.workflows.find((entry) => entry.name === specName)
     await fillEmptyOAuthCredentials({
       workflowId: workflow.id,
       workspaceId: params.workspaceId,
       userId: params.userId,
     })
-    await coerceWorkflowResponseBlocksToEditor(workflow.id)
+    if (specWorkflow) {
+      await syncStartInputFormatFromSpec(workflow.id, specWorkflow.startInputs)
+      await coerceWorkflowResponseBlocksToEditor(workflow.id, specWorkflow.outputSchema)
+    } else {
+      await coerceWorkflowResponseBlocksToEditor(workflow.id)
+    }
   }
 
   await applyHeldInlineToolSecrets({

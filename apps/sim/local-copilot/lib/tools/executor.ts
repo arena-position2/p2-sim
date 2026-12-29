@@ -1846,10 +1846,19 @@ export async function refreshToolContext(
     workflowId: params.workflowId,
     selectedBlockId: params.selectedBlockId,
   })
+  const scopedContext =
+    params.restrictWorkflowIds && structuredContext.workspaceWorkflows
+      ? {
+          ...structuredContext,
+          workspaceWorkflows: structuredContext.workspaceWorkflows.filter((workflow) =>
+            params.restrictWorkflowIds?.has(workflow.id)
+          ),
+        }
+      : structuredContext
   let workflowRevision = params.workflowRevision
   if (params.workflowId) {
     const loaded = await loadWorkflowRevision(params.workflowId, params.workspaceId)
     if (loaded) workflowRevision = loaded.revision
   }
-  return { ...params, structuredContext, workflowRevision }
+  return { ...params, structuredContext: scopedContext, workflowRevision }
 }

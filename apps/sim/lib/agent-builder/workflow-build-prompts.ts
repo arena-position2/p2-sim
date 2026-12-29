@@ -152,6 +152,52 @@ export type TestHarnessPromptParams = {
   specJson?: string
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** Exact Start and output names from the confirmed spec. */
+export function specApiContractLines(specJson: string | undefined, specName?: string): string[] {
+  if (!specJson) return []
+  try {
+    const parsed: unknown = JSON.parse(specJson)
+    if (!isRecord(parsed) || !Array.isArray(parsed.workflows)) return []
+    const workflows = parsed.workflows.flatMap((entry) => {
+      if (!isRecord(entry) || typeof entry.name !== 'string') return []
+      if (specName && entry.name !== specName) return []
+      const startInputs = Array.isArray(entry.startInputs) ? entry.startInputs : []
+      const outputSchema = Array.isArray(entry.outputSchema) ? entry.outputSchema : []
+      const start = startInputs
+        .flatMap((field) => {
+          if (!isRecord(field) || typeof field.name !== 'string') return []
+          const type = typeof field.type === 'string' ? field.type : 'string'
+          const required = field.required === true ? 'required' : 'optional'
+          return [`${field.name} (${type}, ${required})`]
+        })
+        .join(', ')
+      const outputs =
+        entry.outputKind === 'text'
+          ? typeof entry.replyPath === 'string'
+            ? entry.replyPath
+            : 'content'
+          : outputSchema
+              .flatMap((field) =>
+                isRecord(field) && typeof field.name === 'string' ? [field.name] : []
+              )
+              .join(', ')
+      return [`- ${entry.name}: Start ${start || '(none)'}; output keys ${outputs || '(none)'}`]
+    })
+    if (workflows.length === 0) return []
+    return [
+      '\n--- Spec contract (authoritative field names) ---',
+      ...workflows,
+      '- Use these Start names and output keys exactly. Do not rename threadId to thread_id.',
+    ]
+  } catch {
+    return []
+  }
+}
+
 function harnessContextLines(params: TestHarnessPromptParams): string[] {
   return [
     `Goal: ${params.goals}`,
@@ -161,6 +207,7 @@ function harnessContextLines(params: TestHarnessPromptParams): string[] {
     params.connectedCredentialsSummary
       ? `\n--- Connected User Credentials ---\n${params.connectedCredentialsSummary}`
       : '',
+    ...specApiContractLines(params.specJson),
     params.specJson ? `\n--- Agent spec JSON ---\n${params.specJson}` : '',
     params.prdContent ? `\n--- Agent PRD ---\n${params.prdContent}` : '',
     params.curlCommand ? `\n--- Deployed execute curl ---\n${params.curlCommand}` : '',
@@ -220,17 +267,24 @@ export function buildHarnessRepairPrompt(params: TestHarnessPromptParams): strin
 /** Copilot fixes only the leftover cases the server already ran and judged. */
 export function buildHarnessFixPrompt(params: TestHarnessPromptParams): string {
   return [
-    `Fix the Arena workflow for "${params.agentName}" (workflowId: ${params.workflowId}) so the leftover test cases match the PRD.`,
-    ...harnessContextLines(params),
+    `Fix the Arena workflow for "${params.agentName}" (workflowId: ${params.workflowId}) so the leftover test cases match the spec.`,
     params.leftoverFailures && params.leftoverFailures.length > 0
       ? `\n--- Cases that still fail ---\n${params.leftoverFailures
           .map((item) => `- ${item.title}: expected ${item.expected}; obtained ${item.obtained}`)
           .join('\n')}`
       : '',
+    ...specApiContractLines(params.specJson),
+    params.specJson ? `\n--- Agent spec JSON ---\n${params.specJson}` : '',
+    params.linkedWorkflows && params.linkedWorkflows.length > 0
+      ? `\n--- Linked workflows ---\n${params.linkedWorkflows
+          .map((workflow) => `- ${workflow.name}: ${workflow.id}`)
+          .join('\n')}`
+      : '',
     '\nFix instructions:',
-    '- Inspect the workflows named by the leftover cases. Call get_workflow_context, then edit_workflow to fix the concrete error: a Start-only shell, a bad terminal mapping, an unbound table, a broken edge, or a missing field on the execute body.',
-    '- A table insert or update acknowledgement is not the product result when the PRD asks for a reply, a saved record, or named output fields. Map the upstream block that already has that data into the terminal.',
-    '- Before accepting an empty list or a blank field, name the upstream block that should have filled it. If that upstream block has the data and the terminal does not, map it. If that upstream block also returned nothing and it did not error, on a real sample from the PRD, say which block and stop editing that case.',
+    '- Inspect only workflowId on this turn. Call get_workflow_context, then edit_workflow to fix the leftover error: a Start-only shell, a bad terminal mapping, an unbound table, a broken edge, or a missing field on the execute body.',
+    '- Map spec output keys onto the Response Editor JSON. Persist and list the records the spec APIs read. Do not chase other workspace workflows.',
+    '- A table insert or update acknowledgement is not the product result when the spec asks for a reply, a saved record, or named output fields. Map the upstream block that already has that data into the terminal.',
+    '- Before accepting an empty list or a blank field, name the upstream block that should have filled it. If that upstream block has the data and the terminal does not, map it. If that upstream block also returned nothing and it did not error, on a real sample from the spec, say which block and stop editing that case.',
     '- Pass the workflowId of the graph you are editing. Edit only owned workflowIds. The server already created a workflow for every spec API.',
     '- Do NOT call run_workflow. The harness reruns the same cases after this turn.',
     '- After the concrete fixes, stop calling tools. Do not invent a new suite.',

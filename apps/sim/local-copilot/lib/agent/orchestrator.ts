@@ -494,6 +494,16 @@ export async function* runLocalCopilotAgent(
     throw error
   }
 
+  if (params.restrictWorkflowIds && structuredContext.workspaceWorkflows) {
+    const allowed = new Set(params.restrictWorkflowIds)
+    structuredContext = {
+      ...structuredContext,
+      workspaceWorkflows: structuredContext.workspaceWorkflows.filter((workflow) =>
+        allowed.has(workflow.id)
+      ),
+    }
+  }
+
   const contextSandboxEntitled =
     structuredContext.vfsSnapshot?.sandboxes !== undefined ? true : undefined
   promptPrefetch.startSkills(structuredContext.skills, contextSandboxEntitled)

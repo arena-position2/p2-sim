@@ -2,6 +2,8 @@ import { db } from '@sim/db'
 import { workflowBlocks } from '@sim/db/schema'
 import { createLogger } from '@sim/logger'
 import { and, eq } from 'drizzle-orm'
+import type { AgentSpecWorkflow } from '@/lib/agent-builder/agent-spec'
+import { convertBuilderDataToJsonString, type JSONProperty } from '@/executor/utils/builder-data'
 
 const logger = createLogger('CoerceResponseEditorMode')
 
@@ -11,10 +13,51 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 type SubBlockMap = Record<string, { id?: string; type?: string; value?: unknown }>
 
+function hasNonEmptyData(data: unknown): boolean {
+  if (typeof data === 'string' && data.trim().length > 0) return true
+  if (isRecord(data) && Object.keys(data).length > 0) return true
+  return false
+}
+
+function builderProperties(builderData: unknown): JSONProperty[] | null {
+  if (Array.isArray(builderData) && builderData.length > 0) {
+    return builderData as JSONProperty[]
+  }
+  if (typeof builderData === 'string' && builderData.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(builderData)
+      return Array.isArray(parsed) && parsed.length > 0 ? (parsed as JSONProperty[]) : null
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+function parseResponseObject(data: unknown): Record<string, unknown> | null {
+  if (isRecord(data)) return { ...data }
+  if (typeof data !== 'string' || !data.trim()) return null
+  try {
+    const parsed: unknown = JSON.parse(data)
+    return isRecord(parsed) ? { ...parsed } : null
+  } catch {
+    return null
+  }
+}
+
+function compactName(value: string): string {
+  return value.replace(/[_-]/g, '').toLowerCase()
+}
+
+function aliasKey(existing: string[], wanted: string): string | undefined {
+  if (existing.includes(wanted)) return wanted
+  const compactWanted = compactName(wanted)
+  return existing.find((key) => compactName(key) === compactWanted)
+}
+
 /**
  * For Agent Builder structured sinks: force Response blocks onto Editor mode (`dataMode: json`).
- * If Builder has fields but `data` is empty, leave dataMode json so the model/user can fill JSON;
- * we do not invent a JSON body from builderData here.
+ * When Builder has fields and Editor `data` is empty, copy those fields into `data`.
  */
 export function coerceResponseSubBlocksToEditor(subBlocks: unknown): {
   next: SubBlockMap
@@ -25,21 +68,74 @@ export function coerceResponseSubBlocksToEditor(subBlocks: unknown): {
     : {}
   const modeEntry = current.dataMode
   const mode = modeEntry && typeof modeEntry === 'object' ? modeEntry.value : undefined
+  let changed = false
 
-  if (mode === 'json') {
-    return { next: current, changed: false }
+  if (mode !== 'json') {
+    current.dataMode = {
+      id: 'dataMode',
+      type: typeof modeEntry?.type === 'string' ? modeEntry.type : 'dropdown',
+      value: 'json',
+    }
+    changed = true
   }
 
-  current.dataMode = {
-    id: 'dataMode',
-    type: typeof modeEntry?.type === 'string' ? modeEntry.type : 'dropdown',
-    value: 'json',
+  const dataEntry = current.data
+  const dataValue = dataEntry && typeof dataEntry === 'object' ? dataEntry.value : undefined
+  const builderEntry = current.builderData
+  const builderValue =
+    builderEntry && typeof builderEntry === 'object' ? builderEntry.value : undefined
+  const properties = builderProperties(builderValue)
+  if (!hasNonEmptyData(dataValue) && properties) {
+    current.data = {
+      id: 'data',
+      type: typeof dataEntry?.type === 'string' ? dataEntry.type : 'code',
+      value: convertBuilderDataToJsonString(properties),
+    }
+    changed = true
   }
-  return { next: current, changed: true }
+
+  return { next: current, changed }
+}
+
+/** Rename Response Editor keys onto the spec output names when they differ only by case or underscores. */
+function alignResponseSubBlocksToSpec(
+  subBlocks: unknown,
+  outputSchema: AgentSpecWorkflow['outputSchema']
+): { next: SubBlockMap; changed: boolean } {
+  const { next, changed: coerced } = coerceResponseSubBlocksToEditor(subBlocks)
+  const dataEntry = next.data
+  const parsed = parseResponseObject(
+    dataEntry && typeof dataEntry === 'object' ? dataEntry.value : undefined
+  )
+  if (!parsed || outputSchema.length === 0) {
+    return { next, changed: coerced }
+  }
+
+  const existing = Object.keys(parsed)
+  const renamed: Record<string, unknown> = { ...parsed }
+  let renamedAny = false
+  for (const field of outputSchema) {
+    const alias = aliasKey(existing, field.name)
+    if (!alias || alias === field.name || Object.hasOwn(renamed, field.name)) continue
+    renamed[field.name] = renamed[alias]
+    delete renamed[alias]
+    renamedAny = true
+  }
+  if (!renamedAny) return { next, changed: coerced }
+
+  next.data = {
+    id: 'data',
+    type: typeof dataEntry?.type === 'string' ? dataEntry.type : 'code',
+    value: JSON.stringify(renamed, null, 2),
+  }
+  return { next, changed: true }
 }
 
 /** Persist Editor mode on every Response block in the workflow. Returns how many blocks changed. */
-export async function coerceWorkflowResponseBlocksToEditor(workflowId: string): Promise<number> {
+export async function coerceWorkflowResponseBlocksToEditor(
+  workflowId: string,
+  outputSchema?: AgentSpecWorkflow['outputSchema']
+): Promise<number> {
   const blocks = await db
     .select({
       id: workflowBlocks.id,
@@ -52,7 +148,9 @@ export async function coerceWorkflowResponseBlocksToEditor(workflowId: string): 
   let changedCount = 0
   for (const block of blocks) {
     if (block.type !== 'response') continue
-    const { next, changed } = coerceResponseSubBlocksToEditor(block.subBlocks)
+    const { next, changed } = outputSchema
+      ? alignResponseSubBlocksToSpec(block.subBlocks, outputSchema)
+      : coerceResponseSubBlocksToEditor(block.subBlocks)
     if (!changed) continue
     await db
       .update(workflowBlocks)

@@ -7,7 +7,7 @@ import {
 } from '@/lib/agent-builder/agent-spec'
 import { isExecuteFailureEnvelope } from '@/lib/agent-builder/suite-judge'
 import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
-import { consumeWorkflowStream } from '@/lib/app-builder/workflow-stream'
+import { consumeWorkflowStream, createSseLineParser } from '@/lib/app-builder/workflow-stream'
 import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import {
   AGENT_STREAM_PROTOCOL_HEADER_LABEL,
@@ -86,6 +86,90 @@ export async function consumeExecuteStream(body: ReadableStream<Uint8Array>): Pr
     thinkingSeen: state.blocks.some((block) => block.thinking.trim().length > 0),
     toolCallsSeen: state.blocks.some((block) => Object.keys(block.tools).length > 0),
   }
+}
+
+/**
+ * Draft execute uses canvas execution-events (`data: { type, data }`), not
+ * public agent-events `event: final` frames.
+ */
+async function consumeDraftExecuteStream(body: ReadableStream<Uint8Array>): Promise<{
+  finalData: unknown
+  error: string | null
+  sections: string[]
+  thinkingSeen: boolean
+  toolCallsSeen: boolean
+}> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSseLineParser()
+  let finalData: unknown
+  let error: string | null = null
+  const sections: string[] = []
+  let thinkingSeen = false
+  let toolCallsSeen = false
+
+  const applyFrame = (frame: unknown) => {
+    if (!isRecord(frame) || typeof frame.type !== 'string') return
+    const data = isRecord(frame.data) ? frame.data : {}
+    switch (frame.type) {
+      case 'stream:thinking':
+        if (typeof data.text === 'string' && data.text.trim()) thinkingSeen = true
+        return
+      case 'stream:tool':
+        toolCallsSeen = true
+        return
+      case 'block:completed':
+        if (typeof data.blockName === 'string' && data.blockName.trim()) {
+          sections.push(data.blockName)
+        }
+        return
+      case 'execution:completed':
+        finalData = {
+          success: data.success !== false,
+          output: data.output,
+        }
+        if (data.success === false) {
+          error = typeof data.error === 'string' ? data.error : 'Execution failed.'
+        }
+        return
+      case 'execution:error':
+        error = typeof data.error === 'string' ? data.error : 'Execution failed.'
+        return
+      case 'execution:cancelled':
+        error = 'Execution cancelled.'
+        return
+      default:
+        return
+    }
+  }
+
+  const applyLines = (lines: ReturnType<ReturnType<typeof createSseLineParser>['push']>) => {
+    for (const line of lines) {
+      if (line.type === 'frame') applyFrame(line.value)
+    }
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      applyLines(parser.push(decoder.decode(value, { stream: true })))
+    }
+    applyLines(parser.push(decoder.decode()))
+    applyLines(parser.flush())
+  } finally {
+    reader.releaseLock()
+  }
+
+  return { finalData, error, sections, thinkingSeen, toolCallsSeen }
+}
+
+/** True when Test could not read a terminal execute body from the stream. */
+export function isHarnessStreamProtocolError(message: string): boolean {
+  return (
+    message.includes('Stream ended without a final frame') ||
+    message.includes('Stream execute returned no body')
+  )
 }
 
 /** Polls `/api/jobs/{jobId}` until the async execute finishes or times out. */
@@ -292,10 +376,12 @@ export async function runHarnessCase(params: {
         }
         return fail(response.status, `HTTP ${response.status}`, parsed)
       }
-      if (!response.body) return fail(response.status, 'Stream execute returned no body.')
-      const consumed = await consumeExecuteStream(response.body)
+      if (!response.body) return fail(500, 'Stream execute returned no body.')
+      const consumed = params.deployed
+        ? await consumeExecuteStream(response.body)
+        : await consumeDraftExecuteStream(response.body)
       if (consumed.finalData === undefined || consumed.finalData === null) {
-        return fail(response.status || 500, consumed.error ?? 'Stream ended without a final frame.')
+        return fail(500, consumed.error ?? 'Stream ended without a final frame.')
       }
       const completed = consumed.finalData
       const output =
@@ -303,20 +389,23 @@ export async function runHarnessCase(params: {
       const outputBody = JSON.stringify({ output }, null, 2)
       const completedFailed = isRecord(completed) && completed.success === false
       const success = response.ok && !consumed.error && !completedFailed
+      const streamError = !success
+        ? (consumed.error ?? (completedFailed ? 'Execution failed.' : `HTTP ${response.status}`))
+        : undefined
       params.onEvent?.({
         type: 'tool_call_result',
         toolCallId,
         toolName: 'run_workflow',
         success,
         output,
-        ...(consumed.error ? { error: consumed.error } : {}),
+        ...(streamError ? { error: streamError } : {}),
       })
       return {
         workflowId: params.workflowId,
         input: params.input,
         success,
         output,
-        ...(consumed.error ? { error: consumed.error } : {}),
+        ...(streamError ? { error: streamError } : {}),
         statusCode: success ? response.status : response.status >= 400 ? response.status : 500,
         outputBody,
         responseStyle: params.responseStyle,

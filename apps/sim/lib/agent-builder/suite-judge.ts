@@ -130,9 +130,12 @@ export async function fillDummyInputs(params: {
     if (!invalid && field.required && (value === undefined || value === null || value === '')) {
       return { input, error: `Case is missing required input "${field.name}".` }
     }
-    if (!invalid && field.type === 'files' && field.required) {
-      const uploaded = await uploadDummyFile(params)
-      input[field.name] = [{ id: uploaded }]
+    if (!invalid && field.type === 'files') {
+      const present = value !== undefined && value !== null && value !== ''
+      if (field.required || present) {
+        const uploaded = await uploadDummyFile(params)
+        input[field.name] = [{ id: uploaded }]
+      }
     }
     if (
       !invalid &&
@@ -198,6 +201,10 @@ export function judgeCompiledHarnessCase(params: {
     expectedResult,
   })
 
+  if (params.sample.expectedStatus === '2xx' && params.run.error) {
+    return fail(params.run.error)
+  }
+
   for (const assertion of params.sample.assertions) {
     const result = applyAssertion(assertion, {
       obtained2xx,
@@ -254,7 +261,11 @@ function applyAssertion(
       }
       return null
     case 'streamFinal':
-      return ctx.output === undefined ? 'Stream ended without a final body.' : null
+      if (ctx.run.error) return ctx.run.error
+      if (ctx.output === undefined || isExecuteFailureEnvelope(ctx.run.output)) {
+        return 'Stream ended without a final body.'
+      }
+      return null
     case 'streamSections': {
       const missing = assertion.names.filter((name) => !sectionSeen(ctx.run.streamSections, name))
       return missing.length > 0 ? `Stream missing JSON Render steps: ${missing.join(', ')}` : null

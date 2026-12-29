@@ -18,6 +18,7 @@ import {
 import { buildWorkflowExecuteCurl } from '@/lib/agent-builder/response-mapping'
 import { requireConfirmedAgentSpec } from '@/lib/agent-builder/spec-store'
 import { disconnectedSpecTools } from '@/lib/agent-builder/spec-tools'
+import { fillDummyInputs } from '@/lib/agent-builder/suite-judge'
 import { caseFailedUnexpectedly } from '@/lib/agent-builder/test-cases'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
 import {
@@ -260,11 +261,30 @@ async function deployAndTestWorkflow(
     specWorkflow,
     loadedGraph ? { blocks: loadedGraph.blocks, edges: loadedGraph.edges } : undefined
   )
-  const sampleInput = Object.fromEntries(
-    specWorkflow.startInputs.map((field) => [field.name, field.example])
-  )
+  const filled = await fillDummyInputs({
+    workflow: specWorkflow,
+    sample: {
+      id: 'deploy-sample',
+      title: specWorkflow.name,
+      description: specWorkflow.name,
+      workflowName: specWorkflow.name,
+      kind: 'happy',
+      input: Object.fromEntries(
+        specWorkflow.startInputs.map((field) => [field.name, field.example])
+      ),
+      assertions: [],
+      expectedStatus: '2xx',
+      expectedResult: specWorkflow.name,
+    },
+    workspaceId,
+    userId,
+    agentSlug,
+  })
+  if (filled.error) {
+    throw new Error(filled.error)
+  }
   const payload: Record<string, unknown> = {
-    input: sampleInput,
+    ...filled.input,
     ...(envelope.stream ? { stream: true } : {}),
     ...(envelope.includeSteps ? { includeSteps: true } : {}),
     ...(envelope.includeThinking ? { includeThinking: true } : {}),

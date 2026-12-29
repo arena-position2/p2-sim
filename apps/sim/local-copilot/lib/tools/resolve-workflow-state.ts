@@ -38,6 +38,13 @@ export async function resolveWorkflowStateForLocalTool(
   const workflowId = resolveWorkflowIdForDelegatedTool(args, ctx)
   const current = ctx.structuredContext.workflow
   const forceReload = options.forceReload === true
+  const requestedId = workflowId || current?.id
+  if (requestedId && ctx.restrictWorkflowIds && !ctx.restrictWorkflowIds.has(requestedId)) {
+    return {
+      ok: false,
+      error: 'This Agent Builder turn can only read workflows this agent already built.',
+    }
+  }
 
   if (!forceReload && current && (!workflowId || current.id === workflowId)) {
     return { ok: true, workflow: current }
@@ -47,7 +54,6 @@ export async function resolveWorkflowStateForLocalTool(
   if (!targetId) {
     return { ok: false, error: missingHomeWorkflowError(ctx) }
   }
-
   const loaded = await reloadLocalCopilotWorkflowContext({
     previous: ctx.structuredContext,
     workflowId: targetId,
@@ -57,7 +63,15 @@ export async function resolveWorkflowStateForLocalTool(
   }
 
   ctx.workflowId = loaded.workflow.id
-  ctx.structuredContext = loaded
+  ctx.structuredContext =
+    ctx.restrictWorkflowIds && loaded.workspaceWorkflows
+      ? {
+          ...loaded,
+          workspaceWorkflows: loaded.workspaceWorkflows.filter((workflow) =>
+            ctx.restrictWorkflowIds?.has(workflow.id)
+          ),
+        }
+      : loaded
 
   const revision = await loadWorkflowRevision(loaded.workflow.id, ctx.workspaceId)
   if (revision) {

@@ -7,6 +7,7 @@ import {
   isInternalFileUrl,
   parseInternalFileUrl,
 } from '@/lib/uploads/utils/file'
+import { assertRequiredStartFields } from '@/lib/workflows/required-start'
 import {
   classifyStartBlockType,
   resolveStartCandidates,
@@ -786,6 +787,14 @@ export function buildStartBlockOutput(options: StartBlockOutputOptions): Normali
     workflowInput,
     consumesInputFormat ? resolution.block : undefined
   )
+
+  if (consumesInputFormat) {
+    assertRequiredStartFields(
+      inputFormat,
+      structuredInput,
+      resolution.block.metadata?.name ?? resolution.block.id
+    )
+  }
 
   let output: NormalizedBlockOutput
 

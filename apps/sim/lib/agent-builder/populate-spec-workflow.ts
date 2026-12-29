@@ -7,6 +7,7 @@ import {
   BUILD_DISABLED_TOOLS,
   MULTI_WORKFLOW_BUILD_LINES,
   responseAndTerminalInstructionLines,
+  specApiContractLines,
 } from '@/lib/agent-builder/workflow-build-prompts'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
 import type { LocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
@@ -44,6 +45,7 @@ export async function populateSpecWorkflow(params: PopulateSpecWorkflowParams): 
     'Add every block this spec API needs and wire Start through the correct terminal.',
     `Pass workflowId ${params.workflowId} on every edit_workflow, get_workflow_context, and validate_workflow call.`,
     params.specWorkflowInventory,
+    ...specApiContractLines(params.specJson, params.specName),
     `\n--- Agent spec JSON ---\n${params.specJson}`,
     params.prdContent ? `\n--- Agent PRD ---\n${params.prdContent}` : '',
     '\nInstructions:',

@@ -21,7 +21,11 @@ import {
   buildHarnessReport,
   preservedHarnessFields,
 } from '@/lib/agent-builder/harness-result'
-import { type HarnessRun, runHarnessCase } from '@/lib/agent-builder/harness-run'
+import {
+  type HarnessRun,
+  isHarnessStreamProtocolError,
+  runHarnessCase,
+} from '@/lib/agent-builder/harness-run'
 import {
   assignOwnedWorkflowsToSpecApis,
   loadActiveAgentWorkflows,
@@ -827,6 +831,12 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
     const leftoverEditedIds = new Set<string>()
     for (const leftoverWorkflowId of leftoverWorkflowIds) {
       const leftoverFailures = leftovers.filter((item) => item.workflowId === leftoverWorkflowId)
+      if (
+        leftoverFailures.length > 0 &&
+        leftoverFailures.every((item) => isHarnessStreamProtocolError(item.obtained))
+      ) {
+        continue
+      }
       const fix = await runCopilotHarnessTurn(
         { ...params, workflowId: leftoverWorkflowId },
         buildHarnessFixPrompt({
@@ -842,7 +852,9 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
       for (const editedId of fix.editedWorkflowIds) leftoverEditedIds.add(editedId)
     }
     if (!leftoverChanged) {
-      abortedReason = 'The test harness stopped because the leftover cases were not edited.'
+      abortedReason = leftovers.every((item) => isHarnessStreamProtocolError(item.obtained))
+        ? 'The test harness could not read the execute stream.'
+        : 'The test harness stopped because the leftover cases were not edited.'
       break
     }
     await reloadOwnedWorkflows(params)
