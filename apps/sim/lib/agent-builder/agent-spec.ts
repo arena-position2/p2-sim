@@ -1304,6 +1304,8 @@ export function extractJsonObject(raw: string): unknown {
     .trim()
     .replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1')
     .trim()
+  try {
+    return JSON.parse(trimmed) as unknown
   } catch {
     const start = trimmed.indexOf('{')
     const end = trimmed.lastIndexOf('}')
