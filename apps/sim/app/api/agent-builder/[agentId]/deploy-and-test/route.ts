@@ -11,7 +11,10 @@ import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import { freezeAgentGraphs } from '@/lib/agent-builder/graph-freeze'
 import { ownedGraphHash } from '@/lib/agent-builder/graph-gate'
 import { consumeExecuteStream, pollWorkflowJob } from '@/lib/agent-builder/harness-run'
-import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import {
+  assignOwnedWorkflowsToSpecApis,
+  loadActiveAgentWorkflows,
+} from '@/lib/agent-builder/linked-workflows'
 import { buildWorkflowExecuteCurl } from '@/lib/agent-builder/response-mapping'
 import { requireConfirmedAgentSpec } from '@/lib/agent-builder/spec-store'
 import { disconnectedSpecTools } from '@/lib/agent-builder/spec-tools'
@@ -543,10 +546,18 @@ export const POST = withRouteHandler(
     const cookieHeader = request.headers.get('cookie') ?? ''
     const userEmail = session.user.email ?? ''
     const graphHash = await ownedGraphHash(frozen.workflowIds)
-    const specWorkflowFor = (name: string, primary: boolean): AgentSpecWorkflow | undefined =>
-      spec.workflows.find(
-        (entry) => entry.name.trim().toLowerCase() === name.trim().toLowerCase()
-      ) ?? (primary ? spec.workflows[0] : undefined)
+    const ownedForSpec = await loadActiveAgentWorkflows(workspaceId, frozen.workflowIds)
+    const assignedForSpec = assignOwnedWorkflowsToSpecApis(
+      spec.workflows.map((workflow) => workflow.name),
+      ownedForSpec,
+      workflowId
+    )
+    const specWorkflowFor = (targetWorkflowId: string): AgentSpecWorkflow | undefined => {
+      const specName = assignedForSpec.find(
+        (entry) => entry.workflowId === targetWorkflowId
+      )?.specName
+      return spec.workflows.find((entry) => entry.name === specName)
+    }
 
     const sharedParams = {
       cookieHeader,
@@ -574,8 +585,8 @@ export const POST = withRouteHandler(
         (agent.workflowIds ?? []).filter((id) => id !== workflowId)
       )
     ).sort((left, right) => {
-      const leftNested = specWorkflowFor(left.name, false)?.nested === true ? 0 : 1
-      const rightNested = specWorkflowFor(right.name, false)?.nested === true ? 0 : 1
+      const leftNested = specWorkflowFor(left.id)?.nested === true ? 0 : 1
+      const rightNested = specWorkflowFor(right.id)?.nested === true ? 0 : 1
       return leftNested - rightNested
     })
     const savedLinked = regenerate ? [] : (agent.deployResult?.linkedWorkflows ?? [])
@@ -597,7 +608,7 @@ export const POST = withRouteHandler(
 
       anyFreshRun = true
       try {
-        const specWorkflow = specWorkflowFor(target.name, false)
+        const specWorkflow = specWorkflowFor(target.id)
         if (!specWorkflow) {
           throw new Error(`Linked workflow "${target.name}" is not declared in the spec.`)
         }
@@ -650,7 +661,7 @@ export const POST = withRouteHandler(
       const target = linkedTargets.find((entry) => entry.id === current.stored.workflowId)
       if (!target) continue
       try {
-        const specWorkflow = specWorkflowFor(target.name, false)
+        const specWorkflow = specWorkflowFor(target.id)
         if (!specWorkflow) {
           throw new Error(`Linked workflow "${target.name}" is not declared in the spec.`)
         }
@@ -712,7 +723,7 @@ export const POST = withRouteHandler(
       }
     } else {
       try {
-        const specWorkflow = specWorkflowFor(agent.agentName, true)
+        const specWorkflow = specWorkflowFor(workflowId)
         if (!specWorkflow) {
           throw new Error('Primary spec workflow is missing.')
         }

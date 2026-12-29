@@ -5,12 +5,12 @@ import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { compileAgentSpec, extractJsonObject } from '@/lib/agent-builder/agent-spec'
-import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
-  clarifyStateReady,
+  clarifyConversationReady,
   extractClarifyState,
   mergeClarifyState,
 } from '@/lib/agent-builder/clarify-state'
+import { getAgentBuilderProvider } from '@/lib/agent-builder/model-config'
 import {
   buildPrdClarificationSystemPrompt,
   buildPrdRefinementSystemPrompt,
@@ -105,12 +105,13 @@ export const GET = withRouteHandler(
     const rows = await getMessages(agent.conversationId)
     const messages = serializeMessages(rows)
     const clarify = await loadClarifyJson(workspaceId, agent.agentName)
+    const lastAssistant = [...messages].reverse().find((message) => message.role === 'assistant')
 
     return NextResponse.json({
       conversationId: agent.conversationId,
       currentStage: agent.currentStage ?? 'STAGE_1_COMPLETED',
       messages,
-      readyForPrd: clarifyStateReady(clarify),
+      readyForPrd: clarifyConversationReady(clarify, lastAssistant?.text ?? ''),
     })
   }
 )
@@ -333,7 +334,7 @@ export const POST = withRouteHandler(
                 value: merged,
               })
             }
-            readyForPrd = clarifyStateReady(merged)
+            readyForPrd = clarifyConversationReady(merged, cleanText)
           }
 
           const cleanThinking = accumulatedThinking.trim() || undefined

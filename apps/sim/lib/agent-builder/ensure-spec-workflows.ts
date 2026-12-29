@@ -1,7 +1,7 @@
 import type { AgentSpec } from '@/lib/agent-builder/agent-spec'
 import {
+  assignOwnedWorkflowsToSpecApis,
   loadActiveAgentWorkflows,
-  loadActiveWorkflowByName,
 } from '@/lib/agent-builder/linked-workflows'
 import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-lifecycle'
 
@@ -11,11 +11,7 @@ export type EnsuredSpecWorkflow = {
   workspaceName: string
 }
 
-function namesMatch(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase()
-}
-
-async function createNamedWorkflow(params: {
+async function createOwnedWorkflow(params: {
   userId: string
   workspaceId: string
   name: string
@@ -25,7 +21,7 @@ async function createNamedWorkflow(params: {
     workspaceId: params.workspaceId,
     name: params.name,
     description: `Agent Builder execute API ${params.name}`,
-    deduplicate: false,
+    deduplicate: true,
   })
   if (created.success && created.workflow) {
     return { id: created.workflow.id, name: created.workflow.name }
@@ -34,21 +30,10 @@ async function createNamedWorkflow(params: {
   throw new Error(created.error ?? `Could not create the spec workflow "${params.name}".`)
 }
 
-async function reuseLeftoverSpecWorkflow(params: {
-  workspaceId: string
-  name: string
-  claimed: Set<string>
-  existingWorkflowIds: string[]
-}): Promise<{ id: string; name: string } | null> {
-  const leftover = await loadActiveWorkflowByName(params.workspaceId, params.name)
-  if (!leftover || params.claimed.has(leftover.id)) return null
-  if (params.existingWorkflowIds.includes(leftover.id)) return leftover
-  return null
-}
-
 /**
- * Makes sure every spec execute API has an owned workflow before Copilot populates graphs.
- * The primary canvas stands in for the first spec workflow even when its workspace name is the agent name.
+ * Makes sure every spec execute API has a workflow owned by this agent.
+ * Coming back reuses the workflows this agent already built. A PRD that names
+ * a new execute API creates a new workflow for that API only.
  */
 export async function ensureSpecWorkflows(params: {
   spec: AgentSpec
@@ -56,6 +41,7 @@ export async function ensureSpecWorkflows(params: {
   userId: string
   primaryWorkflowId: string
   existingWorkflowIds: string[]
+  onOwnedIds?: (workflowIds: string[]) => Promise<void>
 }): Promise<EnsuredSpecWorkflow[]> {
   const owned = await loadActiveAgentWorkflows(params.workspaceId, [
     params.primaryWorkflowId,
@@ -66,53 +52,68 @@ export async function ensureSpecWorkflows(params: {
     throw new Error('The primary Agent Builder workflow is missing.')
   }
 
+  const assigned = assignOwnedWorkflowsToSpecApis(
+    params.spec.workflows.map((workflow) => workflow.name),
+    owned,
+    primary.id
+  )
   const ensured: EnsuredSpecWorkflow[] = []
-  const claimed = new Set<string>([primary.id])
+  const claimed = new Set<string>()
+
+  const persist = async (workflowIds: string[]) => {
+    if (!params.onOwnedIds) return
+    await params.onOwnedIds(workflowIds)
+  }
+
+  const persistInProgress = async () => {
+    const ensuredIds = ensured.map((workflow) => workflow.workflowId)
+    await persist(
+      Array.from(
+        new Set([
+          ...ensuredIds,
+          ...params.existingWorkflowIds.filter((id) => !ensuredIds.includes(id)),
+        ])
+      )
+    )
+  }
 
   for (const [index, specWorkflow] of params.spec.workflows.entries()) {
     if (index === 0) {
+      claimed.add(primary.id)
       ensured.push({
         specName: specWorkflow.name,
         workflowId: primary.id,
         workspaceName: primary.name,
       })
+      await persistInProgress()
       continue
     }
 
-    const ownedMatch = owned.find(
-      (workflow) => !claimed.has(workflow.id) && namesMatch(workflow.name, specWorkflow.name)
+    const ownedMatch = assigned.find(
+      (entry) => entry.specName === specWorkflow.name && !claimed.has(entry.workflowId)
     )
     if (ownedMatch) {
-      claimed.add(ownedMatch.id)
-      ensured.push({
-        specName: specWorkflow.name,
-        workflowId: ownedMatch.id,
-        workspaceName: ownedMatch.name,
-      })
+      claimed.add(ownedMatch.workflowId)
+      ensured.push(ownedMatch)
+      await persistInProgress()
       continue
     }
 
-    const leftover = await reuseLeftoverSpecWorkflow({
+    const created = await createOwnedWorkflow({
+      userId: params.userId,
       workspaceId: params.workspaceId,
       name: specWorkflow.name,
-      claimed,
-      existingWorkflowIds: params.existingWorkflowIds,
     })
-    const created =
-      leftover ??
-      (await createNamedWorkflow({
-        userId: params.userId,
-        workspaceId: params.workspaceId,
-        name: specWorkflow.name,
-      }))
     claimed.add(created.id)
     ensured.push({
       specName: specWorkflow.name,
       workflowId: created.id,
       workspaceName: created.name,
     })
+    await persistInProgress()
   }
 
+  await persist(ensured.map((workflow) => workflow.workflowId))
   return ensured
 }
 

@@ -213,6 +213,7 @@ export function ClarifyChat({
       setIsStreaming(true)
       setStreamingText('')
       setStreamingThinking('')
+      setReadyForPrd(false)
 
       const displayQuery =
         userMessage?.trim() || `I want to build an agent named "${agentName}". Goal: ${agentGoal}`
@@ -545,42 +546,41 @@ export function ClarifyChat({
                 )}
               </Button>
             </div>
-          ) : (
-            <div className='flex items-end gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 transition-colors focus-within:border-[var(--text-muted)]'>
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    handleSend()
-                  }
-                }}
-                placeholder={
-                  hasPrd
-                    ? 'Ask questions about the PRD or request changes...'
-                    : 'Reply to continue...'
+          ) : null}
+          <div className='flex items-end gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 transition-colors focus-within:border-[var(--text-muted)]'>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  handleSend()
                 }
-                rows={5}
-                className='min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[var(--text-primary)] text-small leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
-              />
-              <button
-                type='button'
-                disabled={!input.trim() || isStreaming}
-                onClick={handleSend}
-                aria-label='Send response'
-                className={cn(
-                  'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-caption transition-colors',
-                  input.trim() && !isStreaming
-                    ? 'bg-[var(--text-primary)] text-[var(--bg)] hover:opacity-90'
-                    : 'cursor-not-allowed bg-[var(--surface-5)] text-[var(--text-muted)]'
-                )}
-              >
-                <span>Send</span>
-                <ArrowUp className='size-3.5' />
-              </button>
-            </div>
-          )}
+              }}
+              placeholder={
+                hasPrd
+                  ? 'Ask questions about the PRD or request changes...'
+                  : 'Reply to continue...'
+              }
+              rows={5}
+              className='min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[var(--text-primary)] text-small leading-relaxed placeholder:text-[var(--text-muted)] focus:outline-none'
+            />
+            <button
+              type='button'
+              disabled={!input.trim() || isStreaming}
+              onClick={handleSend}
+              aria-label='Send response'
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-caption transition-colors',
+                input.trim() && !isStreaming
+                  ? 'bg-[var(--text-primary)] text-[var(--bg)] hover:opacity-90'
+                  : 'cursor-not-allowed bg-[var(--surface-5)] text-[var(--text-muted)]'
+              )}
+            >
+              <span>Send</span>
+              <ArrowUp className='size-3.5' />
+            </button>
+          </div>
         </div>
       </div>
     </div>

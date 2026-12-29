@@ -34,6 +34,7 @@ export const VERIFY_DISABLED_TOOLS = [
  * Copilot turn cannot invent a new suite or loop on reruns.
  */
 export const TEST_HARNESS_DISABLED_TOOLS = [
+  'create_workflow',
   'delete_workflow',
   'run_workflow',
   'get_workflow_run_options',
@@ -180,7 +181,7 @@ export function buildTestHarnessPrompt(params: TestHarnessPromptParams): string 
     ...harnessContextLines(params),
     '\nPlan instructions:',
     '- Read the spec and call get_workflow_context on the primary workflow and on every linked workflow.',
-    '- If the spec needs a workflow that does not exist yet, call create_workflow and populate it.',
+    '- Edit only the owned workflowIds listed above. The server already created a workflow for every spec API.',
     '- Do NOT invent a suite. The server compiles cases and dummy inputs from the confirmed spec.',
     '- Do NOT call run_workflow, run_workflow_until_block, run_block, or run_from_block. The harness runs the suite after this turn.',
     '- Do NOT delete a workflow. Do not edit a workflow in this turn unless a required extra workflow is still a Start-only shell.',
@@ -230,7 +231,7 @@ export function buildHarnessFixPrompt(params: TestHarnessPromptParams): string {
     '- Inspect the workflows named by the leftover cases. Call get_workflow_context, then edit_workflow to fix the concrete error: a Start-only shell, a bad terminal mapping, an unbound table, a broken edge, or a missing field on the execute body.',
     '- A table insert or update acknowledgement is not the product result when the PRD asks for a reply, a saved record, or named output fields. Map the upstream block that already has that data into the terminal.',
     '- Before accepting an empty list or a blank field, name the upstream block that should have filled it. If that upstream block has the data and the terminal does not, map it. If that upstream block also returned nothing and it did not error, on a real sample from the PRD, say which block and stop editing that case.',
-    '- Pass the workflowId of the graph you are editing. If the PRD needs a workflow that does not exist yet, create_workflow and populate it.',
+    '- Pass the workflowId of the graph you are editing. Edit only owned workflowIds. The server already created a workflow for every spec API.',
     '- Do NOT call run_workflow. The harness reruns the same cases after this turn.',
     '- After the concrete fixes, stop calling tools. Do not invent a new suite.',
     ...TABLE_BINDING_LINES,

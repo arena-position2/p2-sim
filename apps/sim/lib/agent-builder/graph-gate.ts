@@ -7,7 +7,10 @@ import {
   type AgentSpecWorkflow,
   jsonRenderStreamPlan,
 } from '@/lib/agent-builder/agent-spec'
-import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import {
+  assignOwnedWorkflowsToSpecApis,
+  loadActiveAgentWorkflows,
+} from '@/lib/agent-builder/linked-workflows'
 import { listStartFields, loadStartInputFormat } from '@/lib/agent-builder/start-execute-input'
 import {
   evaluateTerminalOutputPolicy,
@@ -193,13 +196,16 @@ export async function collectSpecGraphIssues(params: {
     params.primaryWorkflowId,
     ...params.workflowIds,
   ])
+  const assigned = assignOwnedWorkflowsToSpecApis(
+    params.spec.workflows.map((workflow) => workflow.name),
+    owned,
+    params.primaryWorkflowId
+  )
   const issues: GraphGateIssue[] = []
 
   for (const workflow of owned) {
-    const expected =
-      params.spec.workflows.find(
-        (entry) => normalizeName(entry.name) === normalizeName(workflow.name)
-      ) ?? (workflow.id === params.primaryWorkflowId ? params.spec.workflows[0] : undefined)
+    const specName = assigned.find((entry) => entry.workflowId === workflow.id)?.specName
+    const expected = params.spec.workflows.find((entry) => entry.name === specName)
     if (!expected) {
       issues.push({
         workflowId: workflow.id,
@@ -244,18 +250,10 @@ export async function collectSpecGraphIssues(params: {
   }
 
   for (const specWorkflow of params.spec.workflows) {
-    const built = owned.some(
-      (workflow) =>
-        normalizeName(workflow.name) === normalizeName(specWorkflow.name) ||
-        (workflow.id === params.primaryWorkflowId &&
-          specWorkflow.name === params.spec.workflows[0]?.name)
-    )
+    const built = assigned.some((entry) => entry.specName === specWorkflow.name)
     if (!built) {
-      const ownedMatch = owned.find(
-        (workflow) => normalizeName(workflow.name) === normalizeName(specWorkflow.name)
-      )
       issues.push({
-        workflowId: ownedMatch?.id ?? params.primaryWorkflowId,
+        workflowId: params.primaryWorkflowId,
         name: specWorkflow.name,
         issues: [`Spec workflow "${specWorkflow.name}" has not been built.`],
       })

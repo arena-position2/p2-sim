@@ -1,6 +1,6 @@
 import { db } from '@sim/db'
-import { workflowBlocks } from '@sim/db/schema'
-import { eq } from 'drizzle-orm'
+import { workflow, workflowBlocks } from '@sim/db/schema'
+import { eq, inArray } from 'drizzle-orm'
 import { normalizeInputFormatValue } from '@/lib/workflows/input-format'
 import { isInputDefinitionTrigger } from '@/lib/workflows/triggers/input-definition-triggers'
 import { START_BLOCK_RESERVED_FIELDS } from '@/lib/workflows/types'
@@ -162,9 +162,7 @@ function workflowSignature(blocks: Array<{ type: string; subBlocks: unknown }>):
   return `${types}|${tables}|${startFields}`
 }
 
-function workflowHasUsableTableSorts(
-  blocks: Array<{ type: string; subBlocks: unknown }>
-): boolean {
+function workflowHasUsableTableSorts(blocks: Array<{ type: string; subBlocks: unknown }>): boolean {
   return blocks.every((block) => {
     if (block.type !== 'table_v2' && block.type !== 'table') return true
     const order = ((block.subBlocks ?? {}) as SubBlockMap).order?.value
@@ -172,9 +170,19 @@ function workflowHasUsableTableSorts(
   })
 }
 
+const SPEC_WORKFLOW_DESCRIPTION_PREFIX = 'agent builder execute api '
+
+function specApiKey(description: string | null): string | null {
+  const trimmed = description?.trim().toLowerCase() ?? ''
+  if (!trimmed.startsWith(SPEC_WORKFLOW_DESCRIPTION_PREFIX)) return null
+  const specName = trimmed.slice(SPEC_WORKFLOW_DESCRIPTION_PREFIX.length).trim()
+  return specName || null
+}
+
 /**
  * Drops a later linked workflow that repeats the same Start fields, tables, and
- * block types as an earlier one. Keeps the copy whose Table Sort values can run.
+ * block types as an earlier one. Distinct spec execute APIs stay even when both
+ * are still Start-only shells. Keeps the copy whose Table Sort values can run.
  */
 export async function dedupeLinkedWorkflowIds(
   primaryWorkflowId: string,
@@ -197,23 +205,47 @@ export async function dedupeLinkedWorkflowIds(
     )
   }
 
+  const metaRows = await db
+    .select({ id: workflow.id, description: workflow.description })
+    .from(workflow)
+    .where(inArray(workflow.id, linkedIds))
+  const specApiById = new Map(metaRows.map((row) => [row.id, specApiKey(row.description)]))
+
+  const keptIds = new Set<string>()
   const keptBySignature = new Map<string, string>()
   for (const workflowId of linkedIds) {
     const blocks = graphs.get(workflowId) ?? []
     const signature = workflowSignature(blocks)
+    const specApi = specApiById.get(workflowId) ?? null
     const existingId = keptBySignature.get(signature)
     if (!existingId) {
       keptBySignature.set(signature, workflowId)
+      keptIds.add(workflowId)
+      continue
+    }
+    const existingSpecApi = specApiById.get(existingId) ?? null
+    if (specApi && existingSpecApi && specApi !== existingSpecApi) {
+      keptIds.add(workflowId)
+      continue
+    }
+    if (existingSpecApi && existingSpecApi !== specApi) {
       continue
     }
     const existingOk = workflowHasUsableTableSorts(graphs.get(existingId) ?? [])
     const candidateOk = workflowHasUsableTableSorts(blocks)
-    if (!existingOk && candidateOk) keptBySignature.set(signature, workflowId)
-    else if (existingOk === candidateOk) keptBySignature.set(signature, workflowId)
+    const preferCandidate = Boolean(specApi && !existingSpecApi)
+    if (preferCandidate || (!existingOk && candidateOk)) {
+      keptIds.delete(existingId)
+      keptBySignature.set(signature, workflowId)
+      keptIds.add(workflowId)
+    } else if (existingOk === candidateOk) {
+      keptIds.delete(existingId)
+      keptBySignature.set(signature, workflowId)
+      keptIds.add(workflowId)
+    }
   }
 
-  const kept = new Set(keptBySignature.values())
-  return workflowIds.filter((id) => id === primaryWorkflowId || kept.has(id))
+  return workflowIds.filter((id) => id === primaryWorkflowId || keptIds.has(id))
 }
 
 export async function finalizeAgentBuilderWorkflows(params: {

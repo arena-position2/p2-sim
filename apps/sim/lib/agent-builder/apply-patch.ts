@@ -14,6 +14,7 @@ export async function applyAgentBuilderPatch(params: {
   userId: string
   workspaceId: string
   workflowId: string
+  allowedWorkflowIds?: string[]
 }): Promise<void> {
   const [patchRow] = await db
     .select({ workflowId: localCopilotPatches.workflowId })
@@ -22,6 +23,13 @@ export async function applyAgentBuilderPatch(params: {
     .limit(1)
 
   const workflowId = patchRow?.workflowId ?? params.workflowId
+  if (params.allowedWorkflowIds && !params.allowedWorkflowIds.includes(workflowId)) {
+    logger.warn('Skipped an Agent Builder patch for a workflow this agent does not own', {
+      patchId: params.patchId,
+      workflowId,
+    })
+    return
+  }
   const currentState = await loadWorkflowFromNormalizedTables(workflowId)
   if (!currentState) return
 

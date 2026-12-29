@@ -35,7 +35,14 @@ export async function assertWorkflowWritableInWorkspace(params: {
   workflowId: string
   workspaceId: string
   allowedWorkflowIds?: Set<string>
+  restrictWorkflowIds?: Set<string>
 }): Promise<{ ok: true; revision: string } | { ok: false; error: string }> {
+  if (params.restrictWorkflowIds && !params.restrictWorkflowIds.has(params.workflowId)) {
+    return {
+      ok: false,
+      error: 'This Agent Builder turn can only edit workflows this agent already built.',
+    }
+  }
   if (params.allowedWorkflowIds?.has(params.workflowId)) {
     const loaded = await loadWorkflowRevision(params.workflowId, params.workspaceId)
     if (!loaded) {

@@ -76,7 +76,7 @@ describe('workflow-build-prompts', () => {
     expect(prompt).not.toContain('TEST_CASES_JSON')
     expect(prompt).not.toContain('Call run_workflow once per case')
     expect(prompt).not.toContain('rerun that same case once')
-    expect(TEST_HARNESS_DISABLED_TOOLS).not.toContain('create_workflow')
+    expect(TEST_HARNESS_DISABLED_TOOLS).toContain('create_workflow')
     expect(TEST_HARNESS_DISABLED_TOOLS).toContain('run_workflow')
     expect(TEST_HARNESS_DISABLED_TOOLS).toContain('delete_workflow')
   })

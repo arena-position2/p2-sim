@@ -92,7 +92,9 @@ export async function loadHarnessChat(params: {
   const [agent] = await db
     .select()
     .from(agentBuilder)
-    .where(and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId)))
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
     .limit(1)
   const previous = asTestCasesResult(agent?.testCasesResult)
   const conversationId = previous?.harnessConversationId ?? null
@@ -114,7 +116,9 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
   const [agent] = await db
     .select()
     .from(agentBuilder)
-    .where(and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId)))
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
     .limit(1)
   if (!agent) throw new Error('Agent not found')
   if (!agent.workflowId) throw new Error('Workflow has not been created for this agent yet')
@@ -146,7 +150,9 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
         harnessConversationId: conversationId,
       },
     })
-    .where(and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId)))
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
 
   await appendMessage({
     conversationId,
@@ -155,7 +161,11 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
   })
 
   const ownedIds = Array.from(
-    new Set([agent.workflowId, ...(Array.isArray(agent.workflowIds) ? agent.workflowIds : [])])
+    new Set(
+      [agent.workflowId, ...(Array.isArray(agent.workflowIds) ? agent.workflowIds : [])].filter(
+        (id): id is string => Boolean(id)
+      )
+    )
   )
   const workflows = await loadActiveAgentWorkflows(params.workspaceId, ownedIds)
   const loadedSpec = await loadAgentSpec({
@@ -174,6 +184,8 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     'You may call create_workflow, edit_workflow, delete_workflow, user_table, run_workflow, and file tools.',
     `Primary workflowId: ${agent.workflowId}`,
     `Owned workflows:\n${workflows.map((workflow) => `- ${workflow.name} (${workflow.id})`).join('\n')}`,
+    'Edit, rename, or delete only those owned workflowIds.',
+    'Call create_workflow only when the PRD now names an execute API that has no owned workflowId.',
     'When you edit a workflow that is not the primary, pass that workflowId to edit_workflow.',
     deployedCurls ? `\nDeployed APIs:\n${deployedCurls}` : '',
     previous?.harness
@@ -212,6 +224,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     conversationId,
     persistLocally: false,
     forceServerWorkflowRuns: true,
+    restrictWorkflowIds: ownedIds,
     ...(agent.deployResult?.curlCommand ? { forceDeployedWorkflowRuns: true } : {}),
   })) {
     params.onEvent?.(event)
@@ -222,7 +235,8 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
         patchId: event.patchId,
         userId: params.userId,
         workspaceId: params.workspaceId,
-        workflowId: event.workflowId || agent.workflowId,
+        workflowId: event.workflowId || agent.workflowId || '',
+        allowedWorkflowIds: [...ownedIds, ...createdWorkflowIds],
       })
     } else if (
       event.type === 'tool_call_result' &&
@@ -261,6 +275,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
       userPermission: params.userPermission,
       config: getAgentBuilderModelConfig(),
       forceServerWorkflowRuns: true,
+      restrictWorkflowIds: [...ownedIds, createdWorkflowId],
     })) {
       params.onEvent?.(event)
       if (event.type === 'text_delta' && event.content) assistantText += event.content
@@ -271,6 +286,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
           userId: params.userId,
           workspaceId: params.workspaceId,
           workflowId: event.workflowId || createdWorkflowId,
+          allowedWorkflowIds: [...ownedIds, createdWorkflowId],
         })
       }
     }
@@ -280,8 +296,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
   const artifacts = interpretChatArtifacts(assistantText)
 
   let nextPrdPath = agent.prdPath
-  let needsRedeploy =
-    proposedPatchIds.length > 0 || createdWorkflowIds.length > 0 || workflowEdited
+  let needsRedeploy = proposedPatchIds.length > 0 || createdWorkflowIds.length > 0 || workflowEdited
   if (artifacts.updatedPrd) {
     const compiled = compileAgentSpec(extractJsonObject(artifacts.updatedPrd))
     if (!compiled.ok) {
@@ -302,7 +317,9 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
       .set({
         prdPath: nextPrdPath,
         requiredTools: compiled.spec.tools,
-        ...(hasBuiltArtifact(agent) ? { staleFromStep: 'tools' as const } : { staleFromStep: null }),
+        ...(hasBuiltArtifact(agent)
+          ? { staleFromStep: 'tools' as const }
+          : { staleFromStep: null }),
       })
       .where(
         and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
@@ -312,7 +329,9 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
   const [latest] = await db
     .select({ workflowIds: agentBuilder.workflowIds, workflowId: agentBuilder.workflowId })
     .from(agentBuilder)
-    .where(and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId)))
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
     .limit(1)
   const latestOwnedIds = Array.from(
     new Set([
@@ -355,12 +374,13 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
         harnessConversationId: conversationId,
       },
     })
-    .where(and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId)))
+    .where(
+      and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+    )
 
   let testCasesResult: AgentTestCasesResult | null = previous
   if (needsRedeploy && !artifacts.updatedPrd) {
-    const deployed =
-      agent.status === 'DEPLOYED' && Boolean(agent.deployResult?.curlCommand?.trim())
+    const deployed = agent.status === 'DEPLOYED' && Boolean(agent.deployResult?.curlCommand?.trim())
     try {
       testCasesResult = await runAgentTestHarness({
         agentId: params.agentId,

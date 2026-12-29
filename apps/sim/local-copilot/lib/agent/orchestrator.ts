@@ -374,6 +374,11 @@ export interface RunAgentParams {
   /** Tool names to exclude from this turn's catalog and block from execution. */
   disabledTools?: string[]
   /**
+   * When set, write tools may touch only these workflow ids. Agent Builder uses
+   * this so a turn cannot edit a workflow another agent or the workspace owns.
+   */
+  restrictWorkflowIds?: string[]
+  /**
    * Run `run_workflow*` headlessly (no browser canvas). Agent Builder verify sets
    * this — that surface has no client tool executor bound to the stream.
    */
@@ -966,6 +971,9 @@ export async function* runLocalCopilotAgent(
     failedPatchSearches: new Map(),
     livePatchExcerptTokens: new Map(),
     allowedWorkflowIds: new Set(),
+    ...(params.restrictWorkflowIds
+      ? { restrictWorkflowIds: new Set(params.restrictWorkflowIds) }
+      : {}),
     blocksMetadataByType: new Map(),
     artifactStore: createArtifactStore(),
     turnMutations: createTurnMutations(),

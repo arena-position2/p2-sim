@@ -1,4 +1,4 @@
-import { compileAgentSpec, type AgentSpec } from '@/lib/agent-builder/agent-spec'
+import { type AgentSpec, compileAgentSpec } from '@/lib/agent-builder/agent-spec'
 
 export const CLARIFY_STATE_START = '<CLARIFY_STATE>'
 export const CLARIFY_STATE_END = '</CLARIFY_STATE>'
@@ -65,6 +65,19 @@ function clarifySpecInput(value: unknown, tools: string[] = []): unknown {
 /** True when stored Clarify JSON compiles to a fail-closed spec. */
 export function clarifyStateReady(value: unknown): boolean {
   return compileAgentSpec(value).ok
+}
+
+/** True when the assistant reply is still waiting on a user answer. */
+export function clarifyReplyAsksFollowUp(text: string): boolean {
+  return /[?？]/.test(text)
+}
+
+/**
+ * Generate PRD is available only after the spec compiles and the latest
+ * assistant turn is not still asking a follow-up.
+ */
+export function clarifyConversationReady(state: unknown, lastAssistantText: string): boolean {
+  return clarifyStateReady(state) && !clarifyReplyAsksFollowUp(lastAssistantText)
 }
 
 export function specFromClarifyState(value: unknown, tools: string[] = []): AgentSpec | null {

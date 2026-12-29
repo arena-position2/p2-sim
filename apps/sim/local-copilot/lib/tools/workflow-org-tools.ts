@@ -84,12 +84,27 @@ export async function executeWorkflowOrgTool(
   }
 }
 
+function denyUnownedWorkflow(
+  workflowId: string,
+  ctx: ToolExecutionContext
+): WorkflowOrgToolResult | null {
+  if (ctx.restrictWorkflowIds && !ctx.restrictWorkflowIds.has(workflowId)) {
+    return {
+      success: false,
+      error: 'This Agent Builder turn can only edit workflows this agent already built.',
+    }
+  }
+  return null
+}
+
 async function executeRenameWorkflow(
   params: Record<string, unknown>,
   ctx: ToolExecutionContext
 ): Promise<WorkflowOrgToolResult> {
   const workflowId = stringArg(params, 'workflowId') ?? ctx.workflowId
   if (!workflowId) return { success: false, error: 'workflowId is required' }
+  const unowned = denyUnownedWorkflow(workflowId, ctx)
+  if (unowned) return unowned
   const name = stringArg(params, 'name')
   if (!name) return { success: false, error: 'name is required' }
   if (name.length > 200) {
@@ -114,6 +129,10 @@ async function executeMoveWorkflow(
     return { success: false, error: 'workflowIds is required' }
   }
   if (!ctx.workspaceId) return { success: false, error: 'Workspace context is required' }
+  for (const workflowId of workflowIds) {
+    const unowned = denyUnownedWorkflow(workflowId, ctx)
+    if (unowned) return unowned
+  }
 
   const folderId =
     params.folderId === null
@@ -166,6 +185,8 @@ async function deleteOneWorkflow(
   workflowId: string,
   ctx: ToolExecutionContext
 ): Promise<WorkflowOrgToolResult> {
+  const unowned = denyUnownedWorkflow(workflowId, ctx)
+  if (unowned) return unowned
   const toolContext = toCopilotServerToolContext(ctx)
   await executeCopilotWorkflowUseCase(toolContext, deleteWorkflow, {
     workflowId,
@@ -276,6 +297,8 @@ async function executeSetGlobalWorkflowVariables(
 ): Promise<WorkflowOrgToolResult> {
   const workflowId = stringArg(params, 'workflowId') ?? ctx.workflowId
   if (!workflowId) return { success: false, error: 'workflowId is required' }
+  const unownedVariables = denyUnownedWorkflow(workflowId, ctx)
+  if (unownedVariables) return unownedVariables
 
   const operations = toArray(params.operations).filter(isRecordLike)
   if (operations.length === 0) {
@@ -318,6 +341,8 @@ async function executeSetBlockEnabled(
 ): Promise<WorkflowOrgToolResult> {
   const workflowId = stringArg(params, 'workflowId') ?? ctx.workflowId
   if (!workflowId) return { success: false, error: 'workflowId is required' }
+  const unownedBlock = denyUnownedWorkflow(workflowId, ctx)
+  if (unownedBlock) return unownedBlock
   const blockId = stringArg(params, 'blockId')
   if (!blockId) return { success: false, error: 'blockId is required' }
   if (typeof params.enabled !== 'boolean') {

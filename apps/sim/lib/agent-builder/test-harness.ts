@@ -22,7 +22,10 @@ import {
   preservedHarnessFields,
 } from '@/lib/agent-builder/harness-result'
 import { type HarnessRun, runHarnessCase } from '@/lib/agent-builder/harness-run'
-import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import {
+  assignOwnedWorkflowsToSpecApis,
+  loadActiveAgentWorkflows,
+} from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
 import { populateSpecWorkflow } from '@/lib/agent-builder/populate-spec-workflow'
 import { buildWorkflowExecuteCurl } from '@/lib/agent-builder/response-mapping'
@@ -119,6 +122,7 @@ async function applyProposedPatch(params: {
   userId: string
   workspaceId: string
   workflowId: string
+  allowedWorkflowIds: string[]
 }) {
   await applyAgentBuilderPatch(params)
 }
@@ -357,15 +361,16 @@ function resolveCaseWorkflow(
   sample: CompiledHarnessCase,
   params: RunTestHarnessPassParams
 ): { workflowId: string } | { error: string } {
-  const match = ownedWorkflows(params).find(
-    (workflow) => workflow.name.trim().toLowerCase() === sample.workflowName.trim().toLowerCase()
+  const owned = ownedWorkflows(params)
+  const assigned = assignOwnedWorkflowsToSpecApis(
+    params.spec.workflows.map((workflow) => workflow.name),
+    owned,
+    params.workflowId
   )
-  if (match) return { workflowId: match.id }
-  if (
-    params.spec.workflows[0]?.name.trim().toLowerCase() === sample.workflowName.trim().toLowerCase()
-  ) {
-    return { workflowId: params.workflowId }
-  }
+  const match = assigned.find(
+    (entry) => entry.specName.trim().toLowerCase() === sample.workflowName.trim().toLowerCase()
+  )
+  if (match) return { workflowId: match.workflowId }
   return {
     error: `Spec workflow "${sample.workflowName}" is missing from the owned graphs.`,
   }
@@ -575,6 +580,7 @@ async function runCopilotHarnessTurn(
       config: getAgentBuilderModelConfig(),
       disabledTools: [...TEST_HARNESS_DISABLED_TOOLS],
       forceServerWorkflowRuns: true,
+      restrictWorkflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
       ...(params.deployed ? { forceDeployedWorkflowRuns: true } : {}),
     })) {
       params.onEvent?.(event)
@@ -592,6 +598,7 @@ async function runCopilotHarnessTurn(
           userId: params.userId,
           workspaceId: params.workspaceId,
           workflowId: patchWorkflowId,
+          allowedWorkflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
         })
         editedWorkflowIds.add(patchWorkflowId)
       } else if (event.type === 'tool_call_start' && event.toolName === 'edit_workflow') {
@@ -749,10 +756,17 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
   let graphIssues = await collectGraphIssues(params)
   if (graphIssues.length > 0) {
     emitHarnessText(params.onEvent, 'Repairing workflows before the suite runs.')
+    const assigned = assignOwnedWorkflowsToSpecApis(
+      params.spec.workflows.map((workflow) => workflow.name),
+      ownedWorkflows(params),
+      params.workflowId
+    )
     for (const issue of graphIssues) {
       if (issue.workflowId === params.workflowId) continue
+      const specName =
+        assigned.find((entry) => entry.workflowId === issue.workflowId)?.specName ?? issue.name
       await populateSpecWorkflow({
-        specName: issue.name,
+        specName,
         workflowId: issue.workflowId,
         primaryWorkflowId: params.workflowId,
         userId: params.userId,
@@ -763,6 +777,7 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
         prdContent: params.prdContent,
         issues: issue.issues,
         onEvent: params.onEvent,
+        restrictWorkflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
       })
     }
     await reloadOwnedWorkflows(params)

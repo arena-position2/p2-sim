@@ -59,6 +59,7 @@ async function applyProposedPatch(params: {
   userId: string
   workspaceId: string
   workflowId: string
+  allowedWorkflowIds: string[]
 }) {
   await applyAgentBuilderPatch(params)
 }
@@ -184,15 +185,17 @@ export const POST = withRouteHandler(
         userId,
         primaryWorkflowId: workflowId,
         existingWorkflowIds: agent.workflowIds ?? [],
+        onOwnedIds: async (workflowIds) => {
+          await db
+            .update(agentBuilder)
+            .set({ workflowIds })
+            .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        },
       })
     } catch (error) {
       return NextResponse.json({ error: getErrorMessage(error) }, { status: 409 })
     }
     const ownedWorkflowIds = ensuredWorkflows.map((workflow) => workflow.workflowId)
-    await db
-      .update(agentBuilder)
-      .set({ workflowIds: ownedWorkflowIds })
-      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
     const specWorkflowInventory = specWorkflowInventoryLines(ensuredWorkflows).join('\n')
 
     let connectedCredentialsSummary = ''
@@ -410,6 +413,7 @@ export const POST = withRouteHandler(
               userPermission,
               ...copilotModel,
               disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+              restrictWorkflowIds: Array.from(relatedWorkflowIds),
             })) {
               const live = copilotEventToClientPayload(event)
               if (live) send(live)
@@ -465,6 +469,7 @@ export const POST = withRouteHandler(
                 userId,
                 workspaceId,
                 workflowId: patch.workflowId,
+                allowedWorkflowIds: Array.from(relatedWorkflowIds),
               })
             }
 
@@ -601,6 +606,7 @@ export const POST = withRouteHandler(
                 userPermission,
                 ...copilotModel,
                 disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+                restrictWorkflowIds: Array.from(relatedWorkflowIds),
               })) {
                 const live = copilotEventToClientPayload(event)
                 if (live) send(live)
@@ -639,6 +645,7 @@ export const POST = withRouteHandler(
                   userId,
                   workspaceId,
                   workflowId: patch.workflowId,
+                  allowedWorkflowIds: Array.from(relatedWorkflowIds),
                 })
               }
               for (const targetWorkflowId of relatedWorkflowIds) {
@@ -734,6 +741,7 @@ export const POST = withRouteHandler(
                 userPermission,
                 ...copilotModel,
                 disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+                restrictWorkflowIds: Array.from(relatedWorkflowIds),
               })) {
                 const live = copilotEventToClientPayload(event)
                 if (live) send(live)
@@ -756,6 +764,7 @@ export const POST = withRouteHandler(
                   userId,
                   workspaceId,
                   workflowId: patch.workflowId,
+                  allowedWorkflowIds: Array.from(relatedWorkflowIds),
                 })
               }
             }
@@ -936,6 +945,7 @@ export const POST = withRouteHandler(
         userPermission,
         ...copilotModel,
         disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+        restrictWorkflowIds: Array.from(relatedWorkflowIds),
       })) {
         if (event.type === 'text_delta' && event.content) {
           summary += event.content
@@ -969,6 +979,7 @@ export const POST = withRouteHandler(
           userId,
           workspaceId,
           workflowId: patch.workflowId,
+          allowedWorkflowIds: Array.from(relatedWorkflowIds),
         })
       }
 

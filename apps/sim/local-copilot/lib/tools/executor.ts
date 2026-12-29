@@ -213,6 +213,8 @@ export interface ToolExecutionContext {
   livePatchExcerptTokens?: Map<string, Set<string>>
   /** Workflow ids created earlier in this turn (membership bypass until refresh). */
   allowedWorkflowIds?: Set<string>
+  /** When set, Agent Builder may write only these workflow ids. */
+  restrictWorkflowIds?: Set<string>
   /** Active tool_use id for idempotency keying. */
   activeToolCallId?: string
   /**
@@ -624,6 +626,7 @@ async function runCreateWorkflowOnce(
   const createdWorkflowId = typeof output?.workflowId === 'string' ? output.workflowId : undefined
   if (createdWorkflowId) {
     ctx.allowedWorkflowIds?.add(createdWorkflowId)
+    ctx.restrictWorkflowIds?.add(createdWorkflowId)
     ctx.workflowId = createdWorkflowId
     const created = {
       workflowId: createdWorkflowId,
@@ -1028,6 +1031,7 @@ async function executeLocalCopilotToolInner(
         workflowId: targetWorkflowId,
         workspaceId: ctx.workspaceId,
         allowedWorkflowIds: ctx.allowedWorkflowIds,
+        restrictWorkflowIds: ctx.restrictWorkflowIds,
       })
       if (!access.ok) {
         return {
@@ -1087,6 +1091,7 @@ async function executeLocalCopilotToolInner(
           workflowId: targetWorkflowId,
           workspaceId: ctx.workspaceId,
           allowedWorkflowIds: ctx.allowedWorkflowIds,
+          restrictWorkflowIds: ctx.restrictWorkflowIds,
         })
         if (next.ok && next.revision) {
           ctx.workflowRevision = next.revision

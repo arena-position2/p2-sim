@@ -26,6 +26,7 @@ export type PopulateSpecWorkflowParams = {
   catalogId?: LocalCopilotCatalogId
   config?: LocalCopilotConfig
   onEvent?: (event: LocalCopilotStreamEvent) => void
+  restrictWorkflowIds?: string[]
 }
 
 /**
@@ -63,6 +64,10 @@ export async function populateSpecWorkflow(params: PopulateSpecWorkflowParams): 
       ? { catalogId: params.catalogId }
       : { config: params.config ?? getAgentBuilderModelConfig() }),
     disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
+    restrictWorkflowIds: params.restrictWorkflowIds ?? [
+      params.primaryWorkflowId,
+      params.workflowId,
+    ],
   })) {
     params.onEvent?.(event)
     if (event.type === 'patch_proposed' && event.patchId) {
@@ -79,6 +84,10 @@ export async function populateSpecWorkflow(params: PopulateSpecWorkflowParams): 
       userId: params.userId,
       workspaceId: params.workspaceId,
       workflowId: patch.workflowId,
+      allowedWorkflowIds: params.restrictWorkflowIds ?? [
+        params.primaryWorkflowId,
+        params.workflowId,
+      ],
     })
   }
 }
@@ -99,6 +108,7 @@ export async function populateExtraSpecWorkflows(params: {
   onEvent?: (event: LocalCopilotStreamEvent) => void
   sendStep?: (label: string) => void
 }): Promise<void> {
+  const restrictWorkflowIds = params.specWorkflows.map((workflow) => workflow.workflowId)
   const issues = await collectSpecGraphIssues({
     spec: params.spec,
     workspaceId: params.workspaceId,
@@ -127,6 +137,7 @@ export async function populateExtraSpecWorkflows(params: {
       catalogId: params.catalogId,
       config: params.config,
       onEvent: params.onEvent,
+      restrictWorkflowIds,
     })
   }
 }
