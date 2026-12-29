@@ -128,6 +128,13 @@ function isFieldType(value: unknown): value is AgentSpecFieldType {
   )
 }
 
+function normalizeFieldType(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  const type = value.trim().toLowerCase()
+  if (type === 'file' || type === 'files' || type === 'file[]') return 'files'
+  return type
+}
+
 function hostOf(value: string): string | null {
   try {
     return new URL(value).hostname.toLowerCase()
@@ -167,7 +174,7 @@ function parseStartField(
     errors.push(`Workflow "${workflowName}" cannot use Start field user_id.`)
     return null
   }
-  const type = value.type === 'file[]' ? 'files' : value.type
+  const type = normalizeFieldType(value.type)
   if (!isFieldType(type)) {
     errors.push(`Workflow "${workflowName}" Start field "${name}" has an invalid type.`)
     return null

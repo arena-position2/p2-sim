@@ -21,7 +21,7 @@ const BACKEND_API_CONTEXT = `Backend contract:
 - Persistent product data lives in a workspace Table unless the user named another system of record.
 - Each client operation is its own execute API. Document every operation in Section 3 with its own inputs and structured output.
 - The write or reply API saves its own result. Do not add a client save-after-stream API.
-- Start fields are caller inputs only. Files use the field name \`files\`. Do not add a client \`user_id\`. An operation with no caller inputs uses an empty \`startInputs\` array.
+- Start fields are caller inputs only. Files use the field name \`files\` and type \`files\`. Do not add a client \`user_id\`. An operation with no caller inputs uses an empty \`startInputs\` array.
 - Failure handling describes the API error the caller receives, not UI buttons.`
 
 export function buildPrdClarificationSystemPrompt(params: {
@@ -99,7 +99,7 @@ The JSON object must include:
 
 outputKind structured uses terminal Response and responseStyle sync.
 outputKind text uses terminal Agent and responseStyle stream.
-Start field names are identifiers and never user_id. An operation with no caller inputs uses startInputs: [].
+Start field names are identifiers and never user_id. An operation with no caller inputs uses startInputs: []. File fields use type files.
 Every required Start field needs a typed example. Object and array examples are JSON values, not prose.
 Every workflow needs a happy-path use case with dummy examples.
 URL examples must be reachable https URLs, not example.com or localhost.
