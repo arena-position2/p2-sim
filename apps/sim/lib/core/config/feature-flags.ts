@@ -150,8 +150,10 @@ const FEATURE_FLAGS = {
   'agent-builder-spec': {
     description:
       'Agent Builder spec flow: clarify into a typed AgentSpec, render the PRD from it, edit it ' +
-      'in the spec editor, and read tools from it. Supports workspace, user, and admin rollout; ' +
-      'disabled by default, which keeps the markdown PRD flow.',
+      'in the spec editor, and read tools from it. Supports workspace, user, and admin rollout. ' +
+      'When on, new agents with neither a spec nor a PRD take this path. Agents that already ' +
+      'have a PRD and no spec stay on the markdown PRD flow. Off-AppConfig falls back to ' +
+      'AGENT_BUILDER_SPEC.',
     fallback: 'AGENT_BUILDER_SPEC',
   },
   'agent-builder-app-direct-run': {
