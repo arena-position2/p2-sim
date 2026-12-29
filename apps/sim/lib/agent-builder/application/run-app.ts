@@ -28,6 +28,21 @@ export interface RunAgentAppResult {
   body: BodyInit
 }
 
+// Fetch joins two keys that differ only by case, which makes X-Sim-Email fail validation.
+function withHeader(
+  headers: Record<string, string>,
+  name: string,
+  value: string
+): Record<string, string> {
+  const next: Record<string, string> = {}
+  const wanted = name.toLowerCase()
+  for (const [key, existing] of Object.entries(headers)) {
+    if (key.toLowerCase() !== wanted) next[key] = existing
+  }
+  next[name] = value
+  return next
+}
+
 function storedCurl(
   row: typeof agentBuilder.$inferSelect,
   endpoint: string | undefined
@@ -88,13 +103,10 @@ export const runAgentApp = defineAuthorizedWorkspaceUseCase({
       .limit(1)
 
     const executeUrl = endpoint.url.replace(/^https?:\/\/[^/]+/, getInternalApiBaseUrl())
-    const headers: Record<string, string> = {
-      ...endpoint.headers,
-      'Content-Type': 'application/json',
-      ...(actor?.email ? { 'X-Sim-Email': actor.email } : {}),
-      ...(request?.headers.get('X-Execution-Mode') === 'async'
-        ? { 'X-Execution-Mode': 'async' }
-        : {}),
+    let headers = withHeader({ ...endpoint.headers }, 'Content-Type', 'application/json')
+    if (actor?.email) headers = withHeader(headers, 'X-Sim-Email', actor.email)
+    if (request?.headers.get('X-Execution-Mode') === 'async') {
+      headers = withHeader(headers, 'X-Execution-Mode', 'async')
     }
 
     try {
