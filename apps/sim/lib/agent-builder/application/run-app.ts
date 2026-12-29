@@ -11,6 +11,10 @@ import { parseWorkflowCurls, splitCurlText } from '@/lib/app-builder/curl'
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
+import {
+  AGENT_STREAM_PROTOCOL_HEADER_LABEL,
+  AGENT_STREAM_PROTOCOL_V1,
+} from '@/lib/workflows/streaming/agent-stream-protocol'
 import { resolveActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
 
 const logger = createLogger('AgentBuilderRunApp')
@@ -103,10 +107,20 @@ export const runAgentApp = defineAuthorizedWorkspaceUseCase({
       .limit(1)
 
     const executeUrl = endpoint.url.replace(/^https?:\/\/[^/]+/, getInternalApiBaseUrl())
+    const body = mergeAppRunBody(endpoint.body, input.body)
     let headers = withHeader({ ...endpoint.headers }, 'Content-Type', 'application/json')
     if (actor?.email) headers = withHeader(headers, 'X-Sim-Email', actor.email)
     if (request?.headers.get('X-Execution-Mode') === 'async') {
       headers = withHeader(headers, 'X-Execution-Mode', 'async')
+    }
+    // Execute rejects includeThinking/includeToolCalls unless the caller declares agent-events-v1.
+    if (
+      body.stream === true ||
+      body.includeThinking === true ||
+      body.includeToolCalls === true ||
+      request?.headers.get(AGENT_STREAM_PROTOCOL_HEADER_LABEL)
+    ) {
+      headers = withHeader(headers, AGENT_STREAM_PROTOCOL_HEADER_LABEL, AGENT_STREAM_PROTOCOL_V1)
     }
 
     try {
@@ -114,7 +128,7 @@ export const runAgentApp = defineAuthorizedWorkspaceUseCase({
       const response = await fetch(executeUrl, {
         method: endpoint.method,
         headers,
-        body: JSON.stringify(mergeAppRunBody(endpoint.body, input.body)),
+        body: JSON.stringify(body),
       })
       const contentType = response.headers.get('content-type') ?? 'application/json'
       if (contentType.includes('text/event-stream') && response.body) {
