@@ -458,7 +458,10 @@ export function harvestRecordIds(outputBody: string, statusCode: number): LiveRe
   return { created, listed }
 }
 
-function unwrapHarnessOutput(outputBody: string, statusCode: number): Record<string, unknown> | null {
+function unwrapHarnessOutput(
+  outputBody: string,
+  statusCode: number
+): Record<string, unknown> | null {
   if (statusCode < 200 || statusCode >= 300) return null
   const parsed = parseJson(outputBody)
   if (parsed === null) return null
@@ -689,7 +692,13 @@ export function applyUserInputs(
   return writeFieldBag(input, fields)
 }
 
-const EXECUTE_ENVELOPE_KEYS = new Set(['stream', 'includeSteps', 'selectedOutputs'])
+const EXECUTE_ENVELOPE_KEYS = new Set([
+  'stream',
+  'includeSteps',
+  'includeThinking',
+  'includeToolCalls',
+  'selectedOutputs',
+])
 
 /** Start-field values from a stored execute body, without the request envelope. */
 export function readCaseInputFields(input: Record<string, unknown>): Record<string, unknown> {

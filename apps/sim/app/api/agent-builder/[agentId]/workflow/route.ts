@@ -6,14 +6,19 @@ import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce-response-editor-mode'
+import {
+  type EnsuredSpecWorkflow,
+  ensureSpecWorkflows,
+  specWorkflowInventoryLines,
+} from '@/lib/agent-builder/ensure-spec-workflows'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { freezeAgentGraphs } from '@/lib/agent-builder/graph-freeze'
 import { collectSpecGraphIssues } from '@/lib/agent-builder/graph-gate'
 import { copilotEventToClientPayload } from '@/lib/agent-builder/harness-events'
 import { clearedTestCasesResult } from '@/lib/agent-builder/harness-result'
-import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
+import { populateExtraSpecWorkflows } from '@/lib/agent-builder/populate-spec-workflow'
 import { finalizeAgentBuilderWorkflows } from '@/lib/agent-builder/sanitize-built-workflow'
 import { requireConfirmedAgentSpec } from '@/lib/agent-builder/spec-store'
 import { disconnectedSpecTools } from '@/lib/agent-builder/spec-tools'
@@ -49,7 +54,6 @@ function formatSSE(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`
 }
 
-
 async function applyProposedPatch(params: {
   patchId: string
   userId: string
@@ -72,12 +76,7 @@ export const POST = withRouteHandler(
     }
 
     const { agentId } = parsed.data.params
-    const {
-      workspaceId,
-      fix = false,
-      updateFromPrd = false,
-      errorContext,
-    } = parsed.data.body
+    const { workspaceId, fix = false, updateFromPrd = false, errorContext } = parsed.data.body
     const userId = session.user.id
 
     const access = await checkWorkspaceAccess(workspaceId, userId)
@@ -177,6 +176,25 @@ export const POST = withRouteHandler(
     const specJson = JSON.stringify(spec)
     const prdToolsSection = spec.tools.join(', ')
 
+    let ensuredWorkflows: EnsuredSpecWorkflow[]
+    try {
+      ensuredWorkflows = await ensureSpecWorkflows({
+        spec,
+        workspaceId,
+        userId,
+        primaryWorkflowId: workflowId,
+        existingWorkflowIds: agent.workflowIds ?? [],
+      })
+    } catch (error) {
+      return NextResponse.json({ error: getErrorMessage(error) }, { status: 409 })
+    }
+    const ownedWorkflowIds = ensuredWorkflows.map((workflow) => workflow.workflowId)
+    await db
+      .update(agentBuilder)
+      .set({ workflowIds: ownedWorkflowIds })
+      .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+    const specWorkflowInventory = specWorkflowInventoryLines(ensuredWorkflows).join('\n')
+
     let connectedCredentialsSummary = ''
     try {
       const accessibleCreds = await getAccessibleOAuthCredentials(workspaceId, userId)
@@ -242,6 +260,7 @@ export const POST = withRouteHandler(
             ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
             : '',
           `\n--- Agent spec JSON ---\n${specJson}`,
+          specWorkflowInventory,
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           updateFromPrd ? '\nUpdate Instructions:' : '\nFix Instructions:',
@@ -251,12 +270,12 @@ export const POST = withRouteHandler(
             ? [
                 '- Edit the existing workflows with edit_workflow so the blocks, connections, Start inputs, and terminal match the new PRD. Do NOT add a second copy of blocks that already do that job.',
                 '- Remove blocks the new PRD no longer needs, and add any tool from Section 6 that is missing. Call get_blocks_metadata before adding a block type that is not already on the canvas.',
-                '- Create an additional workflow only when the new PRD requires one that does not already exist.',
+                '- Do not create another workflow. Extra spec APIs already have their own workflowIds.',
               ]
             : [
-                '- MANDATORY: Verify that EVERY tool and integration listed in Section 6 (Tools & Integrations) of the PRD is present and properly wired in the workflow. If any listed tool is missing, call get_blocks_metadata for its Arena block type and add & connect it via edit_workflow.',
+                '- Put only the Section 6 tools this spec API needs on this canvas. A list or get API that only reads a table does not get every product tool. If a required tool for this API is missing, call get_blocks_metadata for its Arena block type and add & connect it via edit_workflow.',
                 '- Fix any broken connections, missing blocks, invalid block configurations, missing Start trigger inputs from Section 3 (Inputs & Input Types) of the PRD, invalid Start input types (use ONLY "string", "number", "boolean", "object", "array", or "files"), or runtime/deploy errors.',
-                '- Create an additional workflow only when the PRD requires one that is missing from this build.',
+                '- Do not create another workflow. Extra spec APIs already have their own workflowIds.',
               ]),
           ...responseAndTerminalInstructionLines('fix'),
           '- Prefer flat, stable field names on the Response body; put collections under rows/items/results/briefs when returning lists.',
@@ -270,6 +289,7 @@ export const POST = withRouteHandler(
           .join('\n')
       : [
           `Build the complete, runnable Arena workflow for the agent "${agent.agentName}" on the current workflow (workflowId: ${workflowId}).`,
+          'This turn is pinned to the primary canvas. Build only the first spec execute API here. Extra spec APIs are populated on their own workflowIds after this turn.',
           `Goal: ${agent.goals}`,
           prdToolsSection
             ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
@@ -278,6 +298,7 @@ export const POST = withRouteHandler(
             ? `\n--- Connected User Credentials (use these exact credentialId values on matching integration blocks & agent tools) ---\n${connectedCredentialsSummary}`
             : '',
           `\n--- Agent spec JSON ---\n${specJson}`,
+          specWorkflowInventory,
           prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
           transcript ? `\n--- Clarification Conversation ---\n${transcript}` : '',
           '\nInstructions:',
@@ -287,7 +308,7 @@ export const POST = withRouteHandler(
           '- Inspect the current workflow and use edit_workflow to add ALL required blocks and connect them end-to-end from the Start trigger through every PRD step to the correct terminal (Agent for text, Response for structured).',
           '- Prefer one (or a few sequential) edit_workflow call(s) that add every block, wire connections, and set credentials/params together.',
           ...MULTI_WORKFLOW_BUILD_LINES,
-          '- MANDATORY: You MUST include EVERY single tool and integration listed in Section 6 (Tools & Integrations) of the PRD. Do NOT skip or omit any listed tool. Call get_blocks_metadata for all required Arena tool/block types from Section 6 before calling edit_workflow, and wire every one of them into the workflow.',
+          '- Include the Section 6 tools this primary spec API needs. Extra spec APIs are built on their own workflowIds, so do not copy every product tool onto this canvas. Call get_blocks_metadata for those Arena tool/block types before calling edit_workflow, and wire each needed tool.',
           '- Add an Agent (AI/LLM) block when Section 3 is text terminal OR the PRD requires AI reasoning mid-graph. If the PRD does not need AI and outputs are structured from integrations/code alone, skip Agent and end on Response.',
           '- For any web search requirement, ALWAYS use Exa (`exa`) since the Exa API key is already configured.',
           '- For Start trigger inputFormat fields, map every input field and type directly from Section 3 (Inputs & Input Types) of the PRD, using ONLY valid Arena input types: "string", "number", "boolean", "object", "array", or "files" (NEVER use "json").',
@@ -314,15 +335,7 @@ export const POST = withRouteHandler(
           let summary = ''
           let thinking = ''
           const proposedPatches: Array<{ patchId: string; workflowId: string }> = []
-          const relatedWorkflowIds = new Set<string>([workflowId])
-          if (fix || updateFromPrd) {
-            for (const linked of await loadActiveAgentWorkflows(
-              workspaceId,
-              agent.workflowIds ?? []
-            )) {
-              relatedWorkflowIds.add(linked.id)
-            }
-          }
+          const relatedWorkflowIds = new Set<string>(ownedWorkflowIds)
           let copilotError: string | null = null
 
           const send = (payload: Record<string, unknown>) => {
@@ -396,7 +409,7 @@ export const POST = withRouteHandler(
               message: buildPrompt,
               userPermission,
               ...copilotModel,
-              disabledTools: [...BUILD_DISABLED_TOOLS],
+              disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
             })) {
               const live = copilotEventToClientPayload(event)
               if (live) send(live)
@@ -476,6 +489,43 @@ export const POST = withRouteHandler(
               workflowIds: Array.from(relatedWorkflowIds),
             })
 
+            const populateExtras = async () => {
+              await populateExtraSpecWorkflows({
+                specWorkflows: ensuredWorkflows,
+                spec,
+                workspaceId,
+                userId,
+                userPermission,
+                primaryWorkflowId: workflowId,
+                specJson,
+                specWorkflowInventory,
+                prdContent,
+                ...copilotModel,
+                sendStep: (label) => send({ type: 'step', label }),
+                onEvent: (event) => {
+                  const live = copilotEventToClientPayload(event)
+                  if (live) send(live)
+                  if (event.type === 'thinking_delta' && event.content) {
+                    thinking += event.content
+                    send({ type: 'thinking', content: event.content })
+                  } else if (event.type === 'text_delta' && event.content) {
+                    summary += event.content
+                    send({ type: 'text', content: event.content })
+                  }
+                },
+              })
+              await freezeAgentGraphs({
+                spec,
+                workspaceId,
+                userId,
+                agentId,
+                primaryWorkflowId: workflowId,
+                workflowIds: Array.from(relatedWorkflowIds),
+              })
+            }
+
+            await populateExtras()
+
             // Extra Copilot passes while the spec graph gate still fails.
             for (let retry = 1; retry <= MAX_BUILD_RETRIES; retry++) {
               const gateAfterBuild = await collectSpecGraphIssues({
@@ -500,12 +550,26 @@ export const POST = withRouteHandler(
                 label: `Workflow graph gate failed — retry ${retry}/${MAX_BUILD_RETRIES}...`,
               })
 
+              await populateExtras()
+              const gateAfterExtras = await collectSpecGraphIssues({
+                spec,
+                workspaceId,
+                primaryWorkflowId: workflowId,
+                workflowIds: Array.from(relatedWorkflowIds),
+              })
+              if (gateAfterExtras.length === 0) {
+                send({ type: 'step', label: 'Workflow graph built — finishing...' })
+                break
+              }
+              const primaryIssues = gateAfterExtras.filter((item) => item.workflowId === workflowId)
+              if (primaryIssues.length === 0) continue
+
               const populatePrompt = [
                 `The Arena workflows for "${agent.agentName}" (primary workflowId: ${workflowId}) failed the spec graph gate.`,
-                `Graph issues:\n${gateAfterBuild
+                `Graph issues:\n${primaryIssues
                   .map((item) => `- ${item.name} (${item.workflowId}): ${item.issues.join(' ')}`)
                   .join('\n')}`,
-                'Populate and repair every owned workflow so Start fields, terminal, tools, and style match the spec. Do NOT stop after Start inputs.',
+                'Repair the primary workflow so Start fields, terminal, tools, and style match the first spec API. Do NOT stop after Start inputs.',
                 'When the graph gate would pass, stop. Do not keep calling tools in a loop.',
                 prdToolsSection
                   ? `\n--- Required Tools & Integrations from PRD (MANDATORY — MUST include ALL) ---\n${prdToolsSection}`
@@ -514,7 +578,8 @@ export const POST = withRouteHandler(
                   ? `\n--- Connected User Credentials ---\n${connectedCredentialsSummary}`
                   : '',
                 `\n--- Agent spec JSON ---\n${specJson}`,
-          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+                specWorkflowInventory,
+                prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
                 '\nInstructions:',
                 ...responseAndTerminalInstructionLines('populate'),
                 '- Call get_blocks_metadata for every required block type from Section 6, then edit_workflow to add ALL blocks and wire Start → … → the correct terminal.',
@@ -535,7 +600,7 @@ export const POST = withRouteHandler(
                 message: populatePrompt,
                 userPermission,
                 ...copilotModel,
-                disabledTools: [...BUILD_DISABLED_TOOLS],
+                disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
               })) {
                 const live = copilotEventToClientPayload(event)
                 if (live) send(live)
@@ -598,6 +663,8 @@ export const POST = withRouteHandler(
               })
             }
 
+            await populateExtras()
+
             const gateAfterRetries = await collectSpecGraphIssues({
               spec,
               workspaceId,
@@ -611,6 +678,10 @@ export const POST = withRouteHandler(
                 maxRetries: MAX_BUILD_RETRIES,
                 issues: gateAfterRetries,
               })
+              await db
+                .update(agentBuilder)
+                .set({ workflowIds: Array.from(relatedWorkflowIds) })
+                .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
               send({
                 type: 'error',
                 message: gateAfterRetries
@@ -646,7 +717,8 @@ export const POST = withRouteHandler(
                 'Add every block the spec requires for this workflow and wire it end-to-end.',
                 `Pass workflowId ${linkedWorkflowId} on every edit_workflow, get_workflow_context, and validate_workflow call.`,
                 `\n--- Agent spec JSON ---\n${specJson}`,
-          prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
+                specWorkflowInventory,
+                prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
                 '\nInstructions:',
                 ...responseAndTerminalInstructionLines('populate'),
                 ...MULTI_WORKFLOW_BUILD_LINES,
@@ -845,12 +917,7 @@ export const POST = withRouteHandler(
 
     let summary = ''
     const proposedPatches: Array<{ patchId: string; workflowId: string }> = []
-    const relatedWorkflowIds = new Set<string>([workflowId])
-    if (fix || updateFromPrd) {
-      for (const linked of await loadActiveAgentWorkflows(workspaceId, agent.workflowIds ?? [])) {
-        relatedWorkflowIds.add(linked.id)
-      }
-    }
+    const relatedWorkflowIds = new Set<string>(ownedWorkflowIds)
     let copilotError: string | null = null
     let verifyOutcome: {
       ran: boolean
@@ -868,7 +935,7 @@ export const POST = withRouteHandler(
         message: buildPrompt,
         userPermission,
         ...copilotModel,
-        disabledTools: [...BUILD_DISABLED_TOOLS],
+        disabledTools: ['create_workflow', ...BUILD_DISABLED_TOOLS],
       })) {
         if (event.type === 'text_delta' && event.content) {
           summary += event.content
@@ -916,6 +983,26 @@ export const POST = withRouteHandler(
         agentId,
         workflowIds: relatedWorkflowIds,
         retainHold: true,
+      })
+      await freezeAgentGraphs({
+        spec,
+        workspaceId,
+        userId,
+        agentId,
+        primaryWorkflowId: workflowId,
+        workflowIds: Array.from(relatedWorkflowIds),
+      })
+      await populateExtraSpecWorkflows({
+        specWorkflows: ensuredWorkflows,
+        spec,
+        workspaceId,
+        userId,
+        userPermission,
+        primaryWorkflowId: workflowId,
+        specJson,
+        specWorkflowInventory,
+        prdContent,
+        ...copilotModel,
       })
       await freezeAgentGraphs({
         spec,
@@ -1001,6 +1088,10 @@ export const POST = withRouteHandler(
           abortedReason: null,
         }
       } else {
+        await db
+          .update(agentBuilder)
+          .set({ workflowIds: Array.from(relatedWorkflowIds) })
+          .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
         return NextResponse.json(
           {
             error: gateAfterJsonBuild

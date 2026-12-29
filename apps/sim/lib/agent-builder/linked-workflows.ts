@@ -31,3 +31,24 @@ export async function loadActiveAgentWorkflows(
     return row ? [row] : []
   })
 }
+
+/** Active workspace workflow with this exact name, if one exists. */
+export async function loadActiveWorkflowByName(
+  workspaceId: string,
+  name: string
+): Promise<{ id: string; name: string } | null> {
+  const trimmed = name.trim()
+  if (!trimmed) return null
+  const [row] = await db
+    .select({ id: workflow.id, name: workflow.name })
+    .from(workflow)
+    .where(
+      and(
+        eq(workflow.workspaceId, workspaceId),
+        eq(workflow.name, trimmed),
+        isNull(workflow.archivedAt)
+      )
+    )
+    .limit(1)
+  return row ?? null
+}

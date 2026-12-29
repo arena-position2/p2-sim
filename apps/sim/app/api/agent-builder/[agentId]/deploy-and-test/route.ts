@@ -6,10 +6,11 @@ import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { executeEnvelopeForStyle, type AgentSpecWorkflow } from '@/lib/agent-builder/agent-spec'
+import { type AgentSpecWorkflow, executeEnvelopeForWorkflow } from '@/lib/agent-builder/agent-spec'
 import { joinDeployCurls } from '@/lib/agent-builder/deploy-curls'
 import { freezeAgentGraphs } from '@/lib/agent-builder/graph-freeze'
 import { ownedGraphHash } from '@/lib/agent-builder/graph-gate'
+import { consumeExecuteStream, pollWorkflowJob } from '@/lib/agent-builder/harness-run'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { buildWorkflowExecuteCurl } from '@/lib/agent-builder/response-mapping'
 import { requireConfirmedAgentSpec } from '@/lib/agent-builder/spec-store'
@@ -36,6 +37,7 @@ import {
   uploadWorkspaceFile,
 } from '@/lib/uploads/contexts/workspace/file-manager'
 import { performFullDeploy } from '@/lib/workflows/orchestration/deploy'
+import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import {
   AGENT_STREAM_PROTOCOL_HEADER_LABEL,
   AGENT_STREAM_PROTOCOL_V1,
@@ -45,6 +47,10 @@ import { checkWorkspaceAccess, getUserEntityPermissions } from '@/lib/workspaces
 const logger = createLogger('AgentBuilderDeployAndTestAPI')
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
 
 type StoredDeployResult = NonNullable<(typeof agentBuilder)['$inferSelect']['deployResult']>
 type StoredDeployFields = Omit<StoredDeployResult, 'linkedWorkflows'>
@@ -246,7 +252,11 @@ async function deployAndTestWorkflow(
   const plainApiKey = apiKeyResult.key.key
   const executeUrl = `${publicOrigin}/api/workflows/${workflowId}/execute`
   const internalExecuteUrl = `${internalOrigin}/api/workflows/${workflowId}/execute`
-  const envelope = executeEnvelopeForStyle(specWorkflow.responseStyle)
+  const loadedGraph = await loadWorkflowFromNormalizedTables(workflowId)
+  const envelope = executeEnvelopeForWorkflow(
+    specWorkflow,
+    loadedGraph ? { blocks: loadedGraph.blocks, edges: loadedGraph.edges } : undefined
+  )
   const sampleInput = Object.fromEntries(
     specWorkflow.startInputs.map((field) => [field.name, field.example])
   )
@@ -255,12 +265,17 @@ async function deployAndTestWorkflow(
     ...(envelope.stream ? { stream: true } : {}),
     ...(envelope.includeSteps ? { includeSteps: true } : {}),
     ...(envelope.includeThinking ? { includeThinking: true } : {}),
+    ...(envelope.includeToolCalls ? { includeToolCalls: true } : {}),
   }
   const extraHeaders: Record<string, string> = {
-    ...(envelope.stream
-      ? { [AGENT_STREAM_PROTOCOL_HEADER_LABEL]: AGENT_STREAM_PROTOCOL_V1 }
-      : {}),
+    ...(envelope.stream ? { [AGENT_STREAM_PROTOCOL_HEADER_LABEL]: AGENT_STREAM_PROTOCOL_V1 } : {}),
     ...(envelope.async ? { 'X-Execution-Mode': 'async' } : {}),
+  }
+  const executeHeaders: Record<string, string> = {
+    'X-API-Key': plainApiKey,
+    ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
+    'Content-Type': 'application/json',
+    ...extraHeaders,
   }
 
   let executeStatus = 200
@@ -271,20 +286,52 @@ async function deployAndTestWorkflow(
     const execResponse = await fetch(internalExecuteUrl, {
       method: 'POST',
       headers: {
-        'X-API-Key': plainApiKey,
+        ...executeHeaders,
         [WORKFLOW_EXECUTION_ID_HEADER]: firstExecutionId,
-        ...(userEmail ? { 'X-Sim-Email': userEmail } : {}),
-        'Content-Type': 'application/json',
-        ...extraHeaders,
       },
       body: JSON.stringify(payload),
     })
     executeStatus = execResponse.status
-    const rawText = await execResponse.text()
-    try {
-      responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
-    } catch {
-      responseBody = rawText
+    if (envelope.async) {
+      const json: unknown = await execResponse.json().catch(() => null)
+      if (execResponse.status !== 202 || !isRecord(json) || typeof json.jobId !== 'string') {
+        responseBody = JSON.stringify(json ?? { error: 'Async execute failed.' }, null, 2)
+      } else {
+        const polled = await pollWorkflowJob({
+          jobId: json.jobId,
+          headers: executeHeaders,
+        })
+        executeStatus = polled.statusCode
+        responseBody = JSON.stringify(polled.body, null, 2)
+      }
+    } else if (envelope.stream) {
+      if (!execResponse.ok || !execResponse.body) {
+        const rawText = await execResponse.text()
+        try {
+          responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
+        } catch {
+          responseBody = rawText || JSON.stringify({ error: `HTTP ${execResponse.status}` })
+        }
+      } else {
+        const consumed = await consumeExecuteStream(execResponse.body)
+        if (consumed.finalData === undefined || consumed.finalData === null) {
+          executeStatus = 500
+          responseBody = JSON.stringify(
+            { error: consumed.error ?? 'Stream ended without a final frame.' },
+            null,
+            2
+          )
+        } else {
+          responseBody = JSON.stringify(consumed.finalData, null, 2)
+        }
+      }
+    } else {
+      const rawText = await execResponse.text()
+      try {
+        responseBody = JSON.stringify(JSON.parse(rawText), null, 2)
+      } catch {
+        responseBody = rawText
+      }
     }
   } catch (error) {
     executeStatus = 500
@@ -497,8 +544,9 @@ export const POST = withRouteHandler(
     const userEmail = session.user.email ?? ''
     const graphHash = await ownedGraphHash(frozen.workflowIds)
     const specWorkflowFor = (name: string, primary: boolean): AgentSpecWorkflow | undefined =>
-      spec.workflows.find((entry) => entry.name.trim().toLowerCase() === name.trim().toLowerCase()) ??
-      (primary ? spec.workflows[0] : undefined)
+      spec.workflows.find(
+        (entry) => entry.name.trim().toLowerCase() === name.trim().toLowerCase()
+      ) ?? (primary ? spec.workflows[0] : undefined)
 
     const sharedParams = {
       cookieHeader,

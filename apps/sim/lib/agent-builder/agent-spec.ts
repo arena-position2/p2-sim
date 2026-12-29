@@ -1,4 +1,5 @@
 import { compareStrings } from '@sim/utils/string'
+import { blocksFromRecord, planStream, type StreamPlan } from '@/lib/workflows/streaming/sections'
 
 export const AGENT_SPEC_STYLES = [
   'sync',
@@ -51,6 +52,7 @@ export type AgentSpecWorkflow = {
   responseStyle: AgentSpecStyle
   streamSections: string[]
   requireThinking: boolean
+  requireToolCalls: boolean
 }
 
 export type AgentSpec = {
@@ -71,6 +73,7 @@ export type AgentSpecAssertion =
   | { type: 'streamFinal' }
   | { type: 'streamSections'; names: string[] }
   | { type: 'thinkingPresent' }
+  | { type: 'toolCallsPresent' }
 
 export type CompiledHarnessCase = {
   id: string
@@ -85,9 +88,15 @@ export type CompiledHarnessCase = {
   expectedResult: string
 }
 
-export type AgentSpecCompileResult =
-  | { ok: true; spec: AgentSpec }
-  | { ok: false; errors: string[] }
+export type AgentSpecCompileResult = { ok: true; spec: AgentSpec } | { ok: false; errors: string[] }
+
+export type AgentSpecCompileOptions = {
+  /**
+   * Re-pick generic `sync`/`stream` styles from each workflow's nature.
+   * Off when reloading a saved spec so confirmed fingerprints stay stable.
+   */
+  inferStyles?: boolean
+}
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
 const PLACEHOLDER_HOSTS = new Set([
@@ -115,6 +124,29 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
 
 function isStyle(value: unknown): value is AgentSpecStyle {
   return typeof value === 'string' && (AGENT_SPEC_STYLES as readonly string[]).includes(value)
+}
+
+function styleAlias(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  const style = value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+  if (style === 'thinking' || style === 'stream_thinking' || style === 'include_thinking') {
+    return 'stream_thinking'
+  }
+  if (
+    style === 'steps' ||
+    style === 'stream_steps' ||
+    style === 'include_steps' ||
+    style === 'json_render_steps'
+  ) {
+    return 'stream_steps'
+  }
+  if (style === 'job' || style === 'poll' || style === 'async') return 'async'
+  if (style === 'stream' || style === 'streaming') return 'stream'
+  if (style === 'sync' || style === 'json') return 'sync'
+  return style
 }
 
 function isFieldType(value: unknown): value is AgentSpecFieldType {
@@ -276,14 +308,6 @@ function inferOutputKind(workflow: Record<string, unknown>): unknown {
   if (explicit === 'text' || explicit === 'structured') return explicit
   const terminal = asString(workflow.terminal)
   const style = asString(workflow.responseStyle).toLowerCase()
-  if (
-    terminal === 'Agent' ||
-    style === 'stream' ||
-    style.startsWith('stream_') ||
-    asString(workflow.replyPath)
-  ) {
-    return 'text'
-  }
   if (terminal === 'Response' || style === 'sync') return 'structured'
   if (Array.isArray(workflow.outputSchema) && workflow.outputSchema.length > 0) return 'structured'
   if (Array.isArray(workflow.outputs) && workflow.outputs.length > 0) return 'structured'
@@ -301,8 +325,10 @@ function inferOutputKind(workflow: Record<string, unknown>): unknown {
     if (IDENTIFIER.test(toIdentifier(workflow.outputs))) return 'structured'
     return 'text'
   }
+  if (terminal === 'Agent' || asString(workflow.replyPath)) return 'text'
   const name = workflowNameOf(asString(workflow.name) || asString(workflow.id))
   if (name === 'send_message' || name === 'chat' || name.endsWith('_chat')) return 'text'
+  if (style === 'stream' || style.startsWith('stream_')) return 'text'
   return 'structured'
 }
 
@@ -314,20 +340,167 @@ function workflowsFromValue(value: unknown): unknown[] {
   )
 }
 
-function normalizeWorkflowInput(value: unknown): unknown {
+const CRUD_WORKFLOW =
+  /^(list|get|fetch|load|read|search|lookup|query|find|save|create|update|delete|insert|upsert|archive|mark|set|remove)(_|$)|_(list|get|history|lookup)$/
+const LLM_TOKENS = new Set([
+  'research',
+  'analyze',
+  'analysis',
+  'extract',
+  'summarize',
+  'summary',
+  'generate',
+  'draft',
+  'classify',
+  'parse',
+  'process',
+  'ingest',
+  'crawl',
+  'scrape',
+  'enrich',
+  'review',
+  'plan',
+  'score',
+  'brief',
+  'briefs',
+  'report',
+  'transcribe',
+  'ocr',
+  'rank',
+])
+const ASYNC_TOKENS = new Set(['batch', 'overnight', 'enqueue', 'background'])
+const ACTION_TOOL_SKIP = new Set(['table', 'agent', 'workflow'])
+
+function workflowNameTokens(name: string): string[] {
+  return name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+}
+
+function nameHasToken(name: string, tokens: Set<string>): boolean {
+  return workflowNameTokens(name).some((token) => tokens.has(token))
+}
+
+function startInputRecords(startInputs: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(startInputs)) return []
+  return startInputs.flatMap((field) => (isRecord(field) ? [field] : []))
+}
+
+function workflowHasFiles(startInputs: unknown): boolean {
+  return startInputRecords(startInputs).some(
+    (field) => field.type === 'files' || isFileFieldName(asString(field.name))
+  )
+}
+
+function workflowHasUrl(startInputs: unknown): boolean {
+  return startInputRecords(startInputs).some((field) => {
+    const name = asString(field.name).toLowerCase()
+    const kind = asString(field.kind).toLowerCase()
+    return (
+      kind === 'url' ||
+      name === 'url' ||
+      name.endsWith('_url') ||
+      name.includes('link') ||
+      name.includes('website')
+    )
+  })
+}
+
+function isCrudWorkflowName(name: string): boolean {
+  return CRUD_WORKFLOW.test(name.toLowerCase())
+}
+
+function isSearchWorkflowName(name: string): boolean {
+  return /^(search|lookup|query|find)(_|$)/.test(name.toLowerCase())
+}
+
+function isInstantCrudWorkflow(workflow: Record<string, unknown>, specTools: string[]): boolean {
+  const name = asString(workflow.name)
+  if (!isCrudWorkflowName(name) || workflowHasFiles(workflow.startInputs)) return false
+  if (
+    isSearchWorkflowName(name) &&
+    (workflowHasUrl(workflow.startInputs) || specHasActionTools(specTools))
+  ) {
+    return false
+  }
+  return true
+}
+
+function specHasActionTools(tools: string[]): boolean {
+  return tools.some((tool) => !ACTION_TOOL_SKIP.has(tool))
+}
+
+function streamSectionsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => (asString(item) ? [asString(item)] : []))
+}
+
+function isGenericResponseStyle(outputKind: unknown, rawStyle: unknown): boolean {
+  const style = styleAlias(rawStyle)
+  if (!isStyle(style)) return true
+  if (outputKind === 'text' && (style === 'stream' || style === 'sync')) return true
+  if (outputKind === 'structured' && style === 'sync') return true
+  return false
+}
+
+/** Picks the execute style that fits this workflow's inputs and name. */
+function inferBestResponseStyle(
+  workflow: Record<string, unknown>,
+  specTools: string[]
+): AgentSpecStyle {
+  const name = asString(workflow.name).toLowerCase()
+  const outputKind = workflow.outputKind === 'text' ? 'text' : 'structured'
+  const streamSections = streamSectionsOf(workflow.streamSections)
+  if (workflow.requireThinking === true) return 'stream_thinking'
+  if (nameHasToken(name, ASYNC_TOKENS) || /_(job|poll)$/.test(name)) return 'async'
+  if (isInstantCrudWorkflow(workflow, specTools)) {
+    return outputKind === 'text' ? 'stream' : 'sync'
+  }
+  if (outputKind === 'text') {
+    return streamSections.length > 0 ? 'stream_steps' : 'stream'
+  }
+  if (
+    workflowHasFiles(workflow.startInputs) ||
+    workflowHasUrl(workflow.startInputs) ||
+    nameHasToken(name, LLM_TOKENS) ||
+    workflow.nested === true ||
+    streamSections.length > 0 ||
+    workflow.requireToolCalls === true
+  ) {
+    return 'stream_steps'
+  }
+  return 'sync'
+}
+
+function normalizeWorkflowInput(
+  value: unknown,
+  specTools: string[],
+  inferStyles: boolean
+): unknown {
   if (!isRecord(value)) return value
   const outputKind = inferOutputKind(value)
-  return {
+  const startInputs = startInputsFromValue(value.startInputs ?? value.inputs).map((field) =>
+    normalizeStartFieldInput(field)
+  )
+  const streamSections = streamSectionsOf(value.streamSections)
+  const named = {
     ...value,
     name: workflowNameOf(asString(value.name) || asString(value.id) || ''),
-    startInputs: startInputsFromValue(value.startInputs ?? value.inputs).map((field) =>
-      normalizeStartFieldInput(field)
-    ),
+    startInputs,
     outputKind,
+    streamSections,
+  }
+  const requested = resolveResponseStyle(outputKind, value.responseStyle)
+  const responseStyle =
+    inferStyles && isGenericResponseStyle(outputKind, value.responseStyle)
+      ? inferBestResponseStyle(named, specTools)
+      : requested
+  return {
+    ...named,
     terminal:
       outputKind === 'text' ? 'Agent' : outputKind === 'structured' ? 'Response' : value.terminal,
-    responseStyle:
-      outputKind === 'text' ? 'stream' : outputKind === 'structured' ? 'sync' : value.responseStyle,
+    responseStyle,
     replyPath:
       typeof value.replyPath === 'string'
         ? value.replyPath
@@ -335,8 +508,21 @@ function normalizeWorkflowInput(value: unknown): unknown {
           ? 'content'
           : value.replyPath,
     outputSchema: normalizeOutputSchemaInput({ ...value, outputKind }),
-    streamSections: Array.isArray(value.streamSections) ? value.streamSections : [],
+    requireThinking:
+      value.requireThinking === true ||
+      styleAlias(value.responseStyle) === 'stream_thinking' ||
+      responseStyle === 'stream_thinking',
+    requireToolCalls: named.requireToolCalls === true || named.includeToolCalls === true,
   }
+}
+
+function resolveResponseStyle(outputKind: unknown, rawStyle: unknown): AgentSpecStyle {
+  const style = styleAlias(rawStyle)
+  if (isStyle(style)) {
+    if (outputKind === 'text' && style === 'sync') return 'stream'
+    return style
+  }
+  return outputKind === 'text' ? 'stream' : 'sync'
 }
 
 function resolveUseCaseWorkflowName(
@@ -419,10 +605,62 @@ function fillMissingHappyUseCases(
   return next
 }
 
+function requiredStartFields(startInputs: unknown): Array<{ name: string }> {
+  if (!Array.isArray(startInputs)) return []
+  return startInputs.flatMap((field) => {
+    if (!isRecord(field) || field.required === false) return []
+    const name = asString(field.name)
+    return name ? [{ name }] : []
+  })
+}
+
+function invalidInputFromStartInputs(startInputs: unknown): Record<string, unknown> {
+  const happy = happyInputFromStartInputs(startInputs)
+  const required = requiredStartFields(startInputs)[0]
+  if (!required) return happy
+  const next = { ...happy }
+  delete next[required.name]
+  return next
+}
+
+function fillMissingInvalidUseCases(
+  workflows: unknown[],
+  useCases: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  const next = [...useCases]
+  const usedIds = new Set(
+    next.flatMap((useCase) => (asString(useCase.id) ? [asString(useCase.id)] : []))
+  )
+  for (const workflow of workflows) {
+    if (!isRecord(workflow)) continue
+    const name = asString(workflow.name)
+    if (!name || requiredStartFields(workflow.startInputs).length === 0) continue
+    if (next.some((useCase) => useCase.workflow === name && useCase.kind === 'invalid')) continue
+    let id = `${name}-invalid`
+    let suffix = 2
+    while (usedIds.has(id)) {
+      id = `${name}-invalid-${suffix}`
+      suffix += 1
+    }
+    usedIds.add(id)
+    next.push({
+      id,
+      title: `${name} missing required input`,
+      description: `Invalid path for ${name} omits a required Start field.`,
+      workflow: name,
+      kind: 'invalid',
+      input: invalidInputFromStartInputs(workflow.startInputs),
+    })
+  }
+  return next
+}
+
 function normalizeToolsInput(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((item) => {
-    const tool = asString(item).toLowerCase().replace(/[\s-]+/g, '_')
+    const tool = asString(item)
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_')
     if (!tool) return []
     if (tool === 'tables' || tool === 'user_table' || tool === 'workspace_table') return ['table']
     return [tool]
@@ -430,29 +668,33 @@ function normalizeToolsInput(value: unknown): string[] {
 }
 
 /** Turns model or Clarify JSON into the shape compileAgentSpec checks. */
-function normalizeAgentSpecInput(value: unknown): unknown {
+function normalizeAgentSpecInput(value: unknown, inferStyles: boolean): unknown {
   if (!isRecord(value)) return value
   const source = isRecord(value.spec) && !asString(value.outcome) ? value.spec : value
   if (!isRecord(source)) return value
+  const tools = normalizeToolsInput(source.tools)
   const workflows = workflowsFromValue(source.workflows).map((workflow) =>
-    normalizeWorkflowInput(workflow)
+    normalizeWorkflowInput(workflow, tools, inferStyles)
   )
   const workflowNames = workflows.flatMap((workflow) => {
     if (!isRecord(workflow)) return []
     const name = asString(workflow.name)
     return name ? [name] : []
   })
-  const useCases = fillMissingHappyUseCases(
+  const useCases = fillMissingInvalidUseCases(
     workflows,
-    Array.isArray(source.useCases)
-      ? source.useCases.map((useCase, index) =>
-          normalizeUseCaseInput(useCase, index, workflowNames)
-        )
-      : []
+    fillMissingHappyUseCases(
+      workflows,
+      Array.isArray(source.useCases)
+        ? source.useCases.map((useCase, index) =>
+            normalizeUseCaseInput(useCase, index, workflowNames)
+          )
+        : []
+    )
   )
   return {
     ...source,
-    tools: normalizeToolsInput(source.tools),
+    tools,
     workflows,
     useCases,
   }
@@ -608,21 +850,20 @@ function parseWorkflow(value: unknown, errors: string[]): AgentSpecWorkflow | nu
   if (STREAM_STYLES.has(value.responseStyle) && terminal !== 'Agent' && terminal !== 'Response') {
     errors.push(`Workflow "${name}" stream style needs a streamable terminal.`)
   }
-  if (value.responseStyle === 'stream_steps' && streamSections.length === 0) {
-    errors.push(`Workflow "${name}" stream_steps needs declared section names.`)
-  }
   if (
     value.responseStyle === 'async' &&
-    (value.stream === true || value.includeSteps === true || value.includeThinking === true)
+    (value.stream === true ||
+      value.includeSteps === true ||
+      value.includeThinking === true ||
+      value.includeToolCalls === true)
   ) {
     errors.push(`Workflow "${name}" cannot combine async with stream flags.`)
   }
-
-  if (outputKind === 'structured' && value.responseStyle !== 'sync') {
-    errors.push(`Workflow "${name}" structured Response output uses sync execute.`)
-  }
-  if (outputKind === 'text' && value.responseStyle !== 'stream') {
+  if (outputKind === 'text' && value.responseStyle === 'sync') {
     errors.push(`Workflow "${name}" Agent text output uses stream execute.`)
+  }
+  if (value.responseStyle === 'stream_thinking' && value.requireThinking === false) {
+    errors.push(`Workflow "${name}" stream_thinking requires thinking frames.`)
   }
 
   for (const field of startInputs) {
@@ -652,6 +893,7 @@ function parseWorkflow(value: unknown, errors: string[]): AgentSpecWorkflow | nu
     responseStyle: value.responseStyle,
     streamSections,
     requireThinking: value.requireThinking === true || value.responseStyle === 'stream_thinking',
+    requireToolCalls: value.requireToolCalls === true || value.includeToolCalls === true,
   }
 }
 
@@ -701,9 +943,12 @@ function parseUseCase(
  * Compiles untrusted spec JSON.
  * Aliases are normalized first; remaining shape errors fail closed.
  */
-export function compileAgentSpec(value: unknown): AgentSpecCompileResult {
+export function compileAgentSpec(
+  value: unknown,
+  options?: AgentSpecCompileOptions
+): AgentSpecCompileResult {
   const errors: string[] = []
-  const spec = normalizeAgentSpecInput(value)
+  const spec = normalizeAgentSpecInput(value, options?.inferStyles !== false)
   if (!isRecord(spec)) return { ok: false, errors: ['Spec is not an object.'] }
 
   const outcome = asString(spec.outcome)
@@ -743,13 +988,23 @@ export function compileAgentSpec(value: unknown): AgentSpecCompileResult {
   for (const useCase of useCases) {
     if (!useCase.dependsOn) continue
     if (!caseIds.has(useCase.dependsOn.caseId)) {
-      errors.push(`Use case "${useCase.title}" depends on unknown case "${useCase.dependsOn.caseId}".`)
+      errors.push(
+        `Use case "${useCase.title}" depends on unknown case "${useCase.dependsOn.caseId}".`
+      )
     }
   }
 
   for (const workflow of workflows) {
-    if (!useCases.some((useCase) => useCase.workflow === workflow.name && useCase.kind === 'happy')) {
+    if (
+      !useCases.some((useCase) => useCase.workflow === workflow.name && useCase.kind === 'happy')
+    ) {
       errors.push(`Workflow "${workflow.name}" has no happy-path use case.`)
+    }
+    if (
+      workflow.startInputs.some((field) => field.required) &&
+      !useCases.some((useCase) => useCase.workflow === workflow.name && useCase.kind === 'invalid')
+    ) {
+      errors.push(`Workflow "${workflow.name}" has no invalid-path use case.`)
     }
   }
 
@@ -795,6 +1050,7 @@ export function deriveCaseAssertions(
     assertions.push({ type: 'streamSections', names: workflow.streamSections })
   }
   if (workflow.requireThinking) assertions.push({ type: 'thinkingPresent' })
+  if (workflow.requireToolCalls) assertions.push({ type: 'toolCallsPresent' })
   if (workflow.outputKind === 'text') {
     assertions.push({ type: 'reply', path: workflow.replyPath || 'content' })
   } else {
@@ -825,24 +1081,110 @@ export function compileHarnessCases(spec: AgentSpec): CompiledHarnessCase[] {
   })
 }
 
-export function executeEnvelopeForStyle(style: AgentSpecStyle): {
+export type ExecuteEnvelope = {
   stream?: true
   includeSteps?: true
   includeThinking?: true
+  includeToolCalls?: true
   async?: true
-} {
+}
+
+export function executeEnvelopeForStyle(style: AgentSpecStyle): ExecuteEnvelope {
   switch (style) {
     case 'stream':
-      return { stream: true }
+      return { stream: true, includeToolCalls: true }
     case 'stream_steps':
-      return { stream: true, includeSteps: true }
+      return { stream: true, includeSteps: true, includeToolCalls: true }
     case 'stream_thinking':
-      return { stream: true, includeThinking: true }
+      return { stream: true, includeThinking: true, includeToolCalls: true }
     case 'async':
       return { async: true }
     default:
       return {}
   }
+}
+
+/** Spec envelope plus JSON Render stream/steps when the built graph needs them. */
+export function executeEnvelopeForWorkflow(
+  workflow: AgentSpecWorkflow,
+  graph?: { blocks: unknown; edges: unknown }
+): ExecuteEnvelope {
+  const envelope = executeEnvelopeForStyle(workflow.responseStyle)
+  if (envelope.async) return envelope
+  const plan = graph ? planStream(blocksFromRecord(graph.blocks), graph.edges) : null
+  const stream = envelope.stream === true || plan?.fields.stream === true
+  if (!stream) {
+    if (!workflow.requireThinking && !workflow.requireToolCalls) return envelope
+    return {
+      stream: true,
+      includeToolCalls: true,
+      ...(workflow.requireThinking ? { includeThinking: true } : {}),
+    }
+  }
+  return {
+    stream: true,
+    includeToolCalls: true,
+    ...(envelope.includeSteps || plan?.fields.includeSteps ? { includeSteps: true } : {}),
+    ...(envelope.includeThinking || workflow.requireThinking ? { includeThinking: true } : {}),
+  }
+}
+
+export function jsonRenderStreamPlan(graph: { blocks: unknown; edges: unknown }): StreamPlan {
+  return planStream(blocksFromRecord(graph.blocks), graph.edges)
+}
+
+function uniqueNames(values: string[]): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const value of values) {
+    const name = value.trim()
+    if (!name) continue
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    names.push(name)
+  }
+  return names
+}
+
+/**
+ * Overlay JSON Render `/run/steps` section names on a happy-path case after
+ * the graph exists. Spec-declared `stream_steps` names stay in the list.
+ */
+export function withJsonRenderHappyAssertions(
+  assertions: AgentSpecAssertion[],
+  workflow: AgentSpecWorkflow,
+  graph: { blocks: unknown; edges: unknown } | null,
+  kind: AgentSpecUseCase['kind']
+): AgentSpecAssertion[] {
+  if (kind !== 'happy') return assertions
+  const envelope = executeEnvelopeForWorkflow(workflow, graph ?? undefined)
+  const next = [...assertions]
+  if (envelope.stream && !next.some((assertion) => assertion.type === 'streamFinal')) {
+    next.push({ type: 'streamFinal' })
+  }
+  if (
+    envelope.stream &&
+    workflow.requireToolCalls &&
+    !next.some((assertion) => assertion.type === 'toolCallsPresent')
+  ) {
+    next.push({ type: 'toolCallsPresent' })
+  }
+  if (!envelope.includeSteps) return next
+  const planned = graph
+    ? jsonRenderStreamPlan(graph).sections.flatMap((section) => [section.name, section.slug])
+    : []
+  const names = uniqueNames([...workflow.streamSections, ...planned])
+  if (names.length === 0) return next
+  const existing = next.findIndex((assertion) => assertion.type === 'streamSections')
+  if (existing === -1) {
+    next.push({ type: 'streamSections', names })
+    return next
+  }
+  const current = next[existing]
+  if (current?.type !== 'streamSections') return next
+  next[existing] = { type: 'streamSections', names: uniqueNames([...current.names, ...names]) }
+  return next
 }
 
 function markdownTable(headers: string[], rows: string[][]): string {
@@ -941,11 +1283,11 @@ export function renderPrdFromSpec(spec: AgentSpec, agentName: string): string {
     '- Autonomy follows the confirmed spec.',
     '',
     '## 8. Interface & Experience',
-    '- JSON Render is out of this slice. The product is the deployed execute API.',
+    '- JSON Render calls the deployed execute API. Graphs that need a timeline stream `includeSteps` and the UI binds `/run/steps`.',
   ].join('\n')
 }
 
-export function specFingerprint(spec: AgentSpec, markdown?: string): string {
+export function specFingerprint(spec: unknown, markdown?: string): string {
   const canonical = JSON.stringify({
     spec,
     markdown: markdown ?? '',
@@ -958,9 +1300,10 @@ export function specFingerprint(spec: AgentSpec, markdown?: string): string {
 }
 
 export function extractJsonObject(raw: string): unknown {
-  const trimmed = raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1').trim()
-  try {
-    return JSON.parse(trimmed) as unknown
+  const trimmed = raw
+    .trim()
+    .replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1')
+    .trim()
   } catch {
     const start = trimmed.indexOf('{')
     const end = trimmed.lastIndexOf('}')

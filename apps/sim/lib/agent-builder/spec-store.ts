@@ -1,11 +1,11 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import {
+  type AgentSpec,
   compileAgentSpec,
   renderPrdFromSpec,
   specFingerprint,
   toAgentSlug,
-  type AgentSpec,
 } from '@/lib/agent-builder/agent-spec'
 import {
   ensureWorkspaceFileFolderPath,
@@ -100,13 +100,44 @@ async function writeWorkspaceText(params: {
     userId: params.userId,
     pathSegments: folderSegments.length > 0 ? folderSegments : ['agent-builder'],
   })
-  await uploadWorkspaceFile(
-    params.workspaceId,
-    params.userId,
-    buffer,
-    fileName,
-    params.mimeType,
-    { folderId: ensuredFolderId, notifyWorkspaceChange: true }
+  await uploadWorkspaceFile(params.workspaceId, params.userId, buffer, fileName, params.mimeType, {
+    folderId: ensuredFolderId,
+    notifyWorkspaceChange: true,
+  })
+}
+
+const LEGACY_INTERFACE_LINE =
+  '- JSON Render is out of this slice. The product is the deployed execute API.'
+const CURRENT_INTERFACE_LINE =
+  '- JSON Render calls the deployed execute API. Graphs that need a timeline stream `includeSteps` and the UI binds `/run/steps`.'
+
+function specWithoutToolCallFlag(spec: AgentSpec): unknown {
+  return {
+    ...spec,
+    workflows: spec.workflows.map((workflow) => ({
+      name: workflow.name,
+      nested: workflow.nested,
+      startInputs: workflow.startInputs,
+      outputKind: workflow.outputKind,
+      terminal: workflow.terminal,
+      ...(workflow.replyPath ? { replyPath: workflow.replyPath } : {}),
+      outputSchema: workflow.outputSchema,
+      responseStyle: workflow.responseStyle,
+      streamSections: workflow.streamSections,
+      requireThinking: workflow.requireThinking,
+    })),
+  }
+}
+
+function fingerprintMatches(stored: unknown, spec: AgentSpec, markdown: string): boolean {
+  if (typeof stored !== 'string') return false
+  if (stored === specFingerprint(spec, markdown)) return true
+  const legacyMarkdown = markdown.replace(CURRENT_INTERFACE_LINE, LEGACY_INTERFACE_LINE)
+  const stripped = specWithoutToolCallFlag(spec)
+  return (
+    stored === specFingerprint(stripped, markdown) ||
+    stored === specFingerprint(spec, legacyMarkdown) ||
+    stored === specFingerprint(stripped, legacyMarkdown)
   )
 }
 
@@ -114,11 +145,11 @@ function parseStoredSpec(raw: string): StoredAgentSpec | null {
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!isRecord(parsed)) return null
-    const compiled = compileAgentSpec(parsed.spec)
+    const compiled = compileAgentSpec(parsed.spec, { inferStyles: false })
     if (!compiled.ok) return null
     const markdown = renderPrdFromSpec(compiled.spec, '')
     const fingerprint = specFingerprint(compiled.spec, markdown)
-    if (parsed.fingerprint !== fingerprint) return null
+    if (!fingerprintMatches(parsed.fingerprint, compiled.spec, markdown)) return null
     return {
       version: 1,
       confirmed: parsed.confirmed === true,
@@ -128,6 +159,13 @@ function parseStoredSpec(raw: string): StoredAgentSpec | null {
   } catch {
     return null
   }
+}
+
+function savedPrdMatches(saved: string, spec: AgentSpec, agentName: string): boolean {
+  const current = renderPrdFromSpec(spec, agentName).trim()
+  const trimmed = saved.trim()
+  if (trimmed === current) return true
+  return trimmed === current.replace(CURRENT_INTERFACE_LINE, LEGACY_INTERFACE_LINE).trim()
 }
 
 export async function loadAgentSpec(params: {
@@ -143,10 +181,11 @@ export async function loadAgentSpec(params: {
     if (!raw) return null
     const stored = parseStoredSpec(raw)
     if (!stored) return null
-    const markdown = renderPrdFromSpec(stored.spec, params.agentName)
     const savedMarkdown = await readWorkspaceText(params.workspaceId, prdPath, MAX_SPEC_BYTES)
-    if (!savedMarkdown || savedMarkdown.trim() !== markdown.trim()) return null
-    return { stored, specPath, prdPath, markdown }
+    if (!savedMarkdown || !savedPrdMatches(savedMarkdown, stored.spec, params.agentName)) {
+      return null
+    }
+    return { stored, specPath, prdPath, markdown: savedMarkdown }
   } catch (error) {
     logger.warn('Could not load Agent spec file', {
       workspaceId: params.workspaceId,

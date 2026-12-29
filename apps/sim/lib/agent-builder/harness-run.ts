@@ -1,12 +1,13 @@
 import { sleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
 import {
-  executeEnvelopeForStyle,
   type AgentSpecStyle,
+  type ExecuteEnvelope,
+  executeEnvelopeForStyle,
 } from '@/lib/agent-builder/agent-spec'
 import { isExecuteFailureEnvelope } from '@/lib/agent-builder/suite-judge'
 import { WORKFLOW_EXECUTION_ID_HEADER } from '@/lib/api/contracts/workflows'
-import { createSseLineParser } from '@/lib/app-builder/workflow-stream/parseSse'
+import { consumeWorkflowStream } from '@/lib/app-builder/workflow-stream'
 import { getInternalApiBaseUrl } from '@/lib/core/utils/urls'
 import {
   AGENT_STREAM_PROTOCOL_HEADER_LABEL,
@@ -26,6 +27,7 @@ export type HarnessRun = {
   runState: 'draft' | 'deployed'
   streamSections: string[]
   thinkingSeen: boolean
+  toolCallsSeen: boolean
   executionId?: string
 }
 
@@ -33,7 +35,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function curlForWorkflow(curlCommand: string | null | undefined, workflowId: string): string | null {
+function curlForWorkflow(
+  curlCommand: string | null | undefined,
+  workflowId: string
+): string | null {
   if (!curlCommand) return null
   const marker = `/api/workflows/${workflowId}/execute`
   const blocks = curlCommand.split(/\n{2,}/)
@@ -60,74 +65,31 @@ function executeInputBody(input: Record<string, unknown>): Record<string, unknow
   return { input }
 }
 
-async function consumeSse(body: ReadableStream<Uint8Array>): Promise<{
+/** Reads a JSON Render agent-events-v1 body, including `/run/steps` frames. */
+export async function consumeExecuteStream(body: ReadableStream<Uint8Array>): Promise<{
   finalData: unknown
   error: string | null
   sections: string[]
   thinkingSeen: boolean
+  toolCallsSeen: boolean
 }> {
-  const reader = body.getReader()
-  const decoder = new TextDecoder()
-  const parser = createSseLineParser()
-  let finalData: unknown
-  let error: string | null = null
-  const sections: string[] = []
-  let thinkingSeen = false
-
-  const apply = (lines: ReturnType<typeof parser.push>) => {
-    for (const line of lines) {
-      if (line.type !== 'frame' || !isRecord(line.value)) continue
-      const frame = line.value
-      if (frame.event === 'thinking' || frame.type === 'stream:thinking') thinkingSeen = true
-      if (frame.event === 'step' && frame.phase === 'done') {
-        const name =
-          typeof frame.name === 'string'
-            ? frame.name
-            : typeof frame.blockId === 'string'
-              ? frame.blockId
-              : ''
-        if (name) sections.push(name)
-      }
-      if (frame.type === 'block:completed' && isRecord(frame.data)) {
-        const name =
-          typeof frame.data.blockName === 'string'
-            ? frame.data.blockName
-            : typeof frame.data.blockId === 'string'
-              ? frame.data.blockId
-              : ''
-        if (name) sections.push(name)
-      }
-      if (frame.event === 'final') finalData = frame.data
-      if (frame.type === 'execution:completed') finalData = frame.data
-      if (
-        frame.event === 'error' ||
-        frame.type === 'execution:error' ||
-        frame.type === 'execution:cancelled'
-      ) {
-        error =
-          typeof frame.error === 'string'
-            ? frame.error
-            : isRecord(frame.data) && typeof frame.data.error === 'string'
-              ? frame.data.error
-              : 'Stream failed.'
-      }
-    }
+  const state = await consumeWorkflowStream(body, new AbortController().signal)
+  const sections = state.steps.flatMap((step) => {
+    if (step.status !== 'done' && step.status !== 'error') return []
+    const names = [step.name, step.slug].filter((value) => value.trim().length > 0)
+    return names
+  })
+  return {
+    finalData: state.finalData,
+    error: state.error || (state.status === 'error' ? 'Stream failed.' : null),
+    sections,
+    thinkingSeen: state.blocks.some((block) => block.thinking.trim().length > 0),
+    toolCallsSeen: state.blocks.some((block) => Object.keys(block.tools).length > 0),
   }
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) {
-      apply(parser.push(decoder.decode()))
-      apply(parser.flush())
-      break
-    }
-    apply(parser.push(decoder.decode(value, { stream: true })))
-  }
-
-  return { finalData, error, sections, thinkingSeen }
 }
 
-async function pollJob(params: {
+/** Polls `/api/jobs/{jobId}` until the async execute finishes or times out. */
+export async function pollWorkflowJob(params: {
   jobId: string
   headers: Record<string, string>
 }): Promise<{ statusCode: number; body: unknown; error?: string }> {
@@ -186,13 +148,14 @@ export async function runHarnessCase(params: {
   input: Record<string, unknown>
   deployed: boolean
   responseStyle: AgentSpecStyle
+  envelope?: ExecuteEnvelope
   cookieHeader?: string
   curlCommand?: string | null
   userEmail?: string
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }): Promise<HarnessRun> {
   const toolCallId = generateId()
-  const envelope = executeEnvelopeForStyle(params.responseStyle)
+  const envelope = params.envelope ?? executeEnvelopeForStyle(params.responseStyle)
   const runState = params.deployed ? 'deployed' : 'draft'
   params.onEvent?.({
     type: 'tool_call_start',
@@ -223,6 +186,7 @@ export async function runHarnessCase(params: {
       runState,
       streamSections: [],
       thinkingSeen: false,
+      toolCallsSeen: false,
     }
   }
 
@@ -259,6 +223,7 @@ export async function runHarnessCase(params: {
     ...(envelope.stream ? { stream: true } : {}),
     ...(envelope.includeSteps ? { includeSteps: true } : {}),
     ...(envelope.includeThinking ? { includeThinking: true } : {}),
+    ...(envelope.includeToolCalls ? { includeToolCalls: true } : {}),
   }
 
   try {
@@ -271,7 +236,8 @@ export async function runHarnessCase(params: {
       },
       body: JSON.stringify(payload),
     })
-    const headerExecutionId = response.headers.get(WORKFLOW_EXECUTION_ID_HEADER)?.trim() || undefined
+    const headerExecutionId =
+      response.headers.get(WORKFLOW_EXECUTION_ID_HEADER)?.trim() || undefined
 
     if (envelope.async) {
       const json: unknown = await response.json().catch(() => null)
@@ -287,7 +253,7 @@ export async function runHarnessCase(params: {
           json ?? { error: 'Async execute failed.' }
         )
       }
-      const polled = await pollJob({ jobId: json.jobId, headers })
+      const polled = await pollWorkflowJob({ jobId: json.jobId, headers })
       const outputBody = JSON.stringify(polled.body, null, 2)
       const success = polled.statusCode >= 200 && polled.statusCode < 300 && !polled.error
       params.onEvent?.({
@@ -310,6 +276,7 @@ export async function runHarnessCase(params: {
         runState,
         streamSections: [],
         thinkingSeen: false,
+        toolCallsSeen: false,
         ...(typeof json.executionId === 'string' ? { executionId: json.executionId } : {}),
       }
     }
@@ -326,8 +293,8 @@ export async function runHarnessCase(params: {
         return fail(response.status, `HTTP ${response.status}`, parsed)
       }
       if (!response.body) return fail(response.status, 'Stream execute returned no body.')
-      const consumed = await consumeSse(response.body)
-      if (consumed.finalData === undefined) {
+      const consumed = await consumeExecuteStream(response.body)
+      if (consumed.finalData === undefined || consumed.finalData === null) {
         return fail(response.status || 500, consumed.error ?? 'Stream ended without a final frame.')
       }
       const completed = consumed.finalData
@@ -356,6 +323,7 @@ export async function runHarnessCase(params: {
         runState,
         streamSections: consumed.sections,
         thinkingSeen: consumed.thinkingSeen,
+        toolCallsSeen: consumed.toolCallsSeen,
         ...(headerExecutionId ? { executionId: headerExecutionId } : {}),
       }
     }
@@ -396,6 +364,7 @@ export async function runHarnessCase(params: {
       runState,
       streamSections: [],
       thinkingSeen: false,
+      toolCallsSeen: false,
       ...(headerExecutionId ? { executionId: headerExecutionId } : {}),
     }
   } catch (error) {

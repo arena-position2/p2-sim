@@ -64,12 +64,13 @@ export const RESPONSE_EDITOR_MODE_LINES = [
  * stays the default when a single Start contract covers every use case.
  */
 export const MULTI_WORKFLOW_BUILD_LINES = [
-  '- Build the primary workflow on the current workflowId. Keep one workflow when one Start contract and one terminal cover every PRD use case.',
-  '- If the PRD needs more than one workflow (a reusable child graph, a different Start contract, or a separate execute API the UI must call), create each extra workflow with create_workflow under a different name, populate it, and pass that workflowId on every later edit, validate, and get_workflow_context for it.',
+  '- This turn is pinned to one workflowId. Build only the spec API that belongs on that canvas.',
+  '- Every spec workflow name is its own execute API. The server already created each listed workflowId. Do not call create_workflow.',
+  '- Populate the workflowId listed for that name. Do not fold list/get/send operations onto the primary canvas.',
   '- Link a child from the parent with the `workflow` block. A workflow the UI calls directly is its own execute API and does not have to be nested inside the primary graph.',
-  '- After create_workflow, populate that new workflow before creating the next one. Do not leave an extra workflow as a Start-only shell.',
-  '- Give each extra workflow its own Start inputs from the PRD section that describes it. Do not copy the primary Start fields onto a child that takes different inputs.',
-  '- Do not create a second workflow for a job this build already has. Reuse that workflowId even if you would have chosen a different name, such as Save turn and Save chat turn.',
+  '- Do not leave an extra workflow as a Start-only shell.',
+  '- Give each extra workflow its own Start inputs from the spec section that describes it. Do not copy the primary Start fields onto a child that takes different inputs.',
+  '- Reuse a listed workflowId even if you would have chosen a different name, such as Save turn and Save chat turn.',
 ] as const
 
 export const TABLE_BINDING_LINES = [
@@ -244,7 +245,8 @@ export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'pop
   const shared = [
     '- Terminal output policy (MANDATORY for JSON Render):',
     '  - Section 3 **text** (chat/prose/summary string) → execute terminal is an **Agent** block. Bindable field is typically `content`. The execute API streams that Agent reply.',
-    '  - Section 3 **structured** JSON (named fields / rows|items|results|briefs for cards/tables) → execute terminal MUST be a **Response** block whose body is that object. The execute API returns that JSON synchronously. Deploy rejects Agent-only or Function-only sinks.',
+    '  - Section 3 **structured** JSON (named fields / rows|items|results|briefs for cards/tables) → execute terminal MUST be a **Response** block whose body is that object. JSON Render still streams that execute with \`includeSteps\` when the graph has an Agent or more than one visible block, and the UI binds \`/run/steps\`. Deploy rejects Agent-only or Function-only sinks.',
+    '  - Build each spec workflow to that workflow\`s \`responseStyle\`. \`sync\` is an instant structured read or write with no Agent unless the spec needs one. \`stream\` is Agent text. \`stream_thinking\` needs an Agent that can emit thinking. \`stream_steps\` needs named intermediate blocks before the terminal. \`async\` is the same graph, polled after deploy. If the spec sets \`requireToolCalls\`, Test requires tool-call frames on the happy path.',
     '  - LLM + structured: wire **Agent → Response**. Map Agent output into Response fields — do not leave JSON in Agent `content` as the API, and do not end on Function.',
     '  - Function may appear mid-graph; for structured PRDs always continue Function → Response. Slack/email alone is not enough.',
     ...TABLE_BINDING_LINES,
@@ -253,6 +255,7 @@ export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'pop
   if (kind === 'fix') {
     return [
       '- Terminal output policy (MANDATORY): Section 3 text outputs → execute sink is an Agent block. Section 3 structured JSON (named fields / rows|items|results|briefs) → execute sink MUST be a Response block. Deploy rejects Agent-only or Function-only sinks for structured PRDs.',
+      '- Build each workflow to its spec responseStyle: sync for instant structured list/get/save, stream for Agent text, stream_steps with intermediate blocks, stream_thinking with an Agent, async as a pollable job graph. JSON Render streams execute with includeSteps when the graph has an Agent or more than one visible block.',
       '- When the PRD needs LLM reasoning AND structured UI data: wire Agent → Response. Map/parse Agent fields into the Response body — never leave Agent as the sink with JSON in `content`, and never end on a Function block.',
       '- Function blocks may appear mid-graph for transforms, but Function → Response for structured outputs. Slack/email alone is not enough.',
       ...TABLE_BINDING_LINES,
@@ -262,6 +265,7 @@ export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'pop
   if (kind === 'populate') {
     return [
       '- Terminal policy: Section 3 text → terminal Agent; Section 3 structured → terminal Response in Editor mode (`dataMode: json`). Agent → Response when LLM is needed. Never end on Function for structured output. Slack/email alone is not enough.',
+      '- Build this spec API to its responseStyle: sync stays a short structured graph, stream_steps keeps named intermediate blocks, stream_thinking uses an Agent, async stays a normal graph for job polling. JSON Render streams execute with includeSteps when the graph has an Agent or more than one visible block.',
       ...TABLE_BINDING_LINES,
       ...RESPONSE_EDITOR_MODE_LINES,
     ]

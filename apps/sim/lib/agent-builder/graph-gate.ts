@@ -2,7 +2,11 @@ import { db } from '@sim/db'
 import { workflowBlocks, workflowEdges } from '@sim/db/schema'
 import { compareStrings } from '@sim/utils/string'
 import { eq, inArray } from 'drizzle-orm'
-import type { AgentSpec, AgentSpecWorkflow } from '@/lib/agent-builder/agent-spec'
+import {
+  type AgentSpec,
+  type AgentSpecWorkflow,
+  jsonRenderStreamPlan,
+} from '@/lib/agent-builder/agent-spec'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { listStartFields, loadStartInputFormat } from '@/lib/agent-builder/start-execute-input'
 import {
@@ -34,6 +38,14 @@ function normalizeName(value: string): string {
   return value.trim().toLowerCase()
 }
 
+function agentHasConfiguredTools(blocks: Array<{ type: string; subBlocks: unknown }>): boolean {
+  return blocks.some((block) => {
+    if (block.type !== 'agent') return false
+    const tools = subBlockValue(block.subBlocks, 'tools')
+    return Array.isArray(tools) && tools.length > 0
+  })
+}
+
 async function checkTerminalOutputPolicy(
   workflowId: string,
   expected: AgentSpecWorkflow['outputKind']
@@ -61,10 +73,7 @@ async function checkTerminalOutputPolicy(
   return evaluateTerminalOutputPolicy(blocks, edges, expected)
 }
 
-async function gateOneWorkflow(
-  workflowId: string,
-  expected: AgentSpecWorkflow
-): Promise<string[]> {
+async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow): Promise<string[]> {
   const issues: string[] = []
   if (await isBareWorkflowShell(workflowId)) {
     issues.push('The graph is still a Start-only shell.')
@@ -132,14 +141,41 @@ async function gateOneWorkflow(
   }
 
   const blockTypes = new Set(blocks.map((block) => block.type))
-  if (expected.responseStyle === 'stream_thinking' && !blockTypes.has('agent')) {
-    issues.push('stream_thinking requires an Agent block.')
+  if (
+    (expected.responseStyle === 'stream_thinking' || expected.requireThinking) &&
+    !blockTypes.has('agent')
+  ) {
+    issues.push('Thinking frames require an Agent block.')
   }
+  if (expected.requireToolCalls && !agentHasConfiguredTools(blocks)) {
+    issues.push('Tool-call frames require an Agent block with configured tools.')
+  }
+  const names = new Set(blocks.map((block) => normalizeName(block.name)))
   if (expected.responseStyle === 'stream_steps') {
-    const names = new Set(blocks.map((block) => normalizeName(block.name)))
+    const workBlocks = blocks.filter(
+      (block) =>
+        block.type !== 'response' &&
+        block.type !== 'starter' &&
+        block.type !== 'start' &&
+        block.type !== 'start_trigger'
+    )
+    if (workBlocks.length === 0) {
+      issues.push('stream_steps needs at least one intermediate block besides Start and Response.')
+    }
     for (const section of expected.streamSections) {
       if (!names.has(normalizeName(section))) {
         issues.push(`stream_steps is missing declared block "${section}".`)
+      }
+    }
+  }
+  const loaded = await loadWorkflowFromNormalizedTables(workflowId)
+  if (loaded) {
+    const plan = jsonRenderStreamPlan({ blocks: loaded.blocks, edges: loaded.edges })
+    if (plan.fields.includeSteps) {
+      for (const section of plan.sections) {
+        if (!names.has(normalizeName(section.name))) {
+          issues.push(`JSON Render step "${section.name}" is missing from the graph.`)
+        }
       }
     }
   }
@@ -163,8 +199,7 @@ export async function collectSpecGraphIssues(params: {
     const expected =
       params.spec.workflows.find(
         (entry) => normalizeName(entry.name) === normalizeName(workflow.name)
-      ) ??
-      (workflow.id === params.primaryWorkflowId ? params.spec.workflows[0] : undefined)
+      ) ?? (workflow.id === params.primaryWorkflowId ? params.spec.workflows[0] : undefined)
     if (!expected) {
       issues.push({
         workflowId: workflow.id,
@@ -216,8 +251,11 @@ export async function collectSpecGraphIssues(params: {
           specWorkflow.name === params.spec.workflows[0]?.name)
     )
     if (!built) {
+      const ownedMatch = owned.find(
+        (workflow) => normalizeName(workflow.name) === normalizeName(specWorkflow.name)
+      )
       issues.push({
-        workflowId: params.primaryWorkflowId,
+        workflowId: ownedMatch?.id ?? params.primaryWorkflowId,
         name: specWorkflow.name,
         issues: [`Spec workflow "${specWorkflow.name}" has not been built.`],
       })

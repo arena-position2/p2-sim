@@ -1,10 +1,10 @@
 import { generateShortId } from '@sim/utils/id'
 import {
-  workflowByName,
   type AgentSpec,
   type AgentSpecAssertion,
   type AgentSpecWorkflow,
   type CompiledHarnessCase,
+  workflowByName,
 } from '@/lib/agent-builder/agent-spec'
 import type { HarnessRun } from '@/lib/agent-builder/harness-run'
 import { ensureWorkspaceFileFolderPath } from '@/lib/uploads/contexts/workspace/file-folder-manager'
@@ -49,7 +49,26 @@ function bodyContains(value: unknown, token: string): boolean {
 }
 
 function isTableAck(value: string): boolean {
-  return /\b(inserted|updated|deleted|created)\b/i.test(value) && value.trim().split(/\s+/).length <= 8
+  return (
+    /\b(inserted|updated|deleted|created)\b/i.test(value) && value.trim().split(/\s+/).length <= 8
+  )
+}
+
+function sectionKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+function sectionSeen(seen: string[], name: string): boolean {
+  const want = name.trim().toLowerCase()
+  const slug = sectionKey(name)
+  return seen.some((section) => {
+    const current = section.trim().toLowerCase()
+    return current === want || sectionKey(section) === slug
+  })
 }
 
 export function stampSuiteToken(
@@ -134,7 +153,8 @@ async function uploadDummyFile(params: {
   workflow: AgentSpecWorkflow
 }): Promise<string> {
   const kind =
-    params.workflow.startInputs.find((field) => field.type === 'files')?.kind?.toLowerCase() ?? 'txt'
+    params.workflow.startInputs.find((field) => field.type === 'files')?.kind?.toLowerCase() ??
+    'txt'
   const folderSegments = ['agent-builder', params.agentSlug, 'harness-fixtures']
   const { folderId } = await ensureWorkspaceFileFolderPath({
     workspaceId: params.workspaceId,
@@ -142,12 +162,11 @@ async function uploadDummyFile(params: {
     pathSegments: folderSegments,
   })
   const name = `dummy-${generateShortId()}.${kind.includes('csv') ? 'csv' : kind.includes('json') ? 'json' : 'txt'}`
-  const body =
-    kind.includes('csv')
-      ? 'id,name\n1,sample\n'
-      : kind.includes('json')
-        ? '{"ok":true}\n'
-        : 'Agent Builder dummy file.\n'
+  const body = kind.includes('csv')
+    ? 'id,name\n1,sample\n'
+    : kind.includes('json')
+      ? '{"ok":true}\n'
+      : 'Agent Builder dummy file.\n'
   const uploaded = await uploadWorkspaceFile(
     params.workspaceId,
     params.userId,
@@ -216,7 +235,8 @@ function applyAssertion(
     }
     case 'reply': {
       const reply = readPath(ctx.output, assertion.path)
-      if (typeof reply !== 'string' || !reply.trim()) return 'Happy-path case did not return a reply.'
+      if (typeof reply !== 'string' || !reply.trim())
+        return 'Happy-path case did not return a reply.'
       if (isTableAck(reply)) return 'Happy-path case returned a table acknowledgement.'
       return null
     }
@@ -226,21 +246,23 @@ function applyAssertion(
       }
       return null
     case 'errorShape':
-      if (ctx.obtained2xx && !(isRecord(ctx.run.output) && (ctx.run.output.success === false || ctx.run.output.error))) {
+      if (
+        ctx.obtained2xx &&
+        !(isRecord(ctx.run.output) && (ctx.run.output.success === false || ctx.run.output.error))
+      ) {
         return 'Invalid case did not return an error shape.'
       }
       return null
     case 'streamFinal':
       return ctx.output === undefined ? 'Stream ended without a final body.' : null
     case 'streamSections': {
-      const missing = assertion.names.filter(
-        (name) =>
-          !ctx.run.streamSections.some((section) => section.toLowerCase() === name.toLowerCase())
-      )
-      return missing.length > 0 ? `Stream missing declared sections: ${missing.join(', ')}` : null
+      const missing = assertion.names.filter((name) => !sectionSeen(ctx.run.streamSections, name))
+      return missing.length > 0 ? `Stream missing JSON Render steps: ${missing.join(', ')}` : null
     }
     case 'thinkingPresent':
       return ctx.run.thinkingSeen ? null : 'stream_thinking produced no thinking frames.'
+    case 'toolCallsPresent':
+      return ctx.run.toolCallsSeen ? null : 'Execute stream produced no tool-call frames.'
     default:
       return null
   }
