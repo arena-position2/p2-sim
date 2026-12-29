@@ -8,6 +8,7 @@ import {
   jsonRenderStreamPlan,
   requiredOutputPaths,
 } from '@/lib/agent-builder/agent-spec'
+import { parseResponseEditorObject } from '@/lib/agent-builder/coerce-response-editor-mode'
 import {
   assignOwnedWorkflowsToSpecApis,
   loadActiveAgentWorkflows,
@@ -43,17 +44,21 @@ function normalizeName(value: string): string {
 }
 
 function responseDataKeys(subBlocks: unknown): Set<string> {
-  const data = subBlockValue(subBlocks, 'data')
-  let parsed: unknown = data
-  if (typeof data === 'string' && data.trim()) {
-    try {
-      parsed = JSON.parse(data) as unknown
-    } catch {
-      return new Set()
-    }
+  const parsed = parseResponseEditorObject(subBlockValue(subBlocks, 'data'))
+  if (parsed) return new Set(Object.keys(parsed))
+  const builder = parseResponseEditorObject(subBlockValue(subBlocks, 'builderData'))
+  if (builder) return new Set(Object.keys(builder))
+  const builderData = subBlockValue(subBlocks, 'builderData')
+  if (Array.isArray(builderData)) {
+    return new Set(
+      builderData.flatMap((item) =>
+        isRecord(item) && typeof item.name === 'string' && item.name.trim()
+          ? [item.name.trim()]
+          : []
+      )
+    )
   }
-  if (!isRecord(parsed)) return new Set()
-  return new Set(Object.keys(parsed))
+  return new Set()
 }
 
 function agentHasConfiguredTools(blocks: Array<{ type: string; subBlocks: unknown }>): boolean {

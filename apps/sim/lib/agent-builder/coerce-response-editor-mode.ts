@@ -34,15 +34,23 @@ function builderProperties(builderData: unknown): JSONProperty[] | null {
   return null
 }
 
-function parseResponseObject(data: unknown): Record<string, unknown> | null {
+const UNQUOTED_WORKFLOW_REF = /:\s*(<[^<>]+>)/g
+
+/**
+ * Parses Response Editor JSON, including bodies that use unquoted `<block.field>` refs.
+ * Those refs are valid at execute time and are not valid JSON until quoted.
+ */
+export function parseResponseEditorObject(data: unknown): Record<string, unknown> | null {
   if (isRecord(data)) return { ...data }
   if (typeof data !== 'string' || !data.trim()) return null
-  try {
-    const parsed: unknown = JSON.parse(data)
-    return isRecord(parsed) ? { ...parsed } : null
-  } catch {
-    return null
+  const candidates = [data, data.replace(UNQUOTED_WORKFLOW_REF, ': "$1"')]
+  for (const candidate of candidates) {
+    try {
+      const parsed: unknown = JSON.parse(candidate)
+      if (isRecord(parsed)) return { ...parsed }
+    } catch {}
   }
+  return null
 }
 
 function compactName(value: string): string {
@@ -104,7 +112,7 @@ function alignResponseSubBlocksToSpec(
 ): { next: SubBlockMap; changed: boolean } {
   const { next, changed: coerced } = coerceResponseSubBlocksToEditor(subBlocks)
   const dataEntry = next.data
-  const parsed = parseResponseObject(
+  const parsed = parseResponseEditorObject(
     dataEntry && typeof dataEntry === 'object' ? dataEntry.value : undefined
   )
   if (!parsed || outputSchema.length === 0) {

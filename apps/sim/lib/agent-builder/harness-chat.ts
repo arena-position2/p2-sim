@@ -16,6 +16,7 @@ import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
 import { loadAgentSpec, saveAgentSpec } from '@/lib/agent-builder/spec-store'
 import { hasBuiltArtifact } from '@/lib/agent-builder/stale-step'
 import { runAgentTestHarness } from '@/lib/agent-builder/test-harness'
+import { specApiContractLines } from '@/lib/agent-builder/workflow-build-prompts'
 import { isBareWorkflowShell } from '@/lib/agent-builder/workflow-shell'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
 import {
@@ -84,6 +85,89 @@ function asTestCasesResult(
   return value ?? null
 }
 
+const HARNESS_CHAT_DISABLED_TOOLS = [
+  'run_workflow_until_block',
+  'run_block',
+  'run_from_block',
+] as const
+
+function isSuiteRerunRequest(message: string): boolean {
+  const text = message.trim().toLowerCase()
+  if (!text) return false
+  if (/^(re-?run|re-?test)(\s+(the\s+)?(tests?|test cases|suite|cases))?\.?$/.test(text)) {
+    return true
+  }
+  if (/^(please\s+)?(re-?)?run(\s+(the\s+)?)?(owned\s+)?(workflows?|agents?)\.?$/.test(text)) {
+    return true
+  }
+  return (
+    (/\b(re-?run|re-?test|retry)\b/.test(text) &&
+      /\b(tests?|test cases|suite|cases|workflows?|agents?)\b/.test(text)) ||
+    /\brun\b[\s\S]{0,40}\b(the\s+)?(test cases|suite|workflows|agents)\b/.test(text)
+  )
+}
+
+function isHarnessFixRequest(message: string): boolean {
+  return /\b(fix|repair)\b/.test(message.trim().toLowerCase())
+}
+
+function suiteReply(result: AgentTestCasesResult | null): string {
+  const harness = result?.harness
+  if (!harness) return 'The test suite did not produce a report.'
+  const lines = [`Reran the test suite: ${harness.passed} passed, ${harness.failed} failed.`]
+  for (const item of harness.leftover) {
+    lines.push(`- ${item.title}${item.error ? `: ${item.error}` : ''}`)
+  }
+  return lines.join('\n')
+}
+
+async function runOwnedHarnessSuite(params: {
+  agent: {
+    id: string
+    agentName: string
+    goals: string
+    status: string
+    workflowId: string | null
+    prdPath: string | null
+    deployResult: {
+      curlCommand?: string | null
+      linkedWorkflows?: Array<{ curlCommand?: string | null }>
+    } | null
+  }
+  workspaceId: string
+  userId: string
+  userPermission: string
+  workflowIds: string[]
+  cookieHeader?: string
+  userEmail?: string
+  onEvent?: (event: LocalCopilotStreamEvent) => void
+}): Promise<AgentTestCasesResult> {
+  if (!params.agent.workflowId) throw new Error('Workflow has not been created for this agent yet')
+  const deployed =
+    params.agent.status === 'DEPLOYED' && Boolean(params.agent.deployResult?.curlCommand?.trim())
+  return runAgentTestHarness({
+    agentId: params.agent.id,
+    workspaceId: params.workspaceId,
+    userId: params.userId,
+    userPermission: params.userPermission,
+    agentName: params.agent.agentName,
+    goals: params.agent.goals,
+    workflowId: params.agent.workflowId,
+    workflowIds: params.workflowIds,
+    prdPath: params.agent.prdPath ?? null,
+    curlCommand: deployed
+      ? joinDeployCurls({
+          curlCommand: params.agent.deployResult?.curlCommand ?? null,
+          linkedWorkflows: params.agent.deployResult?.linkedWorkflows ?? [],
+        })
+      : null,
+    deployed,
+    cookieHeader: params.cookieHeader,
+    userEmail: params.userEmail,
+    onEvent: params.onEvent,
+  })
+}
+
 /** Loads the harness chat transcript for Agent and Test. */
 export async function loadHarnessChat(params: {
   agentId: string
@@ -103,8 +187,8 @@ export async function loadHarnessChat(params: {
 }
 
 /**
- * One harness chat turn: Copilot tools can change workflows and APIs; the turn
- * can also rewrite the PRD or the test-case suite, then rerun the report.
+ * One harness chat turn: Copilot can run and edit owned workflows; a suite
+ * rerun or a fix request also runs the server harness, which repairs leftovers.
  */
 export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise<{
   conversationId: string
@@ -167,6 +251,64 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
       )
     )
   )
+
+  if (isSuiteRerunRequest(params.message)) {
+    let testCasesResult: AgentTestCasesResult | null = previous
+    try {
+      testCasesResult = await runOwnedHarnessSuite({
+        agent,
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        userPermission: params.userPermission,
+        workflowIds: ownedIds,
+        cookieHeader: params.cookieHeader,
+        userEmail: params.userEmail,
+        onEvent: params.onEvent,
+      })
+    } catch (error) {
+      logger.warn('Harness chat could not rerun the test suite', {
+        agentId: params.agentId,
+        error: error instanceof Error ? error.message : 'unknown',
+      })
+    }
+    const reply = suiteReply(testCasesResult)
+    await appendMessage({
+      conversationId,
+      role: 'assistant',
+      content: { text: reply },
+    })
+    const chatMessages = serializeChat(await getMessages(conversationId))
+    const [latestRow] = await db
+      .select({ testCasesResult: agentBuilder.testCasesResult })
+      .from(agentBuilder)
+      .where(
+        and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+      )
+      .limit(1)
+    const latestResult = asTestCasesResult(latestRow?.testCasesResult) ?? testCasesResult
+    if (latestResult) {
+      await db
+        .update(agentBuilder)
+        .set({
+          testCasesResult: {
+            ...latestResult,
+            harnessChat: chatMessages,
+            harnessConversationId: conversationId,
+          },
+        })
+        .where(
+          and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+        )
+    }
+    return {
+      conversationId,
+      messages: chatMessages,
+      reply,
+      testCasesResult: latestResult,
+      needsRedeploy: false,
+    }
+  }
+
   const workflows = await loadActiveAgentWorkflows(params.workspaceId, ownedIds)
   const loadedSpec = await loadAgentSpec({
     workspaceId: params.workspaceId,
@@ -174,38 +316,35 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     agentName: agent.agentName,
   })
   const prdContent = loadedSpec?.markdown ?? ''
-  const deployedCurls = joinDeployCurls({
-    curlCommand: agent.deployResult?.curlCommand ?? null,
-    linkedWorkflows: agent.deployResult?.linkedWorkflows ?? [],
-  })
+  const failedCases = (previous?.testCases ?? []).filter((item) => item.passed === false)
   const prompt = [
-    'You are the Agent Builder harness. You have the same workflow, table, file, and run tools as Mothership.',
-    'The user may ask to change PRD structure, workflows, APIs, or test cases. Inspect the current artifacts, decide what must change, and apply it.',
-    'You may call create_workflow, edit_workflow, delete_workflow, user_table, run_workflow, and file tools.',
+    `User request:\n${params.message}`,
+    '',
+    'You are the Agent Builder harness. Inspect the owned workflows and apply the user request.',
+    'You may call create_workflow, edit_workflow, delete_workflow, run_workflow, get_workflow_run_options, user_table, and file tools.',
+    'Run only owned workflows. A single run_workflow call is not the compiled test suite.',
+    'If a run or a failing case shows a graph or mapping error, edit that owned workflow.',
+    'The server reruns the test suite after you change a workflow or the spec, and after a fix request.',
     `Primary workflowId: ${agent.workflowId}`,
     `Owned workflows:\n${workflows.map((workflow) => `- ${workflow.name} (${workflow.id})`).join('\n')}`,
     'Edit, rename, or delete only those owned workflowIds.',
-    'Call create_workflow only when the PRD now names an execute API that has no owned workflowId.',
+    'Call create_workflow only when the spec now names an execute API that has no owned workflowId.',
     'When you edit a workflow that is not the primary, pass that workflowId to edit_workflow.',
-    deployedCurls ? `\nDeployed APIs:\n${deployedCurls}` : '',
+    ...specApiContractLines(loadedSpec ? JSON.stringify(loadedSpec.stored.spec) : undefined),
     previous?.harness
       ? `\nLast test report: ${previous.harness.passed} passed, ${previous.harness.failed} failed.`
       : '',
-    previous?.testCases.length
-      ? `\nSaved cases:\n${previous.testCases
+    failedCases.length
+      ? `\nFailing cases:\n${failedCases
           .map(
             (item) =>
-              `- ${item.index}. ${item.title} [${item.passed === false ? 'failed' : item.statusCode ? 'ran' : 'saved'}] ${item.workflowName ?? item.workflowId ?? ''}`
+              `- ${item.index}. ${item.title}: ${item.error ?? 'failed'} (${item.workflowId ?? ''})`
           )
           .join('\n')}`
       : '',
-    prdContent ? `\n--- Agent PRD ---\n${prdContent}` : '',
     '',
-    'If you change the contract, wrap the COMPLETE updated spec JSON in <UPDATED_PRD> tags.',
-    'Do not invent a new suite. The server compiles cases from the confirmed spec.',
-    'Reply with what you changed and what still fails.',
-    '',
-    `User request:\n${params.message}`,
+    'If you change the contract, wrap the complete updated spec JSON in <UPDATED_PRD> tags.',
+    'The server compiles cases from the confirmed spec. Reply with what you changed and what still fails.',
   ]
     .filter(Boolean)
     .join('\n')
@@ -225,6 +364,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     persistLocally: false,
     forceServerWorkflowRuns: true,
     restrictWorkflowIds: ownedIds,
+    disabledTools: [...HARNESS_CHAT_DISABLED_TOOLS],
     ...(agent.deployResult?.curlCommand ? { forceDeployedWorkflowRuns: true } : {}),
   })) {
     params.onEvent?.(event)
@@ -379,26 +519,16 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     )
 
   let testCasesResult: AgentTestCasesResult | null = previous
-  if (needsRedeploy && !artifacts.updatedPrd) {
-    const deployed = agent.status === 'DEPLOYED' && Boolean(agent.deployResult?.curlCommand?.trim())
+  const shouldRerunSuite =
+    !artifacts.updatedPrd && (needsRedeploy || isHarnessFixRequest(params.message))
+  if (shouldRerunSuite) {
     try {
-      testCasesResult = await runAgentTestHarness({
-        agentId: params.agentId,
+      testCasesResult = await runOwnedHarnessSuite({
+        agent: { ...agent, prdPath: nextPrdPath },
         workspaceId: params.workspaceId,
         userId: params.userId,
         userPermission: params.userPermission,
-        agentName: agent.agentName,
-        goals: agent.goals,
-        workflowId: agent.workflowId,
         workflowIds: nextWorkflowIds,
-        prdPath: nextPrdPath ?? null,
-        curlCommand: deployed
-          ? joinDeployCurls({
-              curlCommand: agent.deployResult?.curlCommand ?? null,
-              linkedWorkflows: agent.deployResult?.linkedWorkflows ?? [],
-            })
-          : null,
-        deployed,
         cookieHeader: params.cookieHeader,
         userEmail: params.userEmail,
         onEvent: params.onEvent,

@@ -45,6 +45,7 @@ import {
 import {
   buildHarnessFixPrompt,
   buildHarnessRepairPrompt,
+  MAX_TEST_HARNESS_FIX_ROUNDS,
   TEST_HARNESS_DISABLED_TOOLS,
   type TestHarnessPromptParams,
 } from '@/lib/agent-builder/workflow-build-prompts'
@@ -361,6 +362,47 @@ async function collectGraphIssues(
   })
 }
 
+async function repairOwnedGraphIssues(
+  params: RunTestHarnessPassParams,
+  graphIssues: Array<{ workflowId: string; name: string; issues: string[] }>
+): Promise<{ summary: string; editCount: number }> {
+  emitHarnessText(params.onEvent, 'Repairing workflows before the suite runs.')
+  const assigned = assignOwnedWorkflowsToSpecApis(
+    params.spec.workflows.map((workflow) => workflow.name),
+    ownedWorkflows(params),
+    params.workflowId
+  )
+  for (const issue of graphIssues) {
+    if (issue.workflowId === params.workflowId) continue
+    const specName =
+      assigned.find((entry) => entry.workflowId === issue.workflowId)?.specName ?? issue.name
+    await populateSpecWorkflow({
+      specName,
+      workflowId: issue.workflowId,
+      primaryWorkflowId: params.workflowId,
+      userId: params.userId,
+      workspaceId: params.workspaceId,
+      userPermission: params.userPermission,
+      specJson: params.specJson ?? JSON.stringify(params.spec),
+      specWorkflowInventory: '',
+      prdContent: params.prdContent,
+      issues: issue.issues,
+      onEvent: params.onEvent,
+      restrictWorkflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
+    })
+  }
+  await reloadOwnedWorkflows(params)
+  const remaining = await collectGraphIssues(params)
+  const primaryIssues = remaining.filter((issue) => issue.workflowId === params.workflowId)
+  if (primaryIssues.length === 0) return { summary: '', editCount: 0 }
+  const repair = await runCopilotHarnessTurn(
+    params,
+    buildHarnessRepairPrompt({ ...params, graphIssues: primaryIssues })
+  )
+  await reloadOwnedWorkflows(params)
+  return { summary: repair.summary, editCount: repair.editCount }
+}
+
 function resolveCaseWorkflow(
   sample: CompiledHarnessCase,
   params: RunTestHarnessPassParams
@@ -503,6 +545,7 @@ async function judgeHarnessRuns(params: {
         toolCallsSeen: false,
       } satisfies HarnessRun)
     const liveToken = sample.dependsOn ? sample.suiteToken : undefined
+    const didNotRun = params.runs[i] === undefined
     const judged = sample.fillError
       ? {
           passed: false,
@@ -510,11 +553,18 @@ async function judgeHarnessRuns(params: {
           expectedStatus: sample.expectedStatus,
           expectedResult: sample.expectedResult,
         }
-      : judgeCompiledHarnessCase({
-          sample,
-          run,
-          liveToken: sample.dependsOn ? liveToken : undefined,
-        })
+      : didNotRun
+        ? {
+            passed: false,
+            error: 'The harness did not run this case.',
+            expectedStatus: sample.expectedStatus,
+            expectedResult: sample.expectedResult,
+          }
+        : judgeCompiledHarnessCase({
+            sample,
+            run,
+            liveToken: sample.dependsOn ? liveToken : undefined,
+          })
     testCases.push({
       index: i + 1,
       title: sample.title,
@@ -739,10 +789,31 @@ async function runHarnessSuite(
   return runs
 }
 
+function graphIssueText(issues: Array<{ name: string; issues: string[] }>): string {
+  return issues.flatMap((item) => item.issues.map((issue) => `${item.name}: ${issue}`)).join(' ')
+}
+
+async function compileDraftSuite(params: RunTestHarnessPassParams): Promise<HarnessSuiteCase[]> {
+  return (await compileSuiteCases(params)).filter((sample) => {
+    if (params.deployed) return true
+    return workflowForCase(params.spec, sample).responseStyle !== 'async'
+  })
+}
+
+async function freezeHarnessGraphs(params: RunTestHarnessPassParams) {
+  return freezeAgentGraphs({
+    spec: params.spec,
+    workspaceId: params.workspaceId,
+    userId: params.userId,
+    agentId: params.agentId,
+    primaryWorkflowId: params.workflowId,
+    workflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
+  })
+}
+
 /**
- * Server-owned harness: repair the graph, plan or load the suite, run and
- * judge every case, then let Copilot fix named leftovers and rerun the same
- * cases until they pass or a fix does not change the leftover set.
+ * Server-owned harness: keep repairing graph issues and leftover cases in one
+ * loop until the suite passes, a round stalls twice, or the round cap is hit.
  */
 async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
   suite: HarnessSuiteCase[]
@@ -751,126 +822,121 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
   editCount: number
   abortedReason: string | null
   judged: HarnessTestCase[]
+  capReached: boolean
 }> {
   let editCount = 0
   let summary = ''
   let abortedReason: string | null = null
+  let capReached = false
+  let fixRounds = 0
+  let repairRetry = false
+  let leftoverRetry = false
+  let suite: HarnessSuiteCase[] = []
+  let runs: HarnessRun[] = []
+  let judged: HarnessTestCase[] = []
 
   const seenHashes = new Set<string>()
-  let graphIssues = await collectGraphIssues(params)
-  if (graphIssues.length > 0) {
-    emitHarnessText(params.onEvent, 'Repairing workflows before the suite runs.')
-    const assigned = assignOwnedWorkflowsToSpecApis(
-      params.spec.workflows.map((workflow) => workflow.name),
-      ownedWorkflows(params),
-      params.workflowId
-    )
-    for (const issue of graphIssues) {
-      if (issue.workflowId === params.workflowId) continue
-      const specName =
-        assigned.find((entry) => entry.workflowId === issue.workflowId)?.specName ?? issue.name
-      await populateSpecWorkflow({
-        specName,
-        workflowId: issue.workflowId,
-        primaryWorkflowId: params.workflowId,
-        userId: params.userId,
-        workspaceId: params.workspaceId,
-        userPermission: params.userPermission,
-        specJson: params.specJson ?? JSON.stringify(params.spec),
-        specWorkflowInventory: '',
-        prdContent: params.prdContent,
-        issues: issue.issues,
-        onEvent: params.onEvent,
-        restrictWorkflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
-      })
-    }
-    await reloadOwnedWorkflows(params)
-    graphIssues = await collectGraphIssues(params)
-    const primaryIssues = graphIssues.filter((issue) => issue.workflowId === params.workflowId)
-    if (primaryIssues.length > 0) {
-      const repair = await runCopilotHarnessTurn(
-        params,
-        buildHarnessRepairPrompt({ ...params, graphIssues: primaryIssues })
-      )
-      summary += repair.summary
-      editCount += repair.editCount
-      await reloadOwnedWorkflows(params)
-    }
-  }
-
-  const frozen = await freezeAgentGraphs({
-    spec: params.spec,
-    workspaceId: params.workspaceId,
-    userId: params.userId,
-    agentId: params.agentId,
-    primaryWorkflowId: params.workflowId,
-    workflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
-  })
-  graphIssues = frozen.issues
-  if (graphIssues.length > 0) {
-    abortedReason = graphIssues
-      .flatMap((item) => item.issues.map((issue) => `${item.name}: ${issue}`))
-      .join(' ')
-  }
-
-  let suite = (await compileSuiteCases(params)).filter((sample) => {
-    if (params.deployed) return true
-    return workflowForCase(params.spec, sample).responseStyle !== 'async'
-  })
-  emitHarnessText(params.onEvent, `Running ${suite.length} test cases.`)
-  let runs = abortedReason ? [] : await runHarnessSuite(params, suite)
-  let judged = await judgeHarnessRuns({ suite, runs, editCount })
-  let leftovers = leftoversFromJudged(judged)
+  let frozen = await freezeHarnessGraphs(params)
+  let graphIssues = frozen.issues
   seenHashes.add(await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id)))
 
-  while (leftovers.length > 0 && !abortedReason) {
+  while (!abortedReason) {
+    if (graphIssues.length > 0) {
+      if (fixRounds >= MAX_TEST_HARNESS_FIX_ROUNDS) {
+        capReached = true
+        abortedReason = graphIssueText(graphIssues)
+        break
+      }
+      const beforeHash = await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id))
+      const repaired = await repairOwnedGraphIssues(params, graphIssues)
+      summary += repaired.summary
+      editCount += repaired.editCount
+      if (repairRetry) {
+        const primaryIssues = graphIssues.filter((issue) => issue.workflowId === params.workflowId)
+        if (primaryIssues.length > 0) {
+          const retry = await runCopilotHarnessTurn(
+            params,
+            buildHarnessRepairPrompt({ ...params, graphIssues: primaryIssues, retry: true })
+          )
+          summary += retry.summary
+          editCount += retry.editCount
+          await reloadOwnedWorkflows(params)
+        }
+      }
+      frozen = await freezeHarnessGraphs(params)
+      graphIssues = frozen.issues
+      const afterHash = await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id))
+      fixRounds += 1
+      if (graphIssues.length === 0) {
+        repairRetry = false
+        seenHashes.add(afterHash)
+        continue
+      }
+      if (afterHash === beforeHash || seenHashes.has(afterHash)) {
+        if (!repairRetry) {
+          repairRetry = true
+          continue
+        }
+        abortedReason = graphIssueText(graphIssues)
+        break
+      }
+      seenHashes.add(afterHash)
+      repairRetry = false
+      continue
+    }
+
+    suite = await compileDraftSuite(params)
+    emitHarnessText(
+      params.onEvent,
+      runs.length === 0
+        ? `Running ${suite.length} test cases.`
+        : `Rerunning ${suite.length} test cases.`
+    )
+    runs = suite.length > 0 ? await runHarnessSuite(params, suite) : []
+    judged = await judgeHarnessRuns({ suite, runs, editCount })
+    const leftovers = leftoversFromJudged(judged)
+    if (leftovers.length === 0) break
+
+    if (fixRounds >= MAX_TEST_HARNESS_FIX_ROUNDS) {
+      capReached = true
+      abortedReason = 'The test harness stopped after the repair round cap.'
+      break
+    }
+
     emitHarnessText(params.onEvent, 'Fixing leftover test cases.')
     const beforeHash = await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id))
     const leftoverWorkflowIds = Array.from(new Set(leftovers.map((item) => item.workflowId)))
     let leftoverChanged = false
     const leftoverEditedIds = new Set<string>()
-    for (const leftoverWorkflowId of leftoverWorkflowIds) {
-      const leftoverFailures = leftovers.filter((item) => item.workflowId === leftoverWorkflowId)
-      if (
-        leftoverFailures.length > 0 &&
-        leftoverFailures.every((item) => isHarnessStreamProtocolError(item.obtained))
-      ) {
-        continue
+    const runLeftoverFixes = async (retry: boolean) => {
+      leftoverChanged = false
+      leftoverEditedIds.clear()
+      for (const leftoverWorkflowId of leftoverWorkflowIds) {
+        const leftoverFailures = leftovers.filter((item) => item.workflowId === leftoverWorkflowId)
+        const fix = await runCopilotHarnessTurn(
+          { ...params, workflowId: leftoverWorkflowId },
+          buildHarnessFixPrompt({
+            ...params,
+            workflowId: leftoverWorkflowId,
+            leftoverFailures,
+            retry,
+          }),
+          leftoverWorkflowId
+        )
+        summary += fix.summary
+        editCount += fix.editCount
+        leftoverChanged = leftoverChanged || fix.changed
+        for (const editedId of fix.editedWorkflowIds) leftoverEditedIds.add(editedId)
       }
-      const fix = await runCopilotHarnessTurn(
-        { ...params, workflowId: leftoverWorkflowId },
-        buildHarnessFixPrompt({
-          ...params,
-          workflowId: leftoverWorkflowId,
-          leftoverFailures,
-        }),
-        leftoverWorkflowId
-      )
-      summary += fix.summary
-      editCount += fix.editCount
-      leftoverChanged = leftoverChanged || fix.changed
-      for (const editedId of fix.editedWorkflowIds) leftoverEditedIds.add(editedId)
     }
-    if (!leftoverChanged) {
-      abortedReason = leftovers.every((item) => isHarnessStreamProtocolError(item.obtained))
-        ? 'The test harness could not read the execute stream.'
-        : 'The test harness stopped because the leftover cases were not edited.'
-      break
-    }
+    await runLeftoverFixes(leftoverRetry)
     await reloadOwnedWorkflows(params)
-    const afterFreeze = await freezeAgentGraphs({
-      spec: params.spec,
-      workspaceId: params.workspaceId,
-      userId: params.userId,
-      agentId: params.agentId,
-      primaryWorkflowId: params.workflowId,
-      workflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
-    })
-    if (afterFreeze.issues.length > 0) {
-      abortedReason = afterFreeze.issues
-        .flatMap((item) => item.issues.map((issue) => `${item.name}: ${issue}`))
-        .join(' ')
-      break
+    frozen = await freezeHarnessGraphs(params)
+    graphIssues = frozen.issues
+    if (graphIssues.length > 0) {
+      leftoverRetry = false
+      fixRounds += 1
+      continue
     }
     if (params.deployed) {
       const redeployIds = new Set([
@@ -891,22 +957,29 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
       if (abortedReason) break
     }
     const afterHash = await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id))
-    if (afterHash === beforeHash || seenHashes.has(afterHash)) {
-      abortedReason = 'The test harness stopped because the graph hash did not change.'
+    if (!leftoverChanged || afterHash === beforeHash || seenHashes.has(afterHash)) {
+      if (!leftoverRetry) {
+        leftoverRetry = true
+        continue
+      }
+      abortedReason = leftovers.every((item) => isHarnessStreamProtocolError(item.obtained))
+        ? 'The test harness could not read the execute stream.'
+        : leftoverChanged
+          ? 'The test harness stopped because the graph hash did not change.'
+          : 'The test harness stopped because the leftover cases were not edited.'
       break
     }
     seenHashes.add(afterHash)
-    suite = (await compileSuiteCases(params)).filter((sample) => {
-      if (params.deployed) return true
-      return workflowForCase(params.spec, sample).responseStyle !== 'async'
-    })
-    emitHarnessText(params.onEvent, `Rerunning ${suite.length} test cases.`)
-    runs = await runHarnessSuite(params, suite)
-    judged = await judgeHarnessRuns({ suite, runs, editCount })
-    leftovers = leftoversFromJudged(judged)
+    leftoverRetry = false
+    fixRounds += 1
   }
 
-  return { suite, runs, summary, editCount, abortedReason, judged }
+  if (suite.length === 0 || judged.length === 0) {
+    suite = await compileDraftSuite(params)
+    judged = await judgeHarnessRuns({ suite, runs, editCount })
+  }
+
+  return { suite, runs, summary, editCount, abortedReason, judged, capReached }
 }
 
 async function persistTestHarnessResult(params: {
@@ -923,6 +996,7 @@ async function persistTestHarnessResult(params: {
   judged?: HarnessTestCase[]
   error?: string
   editCount?: number
+  capReached?: boolean
 }): Promise<AgentBuilderTestCasesPayload> {
   const judged =
     params.judged ??
@@ -966,6 +1040,7 @@ async function persistTestHarnessResult(params: {
   }
 
   for (const linked of params.linkedWorkflows ?? []) {
+    if (params.runs.length === 0) break
     if (params.runs.some((run) => run.workflowId === linked.id)) continue
     const index = testCases.length + 1
     const outputBody = JSON.stringify(
@@ -1021,7 +1096,7 @@ async function persistTestHarnessResult(params: {
   const harness = buildHarnessReport({
     cases: testCases,
     fixRounds: editCount,
-    capReached: false,
+    capReached: params.capReached === true,
   })
 
   const payload: AgentBuilderTestCasesPayload = {
@@ -1164,5 +1239,6 @@ async function runAndPersistTestHarness(
     judged: outcome.judged,
     error,
     editCount: outcome.editCount,
+    capReached: outcome.capReached,
   })
 }

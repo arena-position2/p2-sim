@@ -201,6 +201,10 @@ export function judgeCompiledHarnessCase(params: {
     expectedResult,
   })
 
+  if (params.run.error === 'The harness did not run this case.') {
+    return fail(params.run.error)
+  }
+
   if (params.sample.expectedStatus === '2xx' && params.run.error) {
     return fail(params.run.error)
   }

@@ -43,6 +43,9 @@ export const TEST_HARNESS_DISABLED_TOOLS = [
   'run_from_block',
 ] as const
 
+/** Max graph-repair and leftover-fix rounds in one Test harness pass. */
+export const MAX_TEST_HARNESS_FIX_ROUNDS = 6
+
 /**
  * Agent Builder structured Response terminals must use Editor mode (dataMode: json).
  * Builder (structured) is the product default elsewhere; models emit JSON + <refs> more reliably here.
@@ -150,6 +153,7 @@ export type TestHarnessPromptParams = {
   leftoverFailures?: Array<{ title: string; expected: string; obtained: string }>
   graphIssues?: Array<{ workflowId: string; name: string; issues: string[] }>
   specJson?: string
+  retry?: boolean
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -252,6 +256,9 @@ export function buildHarnessRepairPrompt(params: TestHarnessPromptParams): strin
           )
           .join('\n')}`
       : '',
+    params.retry
+      ? '\nThe previous repair turn did not change the graph. Edit the named issues now.'
+      : '',
     '\nRepair instructions:',
     '- Call get_workflow_context on every workflow named above. Populate a Start-only shell from the PRD. Fix a terminal that does not match Section 3.',
     '- Pass the workflowId of the graph you are editing on every edit_workflow and get_workflow_context call.',
@@ -279,6 +286,9 @@ export function buildHarnessFixPrompt(params: TestHarnessPromptParams): string {
       ? `\n--- Linked workflows ---\n${params.linkedWorkflows
           .map((workflow) => `- ${workflow.name}: ${workflow.id}`)
           .join('\n')}`
+      : '',
+    params.retry
+      ? '\nThe previous fix turn did not change the graph. Edit the leftover error now.'
       : '',
     '\nFix instructions:',
     '- Inspect only workflowId on this turn. Call get_workflow_context, then edit_workflow to fix the leftover error: a Start-only shell, a bad terminal mapping, an unbound table, a broken edge, or a missing field on the execute body.',
