@@ -132,7 +132,330 @@ function normalizeFieldType(value: unknown): unknown {
   if (typeof value !== 'string') return value
   const type = value.trim().toLowerCase()
   if (type === 'file' || type === 'files' || type === 'file[]') return 'files'
+  if (type === 'text' || type === 'str') return 'string'
+  if (type === 'int' || type === 'integer' || type === 'float' || type === 'double') return 'number'
+  if (type === 'bool') return 'boolean'
+  if (type === 'json' || type === 'dict') return 'object'
+  if (type === 'list') return 'array'
   return type
+}
+
+function toIdentifier(value: string): string {
+  const trimmed = value.trim()
+  if (IDENTIFIER.test(trimmed)) return trimmed
+  const coerced = trimmed.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  if (IDENTIFIER.test(coerced)) return coerced
+  if (/^[0-9]/.test(coerced) && IDENTIFIER.test(`field_${coerced}`)) return `field_${coerced}`
+  return trimmed
+}
+
+function workflowNameOf(value: string): string {
+  const identifier = toIdentifier(value)
+  return IDENTIFIER.test(identifier) ? identifier.toLowerCase() : value.trim()
+}
+
+function workflowKey(value: string): string {
+  return workflowNameOf(value).toLowerCase()
+}
+
+function fieldNameOf(value: Record<string, unknown>): string {
+  return toIdentifier(asString(value.name) || asString(value.field) || asString(value.key))
+}
+
+function isFileFieldName(name: string): boolean {
+  const key = name.toLowerCase()
+  return key === 'file' || key === 'files'
+}
+
+function looksLikeListName(name: string): boolean {
+  const key = name.toLowerCase()
+  return (
+    key === 'messages' ||
+    key === 'threads' ||
+    key === 'items' ||
+    key === 'rows' ||
+    key === 'results' ||
+    key === 'list' ||
+    (key.endsWith('s') && key !== 'status' && key !== 'address' && key !== 'class')
+  )
+}
+
+function normalizeOutputKind(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  const kind = value.trim().toLowerCase()
+  if (kind === 'text' || kind === 'prose' || kind === 'chat' || kind === 'stream') return 'text'
+  if (kind === 'structured' || kind === 'json' || kind === 'object' || kind === 'sync') {
+    return 'structured'
+  }
+  return kind
+}
+
+function startInputsFromValue(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (!isRecord(value)) return []
+  return Object.entries(value).map(([name, field]) => {
+    if (isRecord(field)) return { name, ...field }
+    if (typeof field === 'string' && field.trim()) return { name, type: field }
+    return { name }
+  })
+}
+
+function normalizeStartFieldInput(value: unknown): unknown {
+  if (typeof value === 'string' && value.trim()) {
+    const name = toIdentifier(value)
+    const type = isFileFieldName(name) ? 'files' : 'string'
+    return { name, type, required: type !== 'files' }
+  }
+  if (!isRecord(value)) return value
+  const name = fieldNameOf(value)
+  const normalizedType = normalizeFieldType(value.type)
+  const type =
+    isFieldType(normalizedType) || typeof value.type === 'string'
+      ? normalizedType
+      : isFileFieldName(name)
+        ? 'files'
+        : typeof value.type === 'undefined'
+          ? 'string'
+          : normalizedType
+  const required =
+    typeof value.required === 'boolean' ? value.required : type === 'files' ? false : true
+  return {
+    ...value,
+    name,
+    type,
+    required,
+    example: value.example ?? value.exampleValue ?? value.sample,
+  }
+}
+
+function normalizeOutputFieldInput(value: unknown): unknown {
+  if (typeof value === 'string' && value.trim()) {
+    const name = toIdentifier(value)
+    return { name, type: looksLikeListName(name) ? 'array' : 'string', required: true }
+  }
+  if (!isRecord(value)) return value
+  const name = fieldNameOf(value)
+  const normalizedType = normalizeFieldType(value.type)
+  return {
+    ...value,
+    name,
+    type: asString(normalizedType) || (looksLikeListName(name) ? 'array' : 'string'),
+    required: asBoolean(value.required, true),
+  }
+}
+
+function normalizeOutputSchemaInput(workflow: Record<string, unknown>): unknown[] {
+  if (Array.isArray(workflow.outputSchema) && workflow.outputSchema.length > 0) {
+    return workflow.outputSchema.map((field) => normalizeOutputFieldInput(field))
+  }
+  const outputs = workflow.outputs
+  if (Array.isArray(outputs)) {
+    return outputs.map((field) => normalizeOutputFieldInput(field))
+  }
+  if (isRecord(outputs)) {
+    return Object.entries(outputs).map(([name, type]) =>
+      normalizeOutputFieldInput({
+        name,
+        type: typeof type === 'string' ? type : 'string',
+        required: true,
+      })
+    )
+  }
+  if (
+    typeof outputs === 'string' &&
+    IDENTIFIER.test(toIdentifier(outputs)) &&
+    !outputs.includes(' ')
+  ) {
+    return [normalizeOutputFieldInput(outputs)]
+  }
+  return Array.isArray(workflow.outputSchema) ? workflow.outputSchema : []
+}
+
+function inferOutputKind(workflow: Record<string, unknown>): unknown {
+  const explicit = normalizeOutputKind(workflow.outputKind)
+  if (explicit === 'text' || explicit === 'structured') return explicit
+  const terminal = asString(workflow.terminal)
+  const style = asString(workflow.responseStyle).toLowerCase()
+  if (
+    terminal === 'Agent' ||
+    style === 'stream' ||
+    style.startsWith('stream_') ||
+    asString(workflow.replyPath)
+  ) {
+    return 'text'
+  }
+  if (terminal === 'Response' || style === 'sync') return 'structured'
+  if (Array.isArray(workflow.outputSchema) && workflow.outputSchema.length > 0) return 'structured'
+  if (Array.isArray(workflow.outputs) && workflow.outputs.length > 0) return 'structured'
+  if (isRecord(workflow.outputs)) return 'structured'
+  if (typeof workflow.outputs === 'string' && workflow.outputs.trim()) {
+    const outputs = workflow.outputs.trim().toLowerCase()
+    if (
+      outputs === 'content' ||
+      outputs === 'reply' ||
+      outputs === 'text' ||
+      workflow.outputs.includes(' ')
+    ) {
+      return 'text'
+    }
+    if (IDENTIFIER.test(toIdentifier(workflow.outputs))) return 'structured'
+    return 'text'
+  }
+  const name = workflowNameOf(asString(workflow.name) || asString(workflow.id))
+  if (name === 'send_message' || name === 'chat' || name.endsWith('_chat')) return 'text'
+  return 'structured'
+}
+
+function workflowsFromValue(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (!isRecord(value)) return []
+  return Object.entries(value).map(([name, workflow]) =>
+    isRecord(workflow) ? { name, ...workflow } : { name }
+  )
+}
+
+function normalizeWorkflowInput(value: unknown): unknown {
+  if (!isRecord(value)) return value
+  const outputKind = inferOutputKind(value)
+  return {
+    ...value,
+    name: workflowNameOf(asString(value.name) || asString(value.id) || ''),
+    startInputs: startInputsFromValue(value.startInputs ?? value.inputs).map((field) =>
+      normalizeStartFieldInput(field)
+    ),
+    outputKind,
+    terminal:
+      outputKind === 'text' ? 'Agent' : outputKind === 'structured' ? 'Response' : value.terminal,
+    responseStyle:
+      outputKind === 'text' ? 'stream' : outputKind === 'structured' ? 'sync' : value.responseStyle,
+    replyPath:
+      typeof value.replyPath === 'string'
+        ? value.replyPath
+        : outputKind === 'text'
+          ? 'content'
+          : value.replyPath,
+    outputSchema: normalizeOutputSchemaInput({ ...value, outputKind }),
+    streamSections: Array.isArray(value.streamSections) ? value.streamSections : [],
+  }
+}
+
+function resolveUseCaseWorkflowName(
+  record: Record<string, unknown>,
+  workflowNames: string[]
+): string {
+  const named = asString(record.workflow)
+  if (named) {
+    const matchedName = workflowNames.find((name) => workflowKey(name) === workflowKey(named))
+    if (matchedName) return matchedName
+  }
+  const haystack = `${asString(record.title)} ${asString(record.description)}`.toLowerCase()
+  const matched = workflowNames.find(
+    (name) => haystack.includes(name.toLowerCase()) || haystack.includes(name.replaceAll('_', ' '))
+  )
+  if (matched) return matched
+  if (named) return workflowNameOf(named)
+  return workflowNames[0] ?? ''
+}
+
+function happyInputFromStartInputs(startInputs: unknown): Record<string, unknown> {
+  if (!Array.isArray(startInputs)) return {}
+  const input: Record<string, unknown> = {}
+  for (const field of startInputs) {
+    if (!isRecord(field)) continue
+    const name = asString(field.name)
+    if (!name || field.example === undefined) continue
+    input[name] = field.example
+  }
+  return input
+}
+
+function normalizeUseCaseInput(
+  value: unknown,
+  index: number,
+  workflowNames: string[]
+): Record<string, unknown> {
+  const record = isRecord(value) ? value : {}
+  const title = asString(record.title) || `Case ${index + 1}`
+  return {
+    ...record,
+    id: asString(record.id) || title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    title,
+    description: asString(record.description) || title,
+    workflow: resolveUseCaseWorkflowName(record, workflowNames),
+    kind: record.kind === 'invalid' ? 'invalid' : 'happy',
+    input: isRecord(record.input) ? record.input : {},
+  }
+}
+
+function fillMissingHappyUseCases(
+  workflows: unknown[],
+  useCases: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  const next = [...useCases]
+  const usedIds = new Set(
+    next.flatMap((useCase) => (asString(useCase.id) ? [asString(useCase.id)] : []))
+  )
+  for (const workflow of workflows) {
+    if (!isRecord(workflow)) continue
+    const name = asString(workflow.name)
+    if (!name) continue
+    if (next.some((useCase) => useCase.workflow === name && useCase.kind !== 'invalid')) continue
+    let id = `${name}-happy`
+    let suffix = 2
+    while (usedIds.has(id)) {
+      id = `${name}-happy-${suffix}`
+      suffix += 1
+    }
+    usedIds.add(id)
+    next.push({
+      id,
+      title: name,
+      description: `Happy path for ${name}`,
+      workflow: name,
+      kind: 'happy',
+      input: happyInputFromStartInputs(workflow.startInputs),
+    })
+  }
+  return next
+}
+
+function normalizeToolsInput(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    const tool = asString(item).toLowerCase().replace(/[\s-]+/g, '_')
+    if (!tool) return []
+    if (tool === 'tables' || tool === 'user_table' || tool === 'workspace_table') return ['table']
+    return [tool]
+  })
+}
+
+/** Turns model or Clarify JSON into the shape compileAgentSpec checks. */
+function normalizeAgentSpecInput(value: unknown): unknown {
+  if (!isRecord(value)) return value
+  const source = isRecord(value.spec) && !asString(value.outcome) ? value.spec : value
+  if (!isRecord(source)) return value
+  const workflows = workflowsFromValue(source.workflows).map((workflow) =>
+    normalizeWorkflowInput(workflow)
+  )
+  const workflowNames = workflows.flatMap((workflow) => {
+    if (!isRecord(workflow)) return []
+    const name = asString(workflow.name)
+    return name ? [name] : []
+  })
+  const useCases = fillMissingHappyUseCases(
+    workflows,
+    Array.isArray(source.useCases)
+      ? source.useCases.map((useCase, index) =>
+          normalizeUseCaseInput(useCase, index, workflowNames)
+        )
+      : []
+  )
+  return {
+    ...source,
+    tools: normalizeToolsInput(source.tools),
+    workflows,
+    useCases,
+  }
 }
 
 function hostOf(value: string): string | null {
@@ -374,26 +697,30 @@ function parseUseCase(
   }
 }
 
-/** Compiles untrusted spec JSON. Shape errors fail closed. */
+/**
+ * Compiles untrusted spec JSON.
+ * Aliases are normalized first; remaining shape errors fail closed.
+ */
 export function compileAgentSpec(value: unknown): AgentSpecCompileResult {
   const errors: string[] = []
-  if (!isRecord(value)) return { ok: false, errors: ['Spec is not an object.'] }
+  const spec = normalizeAgentSpecInput(value)
+  if (!isRecord(spec)) return { ok: false, errors: ['Spec is not an object.'] }
 
-  const outcome = asString(value.outcome)
-  const successCriterion = asString(value.successCriterion)
-  const primaryUser = asString(value.primaryUser)
+  const outcome = asString(spec.outcome)
+  const successCriterion = asString(spec.successCriterion)
+  const primaryUser = asString(spec.primaryUser)
   if (!outcome) errors.push('Spec is missing outcome.')
   if (!successCriterion) errors.push('Spec is missing successCriterion.')
   if (!primaryUser) errors.push('Spec is missing primaryUser.')
 
-  const tools = Array.isArray(value.tools)
+  const tools = Array.isArray(spec.tools)
     ? Array.from(
-        new Set(value.tools.flatMap((item) => (asString(item) ? [asString(item)] : [])))
+        new Set(spec.tools.flatMap((item) => (asString(item) ? [asString(item)] : [])))
       ).sort(compareStrings)
     : []
 
-  const workflows = Array.isArray(value.workflows)
-    ? value.workflows.flatMap((item) => {
+  const workflows = Array.isArray(spec.workflows)
+    ? spec.workflows.flatMap((item) => {
         const parsed = parseWorkflow(item, errors)
         return parsed ? [parsed] : []
       })
@@ -403,8 +730,8 @@ export function compileAgentSpec(value: unknown): AgentSpecCompileResult {
   const names = new Set(workflows.map((workflow) => workflow.name))
   if (names.size !== workflows.length) errors.push('Workflow names must be unique.')
 
-  const useCases = Array.isArray(value.useCases)
-    ? value.useCases.flatMap((item) => {
+  const useCases = Array.isArray(spec.useCases)
+    ? spec.useCases.flatMap((item) => {
         const parsed = parseUseCase(item, errors, names)
         return parsed ? [parsed] : []
       })
