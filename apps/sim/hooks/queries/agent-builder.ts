@@ -341,11 +341,13 @@ export function useSendAgentBuilderHarness() {
       workspaceId,
       message,
       onEvent,
+      signal,
     }: {
       agentId: string
       workspaceId: string
       message: string
       onEvent?: (event: AgentBuilderHarnessStreamEvent) => void
+      signal?: AbortSignal
     }) => {
       // boundary-raw-fetch: streaming SSE response from agent-builder harness chat
       const response = await fetch(`/api/agent-builder/${agentId}/harness`, {
@@ -355,21 +357,33 @@ export function useSendAgentBuilderHarness() {
           Accept: 'text/event-stream',
         },
         body: JSON.stringify({ workspaceId, message }),
+        signal,
       })
       if (!response.ok || !response.body) {
         throw new Error(`Request failed (${response.status})`)
       }
 
       const reader = response.body.getReader()
+      const cancelReader = () => {
+        void reader.cancel()
+      }
+      signal?.addEventListener('abort', cancelReader, { once: true })
       const decoder = new TextDecoder()
       let buffer = ''
-      let donePayload: {
-        conversationId: string
-        messages: Array<{ id: string; role: 'user' | 'assistant'; text: string; createdAt: string }>
-        reply: string
-        needsRedeploy: boolean
-        testCasesResult: unknown
-      } | null = null
+      const doneState: {
+        payload: {
+          conversationId: string
+          messages: Array<{
+            id: string
+            role: 'user' | 'assistant'
+            text: string
+            createdAt: string
+          }>
+          reply: string
+          needsRedeploy: boolean
+          testCasesResult: unknown
+        } | null
+      } = { payload: null }
 
       const consume = (rawEvent: string) => {
         const line = rawEvent.trim()
@@ -388,8 +402,13 @@ export function useSendAgentBuilderHarness() {
           needsRedeploy?: boolean
           testCasesResult?: unknown
         }
-        if (event.type === 'done' && event.conversationId && event.messages && event.reply != null) {
-          donePayload = {
+        if (
+          event.type === 'done' &&
+          event.conversationId &&
+          event.messages &&
+          event.reply != null
+        ) {
+          doneState.payload = {
             conversationId: event.conversationId,
             messages: event.messages,
             reply: event.reply,
@@ -404,21 +423,32 @@ export function useSendAgentBuilderHarness() {
         onEvent?.(event)
       }
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) {
-          buffer += decoder.decode()
-          if (buffer.trim()) consume(buffer)
-          break
+      try {
+        while (true) {
+          signal?.throwIfAborted()
+          const { done, value } = await reader.read()
+          if (done) {
+            buffer += decoder.decode()
+            if (buffer.trim()) consume(buffer)
+            break
+          }
+          buffer += decoder.decode(value, { stream: true })
+          const events = buffer.split('\n\n')
+          buffer = events.pop() ?? ''
+          for (const rawEvent of events) consume(rawEvent)
         }
-        buffer += decoder.decode(value, { stream: true })
-        const events = buffer.split('\n\n')
-        buffer = events.pop() ?? ''
-        for (const rawEvent of events) consume(rawEvent)
+      } catch (error) {
+        if (signal?.aborted) throw new DOMException('Stopped.', 'AbortError')
+        throw error
+      } finally {
+        signal?.removeEventListener('abort', cancelReader)
       }
 
-      if (!donePayload) throw new Error('Harness chat ended before completion')
-      return donePayload
+      if (signal?.aborted) {
+        throw new DOMException('Stopped.', 'AbortError')
+      }
+      if (!doneState.payload) throw new Error('Harness chat ended before completion')
+      return doneState.payload
     },
     onSuccess: (data, variables) => {
       queryClient.setQueryData(agentBuilderKeys.harness(variables.workspaceId, variables.agentId), {
@@ -439,6 +469,18 @@ export function useSendAgentBuilderHarness() {
       })
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.deployResult(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),
+      })
+    },
+    onError: (error, variables) => {
+      if (!(error instanceof Error) || error.name !== 'AbortError') return
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.harness(variables.workspaceId, variables.agentId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: agentBuilderKeys.detail(variables.workspaceId, variables.agentId),
       })
       void queryClient.invalidateQueries({
         queryKey: agentBuilderKeys.testCases(variables.workspaceId, variables.agentId),

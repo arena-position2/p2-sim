@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button, Loader } from '@sim/emcn'
-import { ArrowUp } from '@sim/emcn/icons'
+import { ArrowUp, Square } from '@sim/emcn/icons'
 import {
   HarnessActivity,
   type HarnessActivityItem,
@@ -14,6 +14,10 @@ interface HarnessChatProps {
   agentId: string
   disabled?: boolean
   onTurnComplete?: (result: { needsRedeploy: boolean }) => void
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
 }
 
 export function HarnessChat({
@@ -28,11 +32,19 @@ export function HarnessChat({
   const [thinking, setThinking] = useState('')
   const [activity, setActivity] = useState<HarnessActivityItem[]>([])
   const bottomRef = useRef<HTMLDivElement>(null)
-  const messages = sendChat.data?.messages ?? chatQuery.data?.messages ?? []
+  const abortRef = useRef<AbortController | null>(null)
+  const stopped = sendChat.isError && isAbortError(sendChat.error)
+  const messages = stopped
+    ? (chatQuery.data?.messages ?? [])
+    : (sendChat.data?.messages ?? chatQuery.data?.messages ?? [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages.length, sendChat.isPending, activity.length, thinking])
+
+  useEffect(() => {
+    return () => abortRef.current?.abort()
+  }, [])
 
   const submit = () => {
     const message = draft.trim()
@@ -40,20 +52,25 @@ export function HarnessChat({
     setDraft('')
     setThinking('')
     setActivity([])
+    const controller = new AbortController()
+    abortRef.current = controller
     sendChat.mutate(
       {
         agentId,
         workspaceId,
         message,
+        signal: controller.signal,
         onEvent: (event) => {
           if (event.type === 'thinking_delta' && event.content) {
             setThinking((prev) => prev + event.content)
           } else if (event.type === 'tool_call_start' && event.toolCallId && event.toolName) {
+            const toolCallId = event.toolCallId
+            const toolName = event.toolName
             setActivity((prev) => [
               ...prev,
               {
-                id: event.toolCallId,
-                toolName: event.toolName,
+                id: toolCallId,
+                toolName,
                 args: event.args,
                 status: 'running',
               },
@@ -77,8 +94,19 @@ export function HarnessChat({
         onSuccess: (data) => {
           onTurnComplete?.({ needsRedeploy: data.needsRedeploy })
         },
+        onError: (error) => {
+          if (!isAbortError(error)) return
+          sendChat.reset()
+        },
+        onSettled: () => {
+          if (abortRef.current === controller) abortRef.current = null
+        },
       }
     )
+  }
+
+  const stop = () => {
+    abortRef.current?.abort()
   }
 
   return (
@@ -110,7 +138,7 @@ export function HarnessChat({
           <div ref={bottomRef} />
         </div>
       </div>
-      {sendChat.error ? (
+      {sendChat.error && !stopped ? (
         <p className='shrink-0 px-4 text-[var(--text-error)] text-caption'>
           {sendChat.error.message}
         </p>
@@ -131,15 +159,21 @@ export function HarnessChat({
             placeholder='Change a workflow, API, or test case'
             className='min-h-[44px] flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--surface-5)] px-3 py-2 text-[var(--text-primary)] text-caption placeholder:text-[var(--text-muted)] focus:border-[var(--brand-blue)] focus:outline-none'
           />
-          <Button
-            variant='primary'
-            size='sm'
-            disabled={disabled || sendChat.isPending || draft.trim().length === 0}
-            onClick={submit}
-            aria-label='Send harness message'
-          >
-            <ArrowUp className='size-[14px]' />
-          </Button>
+          {sendChat.isPending ? (
+            <Button variant='default' size='sm' onClick={stop} aria-label='Stop harness chat'>
+              <Square className='size-[14px]' />
+            </Button>
+          ) : (
+            <Button
+              variant='primary'
+              size='sm'
+              disabled={disabled || draft.trim().length === 0}
+              onClick={submit}
+              aria-label='Send harness message'
+            >
+              <ArrowUp className='size-[14px]' />
+            </Button>
+          )}
         </div>
       </div>
     </aside>

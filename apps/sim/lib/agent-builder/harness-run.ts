@@ -35,6 +35,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** True when the caller stopped the harness, or the fetch/stream aborted. */
+export function isHarnessAbortError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true
+  return error instanceof Error && error.name === 'AbortError'
+}
+
 function curlForWorkflow(
   curlCommand: string | null | undefined,
   workflowId: string
@@ -66,14 +72,17 @@ function executeInputBody(input: Record<string, unknown>): Record<string, unknow
 }
 
 /** Reads a JSON Render agent-events-v1 body, including `/run/steps` frames. */
-export async function consumeExecuteStream(body: ReadableStream<Uint8Array>): Promise<{
+export async function consumeExecuteStream(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal
+): Promise<{
   finalData: unknown
   error: string | null
   sections: string[]
   thinkingSeen: boolean
   toolCallsSeen: boolean
 }> {
-  const state = await consumeWorkflowStream(body, new AbortController().signal)
+  const state = await consumeWorkflowStream(body, signal ?? new AbortController().signal)
   const sections = state.steps.flatMap((step) => {
     if (step.status !== 'done' && step.status !== 'error') return []
     const names = [step.name, step.slug].filter((value) => value.trim().length > 0)
@@ -92,7 +101,10 @@ export async function consumeExecuteStream(body: ReadableStream<Uint8Array>): Pr
  * Draft execute uses canvas execution-events (`data: { type, data }`), not
  * public agent-events `event: final` frames.
  */
-async function consumeDraftExecuteStream(body: ReadableStream<Uint8Array>): Promise<{
+async function consumeDraftExecuteStream(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal
+): Promise<{
   finalData: unknown
   error: string | null
   sections: string[]
@@ -100,6 +112,10 @@ async function consumeDraftExecuteStream(body: ReadableStream<Uint8Array>): Prom
   toolCallsSeen: boolean
 }> {
   const reader = body.getReader()
+  const cancelReader = () => {
+    void reader.cancel()
+  }
+  signal?.addEventListener('abort', cancelReader, { once: true })
   const decoder = new TextDecoder()
   const parser = createSseLineParser()
   let finalData: unknown
@@ -151,16 +167,24 @@ async function consumeDraftExecuteStream(body: ReadableStream<Uint8Array>): Prom
 
   try {
     while (true) {
+      signal?.throwIfAborted()
       const { done, value } = await reader.read()
       if (done) break
       applyLines(parser.push(decoder.decode(value, { stream: true })))
     }
     applyLines(parser.push(decoder.decode()))
     applyLines(parser.flush())
+  } catch (error) {
+    if (isHarnessAbortError(error, signal)) {
+      throw error instanceof Error ? error : new DOMException('Stopped.', 'AbortError')
+    }
+    throw error
   } finally {
+    signal?.removeEventListener('abort', cancelReader)
     reader.releaseLock()
   }
 
+  signal?.throwIfAborted()
   return { finalData, error, sections, thinkingSeen, toolCallsSeen }
 }
 
@@ -176,13 +200,16 @@ export function isHarnessStreamProtocolError(message: string): boolean {
 export async function pollWorkflowJob(params: {
   jobId: string
   headers: Record<string, string>
+  signal?: AbortSignal
 }): Promise<{ statusCode: number; body: unknown; error?: string }> {
   const origin = getInternalApiBaseUrl()
   for (let attempt = 0; attempt < 120; attempt++) {
+    params.signal?.throwIfAborted()
     // boundary-raw-fetch: poll async workflow job status on the public jobs API
     const response = await fetch(`${origin}/api/jobs/${params.jobId}`, {
       method: 'GET',
       headers: params.headers,
+      signal: params.signal,
     })
     const json: unknown = await response.json().catch(() => null)
     if (!response.ok) {
@@ -219,6 +246,7 @@ export async function pollWorkflowJob(params: {
       }
     }
     await sleep(1000)
+    params.signal?.throwIfAborted()
   }
   return { statusCode: 504, body: { error: 'Async job timed out.' }, error: 'Async job timed out.' }
 }
@@ -236,6 +264,7 @@ export async function runHarnessCase(params: {
   cookieHeader?: string
   curlCommand?: string | null
   userEmail?: string
+  signal?: AbortSignal
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }): Promise<HarnessRun> {
   const toolCallId = generateId()
@@ -311,6 +340,7 @@ export async function runHarnessCase(params: {
   }
 
   try {
+    params.signal?.throwIfAborted()
     // boundary-raw-fetch: harness judges the public workflow execute envelope
     const response = await fetch(`${origin}/api/workflows/${params.workflowId}/execute`, {
       method: 'POST',
@@ -319,6 +349,7 @@ export async function runHarnessCase(params: {
         ...(envelope.async ? { 'X-Execution-Mode': 'async' } : {}),
       },
       body: JSON.stringify(payload),
+      signal: params.signal,
     })
     const headerExecutionId =
       response.headers.get(WORKFLOW_EXECUTION_ID_HEADER)?.trim() || undefined
@@ -337,7 +368,7 @@ export async function runHarnessCase(params: {
           json ?? { error: 'Async execute failed.' }
         )
       }
-      const polled = await pollWorkflowJob({ jobId: json.jobId, headers })
+      const polled = await pollWorkflowJob({ jobId: json.jobId, headers, signal: params.signal })
       const outputBody = JSON.stringify(polled.body, null, 2)
       const success = polled.statusCode >= 200 && polled.statusCode < 300 && !polled.error
       params.onEvent?.({
@@ -378,8 +409,8 @@ export async function runHarnessCase(params: {
       }
       if (!response.body) return fail(500, 'Stream execute returned no body.')
       const consumed = params.deployed
-        ? await consumeExecuteStream(response.body)
-        : await consumeDraftExecuteStream(response.body)
+        ? await consumeExecuteStream(response.body, params.signal)
+        : await consumeDraftExecuteStream(response.body, params.signal)
       if (consumed.finalData === undefined || consumed.finalData === null) {
         return fail(500, consumed.error ?? 'Stream ended without a final frame.')
       }
@@ -457,6 +488,7 @@ export async function runHarnessCase(params: {
       ...(headerExecutionId ? { executionId: headerExecutionId } : {}),
     }
   } catch (error) {
+    if (isHarnessAbortError(error, params.signal)) throw error
     return fail(500, error instanceof Error ? error.message : 'Execute request failed.')
   }
 }

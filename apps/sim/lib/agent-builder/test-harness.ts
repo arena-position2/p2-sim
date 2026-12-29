@@ -23,6 +23,7 @@ import {
 } from '@/lib/agent-builder/harness-result'
 import {
   type HarnessRun,
+  isHarnessAbortError,
   isHarnessStreamProtocolError,
   runHarnessCase,
 } from '@/lib/agent-builder/harness-run'
@@ -90,6 +91,7 @@ type RunTestHarnessPassParams = TestHarnessPromptParams & {
   spec: AgentSpec
   cookieHeader?: string
   userEmail?: string
+  signal?: AbortSignal
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }
 
@@ -389,8 +391,10 @@ async function repairOwnedGraphIssues(
       issues: issue.issues,
       onEvent: params.onEvent,
       restrictWorkflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
+      signal: params.signal,
     })
   }
+  params.signal?.throwIfAborted()
   await reloadOwnedWorkflows(params)
   const remaining = await collectGraphIssues(params)
   const primaryIssues = remaining.filter((issue) => issue.workflowId === params.workflowId)
@@ -635,6 +639,7 @@ async function runCopilotHarnessTurn(
       disabledTools: [...TEST_HARNESS_DISABLED_TOOLS],
       forceServerWorkflowRuns: true,
       restrictWorkflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
+      signal: params.signal,
       ...(params.deployed ? { forceDeployedWorkflowRuns: true } : {}),
     })) {
       params.onEvent?.(event)
@@ -692,6 +697,7 @@ async function runCopilotHarnessTurn(
       }
     }
   } catch (error) {
+    if (isHarnessAbortError(error, params.signal)) throw error
     const messageText = error instanceof Error ? error.message : String(error)
     if (redeployError) throw error
     summary += `\n${messageText}`
@@ -733,6 +739,7 @@ async function runHarnessSuite(
   const obtainedByCaseId = new Map<string, unknown>()
   const runs: HarnessRun[] = []
   for (const sample of suite) {
+    params.signal?.throwIfAborted()
     if (sample.fillError) {
       const output = { error: sample.fillError }
       runs.push({
@@ -781,6 +788,7 @@ async function runHarnessSuite(
       cookieHeader: params.cookieHeader,
       curlCommand: params.curlCommand,
       userEmail: params.userEmail,
+      signal: params.signal,
       onEvent: params.onEvent,
     })
     runs.push(run)
@@ -841,6 +849,7 @@ async function runTestHarnessPass(params: RunTestHarnessPassParams): Promise<{
   seenHashes.add(await ownedGraphHash(ownedWorkflows(params).map((workflow) => workflow.id)))
 
   while (!abortedReason) {
+    params.signal?.throwIfAborted()
     if (graphIssues.length > 0) {
       if (fixRounds >= MAX_TEST_HARNESS_FIX_ROUNDS) {
         capReached = true
@@ -1143,6 +1152,7 @@ export async function runAgentTestHarness(params: {
   deployed?: boolean
   cookieHeader?: string
   userEmail?: string
+  signal?: AbortSignal
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }): Promise<AgentBuilderTestCasesPayload> {
   const curlCommand = params.curlCommand ?? ''
@@ -1192,9 +1202,11 @@ export async function runAgentTestHarness(params: {
       linkedWorkflows,
       cookieHeader: params.cookieHeader,
       userEmail: params.userEmail,
+      signal: params.signal,
       onEvent: params.onEvent,
     })
   } catch (error) {
+    if (isHarnessAbortError(error, params.signal)) throw error
     const message = getErrorMessage(error, 'The test harness failed.')
     return persistTestHarnessResult({
       agentId: params.agentId,

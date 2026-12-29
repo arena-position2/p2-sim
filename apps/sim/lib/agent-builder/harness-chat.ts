@@ -11,6 +11,7 @@ import {
   clearedTestCasesResult,
   preservedHarnessFields,
 } from '@/lib/agent-builder/harness-result'
+import { isHarnessAbortError } from '@/lib/agent-builder/harness-run'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderModelConfig } from '@/lib/agent-builder/model-config'
 import { loadAgentSpec, saveAgentSpec } from '@/lib/agent-builder/spec-store'
@@ -40,6 +41,7 @@ interface HarnessChatTurnParams {
   message: string
   cookieHeader?: string
   userEmail?: string
+  signal?: AbortSignal
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }
 
@@ -140,6 +142,7 @@ async function runOwnedHarnessSuite(params: {
   workflowIds: string[]
   cookieHeader?: string
   userEmail?: string
+  signal?: AbortSignal
   onEvent?: (event: LocalCopilotStreamEvent) => void
 }): Promise<AgentTestCasesResult> {
   if (!params.agent.workflowId) throw new Error('Workflow has not been created for this agent yet')
@@ -164,6 +167,7 @@ async function runOwnedHarnessSuite(params: {
     deployed,
     cookieHeader: params.cookieHeader,
     userEmail: params.userEmail,
+    signal: params.signal,
     onEvent: params.onEvent,
   })
 }
@@ -252,6 +256,67 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     )
   )
 
+  try {
+    params.signal?.throwIfAborted()
+    return await runHarnessChatTurnWork({
+      ...params,
+      agent,
+      previous,
+      conversationId,
+      ownedIds,
+    })
+  } catch (error) {
+    if (!isHarnessAbortError(error, params.signal)) throw error
+    await appendMessage({
+      conversationId,
+      role: 'assistant',
+      content: { text: 'Stopped.' },
+    })
+    const chatMessages = serializeChat(await getMessages(conversationId))
+    await db
+      .update(agentBuilder)
+      .set({
+        testCasesResult: {
+          docFilePath: previous?.docFilePath ?? '',
+          docFileName: previous?.docFileName ?? '',
+          docContent: previous?.docContent ?? '',
+          testCases: previous?.testCases ?? [],
+          harness: previous?.harness,
+          ...preservedHarnessFields(previous),
+          harnessChat: chatMessages,
+          harnessConversationId: conversationId,
+        },
+      })
+      .where(
+        and(eq(agentBuilder.id, params.agentId), eq(agentBuilder.workspaceId, params.workspaceId))
+      )
+    return {
+      conversationId,
+      messages: chatMessages,
+      reply: 'Stopped.',
+      testCasesResult: previous,
+      needsRedeploy: false,
+    }
+  }
+}
+
+async function runHarnessChatTurnWork(
+  params: HarnessChatTurnParams & {
+    agent: typeof agentBuilder.$inferSelect
+    previous: AgentTestCasesResult | null
+    conversationId: string
+    ownedIds: string[]
+  }
+): Promise<{
+  conversationId: string
+  messages: AgentHarnessChatMessage[]
+  reply: string
+  testCasesResult: AgentTestCasesResult | null
+  needsRedeploy: boolean
+}> {
+  const { agent, previous, conversationId, ownedIds } = params
+  if (!agent.workflowId) throw new Error('Workflow has not been created for this agent yet')
+
   if (isSuiteRerunRequest(params.message)) {
     let testCasesResult: AgentTestCasesResult | null = previous
     try {
@@ -263,9 +328,11 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
         workflowIds: ownedIds,
         cookieHeader: params.cookieHeader,
         userEmail: params.userEmail,
+        signal: params.signal,
         onEvent: params.onEvent,
       })
     } catch (error) {
+      if (isHarnessAbortError(error, params.signal)) throw error
       logger.warn('Harness chat could not rerun the test suite', {
         agentId: params.agentId,
         error: error instanceof Error ? error.message : 'unknown',
@@ -365,6 +432,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
     forceServerWorkflowRuns: true,
     restrictWorkflowIds: ownedIds,
     disabledTools: [...HARNESS_CHAT_DISABLED_TOOLS],
+    signal: params.signal,
     ...(agent.deployResult?.curlCommand ? { forceDeployedWorkflowRuns: true } : {}),
   })) {
     params.onEvent?.(event)
@@ -416,6 +484,7 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
       config: getAgentBuilderModelConfig(),
       forceServerWorkflowRuns: true,
       restrictWorkflowIds: [...ownedIds, createdWorkflowId],
+      signal: params.signal,
     })) {
       params.onEvent?.(event)
       if (event.type === 'text_delta' && event.content) assistantText += event.content
@@ -531,9 +600,11 @@ export async function runHarnessChatTurn(params: HarnessChatTurnParams): Promise
         workflowIds: nextWorkflowIds,
         cookieHeader: params.cookieHeader,
         userEmail: params.userEmail,
+        signal: params.signal,
         onEvent: params.onEvent,
       })
     } catch (error) {
+      if (isHarnessAbortError(error, params.signal)) throw error
       logger.warn('Harness chat could not rerun the test suite', {
         agentId: params.agentId,
         error: error instanceof Error ? error.message : 'unknown',

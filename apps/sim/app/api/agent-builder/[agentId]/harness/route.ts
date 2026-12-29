@@ -4,8 +4,9 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { and, eq } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
-import { copilotEventToClientPayload } from '@/lib/agent-builder/harness-events'
 import { loadHarnessChat, runHarnessChatTurn } from '@/lib/agent-builder/harness-chat'
+import { copilotEventToClientPayload } from '@/lib/agent-builder/harness-events'
+import { isHarnessAbortError } from '@/lib/agent-builder/harness-run'
 import {
   getAgentBuilderHarnessContract,
   postAgentBuilderHarnessContract,
@@ -110,6 +111,7 @@ export const POST = withRouteHandler(
               message,
               cookieHeader: request.headers.get('cookie') ?? '',
               userEmail: session.user.email ?? '',
+              signal: request.signal,
               onEvent: (event) => {
                 const live = copilotEventToClientPayload(event)
                 if (live) send(live)
@@ -117,6 +119,10 @@ export const POST = withRouteHandler(
             })
             send({ type: 'done', ...toResponse(result) })
           } catch (error) {
+            if (isHarnessAbortError(error, request.signal)) {
+              logger.info('Agent builder harness chat stopped', { agentId, workspaceId })
+              return
+            }
             const errorMessage = getErrorMessage(error, 'Failed to run the harness chat')
             logger.error('Agent builder harness chat failed', {
               agentId,
@@ -147,9 +153,14 @@ export const POST = withRouteHandler(
         message,
         cookieHeader: request.headers.get('cookie') ?? '',
         userEmail: session.user.email ?? '',
+        signal: request.signal,
       })
       return NextResponse.json(toResponse(result))
     } catch (error) {
+      if (isHarnessAbortError(error, request.signal)) {
+        logger.info('Agent builder harness chat stopped', { agentId, workspaceId })
+        return NextResponse.json({ error: 'Stopped.' }, { status: 409 })
+      }
       const errorMessage = getErrorMessage(error, 'Failed to run the harness chat')
       logger.error('Agent builder harness chat failed', {
         agentId,

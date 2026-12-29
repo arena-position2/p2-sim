@@ -28,6 +28,7 @@ export type PopulateSpecWorkflowParams = {
   config?: LocalCopilotConfig
   onEvent?: (event: LocalCopilotStreamEvent) => void
   restrictWorkflowIds?: string[]
+  signal?: AbortSignal
 }
 
 /**
@@ -70,6 +71,7 @@ export async function populateSpecWorkflow(params: PopulateSpecWorkflowParams): 
       params.primaryWorkflowId,
       params.workflowId,
     ],
+    signal: params.signal,
   })) {
     params.onEvent?.(event)
     if (event.type === 'patch_proposed' && event.patchId) {
