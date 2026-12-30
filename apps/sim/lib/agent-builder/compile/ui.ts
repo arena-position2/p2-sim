@@ -1397,7 +1397,7 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
       },
     })
   }
-  if (chatFeatures.copy || chatFeatures.feedback) {
+  if (chatFeatures.copy || chatFeatures.feedback === 'thumbs') {
     tree.add('thread-actions', {
       type: 'message_actions',
       props: {
@@ -1409,6 +1409,15 @@ function compileChat(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): s
         selected: { $bindState: '/ui/feedback' },
       },
       visible: DONE,
+      on: {
+        ...(chatFeatures.copy ? { copy: setStateAction('/ui/copied', true) } : {}),
+        ...(chatFeatures.feedback === 'thumbs'
+          ? {
+              good: setStateAction('/ui/feedback', 'good'),
+              bad: setStateAction('/ui/feedback', 'bad'),
+            }
+          : {}),
+      },
     })
   }
   if (chatFeatures.feedback === 'stars') {
@@ -2679,6 +2688,7 @@ export function compileAgentUi(spec: AgentSpec, slots: AgentUiSlots): CompiledAg
             renameDraft: '',
             lastMessage: '',
             lastFiles: [],
+            copied: false,
             feedback: '',
             feedbackComment: '',
           },

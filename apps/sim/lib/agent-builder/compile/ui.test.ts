@@ -100,7 +100,11 @@ const chatSpec = makeSpec({
   class: 'chat',
   inputs: [{ key: 'tone', label: 'Tone', type: 'string', required: false }],
   output: { kind: 'stream' },
-  ui: { interaction: 'chat', result: 'prose' },
+  ui: {
+    interaction: 'chat',
+    result: 'prose',
+    features: { copy: true, feedback: 'thumbs' },
+  },
   examples: [{ input: { message: 'Hi' }, expectation: 'Greets the user' }],
 })
 

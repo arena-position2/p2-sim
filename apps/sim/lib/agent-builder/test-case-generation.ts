@@ -1,4 +1,5 @@
 import { createLogger } from '@sim/logger'
+import { toStringOrNull } from '@sim/utils/coerce'
 import { getErrorMessage } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
 import { AGENT_BUILDER_DOMAIN_GUIDANCE } from '@/lib/agent-builder/domain-guidance'
@@ -188,9 +189,9 @@ async function askForExamples(spec: AgentSpec, count: number): Promise<unknown> 
         content: [
           'You are a QA engineer writing test cases for an AI agent from its spec.',
           AGENT_BUILDER_DOMAIN_GUIDANCE,
-          `Write ${count} test cases that cover the operations the spec describes: the main path, a narrower request, and one invalid or empty input when the agent has to handle one. Do not repeat an existing example.`,
+          `Write ${count} test cases that cover the operations the spec describes: the main path, a narrower request, and one edge case with a valid required input. Do not repeat an existing example.`,
           'Each case has "input", an object keyed only by the listed input keys, and "expectation", one or two sentences a reviewer can check the output against.',
-          'Include every required input. An input marked "always null" is text, a link, or a file the user provides, so set it to null. Never invent a URL or sample text.',
+          'Include every required input with a non-empty value. An input marked "always null" is text, a link, or a file the user provides, so set it to null. Never invent a URL or sample text.',
           'Respond ONLY with JSON: {"cases": [{"input": {...}, "expectation": "..."}]}',
         ].join('\n'),
       },
@@ -238,11 +239,31 @@ function readExample(spec: AgentSpec, candidate: unknown): AgentSpecExample | nu
     input[field.key] = null
   }
   const reused = reuseConfirmedSources(spec, input, spec.examples)
+  if (missingRequiredExampleInput(spec, reused.input)) return null
   return {
     input: reused.input,
     expectation: candidate.expectation.trim().slice(0, 4000),
     ...(reused.confirmedInputs ? { confirmedInputs: reused.confirmedInputs } : {}),
   }
+}
+
+function missingRequiredExampleInput(spec: AgentSpec, input: Record<string, unknown>): boolean {
+  if (spec.class === 'chat') {
+    const message = toStringOrNull(input[CHAT_MESSAGE_KEY])
+    if (!message?.trim()) return true
+  }
+  for (const field of spec.inputs) {
+    if (!field.required || realValueKind(field, spec)) continue
+    if (emptyExampleValue(input[field.key])) return true
+  }
+  return false
+}
+
+function emptyExampleValue(value: unknown): boolean {
+  if (value === undefined || value === null) return true
+  const text = toStringOrNull(value)
+  if (text !== null) return text.trim() === ''
+  return Array.isArray(value) && value.length === 0
 }
 
 /**
