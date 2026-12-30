@@ -8,7 +8,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { parseAsInteger, useQueryState } from 'nuqs'
 import { runBlockedReason } from '@/lib/agent-builder/build-status'
-import { isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
+import { failedLinkedDeploy, isSuccessfulDeploy } from '@/lib/agent-builder/deploy-success'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { describeSchedule } from '@/lib/agent-builder/spec/background'
 import { type AgentBuilderStaleStep, staleStepNumber } from '@/lib/agent-builder/stale-step'
@@ -201,6 +201,11 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     existingAgent.data?.agent.status
   const workflowId =
     createdWorkflowResult?.workflowId ?? existingAgent.data?.agent.workflowId ?? null
+  const testDeploy =
+    deployAndTest.data ??
+    deployResultQuery.data?.result ??
+    existingAgent.data?.agent.deployResult ??
+    null
   const staleFromStep: AgentBuilderStaleStep | null =
     existingAgent.data?.agent.staleFromStep ?? null
   const savedBuildError =
@@ -575,9 +580,17 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     })
   }
 
-  const handleGenerateTestCases = () => {
+  const handleGenerateTestCases = (options?: {
+    confirmStageIds?: string[]
+    stageInputs?: Record<string, Record<string, unknown>>
+  }) => {
     if (!activeAgentId || generateTestCases.isPending) return
-    generateTestCases.mutate({ agentId: activeAgentId, workspaceId })
+    generateTestCases.mutate({
+      agentId: activeAgentId,
+      workspaceId,
+      confirmStageIds: options?.confirmStageIds,
+      stageInputs: options?.stageInputs,
+    })
   }
 
   const handleOpenWorkflow = (targetWorkflowId: string) => {
@@ -1011,12 +1024,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 agentId={activeAgentId}
                 agentName={agentName || breadcrumbName}
                 workflowId={workflowId}
-                deploySucceeded={isSuccessfulDeploy(
-                  deployAndTest.data ??
-                    deployResultQuery.data?.result ??
-                    existingAgent.data?.agent.deployResult ??
-                    null
-                )}
+                deploySucceeded={isSuccessfulDeploy(testDeploy) && !failedLinkedDeploy(testDeploy)}
                 spec={specQuery.data?.spec ?? null}
                 specRevision={specQuery.data?.revision ?? null}
                 isLoadingExisting={testCasesQuery.isLoading}

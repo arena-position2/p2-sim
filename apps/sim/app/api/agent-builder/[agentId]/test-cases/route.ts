@@ -45,7 +45,12 @@ export const POST = defineInternalJsonRoute({
     project: internalOrchestrationErrorPolicy.project,
     unhandled: () => internalErrorResponse(500, { error: 'Failed to run the test cases' }),
   },
-  mapInput: ({ params, body }) => ({ workspaceId: body.workspaceId, agentId: params.agentId }),
+  mapInput: ({ params, body }) => ({
+    workspaceId: body.workspaceId,
+    agentId: params.agentId,
+    confirmStageIds: body.confirmStageIds,
+    stageInputs: body.stageInputs,
+  }),
   useCase: runAgentTestCases,
 })
 
@@ -67,6 +72,8 @@ export const PATCH = defineInternalJsonRoute({
     input: body.input,
     expectation: body.expectation,
     expectedRevision: body.expectedRevision,
+    confirmStageIds: body.confirmStageIds,
+    stageInputs: body.stageInputs,
   }),
   useCase: updateAgentTestCase,
 })

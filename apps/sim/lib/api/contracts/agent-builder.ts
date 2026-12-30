@@ -512,6 +512,10 @@ export const setAgentBuilderScheduleContract = defineRouteContract({
 
 const generateAgentBuilderTestCasesBodySchema = z.object({
   workspaceId: workspaceIdSchema,
+  /** Later stages with tools the user confirmed for this run. */
+  confirmStageIds: z.array(z.string()).max(6).optional(),
+  /** Values for later-stage inputs, keyed by stage id. */
+  stageInputs: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
 })
 
 const agentBuilderTestCaseItemSchema = z.object({
@@ -526,6 +530,7 @@ const agentBuilderTestCaseItemSchema = z.object({
   /** Set for spec examples: pass when the output matches the schema and the expectation. */
   verdict: z.enum(['pass', 'fail', 'not-judged']).optional(),
   reason: z.string().optional(),
+  failureKind: z.enum(['http', 'schema', 'expectation']).optional(),
   /** Position in `spec.examples` of the example this case ran. Absent for a pre-spec agent. */
   exampleIndex: z.number().int().min(0).optional(),
   source: z.enum(['example', 'generated']).optional(),
@@ -535,6 +540,23 @@ const agentBuilderTestCaseItemSchema = z.object({
   heldReason: z.string().optional(),
 })
 
+const agentBuilderLaterStageSchema = z.object({
+  stageId: z.string(),
+  title: z.string(),
+  inputPayload: z.string(),
+  statusCode: z.number(),
+  outputBody: z.string(),
+  inputFilePath: z.string(),
+  outputFilePath: z.string(),
+  verdict: z.enum(['pass', 'fail', 'not-judged']).optional(),
+  reason: z.string().optional(),
+  failureKind: z.enum(['http', 'schema', 'expectation']).optional(),
+  status: z.enum(['ran', 'needs-input', 'needs-confirm']).optional(),
+  missingInputs: z.array(z.string()).optional(),
+  heldReason: z.string().optional(),
+  workflowId: z.string().optional(),
+})
+
 const generateAgentBuilderTestCasesResponseSchema = z.object({
   docFilePath: z.string(),
   docFileName: z.string(),
@@ -542,6 +564,9 @@ const generateAgentBuilderTestCasesResponseSchema = z.object({
   /** Workspace Files folder for files the user gives test cases. */
   inputFolderId: z.string().optional(),
   testCases: z.array(agentBuilderTestCaseItemSchema),
+  laterStages: z.array(agentBuilderLaterStageSchema).optional(),
+  stageInputs: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+  confirmedStageIds: z.array(z.string()).optional(),
   /** Outcome of the capped repair pass after unexpected failures. */
   repair: z
     .object({
@@ -560,6 +585,7 @@ export type AgentBuilderTestCasesResult = z.infer<
   typeof generateAgentBuilderTestCasesResponseSchema
 >
 export type AgentBuilderTestCase = AgentBuilderTestCasesResult['testCases'][number]
+export type AgentBuilderLaterStage = NonNullable<AgentBuilderTestCasesResult['laterStages']>[number]
 
 const getAgentBuilderTestCasesResponseSchema = z.object({
   result: generateAgentBuilderTestCasesResponseSchema.nullable(),
@@ -588,6 +614,8 @@ const updateAgentBuilderTestCaseBodySchema = z.object({
   expectation: z.string().trim().min(1).max(4_000),
   /** The spec revision the Test step loaded. A stale revision is refused with 409. */
   expectedRevision: z.number().int().min(0),
+  confirmStageIds: z.array(z.string()).max(6).optional(),
+  stageInputs: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
 })
 
 const updateAgentBuilderTestCaseResponseSchema = z.object({

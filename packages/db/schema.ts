@@ -10560,6 +10560,7 @@ export const agentBuilder = pgTable(
         outputFilePath: string
         verdict?: 'pass' | 'fail' | 'not-judged'
         reason?: string
+        failureKind?: 'http' | 'schema' | 'expectation'
         /** Position in `spec.examples` of the example this case ran. */
         exampleIndex?: number
         source?: 'example' | 'generated'
@@ -10568,6 +10569,27 @@ export const agentBuilder = pgTable(
         missingInputs?: string[]
         heldReason?: string
       }>
+      /** Later wizard stages, run once after the first stage passes. */
+      laterStages?: Array<{
+        stageId: string
+        title: string
+        inputPayload: string
+        statusCode: number
+        outputBody: string
+        inputFilePath: string
+        outputFilePath: string
+        verdict?: 'pass' | 'fail' | 'not-judged'
+        reason?: string
+        failureKind?: 'http' | 'schema' | 'expectation'
+        status?: 'ran' | 'needs-input' | 'needs-confirm'
+        missingInputs?: string[]
+        heldReason?: string
+        workflowId?: string
+      }>
+      /** Values the user gave later-stage inputs. */
+      stageInputs?: Record<string, Record<string, unknown>>
+      /** Later stages with tools that the user confirmed before Test ran them. */
+      confirmedStageIds?: string[]
       /** Outcome of the capped repair pass after unexpected failures. */
       repair?: {
         attempted: boolean

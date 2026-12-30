@@ -450,10 +450,20 @@ export function useGenerateAgentBuilderTestCases() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
+    mutationFn: ({
+      agentId,
+      workspaceId,
+      confirmStageIds,
+      stageInputs,
+    }: {
+      agentId: string
+      workspaceId: string
+      confirmStageIds?: string[]
+      stageInputs?: Record<string, Record<string, unknown>>
+    }) =>
       requestJson(generateAgentBuilderTestCasesContract, {
         params: { agentId },
-        body: { workspaceId },
+        body: { workspaceId, confirmStageIds, stageInputs },
       }),
     onSuccess: (data, variables) => {
       queryClient.setQueryData(

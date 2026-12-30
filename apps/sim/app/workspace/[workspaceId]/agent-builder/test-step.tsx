@@ -8,6 +8,7 @@ import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
 import { testsBlockUi, uiBlockedReason } from '@/lib/agent-builder/test-gate'
 import type {
+  AgentBuilderLaterStage,
   AgentBuilderTestCase,
   AgentBuilderTestCasesResult,
 } from '@/lib/api/contracts/agent-builder'
@@ -39,7 +40,10 @@ interface TestStepProps {
   testCasesResult: AgentBuilderTestCasesResult | null
   staleFromStep?: AgentBuilderStaleStep | null
   onResolveStale?: () => void
-  onGenerateTestCases: () => void
+  onGenerateTestCases: (options?: {
+    confirmStageIds?: string[]
+    stageInputs?: Record<string, Record<string, unknown>>
+  }) => void
   onGenerateUi: () => void
 }
 
@@ -175,8 +179,114 @@ function caseBadge(tc: AgentBuilderTestCase): { label: string; tone: 'pass' | 'f
   if (tc.status === 'needs-input') return { label: 'Needs your input', tone: 'muted' }
   if (tc.verdict === 'pass') return { label: 'Pass', tone: 'pass' }
   if (tc.verdict === 'fail') return { label: 'Fail', tone: 'fail' }
-  if (tc.verdict === 'not-judged') return { label: 'Not judged', tone: 'muted' }
+  if (tc.verdict === 'not-judged') return { label: 'Grading unfinished', tone: 'muted' }
   return { label: `HTTP ${tc.statusCode}`, tone: 'muted' }
+}
+
+function stageBadge(stage: AgentBuilderLaterStage): {
+  label: string
+  tone: 'pass' | 'fail' | 'muted'
+} {
+  if (stage.status === 'needs-input') return { label: 'Needs your input', tone: 'muted' }
+  if (stage.status === 'needs-confirm') return { label: 'Needs confirmation', tone: 'muted' }
+  if (stage.verdict === 'pass') return { label: 'Pass', tone: 'pass' }
+  if (stage.verdict === 'fail') return { label: 'Fail', tone: 'fail' }
+  return { label: `HTTP ${stage.statusCode}`, tone: 'muted' }
+}
+
+function LaterStageCard({
+  spec,
+  stage,
+  disabled,
+  onConfirm,
+  onSubmitInputs,
+}: {
+  spec: AgentSpec
+  stage: AgentBuilderLaterStage
+  disabled: boolean
+  onConfirm: () => void
+  onSubmitInputs: (values: Record<string, unknown>) => void
+}) {
+  const stageSpec = spec.stages?.find((item) => item.id === stage.stageId)
+  const missing = stage.missingInputs ?? []
+  const [texts, setTexts] = useState<Record<string, string>>({})
+  const badge = stageBadge(stage)
+  return (
+    <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 p-4'>
+      <div className='flex items-start justify-between gap-2'>
+        <span className='font-medium text-[var(--text-primary)] text-small'>{stage.title}</span>
+        <span
+          className={cn(
+            'rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-medium text-caption',
+            badge.tone === 'pass' && 'text-[var(--brand-blue)]',
+            badge.tone === 'fail' && 'text-[var(--text-error)]',
+            badge.tone === 'muted' && 'text-[var(--text-secondary)]'
+          )}
+        >
+          {badge.label}
+        </span>
+      </div>
+      {stage.reason || stage.heldReason ? (
+        <p
+          className={cn(
+            'text-caption',
+            stage.verdict === 'fail' ? 'text-[var(--text-error)]' : 'text-[var(--text-muted)]'
+          )}
+        >
+          {stage.heldReason ?? stage.reason}
+        </p>
+      ) : null}
+      {stage.status === 'needs-confirm' ? (
+        <Button
+          variant='primary'
+          size='sm'
+          className='self-start'
+          disabled={disabled}
+          onClick={onConfirm}
+        >
+          Confirm and run
+        </Button>
+      ) : null}
+      {stage.status === 'needs-input' ? (
+        <div className='flex flex-col gap-3'>
+          {missing.map((key) => {
+            const input = stageSpec?.inputs.find((item) => item.key === key)
+            return (
+              <div key={key} className='flex flex-col gap-1'>
+                <span className='text-[var(--text-secondary)] text-caption'>
+                  {input?.label ?? key}
+                </span>
+                <ChipInput
+                  value={texts[key] ?? ''}
+                  onChange={(event) => setTexts((prev) => ({ ...prev, [key]: event.target.value }))}
+                />
+              </div>
+            )
+          })}
+          <Button
+            variant='primary'
+            size='sm'
+            className='self-start'
+            disabled={disabled}
+            onClick={() =>
+              onSubmitInputs(Object.fromEntries(missing.map((key) => [key, texts[key] ?? ''])))
+            }
+          >
+            Run this stage
+          </Button>
+        </div>
+      ) : stage.status === 'ran' ? (
+        <>
+          <pre className='max-h-40 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
+            {stage.inputPayload}
+          </pre>
+          <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
+            {stage.outputBody.trim() ? stage.outputBody : '(empty response body)'}
+          </pre>
+        </>
+      ) : null}
+    </div>
+  )
 }
 
 export function TestStep({
@@ -275,7 +385,7 @@ export function TestStep({
           disabled={
             !workflowId || !deploySucceeded || blockedByEarlierStep || isGeneratingTestCases
           }
-          onClick={onGenerateTestCases}
+          onClick={() => onGenerateTestCases()}
           className='shrink-0 gap-1.5'
         >
           {isGeneratingTestCases ? (
@@ -523,6 +633,23 @@ export function TestStep({
             })}
           </div>
 
+          {spec && (testCasesResult.laterStages?.length ?? 0) > 0 ? (
+            <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
+              {testCasesResult.laterStages?.map((stage) => (
+                <LaterStageCard
+                  key={stage.stageId}
+                  spec={spec}
+                  stage={stage}
+                  disabled={isGeneratingTestCases}
+                  onConfirm={() => onGenerateTestCases({ confirmStageIds: [stage.stageId] })}
+                  onSubmitInputs={(values) =>
+                    onGenerateTestCases({ stageInputs: { [stage.stageId]: values } })
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
+
           <div className='flex items-center justify-between gap-4 border-[var(--border)] border-t pt-4'>
             <p className='text-[var(--text-muted)] text-caption'>
               {waiting > 0
@@ -533,6 +660,12 @@ export function TestStep({
                 ? ` Repair stopped with ${testCasesResult.repair.leftoverFailures} failing ${
                     testCasesResult.repair.leftoverFailures === 1 ? 'case' : 'cases'
                   }.`
+                : ''}
+              {testCasesResult?.repair?.skippedReason
+                ? ` ${testCasesResult.repair.skippedReason}`
+                : ''}
+              {testCasesResult?.repair?.abortedReason
+                ? ` ${testCasesResult.repair.abortedReason}`
                 : ''}
             </p>
             <Button
@@ -572,6 +705,8 @@ export function TestStep({
           exampleIndex={editing.exampleIndex}
           inputFolderId={testCasesResult?.inputFolderId ?? null}
           missingInputs={editing.missing}
+          laterStages={testCasesResult?.laterStages}
+          stageInputs={testCasesResult?.stageInputs}
         />
       ) : null}
     </div>

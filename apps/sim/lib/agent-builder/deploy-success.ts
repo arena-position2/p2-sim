@@ -7,6 +7,27 @@ export const DEPLOYED_NOT_RUN_STATUS = 204
 export interface DeploySuccessFields {
   error?: string | null
   executeStatus?: number | null
+  linkedWorkflows?: Array<{
+    workflowName?: string | null
+    error?: string | null
+    curlCommand?: string | null
+  }> | null
+}
+
+/** The first linked workflow that stored a deploy error or no curl, or null when every link succeeded. */
+export function failedLinkedDeploy(
+  result: DeploySuccessFields | null | undefined
+): { workflowName: string; reason: string } | null {
+  for (const linked of result?.linkedWorkflows ?? []) {
+    const workflowName = linked.workflowName?.trim() || 'A linked workflow'
+    if (linked.error?.trim()) {
+      return { workflowName, reason: linked.error.trim() }
+    }
+    if (!linked.curlCommand?.trim()) {
+      return { workflowName, reason: 'The deploy did not store a curl command.' }
+    }
+  }
+  return null
 }
 
 /**

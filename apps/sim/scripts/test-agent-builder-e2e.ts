@@ -509,6 +509,17 @@ async function runExamples(agent: BuiltAgent) {
   for (const item of authored) {
     assert.equal(item.verdict, 'pass', `Example "${item.title}" failed: ${item.reason}`)
   }
+  if (agent.spec.class === 'multi-step') {
+    assert(Array.isArray(tested.laterStages), 'Later stages ran after the first stage passed')
+    assert.equal(
+      tested.laterStages.length,
+      (agent.spec.stages?.length ?? 1) - 1,
+      'Every later stage ran once'
+    )
+    for (const stage of tested.laterStages.map(record)) {
+      assert.equal(stage.verdict, 'pass', `Stage "${stage.title}" failed: ${stage.reason}`)
+    }
+  }
 }
 
 async function buildAndReviseUi(agent: BuiltAgent, message: string, tiers: string[]) {
@@ -1238,14 +1249,14 @@ async function runMultiStep() {
   await check('places the stage workflows in one agent folder', async () => {
     await agentFolderOf(wizard)
   })
-  await check('refuses UI compile until the first stage example passes', async () => {
+  await check('refuses UI compile until the later stages pass', async () => {
     await request(agentPath(wizard.id, '/ui/compile'), {
       method: 'POST',
       body: { workspaceId },
       expected: 400,
     })
   })
-  await check('passes the first stage example', () => runExamples(wizard))
+  await check('passes the first stage example and later stages', () => runExamples(wizard))
   await check('runs each stage on the previous stage result', async () => {
     const { names } = await appEndpointsOf(wizard)
     const stageIds = WIZARD_STAGES.map((stage) => stageWorkflowId(stage.id))

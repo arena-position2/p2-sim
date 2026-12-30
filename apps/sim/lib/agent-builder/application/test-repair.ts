@@ -16,8 +16,10 @@ import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
 import { getAgentBuilderCopilotCatalogId } from '@/lib/agent-builder/model-config'
 import { type AgentSpec, renderAgentPrd } from '@/lib/agent-builder/spec'
 import {
+  repairableTestFailures,
   skipsTestRepair,
   type TestGateCase,
+  type TestGateStage,
   type TestRepairRecord,
   testFailureContext,
   unexpectedTestFailures,
@@ -40,6 +42,9 @@ export interface RepairFailedTestsParams {
   userId: string
   spec: AgentSpec | null
   testCases: readonly TestGateCase[]
+  laterStages?: readonly TestGateStage[]
+  /** Spec workflow id to repair. Defaults to the main workflow. */
+  specWorkflowId?: string
 }
 
 async function loadConnectedCredentialsSummary(
@@ -159,6 +164,12 @@ async function redeployOwnedWorkflows(params: {
   return mainVersion
 }
 
+function specWorkflowHasTools(spec: AgentSpec, specWorkflowId: string): boolean {
+  const workflow = spec.workflows.find((entry) => entry.id === specWorkflowId)
+  const stepIds = new Set(workflow?.stepIds ?? spec.steps.map((step) => step.id))
+  return spec.steps.some((step) => stepIds.has(step.id) && step.toolIds.length > 0)
+}
+
 function emptyRepair(skippedReason: string | null): TestRepairRecord {
   return {
     attempted: false,
@@ -180,12 +191,22 @@ export async function repairFailedTests(
   params: RepairFailedTestsParams
 ): Promise<TestRepairRecord> {
   const judged = params.spec !== null
-  const failures = unexpectedTestFailures(params.testCases, judged)
-  if (failures.length === 0) return emptyRepair(null)
+  const caseFailures = repairableTestFailures(params.testCases, judged)
+  const stageFailures = (params.laterStages ?? []).filter(
+    (stage) =>
+      stage.status !== 'needs-input' &&
+      stage.status !== 'needs-confirm' &&
+      (stage.failureKind === 'http' ||
+        stage.failureKind === 'schema' ||
+        stage.statusCode < 200 ||
+        stage.statusCode >= 300)
+  )
+  const leftover = unexpectedTestFailures(params.testCases, judged).length + stageFailures.length
+  if (caseFailures.length === 0 && stageFailures.length === 0) return emptyRepair(null)
   if (skipsTestRepair(params.spec)) {
     return {
       ...emptyRepair('Records agents skip automatic repair so the live table is not written.'),
-      leftoverFailures: failures.length,
+      leftoverFailures: leftover,
     }
   }
 
@@ -215,11 +236,26 @@ export async function repairFailedTests(
   }
 
   const spec = params.spec ?? readStoredSpec(params.agentId, row.spec)
+  const mainSpecWorkflowId =
+    spec?.workflows.find((entry) => entry.role === 'main')?.id ?? spec?.workflows[0]?.id ?? 'main'
+  const specWorkflowId = params.specWorkflowId ?? mainSpecWorkflowId
+  const targetWorkflowId =
+    spec && row.specWorkflowIds?.[specWorkflowId]
+      ? row.specWorkflowIds[specWorkflowId]
+      : row.workflowId
+  if (spec && !specWorkflowHasTools(spec, specWorkflowId)) {
+    return {
+      ...emptyRepair(
+        'This workflow has no tools, so automatic repair cannot change the result. Edit the spec or the example.'
+      ),
+      leftoverFailures: leftover,
+    }
+  }
   const access = await checkWorkspaceAccess(params.workspaceId, params.userId)
   const userPermission = access.canAdmin ? 'admin' : 'write'
   const catalogId = getAgentBuilderCopilotCatalogId()
   const errorContext = [
-    testFailureContext(failures),
+    testFailureContext(caseFailures, stageFailures),
     spec
       ? 'Fix only tool params and credentials. Do not add, remove, or rewire blocks; those changes are reverted.'
       : '',
@@ -230,7 +266,7 @@ export async function repairFailedTests(
   const outcome = await runWorkflowVerifyPass({
     agentId: params.agentId,
     agentName: row.agentName,
-    workflowId: row.workflowId,
+    workflowId: targetWorkflowId,
     goals: row.goals,
     prdContent: spec ? renderAgentPrd(spec) : null,
     prdToolsSection: spec
@@ -259,7 +295,7 @@ export async function repairFailedTests(
   }
 
   await fillEmptyOAuthCredentials({
-    workflowId: row.workflowId,
+    workflowId: targetWorkflowId,
     workspaceId: params.workspaceId,
     userId: params.userId,
   })
@@ -299,7 +335,8 @@ export async function repairFailedTests(
   logger.info('Repaired agent workflow after failed tests', {
     agentId: params.agentId,
     workspaceId: params.workspaceId,
-    failures: failures.length,
+    failures: caseFailures.length + stageFailures.length,
+    workflowId: targetWorkflowId,
     editCount: outcome.editCount,
     runCount: outcome.runCount,
     redeployed,
@@ -313,6 +350,6 @@ export async function repairFailedTests(
     runCount: outcome.runCount,
     abortedReason: outcome.abortedReason,
     redeployed,
-    leftoverFailures: failures.length,
+    leftoverFailures: leftover,
   }
 }

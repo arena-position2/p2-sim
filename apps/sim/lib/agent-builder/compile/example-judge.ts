@@ -12,6 +12,7 @@ const MAX_JUDGED_OUTPUT_CHARS = 12_000
 export interface ExampleVerdict {
   verdict: 'pass' | 'fail' | 'not-judged'
   reason: string
+  failureKind?: 'http' | 'schema' | 'expectation'
 }
 
 interface JudgeExampleParams {
@@ -70,14 +71,20 @@ async function askJudge(params: JudgeExampleParams, output: unknown): Promise<Ex
  */
 export async function judgeExampleRun(params: JudgeExampleParams): Promise<ExampleVerdict> {
   if (params.statusCode < 200 || params.statusCode >= 300) {
-    return { verdict: 'fail', reason: `The run returned HTTP ${params.statusCode}` }
+    return {
+      verdict: 'fail',
+      reason: `The run returned HTTP ${params.statusCode}`,
+      failureKind: 'http',
+    }
   }
   const issues = checkRunOutput(params.spec.output, params.responseBody)
-  if (issues.length > 0) return { verdict: 'fail', reason: issues.join('; ') }
+  if (issues.length > 0)
+    return { verdict: 'fail', reason: issues.join('; '), failureKind: 'schema' }
 
   const read = readExecuteOutput(params.responseBody)
   try {
-    return await askJudge(params, read.ok ? read.output : params.responseBody)
+    const judged = await askJudge(params, read.ok ? read.output : params.responseBody)
+    return judged.verdict === 'fail' ? { ...judged, failureKind: 'expectation' } : judged
   } catch (error) {
     logger.warn('Could not judge an agent example run', {
       agentName: params.spec.name,
@@ -85,4 +92,23 @@ export async function judgeExampleRun(params: JudgeExampleParams): Promise<Examp
     })
     return { verdict: 'not-judged', reason: 'not judged' }
   }
+}
+
+/** Grades a later stage against its output schema. Stages have no authored expectation. */
+export function judgeStageRun(params: {
+  output: AgentSpec['output']
+  statusCode: number
+  responseBody: string
+}): ExampleVerdict {
+  if (params.statusCode < 200 || params.statusCode >= 300) {
+    return {
+      verdict: 'fail',
+      reason: `The run returned HTTP ${params.statusCode}`,
+      failureKind: 'http',
+    }
+  }
+  const issues = checkRunOutput(params.output, params.responseBody)
+  if (issues.length > 0)
+    return { verdict: 'fail', reason: issues.join('; '), failureKind: 'schema' }
+  return { verdict: 'pass', reason: 'The stage output matched its schema' }
 }

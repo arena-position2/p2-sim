@@ -41,6 +41,13 @@ interface TestCaseEditModalProps {
   inputFolderId: string | null
   /** Inputs the last run could not fill; their fields are marked as needed. */
   missingInputs: string[]
+  laterStages?: Array<{
+    stageId: string
+    title: string
+    status?: 'ran' | 'needs-input' | 'needs-confirm'
+    missingInputs?: string[]
+  }>
+  stageInputs?: Record<string, Record<string, unknown>>
 }
 
 type FieldErrors = Record<string, string | undefined>
@@ -144,6 +151,8 @@ export function TestCaseEditModal({
   exampleIndex,
   inputFolderId,
   missingInputs,
+  laterStages = [],
+  stageInputs = {},
 }: TestCaseEditModalProps) {
   const updateTestCase = useUpdateAgentBuilderTestCase()
   const uploadFile = useUploadWorkspaceFile()
@@ -153,6 +162,7 @@ export function TestCaseEditModal({
   const [texts, setTexts] = useState<Record<string, string>>({})
   const [files, setFiles] = useState<Record<string, TestFileReference[]>>({})
   const [expectation, setExpectation] = useState('')
+  const [stageTexts, setStageTexts] = useState<Record<string, Record<string, string>>>({})
   const [errors, setErrors] = useState<FieldErrors>({})
   const [general, setGeneral] = useState<string | null>(null)
   const [uploadingKey, setUploadingKey] = useState<string | null>(null)
@@ -177,6 +187,19 @@ export function TestCaseEditModal({
     setTexts(nextTexts)
     setFiles(nextFiles)
     setExpectation(example?.expectation ?? '')
+    const nextStageTexts: Record<string, Record<string, string>> = {}
+    for (const stage of laterStages) {
+      if (stage.status !== 'needs-input') continue
+      nextStageTexts[stage.stageId] = Object.fromEntries(
+        (stage.missingInputs ?? []).map((key) => [
+          key,
+          typeof stageInputs[stage.stageId]?.[key] === 'string'
+            ? String(stageInputs[stage.stageId]?.[key])
+            : '',
+        ])
+      )
+    }
+    setStageTexts(nextStageTexts)
     setErrors({})
     setGeneral(null)
   }
@@ -232,6 +255,12 @@ export function TestCaseEditModal({
       return
     }
     try {
+      const nextStageInputs = Object.fromEntries(
+        Object.entries(stageTexts).map(([stageId, values]) => [
+          stageId,
+          Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()])),
+        ])
+      )
       const response = await updateTestCase.mutateAsync({
         workspaceId,
         agentId,
@@ -239,6 +268,7 @@ export function TestCaseEditModal({
         input: read.values,
         expectation: expectation.trim(),
         expectedRevision: specRevision,
+        ...(Object.keys(nextStageInputs).length > 0 ? { stageInputs: nextStageInputs } : {}),
       })
       if (response.linkIssues.length > 0) {
         setErrors(
@@ -374,6 +404,34 @@ export function TestCaseEditModal({
             />
           )
         })}
+        {laterStages
+          .filter((stage) => stage.status === 'needs-input')
+          .flatMap((stage) =>
+            (stage.missingInputs ?? []).map((key) => {
+              const input = spec.stages
+                ?.find((item) => item.id === stage.stageId)
+                ?.inputs.find((item) => item.key === key)
+              return (
+                <ChipModalField
+                  key={`${stage.stageId}:${key}`}
+                  type='input'
+                  title={`${stage.title}: ${input?.label ?? key}`}
+                  required
+                  value={stageTexts[stage.stageId]?.[key] ?? ''}
+                  onChange={(value) => {
+                    setStageTexts((prev) => ({
+                      ...prev,
+                      [stage.stageId]: { ...(prev[stage.stageId] ?? {}), [key]: value },
+                    }))
+                    clearError(`${stage.stageId}:${key}`)
+                  }}
+                  submitOnEnter={false}
+                  error={errors[`${stage.stageId}:${key}`]}
+                  disabled={busy}
+                />
+              )
+            })
+          )}
         <ChipModalField
           type='textarea'
           title='Expected result'

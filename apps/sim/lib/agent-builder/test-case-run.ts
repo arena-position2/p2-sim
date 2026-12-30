@@ -61,6 +61,17 @@ export interface TestRun {
   inputFolderId: string | null
 }
 
+/** Points an open test run at another workflow owned by the same agent, reusing its key. */
+export function retargetTestRun(run: TestRun, workflowId: string, curlCommand: string): TestRun {
+  return {
+    ...run,
+    target: { ...run.target, workflowId, curlCommand },
+    executeUrl: `${getBaseUrl()}/api/workflows/${workflowId}/execute`,
+    internalExecuteUrl: `${getInternalApiBaseUrl()}/api/workflows/${workflowId}/execute`,
+    selectedOutputs: selectedOutputsFromCurlCommand(curlCommand),
+  }
+}
+
 export async function openTestRun(target: TestRunTarget): Promise<TestRun> {
   const apiKeyResult = await performCreateWorkspaceApiKey({
     workspaceId: target.workspaceId,
@@ -195,6 +206,22 @@ export async function executeTestCase(
     status: 'ran',
     ...(judged ?? {}),
   }
+}
+
+/** Regrades a saved case without executing the workflow again. */
+export async function regradeSavedCase(
+  saved: StoredTestCase,
+  spec: AgentSpec,
+  example: AgentSpec['examples'][number]
+): Promise<StoredTestCase> {
+  if (saved.status === 'needs-input' || saved.verdict !== 'not-judged') return saved
+  const judged = await judgeExampleRun({
+    spec,
+    example,
+    statusCode: saved.statusCode,
+    responseBody: saved.outputBody,
+  })
+  return { ...saved, ...judged }
 }
 
 export function heldCase(
@@ -367,7 +394,12 @@ export async function runSpecExample(
 export async function writeTestCasesResult(
   run: TestRun,
   testCases: StoredTestCase[],
-  repair?: TestRepairRecord
+  repair?: TestRepairRecord,
+  extras?: {
+    laterStages?: StoredTestCasesResult['laterStages']
+    stageInputs?: StoredTestCasesResult['stageInputs']
+    confirmedStageIds?: string[]
+  }
 ): Promise<StoredTestCasesResult> {
   const { target } = run
   const docSections = [
@@ -417,6 +449,39 @@ export async function writeTestCasesResult(
             '',
           ]
     ),
+    ...(extras?.laterStages ?? []).flatMap((stage) =>
+      stage.status === 'needs-input' || stage.status === 'needs-confirm'
+        ? [
+            `## Stage: ${stage.title}`,
+            '',
+            `- **Status:** ${
+              stage.status === 'needs-confirm'
+                ? 'Waiting for confirmation before this stage runs'
+                : `Waiting for a real value for ${(stage.missingInputs ?? []).join(', ')}`
+            }`,
+            ...(stage.heldReason ? [`- **Reason:** ${stage.heldReason}`] : []),
+            '',
+          ]
+        : [
+            `## Stage: ${stage.title}`,
+            '',
+            `- **HTTP Status:** \`${stage.statusCode}\``,
+            ...(stage.verdict ? [`- **Verdict:** ${stage.verdict} — ${stage.reason ?? ''}`] : []),
+            `- **Input File:** \`${stage.inputFilePath}\``,
+            `- **Output File:** \`${stage.outputFilePath}\``,
+            '',
+            '### Input',
+            '```json',
+            stage.inputPayload,
+            '```',
+            '',
+            `### API response (HTTP ${stage.statusCode})`,
+            '```json',
+            stage.outputBody,
+            '```',
+            '',
+          ]
+    ),
   ]
 
   const docContent = docSections.join('\n')
@@ -443,5 +508,8 @@ export async function writeTestCasesResult(
     ...(run.inputFolderId ? { inputFolderId: run.inputFolderId } : {}),
     testCases,
     ...(repair ? { repair } : {}),
+    ...(extras?.laterStages ? { laterStages: extras.laterStages } : {}),
+    ...(extras?.stageInputs ? { stageInputs: extras.stageInputs } : {}),
+    ...(extras?.confirmedStageIds ? { confirmedStageIds: extras.confirmedStageIds } : {}),
   }
 }
