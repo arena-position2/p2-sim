@@ -21,6 +21,7 @@ import {
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import { getAgentBuilderCopilotCatalogId } from '@/lib/agent-builder/model-config'
 import { syncStartInputFormatFromPrd } from '@/lib/agent-builder/start-execute-input'
 import { missingRealValues } from '@/lib/agent-builder/test-inputs'
 import {
@@ -42,7 +43,6 @@ import { performCreateWorkflow } from '@/lib/workflows/orchestration/workflow-li
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
 import { runLocalCopilotAgent } from '@/local-copilot/lib/agent/orchestrator'
-import type { LocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
 import { applyWorkflowPatch } from '@/local-copilot/lib/patches/apply'
 import { getMessages } from '@/local-copilot/lib/persistence/store'
 import type { LocalCopilotMessageContent } from '@/local-copilot/lib/types'
@@ -52,7 +52,6 @@ const logger = createLogger('AgentBuilderWorkflowAPI')
 const MAX_PRD_BYTES = 2 * 1024 * 1024
 /** Max extra Local Copilot passes after the first build when the graph is still Start-only. */
 const MAX_BUILD_RETRIES = 2
-const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'claude'
 
 const STARTER_ONLY_BLOCK_TYPES = new Set([
   'starter',
@@ -402,9 +401,7 @@ export const POST = withRouteHandler(
     const runBuild = async (): Promise<Response> => {
       const spec = readStoredSpec(agentId, agent.spec)
       if (spec) {
-        const catalogId =
-          (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
-          DEFAULT_COPILOT_CATALOG_ID
+        const catalogId = getAgentBuilderCopilotCatalogId()
         const buildParams = {
           agentId,
           workspaceId,
@@ -636,9 +633,7 @@ export const POST = withRouteHandler(
             .filter(Boolean)
             .join('\n')
 
-      const catalogId =
-        (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
-        DEFAULT_COPILOT_CATALOG_ID
+      const catalogId = getAgentBuilderCopilotCatalogId()
 
       if (wantsStream) {
         let streamClosed = false

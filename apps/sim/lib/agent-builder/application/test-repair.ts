@@ -13,6 +13,7 @@ import {
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { loadActiveAgentWorkflows } from '@/lib/agent-builder/linked-workflows'
+import { getAgentBuilderCopilotCatalogId } from '@/lib/agent-builder/model-config'
 import { type AgentSpec, renderAgentPrd } from '@/lib/agent-builder/spec'
 import {
   skipsTestRepair,
@@ -30,11 +31,8 @@ import {
   saveWorkflowToNormalizedTables,
 } from '@/lib/workflows/persistence/utils'
 import { checkWorkspaceAccess } from '@/lib/workspaces/permissions/utils'
-import type { LocalCopilotCatalogId } from '@/local-copilot/lib/model-catalog'
 
 const logger = createLogger('AgentBuilderTestRepair')
-
-const DEFAULT_COPILOT_CATALOG_ID: LocalCopilotCatalogId = 'claude'
 
 export interface RepairFailedTestsParams {
   workspaceId: string
@@ -219,9 +217,7 @@ export async function repairFailedTests(
   const spec = params.spec ?? readStoredSpec(params.agentId, row.spec)
   const access = await checkWorkspaceAccess(params.workspaceId, params.userId)
   const userPermission = access.canAdmin ? 'admin' : 'write'
-  const catalogId =
-    (process.env.AGENT_BUILDER_COPILOT_CATALOG_ID as LocalCopilotCatalogId | undefined) ??
-    DEFAULT_COPILOT_CATALOG_ID
+  const catalogId = getAgentBuilderCopilotCatalogId()
   const errorContext = [
     testFailureContext(failures),
     spec
