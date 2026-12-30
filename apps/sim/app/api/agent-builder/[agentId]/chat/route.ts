@@ -104,7 +104,7 @@ export const GET = withRouteHandler(
 
     const rows = await getMessages(agent.conversationId)
     const messages = serializeMessages(rows)
-    const clarify = await loadClarifyJson(workspaceId, agent.agentName)
+    const clarify = await loadClarifyJson(workspaceId, agentId, agent.agentName)
     const lastAssistant = [...messages].reverse().find((message) => message.role === 'assistant')
 
     return NextResponse.json({
@@ -198,6 +198,7 @@ export const POST = withRouteHandler(
           workspaceId,
           prdPath: agent.prdPath,
           agentName: agent.agentName,
+          agentId,
         })
         currentPrdContent = loaded?.markdown ?? null
       } catch (error) {
@@ -300,6 +301,7 @@ export const POST = withRouteHandler(
                 workspaceId,
                 userId,
                 agentName: agent.agentName,
+                agentId,
                 spec: compiled.spec,
                 confirmed: false,
                 existingPrdPath: agent.prdPath,
@@ -324,13 +326,13 @@ export const POST = withRouteHandler(
             const extractedState = extractClarifyState(accumulated)
             const extracted = extractReadyForPrd(extractedState.cleanText)
             cleanText = extracted.cleanText
-            const previous = await loadClarifyJson(workspaceId, agent.agentName)
+            const previous = await loadClarifyJson(workspaceId, agentId, agent.agentName)
             const merged = mergeClarifyState(previous, extractedState.state)
             if (extractedState.state) {
               await saveClarifyJson({
                 workspaceId,
                 userId,
-                agentName: agent.agentName,
+                agentId,
                 value: merged,
               })
             }

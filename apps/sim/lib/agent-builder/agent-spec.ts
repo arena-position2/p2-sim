@@ -13,6 +13,8 @@ export type AgentSpecStyle = (typeof AGENT_SPEC_STYLES)[number]
 export type AgentSpecOutputKind = 'text' | 'structured'
 export type AgentSpecTerminal = 'Agent' | 'Response'
 export type AgentSpecFieldType = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'files'
+export type AgentSpecOutputFieldType = 'string' | 'number' | 'boolean' | 'object' | 'array'
+export type AgentSpecRecordColumnType = 'string' | 'number' | 'boolean' | 'date' | 'json'
 
 export type AgentSpecStartField = {
   name: string
@@ -24,8 +26,19 @@ export type AgentSpecStartField = {
 
 export type AgentSpecOutputField = {
   name: string
-  type: string
+  type: AgentSpecOutputFieldType
   required: boolean
+}
+
+export type AgentSpecRecordColumn = {
+  name: string
+  type: AgentSpecRecordColumnType
+  required: boolean
+}
+
+export type AgentSpecRecord = {
+  name: string
+  columns: AgentSpecRecordColumn[]
 }
 
 export type AgentSpecUseCase = {
@@ -62,6 +75,7 @@ export type AgentSpec = {
   tools: string[]
   workflows: AgentSpecWorkflow[]
   useCases: AgentSpecUseCase[]
+  records: AgentSpecRecord[]
 }
 
 export type AgentSpecAssertion =
@@ -99,6 +113,7 @@ export type AgentSpecCompileOptions = {
 }
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
+const FIELD_NAME_MAX = 32
 const PLACEHOLDER_HOSTS = new Set([
   'example.com',
   'example.org',
@@ -160,6 +175,38 @@ function isFieldType(value: unknown): value is AgentSpecFieldType {
   )
 }
 
+function isOutputFieldType(value: unknown): value is AgentSpecOutputFieldType {
+  return (
+    value === 'string' ||
+    value === 'number' ||
+    value === 'boolean' ||
+    value === 'object' ||
+    value === 'array'
+  )
+}
+
+function isRecordColumnType(value: unknown): value is AgentSpecRecordColumnType {
+  return (
+    value === 'string' ||
+    value === 'number' ||
+    value === 'boolean' ||
+    value === 'date' ||
+    value === 'json'
+  )
+}
+
+function isSpecFieldName(name: string): boolean {
+  return IDENTIFIER.test(name) && name.length <= FIELD_NAME_MAX
+}
+
+function compactFieldName(name: string): string {
+  return name.replace(/[_-]/g, '').toLowerCase()
+}
+
+export function specHasTableTools(tools: string[]): boolean {
+  return tools.some((tool) => tool === 'table' || tool === 'table_v2')
+}
+
 function normalizeFieldType(value: unknown): unknown {
   if (typeof value !== 'string') return value
   const type = value.trim().toLowerCase()
@@ -191,7 +238,7 @@ function workflowKey(value: string): string {
 }
 
 function fieldNameOf(value: Record<string, unknown>): string {
-  return toIdentifier(asString(value.name) || asString(value.field) || asString(value.key))
+  return asString(value.name) || asString(value.field) || asString(value.key)
 }
 
 function isFileFieldName(name: string): boolean {
@@ -234,7 +281,7 @@ function startInputsFromValue(value: unknown): unknown[] {
 
 function normalizeStartFieldInput(value: unknown): unknown {
   if (typeof value === 'string' && value.trim()) {
-    const name = toIdentifier(value)
+    const name = value.trim()
     const type = isFileFieldName(name) ? 'files' : 'string'
     return { name, type, required: type !== 'files' }
   }
@@ -262,16 +309,19 @@ function normalizeStartFieldInput(value: unknown): unknown {
 
 function normalizeOutputFieldInput(value: unknown): unknown {
   if (typeof value === 'string' && value.trim()) {
-    const name = toIdentifier(value)
+    const name = value.trim()
     return { name, type: looksLikeListName(name) ? 'array' : 'string', required: true }
   }
   if (!isRecord(value)) return value
   const name = fieldNameOf(value)
   const normalizedType = normalizeFieldType(value.type)
+  const inferred =
+    asString(normalizedType) ||
+    (looksLikeListName(name) && !asString(value.type) ? 'array' : 'string')
   return {
     ...value,
     name,
-    type: asString(normalizedType) || (looksLikeListName(name) ? 'array' : 'string'),
+    type: inferred,
     required: asBoolean(value.required, true),
   }
 }
@@ -293,12 +343,8 @@ function normalizeOutputSchemaInput(workflow: Record<string, unknown>): unknown[
       })
     )
   }
-  if (
-    typeof outputs === 'string' &&
-    IDENTIFIER.test(toIdentifier(outputs)) &&
-    !outputs.includes(' ')
-  ) {
-    return [normalizeOutputFieldInput(outputs)]
+  if (typeof outputs === 'string' && isSpecFieldName(outputs.trim())) {
+    return [normalizeOutputFieldInput(outputs.trim())]
   }
   return Array.isArray(workflow.outputSchema) ? workflow.outputSchema : []
 }
@@ -507,12 +553,12 @@ function normalizeWorkflowInput(
         : outputKind === 'text'
           ? 'content'
           : value.replyPath,
-    outputSchema: normalizeOutputSchemaInput({ ...value, outputKind }),
+    outputSchema: outputKind === 'text' ? [] : normalizeOutputSchemaInput({ ...value, outputKind }),
     requireThinking:
       value.requireThinking === true ||
       styleAlias(value.responseStyle) === 'stream_thinking' ||
       responseStyle === 'stream_thinking',
-    requireToolCalls: named.requireToolCalls === true || named.includeToolCalls === true,
+    requireToolCalls: value.requireToolCalls === true || value.includeToolCalls === true,
   }
 }
 
@@ -667,6 +713,97 @@ function normalizeToolsInput(value: unknown): string[] {
   })
 }
 
+function normalizeRecordsInput(value: unknown): unknown[] {
+  if (!Array.isArray(value)) return []
+  return value.map((entry) => {
+    if (!isRecord(entry)) return entry
+    const name = asString(entry.name) || asString(entry.table)
+    const columns = Array.isArray(entry.columns)
+      ? entry.columns.map((column) => {
+          if (typeof column === 'string' && column.trim()) {
+            return { name: column.trim(), type: 'string', required: true }
+          }
+          if (!isRecord(column)) return column
+          return {
+            ...column,
+            name: fieldNameOf(column),
+            type: normalizeRecordColumnType(column.type) || 'string',
+            required: asBoolean(column.required, true),
+          }
+        })
+      : []
+    return { ...entry, name, columns }
+  })
+}
+
+function fillMissingDependsOn(
+  workflows: unknown[],
+  useCases: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  const produced = new Map<string, { workflow: string; field: string }>()
+  for (const workflow of workflows) {
+    if (!isRecord(workflow)) continue
+    const workflowName = asString(workflow.name)
+    const schema = Array.isArray(workflow.outputSchema) ? workflow.outputSchema : []
+    for (const field of schema) {
+      if (!isRecord(field)) continue
+      const name = asString(field.name)
+      if (!workflowName || !name) continue
+      const key = compactFieldName(name)
+      if (!produced.has(key)) produced.set(key, { workflow: workflowName, field: name })
+    }
+  }
+  const happyByWorkflow = new Map<string, Record<string, unknown>>()
+  for (const useCase of useCases) {
+    if (useCase.kind === 'invalid') continue
+    const workflow = asString(useCase.workflow)
+    if (workflow && !happyByWorkflow.has(workflow)) happyByWorkflow.set(workflow, useCase)
+  }
+  return useCases.map((useCase) => {
+    if (useCase.kind === 'invalid' || isRecord(useCase.dependsOn)) return useCase
+    const workflow = workflows.find(
+      (entry) => isRecord(entry) && asString(entry.name) === asString(useCase.workflow)
+    )
+    if (!isRecord(workflow) || !Array.isArray(workflow.startInputs)) return useCase
+    const bind: Record<string, string> = {}
+    let producerWorkflow = ''
+    for (const field of workflow.startInputs) {
+      if (!isRecord(field) || field.required === false) continue
+      const name = asString(field.name)
+      const producer = produced.get(compactFieldName(name))
+      if (!name || !producer || producer.workflow === asString(workflow.name)) continue
+      producerWorkflow = producer.workflow
+      bind[name] = producer.field
+    }
+    const parent = producerWorkflow ? happyByWorkflow.get(producerWorkflow) : undefined
+    const caseId = parent ? asString(parent.id) : ''
+    if (!caseId || Object.keys(bind).length === 0) return useCase
+    return { ...useCase, dependsOn: { caseId, bind } }
+  })
+}
+
+function fillHappyUseCaseInputs(
+  workflows: unknown[],
+  useCases: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  const byName = new Map<string, unknown>()
+  for (const workflow of workflows) {
+    if (!isRecord(workflow)) continue
+    const name = asString(workflow.name)
+    if (name) byName.set(name, workflow.startInputs)
+  }
+  return useCases.map((useCase) => {
+    if (useCase.kind === 'invalid') return useCase
+    const startInputs = byName.get(asString(useCase.workflow))
+    const examples = happyInputFromStartInputs(startInputs)
+    const input = isRecord(useCase.input) ? { ...useCase.input } : {}
+    for (const [key, value] of Object.entries(examples)) {
+      if (input[key] === undefined) input[key] = value
+    }
+    return { ...useCase, input }
+  })
+}
+
 /** Turns model or Clarify JSON into the shape compileAgentSpec checks. */
 function normalizeAgentSpecInput(value: unknown, inferStyles: boolean): unknown {
   if (!isRecord(value)) return value
@@ -681,15 +818,21 @@ function normalizeAgentSpecInput(value: unknown, inferStyles: boolean): unknown 
     const name = asString(workflow.name)
     return name ? [name] : []
   })
-  const useCases = fillMissingInvalidUseCases(
+  const useCases = fillMissingDependsOn(
     workflows,
-    fillMissingHappyUseCases(
+    fillHappyUseCaseInputs(
       workflows,
-      Array.isArray(source.useCases)
-        ? source.useCases.map((useCase, index) =>
-            normalizeUseCaseInput(useCase, index, workflowNames)
-          )
-        : []
+      fillMissingInvalidUseCases(
+        workflows,
+        fillMissingHappyUseCases(
+          workflows,
+          Array.isArray(source.useCases)
+            ? source.useCases.map((useCase, index) =>
+                normalizeUseCaseInput(useCase, index, workflowNames)
+              )
+            : []
+        )
+      )
     )
   )
   return {
@@ -697,6 +840,7 @@ function normalizeAgentSpecInput(value: unknown, inferStyles: boolean): unknown 
     tools,
     workflows,
     useCases,
+    records: normalizeRecordsInput(source.records),
   }
 }
 
@@ -731,8 +875,10 @@ function parseStartField(
     return null
   }
   const name = asString(value.name)
-  if (!IDENTIFIER.test(name)) {
-    errors.push(`Workflow "${workflowName}" Start field "${name || '?'}" is not an identifier.`)
+  if (!isSpecFieldName(name)) {
+    errors.push(
+      `Workflow "${workflowName}" Start field "${name || '?'}" must be a short identifier.`
+    )
     return null
   }
   if (name.toLowerCase() === 'user_id') {
@@ -781,14 +927,123 @@ function hasUsableExample(field: AgentSpecStartField): boolean {
   return example !== ''
 }
 
-function parseOutputField(value: unknown): AgentSpecOutputField | null {
-  if (!isRecord(value)) return null
+function parseOutputField(
+  value: unknown,
+  errors: string[],
+  workflowName: string
+): AgentSpecOutputField | null {
+  if (!isRecord(value)) {
+    errors.push(`Workflow "${workflowName}" has an invalid output field.`)
+    return null
+  }
   const name = asString(value.name)
-  if (!IDENTIFIER.test(name)) return null
+  if (!isSpecFieldName(name)) {
+    errors.push(
+      `Workflow "${workflowName}" output field "${name || '?'}" must be a short identifier.`
+    )
+    return null
+  }
+  const type = normalizeFieldType(value.type)
+  if (!isOutputFieldType(type)) {
+    errors.push(`Workflow "${workflowName}" output field "${name}" has an invalid type.`)
+    return null
+  }
+  if (looksLikeListName(name) && type !== 'array' && type !== 'object') {
+    errors.push(`Workflow "${workflowName}" list field "${name}" must use type array or object.`)
+    return null
+  }
   return {
     name,
-    type: asString(value.type) || 'string',
+    type,
     required: asBoolean(value.required, true),
+  }
+}
+
+function normalizeRecordColumnType(value: unknown): unknown {
+  const type = normalizeFieldType(value)
+  if (type === 'object' || type === 'array' || type === 'files') return 'json'
+  if (type === 'timestamp' || type === 'datetime') return 'date'
+  return type
+}
+
+function parseRecordColumn(
+  value: unknown,
+  errors: string[],
+  tableName: string
+): AgentSpecRecordColumn | null {
+  if (!isRecord(value)) {
+    errors.push(`Record "${tableName}" has an invalid column.`)
+    return null
+  }
+  const name = asString(value.name)
+  if (!isSpecFieldName(name)) {
+    errors.push(`Record "${tableName}" column "${name || '?'}" must be a short identifier.`)
+    return null
+  }
+  const type = normalizeRecordColumnType(value.type)
+  if (!isRecordColumnType(type)) {
+    errors.push(`Record "${tableName}" column "${name}" has an invalid type.`)
+    return null
+  }
+  return { name, type, required: asBoolean(value.required, true) }
+}
+
+function parseRecord(value: unknown, errors: string[]): AgentSpecRecord | null {
+  if (!isRecord(value)) {
+    errors.push('A records entry is not an object.')
+    return null
+  }
+  const name = asString(value.name) || asString(value.table)
+  if (!isSpecFieldName(name)) {
+    errors.push(`Record table "${name || '?'}" must be a short identifier.`)
+    return null
+  }
+  const columns = Array.isArray(value.columns)
+    ? value.columns.flatMap((column) => {
+        const parsed = parseRecordColumn(column, errors, name)
+        return parsed ? [parsed] : []
+      })
+    : []
+  if (columns.length === 0) {
+    errors.push(`Record "${name}" needs columns.`)
+    return null
+  }
+  return { name, columns }
+}
+
+function specIsChat(spec: { workflows: Array<{ name: string }>; tools: string[] }): boolean {
+  if (!specHasTableTools(spec.tools)) return false
+  const names = new Set(spec.workflows.map((workflow) => workflow.name))
+  return names.has('send_message') || (names.has('create_thread') && names.has('list_threads'))
+}
+
+const CHAT_THREADS_COLUMNS = ['thread_id', 'title', 'created_at', 'updated_at'] as const
+const CHAT_TURNS_REQUIRED_COLUMNS = [
+  'thread_id',
+  'turn_index',
+  'role',
+  'content',
+  'created_at',
+] as const
+
+function requireChatRecords(records: AgentSpecRecord[], errors: string[]): void {
+  const threads = records.find((record) => compactFieldName(record.name).includes('thread'))
+  const turns = records.find((record) => compactFieldName(record.name).includes('turn'))
+  if (!threads) {
+    errors.push('Chat records need a threads table.')
+  } else {
+    const names = new Set(threads.columns.map((column) => column.name))
+    for (const column of CHAT_THREADS_COLUMNS) {
+      if (!names.has(column)) errors.push(`Threads table is missing column "${column}".`)
+    }
+  }
+  if (!turns) {
+    errors.push('Chat records need a turns table.')
+  } else {
+    const names = new Set(turns.columns.map((column) => column.name))
+    for (const column of CHAT_TURNS_REQUIRED_COLUMNS) {
+      if (!names.has(column)) errors.push(`Turns table is missing column "${column}".`)
+    }
   }
 }
 
@@ -824,12 +1079,15 @@ function parseWorkflow(value: unknown, errors: string[]): AgentSpecWorkflow | nu
         return parsed ? [parsed] : []
       })
     : []
-  const outputSchema = Array.isArray(value.outputSchema)
-    ? value.outputSchema.flatMap((field) => {
-        const parsed = parseOutputField(field)
-        return parsed ? [parsed] : []
-      })
-    : []
+  const outputSchema =
+    outputKind === 'text'
+      ? []
+      : Array.isArray(value.outputSchema)
+        ? value.outputSchema.flatMap((field) => {
+            const parsed = parseOutputField(field, errors, name)
+            return parsed ? [parsed] : []
+          })
+        : []
   const replyPath = asString(value.replyPath) || (outputKind === 'text' ? 'content' : '')
   const streamSections = Array.isArray(value.streamSections)
     ? value.streamSections.flatMap((item) => (asString(item) ? [asString(item)] : []))
@@ -837,6 +1095,9 @@ function parseWorkflow(value: unknown, errors: string[]): AgentSpecWorkflow | nu
 
   if (outputKind === 'text' && !replyPath) {
     errors.push(`Workflow "${name}" text output needs replyPath.`)
+  }
+  if (outputKind === 'text' && replyPath && !isSpecFieldName(replyPath)) {
+    errors.push(`Workflow "${name}" replyPath must be a short identifier.`)
   }
   if (outputKind === 'structured' && outputSchema.length === 0) {
     errors.push(`Workflow "${name}" structured output needs outputSchema.`)
@@ -1012,6 +1273,14 @@ export function compileAgentSpec(
     if (useCase.kind !== 'happy') continue
     const workflow = workflows.find((entry) => entry.name === useCase.workflow)
     if (!workflow) continue
+    for (const field of workflow.startInputs) {
+      if (!field.required) continue
+      if (useCase.input[field.name] === undefined) {
+        errors.push(
+          `Use case "${useCase.title}" happy-path input is missing required Start field "${field.name}".`
+        )
+      }
+    }
     const checkable = deriveCaseAssertions(workflow, useCase).filter(
       (assertion) => assertion.type !== 'status'
     )
@@ -1020,10 +1289,80 @@ export function compileAgentSpec(
     }
   }
 
+  const records = Array.isArray(spec.records)
+    ? spec.records.flatMap((item) => {
+        const parsed = parseRecord(item, errors)
+        return parsed ? [parsed] : []
+      })
+    : []
+  if (specHasTableTools(tools) && records.length === 0) {
+    errors.push('Specs that use tables need an explicit records array.')
+  }
+  if (specIsChat({ workflows, tools })) {
+    requireChatRecords(records, errors)
+  }
+
+  const spellings = new Map<string, string>()
+  const noteSpelling = (name: string, where: string) => {
+    const compact = compactFieldName(name)
+    const existing = spellings.get(compact)
+    if (existing && existing !== name) {
+      errors.push(`Field "${name}" in ${where} must use the same spelling as "${existing}".`)
+      return
+    }
+    if (!existing) spellings.set(compact, name)
+  }
+  for (const workflow of workflows) {
+    for (const field of workflow.startInputs) noteSpelling(field.name, `Start of ${workflow.name}`)
+    for (const field of workflow.outputSchema) {
+      noteSpelling(field.name, `outputs of ${workflow.name}`)
+    }
+  }
+  for (const useCase of useCases) {
+    for (const key of Object.keys(useCase.input)) {
+      if (isSpecFieldName(key)) noteSpelling(key, `use case "${useCase.title}"`)
+    }
+  }
+  for (const record of records) {
+    for (const column of record.columns) noteSpelling(column.name, `record "${record.name}"`)
+  }
+
+  const produced = new Map<string, { workflow: string; field: string }>()
+  for (const workflow of workflows) {
+    for (const field of workflow.outputSchema) {
+      const key = compactFieldName(field.name)
+      if (!produced.has(key)) {
+        produced.set(key, { workflow: workflow.name, field: field.name })
+      }
+    }
+  }
+  for (const useCase of useCases) {
+    if (useCase.kind !== 'happy') continue
+    const workflow = workflows.find((entry) => entry.name === useCase.workflow)
+    if (!workflow) continue
+    for (const field of workflow.startInputs) {
+      const producer = produced.get(compactFieldName(field.name))
+      if (!producer || producer.workflow === workflow.name) continue
+      const depends = useCase.dependsOn
+      const bound =
+        depends &&
+        Object.entries(depends.bind).some(
+          ([key, path]) =>
+            compactFieldName(key) === compactFieldName(field.name) &&
+            compactFieldName(path.split('.').pop() ?? path) === compactFieldName(producer.field)
+        )
+      if (!bound) {
+        errors.push(
+          `Use case "${useCase.title}" needs dependsOn that binds Start field "${field.name}" from "${producer.workflow}".`
+        )
+      }
+    }
+  }
+
   if (errors.length > 0) return { ok: false, errors }
   return {
     ok: true,
-    spec: { outcome, successCriterion, primaryUser, tools, workflows, useCases },
+    spec: { outcome, successCriterion, primaryUser, tools, workflows, useCases, records },
   }
 }
 
@@ -1061,7 +1400,7 @@ export function deriveCaseAssertions(
 }
 
 export function compileHarnessCases(spec: AgentSpec): CompiledHarnessCase[] {
-  return spec.useCases.flatMap((useCase) => {
+  const compiled: CompiledHarnessCase[] = spec.useCases.flatMap((useCase) => {
     const workflow = workflowByName(spec, useCase.workflow)
     if (!workflow) return []
     return [
@@ -1079,6 +1418,23 @@ export function compileHarnessCases(spec: AgentSpec): CompiledHarnessCase[] {
       },
     ]
   })
+  const byId = new Map(compiled.map((sample) => [sample.id, sample]))
+  const ordered: CompiledHarnessCase[] = []
+  const visiting = new Set<string>()
+  const visited = new Set<string>()
+  const visit = (sample: CompiledHarnessCase) => {
+    if (visited.has(sample.id)) return
+    if (visiting.has(sample.id)) return
+    visiting.add(sample.id)
+    const parentId = sample.dependsOn?.caseId
+    const parent = parentId ? byId.get(parentId) : undefined
+    if (parent) visit(parent)
+    visiting.delete(sample.id)
+    visited.add(sample.id)
+    ordered.push(sample)
+  }
+  for (const sample of compiled) visit(sample)
+  return ordered
 }
 
 export type ExecuteEnvelope = {
@@ -1171,6 +1527,7 @@ export function withJsonRenderHappyAssertions(
     next.push({ type: 'toolCallsPresent' })
   }
   if (!envelope.includeSteps) return next
+  if (workflow.responseStyle !== 'stream_steps') return next
   const planned = graph
     ? jsonRenderStreamPlan(graph).sections.flatMap((section) => [section.name, section.slug])
     : []
@@ -1246,6 +1603,25 @@ export function renderPrdFromSpec(spec: AgentSpec, agentName: string): string {
           spec.tools.map((tool) => [tool])
         )
 
+  const records =
+    spec.records.length === 0
+      ? 'None'
+      : spec.records
+          .map((record) =>
+            [
+              `### ${record.name}`,
+              markdownTable(
+                ['Column', 'Type', 'Required'],
+                record.columns.map((column) => [
+                  column.name,
+                  column.type,
+                  column.required ? 'yes' : 'no',
+                ])
+              ),
+            ].join('\n')
+          )
+          .join('\n\n')
+
   const useCases = spec.useCases
     .map(
       (useCase) =>
@@ -1278,6 +1654,9 @@ export function renderPrdFromSpec(spec: AgentSpec, agentName: string): string {
     '',
     '## 6. Tools to Be Used, Integrations & Knowledge',
     tools,
+    '',
+    '## 6b. Records',
+    records,
     '',
     '## 7. Autonomy, Guardrails & Privacy',
     '- Autonomy follows the confirmed spec.',

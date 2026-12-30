@@ -14,7 +14,7 @@ export function hasBuiltArtifact(agent: {
 export function staleStepMessage(step: AgentBuilderStaleStep): string {
   switch (step) {
     case 'prd':
-      return 'The goal changed. Regenerate the PRD before the later steps.'
+      return 'Regenerate and reconfirm the spec before the later steps.'
     case 'tools':
       return 'The PRD changed. Recalculate tools before the later steps.'
     case 'workflow':

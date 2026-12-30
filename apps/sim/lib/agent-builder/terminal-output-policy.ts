@@ -198,12 +198,27 @@ export function evaluateTerminalOutputPolicy(
       }
     }
   } else if (expected === 'text') {
-    if (agentSinks.length === 0 && responseSinks.length === 0) {
+    if (responseSinks.length > 0) {
+      hardIssues.push(
+        'Text output cannot wrap the Agent reply in a Response. Keep Agent as the text terminal.'
+      )
+    }
+    const agentBlocks = enabled.filter((block) => block.type === 'agent')
+    if (agentBlocks.length === 0) {
       hardIssues.push(
         sinks.length === 0
-          ? 'Text output requires a terminal Agent block (or Response if wrapping prose).'
-          : `Text output expects a terminal Agent. Current terminal(s): ${sinkNames || '(none)'}.`
+          ? 'Text output requires an Agent block.'
+          : `Text output expects an Agent block. Current terminal(s): ${sinkNames || '(none)'}.`
       )
+    } else if (agentSinks.length === 0) {
+      const persistAfterAgent = sinks.every(
+        (block) => block.type === 'table' || block.type === 'table_v2'
+      )
+      if (!persistAfterAgent) {
+        hardIssues.push(
+          `Text output expects a terminal Agent. Current terminal(s): ${sinkNames || '(none)'}.`
+        )
+      }
     }
   } else {
     // unknown: still reject Function-only sinks; prefer Response when no Agent/Response

@@ -43,6 +43,18 @@ function specPathFromPrdPath(prdPath: string): string {
   return prdPath.replace(/-prd\.md$/i, '-spec.json')
 }
 
+function agentFolder(agentId: string): string {
+  return `agent-builder/${agentId}`
+}
+
+function agentPrdPath(agentId: string): string {
+  return `${agentFolder(agentId)}/${agentId}-prd.md`
+}
+
+function clarifyPathFromAgentId(agentId: string): string {
+  return `${agentFolder(agentId)}/${agentId}-clarify.json`
+}
+
 function clarifyPathFromSlug(agentSlug: string): string {
   return `agent-builder/${agentSlug}/${agentSlug}-clarify.json`
 }
@@ -126,6 +138,7 @@ function specWithoutToolCallFlag(spec: AgentSpec): unknown {
       streamSections: workflow.streamSections,
       requireThinking: workflow.requireThinking,
     })),
+    records: spec.records,
   }
 }
 
@@ -168,13 +181,24 @@ function savedPrdMatches(saved: string, spec: AgentSpec, agentName: string): boo
   return trimmed === current.replace(CURRENT_INTERFACE_LINE, LEGACY_INTERFACE_LINE).trim()
 }
 
+function resolveLoadPrdPath(params: {
+  prdPath: string | null
+  agentName: string
+  agentId?: string
+}): string {
+  if (params.prdPath) return params.prdPath
+  if (params.agentId) return agentPrdPath(params.agentId)
+  const slug = toAgentSlug(params.agentName)
+  return `agent-builder/${slug}/${slug}-prd.md`
+}
+
 export async function loadAgentSpec(params: {
   workspaceId: string
   prdPath: string | null
   agentName: string
+  agentId?: string
 }): Promise<LoadedAgentSpec | null> {
-  const slug = toAgentSlug(params.agentName)
-  const prdPath = params.prdPath ?? `agent-builder/${slug}/${slug}-prd.md`
+  const prdPath = resolveLoadPrdPath(params)
   const specPath = specPathFromPrdPath(prdPath)
   try {
     const raw = await readWorkspaceText(params.workspaceId, specPath, MAX_SPEC_BYTES)
@@ -200,13 +224,15 @@ export async function saveAgentSpec(params: {
   workspaceId: string
   userId: string
   agentName: string
+  agentId: string
   spec: AgentSpec
   confirmed?: boolean
   existingPrdPath?: string | null
 }): Promise<LoadedAgentSpec> {
-  const slug = toAgentSlug(params.agentName)
-  const folder = `agent-builder/${slug}`
-  const prdPath = params.existingPrdPath ?? `${folder}/${slug}-prd.md`
+  const agentPrefix = `${agentFolder(params.agentId)}/`
+  const prdPath = params.existingPrdPath?.startsWith(agentPrefix)
+    ? params.existingPrdPath
+    : agentPrdPath(params.agentId)
   const specPath = specPathFromPrdPath(prdPath)
   const markdownForFingerprint = renderPrdFromSpec(params.spec, '')
   const fingerprint = specFingerprint(params.spec, markdownForFingerprint)
@@ -235,6 +261,7 @@ export async function saveAgentSpec(params: {
     workspaceId: params.workspaceId,
     prdPath,
     agentName: params.agentName,
+    agentId: params.agentId,
   })
   if (!reloaded || reloaded.stored.fingerprint !== fingerprint) {
     throw new Error('Spec and PRD save did not fingerprint together.')
@@ -249,6 +276,7 @@ export async function confirmAgentSpec(params: {
   workspaceId: string
   userId: string
   agentName: string
+  agentId: string
   prdPath: string | null
 }): Promise<LoadedAgentSpec> {
   const loaded = await loadAgentSpec(params)
@@ -257,6 +285,7 @@ export async function confirmAgentSpec(params: {
     workspaceId: params.workspaceId,
     userId: params.userId,
     agentName: params.agentName,
+    agentId: params.agentId,
     spec: loaded.stored.spec,
     confirmed: true,
     existingPrdPath: loaded.prdPath,
@@ -267,6 +296,7 @@ export async function requireConfirmedAgentSpec(params: {
   workspaceId: string
   prdPath: string | null
   agentName: string
+  agentId?: string
 }): Promise<LoadedAgentSpec> {
   const loaded = await loadAgentSpec(params)
   if (!loaded) {
@@ -278,27 +308,35 @@ export async function requireConfirmedAgentSpec(params: {
   return loaded
 }
 
-export async function loadClarifyJson(workspaceId: string, agentName: string): Promise<unknown> {
-  const path = clarifyPathFromSlug(toAgentSlug(agentName))
-  const raw = await readWorkspaceText(workspaceId, path, MAX_SPEC_BYTES)
-  if (!raw) return null
-  try {
-    return JSON.parse(raw) as unknown
-  } catch {
-    return null
+export async function loadClarifyJson(
+  workspaceId: string,
+  agentId: string,
+  agentName?: string
+): Promise<unknown> {
+  const paths = [clarifyPathFromAgentId(agentId)]
+  if (agentName) paths.push(clarifyPathFromSlug(toAgentSlug(agentName)))
+  for (const path of paths) {
+    const raw = await readWorkspaceText(workspaceId, path, MAX_SPEC_BYTES)
+    if (!raw) continue
+    try {
+      return JSON.parse(raw) as unknown
+    } catch {
+      return null
+    }
   }
+  return null
 }
 
 export async function saveClarifyJson(params: {
   workspaceId: string
   userId: string
-  agentName: string
+  agentId: string
   value: unknown
 }): Promise<void> {
   await writeWorkspaceText({
     workspaceId: params.workspaceId,
     userId: params.userId,
-    path: clarifyPathFromSlug(toAgentSlug(params.agentName)),
+    path: clarifyPathFromAgentId(params.agentId),
     content: `${JSON.stringify(params.value, null, 2)}\n`,
     mimeType: 'application/json',
   })

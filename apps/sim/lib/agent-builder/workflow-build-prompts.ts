@@ -79,11 +79,11 @@ export const MULTI_WORKFLOW_BUILD_LINES = [
 
 export const TABLE_BINDING_LINES = [
   '- Table blocks (MANDATORY when the graph uses Table / table_v2):',
-  '  - Every Table block must have a real `tableId` via `tableSelector` or `manualTableId` before you finish.',
-  '  - If no workspace table exists yet: call `user_table` (`create` or `create_from_file`) first, then `edit_workflow` to set that id on each Table block.',
-  '  - Do not leave tableSelector empty and hope a run invents a binding — unbound tables fail create/query/update ops.',
+  "  - The server already created this agent's tables and bound every Table block. Keep those table ids.",
+  '  - Do not create a second table for the same records. Do not leave tableSelector empty.',
+  '  - Use the spec column names on insert and query payloads.',
   '  - Prefer a realistic create/insert sample when verifying graphs that write rows (match Start inputFormat / PRD).',
-  '  - Table Order/Sort must be a JSON string such as [{"field":"turnIndex","direction":"desc"}], or empty. Never write an object into Order.',
+  '  - Table Order/Sort must be a JSON string such as [{"field":"turn_index","direction":"desc"}], or empty. Never write an object into Order.',
   '  - In Function code, use workflow refs as values: arr(<queryconversation.rows>). Never wrap a <block.field> ref in quotes.',
 ] as const
 
@@ -196,6 +196,9 @@ export function specApiContractLines(specJson: string | undefined, specName?: st
       '\n--- Spec contract (authoritative field names) ---',
       ...workflows,
       '- Use these Start names and output keys exactly. Do not rename threadId to thread_id.',
+      '- If Start is (none), leave Start empty. Do not add undeclared Start fields. Do not read a Start field the spec does not declare, except reserved input, conversationId, and files.',
+      '- If a graph issue says a Start field is not on Start, stop reading that field. Do not put it back on Start. Freeze restores Start from the spec after every edit.',
+      '- Map every listed output key onto the Response Editor JSON. A table id such as conversationId is not a substitute for a spec key such as thread_id.',
     ]
   } catch {
     return []
@@ -311,7 +314,7 @@ export function buildHarnessFixPrompt(params: TestHarnessPromptParams): string {
 export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'populate'): string[] {
   const shared = [
     '- Terminal output policy (MANDATORY for JSON Render):',
-    '  - Section 3 **text** (chat/prose/summary string) → execute terminal is an **Agent** block. Bindable field is typically `content`. The execute API streams that Agent reply.',
+    '  - Section 3 **text** (chat/prose/summary string) → execute terminal is an **Agent** block. Bindable field is typically `content`. The execute API streams that Agent reply. Do not wrap a text reply in a Response.',
     '  - Section 3 **structured** JSON (named fields / rows|items|results|briefs for cards/tables) → execute terminal MUST be a **Response** block whose body is that object. JSON Render still streams that execute with \`includeSteps\` when the graph has an Agent or more than one visible block, and the UI binds \`/run/steps\`. Deploy rejects Agent-only or Function-only sinks.',
     '  - Build each spec workflow to that workflow\`s \`responseStyle\`. \`sync\` is an instant structured read or write with no Agent unless the spec needs one. \`stream\` is Agent text. \`stream_thinking\` needs an Agent that can emit thinking. \`stream_steps\` needs named intermediate blocks before the terminal. \`async\` is the same graph, polled after deploy. If the spec sets \`requireToolCalls\`, Test requires tool-call frames on the happy path.',
     '  - LLM + structured: wire **Agent → Response**. Map Agent output into Response fields — do not leave JSON in Agent `content` as the API, and do not end on Function.',
@@ -321,7 +324,7 @@ export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'pop
   ]
   if (kind === 'fix') {
     return [
-      '- Terminal output policy (MANDATORY): Section 3 text outputs → execute sink is an Agent block. Section 3 structured JSON (named fields / rows|items|results|briefs) → execute sink MUST be a Response block. Deploy rejects Agent-only or Function-only sinks for structured PRDs.',
+      '- Terminal output policy (MANDATORY): Section 3 text outputs → execute sink is an Agent block. Do not wrap a text reply in a Response. Section 3 structured JSON (named fields / rows|items|results|briefs) → execute sink MUST be a Response block. Deploy rejects Agent-only or Function-only sinks for structured PRDs.',
       '- Build each workflow to its spec responseStyle: sync for instant structured list/get/save, stream for Agent text, stream_steps with intermediate blocks, stream_thinking with an Agent, async as a pollable job graph. JSON Render streams execute with includeSteps when the graph has an Agent or more than one visible block.',
       '- When the PRD needs LLM reasoning AND structured UI data: wire Agent → Response. Map/parse Agent fields into the Response body — never leave Agent as the sink with JSON in `content`, and never end on a Function block.',
       '- Function blocks may appear mid-graph for transforms, but Function → Response for structured outputs. Slack/email alone is not enough.',
@@ -331,8 +334,10 @@ export function responseAndTerminalInstructionLines(kind: 'build' | 'fix' | 'pop
   }
   if (kind === 'populate') {
     return [
-      '- Terminal policy: Section 3 text → terminal Agent; Section 3 structured → terminal Response in Editor mode (`dataMode: json`). Agent → Response when LLM is needed. Never end on Function for structured output. Slack/email alone is not enough.',
+      '- Terminal policy: Section 3 text → terminal Agent, with no wrapping Response; Section 3 structured → terminal Response in Editor mode (`dataMode: json`). Agent → Response when LLM is needed. Never end on Function for structured output. Slack/email alone is not enough.',
       '- Build this spec API to its responseStyle: sync stays a short structured graph, stream_steps keeps named intermediate blocks, stream_thinking uses an Agent, async stays a normal graph for job polling. JSON Render streams execute with includeSteps when the graph has an Agent or more than one visible block.',
+      '- Use the spec Start names exactly in every `<start.field>` reference. If Start is empty, do not add fields such as title. Generate missing values inside the graph.',
+      '- Map every spec output key onto the Response Editor JSON.',
       ...TABLE_BINDING_LINES,
       ...RESPONSE_EDITOR_MODE_LINES,
     ]

@@ -7,6 +7,7 @@ import { isInputDefinitionTrigger } from '@/lib/workflows/triggers/input-definit
 import type { InputFormatField } from '@/lib/workflows/types'
 
 const START_REF = /<start\.([A-Za-z_][\w]*)/g
+const RESERVED_START_FIELDS = new Set(['input', 'conversationId', 'files'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -26,18 +27,29 @@ function specStartNameByCompact(startInputs: Array<{ name: string }>): Map<strin
   return names
 }
 
-function rewriteStartRefs(value: unknown, names: Map<string, string>): unknown {
+function rewriteStartRefs(
+  value: unknown,
+  names: Map<string, string>,
+  interiorFallback: string | null
+): unknown {
   if (typeof value === 'string') {
     return value.replace(START_REF, (match, field: string) => {
+      if (RESERVED_START_FIELDS.has(field)) return match
       const specName = names.get(compactName(field))
-      return specName && specName !== field ? `<start.${specName}` : match
+      if (specName) return specName !== field ? `<start.${specName}` : match
+      if (interiorFallback) {
+        return interiorFallback.endsWith('>') ? interiorFallback.slice(0, -1) : interiorFallback
+      }
+      return match
     })
   }
-  if (Array.isArray(value)) return value.map((item) => rewriteStartRefs(item, names))
+  if (Array.isArray(value)) {
+    return value.map((item) => rewriteStartRefs(item, names, interiorFallback))
+  }
   if (!isRecord(value)) return value
   const next: Record<string, unknown> = {}
   for (const [key, nested] of Object.entries(value)) {
-    next[key] = rewriteStartRefs(nested, names)
+    next[key] = rewriteStartRefs(nested, names, interiorFallback)
   }
   return next
 }
@@ -172,10 +184,11 @@ export async function syncStartInputFormatFromSpec(
  */
 export async function alignStartRefsToSpec(
   workflowId: string,
-  startInputs: Array<{ name: string }>
+  startInputs: Array<{ name: string }>,
+  interiorFallback?: string | null
 ): Promise<void> {
   const names = specStartNameByCompact(startInputs)
-  if (names.size === 0) return
+  const fallback = interiorFallback ?? null
 
   const blocks = await db
     .select({
@@ -186,7 +199,7 @@ export async function alignStartRefsToSpec(
     .where(eq(workflowBlocks.workflowId, workflowId))
 
   for (const block of blocks) {
-    const next = rewriteStartRefs(block.subBlocks, names)
+    const next = rewriteStartRefs(block.subBlocks, names, fallback)
     if (JSON.stringify(next) === JSON.stringify(block.subBlocks)) continue
     await db.update(workflowBlocks).set({ subBlocks: next }).where(eq(workflowBlocks.id, block.id))
   }

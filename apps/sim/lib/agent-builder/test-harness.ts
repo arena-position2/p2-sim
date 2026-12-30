@@ -16,6 +16,7 @@ import { applyAgentBuilderPatch } from '@/lib/agent-builder/apply-patch'
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { freezeAgentGraphs } from '@/lib/agent-builder/graph-freeze'
 import { collectSpecGraphIssues, ownedGraphHash } from '@/lib/agent-builder/graph-gate'
+import { stampedAgentHasThinking } from '@/lib/agent-builder/graph-stamp'
 import {
   type AgentTestCasesResult,
   buildHarnessReport,
@@ -463,7 +464,18 @@ async function compileSuiteCases(params: RunTestHarnessPassParams): Promise<Harn
       workflow,
       graph,
       sample.kind
-    )
+    ).filter((assertion) => {
+      if (assertion.type !== 'thinkingPresent') return true
+      const blocks =
+        graph && isRecord(graph.blocks)
+          ? Object.values(graph.blocks).flatMap((block) =>
+              isRecord(block) && typeof block.type === 'string'
+                ? [{ type: block.type, subBlocks: block.subBlocks }]
+                : []
+            )
+          : []
+      return stampedAgentHasThinking(blocks)
+    })
     const filled = await fillDummyInputs({
       workflow,
       sample,
@@ -813,6 +825,7 @@ async function freezeHarnessGraphs(params: RunTestHarnessPassParams) {
     spec: params.spec,
     workspaceId: params.workspaceId,
     userId: params.userId,
+    sessionId: params.userId,
     agentId: params.agentId,
     primaryWorkflowId: params.workflowId,
     workflowIds: ownedWorkflows(params).map((workflow) => workflow.id),
@@ -1162,6 +1175,7 @@ export async function runAgentTestHarness(params: {
       workspaceId: params.workspaceId,
       prdPath: params.prdPath,
       agentName: params.agentName,
+      agentId: params.agentId,
     })
     const spec = loaded.stored.spec
     const prdContent = loaded.markdown
@@ -1169,6 +1183,7 @@ export async function runAgentTestHarness(params: {
       spec,
       workspaceId: params.workspaceId,
       userId: params.userId,
+      sessionId: params.userId,
       agentId: params.agentId,
       primaryWorkflowId: params.workflowId,
       workflowIds: [params.workflowId, ...(params.workflowIds ?? [])],

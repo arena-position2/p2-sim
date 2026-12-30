@@ -506,6 +506,7 @@ export const POST = withRouteHandler(
         workspaceId,
         prdPath: agent.prdPath ?? null,
         agentName: agent.agentName,
+        agentId,
       })
     } catch (error) {
       return NextResponse.json({ error: getErrorMessage(error) }, { status: 409 })
@@ -542,6 +543,7 @@ export const POST = withRouteHandler(
       spec,
       workspaceId,
       userId,
+      sessionId: session.session?.id ?? userId,
       agentId,
       primaryWorkflowId: workflowId,
       workflowIds: [workflowId, ...(agent.workflowIds ?? [])],

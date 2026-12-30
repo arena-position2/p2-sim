@@ -69,6 +69,25 @@ export const POST = withRouteHandler(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    const [agent] = await db
+      .select({ testCasesResult: agentBuilder.testCasesResult })
+      .from(agentBuilder)
+      .where(
+        and(
+          eq(agentBuilder.id, agentId),
+          eq(agentBuilder.workspaceId, workspaceId),
+          isNull(agentBuilder.deletedAt)
+        )
+      )
+      .limit(1)
+    const leftover = agent?.testCasesResult?.harness?.leftover ?? []
+    if (leftover.length > 0) {
+      return NextResponse.json(
+        { error: 'UI stays closed until leftover test cases are gone.' },
+        { status: 409 }
+      )
+    }
+
     const uiResult = {
       spec: normalizeAuroraSpec(spec as never),
       ...(theme ? { theme } : {}),

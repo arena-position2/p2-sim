@@ -260,7 +260,12 @@ function applyAssertion(
       return missing.length > 0 ? `Missing output paths: ${missing.join(', ')}` : null
     }
     case 'reply': {
-      const reply = readPath(ctx.output, assertion.path)
+      const reply =
+        readPath(ctx.output, assertion.path) ??
+        (isRecord(ctx.output) ? ctx.output.content : undefined) ??
+        (isRecord(ctx.output) && isRecord(ctx.output.output)
+          ? ctx.output.output.content
+          : undefined)
       if (typeof reply !== 'string' || !reply.trim())
         return 'Happy-path case did not return a reply.'
       if (isTableAck(reply)) return 'Happy-path case returned a table acknowledgement.'

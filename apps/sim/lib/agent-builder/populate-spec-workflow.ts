@@ -52,6 +52,7 @@ export async function populateSpecWorkflow(params: PopulateSpecWorkflowParams): 
     '\nInstructions:',
     ...responseAndTerminalInstructionLines('populate'),
     ...MULTI_WORKFLOW_BUILD_LINES,
+    '- If a graph issue names a Start field that is not on Start, stop reading that field. Do not add it to Start.',
     '- Call validate_workflow once, then stop. Do NOT call run_workflow here.',
   ]
     .filter(Boolean)

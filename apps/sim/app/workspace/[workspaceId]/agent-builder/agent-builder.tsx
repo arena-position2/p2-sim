@@ -139,9 +139,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   const prdContent = generatedPrdResult?.content ?? prdQuery.data?.content ?? null
   const prdConfirmed = Boolean(generatedPrdResult?.confirmed ?? prdQuery.data?.confirmed)
   const savedDeploy =
-    existingAgent.data?.agent.status === 'DEPLOYED'
-      ? existingAgent.data.agent.deployResult
-      : null
+    existingAgent.data?.agent.status === 'DEPLOYED' ? existingAgent.data.agent.deployResult : null
   const workflowApi =
     deployAndTest.data ??
     deployResultQuery.data?.result ??
@@ -330,10 +328,10 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
   }
 
   useEffect(() => {
-    if (currentStep > 2 && prdQuery.isSuccess && !prdConfirmed) {
+    if (currentStep > 2 && ((prdQuery.isSuccess && !prdConfirmed) || prdQuery.isError)) {
       setCurrentStep(2)
     }
-  }, [currentStep, prdConfirmed, prdQuery.isSuccess])
+  }, [currentStep, prdConfirmed, prdQuery.isError, prdQuery.isSuccess])
 
   useEffect(() => {
     if (toolsKnownDisconnected && currentStep > 3) {
@@ -604,13 +602,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
     }
     repairStartedRef.current = true
     void handleCreateWorkflow({ updateFromPrd: true })
-  }, [
-    currentStep,
-    isCreatingWorkflow,
-    needsWorkflowRepair,
-    staleFromStep,
-    toolsAllowLaterSteps,
-  ])
+  }, [currentStep, isCreatingWorkflow, needsWorkflowRepair, staleFromStep, toolsAllowLaterSteps])
 
   useEffect(() => {
     if (currentStep !== 5) {
@@ -1012,11 +1004,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
         </main>
       ) : (
         <main className='flex-1 overflow-y-auto px-7 py-10'>
-          <div
-            className={cn(
-              currentStep === 3 ? 'w-full' : 'max-w-[760px]'
-            )}
-          >
+          <div className={cn(currentStep === 3 ? 'w-full' : 'max-w-[760px]')}>
             {agentId && existingAgent.isLoading ? (
               <div className='flex h-48 items-center justify-center'>
                 <Loader className='size-5 animate-spin text-[var(--text-muted)]' />

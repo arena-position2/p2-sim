@@ -3,6 +3,7 @@ import { coerceWorkflowResponseBlocksToEditor } from '@/lib/agent-builder/coerce
 import { applyHeldInlineToolSecrets } from '@/lib/agent-builder/fill-inline-tool-secrets'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { collectSpecGraphIssues, type GraphGateIssue } from '@/lib/agent-builder/graph-gate'
+import { stampAgentGraphs } from '@/lib/agent-builder/graph-stamp'
 import {
   assignOwnedWorkflowsToSpecApis,
   loadActiveAgentWorkflows,
@@ -16,10 +17,16 @@ import {
   syncStartInputFormatFromSpec,
 } from '@/lib/agent-builder/start-execute-input'
 
+function interiorFallbackFor(workflowName: string): string | null {
+  if (workflowName === 'create_thread') return '<buildthread.result.title>'
+  return null
+}
+
 export async function freezeAgentGraphs(params: {
   spec: AgentSpec
   workspaceId: string
   userId: string
+  sessionId?: string
   agentId: string
   primaryWorkflowId: string
   workflowIds: string[]
@@ -54,12 +61,26 @@ export async function freezeAgentGraphs(params: {
     })
     if (specWorkflow) {
       await syncStartInputFormatFromSpec(workflow.id, specWorkflow.startInputs)
-      await alignStartRefsToSpec(workflow.id, specWorkflow.startInputs)
+      await alignStartRefsToSpec(
+        workflow.id,
+        specWorkflow.startInputs,
+        interiorFallbackFor(specWorkflow.name)
+      )
       await coerceWorkflowResponseBlocksToEditor(workflow.id, specWorkflow.outputSchema)
     } else {
       await coerceWorkflowResponseBlocksToEditor(workflow.id)
     }
   }
+
+  await stampAgentGraphs({
+    spec: params.spec,
+    workspaceId: params.workspaceId,
+    userId: params.userId,
+    sessionId: params.sessionId ?? params.userId,
+    agentId: params.agentId,
+    primaryWorkflowId: params.primaryWorkflowId,
+    workflowIds: finalized,
+  })
 
   await applyHeldInlineToolSecrets({
     agentId: params.agentId,

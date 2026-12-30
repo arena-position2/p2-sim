@@ -381,6 +381,7 @@ async function runHarnessChatTurnWork(
     workspaceId: params.workspaceId,
     prdPath: agent.prdPath ?? null,
     agentName: agent.agentName,
+    agentId: params.agentId,
   })
   const prdContent = loadedSpec?.markdown ?? ''
   const failedCases = (previous?.testCases ?? []).filter((item) => item.passed === false)
@@ -515,6 +516,7 @@ async function runHarnessChatTurnWork(
       workspaceId: params.workspaceId,
       userId: params.userId,
       agentName: agent.agentName,
+      agentId: params.agentId,
       spec: compiled.spec,
       confirmed: false,
       existingPrdPath: agent.prdPath ?? null,

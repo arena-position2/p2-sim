@@ -4,6 +4,7 @@ import { createLogger } from '@sim/logger'
 import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { serializeAgentBuilderRecord } from '@/lib/agent-builder/record'
+import { loadAgentSpec } from '@/lib/agent-builder/spec-store'
 import {
   deleteAgentBuilderContract,
   getAgentBuilderContract,
@@ -52,9 +53,26 @@ export const GET = withRouteHandler(
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
 
-    return NextResponse.json({
-      agent: await serializeAgentBuilderRecord(row),
-    })
+    const agent = await serializeAgentBuilderRecord(row)
+    if (row.prdPath) {
+      const loaded = await loadAgentSpec({
+        workspaceId,
+        prdPath: row.prdPath,
+        agentName: row.agentName,
+        agentId,
+      })
+      if (!loaded) {
+        if (row.staleFromStep !== 'prd') {
+          await db
+            .update(agentBuilder)
+            .set({ staleFromStep: 'prd' })
+            .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
+        }
+        agent.staleFromStep = 'prd'
+      }
+    }
+
+    return NextResponse.json({ agent })
   }
 )
 

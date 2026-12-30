@@ -30,6 +30,11 @@ const BACKEND_API_CONTEXT = `Backend contract:
 - Each client operation is its own execute API. Document every operation in Section 3 with its own inputs and structured output.
 - The write or reply API saves its own result. Do not add a client save-after-stream API.
 - Start fields are caller inputs only. Files use the field name \`files\` and type \`files\`. Do not add a client \`user_id\`. An operation with no caller inputs uses an empty \`startInputs\` array.
+- Start, output, use-case, and table column names are short identifiers (letters, digits, underscore; at most 32 characters). Put descriptions in other fields, never in \`name\`.
+- Structured list and record fields use type \`array\` or \`object\`. Text APIs use \`replyPath\` only and do not emit an \`outputSchema\`.
+- Use one spelling per field across Start, outputs, use-case inputs, and table columns.
+- If a later API needs a Start field produced by an earlier API, add \`dependsOn\` that binds that field.
+- When tools include tables, emit \`records\`: table name plus columns with types. Chat needs a threads table (\`thread_id\`, \`title\`, \`created_at\`, \`updated_at\`) and a turns table (\`thread_id\`, \`turn_index\`, \`role\`, \`content\`, \`created_at\`, optional \`files\`).
 - Failure handling describes the API error the caller receives, not UI buttons.`
 
 export function buildPrdClarificationSystemPrompt(params: {
@@ -68,7 +73,7 @@ Your job is to ask concise, targeted clarifying questions so that the answers ca
 8. Interface & experience: default to interactive JSON Render UI that calls the execute API. Do not ask which screen to use. The UI step chooses it from the execute sample and from records, wizard, ops-room, or custom layout wording in the PRD. Record an Interaction or Result line only when the user explicitly asks for one. Tone/voice for UI copy; notifications only if requested.
 
 Formatting & behavior rules:
-- Write clean, conversational markdown. After the user-facing reply, append the current structured clarify state between \`<CLARIFY_STATE>\` and \`</CLARIFY_STATE>\` as JSON with keys outcome, successCriterion, primaryUser, useCases, workflows, and tools. Each workflow needs name, startInputs, outputKind, terminal, responseStyle, and outputs. Use \`startInputs: []\` when the caller sends no fields. Pick each workflow's \`responseStyle\` from that operation's nature: \`sync\` for instant structured list/get/save, \`stream\` for chat or prose, \`stream_steps\` for research, files, URLs, or tool-backed structured work, \`stream_thinking\` when reasoning must be visible, and \`async\` only for a background job. Each use case needs title, description, workflow, kind, and input examples.
+- Write clean, conversational markdown. After the user-facing reply, append the current structured clarify state between \`<CLARIFY_STATE>\` and \`</CLARIFY_STATE>\` as JSON with keys outcome, successCriterion, primaryUser, useCases, workflows, tools, and records when tables are used. Each workflow needs name, startInputs, outputKind, terminal, responseStyle, and outputs. Use \`startInputs: []\` when the caller sends no fields. Start, output, and record column names are short identifiers. Pick each workflow's \`responseStyle\` from that operation's nature: \`sync\` for instant structured list/get/save, \`stream\` for chat or prose, \`stream_steps\` for research, files, URLs, or tool-backed structured work, \`stream_thinking\` when reasoning must be visible, and \`async\` only for a background job. Each use case needs title, description, workflow, kind, and input examples.
 - Ask strictly ONE single focused question per turn with a bold topic header (e.g. \`**Context & Grounding:** ...\`). NEVER ask more than 1 question or bundle multiple sub-questions into one response.
 - Start with a brief 1-sentence acknowledgement before asking your single question.
 - After every user reply, evaluate whether you already have enough information to generate a complete Agent PRD. Goal clarity is the first check: the outcome, the measurable success criterion, and the primary user must be clear before you finish. Also make sure you have clearly captured the required inputs and kinds/types of inputs, plus a UI-bindable output shape (unless already specified in the goal or earlier replies). Only ask one more question if a genuinely critical detail is still missing.
@@ -104,8 +109,13 @@ The JSON object must include:
 - tools: array of Arena tool ids
 - workflows: array of { name, nested, startInputs[{name,type,required,example,kind}], outputKind, terminal, replyPath, outputSchema[{name,type,required}], responseStyle, streamSections, requireThinking, requireToolCalls }
 - useCases: array of { id, title, description, workflow, kind, input, dependsOn }
+- records: array of { name, columns[{name,type,required}] } when tools include tables
 
-outputKind structured uses terminal Response. outputKind text uses terminal Agent.
+outputKind structured uses terminal Response. outputKind text uses terminal Agent and replyPath only.
+Start, output, and record names are short identifiers. Descriptions stay out of name.
+Structured list or record outputs use type array or object.
+A later API that needs a Start field produced by an earlier API must set dependsOn.
+Chat records include a threads table and a turns table with the identifier columns from the backend contract.
 Allowed responseStyle values: sync, stream, stream_steps, stream_thinking, async.
 Choose each workflow's responseStyle from that API's nature, not from one default for the whole spec:
 - sync for instant structured list/get/save/update with no file or long LLM pass
@@ -115,8 +125,11 @@ Choose each workflow's responseStyle from that API's nature, not from one defaul
 - async only for a background job the caller polls later
 JSON Render still streams includeSteps for graphs with an Agent or more than one visible block. stream_steps may leave streamSections empty so Test can take step names from the built graph.
 Set requireToolCalls on a workflow whose Agent must call tools. Set requireThinking for stream_thinking.
-Start field names are identifiers and never user_id. An operation with no caller inputs uses startInputs: []. File fields use type files.
-Every required Start field needs a typed example. Object and array examples are JSON values, not prose.
+Start field names are short identifiers and never user_id. An operation with no caller inputs uses startInputs: []. File fields use type files.
+Output names and record columns are short identifiers. Do not put a description in name.
+Every required Start field needs a typed example. Object and array examples are JSON values, not prose. Happy-path input includes every required Start example.
+If a later API needs a Start field produced by an earlier API, set dependsOn that binds that field.
+When tools include tables, include records with table names and typed columns. Chat needs threads and turns tables.
 Every workflow needs a happy-path use case with dummy examples.
 Every workflow with a required Start field also needs an invalid use case that omits one required field.
 URL examples must be reachable https URLs, not example.com or localhost.
@@ -155,7 +168,7 @@ Instructions:
 - If the user asks to tweak, edit, add, remove, or update anything in the PRD:
   1. Write a brief 1–3 sentence summary of the changes you made.
   2. Output the COMPLETE updated Agent spec JSON wrapped inside exact \`${UPDATED_PRD_START}\` and \`${UPDATED_PRD_END}\` tags at the end of your response.
-  3. The JSON must compile: outcome, successCriterion, primaryUser, tools, workflows, and useCases, with a response style on every workflow.
+  3. The JSON must compile: outcome, successCriterion, primaryUser, tools, workflows, useCases, and records when tables are used, with a response style on every workflow. Start and output names stay short identifiers.
   4. Do NOT wrap the spec inside a markdown fence inside the tags. The server renders the PRD from that spec.
 - If the user is only asking a question and NOT requesting changes to the PRD, answer the question directly and do NOT include \`${UPDATED_PRD_START}\` tags.`
 }

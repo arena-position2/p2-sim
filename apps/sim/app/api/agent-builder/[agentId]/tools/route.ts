@@ -239,6 +239,7 @@ export const GET = withRouteHandler(
         workspaceId,
         prdPath: agent.prdPath ?? null,
         agentName: agent.agentName,
+        agentId,
       })
     } catch (error) {
       return NextResponse.json({ error: getErrorMessage(error) }, { status: 409 })

@@ -82,8 +82,13 @@ export const GET = withRouteHandler(
       workspaceId,
       prdPath: agent.prdPath,
       agentName: agent.agentName,
+      agentId,
     })
     if (!loaded) {
+      await db
+        .update(agentBuilder)
+        .set({ staleFromStep: 'prd' })
+        .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
       return NextResponse.json(
         { error: 'Regenerate the PRD so a compiled spec exists.' },
         { status: 409 }
@@ -138,6 +143,7 @@ export const POST = withRouteHandler(
         workspaceId,
         prdPath: agent.prdPath,
         agentName: agent.agentName,
+        agentId,
       })
       if (existing) {
         const existingPayload = {
@@ -170,7 +176,7 @@ export const POST = withRouteHandler(
       }
     }
 
-    const clarify = await loadClarifyJson(workspaceId, agent.agentName)
+    const clarify = await loadClarifyJson(workspaceId, agentId, agent.agentName)
     if (!clarifyStateReady(clarify)) {
       return NextResponse.json(
         { error: 'Finish clarifying the outcome, use cases, inputs, outputs, and style first.' },
@@ -230,6 +236,7 @@ export const POST = withRouteHandler(
         workspaceId,
         userId,
         agentName: agent.agentName,
+        agentId,
         spec: compiled.spec,
         confirmed: false,
         existingPrdPath: agent.prdPath,
@@ -242,9 +249,7 @@ export const POST = withRouteHandler(
           status: 'PRD_GENERATED',
           currentStage: 'PRD_GENERATED',
           requiredTools: compiled.spec.tools,
-          ...(downstream
-            ? { staleFromStep: 'tools' as const }
-            : { staleFromStep: null }),
+          ...(downstream ? { staleFromStep: 'tools' as const } : { staleFromStep: null }),
         })
         .where(and(eq(agentBuilder.id, agentId), eq(agentBuilder.workspaceId, workspaceId)))
 
@@ -377,6 +382,7 @@ export const PATCH = withRouteHandler(
           workspaceId,
           userId,
           agentName: agent.agentName,
+          agentId,
           prdPath: agent.prdPath ?? null,
         })
         return NextResponse.json({
@@ -404,6 +410,7 @@ export const PATCH = withRouteHandler(
         workspaceId,
         userId,
         agentName: agent.agentName,
+        agentId,
         spec: compiled.spec,
         confirmed: false,
         existingPrdPath: agent.prdPath,

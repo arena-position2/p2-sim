@@ -4,11 +4,14 @@ import { compareStrings } from '@sim/utils/string'
 import { eq, inArray } from 'drizzle-orm'
 import {
   type AgentSpec,
+  type AgentSpecRecord,
   type AgentSpecWorkflow,
   jsonRenderStreamPlan,
   requiredOutputPaths,
+  specHasTableTools,
 } from '@/lib/agent-builder/agent-spec'
 import { parseResponseEditorObject } from '@/lib/agent-builder/coerce-response-editor-mode'
+import { STAMP_BLOCK_NAMES, stampedAgentHasThinking } from '@/lib/agent-builder/graph-stamp'
 import {
   assignOwnedWorkflowsToSpecApis,
   loadActiveAgentWorkflows,
@@ -24,6 +27,7 @@ import {
   type TerminalOutputPolicyCheck,
 } from '@/lib/agent-builder/terminal-output-policy'
 import { isBareWorkflowShell } from '@/lib/agent-builder/workflow-shell'
+import { getTableById } from '@/lib/table/service'
 import { loadWorkflowFromNormalizedTables } from '@/lib/workflows/persistence/utils'
 import { START_BLOCK_RESERVED_FIELDS } from '@/lib/workflows/types'
 
@@ -101,7 +105,45 @@ async function checkTerminalOutputPolicy(
   return evaluateTerminalOutputPolicy(blocks, edges, expected)
 }
 
-async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow): Promise<string[]> {
+const TABLE_COLUMN_REF = /(?:conversationId|createdAt|updatedAt|threadId|turnIndex)/g
+
+function historyBlockNames(workflowName: string): string[] {
+  if (workflowName === 'create_thread') {
+    return [STAMP_BLOCK_NAMES.buildThread, STAMP_BLOCK_NAMES.saveThread]
+  }
+  if (workflowName === 'send_message') {
+    return [
+      STAMP_BLOCK_NAMES.loadThread,
+      STAMP_BLOCK_NAMES.loadTurns,
+      STAMP_BLOCK_NAMES.saveUserTurn,
+      STAMP_BLOCK_NAMES.saveAssistantTurn,
+    ]
+  }
+  if (workflowName === 'list_threads') return [STAMP_BLOCK_NAMES.listThreads]
+  if (workflowName === 'get_thread') {
+    return [STAMP_BLOCK_NAMES.loadThread, STAMP_BLOCK_NAMES.loadTurns]
+  }
+  return []
+}
+
+function collectColumnRefs(value: unknown, refs: Set<string>): void {
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(TABLE_COLUMN_REF)) refs.add(match[0])
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectColumnRefs(item, refs)
+    return
+  }
+  if (!isRecord(value)) return
+  for (const nested of Object.values(value)) collectColumnRefs(nested, refs)
+}
+
+async function gateOneWorkflow(
+  workflowId: string,
+  expected: AgentSpecWorkflow,
+  records: AgentSpecRecord[]
+): Promise<string[]> {
   const issues: string[] = []
   if (await isBareWorkflowShell(workflowId)) {
     issues.push('The graph is still a Start-only shell.')
@@ -172,7 +214,13 @@ async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow):
   if (expected.outputKind === 'text' && !blocks.some((block) => block.type === 'agent')) {
     issues.push('Agent text output requires an Agent block.')
   }
+  if (expected.outputKind === 'text' && blocks.some((block) => block.type === 'response')) {
+    issues.push('Text output cannot wrap the Agent reply in a Response.')
+  }
 
+  const specColumns = new Set(
+    records.flatMap((record) => record.columns.map((column) => column.name))
+  )
   for (const block of blocks) {
     if (block.type !== 'table' && block.type !== 'table_v2') continue
     const tableId =
@@ -181,6 +229,50 @@ async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow):
       subBlockValue(block.subBlocks, 'tableId')
     if (typeof tableId !== 'string' || !tableId.trim()) {
       issues.push(`Table block "${block.name}" has no table id.`)
+      continue
+    }
+    const table = await getTableById(tableId)
+    if (!table) {
+      issues.push(`Table block "${block.name}" binds a missing table.`)
+      continue
+    }
+    const columnNames = new Set(table.schema.columns.map((column) => column.name))
+    const payload = [
+      subBlockValue(block.subBlocks, 'data'),
+      subBlockValue(block.subBlocks, 'filter'),
+      subBlockValue(block.subBlocks, 'rows'),
+    ]
+    for (const value of payload) {
+      if (typeof value !== 'string' || !value.trim()) continue
+      const keys = [...value.matchAll(/"([A-Za-z_][A-Za-z0-9_]*)"\s*:/g)].map((match) => match[1])
+      const fieldMatch = /"field"\s*:\s*"([A-Za-z_][A-Za-z0-9_]*)"/.exec(value)
+      if (fieldMatch?.[1]) keys.push(fieldMatch[1])
+      for (const key of keys) {
+        if (key === 'field' || key === 'op' || key === 'value' || key === 'all' || key === 'any') {
+          continue
+        }
+        if (!columnNames.has(key)) {
+          issues.push(`Table block "${block.name}" uses column "${key}" that is not on the table.`)
+        }
+      }
+    }
+  }
+
+  if (specColumns.size > 0) {
+    const staleRefs = new Set<string>()
+    for (const block of blocks) collectColumnRefs(block.subBlocks, staleRefs)
+    for (const ref of staleRefs) {
+      if (!specColumns.has(ref)) {
+        issues.push(`Graph reads table column "${ref}" that is not a spec column name.`)
+      }
+    }
+  }
+
+  const requiredHistory = historyBlockNames(expected.name)
+  const blockNames = new Set(blocks.map((block) => block.name.trim().toLowerCase()))
+  for (const name of requiredHistory) {
+    if (!blockNames.has(name.toLowerCase())) {
+      issues.push(`History API is missing stamped block "${name}".`)
     }
   }
 
@@ -190,6 +282,12 @@ async function gateOneWorkflow(workflowId: string, expected: AgentSpecWorkflow):
     !blockTypes.has('agent')
   ) {
     issues.push('Thinking frames require an Agent block.')
+  }
+  if (
+    (expected.responseStyle === 'stream_thinking' || expected.requireThinking) &&
+    !stampedAgentHasThinking(blocks)
+  ) {
+    issues.push('Thinking frames require the Agent thinking level to be on.')
   }
   if (expected.requireToolCalls && !agentHasConfiguredTools(blocks)) {
     issues.push('Tool-call frames require an Agent block with configured tools.')
@@ -255,7 +353,7 @@ export async function collectSpecGraphIssues(params: {
       })
       continue
     }
-    const workflowIssues = await gateOneWorkflow(workflow.id, expected)
+    const workflowIssues = await gateOneWorkflow(workflow.id, expected, params.spec.records)
     if (workflowIssues.length > 0) {
       issues.push({ workflowId: workflow.id, name: workflow.name, issues: workflowIssues })
     }
@@ -272,7 +370,9 @@ export async function collectSpecGraphIssues(params: {
       .where(inArray(workflowBlocks.workflowId, ownedIds))
     const blockTypes = new Set(allBlocks.map((block) => block.type))
     const missingTools = params.spec.tools.flatMap((tool) => {
-      if (tool === 'agent' || tool === 'table' || tool === 'workflow') return []
+      if (tool === 'agent' || tool === 'table' || tool === 'table_v2' || tool === 'workflow') {
+        return []
+      }
       const present =
         blockTypes.has(tool) ||
         allBlocks.some((block) => {
@@ -286,6 +386,13 @@ export async function collectSpecGraphIssues(params: {
         workflowId: params.primaryWorkflowId,
         name: owned[0]?.name ?? 'Owned workflows',
         issues: missingTools,
+      })
+    }
+    if (specHasTableTools(params.spec.tools) && params.spec.records.length === 0) {
+      issues.push({
+        workflowId: params.primaryWorkflowId,
+        name: owned[0]?.name ?? 'Owned workflows',
+        issues: ['Spec tables need an explicit records schema.'],
       })
     }
   }
