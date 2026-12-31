@@ -502,4 +502,48 @@ export const auroraActions: Actions<typeof auroraCatalog> = {
       )
     )
   },
+
+  startChatConversation: async (params, setState) => {
+    const id = generateId()
+    const newChatLabel =
+      typeof params?.newChatLabel === 'string' && params.newChatLabel
+        ? params.newChatLabel
+        : 'New chat'
+    const assistantName =
+      typeof params?.assistantName === 'string' && params.assistantName
+        ? params.assistantName
+        : 'Assistant'
+    const welcome = typeof params?.welcome === 'string' ? params.welcome.trim() : ''
+    setState((prev) => {
+      const conversations = readStatePath(prev, '/ui/conversations')
+      const conversationRows = Array.isArray(conversations) ? conversations : []
+      let next = writeStatePath(prev, '/ui/activeConversation', id)
+      next = writeStatePath(next, '/ui/conversations', [
+        ...conversationRows,
+        {
+          id,
+          name: newChatLabel,
+          subtitle: 'Today',
+          last_message: '',
+          group: 'Today',
+        },
+      ])
+      if (welcome) {
+        const messages = readStatePath(next, '/ui/messages')
+        const messageRows = Array.isArray(messages) ? messages : []
+        next = writeStatePath(next, '/ui/messages', [
+          ...messageRows,
+          {
+            id: generateId(),
+            conversationId: id,
+            role: 'assistant',
+            sender: assistantName,
+            text: welcome,
+          },
+        ])
+      }
+      next = writeStatePath(next, '/form/files', [])
+      return writeStatePath(next, '/ui/draft', '')
+    })
+  },
 }

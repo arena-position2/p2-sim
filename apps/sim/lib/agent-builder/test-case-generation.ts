@@ -192,13 +192,21 @@ async function askForExamples(spec: AgentSpec, count: number): Promise<unknown> 
           `Write ${count} test cases that cover the operations the spec describes: the main path, a narrower request, and one edge case with a valid required input. Do not repeat an existing example.`,
           'Each case has "input", an object keyed only by the listed input keys, and "expectation", one or two sentences a reviewer can check the output against.',
           'Include every required input with a non-empty value. An input marked "always null" is text, a link, or a file the user provides, so set it to null. Never invent a URL or sample text.',
+          'Expectations may assert only fields listed in the spec output.',
+          spec.class === 'records'
+            ? 'Records cases exercise list, search, filter, and sort only. Expectations talk about rows and nextCursor, not create or score. Leave cursor empty.'
+            : '',
+          'Do not invent exact counts, issue lists, or email or Slack sends unless that output or delivery is actually in the compiled result. Background tests run with the schedule off, so they must not require a send.',
           'Respond ONLY with JSON: {"cases": [{"input": {...}, "expectation": "..."}]}',
-        ].join('\n'),
+        ]
+          .filter(Boolean)
+          .join('\n'),
       },
       {
         role: 'user',
         content: [
           `Inputs:\n${describeInputs(spec)}`,
+          `\nOutput:\n${JSON.stringify(spec.output).slice(0, 2000)}`,
           spec.examples.length > 0
             ? `\nExisting examples:\n${JSON.stringify(spec.examples, null, 2)}`
             : '',
@@ -238,6 +246,7 @@ function readExample(spec: AgentSpec, candidate: unknown): AgentSpecExample | nu
     }
     input[field.key] = null
   }
+  if (spec.class === 'records' && 'cursor' in input) input.cursor = ''
   const reused = reuseConfirmedSources(spec, input, spec.examples)
   if (missingRequiredExampleInput(spec, reused.input)) return null
   return {

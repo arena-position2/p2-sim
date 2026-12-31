@@ -314,6 +314,8 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
   useEffect(() => {
     if (!schedule.data) return
     const { enabled, nextRunAt, delivery, failureDelivery, runs, latestResult } = schedule.data
+    const run = store.getSnapshot().run
+    const viewingHistory = isRecordLike(run) && run.endpoint === 'history'
     store.update({
       [OPS_STATE_PATH]: {
         schedule: schedule.data.schedule,
@@ -321,17 +323,17 @@ export function AgentApp({ workspaceId, agentId }: { workspaceId: string; agentI
         nextRun: enabled && nextRunAt ? new Date(nextRunAt).toLocaleString() : 'Not scheduled',
         delivery: delivery ?? 'Run history only',
         failureDelivery: failureDelivery ?? 'Run history only',
-        runs: runs.map((run) => ({
-          id: run.executionId,
-          startedAt: new Date(run.startedAt).toLocaleString(),
-          trigger: run.trigger,
-          status: run.status,
-          duration: run.durationMs === null ? '' : `${Math.round(run.durationMs / 1000)}s`,
+        runs: runs.map((item) => ({
+          id: item.executionId,
+          startedAt: new Date(item.startedAt).toLocaleString(),
+          trigger: item.trigger,
+          status: item.status,
+          duration: item.durationMs === null ? '' : `${Math.round(item.durationMs / 1000)}s`,
         })),
       },
-      ...(latestResult !== null && latestResult !== undefined
+      ...(latestResult !== null && latestResult !== undefined && !viewingHistory
         ? {
-            '/data/result': latestResult,
+            '/data/result': normalizeUiOutput(latestResult),
             '/run/status': 'done',
           }
         : {}),

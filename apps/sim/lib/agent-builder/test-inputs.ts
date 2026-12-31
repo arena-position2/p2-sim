@@ -229,6 +229,10 @@ export function inputForTestRun(
     if (input === example.input) input = { ...example.input }
     input[field.key] = null
   }
+  if (spec.class === 'records' && 'cursor' in input) {
+    if (input === example.input) input = { ...example.input }
+    input.cursor = ''
+  }
   return input
 }
 

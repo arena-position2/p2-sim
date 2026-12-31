@@ -5,7 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { type NextRequest, NextResponse } from 'next/server'
 import { agentBuilderAccess } from '@/lib/agent-builder/access'
 import { readStoredSpec } from '@/lib/agent-builder/application/spec'
-import { uiBlockedReason } from '@/lib/agent-builder/test-gate'
+import { staleBlocksCompiledUi, uiBlockedReason } from '@/lib/agent-builder/test-gate'
 import {
   getAgentBuilderUiContract,
   saveAgentBuilderUiContract,
@@ -87,14 +87,20 @@ export const POST = withRouteHandler(
     if (!existing) {
       return NextResponse.json({ error: 'Agent not found' }, { status: 404 })
     }
-    if (existing.staleFromStep && existing.staleFromStep !== 'ui') {
+    const storedSpec = readStoredSpec(agentId, existing.spec)
+    if (
+      staleBlocksCompiledUi({
+        spec: storedSpec,
+        staleFromStep: existing.staleFromStep ?? null,
+      })
+    ) {
       return NextResponse.json(
         { error: 'Rebuild the earlier steps before saving this screen.' },
         { status: 409 }
       )
     }
     const blocked = uiBlockedReason({
-      spec: readStoredSpec(agentId, existing.spec),
+      spec: storedSpec,
       staleFromStep: existing.staleFromStep ?? null,
       testCasesResult: existing.testCasesResult ?? null,
     })

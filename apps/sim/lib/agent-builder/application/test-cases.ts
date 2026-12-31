@@ -154,6 +154,7 @@ function suiteStillOpen(
   laterStages?: StoredTestCasesResult['laterStages'],
   spec?: AgentSpec | null
 ): boolean {
+  if (spec?.class === 'records') return false
   if (waitingTestCases(testCases).length > 0) return true
   if (unjudgedTestCases(testCases).length > 0) return true
   if (unexpectedTestFailures(testCases, judged).length > 0) return true
@@ -307,16 +308,21 @@ async function persistSuite(
   const result = await writeTestCasesResult(run, testCases, repair, extras)
   await db.transaction(async (tx) => {
     const [locked] = await tx
-      .select({ staleFromStep: agentBuilder.staleFromStep, uiResult: agentBuilder.uiResult })
+      .select({
+        staleFromStep: agentBuilder.staleFromStep,
+        uiResult: agentBuilder.uiResult,
+        spec: agentBuilder.spec,
+      })
       .from(agentBuilder)
       .where(agentScope(target))
       .for('update')
       .limit(1)
     if (!locked) throw agentNotFound()
+    const storedSpec = spec ?? readStoredSpec(target.agentId, locked.spec)
     const hadUi = Boolean(locked.uiResult)
-    const open = suiteStillOpen(testCases, spec !== null, extras.laterStages, spec)
+    const open = suiteStillOpen(testCases, storedSpec !== null, extras.laterStages, storedSpec)
     const passing = !testsBlockUi({
-      spec,
+      spec: storedSpec,
       staleFromStep: null,
       testCasesResult: result,
     })

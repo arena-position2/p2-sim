@@ -112,6 +112,20 @@ export function skipsTestRepair(spec: AgentSpec | null): boolean {
   return spec?.class === 'records'
 }
 
+/**
+ * True when an earlier step still has to be rebuilt before the compiled screen can be saved.
+ * Records list tests do not stale the UI; `prd`, `tools`, and `workflow` still do.
+ */
+export function staleBlocksCompiledUi(params: {
+  spec: AgentSpec | null
+  staleFromStep: string | null
+}): boolean {
+  const stale = params.staleFromStep
+  if (!stale || stale === 'ui') return false
+  if (params.spec?.class === 'records' && stale === 'test') return false
+  return true
+}
+
 function laterStagesOpen(result: TestGateResult | null): boolean {
   if (!result?.laterStages) return false
   return (

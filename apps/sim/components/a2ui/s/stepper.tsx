@@ -28,9 +28,10 @@ export default function Stepper({ props, emit, bindings }: AtomProps<'stepper'>)
   const initialIndex =
     rawActive !== undefined ? Math.floor(rawActive) : legacyCurrent >= 0 ? legacyCurrent : 0
 
+  const bindingPath = bindings?.active_index ?? bindings?.value
   const [activeIndex, setActiveIndex] = useAtomValue<number>(
     rawActive !== undefined ? Math.floor(rawActive) : undefined,
-    bindings?.active_index ?? bindings?.value,
+    bindingPath,
     initialIndex
   )
 
@@ -42,7 +43,8 @@ export default function Stepper({ props, emit, bindings }: AtomProps<'stepper'>)
     )
   }
 
-  const currentIdx = clamp(Math.floor(activeIndex), 0, steps.length)
+  const followsProp = !bindingPath && rawActive !== undefined
+  const currentIdx = clamp(Math.floor(followsProp ? rawActive : activeIndex), 0, steps.length)
 
   const handleSelect = (idx: number) => {
     setActiveIndex(idx)

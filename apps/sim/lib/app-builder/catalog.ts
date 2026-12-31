@@ -1030,6 +1030,15 @@ export const AURORA_ACTION_DEFINITIONS = {
     description:
       'Update the open chat in /ui/conversations: write last_message, and when rename is true replace the placeholder name with the first user message.',
   },
+  startChatConversation: {
+    params: z.object({
+      newChatLabel: z.string().nullable().optional(),
+      assistantName: z.string().nullable().optional(),
+      welcome: z.string().nullable().optional(),
+    }),
+    description:
+      'Start a new chat: write a string conversation id to /ui/activeConversation, add the conversation row, optionally add the welcome message, and clear attached files and the draft.',
+  },
 }
 
 /**

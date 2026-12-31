@@ -13,6 +13,7 @@ import {
 } from '@/lib/agent-builder/compile/workflow'
 import { fillEmptyOAuthCredentials } from '@/lib/agent-builder/fill-oauth-credentials'
 import { describeDelivery, describeSchedule } from '@/lib/agent-builder/spec/background'
+import { normalizeUiOutput } from '@/lib/app-builder/normalize-ui-output'
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { materializeExecutionData } from '@/lib/logs/execution/trace-store'
@@ -141,7 +142,7 @@ export const readAgentSchedule = defineAuthorizedWorkspaceUseCase({
             executionId: latestCompleted.executionId,
           }
         )
-        latestResult = data.finalOutput ?? null
+        latestResult = normalizeUiOutput(data.finalOutput ?? null)
       } catch (error) {
         logger.warn('Could not load the latest background report', {
           agentId: input.agentId,

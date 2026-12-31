@@ -241,7 +241,10 @@ async function persistUiVersion(
       uiResult,
       status: 'UI_GENERATED',
       currentStage: 'UI_GENERATED',
-      ...(row.staleFromStep === 'ui' ? { staleFromStep: null } : {}),
+      ...(row.staleFromStep === 'ui' ||
+      (params.spec.class === 'records' && row.staleFromStep === 'test')
+        ? { staleFromStep: null }
+        : {}),
     })
     .where(agentScope(params))
 

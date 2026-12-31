@@ -8,7 +8,7 @@ import { generateShortId } from '@sim/utils/id'
 import Link from 'next/link'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
-import { testsBlockUi } from '@/lib/agent-builder/test-gate'
+import { staleBlocksCompiledUi, testsBlockUi } from '@/lib/agent-builder/test-gate'
 import type {
   AgentBuilderTestCasesResult,
   AgentBuilderUiVersion,
@@ -178,8 +178,9 @@ export function SpecUiStep({
     rebuilding ||
     buildWorkflow.isPending ||
     runTests.isPending
+  const uiStale = staleBlocksCompiledUi({ spec, staleFromStep }) ? staleFromStep : null
   const canRebuild =
-    (staleFromStep === null || staleFromStep === 'ui') &&
+    !staleBlocksCompiledUi({ spec, staleFromStep }) &&
     !testsBlockUi({ spec, staleFromStep, testCasesResult })
   const outOfDate = compiled && current.specRevision !== specRevision
   const turns = [...savedTurns(versions), ...localTurns].sort((a, b) => a.at - b.at)
@@ -196,7 +197,7 @@ export function SpecUiStep({
     if (!autoGenerate || uiQuery.isLoading || autoTriggeredRef.current) return
     autoTriggeredRef.current = true
     onAutoGenerateHandled()
-    if (canRebuild && (!compiled || staleFromStep === 'ui')) runCompile(false)
+    if (canRebuild && (!compiled || uiStale === 'ui')) runCompile(false)
   })
 
   useEffect(() => {
@@ -367,14 +368,14 @@ export function SpecUiStep({
               className='text-[var(--text-primary)] text-small underline-offset-2 hover:underline'
               onClick={(event) => {
                 if (
-                  (staleFromStep || outOfDate) &&
+                  (uiStale || outOfDate) &&
                   !window.confirm('This app is out of date. Open it anyway?')
                 ) {
                   event.preventDefault()
                 }
               }}
             >
-              {staleFromStep || outOfDate ? 'Open app (out of date)' : 'Open app'}
+              {uiStale || outOfDate ? 'Open app (out of date)' : 'Open app'}
             </a>
           ) : null}
           {compiled ? (
@@ -417,10 +418,10 @@ export function SpecUiStep({
         <ScheduleBar workspaceId={workspaceId} agentId={agentId} schedule={schedule} />
       ) : null}
 
-      {staleFromStep || outOfDate ? (
+      {uiStale || outOfDate ? (
         <div className='shrink-0 border-[var(--border)] border-b bg-[var(--surface-5)] px-6 py-3 text-[var(--text-primary)] text-small'>
-          {staleFromStep
-            ? staleStepMessage(staleFromStep)
+          {uiStale
+            ? staleStepMessage(uiStale)
             : 'The agent spec changed after this UI was built. Rebuild the UI before editing it.'}
         </div>
       ) : null}

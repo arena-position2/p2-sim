@@ -411,7 +411,7 @@ function resultPath(key: string): string {
 }
 
 /** Bumped when a recompile changes the screen shape, so an edit does not silently restyle a saved screen. */
-export const AGENT_UI_COMPILER_VERSION = 5
+export const AGENT_UI_COMPILER_VERSION = 6
 
 function inputElement(input: SpecInput, slot: { label: string; placeholder: string }): UiElement {
   const value = { $bindState: `/form/${input.key}` }
@@ -1142,42 +1142,15 @@ function backgroundOpsState(spec: AgentSpec): Record<string, unknown> {
   }
 }
 
-function startConversation(slots: AgentUiSlots, welcome?: string): unknown[] {
-  return [
-    { action: 'setState', params: { statePath: '/ui/activeConversation', value: { $id: 'chat' } } },
-    {
-      action: 'pushState',
-      params: {
-        statePath: '/ui/conversations',
-        value: {
-          id: { $state: '/ui/activeConversation' },
-          name: slots.newChatLabel,
-          subtitle: 'Today',
-          last_message: '',
-          group: 'Today',
-        },
-      },
+function startConversation(slots: AgentUiSlots, welcome?: string) {
+  return {
+    action: 'startChatConversation',
+    params: {
+      newChatLabel: slots.newChatLabel,
+      assistantName: slots.assistantName,
+      ...(welcome ? { welcome } : {}),
     },
-    ...(welcome
-      ? [
-          {
-            action: 'pushState',
-            params: {
-              statePath: '/ui/messages',
-              value: {
-                id: { $id: 'msg' },
-                conversationId: { $state: '/ui/activeConversation' },
-                role: 'assistant',
-                sender: slots.assistantName,
-                text: welcome,
-              },
-            },
-          },
-        ]
-      : []),
-    { action: 'setState', params: { statePath: `/form/${CHAT_FILES_KEY}`, value: [] } },
-    { action: 'setState', params: { statePath: '/ui/draft', value: '' } },
-  ]
+  }
 }
 
 function chatPreview(slots: AgentUiSlots, lastMessage: unknown, rename: boolean) {
@@ -2400,6 +2373,16 @@ function stageTarget(stageId: string): string {
  * runs only that stage. Moving to the next stage is a separate action, so the next workflow
  * does not run until the user continues.
  */
+function stageFieldText(schema: OutputSchemaNode | undefined, path: string): unknown {
+  if (schema?.type === 'array' && schema.items?.type === 'string') {
+    return { $computed: 'join', args: { value: { $state: path }, separator: '\n' } }
+  }
+  if (schema?.type === 'object' || schema?.type === 'array') {
+    return { $computed: 'stringifyJson', args: { value: { $state: path } } }
+  }
+  return { $state: path }
+}
+
 function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlots): string {
   const stages = spec.stages
   if (!stages) return compileRunOnce(tree, spec, slots)
@@ -2440,7 +2423,10 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
             type: 'info_card',
             props: {
               title: field.label,
-              text: { $state: `${stageTarget(previous.id)}/${field.key}` },
+              text: stageFieldText(
+                previous.output.schema.properties?.[field.key],
+                `${stageTarget(previous.id)}/${field.key}`
+              ),
             },
           })
         )
@@ -2491,10 +2477,10 @@ function compileMultiStep(tree: TreeBuilder, spec: AgentSpec, slots: AgentUiSlot
           type: 'info_card',
           props: {
             title: stage.output.schema.properties?.[key]?.description || humanize(key),
-            text: {
-              $computed: 'stringifyJson',
-              args: { value: { $state: `${stageTarget(stage.id)}/${key}` } },
-            },
+            text: stageFieldText(
+              stage.output.schema.properties?.[key],
+              `${stageTarget(stage.id)}/${key}`
+            ),
           },
           visible: { $state: `${stageTarget(stage.id)}/${key}` },
         })
