@@ -1027,6 +1027,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 deploySucceeded={isSuccessfulDeploy(testDeploy) && !failedLinkedDeploy(testDeploy)}
                 spec={specQuery.data?.spec ?? null}
                 specRevision={specQuery.data?.revision ?? null}
+                specRefreshing={specQuery.isFetching}
                 isLoadingExisting={testCasesQuery.isLoading}
                 isGeneratingTestCases={generateTestCases.isPending}
                 testCasesError={generateTestCases.error?.message ?? null}
@@ -1034,6 +1035,7 @@ export function AgentBuilder({ workspaceId, agentId }: AgentBuilderProps) {
                 staleFromStep={staleFromStep}
                 onResolveStale={handleResolveStale}
                 onGenerateTestCases={handleGenerateTestCases}
+                onOpenWorkflow={handleOpenWorkflow}
                 onGenerateUi={() => {
                   if (!toolsAllowLaterSteps) {
                     if (toolsKnownDisconnected) returnToTools()

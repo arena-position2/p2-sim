@@ -1,28 +1,32 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button, ChipInput, ChipTextarea, cn, Loader } from '@sim/emcn'
-import { Check, Download, Pencil, Sparkles } from '@sim/emcn/icons'
+import { Download, Pencil, Sparkles } from '@sim/emcn/icons'
 import { getErrorMessage } from '@sim/utils/errors'
 import type { AgentSpec } from '@/lib/agent-builder/spec'
 import { type AgentBuilderStaleStep, staleStepMessage } from '@/lib/agent-builder/stale-step'
-import { testsBlockUi, uiBlockedReason } from '@/lib/agent-builder/test-gate'
+import {
+  failedLaterStages,
+  skipsTestRepair,
+  testsBlockUi,
+  uiBlockedReason,
+  unjudgedTestCases,
+  waitingLaterStages,
+  waitingTestCases,
+} from '@/lib/agent-builder/test-gate'
 import type {
   AgentBuilderLaterStage,
   AgentBuilderTestCase,
   AgentBuilderTestCasesResult,
 } from '@/lib/api/contracts/agent-builder'
+import {
+  exampleInputSummary,
+  specCoversTestCases,
+} from '@/app/workspace/[workspaceId]/agent-builder/example-fields'
+import { MissingCaseForm } from '@/app/workspace/[workspaceId]/agent-builder/missing-case-form'
 import { TestCaseEditModal } from '@/app/workspace/[workspaceId]/agent-builder/test-case-edit-modal'
 import { useUpdateAgentBuilderTestCase } from '@/hooks/queries/agent-builder'
-
-const TEST_GENERATION_STAGES = [
-  'Reading the agent spec and workflow cURL request...',
-  'Writing test examples, leaving text, links, and files for you...',
-  'Checking links and running each example against the deployed API...',
-  'Saving input and output JSON files...',
-  'Repairing unexpected failures and running the examples again...',
-  'Compiling & saving the Markdown test case document...',
-] as const
 
 interface TestStepProps {
   workspaceId: string
@@ -34,6 +38,7 @@ interface TestStepProps {
   /** The saved spec; null for an agent built before the spec existed, whose cases are read-only. */
   spec: AgentSpec | null
   specRevision: number | null
+  specRefreshing?: boolean
   isLoadingExisting?: boolean
   isGeneratingTestCases: boolean
   testCasesError: string | null
@@ -45,9 +50,11 @@ interface TestStepProps {
     stageInputs?: Record<string, Record<string, unknown>>
   }) => void
   onGenerateUi: () => void
+  onOpenWorkflow?: (workflowId: string) => void
 }
 
 const HIDDEN_CASE_FIELDS = new Set(['input', 'conversationId', 'files'])
+const OUTPUT_EXCERPT_MAX = 280
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -66,6 +73,56 @@ function innerInput(payload: string): Record<string, unknown> {
 function fieldLabel(key: string): string {
   const label = key.replace(/[_-]+/g, ' ').trim()
   return label ? label.charAt(0).toUpperCase() + label.slice(1) : key
+}
+
+function outputExcerpt(body: string): string {
+  const trimmed = body.trim()
+  if (!trimmed) return '(empty response body)'
+  return trimmed.length > OUTPUT_EXCERPT_MAX ? `${trimmed.slice(0, OUTPUT_EXCERPT_MAX)}…` : trimmed
+}
+
+function caseFailed(tc: AgentBuilderTestCase): boolean {
+  if (tc.status === 'needs-input') return false
+  if (tc.verdict === 'fail') return true
+  if (tc.verdict === 'pass' || tc.verdict === 'not-judged') return false
+  return tc.statusCode < 200 || tc.statusCode >= 300
+}
+
+function stageFailed(stage: AgentBuilderLaterStage): boolean {
+  if (stage.status === 'needs-input' || stage.status === 'needs-confirm') return false
+  if (stage.verdict === 'fail') return true
+  if (stage.verdict === 'pass' || stage.verdict === 'not-judged') return false
+  return stage.statusCode < 200 || stage.statusCode >= 300
+}
+
+function caseNextStep(tc: AgentBuilderTestCase, spec: AgentSpec | null): string | null {
+  if (tc.status === 'needs-input') {
+    return 'Give the missing real value on this card, then run this case.'
+  }
+  if (tc.verdict === 'not-judged') return 'Grading did not finish. Run all again.'
+  if (!caseFailed(tc)) return null
+  if (tc.failureKind === 'expectation') {
+    return 'The output did not meet the expectation. Edit the input or expectation if the case is wrong. If the case is right, run all again after a workflow or spec fix.'
+  }
+  if (tc.failureKind === 'http' || tc.failureKind === 'schema') {
+    if (skipsTestRepair(spec)) {
+      return 'Records skip automatic repair. Fix the agent, then run all again or open the workflow.'
+    }
+    return 'The run or output shape failed. If it is still failing, run all again or open the workflow.'
+  }
+  return 'Run all again, or open the workflow.'
+}
+
+function stageNextStep(stage: AgentBuilderLaterStage): string | null {
+  if (stage.status === 'needs-input') {
+    return 'Give the missing real value, then run this stage.'
+  }
+  if (stage.status === 'needs-confirm') {
+    return 'Confirm this stage, then run it.'
+  }
+  if (stage.verdict === 'not-judged') return 'Grading did not finish. Run all again.'
+  if (!stageFailed(stage)) return null
+  return 'Run all again, or open the workflow.'
 }
 
 function LegacyCaseForm({
@@ -194,23 +251,82 @@ function stageBadge(stage: AgentBuilderLaterStage): {
   return { label: `HTTP ${stage.statusCode}`, tone: 'muted' }
 }
 
+function CaseDetails({
+  inputPayload,
+  outputBody,
+  inputFilePath,
+  outputFilePath,
+  statusCode,
+}: {
+  inputPayload: string
+  outputBody: string
+  inputFilePath: string
+  outputFilePath: string
+  statusCode: number
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className='flex flex-col gap-2'>
+      <Button
+        variant='outline'
+        size='sm'
+        className='self-start'
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        {open ? 'Hide details' : 'Details'}
+      </Button>
+      {open ? (
+        <>
+          {inputFilePath ? (
+            <span className='text-[var(--text-muted)] text-caption'>
+              Input: <code className='text-[var(--text-primary)]'>{inputFilePath}</code>
+            </span>
+          ) : null}
+          <pre className='max-h-40 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
+            {inputPayload}
+          </pre>
+          <span className='font-medium text-[var(--text-secondary)] text-caption'>
+            API response (HTTP {statusCode})
+          </span>
+          {outputFilePath ? (
+            <span className='text-[var(--text-muted)] text-caption'>
+              Saved: <code className='text-[var(--text-primary)]'>{outputFilePath}</code>
+            </span>
+          ) : null}
+          <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
+            {outputBody.trim() ? outputBody : '(empty response body)'}
+          </pre>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 function LaterStageCard({
   spec,
   stage,
   disabled,
+  fallbackWorkflowId,
   onConfirm,
   onSubmitInputs,
+  onOpenWorkflow,
 }: {
   spec: AgentSpec
   stage: AgentBuilderLaterStage
   disabled: boolean
+  fallbackWorkflowId: string | null
   onConfirm: () => void
   onSubmitInputs: (values: Record<string, unknown>) => void
+  onOpenWorkflow?: (workflowId: string) => void
 }) {
   const stageSpec = spec.stages?.find((item) => item.id === stage.stageId)
   const missing = stage.missingInputs ?? []
   const [texts, setTexts] = useState<Record<string, string>>({})
   const badge = stageBadge(stage)
+  const failed = stageFailed(stage)
+  const nextStep = stageNextStep(stage)
+  const openId = stage.workflowId ?? fallbackWorkflowId
+  const inputSummary = exampleInputSummary(spec, innerInput(stage.inputPayload))
   return (
     <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 p-4'>
       <div className='flex items-start justify-between gap-2'>
@@ -226,6 +342,9 @@ function LaterStageCard({
           {badge.label}
         </span>
       </div>
+      {inputSummary ? (
+        <p className='text-[var(--text-muted)] text-caption'>{inputSummary}</p>
+      ) : null}
       {stage.reason || stage.heldReason ? (
         <p
           className={cn(
@@ -235,6 +354,23 @@ function LaterStageCard({
         >
           {stage.heldReason ?? stage.reason}
         </p>
+      ) : null}
+      {failed ? (
+        <p className='whitespace-pre-wrap break-all text-[var(--text-primary)] text-caption'>
+          {outputExcerpt(stage.outputBody)}
+        </p>
+      ) : null}
+      {nextStep ? <p className='text-[var(--text-muted)] text-caption'>{nextStep}</p> : null}
+      {failed && openId && onOpenWorkflow ? (
+        <Button
+          variant='outline'
+          size='sm'
+          className='self-start'
+          disabled={disabled}
+          onClick={() => onOpenWorkflow(openId)}
+        >
+          Open workflow
+        </Button>
       ) : null}
       {stage.status === 'needs-confirm' ? (
         <Button
@@ -275,18 +411,46 @@ function LaterStageCard({
             Run this stage
           </Button>
         </div>
-      ) : stage.status === 'ran' ? (
-        <>
-          <pre className='max-h-40 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-            {stage.inputPayload}
-          </pre>
-          <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-            {stage.outputBody.trim() ? stage.outputBody : '(empty response body)'}
-          </pre>
-        </>
+      ) : null}
+      {stage.status === 'ran' || (!stage.status && stage.outputBody) ? (
+        <CaseDetails
+          inputPayload={stage.inputPayload}
+          outputBody={stage.outputBody}
+          inputFilePath={stage.inputFilePath}
+          outputFilePath={stage.outputFilePath}
+          statusCode={stage.statusCode}
+        />
       ) : null}
     </div>
   )
+}
+
+function resultCounts(result: AgentBuilderTestCasesResult): string {
+  const cases = result.testCases
+  const stages = result.laterStages ?? []
+  const pass = cases.filter((tc) => tc.verdict === 'pass').length
+  const fail = cases.filter((tc) => caseFailed(tc)).length
+  const waiting = waitingTestCases(cases).length
+  const unjudged = unjudgedTestCases(cases).length
+  const stageWaiting = waitingLaterStages(stages).filter(
+    (stage) => stage.status === 'needs-input'
+  ).length
+  const stageConfirm = waitingLaterStages(stages).filter(
+    (stage) => stage.status === 'needs-confirm'
+  ).length
+  const stageFail = failedLaterStages(stages).length
+  const parts = [
+    `${pass} pass`,
+    `${fail} fail`,
+    `${waiting} waiting`,
+    `${unjudged} grading unfinished`,
+  ]
+  if (stages.length > 0) {
+    parts.push(`${stageWaiting} stage waiting`)
+    parts.push(`${stageConfirm} stage confirm`)
+    parts.push(`${stageFail} stage fail`)
+  }
+  return parts.join(' · ')
 }
 
 export function TestStep({
@@ -297,6 +461,7 @@ export function TestStep({
   deploySucceeded,
   spec,
   specRevision,
+  specRefreshing = false,
   isLoadingExisting = false,
   isGeneratingTestCases,
   testCasesError,
@@ -305,38 +470,20 @@ export function TestStep({
   onResolveStale,
   onGenerateTestCases,
   onGenerateUi,
+  onOpenWorkflow,
 }: TestStepProps) {
-  const [stageIndex, setStageIndex] = useState(0)
   const [editing, setEditing] = useState<{ exampleIndex: number; missing: string[] } | null>(null)
   const [legacyOpen, setLegacyOpen] = useState<number | null>(null)
-  const [runInFlight, setRunInFlight] = useState(false)
+  const [caseSavePending, setCaseSavePending] = useState(false)
   const canEdit = spec !== null && specRevision !== null
+  const specCovers = specCoversTestCases(
+    spec,
+    (testCasesResult?.testCases ?? []).map((tc) => tc.exampleIndex)
+  )
+  const specReady = specCovers && specRevision !== null && !specRefreshing
+  const suiteBusy =
+    isGeneratingTestCases || caseSavePending || Boolean(editing) || specRefreshing || !specCovers
   const waiting = testCasesResult?.testCases.filter((tc) => tc.status === 'needs-input').length ?? 0
-
-  if (isGeneratingTestCases && !runInFlight) setRunInFlight(true)
-  if (!isGeneratingTestCases && runInFlight) {
-    setRunInFlight(false)
-    const firstWaiting = testCasesResult?.testCases.find(
-      (testCase) => testCase.status === 'needs-input' && testCase.exampleIndex !== undefined
-    )
-    if (canEdit && firstWaiting?.exampleIndex !== undefined) {
-      setEditing({
-        exampleIndex: firstWaiting.exampleIndex,
-        missing: firstWaiting.missingInputs ?? [],
-      })
-    }
-  }
-
-  useEffect(() => {
-    if (!isGeneratingTestCases) {
-      setStageIndex(0)
-      return
-    }
-    const timer = window.setInterval(() => {
-      setStageIndex((prev) => (prev < TEST_GENERATION_STAGES.length - 1 ? prev + 1 : prev))
-    }, 3500)
-    return () => window.clearInterval(timer)
-  }, [isGeneratingTestCases])
 
   const blockedByEarlierStep =
     staleFromStep === 'prd' || staleFromStep === 'tools' || staleFromStep === 'workflow'
@@ -373,17 +520,17 @@ export function TestStep({
             <span className='font-semibold'>Test</span>{' '}
             <span className='font-normal'>for {agentName || 'your agent'}</span>
           </h1>
-          <p className='mt-1.5 text-[var(--text-muted)] text-sm'>
-            Run your agent's examples (up to 6) against the deployed API and save the test case
-            document and input/output files. Cases that need real text, a link, or a file wait for
-            you.
-          </p>
+          <p className='mt-1.5 text-[var(--text-muted)] text-sm'>Up to 6 cases run.</p>
         </div>
 
         <Button
           variant='primary'
           disabled={
-            !workflowId || !deploySucceeded || blockedByEarlierStep || isGeneratingTestCases
+            !workflowId ||
+            !deploySucceeded ||
+            blockedByEarlierStep ||
+            isGeneratingTestCases ||
+            caseSavePending
           }
           onClick={() => onGenerateTestCases()}
           className='shrink-0 gap-1.5'
@@ -391,53 +538,25 @@ export function TestStep({
           {isGeneratingTestCases ? (
             <>
               <Loader className='size-[14px] animate-spin' />
-              Generating Test Cases...
+              Running...
             </>
           ) : (
             <>
               <Sparkles className='size-[14px]' />
-              {testCasesResult ? 'Run All Again' : 'Generate Test Cases'}
+              {testCasesResult ? 'Run all again' : 'Run tests'}
             </>
           )}
         </Button>
       </div>
 
       {isGeneratingTestCases && (
-        <div className='flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-5'>
-          <div className='flex items-center gap-3'>
-            <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
-              <Loader className='size-4 animate-spin' />
-            </div>
-            <div className='flex flex-col gap-0.5'>
-              <p className='font-medium text-[var(--text-primary)] text-small'>
-                {TEST_GENERATION_STAGES[stageIndex]}
-              </p>
-              <p className='text-[var(--text-muted)] text-caption'>
-                Running live API requests and saving inputs, outputs, and the test case document to
-                workspace Files.
-              </p>
-            </div>
+        <div className='flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] p-5'>
+          <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--brand-blue)]'>
+            <Loader className='size-4 animate-spin' />
           </div>
-
-          <div className='flex flex-col gap-1.5 pl-11'>
-            {TEST_GENERATION_STAGES.map((label, idx) => (
-              <div
-                key={label}
-                className='flex items-center gap-2 text-[var(--text-muted)] text-caption'
-              >
-                {idx < stageIndex ? (
-                  <Check className='size-3.5 shrink-0 text-[var(--brand-blue)]' />
-                ) : idx === stageIndex ? (
-                  <Loader className='size-3.5 shrink-0 animate-spin text-[var(--brand-blue)]' />
-                ) : (
-                  <span className='size-3.5 shrink-0 rounded-full border border-[var(--border)]' />
-                )}
-                <span className={idx <= stageIndex ? 'text-[var(--text-primary)]' : undefined}>
-                  {label}
-                </span>
-              </div>
-            ))}
-          </div>
+          <p className='font-medium text-[var(--text-primary)] text-small'>
+            Running the test suite against the deployed API.
+          </p>
         </div>
       )}
 
@@ -459,6 +578,9 @@ export function TestStep({
                 <strong className='text-[var(--text-primary)]'>
                   Files / {testCasesResult.docFilePath}
                 </strong>
+              </span>
+              <span className='text-[var(--text-muted)] text-caption'>
+                {resultCounts(testCasesResult)}
               </span>
             </div>
             <Button
@@ -484,6 +606,16 @@ export function TestStep({
               const exampleIndex = tc.exampleIndex
               const editable = canEdit && exampleIndex !== undefined
               const needsInput = tc.status === 'needs-input'
+              const failed = caseFailed(tc)
+              const nextStep = caseNextStep(tc, spec)
+              const payloadInput = innerInput(tc.inputPayload)
+              const specInput =
+                spec && exampleIndex !== undefined ? spec.examples[exampleIndex]?.input : undefined
+              const inputSummary = exampleInputSummary(spec, {
+                ...(specInput ?? {}),
+                ...payloadInput,
+              })
+              const title = spec ? `Example ${tc.index}` : tc.title
               return (
                 <div
                   key={tc.index}
@@ -492,11 +624,25 @@ export function TestStep({
                   <div className='flex items-start justify-between gap-2'>
                     <div className='flex flex-col gap-0.5'>
                       <span className='font-medium text-[var(--text-primary)] text-small'>
-                        Test Case {tc.index}: {tc.title}
+                        {spec ? title : `Test Case ${tc.index}: ${tc.title}`}
                       </span>
                       <span className='text-[var(--text-muted)] text-caption'>
                         {tc.description}
                       </span>
+                      {inputSummary ? (
+                        <span className='text-[var(--text-muted)] text-caption'>
+                          {inputSummary}
+                        </span>
+                      ) : null}
+                      {tc.source === 'generated' ? (
+                        <span className='text-[var(--text-muted)] text-caption'>
+                          Additional generated check. This case still has to pass.
+                        </span>
+                      ) : spec ? (
+                        <span className='text-[var(--text-muted)] text-caption'>
+                          Saved example.
+                        </span>
+                      ) : null}
                       {tc.source === 'generated' && !needsInput ? (
                         <span className='text-[var(--text-muted)] text-caption'>
                           Generated, check the input.
@@ -514,13 +660,18 @@ export function TestStep({
                       >
                         {badge.label}
                       </span>
-                      {editable && !needsInput ? (
+                      {editable ? (
                         <Button
                           variant='outline'
                           size='sm'
                           className='gap-1.5'
-                          disabled={isGeneratingTestCases}
-                          onClick={() => setEditing({ exampleIndex, missing: [] })}
+                          disabled={suiteBusy}
+                          onClick={() =>
+                            setEditing({
+                              exampleIndex,
+                              missing: needsInput ? (tc.missingInputs ?? []) : [],
+                            })
+                          }
                         >
                           <Pencil className='size-[14px]' />
                           Edit
@@ -529,9 +680,41 @@ export function TestStep({
                     </div>
                   </div>
 
+                  {tc.verdict && tc.reason ? (
+                    <p
+                      className={cn(
+                        'text-caption',
+                        tc.verdict === 'fail'
+                          ? 'text-[var(--text-error)]'
+                          : 'text-[var(--text-muted)]'
+                      )}
+                    >
+                      {tc.reason}
+                    </p>
+                  ) : null}
+                  {failed ? (
+                    <p className='whitespace-pre-wrap break-all text-[var(--text-primary)] text-caption'>
+                      {outputExcerpt(tc.outputBody)}
+                    </p>
+                  ) : null}
+                  {nextStep && (needsInput || failed || tc.verdict === 'not-judged') ? (
+                    <p className='text-[var(--text-muted)] text-caption'>{nextStep}</p>
+                  ) : null}
+                  {failed && workflowId && onOpenWorkflow && tc.failureKind !== 'expectation' ? (
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      className='self-start'
+                      disabled={isGeneratingTestCases}
+                      onClick={() => onOpenWorkflow(workflowId)}
+                    >
+                      Open workflow
+                    </Button>
+                  ) : null}
+
                   {needsInput ? (
                     <div className='flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3'>
-                      {editable ? (
+                      {editable && spec && specRevision !== null && exampleIndex !== undefined ? (
                         <>
                           <p className='text-[var(--text-primary)] text-small'>
                             This case needs a real value for{' '}
@@ -541,17 +724,24 @@ export function TestStep({
                           {tc.heldReason ? (
                             <p className='text-[var(--text-error)] text-caption'>{tc.heldReason}</p>
                           ) : null}
-                          <Button
-                            variant='primary'
-                            size='sm'
-                            className='self-start'
-                            disabled={isGeneratingTestCases}
-                            onClick={() =>
-                              setEditing({ exampleIndex, missing: tc.missingInputs ?? [] })
-                            }
-                          >
-                            Add input and run
-                          </Button>
+                          {specCovers ? (
+                            <MissingCaseForm
+                              key={`${exampleIndex}-${specRevision}-${tc.inputPayload}`}
+                              workspaceId={workspaceId}
+                              agentId={agentId}
+                              spec={spec}
+                              specRevision={specRevision}
+                              exampleIndex={exampleIndex}
+                              inputFolderId={testCasesResult.inputFolderId ?? null}
+                              missingInputs={tc.missingInputs ?? []}
+                              disabled={suiteBusy || !specReady}
+                              onPendingChange={setCaseSavePending}
+                            />
+                          ) : (
+                            <p className='text-[var(--text-muted)] text-caption'>
+                              Refreshing the saved examples before this case can run.
+                            </p>
+                          )}
                         </>
                       ) : exampleIndex !== undefined ? (
                         <LegacyCaseForm
@@ -570,41 +760,13 @@ export function TestStep({
                     </div>
                   ) : (
                     <>
-                      {tc.verdict && tc.reason ? (
-                        <p
-                          className={cn(
-                            'text-caption',
-                            tc.verdict === 'fail'
-                              ? 'text-[var(--text-error)]'
-                              : 'text-[var(--text-muted)]'
-                          )}
-                        >
-                          {tc.reason}
-                        </p>
-                      ) : null}
-
-                      <div className='flex flex-col gap-1'>
-                        <span className='text-[var(--text-muted)] text-caption'>
-                          Input:{' '}
-                          <code className='text-[var(--text-primary)]'>{tc.inputFilePath}</code>
-                        </span>
-                        <pre className='max-h-40 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                          {tc.inputPayload}
-                        </pre>
-                      </div>
-
-                      <div className='flex flex-col gap-1'>
-                        <span className='font-medium text-[var(--text-secondary)] text-caption'>
-                          API response (HTTP {tc.statusCode})
-                        </span>
-                        <span className='text-[var(--text-muted)] text-caption'>
-                          Saved:{' '}
-                          <code className='text-[var(--text-primary)]'>{tc.outputFilePath}</code>
-                        </span>
-                        <pre className='max-h-96 min-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-[var(--text-primary)] text-caption'>
-                          {tc.outputBody.trim() ? tc.outputBody : '(empty response body)'}
-                        </pre>
-                      </div>
+                      <CaseDetails
+                        inputPayload={tc.inputPayload}
+                        outputBody={tc.outputBody}
+                        inputFilePath={tc.inputFilePath}
+                        outputFilePath={tc.outputFilePath}
+                        statusCode={tc.statusCode}
+                      />
                       {!canEdit && exampleIndex !== undefined ? (
                         legacyOpen === exampleIndex ? (
                           <LegacyCaseForm
@@ -640,11 +802,13 @@ export function TestStep({
                   key={stage.stageId}
                   spec={spec}
                   stage={stage}
-                  disabled={isGeneratingTestCases}
+                  disabled={isGeneratingTestCases || caseSavePending}
+                  fallbackWorkflowId={workflowId}
                   onConfirm={() => onGenerateTestCases({ confirmStageIds: [stage.stageId] })}
                   onSubmitInputs={(values) =>
                     onGenerateTestCases({ stageInputs: { [stage.stageId]: values } })
                   }
+                  onOpenWorkflow={onOpenWorkflow}
                 />
               ))}
             </div>
@@ -654,8 +818,10 @@ export function TestStep({
             <p className='text-[var(--text-muted)] text-caption'>
               {waiting > 0
                 ? `${waiting} test ${waiting === 1 ? 'case still needs' : 'cases still need'} real text, a link, or a file.`
-                : (uiBlockedCopy ??
-                  'Test cases and I/O files are saved. Ready to generate the UI for your agent.')}
+                : spec?.class === 'records'
+                  ? 'Test cases and I/O files are saved.'
+                  : (uiBlockedCopy ??
+                    'Test cases and I/O files are saved. Ready to generate the UI for your agent.')}
               {testCasesResult?.repair?.attempted && testCasesResult.repair.leftoverFailures > 0
                 ? ` Repair stopped with ${testCasesResult.repair.leftoverFailures} failing ${
                     testCasesResult.repair.leftoverFailures === 1 ? 'case' : 'cases'
@@ -689,6 +855,26 @@ export function TestStep({
         <div className='flex items-center justify-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 px-6 py-16 text-[var(--text-muted)] text-small'>
           <Loader className='size-4 animate-spin' />
           <span>Loading saved test cases...</span>
+        </div>
+      ) : spec && spec.examples.length > 0 ? (
+        <div className='flex flex-col gap-3'>
+          {spec.examples.map((example, index) => {
+            const summary = exampleInputSummary(spec, example.input)
+            return (
+              <div
+                key={index}
+                className='flex flex-col gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-5)]/50 p-4'
+              >
+                <span className='font-medium text-[var(--text-primary)] text-small'>
+                  Example {index + 1}
+                </span>
+                <span className='text-[var(--text-muted)] text-caption'>{example.expectation}</span>
+                {summary ? (
+                  <span className='text-[var(--text-muted)] text-caption'>{summary}</span>
+                ) : null}
+              </div>
+            )
+          })}
         </div>
       ) : null}
 

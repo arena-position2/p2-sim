@@ -12,22 +12,21 @@ import {
 import { getErrorMessage } from '@sim/utils/errors'
 import type { AgentSpec, AgentSpecInput } from '@/lib/agent-builder/spec'
 import {
-  exampleRealValueIssues,
   MAX_TEST_FILE_BYTES,
   MAX_TEST_FILES,
-  normalizeExampleInput,
-  readTestFileReferences,
   realValueKind,
   sourcePairKeys,
   type TestFileReference,
 } from '@/lib/agent-builder/test-inputs'
+import {
+  BOOLEAN_OPTIONS,
+  editableInputs,
+  type FieldErrors,
+  readValues,
+  seedExampleDraft,
+} from '@/app/workspace/[workspaceId]/agent-builder/example-fields'
 import { useUpdateAgentBuilderTestCase } from '@/hooks/queries/agent-builder'
 import { useUploadWorkspaceFile } from '@/hooks/queries/workspace-files'
-
-const BOOLEAN_OPTIONS = [
-  { value: 'true', label: 'Yes' },
-  { value: 'false', label: 'No' },
-] as const
 
 interface TestCaseEditModalProps {
   open: boolean
@@ -50,96 +49,6 @@ interface TestCaseEditModalProps {
   stageInputs?: Record<string, Record<string, unknown>>
 }
 
-type FieldErrors = Record<string, string | undefined>
-
-const CHAT_MESSAGE_FIELD: AgentSpecInput = {
-  key: 'message',
-  label: 'Message',
-  type: 'string',
-  required: true,
-}
-
-function editableInputs(spec: AgentSpec): AgentSpecInput[] {
-  if (spec.class !== 'chat' || spec.inputs.some((input) => input.key === 'message')) {
-    return spec.inputs
-  }
-  return [CHAT_MESSAGE_FIELD, ...spec.inputs]
-}
-
-function toText(input: AgentSpecInput, value: unknown): string {
-  if (value === null || value === undefined) return ''
-  if (input.type === 'object' || input.type === 'array') return JSON.stringify(value, null, 2)
-  return String(value)
-}
-
-/** Reads each text field back into its input type, or returns the field errors. */
-function readValues(
-  spec: AgentSpec,
-  inputs: AgentSpecInput[],
-  texts: Record<string, string>,
-  files: Record<string, TestFileReference[]>
-): { values: Record<string, unknown> } | { errors: FieldErrors } {
-  const values: Record<string, unknown> = {}
-  const errors: FieldErrors = {}
-  const pair = new Set(sourcePairKeys(spec))
-  for (const input of inputs) {
-    if (input.type === 'files') {
-      const chosen = files[input.key] ?? []
-      if (chosen.length > 0) values[input.key] = chosen
-      else if (input.required) errors[input.key] = 'Upload a file to run this case'
-      else values[input.key] = null
-      continue
-    }
-    const text = (texts[input.key] ?? '').trim()
-    if (!text) {
-      if (input.required && !pair.has(input.key)) {
-        errors[input.key] =
-          realValueKind(input, spec) === 'url'
-            ? 'Paste a link to run this case'
-            : realValueKind(input, spec) === 'verbatim'
-              ? 'Paste the text or a link to run this case'
-              : 'Required'
-      } else {
-        values[input.key] = input.required || pair.has(input.key) ? null : ''
-      }
-      continue
-    }
-    if (input.type === 'number') {
-      const number = Number(text)
-      if (Number.isFinite(number)) values[input.key] = number
-      else errors[input.key] = 'Enter a number'
-    } else if (input.type === 'boolean') {
-      values[input.key] = text === 'true'
-    } else if (input.type === 'object' || input.type === 'array') {
-      try {
-        const parsed: unknown = JSON.parse(text)
-        const isArray = Array.isArray(parsed)
-        if (
-          input.type === 'array'
-            ? isArray
-            : parsed !== null && typeof parsed === 'object' && !isArray
-        ) {
-          values[input.key] = parsed
-        } else {
-          errors[input.key] = input.type === 'array' ? 'Enter a JSON list' : 'Enter a JSON object'
-        }
-      } catch {
-        errors[input.key] = 'Enter valid JSON'
-      }
-    } else {
-      values[input.key] = text
-    }
-  }
-  if (Object.keys(errors).length > 0) return { errors }
-  const normalized = normalizeExampleInput(spec, values)
-  const issues = exampleRealValueIssues(spec, normalized)
-  if (issues.length > 0) {
-    const field = sourcePairKeys(spec)[0] ?? Object.keys(normalized)[0] ?? 'input'
-    return { errors: { [field]: issues[0] ?? 'Example inputs are incomplete' } }
-  }
-  return { values: normalized }
-}
-
 /** Edits one test example. Saving re-runs only that case; a link that does not answer is shown on its field. */
 export function TestCaseEditModal({
   open,
@@ -157,7 +66,6 @@ export function TestCaseEditModal({
   const updateTestCase = useUpdateAgentBuilderTestCase()
   const uploadFile = useUploadWorkspaceFile()
   const inputs = editableInputs(spec)
-  const example = spec.examples[exampleIndex]
 
   const [texts, setTexts] = useState<Record<string, string>>({})
   const [files, setFiles] = useState<Record<string, TestFileReference[]>>({})
@@ -169,24 +77,10 @@ export function TestCaseEditModal({
   const [prevOpen, setPrevOpen] = useState(false)
 
   if (open && !prevOpen) {
-    const nextTexts: Record<string, string> = {}
-    const nextFiles: Record<string, TestFileReference[]> = {}
-    const confirmed = new Set(example?.confirmedInputs ?? [])
-    for (const input of inputs) {
-      const value = example?.input[input.key]
-      if (input.type === 'files') {
-        nextFiles[input.key] = readTestFileReferences(value) ?? []
-        continue
-      }
-      const invented =
-        missingInputs.includes(input.key) &&
-        realValueKind(input, spec) === 'verbatim' &&
-        !confirmed.has(input.key)
-      nextTexts[input.key] = invented ? '' : toText(input, value)
-    }
-    setTexts(nextTexts)
-    setFiles(nextFiles)
-    setExpectation(example?.expectation ?? '')
+    const seeded = seedExampleDraft(spec, exampleIndex, missingInputs)
+    setTexts(seeded.texts)
+    setFiles(seeded.files)
+    setExpectation(seeded.expectation)
     const nextStageTexts: Record<string, Record<string, string>> = {}
     for (const stage of laterStages) {
       if (stage.status !== 'needs-input') continue
