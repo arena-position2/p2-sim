@@ -97,6 +97,14 @@ export const agentBuilderOperations = {
     capability: 'none',
     principalKinds: ['session'],
   }),
+  // permission-group-exempt: proposing Clarify example drafts writes nothing and stays on the draft checklist
+  generateRequirementExamples: defineWorkspaceOperation({
+    id: 'agent_builder.requirements.examples.generate',
+    minimumRole: 'write',
+    workspaceApiKey: 'deny',
+    capability: 'none',
+    principalKinds: ['session'],
+  }),
   // permission-group-exempt: running the agent's own deployed workflow from its app, as a workspace member
   runApp: defineWorkspaceOperation({
     id: 'agent_builder.app.run',

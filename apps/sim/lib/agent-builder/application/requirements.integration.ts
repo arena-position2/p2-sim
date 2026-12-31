@@ -6,7 +6,8 @@
  * whatever the model wrote; a spec of the wrong class fails generation and saves nothing. A
  * run-once agent whose inputs need a real link or pasted text stays blocked until every example
  * has exactly one of those values, a pair with both values is refused, and a successful generate
- * copies the saved values into the spec with confirmedInputs.
+ * copies the saved values into the spec with confirmedInputs. Accepting defaults still
+ * refuses when examples have no stored samples.
  */
 import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -75,11 +76,15 @@ const COMPLETE: RequirementsChecklist = {
     answered('external_effects'),
     { id: 'settings', status: 'defaulted', proposedDefault: 'Queue: support' },
     { id: 'output', status: 'defaulted', proposedDefault: 'A short summary' },
-    { id: 'examples', status: 'defaulted', proposedDefault: 'Two typical mornings' },
+    { id: 'examples', status: 'answered', summary: '2 examples' },
   ],
   schedule: SCHEDULE,
   delivery: { channel: 'email', to: 'lead@acme.io' },
   failureDelivery: 'none',
+  examples: [
+    { input: {}, expectation: 'A short morning digest of overnight tickets' },
+    { input: {}, expectation: 'A digest that says nothing new arrived' },
+  ],
   messageCount: 0,
 }
 
@@ -339,7 +344,6 @@ describe('PRD requirements gate', () => {
     const refused = await generate(agentId)
     expect(refused.status).toBe(409)
     expect((await refused.json()).missing.map((item: { id: string }) => item.id).sort()).toEqual([
-      'examples',
       'output',
       'settings',
     ])
@@ -357,6 +361,23 @@ describe('PRD requirements gate', () => {
       tools: [expect.objectContaining({ blockType: 'gmail_v2' })],
     })
   }, 30_000)
+
+  it('still refuses accepted defaults when examples have no stored samples', async () => {
+    const agentId = await insertAgent({
+      ...COMPLETE,
+      items: COMPLETE.items.map((item) =>
+        item.id === 'examples'
+          ? { id: 'examples', status: 'defaulted', proposedDefault: 'Two typical mornings' }
+          : item
+      ),
+      examples: undefined,
+    })
+
+    const response = await generate(agentId, { acceptDefaults: true })
+    expect(response.status).toBe(409)
+    expect((await response.json()).missing).toEqual([expect.objectContaining({ id: 'examples' })])
+    expect((await readAgent(agentId)).spec).toBeNull()
+  })
 
   it('refuses a PRD until every example has a real link or pasted text', async () => {
     const agentId = await insertAgent(RUN_ONCE, ARTICLE_GOAL)

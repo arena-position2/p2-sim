@@ -12,6 +12,7 @@ import {
   deleteAgentBuilderContract,
   deployAndTestAgentBuilderContract,
   generateAgentBuilderPrdContract,
+  generateAgentBuilderRequirementExamplesContract,
   generateAgentBuilderTestCasesContract,
   getAgentBuilderChatContract,
   getAgentBuilderContract,
@@ -214,10 +215,34 @@ export function useSaveAgentBuilderRequirementExamples() {
         agentBuilderKeys.chat(variables.workspaceId, variables.agentId),
         (current) =>
           current
-            ? { ...current, requirements: data.requirements, readyForPrd: data.readyForPrd }
+            ? {
+                ...current,
+                requirements: data.requirements,
+                readyForPrd: data.readyForPrd,
+                messages: [
+                  ...current.messages,
+                  {
+                    id: `examples-recap-${data.requirements.messageCount}`,
+                    role: 'assistant' as const,
+                    text: data.recap,
+                    createdAt: new Date().toISOString(),
+                  },
+                ],
+              }
             : current
       )
     },
+  })
+}
+
+/** Proposes example drafts for the optional Clarify form. Does not save them. */
+export function useGenerateAgentBuilderRequirementExamples() {
+  return useMutation({
+    mutationFn: ({ agentId, workspaceId }: { agentId: string; workspaceId: string }) =>
+      requestJson(generateAgentBuilderRequirementExamplesContract, {
+        params: { agentId },
+        body: { workspaceId },
+      }),
   })
 }
 

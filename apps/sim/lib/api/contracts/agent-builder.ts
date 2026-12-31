@@ -222,6 +222,7 @@ const saveAgentBuilderRequirementExamplesBodySchema = z.object({
 const saveAgentBuilderRequirementExamplesResponseSchema = z.object({
   requirements: requirementsChecklistSchema,
   readyForPrd: z.boolean(),
+  recap: z.string(),
 })
 
 export const saveAgentBuilderRequirementExamplesContract = defineRouteContract({
@@ -230,6 +231,22 @@ export const saveAgentBuilderRequirementExamplesContract = defineRouteContract({
   params: agentBuilderIdParamsSchema,
   body: saveAgentBuilderRequirementExamplesBodySchema,
   response: { mode: 'json', schema: saveAgentBuilderRequirementExamplesResponseSchema },
+})
+
+const generateAgentBuilderRequirementExamplesBodySchema = z.object({
+  workspaceId: workspaceIdSchema,
+})
+
+const generateAgentBuilderRequirementExamplesResponseSchema = z.object({
+  examples: z.array(requirementExampleSchema).min(2).max(3),
+})
+
+export const generateAgentBuilderRequirementExamplesContract = defineRouteContract({
+  method: 'POST',
+  path: '/api/agent-builder/[agentId]/requirements/examples',
+  params: agentBuilderIdParamsSchema,
+  body: generateAgentBuilderRequirementExamplesBodySchema,
+  response: { mode: 'json', schema: generateAgentBuilderRequirementExamplesResponseSchema },
 })
 
 const generateAgentBuilderPrdBodySchema = z.object({

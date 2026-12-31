@@ -6,15 +6,18 @@ import { agentNotFound } from '@/lib/agent-builder/application/spec'
 import {
   checklistExamplesComplete,
   checklistMissingStructuredInputs,
-  checklistNeedsHumanExamples,
   mergeAssessedRequirements,
   type RequirementExample,
   type RequirementsChecklist,
   readRequirements,
   realValueSpecFromChecklist,
+  recapRequirementExamples,
   requirementGaps,
 } from '@/lib/agent-builder/requirements'
-import { assessRequirements } from '@/lib/agent-builder/requirements-assessment'
+import {
+  assessRequirements,
+  generateExampleDrafts,
+} from '@/lib/agent-builder/requirements-assessment'
 import {
   exampleRealValueIssues,
   normalizeExampleInput,
@@ -23,6 +26,7 @@ import {
 import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { resolveActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
+import { appendMessage, getMessages } from '@/local-copilot/lib/persistence/store'
 import type { ChatMessage } from '@/local-copilot/lib/providers/types'
 
 const agentScope = (input: { workspaceId: string; agentId: string }) =>
@@ -79,6 +83,7 @@ interface SaveRequirementExamplesInput {
 interface SaveRequirementExamplesResult {
   requirements: RequirementsChecklist
   readyForPrd: boolean
+  recap: string
 }
 
 /**
@@ -96,6 +101,7 @@ export const saveRequirementExamples = defineAuthorizedWorkspaceUseCase({
       .select({
         requirements: agentBuilder.requirements,
         goals: agentBuilder.goals,
+        conversationId: agentBuilder.conversationId,
       })
       .from(agentBuilder)
       .where(agentScope(target))
@@ -109,14 +115,8 @@ export const saveRequirementExamples = defineAuthorizedWorkspaceUseCase({
         'Answer the clarifying questions before adding example inputs.'
       )
     }
-    if (!checklistNeedsHumanExamples(stored, row.goals)) {
-      throw new OrchestrationError(
-        'validation',
-        'This agent does not need real example values from you.'
-      )
-    }
     const spec = realValueSpecFromChecklist(stored, row.goals)
-    if (!spec) {
+    if ((stored.agentClass === 'run-once' || stored.agentClass === 'multi-step') && !spec) {
       throw new OrchestrationError(
         'validation',
         'The agent inputs are not known yet. Finish the clarifying questions first.'
@@ -125,26 +125,28 @@ export const saveRequirementExamples = defineAuthorizedWorkspaceUseCase({
 
     const examples = input.examples.map((example) => ({
       ...example,
-      input: normalizeExampleInput(spec, example.input),
+      input: spec ? normalizeExampleInput(spec, example.input) : example.input,
     }))
-    const pair = new Set(sourcePairKeys(spec))
-    const issues = examples.flatMap((example, index) => {
-      const missingRequired = (stored.inputs ?? []).flatMap((field) => {
-        if (!field.required || pair.has(field.key)) return []
-        const value = example.input[field.key]
-        const empty =
-          value === null ||
-          value === undefined ||
-          value === '' ||
-          (Array.isArray(value) && value.length === 0)
-        return empty ? [`${field.label} is required`] : []
+    if (spec) {
+      const pair = new Set(sourcePairKeys(spec))
+      const issues = examples.flatMap((example, index) => {
+        const missingRequired = (stored.inputs ?? []).flatMap((field) => {
+          if (!field.required || pair.has(field.key)) return []
+          const value = example.input[field.key]
+          const empty =
+            value === null ||
+            value === undefined ||
+            value === '' ||
+            (Array.isArray(value) && value.length === 0)
+          return empty ? [`${field.label} is required`] : []
+        })
+        return [...missingRequired, ...exampleRealValueIssues(spec, example.input)].map(
+          (issue) => `Example ${index + 1}: ${issue}`
+        )
       })
-      return [...missingRequired, ...exampleRealValueIssues(spec, example.input)].map(
-        (issue) => `Example ${index + 1}: ${issue}`
-      )
-    })
-    if (issues.length > 0) {
-      throw new OrchestrationError('validation', issues[0] ?? 'Example inputs are incomplete')
+      if (issues.length > 0) {
+        throw new OrchestrationError('validation', issues[0] ?? 'Example inputs are incomplete')
+      }
     }
     const answeredExamples = {
       id: 'examples' as const,
@@ -165,9 +167,73 @@ export const saveRequirementExamples = defineAuthorizedWorkspaceUseCase({
       )
     }
     await storeRequirements(target, next)
+    const recap = recapRequirementExamples(examples)
+    if (row.conversationId) {
+      await appendMessage({
+        conversationId: row.conversationId,
+        role: 'assistant',
+        content: { text: recap },
+      })
+    }
     return {
       requirements: next,
       readyForPrd: requirementGaps(next, { acceptDefaults: false, goals: row.goals }).length === 0,
+      recap,
     }
+  },
+})
+
+interface GenerateRequirementExamplesInput {
+  workspaceId: string
+  agentId: string
+}
+
+/**
+ * Proposes two example drafts from the goal, settled inputs, and conversation. Does not save.
+ */
+export const generateRequirementExamples = defineAuthorizedWorkspaceUseCase({
+  operation: agentBuilderOperations.generateRequirementExamples,
+  resolveContext: ({ input }: { input: GenerateRequirementExamplesInput }) =>
+    resolveActiveWorkspaceApplicationContext(input.workspaceId),
+  authorizationOptions: {},
+  async execute({ input, context }): Promise<{ examples: RequirementExample[] }> {
+    const target = { workspaceId: context.workspaceId, agentId: input.agentId }
+    const [row] = await db
+      .select({
+        requirements: agentBuilder.requirements,
+        goals: agentBuilder.goals,
+        agentName: agentBuilder.agentName,
+        conversationId: agentBuilder.conversationId,
+      })
+      .from(agentBuilder)
+      .where(agentScope(target))
+      .limit(1)
+    if (!row) throw agentNotFound()
+    const stored = readRequirements(row.requirements)
+    if (!stored) {
+      throw new OrchestrationError(
+        'validation',
+        'Answer the clarifying questions before generating example inputs.'
+      )
+    }
+    const conversation = row.conversationId
+      ? (await getMessages(row.conversationId)).map((message) => ({
+          role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
+          content:
+            typeof message.content === 'object' &&
+            message.content &&
+            'text' in message.content &&
+            typeof message.content.text === 'string'
+              ? message.content.text
+              : '',
+        }))
+      : []
+    const examples = await generateExampleDrafts({
+      agentName: row.agentName,
+      goals: row.goals,
+      checklist: stored,
+      conversation,
+    })
+    return { examples }
   },
 })

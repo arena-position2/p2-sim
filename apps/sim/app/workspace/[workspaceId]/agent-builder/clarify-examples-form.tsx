@@ -16,7 +16,10 @@ import {
   sourcePairKeys,
   type TestFileReference,
 } from '@/lib/agent-builder/test-inputs'
-import { useSaveAgentBuilderRequirementExamples } from '@/hooks/queries/agent-builder'
+import {
+  useGenerateAgentBuilderRequirementExamples,
+  useSaveAgentBuilderRequirementExamples,
+} from '@/hooks/queries/agent-builder'
 import { useUploadWorkspaceFile } from '@/hooks/queries/workspace-files'
 
 interface ClarifyExamplesFormProps {
@@ -25,9 +28,11 @@ interface ClarifyExamplesFormProps {
   spec: RealValueSpec
   inputs: RequirementInput[]
   savedExamples?: RequirementExample[]
+  proposedExamples?: RequirementExample[]
   /** Folder in workspace Files for files the user gives test cases, when Test already created it. */
   inputFolderId?: string | null
   disabled?: boolean
+  onSaved: (recap: string, readyForPrd: boolean) => void
 }
 
 interface ExampleDraft {
@@ -66,6 +71,18 @@ function formInputs(spec: RealValueSpec, inputs: RequirementInput[]): Requiremen
   const human = new Set(realValueInputs(spec).map((field) => field.key))
   const pair = new Set(sourcePairKeys(spec))
   return inputs.filter((input) => input.required || human.has(input.key) || pair.has(input.key))
+}
+
+function draftsFromExamples(
+  fields: RequirementInput[],
+  examples: RequirementExample[] | undefined
+): ExampleDraft[] {
+  if (examples && examples.length > 0) {
+    const drafts = examples.map((example) => draftFromSaved(fields, example))
+    while (drafts.length < 2) drafts.push(emptyDraft(fields))
+    return drafts.slice(0, 3)
+  }
+  return [emptyDraft(fields), emptyDraft(fields)]
 }
 
 function readDraft(
@@ -124,30 +141,31 @@ function readDraft(
   return { example: { input: normalized, expectation: draft.expectation.trim() } }
 }
 
-/** Collects the real link, pasted text, or file each Clarify example needs before the PRD. */
+/** Collects example runs when chat is a poor way to enter files, long text, or many fields. */
 export function ClarifyExamplesForm({
   workspaceId,
   agentId,
   spec,
   inputs,
   savedExamples,
+  proposedExamples,
   inputFolderId = null,
   disabled = false,
+  onSaved,
 }: ClarifyExamplesFormProps) {
   const saveExamples = useSaveAgentBuilderRequirementExamples()
+  const generateExamples = useGenerateAgentBuilderRequirementExamples()
   const uploadFile = useUploadWorkspaceFile()
   const fields = formInputs(spec, inputs)
   const pair = sourcePairKeys(spec)
-  const [drafts, setDrafts] = useState<ExampleDraft[]>(() => {
-    if (savedExamples && savedExamples.length >= 2) {
-      return savedExamples.map((example) => draftFromSaved(fields, example))
-    }
-    return [emptyDraft(fields), emptyDraft(fields)]
-  })
+  const [drafts, setDrafts] = useState<ExampleDraft[]>(() =>
+    draftsFromExamples(fields, savedExamples ?? proposedExamples)
+  )
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState<string | null>(null)
 
-  const busy = disabled || saveExamples.isPending || uploading !== null
+  const busy =
+    disabled || saveExamples.isPending || generateExamples.isPending || uploading !== null
 
   const updateDraft = (index: number, patch: Partial<ExampleDraft>) => {
     setDrafts((prev) =>
@@ -190,6 +208,16 @@ export function ClarifyExamplesForm({
     }
   }
 
+  const handleGenerate = async () => {
+    try {
+      const result = await generateExamples.mutateAsync({ workspaceId, agentId })
+      setDrafts(draftsFromExamples(fields, result.examples))
+      setError(null)
+    } catch (generateError) {
+      setError(getErrorMessage(generateError, 'Could not propose example inputs'))
+    }
+  }
+
   const handleSave = async () => {
     const examples: RequirementExample[] = []
     for (const [index, draft] of drafts.entries()) {
@@ -201,8 +229,9 @@ export function ClarifyExamplesForm({
       examples.push(read.example)
     }
     try {
-      await saveExamples.mutateAsync({ workspaceId, agentId, examples })
+      const saved = await saveExamples.mutateAsync({ workspaceId, agentId, examples })
       setError(null)
+      onSaved(saved.recap, saved.readyForPrd)
     } catch (saveError) {
       setError(getErrorMessage(saveError, 'Could not save the example inputs'))
     }
@@ -216,7 +245,20 @@ export function ClarifyExamplesForm({
           key={index}
           className='flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-4 py-3'
         >
-          <p className='font-medium text-[var(--text-primary)] text-small'>Example {index + 1}</p>
+          <div className='flex items-center justify-between gap-3'>
+            <p className='font-medium text-[var(--text-primary)] text-small'>Example {index + 1}</p>
+            {drafts.length > 2 ? (
+              <Button
+                variant='outline'
+                disabled={busy}
+                onClick={() =>
+                  setDrafts((prev) => prev.filter((_, draftIndex) => draftIndex !== index))
+                }
+              >
+                Remove
+              </Button>
+            ) : null}
+          </div>
           {fields.map((field) => {
             const kind = realValueKind(field, spec)
             const inPair = pair.includes(field.key)
@@ -300,16 +342,21 @@ export function ClarifyExamplesForm({
           />
         </div>
       ))}
-      {drafts.length < 3 ? (
-        <Button
-          variant='outline'
-          disabled={busy}
-          onClick={() => setDrafts((prev) => [...prev, emptyDraft(fields)])}
-          className='self-start'
-        >
-          Add another example
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button variant='outline' disabled={busy} onClick={() => void handleGenerate()}>
+          {generateExamples.isPending ? <Loader className='size-[14px] animate-spin' /> : null}
+          Generate inputs
         </Button>
-      ) : null}
+        {drafts.length < 3 ? (
+          <Button
+            variant='outline'
+            disabled={busy}
+            onClick={() => setDrafts((prev) => [...prev, emptyDraft(fields)])}
+          >
+            Add another example
+          </Button>
+        ) : null}
+      </div>
       {error ? <p className='text-[var(--text-error)] text-caption'>{error}</p> : null}
       <Button
         variant='primary'

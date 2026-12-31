@@ -18,10 +18,12 @@ import {
   extractUpdatedPrd,
 } from '@/lib/agent-builder/prd-clarification-prompt'
 import {
+  checklistExamplesComplete,
   mergeAssessedRequirements,
   REQUIREMENT_LABELS,
   type RequirementsChecklist,
   readRequirements,
+  recapRequirementExamples,
   requiredRequirementIds,
   requirementGaps,
 } from '@/lib/agent-builder/requirements'
@@ -389,6 +391,7 @@ export const POST = withRouteHandler(
           let cleanText: string
           let readyForPrd = isRefiningPrd
           let requirements: RequirementsChecklist | undefined
+          let examplesRecap: string | undefined
           let updatedPrd: { prdPath: string; fileName: string; content: string } | undefined
 
           if (currentSpec) {
@@ -469,8 +472,12 @@ export const POST = withRouteHandler(
                   )
                 )
                 .limit(1)
+              const previous = readRequirements(latest?.requirements) ?? storedRequirements
+              const previouslyComplete = previous
+                ? checklistExamplesComplete(previous, agent.goals)
+                : false
               requirements = mergeAssessedRequirements(
-                readRequirements(latest?.requirements) ?? storedRequirements,
+                previous,
                 await assessRequirements({
                   agentName: agent.agentName,
                   goals: agent.goals,
@@ -485,6 +492,13 @@ export const POST = withRouteHandler(
               readyForPrd =
                 requirementGaps(requirements, { acceptDefaults: false, goals: agent.goals })
                   .length === 0
+              if (
+                !previouslyComplete &&
+                requirements.examples &&
+                checklistExamplesComplete(requirements, agent.goals)
+              ) {
+                examplesRecap = recapRequirementExamples(requirements.examples)
+              }
             } catch (error) {
               logger.warn('Could not assess agent requirements after a clarify turn', {
                 agentId,
@@ -508,6 +522,13 @@ export const POST = withRouteHandler(
               readyForPrd,
             },
           })
+          if (examplesRecap) {
+            await appendMessage({
+              conversationId: activeConversationId,
+              role: 'assistant',
+              content: { text: examplesRecap },
+            })
+          }
           completed = true
 
           send({
@@ -518,6 +539,7 @@ export const POST = withRouteHandler(
             thinking: cleanThinking,
             readyForPrd,
             ...(requirements ? { requirements } : {}),
+            ...(examplesRecap ? { recap: examplesRecap } : {}),
             ...(updatedPrd ? { updatedPrd } : {}),
           })
         } catch (error) {

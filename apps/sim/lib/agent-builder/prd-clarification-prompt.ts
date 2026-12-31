@@ -25,8 +25,11 @@ const SPEC_FLOW_CLARIFICATION = `Spec flow (these rules take precedence over the
 - Chat: pin down the persona and tone, what it grounds answers in (knowledge bases, tables, documents), and the tools it may use. Do not ask for an output schema; a chat agent streams its replies.
 - Records: pin down the entity name (singular/plural), the fields and their types (string, number, boolean, date, select with options, currency, json), which CRUD operations are needed (list, create, read, update, delete), and which per-record actions need AI (e.g. enrich, score, draft reply) and which fields they write back.
 - Do not ask which screen to use; the class decides it.
-- Before finishing, collect 2-3 examples: a realistic input (for chat, an opening message; for records, a sample record or CRUD scenario) and what a good result looks like. If the user wants defaults, propose examples and ask them to confirm or correct them.
-- When an input needs a real link, pasted text, file, or identifier, do not invent a sample. Tell the user to fill those values on the examples form. For a pair such as a link or the article text, each example takes exactly one of them.`
+- After the inputs are settled, collect 2-3 examples in chat: a realistic input (for chat, an opening message; for records, a sample record or CRUD scenario) and what a good result looks like. Ask for the full sample set in one turn; that examples turn may ask for both sample runs at once. The user may paste both examples in one reply. A URL or identifier can be typed or pasted in chat.
+- If the user wants defaults, propose examples and ask them to confirm or correct them. Do not treat examples as accepted until the user confirms.
+- After the user states or confirms examples, invite a correction if a value looks wrong. Do not claim the examples are saved unless the user stated or confirmed them.
+- Ask the user to use the examples form only when an input is a file or long pasted text, when there are more than 3 required fields, or when the user asks for a form. Do not send a short identifier or URL agent to the form.
+- Do not invent a file. Do not invent a placeholder link. For a pair such as a link or the article text, each example takes exactly one of them.`
 
 const LEGACY_GOAL_CLARITY = `Goal clarity comes first. Before asking about anything else, make sure the goal is pinned down:
 - The one-sentence outcome the agent delivers, in concrete terms (what gets produced or changed, not just the area, e.g. "a ranked list of open tickets with owner and status for the ops dashboard", not "help with tickets").
@@ -105,7 +108,7 @@ const LEGACY_FINISH = `- After every user reply, evaluate whether you already ha
 - Once no further critical questions are required to generate the PRD, stop asking questions, write a brief summary confirming you have everything needed, and end your response with the exact token \`${READY_FOR_PRD_MARKER}\` on its own final line. Do NOT include \`${READY_FOR_PRD_MARKER}\` if you are still asking questions.`
 
 const SPEC_FLOW_FINISH = `- Never re-ask anything already answered in the Agent Name, User's Goal, or earlier messages.
-- If the user asks for defaults or to "just generate it", propose a concrete value for each open item that has a default and ask them to confirm; the screen also offers an Accept defaults button. Items without a default still need the user's answer: say which ones and ask about the first.
+- If the user asks for defaults or to "just generate it", propose a concrete value for each open item that has a default and ask them to confirm; the screen also offers an Accept defaults button. Items without a default still need the user's answer: say which ones and ask about the first. Examples never have a default.
 - Never claim the PRD is ready while a decision is still open below.`
 
 export function extractReadyForPrd(raw: string): {

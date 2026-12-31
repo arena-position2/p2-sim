@@ -186,7 +186,7 @@ function isEmpty(value: unknown): boolean {
 }
 
 /** A link a test may request: http(s), with a host that is not a documentation placeholder. */
-function isUsableTestLink(value: unknown): value is string {
+export function isUsableTestLink(value: unknown): value is string {
   if (typeof value !== 'string') return false
   let parsed: URL
   try {

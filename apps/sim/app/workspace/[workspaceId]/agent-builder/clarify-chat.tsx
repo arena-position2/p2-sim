@@ -6,8 +6,9 @@ import { ArrowUp, Check, ChevronRight, Sparkles } from '@sim/emcn/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   checklistExamplesComplete,
-  checklistNeedsHumanExamples,
+  checklistNeedsExamplesForm,
   onlyDefaultsRemain,
+  type RequirementGap,
   type RequirementsChecklist,
   realValueSpecFromChecklist,
   requirementGaps,
@@ -90,6 +91,31 @@ function cleanChatText(text: string): string {
     .replace(/<UPDATED_SPEC>[\s\S]*?(?:<\/UPDATED_SPEC>|$)/gi, '')
     .replace(/<\/?UPDATED_SPEC>/gi, '')
     .trim()
+}
+
+function stillOpenMessage(params: {
+  openItems: RequirementGap[]
+  defaultsOnly: boolean
+  examplesMissing: boolean
+  formOpen: boolean
+  needsForm: boolean
+  fieldLabels: string[]
+}): string {
+  const nextDetail = params.openItems.find((item) => item.id !== 'examples')
+  if (nextDetail) return `Answer in chat: ${nextDetail.label}.`
+  if (params.examplesMissing) {
+    if (params.formOpen) return 'Fill the example runs on the form.'
+    if (params.needsForm) return 'Fill the example runs on the form, or click Use a form.'
+    const fields =
+      params.fieldLabels.length > 0
+        ? `${params.fieldLabels.join(', ')}, and the expected result`
+        : 'two sample runs and what a good result looks like'
+    return `Give two sample runs in chat: ${fields}.`
+  }
+  if (params.defaultsOnly) {
+    return 'These remaining items have defaults you can accept, or answer them in chat.'
+  }
+  return 'Answer the remaining details in chat.'
 }
 
 function renderFormattedText(text: string) {
@@ -193,6 +219,7 @@ export function ClarifyChat({
   const [isStreaming, setIsStreaming] = useState(false)
   const [streamError, setStreamError] = useState<string | null>(null)
   const [readyForPrd, setReadyForPrd] = useState(false)
+  const [userRequestedForm, setUserRequestedForm] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const autoStartedRef = useRef(false)
   const hydratedAgentRef = useRef<string | null>(null)
@@ -262,6 +289,7 @@ export function ClarifyChat({
         let fullThinking = ''
         let finalReady = false
         let finalRequirements = chatQuery.data?.requirements ?? null
+        let examplesRecap: string | undefined
         let resolvedConversationId: string | null = null
         let resolvedStage = 'CONVERSATION_STARTED'
 
@@ -290,6 +318,7 @@ export function ClarifyChat({
               message?: string
               updatedPrd?: { prdPath: string; fileName: string; content: string }
               requirements?: RequirementsChecklist
+              recap?: string
             }
 
             if (event.type === 'meta') {
@@ -306,6 +335,7 @@ export function ClarifyChat({
               fullThinking = event.thinking ?? fullThinking
               finalReady = Boolean(event.readyForPrd)
               if (event.requirements) finalRequirements = event.requirements
+              if (event.recap) examplesRecap = event.recap
               if (event.conversationId) resolvedConversationId = event.conversationId
               if (event.currentStage) resolvedStage = event.currentStage
               if (event.updatedPrd) onPrdUpdated?.(event.updatedPrd)
@@ -326,7 +356,19 @@ export function ClarifyChat({
         }
 
         setLocalMessages((prev) => {
-          const next = [...prev, assistantMsgItem]
+          const next = [
+            ...prev,
+            assistantMsgItem,
+            ...(examplesRecap
+              ? [
+                  {
+                    id: `examples-recap-${Date.now()}`,
+                    role: 'assistant' as const,
+                    text: examplesRecap,
+                  },
+                ]
+              : []),
+          ]
           const nowIso = new Date().toISOString()
           queryClient.setQueryData(['agent-builder', 'chat', workspaceId, agentId], {
             conversationId: resolvedConversationId ?? chatQuery.data?.conversationId ?? null,
@@ -382,10 +424,6 @@ export function ClarifyChat({
     }
   }, [shouldAutoStart, onAutoStartHandled, sendStreamingMessage])
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [localMessages.length, streamingText, streamingThinking, isStreaming])
-
   const handleSend = () => {
     const trimmed = input.trim()
     if (!trimmed || isStreaming) return
@@ -399,15 +437,31 @@ export function ClarifyChat({
     : []
   const defaultsOnly = requirements ? onlyDefaultsRemain(requirements, agentGoal) : false
   const exampleSpec = requirements ? realValueSpecFromChecklist(requirements, agentGoal) : null
+  const examplesSaved = requirements ? checklistExamplesComplete(requirements, agentGoal) : false
+  const needsForm = requirements ? checklistNeedsExamplesForm(requirements, agentGoal) : false
   const showExamplesForm = Boolean(
     requirements &&
       exampleSpec &&
-      !hasPrd &&
-      checklistNeedsHumanExamples(requirements, agentGoal) &&
       requirements.inputs &&
-      requirements.inputs.length > 0
+      requirements.inputs.length > 0 &&
+      !hasPrd &&
+      !examplesSaved &&
+      (needsForm || userRequestedForm)
   )
-  const examplesSaved = requirements ? checklistExamplesComplete(requirements, agentGoal) : false
+  const stillOpen = stillOpenMessage({
+    openItems,
+    defaultsOnly,
+    examplesMissing: Boolean(requirements) && !examplesSaved,
+    formOpen: showExamplesForm,
+    needsForm,
+    fieldLabels: (requirements?.inputs ?? [])
+      .filter((input) => input.required)
+      .map((input) => input.label),
+  })
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [localMessages.length, streamingText, streamingThinking, isStreaming, showExamplesForm])
 
   const toolsAction = { label: 'Continue to Tools', onClick: onContinueToTools }
   const nextAction: { label: string; onClick: () => void; disabled?: boolean } | null = !hasPrd
@@ -524,6 +578,32 @@ export function ClarifyChat({
                 )
               )}
 
+              {showExamplesForm && exampleSpec && requirements?.inputs ? (
+                <ClarifyExamplesForm
+                  key={`${agentId}-${requirements.inputs.map((input) => input.key).join(',')}`}
+                  workspaceId={workspaceId}
+                  agentId={agentId}
+                  spec={exampleSpec}
+                  inputs={requirements.inputs}
+                  savedExamples={requirements.examples}
+                  proposedExamples={requirements.proposedExamples}
+                  inputFolderId={testCasesQuery.data?.result?.inputFolderId ?? null}
+                  disabled={isStreaming || isGeneratingPrd}
+                  onSaved={(recap, nextReady) => {
+                    setUserRequestedForm(false)
+                    setReadyForPrd(nextReady)
+                    setLocalMessages((prev) => [
+                      ...prev,
+                      {
+                        id: `examples-recap-${Date.now()}`,
+                        role: 'assistant',
+                        text: recap,
+                      },
+                    ])
+                  }}
+                />
+              ) : null}
+
               {isStreaming && (
                 <div className='flex items-start gap-3'>
                   <div className='mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-5)] text-[var(--text-icon)]'>
@@ -558,19 +638,6 @@ export function ClarifyChat({
             <p className='text-[var(--text-error)] text-caption'>
               {chatQuery.data.requirementsError}
             </p>
-          ) : null}
-
-          {showExamplesForm && exampleSpec && requirements?.inputs ? (
-            <ClarifyExamplesForm
-              key={`${agentId}-${requirements.inputs.map((input) => input.key).join(',')}-${requirements.examples?.length ?? 0}-${examplesSaved ? 'saved' : 'open'}`}
-              workspaceId={workspaceId}
-              agentId={agentId}
-              spec={exampleSpec}
-              inputs={requirements.inputs}
-              savedExamples={requirements.examples}
-              inputFolderId={testCasesQuery.data?.result?.inputFolderId ?? null}
-              disabled={isStreaming || isGeneratingPrd}
-            />
           ) : null}
 
           {readyForPrd && !hasPrd ? (
@@ -610,20 +677,19 @@ export function ClarifyChat({
           ) : null}
 
           {openItems.length > 0 && !readyForPrd && !hasPrd && !isStreaming ? (
-            <div className='flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-5)] px-5 py-4'>
-              <div className='flex items-start justify-between gap-4'>
-                <div className='flex flex-col gap-0.5'>
-                  <p className='font-medium text-[var(--text-primary)] text-small'>
-                    Still open before the PRD
-                  </p>
-                  <p className='text-[var(--text-muted)] text-caption'>
-                    {defaultsOnly
-                      ? 'Each of these has a default you can accept, or answer it in the chat.'
-                      : showExamplesForm && !examplesSaved
-                        ? 'Fill the example runs below with a real link, pasted text, or file. Other items can still be answered in the chat.'
-                        : 'Answer these in the chat. Items with a default can be skipped once the rest are settled.'}
-                  </p>
-                </div>
+            <div className='flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-5)] px-3 py-2'>
+              <p className='min-w-0 text-[var(--text-body)] text-caption'>{stillOpen}</p>
+              <div className='flex shrink-0 items-center gap-2'>
+                {requirements && !examplesSaved && !showExamplesForm && exampleSpec ? (
+                  <Button
+                    variant='outline'
+                    disabled={isGeneratingPrd}
+                    onClick={() => setUserRequestedForm(true)}
+                    className='shrink-0'
+                  >
+                    Use a form
+                  </Button>
+                ) : null}
                 {defaultsOnly ? (
                   <Button
                     variant='primary'
@@ -640,22 +706,6 @@ export function ClarifyChat({
                   </Button>
                 ) : null}
               </div>
-              <ul className='flex flex-col gap-1.5'>
-                {openItems.map((item) => (
-                  <li key={item.id} className='flex items-start gap-2 text-small'>
-                    <span className='mt-2 size-1 shrink-0 rounded-full bg-[var(--text-muted)]' />
-                    <span className='text-[var(--text-body)]'>
-                      {item.label}
-                      {item.proposedDefault ? (
-                        <span className='text-[var(--text-muted)]'>
-                          {' '}
-                          · Default: {item.proposedDefault}
-                        </span>
-                      ) : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
             </div>
           ) : null}
 
