@@ -20,6 +20,7 @@ import type {
   AgentBuilderTestCase,
   AgentBuilderTestCasesResult,
 } from '@/lib/api/contracts/agent-builder'
+import { AgentHighlightsModal } from '@/app/workspace/[workspaceId]/agent-builder/agent-highlights-modal'
 import {
   exampleInputSummary,
   specCoversTestCases,
@@ -474,6 +475,7 @@ export function TestStep({
 }: TestStepProps) {
   const [editing, setEditing] = useState<{ exampleIndex: number; missing: string[] } | null>(null)
   const [legacyOpen, setLegacyOpen] = useState<number | null>(null)
+  const [highlightsOpen, setHighlightsOpen] = useState(false)
   const [caseSavePending, setCaseSavePending] = useState(false)
   const canEdit = spec !== null && specRevision !== null
   const specCovers = specCoversTestCases(
@@ -834,15 +836,26 @@ export function TestStep({
                 ? ` ${testCasesResult.repair.abortedReason}`
                 : ''}
             </p>
-            <Button
-              variant='primary'
-              disabled={uiBlocked || isGeneratingTestCases}
-              onClick={onGenerateUi}
-              className='shrink-0 gap-1.5'
-            >
-              <Sparkles className='size-[14px]' />
-              Generate UI
-            </Button>
+            <div className='flex shrink-0 items-center gap-2'>
+              {spec ? (
+                <Button
+                  variant='outline'
+                  disabled={isGeneratingTestCases || caseSavePending}
+                  onClick={() => setHighlightsOpen(true)}
+                >
+                  Review agent
+                </Button>
+              ) : null}
+              <Button
+                variant='primary'
+                disabled={uiBlocked || isGeneratingTestCases}
+                onClick={onGenerateUi}
+                className='shrink-0 gap-1.5'
+              >
+                <Sparkles className='size-[14px]' />
+                Generate UI
+              </Button>
+            </div>
           </div>
         </div>
       ) : !workflowId || !deploySucceeded ? (
@@ -876,6 +889,15 @@ export function TestStep({
             )
           })}
         </div>
+      ) : null}
+
+      {highlightsOpen && spec && testCasesResult ? (
+        <AgentHighlightsModal
+          open
+          onOpenChange={setHighlightsOpen}
+          spec={spec}
+          testCasesResult={testCasesResult}
+        />
       ) : null}
 
       {editing && spec && specRevision !== null ? (
