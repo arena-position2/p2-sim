@@ -153,8 +153,8 @@ function sanitizeDraft(
       (field.kind === 'url' || field.kind === 'verbatim') &&
       typeof value === 'string' &&
       value.trim().length > 0 &&
-      !isUsableTestLink(value) &&
-      /^https?:\/\//i.test(value.trim())
+      /^https?:\/\//i.test(value.trim()) &&
+      !isUsableTestLink(value)
     ) {
       input[field.key] = null
     }
@@ -198,7 +198,7 @@ Reply with one JSON object only, no fences: {"examples":[...]}.`,
   const first = await complete(messages)
   const firstCheck = draftsSchema.safeParse(parseJsonObject(first))
   const parsed = firstCheck.success
-    ? firstCheck.data
+    ? firstCheck
     : draftsSchema.safeParse(
         parseJsonObject(
           await complete([

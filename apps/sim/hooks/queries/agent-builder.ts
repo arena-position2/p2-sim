@@ -39,6 +39,7 @@ import {
   updateAgentBuilderSpecContract,
   updateAgentBuilderTestCaseContract,
 } from '@/lib/api/contracts/agent-builder'
+import type { ContractJsonResponse } from '@/lib/api/contracts/types'
 
 export const agentBuilderKeys = {
   all: ['agent-builder'] as const,
@@ -211,7 +212,7 @@ export function useSaveAgentBuilderRequirementExamples() {
         body: { workspaceId, examples },
       }),
     onSuccess: (data, variables) => {
-      queryClient.setQueryData(
+      queryClient.setQueryData<ContractJsonResponse<typeof getAgentBuilderChatContract>>(
         agentBuilderKeys.chat(variables.workspaceId, variables.agentId),
         (current) =>
           current
